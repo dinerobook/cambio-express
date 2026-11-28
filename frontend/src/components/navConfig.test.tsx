@@ -300,3 +300,22 @@ describe("navTrail", () => {
     expect(navTrail("/monthly", admin)).toEqual([]);
   });
 });
+
+describe("Chart of accounts in the sidebar", () => {
+  const labels = (perms: string[], features: string[]) =>
+    filterNavForRole("admin", perms, features)
+      .flatMap((g) => g.items.map((i) => i.label));
+
+  it("shows only where the register feed is switched on", () => {
+    const perms = ["day_close.read", "day_close.update"];
+    expect(labels(perms, ["module_day_close"]))
+      .not.toContain("Chart of accounts");
+    expect(labels(perms, ["module_day_close", "register_day_book"]))
+      .toContain("Chart of accounts");
+  });
+
+  it("is setup: someone who can only read the book does not get it", () => {
+    expect(labels(["day_close.read"], ["module_day_close", "register_day_book"]))
+      .not.toContain("Chart of accounts");
+  });
+});

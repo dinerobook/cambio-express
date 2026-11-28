@@ -76,6 +76,7 @@ const OwnerPLRollup = lazy(() => import("./routes/OwnerPLRollup"));
 const OwnerBilling = lazy(() => import("./routes/OwnerBilling"));
 const StoreBookMonth = lazy(() => import("./routes/StoreBookMonth"));
 const StoreBookDay = lazy(() => import("./routes/StoreBookDay"));
+const StoreBookAccounts = lazy(() => import("./routes/StoreBookAccounts"));
 const OwnerReports = lazy(() => import("./routes/OwnerReports"));
 const OwnerStoreDetail = lazy(() => import("./routes/OwnerStoreDetail"));
 const Privacy = lazy(() => import("./routes/Privacy"));
@@ -336,6 +337,7 @@ export default function App() {
           <Route path="lottery"                element={<Gate><Lottery /></Gate>} />
           <Route path="store-book"             element={<Gate><StoreBookMonth /></Gate>} />
           <Route path="store-book/day"         element={<Gate><StoreBookDay /></Gate>} />
+          <Route path="store-book/accounts"    element={<Gate><StoreBookAccounts /></Gate>} />
           {/* The old Day close page: its job is the daily book's now.
               Kept as a redirect for bookmarks and old links. */}
           <Route path="day-close"              element={<Navigate to="/store-book" replace />} />

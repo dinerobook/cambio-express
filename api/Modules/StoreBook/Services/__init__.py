@@ -164,6 +164,7 @@ def originals_for(entry: StoreDailyEntry) -> dict[str, int]:
 def apply_import(
     db: Session, entry: StoreDailyEntry, values: dict[str, int], *,
     source: str, counts: dict[str, float] | None = None,
+    complete: bool = False,
 ) -> StoreDailyEntry:
     """Write POS-derived values onto the sheet, recording each as
     the field's original.
@@ -188,6 +189,14 @@ def apply_import(
     (``FIELD_COMPANION``). One is written only together with its
     money box, so a count never changes under a number the operator
     kept.
+
+    ``complete`` says ``values`` is everything the source has for
+    the day. A line the same source filled before and does not
+    report any more (its department was put on another line on the
+    Chart of accounts page) is then taken back, or the money would
+    sit on both lines: the box is emptied when it still holds the
+    source's figure, a number the operator typed stays, and the
+    recorded original goes either way.
     """
     known = set(MONEY_FIELDS)
     existing = {row.field_key: row for row in entry.originals}
@@ -225,6 +234,20 @@ def apply_import(
                     entry, companion,
                     float(raw) if companion.endswith("gallons") else int(raw),
                 )
+    if complete:
+        for key, prior in existing.items():
+            if key in values or prior.source != source:
+                continue
+            held = int(prior.amount_cents or 0)
+            if int(getattr(entry, f"{key}_cents", 0) or 0) == held:
+                setattr(entry, f"{key}_cents", 0)
+                companion = FIELD_COMPANION.get(key)
+                if companion:
+                    setattr(
+                        entry, companion,
+                        0.0 if companion.endswith("gallons") else 0,
+                    )
+            entry.originals.remove(prior)
     entry.updated_at = utc_now()
     db.flush()
     return entry

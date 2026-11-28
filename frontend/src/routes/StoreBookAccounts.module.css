@@ -1,0 +1,377 @@
+/* Chart of accounts — /app/store-book/accounts.
+ *
+ * Written phone first: a department is a card (name, where it goes,
+ * its plus or minus, and the latest figure turned into the line's).
+ * From 60rem up the same cells sit on one row under a header, so a
+ * column of amounts lines up and can be read down.
+ *
+ * Tokens only (dark by default, light flips with them). Motion comes
+ * from ui.css's duration scale; the global reduced-motion rule strips
+ * it for people who asked.
+ */
+
+.num {
+  font-family: var(--db-font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.right {
+  text-align: right;
+}
+
+/* ── The four facts above the list ─────────────────────────── */
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.9rem 1rem;
+  min-width: 0;
+  border-top: 1px solid var(--db-border-subtle);
+}
+
+.stat:nth-child(-n + 2) {
+  border-top: 0;
+}
+
+.stat:nth-child(even) {
+  border-left: 1px solid var(--db-border-subtle);
+}
+
+.stat dt {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--db-text-muted);
+}
+
+.stat dd {
+  margin: 0;
+  font-family: var(--db-font-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--db-text);
+  overflow-wrap: anywhere;
+}
+
+.stat dd.num {
+  font-family: var(--db-font-mono);
+}
+
+/* ── Search and filter: one row at every width ─────────────── */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.controls {
+  display: flex;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.controls .search {
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 24rem;
+}
+
+.controls .show {
+  flex: 0 1 15rem;
+  min-width: 9rem;
+  width: auto;
+}
+
+/* ── The list ──────────────────────────────────────────────── */
+
+.head {
+  display: none;
+}
+
+.rows,
+.fixedRows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "dept dept"
+    "goes goes"
+    "effect effect"
+    "sold result";
+  gap: 0.75rem 1rem;
+  padding: 1rem;
+  border-top: 1px solid var(--db-border-subtle);
+  transition: background-color var(--ds-dur-fast, 100ms) ease;
+}
+
+.row:first-child {
+  border-top: 0;
+}
+
+/* A choice not saved yet: a bar on the row's edge, beside the
+   "Unsaved changes" pill in the action bar (never colour alone). */
+.row[data-unsaved] {
+  background: var(--db-fill-subtle);
+  box-shadow: inset 3px 0 0 var(--db-warning);
+}
+
+.dept {
+  grid-area: dept;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.name {
+  font-weight: 600;
+  color: var(--db-text);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  font-size: 0.8rem;
+  color: var(--db-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.tags:empty {
+  display: none;
+}
+
+.tags:not(:empty) {
+  margin-top: 0.25rem;
+}
+
+.reset {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0.2rem 0.35rem;
+  border-radius: var(--db-radius-sm);
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--db-accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.reset:hover:not(:disabled) {
+  background: var(--db-fill-subtle);
+}
+
+.reset:focus-visible {
+  outline: 2px solid var(--db-accent);
+  outline-offset: 2px;
+}
+
+.reset:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.goesTo {
+  grid-area: goes;
+  min-width: 0;
+}
+
+.effect {
+  grid-area: effect;
+  min-width: 0;
+}
+
+.sold,
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.sold {
+  grid-area: sold;
+}
+
+.result {
+  grid-area: result;
+  text-align: right;
+  align-items: flex-end;
+}
+
+.cellLabel {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--db-text-muted);
+}
+
+.resultText {
+  font-size: 0.85rem;
+  color: var(--db-text-muted);
+}
+
+.noEffect {
+  display: none;
+}
+
+.noMatch {
+  margin: 0;
+  padding: 1.5rem 1rem;
+  text-align: center;
+  color: var(--db-text-muted);
+}
+
+/* ── What the register fills itself ────────────────────────── */
+
+.fixedHint {
+  margin: 0;
+  padding: 0.9rem 1rem;
+  font-size: 0.85rem;
+  color: var(--db-text-muted);
+  border-bottom: 1px solid var(--db-border-subtle);
+}
+
+.fixedRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "line amount"
+    "source source";
+  gap: 0.2rem 1rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--db-border-subtle);
+}
+
+.fixedRow:first-child {
+  border-top: 0;
+}
+
+.fixedLine {
+  grid-area: line;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.fixedSource {
+  grid-area: source;
+  font-size: 0.85rem;
+  color: var(--db-text-muted);
+}
+
+.fixedRow > .num {
+  grid-area: amount;
+}
+
+/* Fingers: the small Reset grows to a finger-sized target (the
+   plus / minus control does the same in the kit). */
+@media (pointer: coarse) {
+  .reset {
+    min-height: 2.75rem;
+    padding-inline: 0.6rem;
+  }
+}
+
+/* ── Tablet: the line and its plus / minus share a row ─────── */
+
+@media (min-width: 36rem) {
+  .row {
+    grid-template-columns: minmax(0, 1.4fr) minmax(12rem, 1fr);
+    grid-template-areas:
+      "dept dept"
+      "goes effect"
+      "sold result";
+  }
+}
+
+/* ── Wide: one row per department under a header ───────────── */
+
+@media (min-width: 60rem) {
+  .stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .stat,
+  .stat:nth-child(-n + 2) {
+    border-top: 0;
+  }
+
+  .stat:nth-child(even) {
+    border-left: 0;
+  }
+
+  .stat + .stat {
+    border-left: 1px solid var(--db-border-subtle);
+  }
+
+  .head,
+  .row {
+    /* The line's name needs the room: the widest ("Merchandise (tax
+       report)") must show whole from 1100px up. */
+    grid-template-columns:
+      minmax(9rem, 1.1fr) 6.5rem minmax(13rem, 1.5fr) 12rem 8rem;
+    grid-template-areas: "dept sold goes effect result";
+    column-gap: 1rem;
+    align-items: center;
+  }
+
+  .head {
+    display: grid;
+    padding: 0.6rem 1rem;
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--db-text-muted);
+    border-bottom: 1px solid var(--db-border);
+  }
+
+  .row {
+    padding: 0.7rem 1rem;
+    row-gap: 0;
+  }
+
+  .row:hover {
+    background: var(--db-fill-subtle);
+  }
+
+  .cellLabel {
+    display: none;
+  }
+
+  .sold {
+    text-align: right;
+    align-items: flex-end;
+  }
+
+  .noEffect {
+    display: inline;
+    color: var(--db-text-muted);
+  }
+
+  .fixedRow {
+    grid-template-columns: minmax(10rem, 1fr) minmax(0, 2fr) 8.5rem;
+    grid-template-areas: "line source amount";
+    align-items: center;
+  }
+}

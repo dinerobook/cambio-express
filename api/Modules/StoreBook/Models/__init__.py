@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from sqlalchemy import (
     BigInteger, Column, Date, DateTime, Float, ForeignKey, Integer,
-    String, Text, UniqueConstraint,
+    SmallInteger, String, Text, UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
 
@@ -371,7 +371,49 @@ class StoreDailyEntryOriginal(Base):
     entry = relationship("StoreDailyEntry", back_populates="originals")
 
 
+class StoreBookAccount(Base):
+    """Where one register department lands on the daily book, when the
+    store chose something other than what the department's type says
+    (the Chart of accounts page).
+
+    No row = the department follows its type
+    (``Services.accounts.default_target``), so the table holds only
+    what a store changed and a store that never opened the page gets
+    exactly the figures it got before the page existed.
+
+    ``line`` is a daily book money line, or one of two words:
+    ``merchandise`` (its sales stay in the register's tax report
+    split, Taxable / Non tax) and ``none`` (on no line; the day page
+    lists it). ``effect`` is +1 to add the department's sales to the
+    line and -1 to subtract them: a paid-out department arrives as a
+    minus amount, and subtracting it leaves the positive figure a
+    paid-out line holds.
+    """
+
+    __tablename__ = "retail_store_book_account"
+    id       = Column(Integer, primary_key=True)
+    store_id = Column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    department_id = Column(
+        Integer, ForeignKey("retail_department.id"), nullable=False,
+        index=True,
+    )
+    line       = Column(String(40), nullable=False)
+    effect     = Column(SmallInteger, nullable=False, default=1)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
+    updated_by = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "store_id", "department_id",
+            name="uq_retail_store_book_account_department",
+        ),
+    )
+
+
 __all__ = [
     "COUNT_FIELDS", "FIELD_COLUMN", "FIELD_COMPANION", "FIELD_GROUPS",
-    "MONEY_FIELDS", "StoreDailyEntry", "StoreDailyEntryOriginal",
+    "MONEY_FIELDS", "StoreBookAccount", "StoreDailyEntry",
+    "StoreDailyEntryOriginal",
 ]

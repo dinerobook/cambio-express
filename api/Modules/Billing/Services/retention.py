@@ -62,7 +62,8 @@ STORE_OWNED_MODELS: list[str] = [
     # vendors; items FK departments + vendors — purge in that order.
     "DepartmentSale", "HourlySale", "RegisterClose", "PosMerchandiseMap",
     "PurchaseInvoiceLine", "PurchaseInvoice",
-    "PriceBookItem", "Vendor", "Department",
+    # The chart of accounts FKs departments: before Department.
+    "PriceBookItem", "Vendor", "StoreBookAccount", "Department",
     # POS import: agent keys + staged journal files (store-scoped).
     # Store Daily Book: originals FK the entry — children first.
     "StoreDailyEntryOriginal", "StoreDailyEntry",
@@ -163,7 +164,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
         PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
     )
     from api.Modules.StoreBook.Models import (
-        StoreDailyEntry, StoreDailyEntryOriginal,
+        StoreBookAccount, StoreDailyEntry, StoreDailyEntryOriginal,
     )
     from api.Modules.Transfers.Models import Transfer
     from api.Modules.Support.Models import SupportMessage, SupportTicket
@@ -223,6 +224,8 @@ def _store_owned_models() -> list[tuple[type, str]]:
         (PurchaseInvoice, "store_id"),
         (PriceBookItem, "store_id"),
         (Vendor, "store_id"),
+        # The chart of accounts FKs departments — before Department.
+        (StoreBookAccount, "store_id"),
         (Department, "store_id"),
         (PosAgentPairing, "store_id"),
         (PosAgentCredential, "store_id"),

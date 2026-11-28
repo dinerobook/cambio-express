@@ -95,3 +95,38 @@ export async function pullStoreBookRegister(
     method: "POST",
   });
 }
+
+// ── Chart of accounts ────────────────────────────────────────
+// Which daily book line each register department's sales go to,
+// added or subtracted. Only a store with the register feed has it.
+
+export type StoreBookAccounts =
+  components["schemas"]["StoreBookAccountsResponse"];
+export type StoreBookAccountDepartment =
+  components["schemas"]["StoreBookAccountDepartment"];
+export type StoreBookAccountChange =
+  components["schemas"]["StoreBookAccountChange"];
+
+export const STORE_BOOK_ACCOUNTS_URL = "/api/v2/storebook/accounts";
+
+export function useStoreBookAccounts() {
+  const identity = getCurrentIdentity();
+  return useQuery<StoreBookAccounts>({
+    enabled: identity?.store_id != null,
+    queryKey: ["storebook", "accounts", identity?.store_id],
+    queryFn: () => api<StoreBookAccounts>(STORE_BOOK_ACCOUNTS_URL),
+    // A 404 is the answer "this store has no register feed", not a
+    // failure worth asking the server again for.
+    retry: false,
+  });
+}
+
+/** Put departments on other lines. `line: null` puts one back on
+ *  what its type says. All of it lands or none. */
+export async function saveStoreBookAccounts(
+  departments: StoreBookAccountChange[],
+): Promise<StoreBookAccounts> {
+  return api<StoreBookAccounts>(STORE_BOOK_ACCOUNTS_URL, {
+    method: "PUT", json: { departments },
+  });
+}

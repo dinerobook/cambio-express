@@ -27,6 +27,7 @@ import {
 import styles from "./StoreBookDay.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { useT } from "../i18n";
+import { navWord } from "../i18n/navWords";
 
 // /app/store-book/day?date=YYYY-MM-DD — one store day.
 //
@@ -648,6 +649,10 @@ function RegisterStrip({
           <ButtonLink to="/account/departments" tone="secondary" size="sm">
             {t("sbDay.reg.departmentsLink")}
           </ButtonLink>
+          {/* Where a department goes is the other half of this. */}
+          <ButtonLink to="/store-book/accounts" tone="secondary" size="sm">
+            {navWord("Chart of accounts")}
+          </ButtonLink>
         </div>
       )}
       {register.pending && (locked || !canEdit) && (
@@ -659,6 +664,13 @@ function RegisterStrip({
         <div className={styles.registerNote}>
           <span>{t("sbDay.reg.unplaced")}</span>
           <ItemList items={register.unplaced} name={itemName} />
+          {/* A department is put on a line there; a payment type is
+              not (yet), so the link shows only for a department. */}
+          {register.unplaced.some((item) => item.kind === "department") && (
+            <ButtonLink to="/store-book/accounts" tone="secondary" size="sm">
+              {navWord("Chart of accounts")}
+            </ButtonLink>
+          )}
         </div>
       )}
     </div>

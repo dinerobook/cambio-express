@@ -43,6 +43,9 @@ export function sectionSlug(title: string): string {
 // without a store gets once any of their stores has it on (the report
 // only: the desk needs a store). See "Workspaces" below.
 export const CHECK_DESK_FLAG = "check_desk";
+// The register's day close on the daily book (opt-in per store): the
+// Chart of accounts page shows only where it is on.
+export const REGISTER_DAY_FLAG = "register_day_book";
 export const OWNER_CHECK_REPORT_FLAG = "check_desk_report";
 // The check cashing app's home: every page under it is that app.
 export const CHECK_HOME = "/check-cashing";
@@ -159,6 +162,16 @@ export const NAV: NavGroup[] = [
         flag: "module_day_close",
         icon: iconRegister(),
         desc: "Sales, tenders, deposits, and the day's over/short.",
+      },
+      {
+        // Setup for the daily book's register feed: which line each
+        // register department's sales go to. Only where that feed is
+        // switched on, and only for someone who may edit the book.
+        to: "/store-book/accounts", label: "Chart of accounts",
+        roles: ["admin"],
+        flag: REGISTER_DAY_FLAG,
+        icon: iconAccounts(),
+        desc: "Which register figure fills which daily book line.",
       },
       {
         // Ticket-level detail from the register. Same flag + read
@@ -899,6 +912,21 @@ function iconReceipt() {
     </svg>
   );
 }
+function iconAccounts() {
+  // Two sources joining one line: a department put on a book line.
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round">
+      <circle cx="5" cy="6" r="2" />
+      <circle cx="5" cy="18" r="2" />
+      <path d="M7 6h4a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H7" />
+      <path d="M14 12h6" />
+      <path d="M17.5 9.5 20 12l-2.5 2.5" />
+    </svg>
+  );
+}
+
 function iconRegister() {
   // A cash register / till: drawer base + keypad top.
   return (

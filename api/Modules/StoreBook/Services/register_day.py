@@ -13,24 +13,33 @@ changes for a store until it is switched on.
 
 The rules, checked to the cent on three real days (5-7 Dec 2025):
 
-* **Taxable and non taxable come from TLM**, never from MCM
-  ``SalesAmount``: MCM does not take refunds or promotions off. A tax
-  level that collected tax is taxed. The other levels hold the
-  non-taxed merchandise AND everything that is not merchandise (fuel,
-  lottery, money orders), so::
+* **Each department goes where the chart of accounts says**
+  (``accounts.targets_for``): the store's own choice, else what the
+  department's TYPE says. Never a department number: number 4 is
+  money orders in one store and something else in the next. A line
+  is the sum of the departments put on it, each added or subtracted.
+* **Taxable and non taxable come from TLM** for every department left
+  as ``merchandise``, never from MCM: one department sells taxed and
+  untaxed items. A tax level that collected tax is taxed. The other
+  levels hold the non-taxed merchandise AND everything that is not
+  merchandise (fuel, lottery, money orders), so::
 
-      non taxable = untaxed levels − sales of every department whose
-                    type is not merchandise
+      taxable     = taxed levels   − departments put on Taxable by hand
+      non taxable = untaxed levels − every other department that is
+                    not ``merchandise``
 
-  This keeps the Sales column equal to what the register sold however
-  a department is typed: a wrong type moves money between two lines,
-  it never adds or loses any.
-* **Every other sales line is a department TYPE** (Account →
-  Departments), never a department number: number 4 is money orders
-  in one store and something else in the next.
-* **MCM lists only the departments that sold that day.** A type the
-  store has set up that sold nothing is a register line of $0.00; a
-  type the store never set up is not a register line at all.
+  and the departments put on a line by hand are then added to it like
+  any other. This keeps the Sales column equal to what the register
+  sold wherever a department is put: a wrong choice moves money
+  between two lines, it never adds or loses any. A store with no
+  ``merchandise`` department left and one on Taxable or Non tax gets
+  plain sums on both (``accounts.splits_by_tax_report``).
+* **A department's figure is its sales after refunds and
+  promotions** (``accounts.department_net_cents``): MCM
+  ``SalesAmount`` leaves both in, TLM has them taken off.
+* **MCM lists only the departments that sold that day.** A line the
+  store has a department on that sold nothing is a register line of
+  $0.00; a line no department is on is not a register line at all.
 * **All or nothing.** A department number the store has not set up
   could be lottery, fuel or merchandise, so the day stays unfilled
   until it is (``problem="departments"``).
@@ -73,30 +82,13 @@ from api.Modules.StoreBook.Models import StoreDailyEntry
 from api.Modules.StoreBook.Services import (
     DayLockedError, StoreBookError, apply_import, is_locked, originals_for,
 )
+from api.Modules.StoreBook.Services.accounts import (
+    FUEL_LINE, LINE_COUNTS, MERCHANDISE, NON_TAXABLE_LINE, NONE,
+    TAXABLE_LINE, TYPE_LINES, department_net_cents, splits_by_tax_report,
+    targets_for,
+)
 
 REGISTER_DAY_FLAG = "register_day_book"
-
-# Department type → (daily book line, sign). A paid-out department
-# reports a negative amount; its line holds the money as a positive
-# figure in the Tenders column.
-TYPE_LINES: dict[str, tuple[str, int]] = {
-    "fuel": ("fuel_amount", 1),
-    "lottery_sell": ("lottery_sales", 1),
-    "lotto_sell": ("lotto_sales", 1),
-    "lottery_cash": ("lotto_paid_out", -1),
-    "lotto_cash": ("lotto_paid_out", -1),
-    "money_order": ("money_order", 1),
-    "money_order_fee": ("money_order_fee", 1),
-    "money_transfer": ("money_transfer", 1),
-    "money_transfer_fee": ("money_transfer_fee", 1),
-    "check_cash_fee": ("check_fees", 1),
-}
-# Types whose sold quantity fills the "#" box beside the line.
-TYPE_COUNTS: dict[str, str] = {
-    "money_order": "money_order_count",
-    "money_transfer": "money_transfer_count",
-}
-MERCHANDISE_TYPE = "merchandise"
 
 # Payment type numbers (the register sends no names).
 CASH_PAYMENT_TYPES = frozenset({"1"})
@@ -242,74 +234,91 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
         return out
 
     departments = _departments_by_number(db, store_id)
+    targets = targets_for(db, store_id, departments.values())
+    store_targets = list(targets.values())
 
     # ── Departments ─────────────────────────────────────────
-    by_type: dict[str, int] = {}
+    # What each line gets from the departments put on it, and what
+    # those departments take out of the tax report's two totals.
+    line_cents: dict[str, int] = {}
     quantity: dict[str, float] = {}
+    on_taxable = 0
+    not_merchandise = 0
     for r in mcm:
         code = str(r.merchandise_code)
-        cents = int(r.sales_amount_cents or 0)
         dept = departments.get(code)
         if dept is None:
+            cents = int(r.sales_amount_cents or 0)
             if cents:
                 out.unmapped.append(RegisterItem(
                     kind="department", code=code,
                     name=str(r.description or ""), amount_cents=cents,
                 ))
             continue
-        kind = str(dept.department_type or MERCHANDISE_TYPE)
-        by_type[kind] = by_type.get(kind, 0) + cents
-        quantity[kind] = quantity.get(kind, 0.0) + float(r.sales_quantity or 0)
-        if kind != MERCHANDISE_TYPE and kind not in TYPE_LINES and cents:
-            out.unplaced.append(RegisterItem(
-                kind="department", code=code, name=str(dept.name or ""),
-                amount_cents=cents,
-            ))
+        target = targets[int(dept.id)]
+        if target.line == MERCHANDISE:
+            continue
+        cents = department_net_cents(r)
+        if target.line == TAXABLE_LINE:
+            on_taxable += cents
+        else:
+            not_merchandise += cents
+        if target.line == NONE:
+            if cents:
+                out.unplaced.append(RegisterItem(
+                    kind="department", code=code, name=str(dept.name or ""),
+                    amount_cents=cents,
+                ))
+            continue
+        line_cents[target.line] = (
+            line_cents.get(target.line, 0) + target.effect * cents
+        )
+        quantity[target.line] = (
+            quantity.get(target.line, 0.0) + float(r.sales_quantity or 0)
+        )
     if out.unmapped:
         out.problem = PROBLEM_DEPARTMENTS
         return out
 
     # ── Taxable / non taxable / tax (TLM) ───────────────────
-    taxed = sum(
-        int(r.taxable_sales_amount_cents or 0) for r in tlm
-        if int(r.tax_collected_amount_cents or 0) != 0
+    values: dict[str, int] = {}
+    if splits_by_tax_report(store_targets):
+        taxed = sum(
+            int(r.taxable_sales_amount_cents or 0) for r in tlm
+            if int(r.tax_collected_amount_cents or 0) != 0
+        )
+        untaxed = sum(
+            int(r.taxable_sales_amount_cents or 0) for r in tlm
+            if int(r.tax_collected_amount_cents or 0) == 0
+        )
+        taxable = taxed - on_taxable
+        non_taxable = untaxed - not_merchandise
+        if non_taxable < 0 or (on_taxable and taxable < 0):
+            # A department put on another line sits in a level the
+            # split takes it out of: fuel, lottery or a service in a
+            # taxed level, or more put on Taxable than was taxed. The
+            # split does not hold for this store as it is set up.
+            out.problem = PROBLEM_TAX_SPLIT
+            return out
+        values[TAXABLE_LINE] = taxable
+        values[NON_TAXABLE_LINE] = non_taxable
+    values["sales_tax"] = sum(
+        int(r.tax_collected_amount_cents or 0) for r in tlm
     )
-    untaxed = sum(
-        int(r.taxable_sales_amount_cents or 0) for r in tlm
-        if int(r.tax_collected_amount_cents or 0) == 0
-    )
-    not_merchandise = sum(
-        cents for kind, cents in by_type.items() if kind != MERCHANDISE_TYPE
-    )
-    non_taxable = untaxed - not_merchandise
-    if non_taxable < 0:
-        # Fuel, lottery or a service sits in a taxed level here, so
-        # the split above does not hold for this store.
-        out.problem = PROBLEM_TAX_SPLIT
-        return out
 
-    values: dict[str, int] = {
-        "taxable_sales": taxed,
-        "non_taxable_sales": non_taxable,
-        "sales_tax": sum(int(r.tax_collected_amount_cents or 0) for r in tlm),
-    }
-
-    # ── Lines by department type ────────────────────────────
-    # A line is the register's when the store has a department of
-    # that type, whether or not it sold today.
-    store_types = {
-        str(d.department_type or MERCHANDISE_TYPE)
-        for d in departments.values()
-    }
-    for kind, (line, sign) in TYPE_LINES.items():
-        if kind not in store_types:
-            continue
-        values[line] = values.get(line, 0) + sign * by_type.get(kind, 0)
+    # ── Lines by department ─────────────────────────────────
+    # A line is the register's when the store has a department on
+    # it, whether or not it sold today.
+    for target in store_targets:
+        if target.is_line:
+            values.setdefault(target.line, 0)
+    for line, cents in line_cents.items():
+        values[line] = values.get(line, 0) + cents
     counts: dict[str, float] = {}
-    for kind, box in TYPE_COUNTS.items():
-        if kind in store_types:
-            counts[box] = float(round(quantity.get(kind, 0.0)))
-    if fgm and "fuel" in store_types:
+    for line, box in LINE_COUNTS.items():
+        if any(t.line == line for t in store_targets):
+            counts[box] = float(round(quantity.get(line, 0.0)))
+    if fgm and any(t.line == FUEL_LINE for t in store_targets):
         counts["fuel_gallons"] = round(
             sum(float(r.sales_volume or 0) for r in fgm), 3,
         )
@@ -325,13 +334,15 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
             outside = (outside or 0) + report_outside
         for code, cents in _payment_types(report).items():
             payments[code] = payments.get(code, 0) + cents
-    values["paid_out_purchases"] = -payouts
-    values["cards"] = sum(
+    # Added to the line, never put over it: a department may have
+    # been put on one of these lines too.
+    values["paid_out_purchases"] = values.get("paid_out_purchases", 0) - payouts
+    values["cards"] = values.get("cards", 0) + sum(
         cents for code, cents in payments.items()
         if code in CARD_PAYMENT_TYPES
     )
     if outside is not None:
-        values["gas_pos_cards"] = outside
+        values["gas_pos_cards"] = values.get("gas_pos_cards", 0) + outside
     for code in sorted(payments, key=lambda c: (len(c), c)):
         cents = payments[code]
         if (
@@ -351,13 +362,19 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
 
 def is_pending(entry: StoreDailyEntry, figures: RegisterDay) -> bool:
     """True when the register has figures the sheet has not taken:
-    a line with no recorded original, or one whose original differs
-    (a day never pulled, or a report the register sent again)."""
+    a line with no recorded original, one whose original differs (a
+    day never pulled, a report the register sent again, a department
+    put on another line), or a line it filled and no longer does."""
     if not figures.ready:
         return False
     recorded = originals_for(entry)
-    return any(
+    if any(
         recorded.get(line) != cents for line, cents in figures.values.items()
+    ):
+        return True
+    return any(
+        row.source == IMPORT_SOURCE and row.field_key not in figures.values
+        for row in entry.originals
     )
 
 
@@ -380,7 +397,7 @@ def pull_register_day(db: Session, entry: StoreDailyEntry) -> RegisterDay:
         )
     apply_import(
         db, entry, figures.values, source=IMPORT_SOURCE,
-        counts=figures.counts,
+        counts=figures.counts, complete=True,
     )
     return figures
 

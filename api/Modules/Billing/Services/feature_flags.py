@@ -40,11 +40,12 @@ MODULE_FLAG_KEYS = (
     "module_check_cashing", "module_price_book",
 )
 
-# Opt-in flags that show a sidebar group, sent to the SPA beside the
-# module flags (``features`` on /auth/session-status) so its nav can
-# hide the group. Resolved with ``opt_in_flag_enabled`` (never fails
-# open) and not part of a person's ``module_access`` list.
-OPT_IN_NAV_FLAG_KEYS = ("check_desk",)
+# Opt-in flags that show a sidebar group or page, sent to the SPA
+# beside the module flags (``features`` on /auth/session-status) so
+# its nav can hide it. Resolved with ``opt_in_flag_enabled`` (never
+# fails open) and not part of a person's ``module_access`` list.
+# ``register_day_book``: the Chart of accounts page (Retail).
+OPT_IN_NAV_FLAG_KEYS = ("check_desk", "register_day_book")
 # Sent to an owner: the check cashing report link (any device, no store needed).
 OWNER_CHECK_REPORT_FLAG = "check_desk_report"
 
