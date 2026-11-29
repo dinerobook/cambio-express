@@ -5939,6 +5939,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/storebook/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Storebook Accounts Route
+         * @description The chart of accounts: which daily book line each register
+         *     department's sales go to. Setup, so it needs Edit on the daily
+         *     book, and only a store with the register feed has it.
+         */
+        get: operations["storebook_accounts_route_storebook_accounts_get"];
+        /**
+         * Storebook Accounts Update Route
+         * @description Put departments on other lines (or back on their type's). All
+         *     of it lands or none. Days already taken follow the next time they
+         *     are opened; a locked day keeps its figures until it is unlocked.
+         */
+        put: operations["storebook_accounts_update_route_storebook_accounts_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/storebook/month": {
         parameters: {
             query?: never;
@@ -17632,6 +17660,119 @@ export interface components {
         StatusOkResponse: {
             /** Status */
             status: string;
+        };
+        /**
+         * StoreBookAccountChange
+         * @description Put one department on a line. `line` null puts it back on what
+         *     its type says.
+         */
+        StoreBookAccountChange: {
+            /** Department Id */
+            department_id: number;
+            /**
+             * Effect
+             * @default 1
+             * @enum {integer}
+             */
+            effect: 1 | -1;
+            /** Line */
+            line?: string | null;
+        };
+        /**
+         * StoreBookAccountDepartment
+         * @description One register department on the Chart of accounts page.
+         *
+         *     `line` is a daily book money line, or `merchandise` (its sales
+         *     stay in the register's tax report split) or `none` (on no line).
+         *     `effect` is 1 to add the department's sales to the line and -1 to
+         *     subtract them. `default_*` is what the department's type says;
+         *     `last_amount_cents` is what it sold on the latest day close (null
+         *     when it did not appear on it).
+         */
+        StoreBookAccountDepartment: {
+            /**
+             * Default Effect
+             * @enum {integer}
+             */
+            default_effect: 1 | -1;
+            /** Default Line */
+            default_line: string;
+            /** Department Id */
+            department_id: number;
+            /** Department Type */
+            department_type: string;
+            /**
+             * Effect
+             * @enum {integer}
+             */
+            effect: 1 | -1;
+            /** Is Active */
+            is_active: boolean;
+            /** Is Default */
+            is_default: boolean;
+            /** Last Amount Cents */
+            last_amount_cents: number | null;
+            /** Line */
+            line: string;
+            /** Name */
+            name: string;
+            /** Pos Codes */
+            pos_codes: string[];
+        };
+        /**
+         * StoreBookAccountFixed
+         * @description A line the register's own totals fill, whatever the
+         *     departments are put on. `source` says which total; `detail` holds
+         *     the payment type numbers for `payment_types`.
+         */
+        StoreBookAccountFixed: {
+            /** Detail */
+            detail: string;
+            /** Line */
+            line: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "tax_report_taxed" | "tax_report_untaxed" | "tax_collected" | "payment_types" | "pay_at_pump" | "payouts";
+        };
+        /**
+         * StoreBookAccountLastClose
+         * @description What the latest day close puts on the sheet with the saved
+         *     choices. `values` is empty while `ready` is false.
+         */
+        StoreBookAccountLastClose: {
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Date */
+            date: string;
+            /** Problem */
+            problem: string;
+            /** Ready */
+            ready: boolean;
+            /** Values */
+            values: {
+                [key: string]: number;
+            };
+        };
+        /** StoreBookAccountsResponse */
+        StoreBookAccountsResponse: {
+            /** Departments */
+            departments: components["schemas"]["StoreBookAccountDepartment"][];
+            /** Fixed */
+            fixed: components["schemas"]["StoreBookAccountFixed"][];
+            last_close: components["schemas"]["StoreBookAccountLastClose"] | null;
+            /** Layout */
+            layout: components["schemas"]["StoreBookColumnSpec"][];
+            /** Targets */
+            targets: string[];
+        };
+        /** StoreBookAccountsUpdateRequest */
+        StoreBookAccountsUpdateRequest: {
+            /** Departments */
+            departments: components["schemas"]["StoreBookAccountChange"][];
         };
         /** StoreBookColumnSpec */
         StoreBookColumnSpec: {
@@ -32575,6 +32716,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReturnCheckResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    storebook_accounts_route_storebook_accounts_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreBookAccountsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    storebook_accounts_update_route_storebook_accounts_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreBookAccountsUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreBookAccountsResponse"];
                 };
             };
             /** @description Validation Error */

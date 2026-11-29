@@ -103,6 +103,7 @@ export {
 } from "./MonthCalendar";
 export { Checkbox } from "./Checkbox";
 export { Switch } from "./Switch";
+export { SegmentedControl } from "./SegmentedControl";
 export { Tooltip } from "./Tooltip";
 export { InfoTip } from "./InfoTip";
 export { CountBadge } from "./CountBadge";

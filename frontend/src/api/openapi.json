@@ -22807,6 +22807,272 @@
         "title": "StatusOkResponse",
         "type": "object"
       },
+      "StoreBookAccountChange": {
+        "additionalProperties": false,
+        "description": "Put one department on a line. `line` null puts it back on what\nits type says.",
+        "properties": {
+          "department_id": {
+            "minimum": 1.0,
+            "title": "Department Id",
+            "type": "integer"
+          },
+          "effect": {
+            "default": 1,
+            "enum": [
+              1,
+              -1
+            ],
+            "title": "Effect",
+            "type": "integer"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          }
+        },
+        "required": [
+          "department_id"
+        ],
+        "title": "StoreBookAccountChange",
+        "type": "object"
+      },
+      "StoreBookAccountDepartment": {
+        "additionalProperties": false,
+        "description": "One register department on the Chart of accounts page.\n\n`line` is a daily book money line, or `merchandise` (its sales\nstay in the register's tax report split) or `none` (on no line).\n`effect` is 1 to add the department's sales to the line and -1 to\nsubtract them. `default_*` is what the department's type says;\n`last_amount_cents` is what it sold on the latest day close (null\nwhen it did not appear on it).",
+        "properties": {
+          "default_effect": {
+            "enum": [
+              1,
+              -1
+            ],
+            "title": "Default Effect",
+            "type": "integer"
+          },
+          "default_line": {
+            "title": "Default Line",
+            "type": "string"
+          },
+          "department_id": {
+            "title": "Department Id",
+            "type": "integer"
+          },
+          "department_type": {
+            "title": "Department Type",
+            "type": "string"
+          },
+          "effect": {
+            "enum": [
+              1,
+              -1
+            ],
+            "title": "Effect",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "is_default": {
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "last_amount_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Amount Cents"
+          },
+          "line": {
+            "title": "Line",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pos_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pos Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "department_id",
+          "name",
+          "pos_codes",
+          "department_type",
+          "is_active",
+          "line",
+          "effect",
+          "default_line",
+          "default_effect",
+          "is_default",
+          "last_amount_cents"
+        ],
+        "title": "StoreBookAccountDepartment",
+        "type": "object"
+      },
+      "StoreBookAccountFixed": {
+        "additionalProperties": false,
+        "description": "A line the register's own totals fill, whatever the\ndepartments are put on. `source` says which total; `detail` holds\nthe payment type numbers for `payment_types`.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "line": {
+            "title": "Line",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "tax_report_taxed",
+              "tax_report_untaxed",
+              "tax_collected",
+              "payment_types",
+              "pay_at_pump",
+              "payouts"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "source",
+          "detail"
+        ],
+        "title": "StoreBookAccountFixed",
+        "type": "object"
+      },
+      "StoreBookAccountLastClose": {
+        "additionalProperties": false,
+        "description": "What the latest day close puts on the sheet with the saved\nchoices. `values` is empty while `ready` is false.",
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "date",
+          "ready",
+          "problem",
+          "values",
+          "counts"
+        ],
+        "title": "StoreBookAccountLastClose",
+        "type": "object"
+      },
+      "StoreBookAccountsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/StoreBookAccountDepartment"
+            },
+            "title": "Departments",
+            "type": "array"
+          },
+          "fixed": {
+            "items": {
+              "$ref": "#/components/schemas/StoreBookAccountFixed"
+            },
+            "title": "Fixed",
+            "type": "array"
+          },
+          "last_close": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreBookAccountLastClose"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "layout": {
+            "items": {
+              "$ref": "#/components/schemas/StoreBookColumnSpec"
+            },
+            "title": "Layout",
+            "type": "array"
+          },
+          "targets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "layout",
+          "targets",
+          "departments",
+          "fixed",
+          "last_close"
+        ],
+        "title": "StoreBookAccountsResponse",
+        "type": "object"
+      },
+      "StoreBookAccountsUpdateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/StoreBookAccountChange"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Departments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "departments"
+        ],
+        "title": "StoreBookAccountsUpdateRequest",
+        "type": "object"
+      },
       "StoreBookColumnSpec": {
         "additionalProperties": false,
         "properties": {
@@ -56516,6 +56782,146 @@
         "summary": "Reopen Route",
         "tags": [
           "return-checks"
+        ]
+      }
+    },
+    "/storebook/accounts": {
+      "get": {
+        "description": "The chart of accounts: which daily book line each register\ndepartment's sales go to. Setup, so it needs Edit on the daily\nbook, and only a store with the register feed has it.",
+        "operationId": "storebook_accounts_route_storebook_accounts_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreBookAccountsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Storebook Accounts Route",
+        "tags": [
+          "storebook"
+        ]
+      },
+      "put": {
+        "description": "Put departments on other lines (or back on their type's). All\nof it lands or none. Days already taken follow the next time they\nare opened; a locked day keeps its figures until it is unlocked.",
+        "operationId": "storebook_accounts_update_route_storebook_accounts_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreBookAccountsUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreBookAccountsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Storebook Accounts Update Route",
+        "tags": [
+          "storebook"
         ]
       }
     },

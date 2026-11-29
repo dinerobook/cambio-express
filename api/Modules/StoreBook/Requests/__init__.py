@@ -164,7 +164,94 @@ class StoreBookMonthResponse(BaseModel):
     total_fuel_cents: int
 
 
+# ── Chart of accounts ──────────────────────────────────────
+
+
+class StoreBookAccountDepartment(BaseModel):
+    """One register department on the Chart of accounts page.
+
+    `line` is a daily book money line, or `merchandise` (its sales
+    stay in the register's tax report split) or `none` (on no line).
+    `effect` is 1 to add the department's sales to the line and -1 to
+    subtract them. `default_*` is what the department's type says;
+    `last_amount_cents` is what it sold on the latest day close (null
+    when it did not appear on it).
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    department_id: int
+    name: str
+    pos_codes: list[str]
+    department_type: str
+    is_active: bool
+    line: str
+    effect: Literal[1, -1]
+    default_line: str
+    default_effect: Literal[1, -1]
+    is_default: bool
+    last_amount_cents: int | None
+
+
+class StoreBookAccountFixed(BaseModel):
+    """A line the register's own totals fill, whatever the
+    departments are put on. `source` says which total; `detail` holds
+    the payment type numbers for `payment_types`."""
+    model_config = ConfigDict(extra="forbid")
+
+    line: str
+    source: Literal[
+        "tax_report_taxed", "tax_report_untaxed", "tax_collected",
+        "payment_types", "pay_at_pump", "payouts",
+    ]
+    detail: str
+
+
+class StoreBookAccountLastClose(BaseModel):
+    """What the latest day close puts on the sheet with the saved
+    choices. `values` is empty while `ready` is false."""
+    model_config = ConfigDict(extra="forbid")
+
+    date: str
+    ready: bool
+    problem: str
+    values: dict[str, int]
+    counts: dict[str, float]
+
+
+class StoreBookAccountsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The sheet's layout, for the names of the lines.
+    layout: list[StoreBookColumnSpec]
+    # The lines a department may be put on.
+    targets: list[str]
+    departments: list[StoreBookAccountDepartment]
+    fixed: list[StoreBookAccountFixed]
+    last_close: StoreBookAccountLastClose | None
+
+
+class StoreBookAccountChange(BaseModel):
+    """Put one department on a line. `line` null puts it back on what
+    its type says."""
+    model_config = ConfigDict(extra="forbid")
+
+    department_id: int = Field(..., ge=1)
+    line: str | None = Field(None, min_length=1, max_length=40)
+    effect: Literal[1, -1] = 1
+
+
+class StoreBookAccountsUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    departments: list[StoreBookAccountChange] = Field(
+        ..., min_length=1, max_length=500,
+    )
+
+
 __all__ = [
+    "StoreBookAccountChange", "StoreBookAccountDepartment",
+    "StoreBookAccountFixed", "StoreBookAccountLastClose",
+    "StoreBookAccountsResponse", "StoreBookAccountsUpdateRequest",
     "StoreBookColumnSpec", "StoreBookDayResponse", "StoreBookFieldSpec",
     "StoreBookLockRequest", "StoreBookMonthResponse", "StoreBookMonthRow",
     "StoreBookRegisterDay", "StoreBookRegisterItem",

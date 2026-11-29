@@ -78,6 +78,7 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "Schedule": "Horario",
   "Settings": "Configuración",
   "Daily book": "Libro diario",
+  "Chart of accounts": "Catálogo de cuentas",
   "Store reports": "Reportes de la tienda",
   "Stores": "Tiendas",
   "Support": "Soporte",

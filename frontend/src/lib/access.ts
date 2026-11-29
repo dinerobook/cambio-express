@@ -119,6 +119,8 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   // ── Store (retail) books ───────────────────────────────────
   { path: "/store-book", perm: "day_close.read" },
   { path: "/store-book/day", perm: "day_close.read" },
+  // Setup: who may edit the book may say where a department goes.
+  { path: "/store-book/accounts", perm: "day_close.update" },
   { path: "/pos-import", perm: "day_close.update" },
   { path: "/transactions", perm: "day_close.read" },
   { path: "/transactions/items", perm: "day_close.read" },

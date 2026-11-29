@@ -1,0 +1,489 @@
+import { useMemo, useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+
+import {
+  saveStoreBookAccounts, storeBookLabel, useStoreBookAccounts,
+  type StoreBookAccountDepartment, type StoreBookAccounts,
+} from "../api/storebook";
+import { ApiError, apiErrorMessage } from "../lib/api";
+import { getCurrentIdentity } from "../lib/auth";
+import { TYPE_LABEL } from "../lib/departmentTypes";
+import { formatDayLabel } from "../lib/datetime";
+import { fmtMoney2, fmtNumber } from "../lib/formatters";
+import { useUnsavedGuard } from "../lib/useUnsavedGuard";
+import {
+  Alert, Button, ButtonLink, Card, EmptyState, ErrorState, FormActions,
+  InfoTip, Input, Loading, PageHeader, PageShell, Pill, Section,
+  SegmentedControl, Select, useToast,
+} from "../components/ui";
+import { PageCrumbs } from "../components/PageCrumbs";
+import { useT, type MessageKey } from "../i18n";
+import { navWord } from "../i18n/navWords";
+import type { DepartmentType } from "../api/dayclose";
+import styles from "./StoreBookAccounts.module.css";
+
+// /app/store-book/accounts — the chart of accounts.
+//
+// Which daily book line each register department's sales go to, and
+// whether they are added to it or subtracted from it. One rule, shown
+// on every row: a line is the sum of what is put on it. The server
+// owns the arithmetic (`api/Modules/StoreBook/Services/accounts.py`);
+// this page only turns one department's latest figure around its
+// plus or minus so the person sees what their choice does.
+//
+// A department goes to a daily book line, to MERCHANDISE (its sales
+// stay in the register's tax report split, Taxable / Non tax) or to
+// NONE (on no line).
+
+const MERCHANDISE = "merchandise";
+const NONE = "none";
+
+type Choice = { line: string; effect: 1 | -1 };
+type Show = "all" | "changed" | "none";
+
+const FIXED_SOURCE: Record<string, MessageKey> = {
+  tax_report_taxed: "coa.fixed.tax_report_taxed",
+  tax_report_untaxed: "coa.fixed.tax_report_untaxed",
+  tax_collected: "coa.fixed.tax_collected",
+  payment_types: "coa.fixed.payment_types",
+  pay_at_pump: "coa.fixed.pay_at_pump",
+  payouts: "coa.fixed.payouts",
+};
+
+const PROBLEM: Record<string, MessageKey> = {
+  tax_split: "coa.problem.tax_split",
+  departments: "coa.problem.departments",
+  waiting: "coa.problem.waiting",
+};
+
+function isLine(line: string): boolean {
+  return line !== MERCHANDISE && line !== NONE;
+}
+
+function sameChoice(a: Choice, b: Choice): boolean {
+  // The effect only means something on a real line.
+  return a.line === b.line && (!isLine(a.line) || a.effect === b.effect);
+}
+
+/** A cents amount with its sign always written: +$497.00, -$120.00. */
+function signedMoney(cents: number): string {
+  return (cents > 0 ? "+" : "") + fmtMoney2(cents / 100);
+}
+
+type LineGroup = { label: string; lines: { key: string; label: string }[] };
+
+/** The lines a department may be put on, named and grouped the way
+ *  the sheet groups them. A line whose own name says little ("Amount",
+ *  "Purchases") carries its section's name. */
+function lineGroups(data: StoreBookAccounts): LineGroup[] {
+  const targets = new Set(data.targets);
+  const groups: LineGroup[] = [];
+  for (const column of data.layout) {
+    const lines: LineGroup["lines"] = [];
+    for (const section of column.sections) {
+      const sectionName = storeBookLabel(section.key, section.label);
+      for (const field of section.fields) {
+        if (!targets.has(field.key)) continue;
+        const name = storeBookLabel(field.key, field.label);
+        let label = name;
+        if (section.fields.length === 1) {
+          if (sectionName.length > name.length) label = sectionName;
+        } else if (!name.toLowerCase().startsWith(sectionName.toLowerCase())) {
+          label = `${sectionName} · ${name}`;
+        }
+        lines.push({ key: field.key, label });
+      }
+    }
+    if (lines.length > 0) {
+      groups.push({
+        label: storeBookLabel(column.column, column.label, "column"),
+        lines,
+      });
+    }
+  }
+  return groups;
+}
+
+export default function StoreBookAccounts() {
+  const t = useT();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const { data, isLoading, isError, error, refetch, isFetching } =
+    useStoreBookAccounts();
+
+  // Only what the person changed and has not saved, by department.
+  const [draft, setDraft] = useState<Record<number, Choice>>({});
+  const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [show, setShow] = useState<Show>("all");
+
+  const groups = useMemo(() => (data ? lineGroups(data) : []), [data]);
+  const lineNames = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const group of groups) {
+      for (const line of group.lines) names.set(line.key, line.label);
+    }
+    return names;
+  }, [groups]);
+
+  const departments = data?.departments ?? [];
+  const saved = (d: StoreBookAccountDepartment): Choice =>
+    ({ line: d.line, effect: d.effect });
+  const choiceOf = (d: StoreBookAccountDepartment): Choice =>
+    draft[d.department_id] ?? saved(d);
+  const defaultOf = (d: StoreBookAccountDepartment): Choice =>
+    ({ line: d.default_line, effect: d.default_effect });
+
+  const pending = departments.filter((d) => !sameChoice(choiceOf(d), saved(d)));
+  const dirty = pending.length > 0;
+  const guard = useUnsavedGuard(dirty && !busy);
+
+  function choose(d: StoreBookAccountDepartment, next: Choice) {
+    setSaveError(null);
+    setDraft((prev) => ({ ...prev, [d.department_id]: next }));
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!dirty || busy) return;
+    setBusy(true);
+    setSaveError(null);
+    try {
+      const next = await saveStoreBookAccounts(pending.map((d) => {
+        const choice = choiceOf(d);
+        return {
+          department_id: d.department_id, line: choice.line,
+          effect: isLine(choice.line) ? choice.effect : 1,
+        };
+      }));
+      queryClient.setQueryData(
+        ["storebook", "accounts", getCurrentIdentity()?.store_id], next,
+      );
+      // Days already open in this tab hold figures worked out the old way.
+      void queryClient.invalidateQueries({ queryKey: ["storebook", "day"] });
+      setDraft({});
+      toast({ message: t("coa.saved"), tone: "success" });
+    } catch (err) {
+      setSaveError(apiErrorMessage(err, t("coa.saveFailed")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const title = (
+    <>
+      {navWord("Chart of accounts")}
+      <InfoTip text={t("coa.tip")} />
+    </>
+  );
+
+  if (isLoading) {
+    return (
+      <PageShell>
+        <PageCrumbs />
+        <PageHeader title={title} />
+        <Loading />
+      </PageShell>
+    );
+  }
+  if (isError || !data) {
+    // 404 = this store has no register feed: say so, it is not a fault.
+    const off = error instanceof ApiError && error.status === 404;
+    return (
+      <PageShell>
+        <PageCrumbs />
+        <PageHeader title={title} />
+        {off ? (
+          <Card>
+            <EmptyState title={t("coa.off.title")} body={t("coa.off.body")} />
+          </Card>
+        ) : (
+          <ErrorState
+            message={apiErrorMessage(error, t("coa.loadFailed"))}
+            onRetry={() => { void refetch(); }}
+            busy={isFetching}
+          />
+        )}
+      </PageShell>
+    );
+  }
+
+  const needle = search.trim().toLowerCase();
+  const rows = departments.filter((d) => {
+    const choice = choiceOf(d);
+    if (show === "changed" && sameChoice(choice, defaultOf(d))) return false;
+    if (show === "none" && choice.line !== NONE) return false;
+    if (!needle) return true;
+    return (
+      d.name.toLowerCase().includes(needle)
+      || d.pos_codes.some((code) => code.toLowerCase().includes(needle))
+    );
+  });
+  const changedCount = departments.filter(
+    (d) => !sameChoice(choiceOf(d), defaultOf(d)),
+  ).length;
+  const noLineCount = departments.filter(
+    (d) => choiceOf(d).line === NONE,
+  ).length;
+  const lastClose = data.last_close;
+  const problem = lastClose && !lastClose.ready
+    ? PROBLEM[lastClose.problem] : undefined;
+
+  return (
+    <PageShell>
+      <PageCrumbs />
+      <PageHeader title={title} subtitle={t("coa.subtitle")} />
+
+      <Card padding="0">
+        <dl className={styles.stats}>
+          <div className={styles.stat}>
+            <dt>{t("coa.lastClose")}</dt>
+            <dd>
+              {lastClose ? formatDayLabel(lastClose.date) : t("coa.noClose")}
+            </dd>
+          </div>
+          <div className={styles.stat}>
+            <dt>{t("coa.stat.departments")}</dt>
+            <dd className={styles.num}>{fmtNumber(departments.length)}</dd>
+          </div>
+          <div className={styles.stat}>
+            <dt>{t("coa.stat.changed")}</dt>
+            <dd className={styles.num}>{fmtNumber(changedCount)}</dd>
+          </div>
+          <div className={styles.stat}>
+            <dt>{t("coa.stat.noLine")}</dt>
+            <dd className={styles.num}>{fmtNumber(noLineCount)}</dd>
+          </div>
+        </dl>
+      </Card>
+
+      {!lastClose && <Alert tone="info">{t("coa.noCloseHint")}</Alert>}
+      {problem && <Alert tone="warning">{t(problem)}</Alert>}
+
+      {departments.length === 0 ? (
+        <Card>
+          <EmptyState
+            title={t("coa.empty.title")}
+            body={t("coa.empty.body")}
+            cta={(
+              <ButtonLink to="/account/departments" tone="secondary">
+                {t("coa.empty.cta")}
+              </ButtonLink>
+            )}
+          />
+        </Card>
+      ) : (
+        <form onSubmit={onSubmit} className={styles.form}>
+          <Section title={t("coa.departments")}>
+            <div className={styles.controls}>
+              <Input
+                type="search" value={search}
+                className={styles.search}
+                placeholder={t("coa.search")}
+                aria-label={t("coa.search")}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <Select
+                className={styles.show}
+                value={show} aria-label={t("coa.show")}
+                onChange={(e) => setShow(e.target.value as Show)}
+              >
+                <option value="all">{t("coa.show.all")}</option>
+                <option value="changed">{t("coa.show.changed")}</option>
+                <option value="none">{t("coa.show.none")}</option>
+              </Select>
+            </div>
+
+            <Card padding="0">
+              <div className={styles.head} aria-hidden="true">
+                <span>{t("coa.col.department")}</span>
+                <span className={styles.right}>{t("coa.col.lastClose")}</span>
+                <span>{t("coa.col.goesTo")}</span>
+                <span>{t("coa.col.effect")}</span>
+                <span className={styles.right}>{t("coa.col.onLine")}</span>
+              </div>
+              {rows.length === 0 ? (
+                <p className={styles.noMatch}>{t("coa.noMatch")}</p>
+              ) : (
+                <ul className={styles.rows}>
+                  {rows.map((d) => (
+                    <DepartmentRow
+                      key={d.department_id}
+                      department={d}
+                      choice={choiceOf(d)}
+                      isSaved={sameChoice(choiceOf(d), saved(d))}
+                      isDefault={sameChoice(choiceOf(d), defaultOf(d))}
+                      groups={groups}
+                      lineNames={lineNames}
+                      disabled={busy}
+                      onChoose={(next) => choose(d, next)}
+                      onReset={() => choose(d, defaultOf(d))}
+                    />
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </Section>
+
+          {saveError && <Alert tone="error">{saveError}</Alert>}
+          <FormActions guard={guard} note={t("coa.applies")}>
+            <Button
+              tone="secondary" disabled={!dirty || busy}
+              onClick={() => { setDraft({}); setSaveError(null); }}
+            >
+              {t("permEditor.discard")}
+            </Button>
+            <Button type="submit" busy={busy} disabled={!dirty || busy}>
+              {t("common.saveChanges")}
+            </Button>
+          </FormActions>
+        </form>
+      )}
+
+      {data.fixed.length > 0 && (
+        <Section title={t("coa.fixed.title")}>
+          <Card padding="0">
+            <p className={styles.fixedHint}>{t("coa.fixed.hint")}</p>
+            <ul className={styles.fixedRows}>
+              {data.fixed.map((f) => {
+                const cents = lastClose?.ready
+                  ? lastClose.values[f.line] : undefined;
+                return (
+                  <li key={f.line} className={styles.fixedRow}>
+                    <span className={styles.fixedLine}>
+                      {lineNames.get(f.line) ?? f.line}
+                    </span>
+                    <span className={styles.fixedSource}>
+                      {t(FIXED_SOURCE[f.source], { numbers: f.detail })}
+                    </span>
+                    <span className={`${styles.num} ${styles.right}`}>
+                      {cents == null ? "—" : fmtMoney2(cents / 100)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+        </Section>
+      )}
+    </PageShell>
+  );
+}
+
+function DepartmentRow({
+  department: d, choice, isSaved, isDefault, groups, lineNames, disabled,
+  onChoose, onReset,
+}: {
+  department: StoreBookAccountDepartment;
+  choice: Choice;
+  isSaved: boolean;
+  isDefault: boolean;
+  groups: LineGroup[];
+  lineNames: Map<string, string>;
+  disabled: boolean;
+  onChoose: (next: Choice) => void;
+  onReset: () => void;
+}) {
+  const t = useT();
+  const onLine = isLine(choice.line);
+  const sold = d.last_amount_cents;
+  const typeKey = TYPE_LABEL[d.department_type as DepartmentType];
+  // A line the sheet dropped since this was saved still shows, so the
+  // person sees what is stored instead of a silently different value.
+  const knownLine = !onLine || lineNames.has(choice.line);
+
+  let result: string;
+  if (choice.line === MERCHANDISE) result = t("coa.result.merchandise");
+  else if (choice.line === NONE) result = t("coa.result.none");
+  else if (sold == null) result = "—";
+  else result = signedMoney(choice.effect * sold);
+
+  return (
+    <li className={styles.row} data-unsaved={!isSaved || undefined}>
+      <div className={styles.dept}>
+        <span className={styles.name}>{d.name}</span>
+        <span className={styles.meta}>
+          {t("coa.number", { numbers: d.pos_codes.join(", ") })}
+          {typeKey ? ` · ${t(typeKey)}` : ""}
+        </span>
+        <span className={styles.tags}>
+          {!d.is_active && <Pill tone="neutral">{t("coa.inactive")}</Pill>}
+          {!isDefault && <Pill tone="info">{t("coa.changed")}</Pill>}
+          {!isDefault && (
+            <button
+              type="button" className={styles.reset} disabled={disabled}
+              aria-label={t("coa.resetOf", { name: d.name })}
+              onClick={onReset}
+            >
+              {t("coa.reset")}
+            </button>
+          )}
+        </span>
+      </div>
+
+      <div className={styles.sold}>
+        <span className={styles.cellLabel}>{t("coa.col.lastClose")}</span>
+        <span className={styles.num}>
+          {sold == null ? "—" : fmtMoney2(sold / 100)}
+        </span>
+      </div>
+
+      <div className={styles.goesTo}>
+        <Select
+          value={choice.line} disabled={disabled}
+          aria-label={t("coa.goesToOf", { name: d.name })}
+          onChange={(e) => onChoose({
+            line: e.target.value,
+            // A fresh line starts on what the type says when that is
+            // its line, else on plain "add".
+            effect: e.target.value === d.default_line ? d.default_effect : 1,
+          })}
+        >
+          {groups.map((group) => (
+            <optgroup key={group.label} label={group.label}>
+              {group.lines.map((line) => (
+                <option key={line.key} value={line.key}>{line.label}</option>
+              ))}
+            </optgroup>
+          ))}
+          <optgroup label={t("coa.group.other")}>
+            <option value={MERCHANDISE}>{t("coa.opt.merchandise")}</option>
+            <option value={NONE}>{t("coa.opt.none")}</option>
+            {!knownLine && <option value={choice.line}>{choice.line}</option>}
+          </optgroup>
+        </Select>
+      </div>
+
+      <div className={styles.effect}>
+        {onLine ? (
+          <SegmentedControl<1 | -1>
+            fullWidth disabled={disabled}
+            aria-label={t("coa.effectOf", { name: d.name })}
+            value={choice.effect}
+            onChange={(effect) => onChoose({ line: choice.line, effect })}
+            options={[
+              {
+                value: 1,
+                label: <><span aria-hidden="true">+</span> {t("coa.add")}</>,
+              },
+              {
+                value: -1,
+                label: <><span aria-hidden="true">−</span> {t("coa.subtract")}</>,
+              },
+            ]}
+          />
+        ) : (
+          <span className={styles.noEffect} aria-hidden="true">—</span>
+        )}
+      </div>
+
+      <div className={styles.result}>
+        <span className={styles.cellLabel}>{t("coa.col.onLine")}</span>
+        <span className={onLine && sold != null ? styles.num : styles.resultText}>
+          {result}
+        </span>
+      </div>
+    </li>
+  );
+}

@@ -2,7 +2,8 @@
 
 > Loaded automatically when Claude reads a file in this folder. The
 > SPA side is `frontend/src/routes/StoreBookDay.tsx`,
-> `frontend/src/routes/StoreBookMonth.tsx` and
+> `frontend/src/routes/StoreBookMonth.tsx`,
+> `frontend/src/routes/StoreBookAccounts.tsx` and
 > `frontend/src/api/storebook.ts`.
 
 On screen the page is named **Daily book** (owner, 2026-11-23: "store
@@ -57,9 +58,10 @@ before changing it; the short version:
   register's first figure: `apply_import` fills an empty box, follows
   a box it filled itself, and otherwise only records the register's
   figure as the line's original (`retail_store_daily_entry_original`).
-- Lines come from department TYPES (Account → Departments), never
-  department numbers. Taxable and non taxable come from the tax
-  report, not the department report.
+- Each department goes where the chart of accounts says (below):
+  the store's own choice, else its TYPE (Account → Departments).
+  Never a department number. Taxable and non taxable come from the
+  tax report for every department left as merchandise.
 - All or nothing: a department number that is not set up, a missing
   report or a tax split that goes negative leaves the day unfilled
   with `problem` set. Never guess a line.
@@ -69,3 +71,43 @@ before changing it; the short version:
 - The figures were checked to the cent on three days of ONE store.
   Check a second store against its current back office before
   switching the flag on widely (`BACKLOG.md`).
+
+## The chart of accounts
+`Services/accounts.py`, table `retail_store_book_account`, page
+`/store-book/accounts` (sidebar: Retail, only with `register_day_book`
+on and Edit on the daily book). The owner asked for it on 2026-11-28
+(Modisoft calls its own such page "COA"); its UI is ours, not a copy.
+
+- **One rule, the page's promise:** a line is the sum of everything
+  put on it, each with its own plus or minus. Two departments on
+  Taxable with a plus, 500.00 and 300.00, make 800.00.
+- A department goes to a daily book line (`TARGET_LINES`: the Sales
+  and Tenders columns, never Opening balance, Gross sales or Closing
+  cash), to `merchandise` (its sales stay in the tax report split) or
+  to `none` (on no line; the day lists it).
+- **No row = the department follows its type** (`default_target`,
+  `TYPE_LINES`). The table holds only what a store changed; a choice
+  equal to the type is stored as no row. A store that never opens the
+  page keeps the figures it had: never fill the table with defaults.
+- `effect` is +1 or -1. A paid-out department arrives as a minus
+  amount; subtracting it leaves the positive figure its line holds,
+  which is why the lottery cashed types default to -1.
+- **Merchandise is not a sum of departments by default.** One
+  department (Drinks, Grocery) sells taxed and untaxed items: on a
+  real day no set of whole departments adds up to the tax report's
+  non-taxable figure. A department put on Taxable or Non tax by hand
+  is taken out of the tax report's total first and then added to the
+  line, so the Sales column still equals what the register sold. Only
+  a store with no `merchandise` department left gets plain sums
+  (`splits_by_tax_report`).
+- A department's figure is its sales after refunds and promotions
+  (`department_net_cents`); the register's own totals (tax, cards,
+  pay-at-pump, payouts) are ADDED to a line, never put over what a
+  department was put on it.
+- **A moved department must leave its old line.** `apply_import(...,
+  complete=True)` empties a box the register filled and no longer
+  reports (a typed number stays) and drops its original;
+  `is_pending` is true for such a day, so the day page takes it again
+  when it is opened. A locked day keeps its figures until unlocked.
+- Payment types (which numbers are cards) are still fixed in
+  `register_day.py`; the page shows them read-only (`BACKLOG.md`).

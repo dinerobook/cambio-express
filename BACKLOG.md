@@ -597,6 +597,16 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       snapshot. Booking tickets still writes register closes; the
       dashboard sales, department reports and journal export read
       them.
+- [x] Chart of accounts (owner, 2026-11-28): a store says which
+      daily book line each register department goes to, added or
+      subtracted (`/store-book/accounts`, same flag). The default is
+      the department's type, so nothing moves until a store changes
+      it (`api/Modules/StoreBook/CLAUDE.md`).
+- [ ] Chart of accounts, not built: payment types (which numbers are
+      cards, where an unknown one goes) are shown read-only and stay
+      fixed in code; a department puts only its sales on a line, not
+      its refunds, discounts or count separately; the owner has not
+      yet compared the page with Modisoft's own.
 - [ ] Before switching `register_day_book` on beyond the first store:
       check a second site against its current back office. Open
       points: payment types come as numbers (3 and 4 are taken as the

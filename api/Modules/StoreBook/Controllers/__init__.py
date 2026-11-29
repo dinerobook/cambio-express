@@ -1,6 +1,8 @@
 """StoreBook — Controllers.
 
   GET   /storebook/month?year=&month=   calendar month
+  GET   /storebook/accounts             the chart of accounts
+  PUT   /storebook/accounts             put departments on other lines
   GET   /storebook/{day}                one day's sheet + layout
   PATCH /storebook/{day}                partial operator edit
   POST  /storebook/{day}/lock           lock / unlock
@@ -30,6 +32,7 @@ from api.Modules.PosImport.Services.transactions import (
     register_stamp, store_timezone,
 )
 from api.Modules.StoreBook.Requests import (
+    StoreBookAccountsResponse, StoreBookAccountsUpdateRequest,
     StoreBookDayResponse, StoreBookLockRequest, StoreBookMonthResponse,
     StoreBookMonthRow, StoreBookRegisterDay, StoreBookRegisterItem,
     StoreBookRestoreRequest, StoreBookTotals, StoreBookUpdateRequest,
@@ -38,6 +41,9 @@ from api.Modules.StoreBook.Services import (
     COUNT_FIELDS, DayLockedError, StoreBookError, column_totals,
     get_or_create_entry, month_summary, originals_for, over_short_cents,
     restore_original, set_lock, update_entry,
+)
+from api.Modules.StoreBook.Services.accounts import (
+    AccountDepartmentNotFound, overview, save_changes,
 )
 from api.Modules.StoreBook.Services.register_day import (
     RegisterDayNotReady, RegisterItem, is_pending, pull_register_day,
@@ -155,6 +161,71 @@ def storebook_month_route(
             int(e.fuel_amount_cents or 0) for e in entries
         ),
     )
+
+
+def _require_register_feed(db: Session, store_id: int) -> None:
+    if not register_day_enabled(db, store_id):
+        raise HTTPException(
+            status_code=404,
+            detail="The register feed is not switched on for this store.",
+        )
+
+
+def _accounts_payload(db: Session, store_id: int) -> StoreBookAccountsResponse:
+    return StoreBookAccountsResponse(
+        layout=FIELD_GROUPS,  # type: ignore[arg-type]
+        **overview(db, store_id),
+    )
+
+
+# Before ``/{day}``, which would take "accounts" for a date.
+@router.get("/accounts", response_model=StoreBookAccountsResponse)
+def storebook_accounts_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> StoreBookAccountsResponse:
+    """The chart of accounts: which daily book line each register
+    department's sales go to. Setup, so it needs Edit on the daily
+    book, and only a store with the register feed has it."""
+    require_permission(claims, "day_close", "update")
+    store_id = resolve_store_scope(claims)
+    _require_register_feed(db, store_id)
+    return _accounts_payload(db, store_id)
+
+
+@router.put("/accounts", response_model=StoreBookAccountsResponse)
+def storebook_accounts_update_route(
+    body: StoreBookAccountsUpdateRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> StoreBookAccountsResponse:
+    """Put departments on other lines (or back on their type's). All
+    of it lands or none. Days already taken follow the next time they
+    are opened; a locked day keeps its figures until it is unlocked."""
+    require_permission(claims, "day_close", "update")
+    store_id = resolve_store_scope(claims)
+    _require_register_feed(db, store_id)
+    try:
+        changed = save_changes(
+            db, store_id, [c.model_dump() for c in body.departments],
+            user_id=int(claims["sub"]),
+        )
+    except AccountDepartmentNotFound as exc:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=str(exc))
+    except StoreBookError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc))
+    if changed:
+        audit_operator(
+            db, claims, target_type="store_book_account", action="update",
+            target_id=str(store_id),
+            summary=(
+                "changed the chart of accounts: " + "; ".join(changed)
+            )[:500],
+        )
+    db.commit()
+    return _accounts_payload(db, store_id)
 
 
 @router.get("/{day}", response_model=StoreBookDayResponse)
@@ -276,11 +347,7 @@ def storebook_register_route(
     refused like any other edit."""
     require_permission(claims, "day_close", "update")
     store_id = resolve_store_scope(claims)
-    if not register_day_enabled(db, store_id):
-        raise HTTPException(
-            status_code=404,
-            detail="The register feed is not switched on for this store.",
-        )
+    _require_register_feed(db, store_id)
     entry = get_or_create_entry(db, store_id, parse_iso_day(day, field="day"))
     try:
         pull_register_day(db, entry)

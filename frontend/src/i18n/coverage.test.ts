@@ -164,6 +164,7 @@ export const COVERED_FILES = [
   // Store daily book and register transactions
   "routes/StoreBookMonth.tsx",
   "routes/StoreBookDay.tsx",
+  "routes/StoreBookAccounts.tsx",
   "api/storebook.ts",
   "routes/Transactions.tsx",
   "routes/TransactionDetail.tsx",

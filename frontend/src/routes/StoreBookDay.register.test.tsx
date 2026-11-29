@@ -194,6 +194,33 @@ describe("Store daily book: taking the register's day close", () => {
       .not.toBeInTheDocument();
   });
 
+  // A department on no line is put on one on the Chart of accounts
+  // page; a payment type is not, so it gets no link.
+  it("links to the chart of accounts for a department on no line", async () => {
+    fetchDay.mockResolvedValue(sheet({
+      values: FROM_REGISTER, originals: FROM_REGISTER,
+      register_day: { ...REGISTER, unplaced: [
+        { kind: "department", code: "50", name: "Phone cards", amount_cents: 1_500 },
+      ] },
+    }));
+    renderPage();
+    expect(await screen.findByRole("link", { name: "Chart of accounts" }))
+      .toHaveAttribute("href", "/store-book/accounts");
+  });
+
+  it("offers no such link for a payment type on no line", async () => {
+    fetchDay.mockResolvedValue(sheet({
+      values: FROM_REGISTER, originals: FROM_REGISTER,
+      register_day: { ...REGISTER, unplaced: [
+        { kind: "payment_type", code: "8", name: "", amount_cents: 500 },
+      ] },
+    }));
+    renderPage();
+    await screen.findByLabelText("Lottery sales");
+    expect(screen.queryByRole("link", { name: "Chart of accounts" }))
+      .not.toBeInTheDocument();
+  });
+
   it("shows nothing about the register for a store without the feed", async () => {
     fetchDay.mockResolvedValue(sheet({ register_day: null }));
     renderPage();
