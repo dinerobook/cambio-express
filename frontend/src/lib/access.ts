@@ -121,6 +121,9 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/store-book/day", perm: "day_close.read" },
   // Setup: who may edit the book may say where a department goes.
   { path: "/store-book/accounts", perm: "day_close.update" },
+  // The fuel book sits beside the daily book: the same rights.
+  { path: "/fuel", perm: "day_close.read" },
+  { path: "/fuel/grades", perm: "day_close.read" },
   { path: "/pos-import", perm: "day_close.update" },
   { path: "/transactions", perm: "day_close.read" },
   { path: "/transactions/items", perm: "day_close.read" },

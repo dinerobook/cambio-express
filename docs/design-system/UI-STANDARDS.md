@@ -273,6 +273,11 @@ caption. Empty boxes are filled when the day opens; a number a person
 typed is never replaced, on the page or on the server
 (`api/Modules/StoreBook/CLAUDE.md`).
 
+It is one component, `components/RegisterFigure.tsx`: the daily book
+and the fuel book (gallons sold and the amount, "Register 508.114
+gal") both render it, and the caller only places it. A new page with
+a register figure under a typed box uses it, never its own caption.
+
 ### Bank vs daily book — reconciled status
 
 Whether bank money is already in the daily book shows the same way

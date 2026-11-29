@@ -1,0 +1,189 @@
+/* Fuel book — /app/fuel. One row per grade on a wide window; one card
+   per grade (each box with its own label) below 72rem, so nothing
+   ever scrolls sideways. */
+
+.sheet {
+  overflow: hidden;
+}
+
+.head,
+.row,
+.totals {
+  display: grid;
+  /* Grade · opening · delivered · sold · amount · books · stick in ·
+     stick gal · over/short. Sold and amount carry the register's
+     figure under them, so they get the most room. */
+  grid-template-columns:
+    minmax(7.5rem, 1.2fr) minmax(5.5rem, 1fr) minmax(5rem, 0.9fr)
+    minmax(7.5rem, 1.25fr) minmax(7.5rem, 1.25fr) minmax(5.5rem, 1fr)
+    minmax(4.5rem, 0.75fr) minmax(5rem, 0.9fr) minmax(5.5rem, 0.9fr);
+  gap: 0.6rem;
+  align-items: start;
+  padding: 0.7rem 1rem;
+}
+
+.head {
+  border-bottom: 1px solid var(--db-border);
+  color: var(--db-text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.row {
+  border-bottom: 1px solid var(--db-border);
+  transition: background-color 120ms ease;
+}
+
+.row:hover,
+.row:focus-within {
+  background: var(--db-surface-2);
+}
+
+.gradeCell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding-top: 0.35rem;
+  min-width: 0;
+}
+
+.gradeName {
+  font-family: var(--db-font-display);
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.gradeMeta {
+  color: var(--db-text-muted);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+/* Each box's name: hidden in the table (the header row says it),
+   shown on a card. */
+.cellLabel {
+  display: none;
+  color: var(--db-text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.figure {
+  padding-top: 0.45rem;
+  font-family: var(--db-font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--db-text);
+}
+
+.negative {
+  color: var(--db-negative);
+}
+
+.caption {
+  color: var(--db-text-muted);
+  font-size: 0.72rem;
+  line-height: 1.25;
+}
+
+.warn {
+  color: var(--db-warning);
+}
+
+.reg {
+  margin-top: 0.1rem;
+}
+
+.totals {
+  background: var(--db-surface-2);
+  font-family: var(--db-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.totalsLabel {
+  grid-column: 1 / 4;
+  font-family: var(--db-font-display);
+}
+
+.totalsSold {
+  grid-column: 4;
+}
+
+.totalsAmount {
+  grid-column: 5;
+}
+
+.quiet {
+  margin: 0;
+  color: var(--db-text-muted);
+  font-size: 0.85rem;
+}
+
+.alertText {
+  margin-right: 0.75rem;
+}
+
+@media (max-width: 72rem) {
+  .head {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    padding: 1rem;
+  }
+
+  .gradeCell {
+    grid-column: 1 / -1;
+    padding-top: 0;
+  }
+
+  .blank {
+    display: none;
+  }
+
+  .cellLabel {
+    display: block;
+  }
+
+  .figure {
+    padding-top: 0;
+  }
+
+  .totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .totalsLabel {
+    grid-column: 1 / -1;
+  }
+
+  .totalsSold,
+  .totalsAmount {
+    grid-column: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .totals .cellLabel {
+    display: block;
+    font-family: var(--db-font-body);
+  }
+}
+
+@media (max-width: 26rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -3991,6 +3991,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/fuel/day/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fuel Day Route
+         * @description One day's fuel book. Writes nothing: the first save creates
+         *     the day.
+         */
+        get: operations["fuel_day_route_fuel_day__day__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Fuel Day Update Route */
+        patch: operations["fuel_day_update_route_fuel_day__day__patch"];
+        trace?: never;
+    };
+    "/fuel/grades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fuel Grades Route */
+        get: operations["fuel_grades_route_fuel_grades_get"];
+        put?: never;
+        /** Fuel Grade Add Route */
+        post: operations["fuel_grade_add_route_fuel_grades_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fuel/grades/{grade_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Fuel Grade Delete Route */
+        delete: operations["fuel_grade_delete_route_fuel_grades__grade_id__delete"];
+        options?: never;
+        head?: never;
+        /** Fuel Grade Update Route */
+        patch: operations["fuel_grade_update_route_fuel_grades__grade_id__patch"];
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -12474,6 +12532,151 @@ export interface components {
             /** Email */
             email: string;
         };
+        /** FuelBlendPartRow */
+        FuelBlendPartRow: {
+            /** Percent */
+            percent: number;
+            /** Source Grade Id */
+            source_grade_id: number;
+            /** Source Name */
+            source_name: string;
+        };
+        /** FuelBlendPartWrite */
+        FuelBlendPartWrite: {
+            /** Percent */
+            percent: number;
+            /** Source Grade Id */
+            source_grade_id: number;
+        };
+        /** FuelBookGrade */
+        FuelBookGrade: {
+            /** Blend */
+            blend: components["schemas"]["FuelBlendPartRow"][];
+            /** Code */
+            code: string;
+            /** Id */
+            id: number;
+            /** In Use */
+            in_use: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tank" | "blend";
+            /** Name */
+            name: string;
+            /** Sort Order */
+            sort_order: number;
+        };
+        /**
+         * FuelDayLineRow
+         * @description One grade on the day. ``gallons_sold`` / ``amount_sold_cents``
+         *     are what a person typed (null: the register's figure counts);
+         *     ``sold_gallons`` / ``sold_amount_cents`` are what counts.
+         */
+        FuelDayLineRow: {
+            /** Amount Sold Cents */
+            amount_sold_cents: number | null;
+            /** Blend Out Gallons */
+            blend_out_gallons: number;
+            /** Books Gallons */
+            books_gallons: number | null;
+            /** Closing Gallons */
+            closing_gallons: number | null;
+            /** Closing Inches */
+            closing_inches: number | null;
+            /** Delivered Gallons */
+            delivered_gallons: number | null;
+            /** Gallons Sold */
+            gallons_sold: number | null;
+            /** Grade Id */
+            grade_id: number;
+            /** Large Over Short */
+            large_over_short: boolean;
+            /** Opening Estimated */
+            opening_estimated: boolean;
+            /** Opening From */
+            opening_from: string | null;
+            /** Opening Gallons */
+            opening_gallons: number | null;
+            /** Opening Inches */
+            opening_inches: number | null;
+            /** Over Short Gallons */
+            over_short_gallons: number | null;
+            /** Register Amount Cents */
+            register_amount_cents: number | null;
+            /** Register Gallons */
+            register_gallons: number | null;
+            /** Sold Amount Cents */
+            sold_amount_cents: number;
+            /** Sold Gallons */
+            sold_gallons: number;
+        };
+        /**
+         * FuelDayLineWrite
+         * @description A grade's five typed numbers; null clears one.
+         */
+        FuelDayLineWrite: {
+            /** Amount Sold Cents */
+            amount_sold_cents?: number | null;
+            /** Closing Gallons */
+            closing_gallons?: number | null;
+            /** Closing Inches */
+            closing_inches?: number | null;
+            /** Delivered Gallons */
+            delivered_gallons?: number | null;
+            /** Gallons Sold */
+            gallons_sold?: number | null;
+            /** Grade Id */
+            grade_id: number;
+        };
+        /** FuelDayResponse */
+        FuelDayResponse: {
+            /** Day */
+            day: string;
+            /** Grades */
+            grades: components["schemas"]["FuelBookGrade"][];
+            /** Has Register Data */
+            has_register_data: boolean;
+            /** Large Over Short Gallons */
+            large_over_short_gallons: number;
+            /** Lines */
+            lines: components["schemas"]["FuelDayLineRow"][];
+            /** Notes */
+            notes: string;
+            totals: components["schemas"]["FuelDayTotals"];
+            /** Unset */
+            unset: components["schemas"]["FuelUnsetGrade"][];
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /** FuelDayTotals */
+        FuelDayTotals: {
+            /** Amount Cents */
+            amount_cents: number;
+            /** Gallons */
+            gallons: number;
+        };
+        /** FuelDayUpdateRequest */
+        FuelDayUpdateRequest: {
+            /** Lines */
+            lines?: components["schemas"]["FuelDayLineWrite"][] | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /** FuelGradeCreateRequest */
+        FuelGradeCreateRequest: {
+            /** Code */
+            code: string;
+            /**
+             * Kind
+             * @default tank
+             * @enum {string}
+             */
+            kind: "tank" | "blend";
+            /** Name */
+            name: string;
+        };
         /** FuelGradeRow */
         FuelGradeRow: {
             /** Amount */
@@ -12484,6 +12687,43 @@ export interface components {
             gallons: number;
             /** Grade Id */
             grade_id: string;
+        };
+        /** FuelGradeUpdateRequest */
+        FuelGradeUpdateRequest: {
+            /** Blend */
+            blend?: components["schemas"]["FuelBlendPartWrite"][] | null;
+            /** Kind */
+            kind?: ("tank" | "blend") | null;
+            /** Name */
+            name?: string | null;
+            /** Sort Order */
+            sort_order?: number | null;
+        };
+        /** FuelGradesResponse */
+        FuelGradesResponse: {
+            /** Grades */
+            grades: components["schemas"]["FuelBookGrade"][];
+            /** Register Codes */
+            register_codes: components["schemas"]["FuelRegisterCode"][];
+        };
+        /**
+         * FuelRegisterCode
+         * @description A grade number the register sold that is not set up yet.
+         */
+        FuelRegisterCode: {
+            /** Code */
+            code: string;
+            /** Last Day */
+            last_day: string;
+        };
+        /** FuelUnsetGrade */
+        FuelUnsetGrade: {
+            /** Amount Cents */
+            amount_cents: number;
+            /** Code */
+            code: string;
+            /** Gallons */
+            gallons: number;
         };
         /** GameListResponse */
         GameListResponse: {
@@ -28630,6 +28870,224 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeatureFlagResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fuel_day_route_fuel_day__day__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                day: string;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelDayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fuel_day_update_route_fuel_day__day__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                day: string;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FuelDayUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelDayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fuel_grades_route_fuel_grades_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelGradesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fuel_grade_add_route_fuel_grades_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FuelGradeCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelGradesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fuel_grade_delete_route_fuel_grades__grade_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                grade_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelGradesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fuel_grade_update_route_fuel_grades__grade_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                grade_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FuelGradeUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelGradesResponse"];
                 };
             };
             /** @description Validation Error */

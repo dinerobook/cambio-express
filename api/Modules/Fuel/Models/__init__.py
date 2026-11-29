@@ -1,0 +1,181 @@
+"""Fuel — Models.
+
+``FuelGrade`` is a grade the store sells, named by the register's own
+grade number (Passport's FGM ``FuelGradeID``, "001"). A grade is a
+``tank`` (it has a tank and a stick reading) or a ``blend`` (mixed at
+the pump from other grades: ``FuelBlendPart`` says from which and how
+much of each).
+
+``FuelDay`` is one store day (its notes); ``FuelDayLine`` is one grade
+on that day. Every number a person types is nullable: NULL means
+"not typed". For gallons sold and the amount, NULL means "take the
+register's figure"; a typed number is kept over the register's.
+
+Gallons are a measure, not money: Float, like the register's own
+``sales_volume`` and the daily book's ``fuel_gallons``. Money is
+integer cents.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from sqlalchemy import (
+    BigInteger, Date, DateTime, Float, ForeignKey, Integer, String,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from api.Core.Clock import utc_now
+from api.Core.Database import Base
+
+TANK = "tank"
+BLEND = "blend"
+GRADE_KINDS = (TANK, BLEND)
+
+
+class FuelGrade(Base):
+    __tablename__ = "retail_fuel_grade"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    store_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    # The register's grade number, as text ("001"): leading zeros kept.
+    code: Mapped[str] = mapped_column(String(10), nullable=False)
+    name: Mapped[str] = mapped_column(String(40), nullable=False)
+    kind: Mapped[str] = mapped_column(
+        String(10), nullable=False, default=TANK, server_default=TANK,
+    )
+    sort_order: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0",
+    )
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=utc_now,
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=utc_now, onupdate=utc_now,
+    )
+    updated_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("tenancy_user.id"), nullable=True,
+    )
+
+    __table_args__ = (
+        UniqueConstraint("store_id", "code", name="uq_retail_fuel_grade_code"),
+    )
+
+    blend_parts: Mapped[list["FuelBlendPart"]] = relationship(
+        "FuelBlendPart", foreign_keys="FuelBlendPart.grade_id",
+        back_populates="grade", cascade="all, delete-orphan",
+        order_by="FuelBlendPart.id",
+    )
+
+
+class FuelBlendPart(Base):
+    """One grade a blend is mixed from, and its share in percent."""
+
+    __tablename__ = "retail_fuel_blend_part"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    store_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    grade_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("retail_fuel_grade.id", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    source_grade_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("retail_fuel_grade.id"), nullable=False,
+        index=True,
+    )
+    percent: Mapped[float] = mapped_column(Float, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "grade_id", "source_grade_id", name="uq_retail_fuel_blend_part",
+        ),
+    )
+
+    grade: Mapped[FuelGrade] = relationship(
+        "FuelGrade", foreign_keys=[grade_id], back_populates="blend_parts",
+    )
+
+
+class FuelDay(Base):
+    """One store's fuel book for one day. Created by the first save:
+    opening a day writes nothing."""
+
+    __tablename__ = "retail_fuel_day"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    store_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    notes: Mapped[str] = mapped_column(
+        String(1000), nullable=False, default="", server_default="",
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=utc_now, onupdate=utc_now,
+    )
+    updated_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("tenancy_user.id"), nullable=True,
+    )
+
+    __table_args__ = (
+        UniqueConstraint("store_id", "day", name="uq_retail_fuel_day"),
+    )
+
+    lines: Mapped[list["FuelDayLine"]] = relationship(
+        "FuelDayLine", back_populates="fuel_day",
+        cascade="all, delete-orphan",
+    )
+
+
+class FuelDayLine(Base):
+    """One grade on one day: only what a person typed."""
+
+    __tablename__ = "retail_fuel_day_line"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    store_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    fuel_day_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("retail_fuel_day.id", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    grade_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("retail_fuel_grade.id"), nullable=False,
+        index=True,
+    )
+    # NULL = take the register's figure.
+    gallons_sold: Mapped[float | None] = mapped_column(Float, nullable=True)
+    amount_sold_cents: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True,
+    )
+    # What the company delivered (gallons into the tank that day).
+    delivered_gallons: Mapped[float | None] = mapped_column(
+        Float, nullable=True,
+    )
+    # The stick reading when the day closed. It is the next day's
+    # opening.
+    closing_inches: Mapped[float | None] = mapped_column(Float, nullable=True)
+    closing_gallons: Mapped[float | None] = mapped_column(
+        Float, nullable=True,
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "fuel_day_id", "grade_id", name="uq_retail_fuel_day_line",
+        ),
+    )
+
+    fuel_day: Mapped[FuelDay] = relationship(
+        "FuelDay", back_populates="lines",
+    )
+
+
+__all__ = [
+    "BLEND", "FuelBlendPart", "FuelDay", "FuelDayLine", "FuelGrade",
+    "GRADE_KINDS", "TANK",
+]

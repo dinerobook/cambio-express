@@ -1,0 +1,524 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+
+import {
+  updateFuelDay, useFuelDay,
+  type FuelDay as FuelDaySheet, type FuelDayLine, type FuelDayLineWrite,
+  type FuelGrade,
+} from "../api/fuel";
+import {
+  Alert, ButtonLink, Card, EmptyState, ErrorState, Field, Input, Loading,
+  PageShell, PeriodStepper, Pill, Textarea,
+} from "../components/ui";
+import { DayStepLabel, DayToolbar } from "../components/DayBookChrome";
+import { FuelTabs } from "../components/FuelTabs";
+import { PageCrumbs } from "../components/PageCrumbs";
+import { RegisterFigure } from "../components/RegisterFigure";
+import { canDo } from "../lib/access";
+import { ApiError, apiErrorMessage } from "../lib/api";
+import { getCurrentIdentity } from "../lib/auth";
+import { addDaysIso, formatDate, formatDayLabel, formatTime, todayIso } from "../lib/datetime";
+import { fmtMoney2, fmtQuantity } from "../lib/formatters";
+import { useT } from "../i18n";
+import styles from "./FuelDay.module.css";
+
+// /app/fuel?date=YYYY-MM-DD — the fuel book for one day.
+//
+// One row per grade. What the pumps sold comes from the register's
+// fuel report; what the company delivered and the closing stick are
+// typed. The server works out the rest (`api/Modules/Fuel/Services`):
+//
+//   opening    = the last stick, carried forward
+//   books      = opening + delivered − sold − what the blends took
+//   over/short = closing stick − books
+//
+// A blend (Plus) has no tank: it shows what it sold, and its gallons
+// come out of the tanks it is mixed from. Like the daily book, a row
+// is saved when the cursor leaves it.
+
+type FieldKey =
+  | "gallons_sold" | "amount_sold" | "delivered_gallons"
+  | "closing_inches" | "closing_gallons";
+
+const NOTES_KEY = "notes";
+
+type Buffer = Record<number, Record<FieldKey, string>>;
+
+function num(value: number | null | undefined): string {
+  return value == null ? "" : String(value);
+}
+
+/** The boxes of a line as the server sent them: a sold box shows the
+ *  register's figure until somebody types another. */
+function boxesOf(line: FuelDayLine): Record<FieldKey, string> {
+  const amount = line.amount_sold_cents ?? line.register_amount_cents;
+  return {
+    gallons_sold: num(line.gallons_sold ?? line.register_gallons),
+    amount_sold: amount == null ? "" : (amount / 100).toFixed(2),
+    delivered_gallons: num(line.delivered_gallons),
+    closing_inches: num(line.closing_inches),
+    closing_gallons: num(line.closing_gallons),
+  };
+}
+
+function parse(value: string): number | null {
+  const trimmed = value.trim();
+  if (trimmed === "") return null;
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? n : null;
+}
+
+export default function FuelDay() {
+  const t = useT();
+  const [sp, setSP] = useSearchParams();
+  const day = sp.get("date") || todayIso();
+  const qc = useQueryClient();
+  const { data, isLoading, isError, error, refetch } = useFuelDay(day);
+  const canEdit = canDo("day_close.update");
+
+  const [boxes, setBoxes] = useState<Buffer>({});
+  const [notes, setNotes] = useState("");
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
+  // Boxes typed in and not saved yet (`grade:field`), each with how
+  // many times: a fresh answer from the server fills every other box.
+  const dirty = useRef(new Map<string, number>());
+  const hydratedFor = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!data) return;
+    const fresh = hydratedFor.current !== data.day;
+    if (fresh) {
+      hydratedFor.current = data.day;
+      dirty.current.clear();
+      setSavedAt(null);
+      setServerError(null);
+    }
+    const typing = dirty.current;
+    setBoxes((prev) => {
+      const next: Buffer = {};
+      for (const line of data.lines) {
+        const sent = boxesOf(line);
+        const mine = prev[line.grade_id];
+        next[line.grade_id] = Object.fromEntries(
+          (Object.keys(sent) as FieldKey[]).map((k) => [
+            k,
+            typing.has(`${line.grade_id}:${k}`) && mine ? mine[k] : sent[k],
+          ]),
+        ) as Record<FieldKey, string>;
+      }
+      return next;
+    });
+    if (!typing.has(NOTES_KEY)) setNotes(data.notes);
+  }, [data]);
+
+  function goToDay(next: string) {
+    const params = new URLSearchParams(sp);
+    params.set("date", next);
+    setSP(params, { replace: true });
+  }
+
+  function setBox(gradeId: number, key: FieldKey, value: string) {
+    const k = `${gradeId}:${key}`;
+    dirty.current.set(k, (dirty.current.get(k) ?? 0) + 1);
+    setBoxes((b) => ({ ...b, [gradeId]: { ...b[gradeId], [key]: value } }));
+  }
+
+  async function send(keys: string[], body: Parameters<typeof updateFuelDay>[1]) {
+    const sent = keys.map((k) => [k, dirty.current.get(k)] as const);
+    setServerError(null);
+    try {
+      const next = await updateFuelDay(day, body);
+      for (const [k, stamp] of sent) {
+        if (dirty.current.get(k) === stamp) dirty.current.delete(k);
+      }
+      const storeId = getCurrentIdentity()?.store_id;
+      qc.setQueryData<FuelDaySheet>(["fuel", "day", storeId, next.day], next);
+      // Other days open from this day's stick: fetch them afresh.
+      void qc.invalidateQueries({
+        queryKey: ["fuel", "day"],
+        predicate: (q) => q.queryKey[3] !== next.day,
+      });
+      setSavedAt(new Date());
+    } catch (err) {
+      setServerError(apiErrorMessage(err, t("fuel.saveFailed")));
+    }
+  }
+
+  /** Save a grade's row if any of its boxes was typed in. A box
+   *  nobody touched sends what the server has, so a register figure
+   *  shown in a box is never stored as typed. */
+  function saveRow(line: FuelDayLine) {
+    if (!canEdit) return;
+    const keys = (Object.keys(boxesOf(line)) as FieldKey[])
+      .map((k) => `${line.grade_id}:${k}`);
+    if (!keys.some((k) => dirty.current.has(k))) return;
+    const box = boxes[line.grade_id] ?? boxesOf(line);
+    const touched = (k: FieldKey) => dirty.current.has(`${line.grade_id}:${k}`);
+    const amount = parse(box.amount_sold);
+    const write: FuelDayLineWrite = {
+      grade_id: line.grade_id,
+      gallons_sold: touched("gallons_sold")
+        ? parse(box.gallons_sold) : line.gallons_sold ?? null,
+      amount_sold_cents: touched("amount_sold")
+        ? (amount == null ? null : Math.round(amount * 100))
+        : line.amount_sold_cents ?? null,
+      delivered_gallons: parse(box.delivered_gallons),
+      closing_inches: parse(box.closing_inches),
+      closing_gallons: parse(box.closing_gallons),
+    };
+    void send(keys, { lines: [write] });
+  }
+
+  /** Put the register's figure back in a sold box and save it. */
+  function takeRegister(line: FuelDayLine, key: "gallons_sold" | "amount_sold") {
+    const k = `${line.grade_id}:${key}`;
+    dirty.current.delete(k);
+    const write: FuelDayLineWrite = {
+      grade_id: line.grade_id,
+      gallons_sold: key === "gallons_sold" ? null : line.gallons_sold ?? null,
+      amount_sold_cents: key === "amount_sold"
+        ? null : line.amount_sold_cents ?? null,
+      delivered_gallons: line.delivered_gallons ?? null,
+      closing_inches: line.closing_inches ?? null,
+      closing_gallons: line.closing_gallons ?? null,
+    };
+    void send([k], { lines: [write] });
+  }
+
+  const grades = new Map<number, FuelGrade>(
+    (data?.grades ?? []).map((g) => [g.id, g]),
+  );
+  const notFound = error instanceof ApiError && error.status === 404;
+
+  return (
+    <PageShell gap="1rem">
+      <DayToolbar
+        lead={<PageCrumbs current={formatDayLabel(day)} />}
+        trail={savedAt ? (
+          <Pill tone="accent">{t("daily.savedAt", { time: formatTime(savedAt) })}</Pill>
+        ) : null}
+      >
+        <PeriodStepper
+          unit="day"
+          variant="chevrons"
+          arrowKeys
+          onPrev={() => goToDay(addDaysIso(day, -1))}
+          onNext={() => goToDay(addDaysIso(day, 1))}
+          onToday={day === todayIso() ? undefined : () => goToDay(todayIso())}
+        >
+          <DayStepLabel>{formatDayLabel(day)}</DayStepLabel>
+        </PeriodStepper>
+      </DayToolbar>
+
+      <FuelTabs />
+
+      {isLoading && <Loading />}
+      {!isLoading && (isError || !data) && (
+        // 404 = the fuel book is not switched on here: not a fault.
+        notFound ? (
+          <Card>
+            <EmptyState title={t("fuel.off.title")} body={t("fuel.off.body")} />
+          </Card>
+        ) : (
+          <ErrorState
+            message={apiErrorMessage(error, t("fuel.loadFailed"))}
+            onRetry={() => { void refetch(); }}
+          />
+        )
+      )}
+
+      {data && data.grades.length === 0 && (
+        <Card>
+          <EmptyState
+            title={t("fuel.empty.title")}
+            body={t("fuel.empty.body")}
+            cta={(
+              <ButtonLink to="/fuel/grades" tone="primary" size="sm">
+                {t("fuel.empty.cta")}
+              </ButtonLink>
+            )}
+          />
+        </Card>
+      )}
+
+      {data && data.grades.length > 0 && (
+        <>
+          {serverError && <Alert tone="error">{serverError}</Alert>}
+          {data.unset.length > 0 && (
+            <Alert tone="warning">
+              <span className={styles.alertText}>
+                {t("fuel.unset", {
+                  grades: data.unset.map((u) => t("fuel.unsetGrade", {
+                    code: u.code,
+                    gallons: fmtQuantity(u.gallons),
+                    amount: fmtMoney2(u.amount_cents / 100),
+                  })).join(", "),
+                })}
+              </span>
+              <ButtonLink to="/fuel/grades" tone="secondary" size="sm">
+                {t("fuel.unsetLink")}
+              </ButtonLink>
+            </Alert>
+          )}
+          {!data.has_register_data && (
+            <p className={styles.quiet}>{t("fuel.noRegister")}</p>
+          )}
+
+          <Card padding="0" className={styles.sheet}>
+            <div className={styles.head} aria-hidden="true">
+              <span>{t("fuel.col.grade")}</span>
+              <span>{t("fuel.col.opening")}</span>
+              <span>{t("fuel.col.delivered")}</span>
+              <span>{t("fuel.col.sold")}</span>
+              <span>{t("fuel.col.amount")}</span>
+              <span>{t("fuel.col.books")}</span>
+              <span>{t("fuel.col.closingInches")}</span>
+              <span>{t("fuel.col.closingGallons")}</span>
+              <span>{t("fuel.col.overShort")}</span>
+            </div>
+            {data.lines.map((line) => {
+              const grade = grades.get(line.grade_id);
+              if (!grade) return null;
+              return (
+                <GradeRow
+                  key={line.grade_id}
+                  grade={grade}
+                  line={line}
+                  box={boxes[line.grade_id] ?? boxesOf(line)}
+                  readOnly={!canEdit}
+                  large={data.large_over_short_gallons}
+                  onBox={(key, value) => setBox(line.grade_id, key, value)}
+                  onLeave={() => saveRow(line)}
+                  onUseRegister={(key) => takeRegister(line, key)}
+                />
+              );
+            })}
+            <div className={styles.totals}>
+              <span className={styles.totalsLabel}>{t("fuel.total")}</span>
+              <span className={styles.totalsSold}>
+                <span className={styles.cellLabel}>{t("fuel.col.sold")}</span>
+                {t("fuel.gal", { gallons: fmtQuantity(data.totals.gallons) })}
+              </span>
+              <span className={styles.totalsAmount}>
+                <span className={styles.cellLabel}>{t("fuel.col.amount")}</span>
+                {fmtMoney2(data.totals.amount_cents / 100)}
+              </span>
+            </div>
+          </Card>
+
+          <Card>
+            <Field label={t("fuel.notes")}>
+              <Textarea
+                rows={3}
+                value={notes}
+                disabled={!canEdit}
+                maxLength={1000}
+                onChange={(e) => {
+                  dirty.current.set(NOTES_KEY, (dirty.current.get(NOTES_KEY) ?? 0) + 1);
+                  setNotes(e.target.value);
+                }}
+                onBlur={() => {
+                  if (canEdit && dirty.current.has(NOTES_KEY)) {
+                    void send([NOTES_KEY], { notes });
+                  }
+                }}
+              />
+            </Field>
+          </Card>
+        </>
+      )}
+    </PageShell>
+  );
+}
+
+
+/** One grade on the day. On a wide window it is a row of the table;
+ *  on a phone, a card whose boxes carry their own labels. */
+function GradeRow({
+  grade, line, box, readOnly, large, onBox, onLeave, onUseRegister,
+}: {
+  grade: FuelGrade;
+  line: FuelDayLine;
+  box: Record<FieldKey, string>;
+  readOnly: boolean;
+  large: number;
+  onBox: (key: FieldKey, value: string) => void;
+  onLeave: () => void;
+  onUseRegister: (key: "gallons_sold" | "amount_sold") => void;
+}) {
+  const t = useT();
+  const tank = grade.kind === "tank";
+  const typedGallons = parse(box.gallons_sold);
+  const typedAmount = parse(box.amount_sold);
+
+  const box_ = (
+    key: FieldKey, label: string, step: string, extra?: ReactNode,
+  ) => (
+    <div className={styles.cell} data-field={key}>
+      <span className={styles.cellLabel}>{label}</span>
+      <Input
+        type="number" inputMode="decimal" step={step} min="0"
+        aria-label={t("fuel.boxOf", { field: label, grade: grade.name })}
+        value={box[key]}
+        disabled={readOnly}
+        onChange={(e) => onBox(key, e.target.value)}
+      />
+      {extra}
+    </div>
+  );
+
+  return (
+    <div
+      className={styles.row}
+      role="group"
+      aria-label={grade.name}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) onLeave();
+      }}
+    >
+      <div className={styles.gradeCell}>
+        <span className={styles.gradeName}>{grade.name}</span>
+        <span className={styles.gradeMeta}>
+          {tank ? t("fuel.gradeNumber", { code: grade.code }) : mixText(grade, t)}
+        </span>
+      </div>
+
+      {tank ? (
+        <div className={styles.cell} data-field="opening">
+          <span className={styles.cellLabel}>{t("fuel.col.opening")}</span>
+          <Opening line={line} />
+        </div>
+      ) : <div className={styles.blank} aria-hidden="true" />}
+
+      {tank
+        ? box_("delivered_gallons", t("fuel.col.delivered"), "0.001")
+        : <div className={styles.blank} aria-hidden="true" />}
+
+      {box_("gallons_sold", t("fuel.col.sold"), "0.001", (
+        <RegisterCaption
+          register={line.register_gallons}
+          typed={typedGallons}
+          text={line.register_gallons == null ? "" : t("fuel.gal", {
+            gallons: fmtQuantity(line.register_gallons),
+          })}
+          readOnly={readOnly}
+          onUse={() => onUseRegister("gallons_sold")}
+        />
+      ))}
+      {box_("amount_sold", t("fuel.col.amount"), "0.01", (
+        <RegisterCaption
+          register={line.register_amount_cents == null
+            ? null : line.register_amount_cents / 100}
+          typed={typedAmount}
+          text={line.register_amount_cents == null
+            ? "" : fmtMoney2(line.register_amount_cents / 100)}
+          readOnly={readOnly}
+          onUse={() => onUseRegister("amount_sold")}
+        />
+      ))}
+
+      {tank ? (
+        <div className={styles.cell} data-field="books">
+          <span className={styles.cellLabel}>{t("fuel.col.books")}</span>
+          <span className={styles.figure}>
+            {line.books_gallons == null ? "—" : fmtQuantity(line.books_gallons)}
+          </span>
+          {line.blend_out_gallons > 0 && (
+            <span className={styles.caption}>
+              {t("fuel.blendOut", { gallons: fmtQuantity(line.blend_out_gallons) })}
+            </span>
+          )}
+        </div>
+      ) : <div className={styles.blank} aria-hidden="true" />}
+
+      {tank
+        ? box_("closing_inches", t("fuel.col.closingInches"), "0.01")
+        : <div className={styles.blank} aria-hidden="true" />}
+      {tank
+        ? box_("closing_gallons", t("fuel.col.closingGallons"), "0.001")
+        : <div className={styles.blank} aria-hidden="true" />}
+
+      {tank ? (
+        <div className={styles.cell} data-field="over_short">
+          <span className={styles.cellLabel}>{t("fuel.col.overShort")}</span>
+          <OverShort line={line} large={large} />
+        </div>
+      ) : <div className={styles.blank} aria-hidden="true" />}
+    </div>
+  );
+}
+
+function mixText(grade: FuelGrade, t: ReturnType<typeof useT>): string {
+  if (grade.blend.length === 0) return t("fuel.mixNotSet");
+  return grade.blend
+    .map((p) => t("fuel.mixPart", {
+      percent: fmtQuantity(p.percent), grade: p.source_name,
+    }))
+    .join(" · ");
+}
+
+function Opening({ line }: { line: FuelDayLine }) {
+  const t = useT();
+  if (line.opening_gallons == null) {
+    return <span className={styles.caption}>{t("fuel.noStickYet")}</span>;
+  }
+  return (
+    <>
+      <span className={styles.figure}>{fmtQuantity(line.opening_gallons)}</span>
+      {line.opening_estimated ? (
+        <span className={`${styles.caption} ${styles.warn}`}>
+          {t("fuel.estimated", { date: formatDate(line.opening_from) })}
+        </span>
+      ) : line.opening_inches != null ? (
+        <span className={styles.caption}>
+          {t("fuel.inches", { inches: fmtQuantity(line.opening_inches) })}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+function OverShort({ line, large }: { line: FuelDayLine; large: number }) {
+  const t = useT();
+  const value = line.over_short_gallons;
+  if (value == null) return <span className={styles.figure}>—</span>;
+  const sign = value > 0 ? "+" : "";
+  return (
+    <>
+      <span className={`${styles.figure} ${value < 0 ? styles.negative : ""}`}>
+        {sign}{fmtQuantity(value)}
+      </span>
+      {line.large_over_short && (
+        <span title={t("fuel.checkStickTip", { gallons: fmtQuantity(large) })}>
+          <Pill tone="warning" dot>{t("fuel.checkStick")}</Pill>
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Under a sold box: the register's figure (shared with the daily
+ *  book), matching or not, with "Use". Nothing when the register sent
+ *  nothing. */
+function RegisterCaption({
+  register, typed, text, readOnly, onUse,
+}: {
+  register: number | null | undefined;
+  typed: number | null;
+  text: string;
+  readOnly: boolean;
+  onUse: () => void;
+}) {
+  if (register == null) return null;
+  const differs = typed == null || Math.abs(typed - register) > 0.0005;
+  return (
+    <RegisterFigure
+      className={styles.reg}
+      value={text}
+      differs={differs}
+      onUse={readOnly ? undefined : onUse}
+    />
+  );
+}

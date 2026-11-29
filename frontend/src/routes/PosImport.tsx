@@ -11,7 +11,7 @@ import {
 import { apiErrorMessage } from "../lib/api";
 import { fileToBase64 } from "../lib/files";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
-import { fmtMoney2 } from "../lib/formatters";
+import { fmtMoney2, fmtQuantity } from "../lib/formatters";
 import {
   formatDate, formatDateTime, formatTime,
 } from "../lib/datetime";
@@ -626,12 +626,6 @@ function fmtFigure(n: number): string {
   return n.toLocaleString(undefined, {
     minimumFractionDigits: 2, maximumFractionDigits: 2,
   });
-}
-
-/** Gallons and quantities as the register states them: up to three
- *  decimals (fuel volume is metered to the thousandth). */
-function fmtQuantity(n: number): string {
-  return n.toLocaleString(undefined, { maximumFractionDigits: 3 });
 }
 
 function MovementDayPanel({ day, onClose }: { day: string; onClose: () => void }) {
