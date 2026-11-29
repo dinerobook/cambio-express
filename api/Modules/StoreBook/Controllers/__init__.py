@@ -3,6 +3,9 @@
   GET   /storebook/month?year=&month=   calendar month
   GET   /storebook/accounts             the chart of accounts
   PUT   /storebook/accounts             put departments on other lines
+  POST  /storebook/lines                add a line of the store's own
+  PATCH /storebook/lines/{key}          rename / hide / show a line
+  DELETE /storebook/lines/{key}         delete an unused own line
   GET   /storebook/{day}                one day's sheet + layout
   PATCH /storebook/{day}                partial operator edit
   POST  /storebook/{day}/lock           lock / unlock
@@ -33,6 +36,7 @@ from api.Modules.PosImport.Services.transactions import (
 )
 from api.Modules.StoreBook.Requests import (
     StoreBookAccountsResponse, StoreBookAccountsUpdateRequest,
+    StoreBookLineCreateRequest, StoreBookLineRow, StoreBookLineUpdateRequest,
     StoreBookDayResponse, StoreBookLockRequest, StoreBookMonthResponse,
     StoreBookMonthRow, StoreBookRegisterDay, StoreBookRegisterItem,
     StoreBookRestoreRequest, StoreBookTotals, StoreBookUpdateRequest,
@@ -44,6 +48,10 @@ from api.Modules.StoreBook.Services import (
 )
 from api.Modules.StoreBook.Services.accounts import (
     AccountDepartmentNotFound, overview, save_changes,
+)
+from api.Modules.StoreBook.Services.lines import (
+    LineNotFound, add_line, delete_line, layout_for, lines_overview,
+    own_values, update_line,
 )
 from api.Modules.StoreBook.Services.register_day import (
     RegisterDayNotReady, RegisterItem, is_pending, pull_register_day,
@@ -90,15 +98,20 @@ def _register_payload(
 
 def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
     totals = column_totals(entry)
+    store_id = int(entry.store_id)
     return StoreBookDayResponse(
         entry_date=entry.entry_date.isoformat(),
-        store_id=int(entry.store_id),
+        store_id=store_id,
         values={
-            key: int(getattr(entry, f"{key}_cents", 0) or 0)
-            for column in FIELD_GROUPS
-            for section in column["sections"]
-            for field in section["fields"]
-            for key in (field["key"],)
+            **{
+                key: int(getattr(entry, f"{key}_cents", 0) or 0)
+                for column in FIELD_GROUPS
+                for section in column["sections"]
+                for field in section["fields"]
+                for key in (field["key"],)
+            },
+            # The store's own lines (``line:<id>``).
+            **own_values(db, store_id, entry),
         },
         counts={
             key: float(getattr(entry, key, 0) or 0)
@@ -119,7 +132,9 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
         updated_at=(
             entry.updated_at.isoformat() if entry.updated_at else None
         ),
-        layout=FIELD_GROUPS,  # type: ignore[arg-type]
+        # The store's sheet: hidden lines left out unless this day
+        # holds something on them, its own lines added.
+        layout=layout_for(db, store_id, entry),  # type: ignore[arg-type]
         register_day=_register_payload(db, entry),
     )
 
@@ -173,9 +188,104 @@ def _require_register_feed(db: Session, store_id: int) -> None:
 
 def _accounts_payload(db: Session, store_id: int) -> StoreBookAccountsResponse:
     return StoreBookAccountsResponse(
-        layout=FIELD_GROUPS,  # type: ignore[arg-type]
+        layout=layout_for(  # type: ignore[arg-type]
+            db, store_id, include_hidden=True,
+        ),
+        lines=[StoreBookLineRow(**row) for row in lines_overview(db, store_id)],
         **overview(db, store_id),
     )
+
+
+def _audit_lines(
+    db: Session, claims: dict[str, Any], store_id: int, summary: str,
+) -> None:
+    audit_operator(
+        db, claims, target_type="store_book_line", action="update",
+        target_id=str(store_id), summary=summary[:500],
+    )
+
+
+# A built-in line's key, or ``line:<id>`` for the store's own.
+_LINE_KEY = Path(..., min_length=1, max_length=40, pattern=r"^[a-z_]+$|^line:\d+$")
+
+
+@router.post("/lines", response_model=StoreBookAccountsResponse)
+def storebook_line_add_route(
+    body: StoreBookLineCreateRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> StoreBookAccountsResponse:
+    """Add a line of the store's own to a column of its daily book."""
+    require_permission(claims, "day_close", "update")
+    store_id = resolve_store_scope(claims)
+    _require_register_feed(db, store_id)
+    try:
+        line = add_line(
+            db, store_id, name=body.name, column=body.column,
+            user_id=int(claims["sub"]),
+        )
+    except StoreBookError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc))
+    _audit_lines(
+        db, claims, store_id,
+        f"added the daily book line {line.name!r} ({line.column})",
+    )
+    db.commit()
+    return _accounts_payload(db, store_id)
+
+
+@router.patch("/lines/{key}", response_model=StoreBookAccountsResponse)
+def storebook_line_update_route(
+    body: StoreBookLineUpdateRequest,
+    key: str = _LINE_KEY,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> StoreBookAccountsResponse:
+    """Rename the store's own line, or hide / show any line."""
+    require_permission(claims, "day_close", "update")
+    store_id = resolve_store_scope(claims)
+    _require_register_feed(db, store_id)
+    try:
+        changed = update_line(
+            db, store_id, key, name=body.name, hidden=body.hidden,
+            user_id=int(claims["sub"]),
+        )
+    except LineNotFound as exc:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=str(exc))
+    except StoreBookError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc))
+    if changed:
+        _audit_lines(db, claims, store_id, f"daily book line {changed}")
+    db.commit()
+    return _accounts_payload(db, store_id)
+
+
+@router.delete("/lines/{key}", response_model=StoreBookAccountsResponse)
+def storebook_line_delete_route(
+    key: str = _LINE_KEY,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> StoreBookAccountsResponse:
+    """Delete a line of the store's own that nothing uses yet. A line
+    with money, a register figure or a department on it is refused
+    (409): hide it instead."""
+    require_permission(claims, "day_close", "update")
+    store_id = resolve_store_scope(claims)
+    _require_register_feed(db, store_id)
+    try:
+        name = delete_line(db, store_id, key)
+    except LineNotFound as exc:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=str(exc))
+    except StoreBookError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))
+    _audit_lines(db, claims, store_id, f"deleted the daily book line {name!r}")
+    db.commit()
+    return _accounts_payload(db, store_id)
 
 
 # Before ``/{day}``, which would take "accounts" for a date.

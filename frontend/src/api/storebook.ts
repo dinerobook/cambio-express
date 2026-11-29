@@ -130,3 +130,39 @@ export async function saveStoreBookAccounts(
     method: "PUT", json: { departments },
   });
 }
+
+// ── The store's own lines ────────────────────────────────────
+// A store adds lines to its daily book, hides the ones it does not
+// use, renames or deletes its own. Every call answers with the whole
+// chart of accounts, so the page shows one consistent picture.
+
+export type StoreBookLineRow = components["schemas"]["StoreBookLineRow"];
+export type StoreBookLineColumn = StoreBookLineRow["column"];
+
+export async function addStoreBookLine(
+  name: string, column: StoreBookLineColumn,
+): Promise<StoreBookAccounts> {
+  return api<StoreBookAccounts>("/api/v2/storebook/lines", {
+    method: "POST", json: { name, column },
+  });
+}
+
+/** Rename the store's own line, or hide / show any line. */
+export async function updateStoreBookLine(
+  key: string, change: { name?: string; hidden?: boolean },
+): Promise<StoreBookAccounts> {
+  return api<StoreBookAccounts>(
+    `/api/v2/storebook/lines/${encodeURIComponent(key)}`,
+    { method: "PATCH", json: change },
+  );
+}
+
+/** Delete one of the store's own lines that nothing uses yet. */
+export async function deleteStoreBookLine(
+  key: string,
+): Promise<StoreBookAccounts> {
+  return api<StoreBookAccounts>(
+    `/api/v2/storebook/lines/${encodeURIComponent(key)}`,
+    { method: "DELETE" },
+  );
+}

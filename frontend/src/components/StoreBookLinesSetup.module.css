@@ -1,0 +1,129 @@
+/* The Chart of accounts page's Lines tab. Phone first: the add form
+ * stacks and the three columns are cards one under the other; from
+ * 40rem the form sits on one row, from 72rem the three columns stand
+ * side by side the way the daily book does. Tokens only. */
+
+.addForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.addButton {
+  display: flex;
+}
+
+.hint,
+.intro {
+  margin: 0.75rem 0 0;
+  font-size: 0.85rem;
+  color: var(--db-text-muted);
+}
+
+.intro {
+  margin: 0 0 0.75rem;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.columnHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--db-border);
+}
+
+.columnTitle {
+  margin: 0;
+  font-family: var(--db-font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.columnCount {
+  font-size: 0.8rem;
+  color: var(--db-text-muted);
+  white-space: nowrap;
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 1rem;
+  border-top: 1px solid var(--db-border-subtle);
+  min-height: 2.75rem;
+}
+
+.row:first-child {
+  border-top: 0;
+}
+
+/* A hidden line: dimmed AND marked with a "Hidden" pill (never by
+   colour alone). */
+.row[data-hidden] .name {
+  color: var(--db-text-muted);
+}
+
+.lineName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+
+.name {
+  color: var(--db-text);
+  overflow-wrap: anywhere;
+}
+
+.tags {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.tags:empty {
+  display: none;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: none;
+}
+
+.renameForm {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+@media (min-width: 40rem) {
+  .addForm {
+    grid-template-columns: minmax(0, 2fr) minmax(10rem, 1fr) auto;
+  }
+}
+
+@media (min-width: 72rem) {
+  .columns {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

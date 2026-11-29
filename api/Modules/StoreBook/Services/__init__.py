@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 from api.Core.Clock import utc_now
 from api.Modules.StoreBook.Models import (
     COUNT_FIELDS, FIELD_COLUMN, FIELD_COMPANION, MONEY_FIELDS,
-    StoreDailyEntry, StoreDailyEntryOriginal,
+    StoreBookLine, StoreDailyEntry, StoreDailyEntryOriginal,
+    StoreDailyLineValue, line_id_of,
 )
 
 
@@ -47,19 +48,71 @@ def get_or_create_entry(
     return entry
 
 
+def store_line_ids(db: Session, store_id: int) -> set[int]:
+    """The ids of the lines this store added (``line:<id>`` keys)."""
+    return {
+        int(i) for (i,) in db.query(StoreBookLine.id).filter(
+            StoreBookLine.store_id == store_id,
+            StoreBookLine.builtin_key.is_(None),
+        )
+    }
+
+
+def is_money_key(db: Session, store_id: int, key: str) -> bool:
+    """A built-in money line, or a line this store added."""
+    if key in FIELD_COLUMN:
+        return True
+    line_id = line_id_of(key)
+    return line_id is not None and line_id in store_line_ids(db, store_id)
+
+
+def get_cents(entry: StoreDailyEntry, key: str) -> int:
+    """What the box ``key`` holds on this day: a built-in line's
+    column, or the day's row for one of the store's own lines."""
+    line_id = line_id_of(key)
+    if line_id is None:
+        return int(getattr(entry, f"{key}_cents", 0) or 0)
+    for value in entry.line_values:
+        if int(value.line_id) == line_id:
+            return int(value.amount_cents or 0)
+    return 0
+
+
+def set_cents(entry: StoreDailyEntry, key: str, cents: int) -> None:
+    """Put ``cents`` in the box ``key``. The caller has checked the
+    key belongs to the store (``is_money_key``)."""
+    line_id = line_id_of(key)
+    if line_id is None:
+        setattr(entry, f"{key}_cents", int(cents))
+        return
+    for value in entry.line_values:
+        if int(value.line_id) == line_id:
+            value.amount_cents = int(cents)
+            return
+    # Through the relationship, so the next read of the day sees it.
+    entry.line_values.append(StoreDailyLineValue(
+        store_id=entry.store_id, line_id=line_id, amount_cents=int(cents),
+    ))
+
+
 def column_totals(entry: StoreDailyEntry) -> dict[str, int]:
     """The three running totals, in cents.
 
-    Each column is the plain sum of its own fields. No field is
-    counted twice and none is signed specially: an operator reading
-    the page must be able to add the column up by hand and get the
-    same number, or they will stop trusting it.
+    Each column is the plain sum of its own fields, the store's own
+    lines included. No field is counted twice and none is signed
+    specially: an operator reading the page must be able to add the
+    column up by hand and get the same number, or they will stop
+    trusting it.
     """
     totals = {"sales": 0, "tenders": 0, "deposit": 0}
     for key in MONEY_FIELDS:
         totals[FIELD_COLUMN[key]] += int(
             getattr(entry, f"{key}_cents", 0) or 0,
         )
+    for value in entry.line_values:
+        column = str(value.line.column or "")
+        if column in totals:
+            totals[column] += int(value.amount_cents or 0)
     return totals
 
 
@@ -119,9 +172,12 @@ def update_entry(
     _assert_writable(entry)
     money = set(MONEY_FIELDS)
     counts = set(COUNT_FIELDS)
+    own = store_line_ids(db, int(entry.store_id))
     for key, raw in values.items():
         if key in money:
             setattr(entry, f"{key}_cents", int(raw or 0))
+        elif line_id_of(key) in own:
+            set_cents(entry, key, int(raw or 0))
         elif key in counts:
             # fuel_gallons is volume; the rest are integer counts.
             setattr(
@@ -199,18 +255,17 @@ def apply_import(
     recorded original goes either way.
     """
     known = set(MONEY_FIELDS)
+    own = store_line_ids(db, int(entry.store_id))
     existing = {row.field_key: row for row in entry.originals}
     for key, cents in values.items():
-        if key not in known:
+        if key not in known and line_id_of(key) not in own:
             raise StoreBookError(f"Unknown field {key!r}.")
         cents = int(cents or 0)
         prior = existing.get(key)
         # What the box held the last time the register filled it: its
         # recorded original, or empty when it never has.
         baseline = int(prior.amount_cents or 0) if prior is not None else 0
-        operator_edited = (
-            int(getattr(entry, f"{key}_cents", 0) or 0) != baseline
-        )
+        operator_edited = get_cents(entry, key) != baseline
         if prior is None:
             # Append through the relationship rather than db.add():
             # a bare add leaves `entry.originals` stale in this
@@ -226,7 +281,7 @@ def apply_import(
             prior.source = source
             prior.imported_at = utc_now()
         if not operator_edited:
-            setattr(entry, f"{key}_cents", cents)
+            set_cents(entry, key, cents)
             companion = FIELD_COMPANION.get(key)
             if companion and counts and companion in counts:
                 raw = counts[companion] or 0
@@ -239,8 +294,10 @@ def apply_import(
             if key in values or prior.source != source:
                 continue
             held = int(prior.amount_cents or 0)
-            if int(getattr(entry, f"{key}_cents", 0) or 0) == held:
-                setattr(entry, f"{key}_cents", 0)
+            if get_cents(entry, key) == held and is_money_key(
+                db, int(entry.store_id), key,
+            ):
+                set_cents(entry, key, 0)
                 companion = FIELD_COMPANION.get(key)
                 if companion:
                     setattr(
@@ -259,7 +316,7 @@ def restore_original(
     """Take the register's number back for one field — the refresh
     control next to an overridden value."""
     _assert_writable(entry)
-    if field_key not in set(MONEY_FIELDS):
+    if not is_money_key(db, int(entry.store_id), field_key):
         raise StoreBookError(f"Unknown field {field_key!r}.")
     original = next(
         (r for r in entry.originals if r.field_key == field_key), None,
@@ -268,7 +325,7 @@ def restore_original(
         raise StoreBookError(
             "That field has no imported value to restore.",
         )
-    setattr(entry, f"{field_key}_cents", int(original.amount_cents or 0))
+    set_cents(entry, field_key, int(original.amount_cents or 0))
     entry.updated_at = utc_now()
     db.flush()
     return entry
@@ -309,8 +366,9 @@ def month_summary(
 __all__ = [
     "COUNT_FIELDS",
     "DayLockedError", "StoreBookError", "apply_import",
-    "assert_day_writable", "column_totals", "get_or_create_entry",
-    "is_day_locked", "is_locked",
+    "assert_day_writable", "column_totals", "get_cents",
+    "get_or_create_entry", "is_day_locked", "is_locked", "is_money_key",
+    "set_cents", "store_line_ids",
     "month_summary", "originals_for", "over_short_cents",
     "restore_original", "set_lock", "update_entry",
 ]

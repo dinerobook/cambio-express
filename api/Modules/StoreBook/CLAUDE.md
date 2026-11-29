@@ -16,8 +16,12 @@ that balance: Sales, Tenders, Deposit & balance. Over/short is tenders
 minus sales. Money is integer cents.
 
 ## The sheet
-- `FIELD_GROUPS` (Models) is the one list of lines: it drives the
-  page layout, the API and the totals. A new line is a column, an
+- `FIELD_GROUPS` (Models) is the one list of built-in lines: it drives
+  the page layout, the API and the totals. A store's own lines and the
+  ones it hid are layered on top per store (below); read the layout
+  through `Services.lines.layout_for`, money through `get_cents` /
+  `set_cents`, never `getattr(entry, f"{key}_cents")` on a key that may
+  be `line:<id>`. A new line is a column, an
   entry there, a migration and its `sb.<key>` words in English and
   Spanish. `tests/Modules/StoreBook/test_migration_matches_model.py`
   adds up the lines of every revision; list a new revision in `_LATER`.
@@ -111,3 +115,32 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   when it is opened. A locked day keeps its figures until unlocked.
 - Payment types (which numbers are cards) are still fixed in
   `register_day.py`; the page shows them read-only (`BACKLOG.md`).
+- A merchandise department put on any line but Taxable comes out of
+  the tax report's TAXED total when its department setup says
+  `is_taxable`, else out of the untaxed one (`_out_of_taxed`);
+  anything put on Taxable comes out of the taxed total. A wrong
+  setup shows as the `tax_split` problem, never as a quiet figure.
+
+## The store's own lines
+`Services/lines.py`, tables `retail_store_book_line` and
+`retail_store_daily_line_value`, the Lines tab of the Chart of
+accounts page (same switch). The owner (2026-11-28): every store has
+its own daily book fields; two of their stores show different sets.
+
+- **A store adds a line**: name (unique among its own, at most 40) and
+  column (Sales, Tenders, Deposit & balance). Its key is `line:<id>`;
+  it sits at the end of its column in the section `store_lines`
+  ("Your lines"). Its Sales and Tenders lines are chart of accounts
+  targets (`store_targets`), its Deposit lines are not, like the
+  built-in ones.
+- **A store hides a line** it does not use, built-in or its own. No
+  row = shown. A hidden line still counts in its column, and **a day
+  that holds money or a register figure on it still shows it**: hiding
+  clears an empty box, never money.
+- **Rename** only its own lines. **Delete** only its own line that
+  nothing uses (no money on any day, no register figure, no department
+  on it); anything else is hidden instead, so no figure loses its line.
+- Every money path takes both kinds of key: `update_entry`,
+  `apply_import`, `restore_original`, `column_totals` (so the month
+  page and over/short count them). The monthly P&L does NOT read a
+  store's own lines yet (`BACKLOG.md`).

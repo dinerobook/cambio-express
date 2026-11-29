@@ -43,7 +43,7 @@ from api.Modules.DayClose.Services import pos_codes_by_department
 from api.Modules.PosImport.Models import PosMerchandiseCodeMovement
 from api.Modules.PosImport.Services.movement_ingest import day_report_rows
 from api.Modules.StoreBook.Models import (
-    FIELD_COLUMN, MONEY_FIELDS, StoreBookAccount,
+    FIELD_COLUMN, MONEY_FIELDS, StoreBookAccount, StoreBookLine, line_key,
 )
 from api.Modules.StoreBook.Services import StoreBookError
 
@@ -91,7 +91,21 @@ TARGET_LINES: tuple[str, ...] = tuple(
     key for key in MONEY_FIELDS
     if FIELD_COLUMN[key] in ("sales", "tenders") and key not in _NEVER_A_TARGET
 )
-_TARGETS = frozenset(TARGET_LINES)
+_TARGET_COLUMNS = ("sales", "tenders")
+
+
+def store_targets(db: Session, store_id: int) -> list[str]:
+    """Every line a department may be put on at this store: the
+    built-in ones (``TARGET_LINES``) and the Sales and Tenders lines it
+    added itself (``line:<id>``)."""
+    own = [
+        line_key(int(i)) for (i,) in db.query(StoreBookLine.id).filter(
+            StoreBookLine.store_id == store_id,
+            StoreBookLine.builtin_key.is_(None),
+            StoreBookLine.column.in_(_TARGET_COLUMNS),
+        ).order_by(StoreBookLine.sort_order, StoreBookLine.id)
+    ]
+    return [*TARGET_LINES, *own]
 
 
 class AccountDepartmentNotFound(StoreBookError):
@@ -120,13 +134,15 @@ def default_target(department_type: str | None) -> Target:
     return Target(NONE)
 
 
-def _stored_target(row: StoreBookAccount) -> Target | None:
+def _stored_target(
+    row: StoreBookAccount, targets: frozenset[str],
+) -> Target | None:
     """The store's own choice, or None when the row names a line the
     sheet no longer has (the department then follows its type)."""
     line = str(row.line or "")
     if line in (MERCHANDISE, NONE):
         return Target(line)
-    if line not in _TARGETS:
+    if line not in targets:
         return None
     return Target(line, SUBTRACT if int(row.effect or ADD) < 0 else ADD)
 
@@ -137,8 +153,9 @@ def targets_for(
     """``{department id: where it goes}`` for these departments: the
     store's own choice, else what the department's type says."""
     chosen: dict[int, Target] = {}
+    targets = frozenset(store_targets(db, store_id))
     for row in db.query(StoreBookAccount).filter_by(store_id=store_id).all():
-        target = _stored_target(row)
+        target = _stored_target(row, targets)
         if target is not None:
             chosen[int(row.department_id)] = target
     return {
@@ -266,7 +283,7 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
         {"line": "paid_out_purchases", "source": "payouts", "detail": ""},
     ]
     return {
-        "targets": list(TARGET_LINES),
+        "targets": store_targets(db, store_id),
         "departments": rows,
         "fixed": fixed,
         "last_close": last_close,
@@ -295,6 +312,7 @@ def save_changes(
         int(r.department_id): r
         for r in db.query(StoreBookAccount).filter_by(store_id=store_id)
     }
+    targets = frozenset(store_targets(db, store_id))
     seen: set[int] = set()
     changed: list[str] = []
     for change in changes:
@@ -314,7 +332,7 @@ def save_changes(
             wanted = default
         elif line in (MERCHANDISE, NONE):
             wanted = Target(str(line))
-        elif line in _TARGETS:
+        elif line in targets:
             wanted = Target(
                 str(line),
                 SUBTRACT if int(change.get("effect") or ADD) < 0 else ADD,
@@ -323,7 +341,9 @@ def save_changes(
             raise StoreBookError(f"Unknown daily book line {line!r}.")
 
         row = stored.get(dept_id)
-        before = (_stored_target(row) if row is not None else None) or default
+        before = (
+            _stored_target(row, targets) if row is not None else None
+        ) or default
         if wanted == default:
             if row is not None:
                 db.delete(row)
@@ -353,6 +373,7 @@ __all__ = [
     "ADD", "AccountDepartmentNotFound", "FUEL_LINE", "LINE_COUNTS",
     "MERCHANDISE", "MERCHANDISE_TYPE", "NONE", "NON_TAXABLE_LINE",
     "SUBTRACT", "TARGET_LINES", "TAXABLE_LINE", "TYPE_LINES", "Target",
+    "store_targets",
     "default_target", "department_net_cents", "overview", "save_changes",
     "splits_by_tax_report", "targets_for",
 ]

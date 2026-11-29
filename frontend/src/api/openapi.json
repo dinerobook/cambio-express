@@ -23036,6 +23036,13 @@
             "title": "Layout",
             "type": "array"
           },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/StoreBookLineRow"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
           "targets": {
             "items": {
               "type": "string"
@@ -23046,6 +23053,7 @@
         },
         "required": [
           "layout",
+          "lines",
           "targets",
           "departments",
           "fixed",
@@ -23241,6 +23249,115 @@
           "label"
         ],
         "title": "StoreBookFieldSpec",
+        "type": "object"
+      },
+      "StoreBookLineCreateRequest": {
+        "additionalProperties": false,
+        "description": "Add a line of the store's own to one column of the sheet.",
+        "properties": {
+          "column": {
+            "enum": [
+              "sales",
+              "tenders",
+              "deposit"
+            ],
+            "title": "Column",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "column"
+        ],
+        "title": "StoreBookLineCreateRequest",
+        "type": "object"
+      },
+      "StoreBookLineRow": {
+        "additionalProperties": false,
+        "description": "One line of the store's daily book on the setup page.\n\n`key` is a built-in line's key or `line:<id>` for one the store\nadded (`custom`). `section` is the sheet section it sits in\n(`store_lines` for the store's own). A hidden line is off the day\npage unless a day holds money or a register figure on it.\n`in_use` says whether the store's own line can still be deleted\n(always true for a built-in one).",
+        "properties": {
+          "column": {
+            "enum": [
+              "sales",
+              "tenders",
+              "deposit"
+            ],
+            "title": "Column",
+            "type": "string"
+          },
+          "custom": {
+            "title": "Custom",
+            "type": "boolean"
+          },
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "in_use": {
+            "title": "In Use",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "section": {
+            "title": "Section",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "section",
+          "column",
+          "custom",
+          "hidden",
+          "in_use"
+        ],
+        "title": "StoreBookLineRow",
+        "type": "object"
+      },
+      "StoreBookLineUpdateRequest": {
+        "additionalProperties": false,
+        "description": "Rename the store's own line, or hide / show any line. A field\nleft out is left alone.",
+        "properties": {
+          "hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "StoreBookLineUpdateRequest",
         "type": "object"
       },
       "StoreBookLockRequest": {
@@ -56920,6 +57037,246 @@
           }
         },
         "summary": "Storebook Accounts Update Route",
+        "tags": [
+          "storebook"
+        ]
+      }
+    },
+    "/storebook/lines": {
+      "post": {
+        "description": "Add a line of the store's own to a column of its daily book.",
+        "operationId": "storebook_line_add_route_storebook_lines_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreBookLineCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreBookAccountsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Storebook Line Add Route",
+        "tags": [
+          "storebook"
+        ]
+      }
+    },
+    "/storebook/lines/{key}": {
+      "delete": {
+        "description": "Delete a line of the store's own that nothing uses yet. A line\nwith money, a register figure or a department on it is refused\n(409): hide it instead.",
+        "operationId": "storebook_line_delete_route_storebook_lines__key__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "pattern": "^[a-z_]+$|^line:\\d+$",
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreBookAccountsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Storebook Line Delete Route",
+        "tags": [
+          "storebook"
+        ]
+      },
+      "patch": {
+        "description": "Rename the store's own line, or hide / show any line.",
+        "operationId": "storebook_line_update_route_storebook_lines__key__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "pattern": "^[a-z_]+$|^line:\\d+$",
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreBookLineUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreBookAccountsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Storebook Line Update Route",
         "tags": [
           "storebook"
         ]

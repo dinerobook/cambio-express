@@ -12,8 +12,8 @@ the API contract and the page layout), and a migration.
 from __future__ import annotations
 
 from sqlalchemy import (
-    BigInteger, Column, Date, DateTime, Float, ForeignKey, Integer,
-    SmallInteger, String, Text, UniqueConstraint,
+    BigInteger, Boolean, Column, Date, DateTime, Float, ForeignKey, Integer,
+    SmallInteger, String, Text, UniqueConstraint, false,
 )
 from sqlalchemy.orm import relationship
 
@@ -325,6 +325,11 @@ class StoreDailyEntry(Base):
         "StoreDailyEntryOriginal", back_populates="entry",
         cascade="all, delete-orphan",
     )
+    # The day's figures on the store's own lines (StoreBookLine).
+    line_values = relationship(
+        "StoreDailyLineValue", back_populates="entry",
+        cascade="all, delete-orphan",
+    )
 
 
 # Dollar views for every money column, attached after the class
@@ -412,8 +417,83 @@ class StoreBookAccount(Base):
     )
 
 
+class StoreBookLine(Base):
+    """A store's own say over the daily book's lines.
+
+    Two kinds of row, told apart by ``builtin_key``:
+
+    * a line the store ADDED (``builtin_key`` null): its ``name`` and
+      ``column``. On the sheet and in the API its key is ``line:<id>``
+      (``LINE_KEY_PREFIX``), its figures sit in ``StoreDailyLineValue``.
+    * a built-in line (``FIELD_GROUPS``) the store HID (``builtin_key``
+      set, ``hidden`` true). No row = shown, so a store that never
+      touches its lines has the sheet it always had.
+
+    A hidden line still counts, and a day that holds money on it still
+    shows it: hiding is about an empty box, never about hiding money.
+    """
+
+    __tablename__ = "retail_store_book_line"
+    id          = Column(Integer, primary_key=True)
+    store_id    = Column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    builtin_key = Column(String(40), nullable=True)
+    name        = Column(String(40), nullable=True)
+    column      = Column(String(10), nullable=True)
+    hidden      = Column(Boolean, nullable=False, default=False, server_default=false())
+    sort_order  = Column(Integer, nullable=False, default=0)
+    created_at  = Column(DateTime, default=utc_now)
+    updated_at  = Column(DateTime, default=utc_now, onupdate=utc_now)
+    updated_by  = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
+
+
+class StoreDailyLineValue(Base):
+    """One day's figure on one of the store's own lines (cents)."""
+
+    __tablename__ = "retail_store_daily_line_value"
+    id       = Column(Integer, primary_key=True)
+    store_id = Column(Integer, nullable=False, index=True)
+    entry_id = Column(
+        Integer,
+        ForeignKey("retail_store_daily_entry.id", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    line_id  = Column(
+        Integer, ForeignKey("retail_store_book_line.id"), nullable=False,
+        index=True,
+    )
+    amount_cents = Column(BigInteger, nullable=False, default=0)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "entry_id", "line_id", name="uq_retail_store_daily_line_value",
+        ),
+    )
+
+    entry = relationship("StoreDailyEntry", back_populates="line_values")
+    line = relationship("StoreBookLine")
+
+
+# The key of a store's own line on the sheet and in the API.
+LINE_KEY_PREFIX = "line:"
+
+
+def line_key(line_id: int) -> str:
+    return f"{LINE_KEY_PREFIX}{int(line_id)}"
+
+
+def line_id_of(key: str) -> int | None:
+    """The id in ``line:<id>``, None for any other key."""
+    if not key.startswith(LINE_KEY_PREFIX):
+        return None
+    rest = key[len(LINE_KEY_PREFIX):]
+    return int(rest) if rest.isdigit() else None
+
+
 __all__ = [
     "COUNT_FIELDS", "FIELD_COLUMN", "FIELD_COMPANION", "FIELD_GROUPS",
-    "MONEY_FIELDS", "StoreBookAccount", "StoreDailyEntry",
-    "StoreDailyEntryOriginal",
+    "LINE_KEY_PREFIX", "MONEY_FIELDS", "StoreBookAccount", "StoreBookLine",
+    "StoreDailyEntry", "StoreDailyEntryOriginal", "StoreDailyLineValue",
+    "line_id_of", "line_key",
 ]
