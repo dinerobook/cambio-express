@@ -25,6 +25,12 @@ A locked day is the kill-switch. Booking onto a locked report is
 refused with `DailyBookLockedError`; the rule engine catches that
 and keeps the tag without the line (`applier.py`), so a re-sync
 never edits a closed day behind the operator's back.
+
+One carve-out (owner, 2026-11-30), with `pl_transactions` on: a kind
+paid by check (`NON_CASH_KINDS` — check purchase, check expense,
+check payroll) never moves the cash drawer, so the bank row that
+clears it may book on — or come off — a locked day. Cash, over/short
+and the carry-forward stay exactly as closed.
 """
 from datetime import date
 from typing import Callable
@@ -70,6 +76,19 @@ class TransactionDismissedError(Exception):
         )
 
 
+def lock_applies(db: Session, store_id: int, kind: str) -> bool:
+    """Whether a locked day stops the bank feed booking (or removing)
+    a `kind` line there. A check kind does not touch the drawer, so
+    with `pl_transactions` on the lock does not stop it."""
+    from api.Modules.DailyBook.Services.kinds import NON_CASH_KINDS
+
+    if kind not in NON_CASH_KINDS:
+        return True
+    from api.Modules.Monthly.Services.ledger import pl_transactions_enabled
+
+    return not pl_transactions_enabled(db, store_id)
+
+
 def _refuse_locked_line(db: Session, line_id: int | None) -> None:
     """A locked day is view only: the line a transaction already
     booked there can't be removed (re-tag or untag) until the day is
@@ -81,7 +100,10 @@ def _refuse_locked_line(db: Session, line_id: int | None) -> None:
     if old is None:
         return
     rpt = find_report_by_date(db, int(old.store_id), old.report_date)
-    if rpt is not None and rpt.locked_at is not None:
+    if (
+        rpt is not None and rpt.locked_at is not None
+        and lock_applies(db, int(old.store_id), str(old.kind))
+    ):
         raise DailyBookLockedError(old.report_date, unbook=True)
 
 
@@ -157,7 +179,10 @@ def book_to_daily(
         raise ValueError(f"{kind!r} is not a daily-book line-item kind")
     line_date = booking_date_for(txn, report_date)
     existing = find_report_by_date(db, int(txn.store_id), line_date)
-    if existing is not None and existing.locked_at is not None:
+    if (
+        existing is not None and existing.locked_at is not None
+        and lock_applies(db, int(txn.store_id), kind)
+    ):
         raise DailyBookLockedError(line_date)
 
     when = txn.posted_at or utc_now()
@@ -265,7 +290,10 @@ def categorize_transaction(
     # included.
     if wants_booking:
         existing = find_report_by_date(db, int(txn.store_id), line_date)
-        if existing is not None and existing.locked_at is not None:
+        if (
+            existing is not None and existing.locked_at is not None
+            and lock_applies(db, int(txn.store_id), target_kind)
+        ):
             raise DailyBookLockedError(line_date)
     _refuse_locked_line(db, txn.daily_line_item_id)
 
