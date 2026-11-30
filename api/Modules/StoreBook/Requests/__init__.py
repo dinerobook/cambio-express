@@ -6,9 +6,9 @@ The field list itself is not enumerated in the schema: it lives in
 adding a line to the sheet doesn't mean editing a Pydantic model
 too (and can't half-land in one place but not the other).
 """
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 
 class StoreBookFieldSpec(BaseModel):
@@ -218,11 +218,34 @@ class StoreBookAccountLastClose(BaseModel):
     counts: dict[str, float]
 
 
+class StoreBookLineRow(BaseModel):
+    """One line of the store's daily book on the setup page.
+
+    `key` is a built-in line's key or `line:<id>` for one the store
+    added (`custom`). `section` is the sheet section it sits in
+    (`store_lines` for the store's own). A hidden line is off the day
+    page unless a day holds money or a register figure on it.
+    `in_use` says whether the store's own line can still be deleted
+    (always true for a built-in one).
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    name: str
+    section: str
+    column: Literal["sales", "tenders", "deposit"]
+    custom: bool
+    hidden: bool
+    in_use: bool
+
+
 class StoreBookAccountsResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # The sheet's layout, for the names of the lines.
+    # The sheet's layout with every line, hidden ones too, for names.
     layout: list[StoreBookColumnSpec]
+    # Every line of the sheet, for the Lines tab.
+    lines: list[StoreBookLineRow]
     # The lines a department may be put on.
     targets: list[str]
     departments: list[StoreBookAccountDepartment]
@@ -248,7 +271,31 @@ class StoreBookAccountsUpdateRequest(BaseModel):
     )
 
 
+LineName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40),
+]
+
+
+class StoreBookLineCreateRequest(BaseModel):
+    """Add a line of the store's own to one column of the sheet."""
+    model_config = ConfigDict(extra="forbid")
+
+    name: LineName
+    column: Literal["sales", "tenders", "deposit"]
+
+
+class StoreBookLineUpdateRequest(BaseModel):
+    """Rename the store's own line, or hide / show any line. A field
+    left out is left alone."""
+    model_config = ConfigDict(extra="forbid")
+
+    name: LineName | None = None
+    hidden: bool | None = None
+
+
 __all__ = [
+    "StoreBookLineCreateRequest", "StoreBookLineRow",
+    "StoreBookLineUpdateRequest",
     "StoreBookAccountChange", "StoreBookAccountDepartment",
     "StoreBookAccountFixed", "StoreBookAccountLastClose",
     "StoreBookAccountsResponse", "StoreBookAccountsUpdateRequest",

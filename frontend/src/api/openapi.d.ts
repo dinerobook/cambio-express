@@ -5967,6 +5967,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/storebook/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Storebook Line Add Route
+         * @description Add a line of the store's own to a column of its daily book.
+         */
+        post: operations["storebook_line_add_route_storebook_lines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/storebook/lines/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Storebook Line Delete Route
+         * @description Delete a line of the store's own that nothing uses yet. A line
+         *     with money, a register figure or a department on it is refused
+         *     (409): hide it instead.
+         */
+        delete: operations["storebook_line_delete_route_storebook_lines__key__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Storebook Line Update Route
+         * @description Rename the store's own line, or hide / show any line.
+         */
+        patch: operations["storebook_line_update_route_storebook_lines__key__patch"];
+        trace?: never;
+    };
     "/storebook/month": {
         parameters: {
             query?: never;
@@ -17766,6 +17812,8 @@ export interface components {
             last_close: components["schemas"]["StoreBookAccountLastClose"] | null;
             /** Layout */
             layout: components["schemas"]["StoreBookColumnSpec"][];
+            /** Lines */
+            lines: components["schemas"]["StoreBookLineRow"][];
             /** Targets */
             targets: string[];
         };
@@ -17835,6 +17883,60 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+        };
+        /**
+         * StoreBookLineCreateRequest
+         * @description Add a line of the store's own to one column of the sheet.
+         */
+        StoreBookLineCreateRequest: {
+            /**
+             * Column
+             * @enum {string}
+             */
+            column: "sales" | "tenders" | "deposit";
+            /** Name */
+            name: string;
+        };
+        /**
+         * StoreBookLineRow
+         * @description One line of the store's daily book on the setup page.
+         *
+         *     `key` is a built-in line's key or `line:<id>` for one the store
+         *     added (`custom`). `section` is the sheet section it sits in
+         *     (`store_lines` for the store's own). A hidden line is off the day
+         *     page unless a day holds money or a register figure on it.
+         *     `in_use` says whether the store's own line can still be deleted
+         *     (always true for a built-in one).
+         */
+        StoreBookLineRow: {
+            /**
+             * Column
+             * @enum {string}
+             */
+            column: "sales" | "tenders" | "deposit";
+            /** Custom */
+            custom: boolean;
+            /** Hidden */
+            hidden: boolean;
+            /** In Use */
+            in_use: boolean;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Section */
+            section: string;
+        };
+        /**
+         * StoreBookLineUpdateRequest
+         * @description Rename the store's own line, or hide / show any line. A field
+         *     left out is left alone.
+         */
+        StoreBookLineUpdateRequest: {
+            /** Hidden */
+            hidden?: boolean | null;
+            /** Name */
+            name?: string | null;
         };
         /** StoreBookLockRequest */
         StoreBookLockRequest: {
@@ -32776,6 +32878,117 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StoreBookAccountsUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreBookAccountsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    storebook_line_add_route_storebook_lines_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreBookLineCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreBookAccountsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    storebook_line_delete_route_storebook_lines__key__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreBookAccountsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    storebook_line_update_route_storebook_lines__key__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreBookLineUpdateRequest"];
             };
         };
         responses: {
