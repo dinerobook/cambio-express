@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -14,9 +15,10 @@ import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
   Alert, Button, ButtonLink, Card, EmptyState, ErrorState, FormActions,
   InfoTip, Input, Loading, PageHeader, PageShell, Pill, Section,
-  SegmentedControl, Select, useToast,
+  SegmentedControl, Select, TabsBar, TabsButton, useToast,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
+import StoreBookLinesSetup from "../components/StoreBookLinesSetup";
 import { useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
 import type { DepartmentType } from "../api/dayclose";
@@ -34,6 +36,10 @@ import styles from "./StoreBookAccounts.module.css";
 // A department goes to a daily book line, to MERCHANDISE (its sales
 // stay in the register's tax report split, Taxable / Non tax) or to
 // NONE (on no line).
+//
+// Two tabs (`?tab=lines` deep-links the second): Departments (where
+// each one goes) and Lines (the store's own lines: add, hide, rename,
+// delete — components/StoreBookLinesSetup.tsx).
 
 const MERCHANDISE = "merchandise";
 const NONE = "none";
@@ -70,28 +76,57 @@ function signedMoney(cents: number): string {
   return (cents > 0 ? "+" : "") + fmtMoney2(cents / 100);
 }
 
-type LineGroup = { label: string; lines: { key: string; label: string }[] };
+type LineGroup = {
+  label: string;
+  lines: { key: string; label: string; hidden: boolean }[];
+};
 
-/** The lines a department may be put on, named and grouped the way
- *  the sheet groups them. A line whose own name says little ("Amount",
- *  "Purchases") carries its section's name. */
-function lineGroups(data: StoreBookAccounts): LineGroup[] {
-  const targets = new Set(data.targets);
-  const groups: LineGroup[] = [];
+// The section the store's own lines sit in (Services/lines.py).
+const OWN_SECTION = "store_lines";
+
+/** Every line of the sheet by key, named the way a person reads it:
+ *  a built-in line whose own name says little ("Amount", "Purchases")
+ *  carries its section's name; the store's own line is its name. */
+function lineNaming(data: StoreBookAccounts): Map<string, string> {
+  const names = new Map<string, string>();
   for (const column of data.layout) {
-    const lines: LineGroup["lines"] = [];
     for (const section of column.sections) {
       const sectionName = storeBookLabel(section.key, section.label);
       for (const field of section.fields) {
-        if (!targets.has(field.key)) continue;
         const name = storeBookLabel(field.key, field.label);
         let label = name;
-        if (section.fields.length === 1) {
+        if (section.key === OWN_SECTION) {
+          label = name;
+        } else if (section.fields.length === 1) {
           if (sectionName.length > name.length) label = sectionName;
         } else if (!name.toLowerCase().startsWith(sectionName.toLowerCase())) {
           label = `${sectionName} · ${name}`;
         }
-        lines.push({ key: field.key, label });
+        names.set(field.key, label);
+      }
+    }
+  }
+  return names;
+}
+
+/** The lines a department may be put on, grouped by column. A hidden
+ *  line is marked: a row offers it only while it is that row's choice. */
+function lineGroups(
+  data: StoreBookAccounts, names: Map<string, string>,
+): LineGroup[] {
+  const targets = new Set(data.targets);
+  const hidden = new Set(data.lines.filter((l) => l.hidden).map((l) => l.key));
+  const groups: LineGroup[] = [];
+  for (const column of data.layout) {
+    const lines: LineGroup["lines"] = [];
+    for (const section of column.sections) {
+      for (const field of section.fields) {
+        if (!targets.has(field.key)) continue;
+        lines.push({
+          key: field.key,
+          label: names.get(field.key) ?? field.label,
+          hidden: hidden.has(field.key),
+        });
       }
     }
     if (lines.length > 0) {
@@ -103,6 +138,8 @@ function lineGroups(data: StoreBookAccounts): LineGroup[] {
   }
   return groups;
 }
+
+type Tab = "departments" | "lines";
 
 export default function StoreBookAccounts() {
   const t = useT();
@@ -117,15 +154,23 @@ export default function StoreBookAccounts() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [show, setShow] = useState<Show>("all");
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = params.get("tab") === "lines" ? "lines" : "departments";
+  function openTab(next: Tab) {
+    setParams((prev) => {
+      const out = new URLSearchParams(prev);
+      if (next === "lines") out.set("tab", "lines");
+      else out.delete("tab");
+      return out;
+    }, { replace: true });
+  }
 
-  const groups = useMemo(() => (data ? lineGroups(data) : []), [data]);
-  const lineNames = useMemo(() => {
-    const names = new Map<string, string>();
-    for (const group of groups) {
-      for (const line of group.lines) names.set(line.key, line.label);
-    }
-    return names;
-  }, [groups]);
+  const lineNames = useMemo(
+    () => (data ? lineNaming(data) : new Map<string, string>()), [data],
+  );
+  const groups = useMemo(
+    () => (data ? lineGroups(data, lineNames) : []), [data, lineNames],
+  );
 
   const departments = data?.departments ?? [];
   const saved = (d: StoreBookAccountDepartment): Choice =>
@@ -138,6 +183,15 @@ export default function StoreBookAccounts() {
   const pending = departments.filter((d) => !sameChoice(choiceOf(d), saved(d)));
   const dirty = pending.length > 0;
   const guard = useUnsavedGuard(dirty && !busy);
+
+  /** Show the server's answer, and let days already open in this tab
+   *  fetch again: they hold figures worked out the old way. */
+  function replaceData(next: StoreBookAccounts) {
+    queryClient.setQueryData(
+      ["storebook", "accounts", getCurrentIdentity()?.store_id], next,
+    );
+    void queryClient.invalidateQueries({ queryKey: ["storebook", "day"] });
+  }
 
   function choose(d: StoreBookAccountDepartment, next: Choice) {
     setSaveError(null);
@@ -157,11 +211,7 @@ export default function StoreBookAccounts() {
           effect: isLine(choice.line) ? choice.effect : 1,
         };
       }));
-      queryClient.setQueryData(
-        ["storebook", "accounts", getCurrentIdentity()?.store_id], next,
-      );
-      // Days already open in this tab hold figures worked out the old way.
-      void queryClient.invalidateQueries({ queryKey: ["storebook", "day"] });
+      replaceData(next);
       setDraft({});
       toast({ message: t("coa.saved"), tone: "success" });
     } catch (err) {
@@ -235,6 +285,21 @@ export default function StoreBookAccounts() {
       <PageCrumbs />
       <PageHeader title={title} subtitle={t("coa.subtitle")} />
 
+      <TabsBar>
+        <TabsButton active={tab === "departments"} onClick={() => openTab("departments")}>
+          {t("coa.tab.departments")}
+        </TabsButton>
+        <TabsButton active={tab === "lines"} onClick={() => openTab("lines")}>
+          {t("coa.tab.lines")}
+        </TabsButton>
+      </TabsBar>
+
+      {tab === "lines" ? (
+        <StoreBookLinesSetup
+          data={data} names={lineNames} onChange={replaceData}
+        />
+      ) : (
+      <>
       <Card padding="0">
         <dl className={styles.stats}>
           <div className={styles.stat}>
@@ -367,6 +432,8 @@ export default function StoreBookAccounts() {
           </Card>
         </Section>
       )}
+      </>
+      )}
     </PageShell>
   );
 }
@@ -442,9 +509,14 @@ function DepartmentRow({
         >
           {groups.map((group) => (
             <optgroup key={group.label} label={group.label}>
-              {group.lines.map((line) => (
-                <option key={line.key} value={line.key}>{line.label}</option>
-              ))}
+              {group.lines
+                // A hidden line is offered only while it is the choice.
+                .filter((line) => !line.hidden || line.key === choice.line)
+                .map((line) => (
+                  <option key={line.key} value={line.key}>
+                    {line.hidden ? t("coa.lines.hiddenOption", { name: line.label }) : line.label}
+                  </option>
+                ))}
             </optgroup>
           ))}
           <optgroup label={t("coa.group.other")}>

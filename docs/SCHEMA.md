@@ -173,8 +173,10 @@ Library-owned, not renamed: `alembic_version`, `casbin_rule`.
 | `retail_purchase_invoice_line` | `PurchaseInvoiceLine` | `Catalog` | store | `retail_price_book_item.id`, `retail_purchase_invoice.id`, `tenancy_store.id` | — |
 | `retail_register_close` | `RegisterClose` | `DayClose` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_store_book_account` | `StoreBookAccount` | `StoreBook` | store | `retail_department.id`, `tenancy_store.id`, `tenancy_user.id` | — |
+| `retail_store_book_line` | `StoreBookLine` | `StoreBook` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_store_daily_entry` | `StoreDailyEntry` | `StoreBook` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_store_daily_entry_original` | `StoreDailyEntryOriginal` | `StoreBook` | store | `retail_store_daily_entry.id` | — |
+| `retail_store_daily_line_value` | `StoreDailyLineValue` | `StoreBook` | store | `retail_store_book_line.id`, `retail_store_daily_entry.id` | — |
 | `retail_vendor` | `Vendor` | `Catalog` | store | `tenancy_store.id` | — |
 
 ## `notify_`

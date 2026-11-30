@@ -108,7 +108,11 @@ def _setup_departments(store_id, *, skip=()):
     for number, (name, kind, _cents, _qty) in DEPARTMENTS.items():
         if number in skip:
             continue
-        dept = Department(store_id=store_id, name=name, department_type=kind)
+        # The register's department 2 is the untaxed one.
+        dept = Department(
+            store_id=store_id, name=name, department_type=kind,
+            is_taxable=number != "2",
+        )
         db.session.add(dept)
         db.session.flush()
         db.session.add(PosMerchandiseMap(

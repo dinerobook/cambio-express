@@ -11,7 +11,7 @@ ways. Columns spelled out (a migration never imports application
 code).
 
 Revision ID: a7d3e9f1c5b2
-Revises: e1b4c7a9d3f2
+Revises: f6c2d8a1b5e3
 Create Date: 2026-11-29 06:00:00.000000
 
 """
@@ -24,7 +24,7 @@ from sqlalchemy import inspect
 
 # revision identifiers, used by Alembic.
 revision: str = 'a7d3e9f1c5b2'
-down_revision: Union[str, None] = 'e1b4c7a9d3f2'
+down_revision: Union[str, None] = 'f6c2d8a1b5e3'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

@@ -346,6 +346,41 @@ describe("Store daily book: what the register could not place", () => {
   });
 });
 
+// A line the store added itself (Chart of accounts → Lines) comes in
+// the layout under "Your lines", named as the store named it, and
+// saves under its key like any other box.
+describe("Store daily book: the store's own lines", () => {
+  it("shows the store's own line under Your lines and saves it by its key", async () => {
+    const withOwn = (values: Record<string, number>) => sheet({
+      layout: [
+        LAYOUT[0],
+        {
+          ...LAYOUT[1],
+          sections: [
+            ...LAYOUT[1].sections,
+            { key: "store_lines", label: "Your lines", fields: [
+              { key: "line:8", label: "EBT" },
+              { key: "line:9", label: "Givable" },
+            ] },
+          ],
+        },
+      ],
+      values: { ...FROM_REGISTER, "line:8": 0, "line:9": 0, ...values },
+      originals: FROM_REGISTER,
+    });
+    fetchDay.mockResolvedValue(withOwn({}));
+    updateStoreBookDay.mockResolvedValue(withOwn({ "line:8": 4_000 }));
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByRole("group", { name: "Your lines" })).toBeInTheDocument();
+    const ebt = screen.getByLabelText("EBT");
+    await user.type(ebt, "40");
+    await user.tab();
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledTimes(1));
+    expect(updateStoreBookDay).toHaveBeenCalledWith(DAY, { values: { "line:8": 4_000 } });
+  });
+});
+
 describe("Store daily book: saving a line", () => {
   it("saves a box only when it was typed in", async () => {
     fetchDay.mockResolvedValue(TAKEN);

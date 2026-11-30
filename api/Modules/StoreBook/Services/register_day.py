@@ -24,7 +24,9 @@ The rules, checked to the cent on three real days (5-7 Dec 2025):
   levels hold the non-taxed merchandise AND everything that is not
   merchandise (fuel, lottery, money orders), so::
 
-      taxable     = taxed levels   − departments put on Taxable by hand
+      taxable     = taxed levels   − departments put on Taxable by
+                    hand, and merchandise departments set up as
+                    taxable that were put on another line
       non taxable = untaxed levels − every other department that is
                     not ``merchandise``
 
@@ -83,9 +85,9 @@ from api.Modules.StoreBook.Services import (
     DayLockedError, StoreBookError, apply_import, is_locked, originals_for,
 )
 from api.Modules.StoreBook.Services.accounts import (
-    FUEL_LINE, LINE_COUNTS, MERCHANDISE, NON_TAXABLE_LINE, NONE,
-    TAXABLE_LINE, TYPE_LINES, department_net_cents, splits_by_tax_report,
-    targets_for,
+    FUEL_LINE, LINE_COUNTS, MERCHANDISE, MERCHANDISE_TYPE, NON_TAXABLE_LINE,
+    NONE, TAXABLE_LINE, TYPE_LINES, department_net_cents,
+    splits_by_tax_report, targets_for,
 )
 
 REGISTER_DAY_FLAG = "register_day_book"
@@ -242,8 +244,10 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     # those departments take out of the tax report's two totals.
     line_cents: dict[str, int] = {}
     quantity: dict[str, float] = {}
-    on_taxable = 0
-    not_merchandise = 0
+    # What the departments put on a line take out of the tax report's
+    # two totals (see ``_out_of_taxed``).
+    out_of_taxed = 0
+    out_of_untaxed = 0
     for r in mcm:
         code = str(r.merchandise_code)
         dept = departments.get(code)
@@ -259,10 +263,10 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
         if target.line == MERCHANDISE:
             continue
         cents = department_net_cents(r)
-        if target.line == TAXABLE_LINE:
-            on_taxable += cents
+        if _out_of_taxed(dept, target.line):
+            out_of_taxed += cents
         else:
-            not_merchandise += cents
+            out_of_untaxed += cents
         if target.line == NONE:
             if cents:
                 out.unplaced.append(RegisterItem(
@@ -291,13 +295,14 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
             int(r.taxable_sales_amount_cents or 0) for r in tlm
             if int(r.tax_collected_amount_cents or 0) == 0
         )
-        taxable = taxed - on_taxable
-        non_taxable = untaxed - not_merchandise
-        if non_taxable < 0 or (on_taxable and taxable < 0):
+        taxable = taxed - out_of_taxed
+        non_taxable = untaxed - out_of_untaxed
+        if non_taxable < 0 or taxable < 0:
             # A department put on another line sits in a level the
             # split takes it out of: fuel, lottery or a service in a
-            # taxed level, or more put on Taxable than was taxed. The
-            # split does not hold for this store as it is set up.
+            # taxed level, a department set up as taxable that was not
+            # taxed, or more put on Taxable than was taxed. The split
+            # does not hold for this store as it is set up.
             out.problem = PROBLEM_TAX_SPLIT
             return out
         values[TAXABLE_LINE] = taxable
@@ -358,6 +363,21 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     out.counts = counts
     out.ready = True
     return out
+
+
+def _out_of_taxed(dept: Department, line: str) -> bool:
+    """Whether a department put on ``line`` comes out of the tax
+    report's TAXED total (else its untaxed total).
+
+    Put on Taxable by hand: taxed, the store said so. A merchandise
+    department put anywhere else (a line of the store's own, say):
+    what its department setup says, ``is_taxable``. Everything else
+    (fuel, lottery, money orders, fees) sits in the untaxed levels,
+    as checked on three real days."""
+    if line == TAXABLE_LINE:
+        return True
+    kind = str(dept.department_type or MERCHANDISE_TYPE)
+    return kind == MERCHANDISE_TYPE and bool(dept.is_taxable)
 
 
 def is_pending(entry: StoreDailyEntry, figures: RegisterDay) -> bool:

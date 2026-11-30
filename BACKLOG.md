@@ -602,6 +602,17 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       subtracted (`/store-book/accounts`, same flag). The default is
       the department's type, so nothing moves until a store changes
       it (`api/Modules/StoreBook/CLAUDE.md`).
+- [x] A store's own daily book lines (owner, 2026-11-28): add a line
+      (name + column), hide any line, rename / delete its own unused
+      ones; departments go on them on the Chart of accounts page
+      (`api/Modules/StoreBook/CLAUDE.md`, same switch).
+- [ ] Store's own lines, not built yet (said to the owner as the next
+      steps): payment types → line (Credit Card vs Credit Card -
+      Jobber, EBT); line kinds "subtotal" (shown, not counted, like
+      Total Merchandise Sales) and "carried from the previous day"
+      (opening cash / check); the two-column In / Out layout with
+      Over short = Out − In seen in their current back office; the
+      monthly P&L reading a store's own lines.
 - [ ] Chart of accounts, not built: payment types (which numbers are
       cards, where an unknown one goes) are shown read-only and stay
       fixed in code; a department puts only its sales on a line, not

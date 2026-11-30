@@ -66,7 +66,9 @@ STORE_OWNED_MODELS: list[str] = [
     "PriceBookItem", "Vendor", "StoreBookAccount", "Department",
     # POS import: agent keys + staged journal files (store-scoped).
     # Store Daily Book: originals FK the entry — children first.
-    "StoreDailyEntryOriginal", "StoreDailyEntry",
+    # Store's own lines: values FK the entry and the line — first.
+    "StoreDailyEntryOriginal", "StoreDailyLineValue", "StoreDailyEntry",
+    "StoreBookLine",
     # Fuel book: day lines FK the day and the grade, blend parts FK
     # grades — children first.
     "FuelDayLine", "FuelDay", "FuelBlendPart", "FuelGrade",
@@ -167,7 +169,8 @@ def _store_owned_models() -> list[tuple[type, str]]:
         PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
     )
     from api.Modules.StoreBook.Models import (
-        StoreBookAccount, StoreDailyEntry, StoreDailyEntryOriginal,
+        StoreBookAccount, StoreBookLine, StoreDailyEntry,
+        StoreDailyEntryOriginal, StoreDailyLineValue,
     )
     from api.Modules.Fuel.Models import (
         FuelBlendPart, FuelDay, FuelDayLine, FuelGrade,
@@ -245,7 +248,10 @@ def _store_owned_models() -> list[tuple[type, str]]:
         (PosTaxLevelMovement, "store_id"),
         # Originals FK store_daily_entry — children first.
         (StoreDailyEntryOriginal, "store_id"),
+        # Line values FK the entry and the store's own line.
+        (StoreDailyLineValue, "store_id"),
         (StoreDailyEntry, "store_id"),
+        (StoreBookLine, "store_id"),
         # Fuel book: day lines FK the day and the grade, blend parts
         # FK grades — children first.
         (FuelDayLine, "store_id"),

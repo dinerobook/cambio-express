@@ -20,6 +20,9 @@ import { englishLeftovers } from "../test/i18n";
 
 const fetchAccounts = vi.fn();
 const saveStoreBookAccounts = vi.fn();
+const addStoreBookLine = vi.fn();
+const updateStoreBookLine = vi.fn();
+const deleteStoreBookLine = vi.fn();
 
 // The real hook's cache key, fed by `fetchAccounts`, so what the page
 // stores after a save is what it then renders.
@@ -31,6 +34,9 @@ vi.mock("../api/storebook", async (importOriginal) => ({
     retry: false,
   }),
   saveStoreBookAccounts: (...a: unknown[]) => saveStoreBookAccounts(...a),
+  addStoreBookLine: (...a: unknown[]) => addStoreBookLine(...a),
+  updateStoreBookLine: (...a: unknown[]) => updateStoreBookLine(...a),
+  deleteStoreBookLine: (...a: unknown[]) => deleteStoreBookLine(...a),
 }));
 
 const LAYOUT = [
@@ -101,9 +107,20 @@ const FUEL = dept({
   department_type: "fuel", line: "fuel_amount", default_line: "fuel_amount",
 });
 
+/** The Lines tab's rows: every field of a layout, as the server sends. */
+function linesOf(layout: typeof LAYOUT, over: Record<string, Record<string, unknown>> = {}) {
+  return layout.flatMap((column) => column.sections.flatMap((section) =>
+    section.fields.map((f) => ({
+      key: f.key, name: f.label, section: section.key, column: column.column,
+      custom: section.key === "store_lines", hidden: false, in_use: true,
+      ...over[f.key],
+    }))));
+}
+
 function page(over: Record<string, unknown> = {}) {
   return {
     layout: LAYOUT,
+    lines: linesOf(LAYOUT),
     targets: [
       "taxable_sales", "non_taxable_sales", "sales_tax", "lottery_sales",
       "lotto_sales", "fuel_amount", "lotto_paid_out", "cards",
@@ -122,12 +139,12 @@ function page(over: Record<string, unknown> = {}) {
   };
 }
 
-function renderPage() {
+function renderPage(path = "/store-book/accounts") {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
-    <MemoryRouter initialEntries={["/store-book/accounts"]}>
+    <MemoryRouter initialEntries={[path]}>
       <QueryClientProvider client={qc}>
         <ToastProvider>
           <StoreBookAccounts />
@@ -146,6 +163,9 @@ async function row(name: string) {
 beforeEach(() => {
   fetchAccounts.mockReset().mockResolvedValue(page());
   saveStoreBookAccounts.mockReset();
+  addStoreBookLine.mockReset();
+  updateStoreBookLine.mockReset();
+  deleteStoreBookLine.mockReset();
 });
 afterEach(() => setLanguage("en"));
 
@@ -397,3 +417,154 @@ describe("Chart of accounts", () => {
     expect(englishLeftovers(document.body, ["coa."])).toEqual([]);
   });
 });
+
+// ── The store's own lines ──────────────────────────────────────
+
+// A layout with one line the store added in Sales ("Club Citgo") and
+// one in Tenders ("EBT"), as the server sends it.
+const OWN_LAYOUT = LAYOUT.map((column) => ({
+  ...column,
+  sections: [
+    ...column.sections,
+    ...(column.column === "sales"
+      ? [{ key: "store_lines", label: "Your lines", fields: [{ key: "line:7", label: "Club Citgo" }] }]
+      : [{ key: "store_lines", label: "Your lines", fields: [{ key: "line:8", label: "EBT" }] }]),
+  ],
+}));
+const OWN = page({
+  layout: OWN_LAYOUT,
+  lines: linesOf(OWN_LAYOUT, {
+    "line:7": { in_use: false },
+    "line:8": { in_use: true },
+    "cards": { hidden: true },
+  }),
+  targets: [...page().targets, "line:7", "line:8"],
+});
+
+describe("Chart of accounts: the store's own lines", () => {
+  it("offers the store's own lines to a department, by their own name", async () => {
+    fetchAccounts.mockResolvedValue(OWN);
+    renderPage();
+    const select = (await row("Grocery"))
+      .getByLabelText("Daily book line for Grocery");
+    const options = within(select).getAllByRole("option").map((o) => o.textContent);
+    expect(options).toContain("Club Citgo");
+    expect(options).toContain("EBT");
+    // A hidden line is not offered to a department that is not on it.
+    expect(options).not.toContain("Cards");
+  });
+
+  it("still shows a hidden line where it is the department's choice", async () => {
+    fetchAccounts.mockResolvedValue({
+      ...OWN,
+      departments: [{ ...GROCERY, line: "cards", is_default: false }],
+    });
+    renderPage();
+    const select = (await row("Grocery"))
+      .getByLabelText("Daily book line for Grocery");
+    expect(select).toHaveValue("cards");
+    expect(within(select).getByRole("option", { name: "Cards (hidden)" })).toBeInTheDocument();
+  });
+
+  it("opens the Lines tab from the address and lists every line by column", async () => {
+    fetchAccounts.mockResolvedValue(OWN);
+    renderPage("/store-book/accounts?tab=lines");
+    expect(await screen.findByRole("tab", { name: "Lines", selected: true })).toBeInTheDocument();
+    expect(screen.getByText("Club Citgo")).toBeInTheDocument();
+    expect(screen.getAllByText("Yours")).toHaveLength(2);
+    // Cards is hidden: marked, and its switch off.
+    expect(screen.getByRole("switch", { name: "Show Cards on the daily book" }))
+      .not.toBeChecked();
+    expect(screen.getByText("Hidden")).toBeInTheDocument();
+    // Tenders: four lines plus EBT, Cards hidden. Sales: seven plus Club Citgo.
+    expect(screen.getByText("4 of 5 shown")).toBeInTheDocument();
+    expect(screen.getByText("8 of 8 shown")).toBeInTheDocument();
+  });
+
+  it("adds a line with its name and column", async () => {
+    addStoreBookLine.mockResolvedValue(OWN);
+    renderPage("/store-book/accounts?tab=lines");
+    await screen.findByRole("tab", { name: "Lines", selected: true });
+    const add = screen.getByRole("button", { name: "Add line" });
+    expect(add).toBeDisabled();
+    await userEvent.type(screen.getByLabelText(/^Name/), "  Club Citgo ");
+    await userEvent.selectOptions(screen.getByLabelText("Column"), "tenders");
+    await userEvent.click(add);
+    await waitFor(() => expect(addStoreBookLine).toHaveBeenCalledWith("Club Citgo", "tenders"));
+    expect(await screen.findByText("Club Citgo added to the daily book.")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Name/)).toHaveValue("");
+  });
+
+  it("says why a line could not be added", async () => {
+    addStoreBookLine.mockRejectedValue(
+      new ApiError(422, "There is already a line named 'EBT'.", {}),
+    );
+    renderPage("/store-book/accounts?tab=lines");
+    await screen.findByRole("tab", { name: "Lines", selected: true });
+    await userEvent.type(screen.getByLabelText(/^Name/), "ebt");
+    await userEvent.click(screen.getByRole("button", { name: "Add line" }));
+    expect(await screen.findByText("There is already a line named 'EBT'.")).toBeInTheDocument();
+  });
+
+  it("hides and shows a line at once", async () => {
+    fetchAccounts.mockResolvedValue(OWN);
+    updateStoreBookLine.mockResolvedValue(OWN);
+    renderPage("/store-book/accounts?tab=lines");
+    await userEvent.click(await screen.findByRole("switch", {
+      name: "Show Lottery sales on the daily book",
+    }));
+    await waitFor(() =>
+      expect(updateStoreBookLine).toHaveBeenCalledWith("lottery_sales", { hidden: true }));
+    expect(await screen.findByText("Lottery sales is hidden from the daily book."))
+      .toBeInTheDocument();
+    await userEvent.click(screen.getByRole("switch", { name: "Show Cards on the daily book" }));
+    await waitFor(() =>
+      expect(updateStoreBookLine).toHaveBeenCalledWith("cards", { hidden: false }));
+  });
+
+  it("renames the store's own line; a built-in one has no such action", async () => {
+    fetchAccounts.mockResolvedValue(OWN);
+    updateStoreBookLine.mockResolvedValue(OWN);
+    renderPage("/store-book/accounts?tab=lines");
+    const club = within(
+      (await screen.findByText("Club Citgo")).closest("li") as HTMLElement,
+    );
+    await userEvent.click(club.getByRole("button", { name: "Rename" }));
+    const dialog = await screen.findByRole("dialog");
+    const box = within(dialog).getByLabelText(/^Name/);
+    expect(box).toHaveValue("Club Citgo");
+    await userEvent.clear(box);
+    await userEvent.type(box, "Club Citgo points");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(updateStoreBookLine).toHaveBeenCalledWith("line:7", { name: "Club Citgo points" }));
+    const lottery = within(screen.getByText("Lottery sales").closest("li") as HTMLElement);
+    expect(lottery.queryByRole("button", { name: "Rename" })).not.toBeInTheDocument();
+  });
+
+  it("deletes only an unused line of the store's own, after asking", async () => {
+    fetchAccounts.mockResolvedValue(OWN);
+    deleteStoreBookLine.mockResolvedValue(page());
+    renderPage("/store-book/accounts?tab=lines");
+    // EBT holds something: no Delete, only hiding.
+    const ebt = within((await screen.findByText("EBT")).closest("li") as HTMLElement);
+    expect(ebt.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    const club = within(screen.getByText("Club Citgo").closest("li") as HTMLElement);
+    await userEvent.click(club.getByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Delete Club Citgo\?/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteStoreBookLine).toHaveBeenCalledWith("line:7"));
+    expect(await screen.findByText("Line deleted.")).toBeInTheDocument();
+  });
+
+  it("reads in Spanish", async () => {
+    setLanguage("es");
+    fetchAccounts.mockResolvedValue(OWN);
+    renderPage("/store-book/accounts?tab=lines");
+    expect(await screen.findByRole("tab", { name: "Líneas", selected: true })).toBeInTheDocument();
+    expect(screen.getAllByText("Tuya")).toHaveLength(2);
+    expect(englishLeftovers(document.body, ["coa."])).toEqual([]);
+  });
+});
+
