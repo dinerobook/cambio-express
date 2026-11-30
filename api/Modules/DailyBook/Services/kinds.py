@@ -89,6 +89,16 @@ BOOK_ONLY_KINDS: frozenset[str] = frozenset({
 })
 
 
+# Kinds paid by CHECK: they never move the cash drawer. `check_purchases`
+# and `check_expense` are taken back out of over/short, and
+# `payroll_check` is in no daily total at all. The bank feed may book
+# them on a LOCKED day (owner, 2026-11-30): the day's cash, over/short
+# and carry-forward stay exactly as closed; only the check line is
+# added. A cashier's own edit on a locked day is still refused.
+NON_CASH_KINDS: frozenset[str] = frozenset(
+    {"check_purchase", "check_expense", "payroll_check"},
+)
+
 def is_known_kind(kind: str) -> bool:
     """True if `kind` is a registered line-item kind."""
     return kind in LINE_ITEM_KINDS

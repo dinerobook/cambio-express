@@ -520,7 +520,12 @@ Writers outside this module that touch a day's book honour the same
 lock: a return-check payment can't be added to or removed from a
 locked `paid_on` day (409, `ReturnChecks.Services`), and the bank feed
 can't book onto a locked day or remove a line it booked there
-(untag / re-tag → 409, `BankSync/INVARIANTS.md` rule 3).
+(untag / re-tag → 409, `BankSync/INVARIANTS.md` rule 3) — except a
+check (`NON_CASH_KINDS`: check purchase, check expense, check
+payroll) with `pl_transactions` on (owner, 2026-11-30): it moves no
+drawer cash, so the bank row that clears it books on the locked day
+it belongs to while over/short and the opening balance stay as
+closed. A cashier's own line-item routes still refuse every kind.
 
 The line-item routes enforce this on create, update AND delete
 (`_refuse_locked_day` in the controller). Create and delete used to

@@ -103,6 +103,20 @@ from the endpoint and from the rule engine alike.
    (uncategorize → the same 409). The SPA tells those apart by the
    date: when it equals the row's `booked_on` it says to unlock that
    day instead of offering another one.
+
+   **One carve-out — checks** (owner, 2026-11-30). With
+   `pl_transactions` on, a kind paid by check (`NON_CASH_KINDS`:
+   `check_purchase`, `check_expense`, `payroll_check`) books on, and
+   comes off, a locked day (`categorize.lock_applies`). A check never
+   moves the cash drawer: over/short leaves it out, the carry reads
+   only drops + safe, and `refresh_carry` skips the locked day, so the
+   day's cash, over/short and opening balance stay exactly as closed
+   (only its check line and the "Out" total show the check). The bank
+   clears a check days after the day was closed, which is exactly when
+   it is filed. A cash line on either side of a re-tag is still
+   refused; switch off, everything is refused as before
+   (`test_locked_day_check_kinds.py`).
+
 4. **The operator chooses the day; the bank only suggests it.**
    `booking_date_for` resolves in one order and there is no other:
    **this call's `report_date` → the row's stored
