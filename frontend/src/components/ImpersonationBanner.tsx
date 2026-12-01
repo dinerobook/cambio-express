@@ -64,10 +64,10 @@ export function ImpersonationBannerView({
       </span>
       <span>
         <span className={styles.who}>{actingAs}</span>
-        {role ? <span className={styles.muted}> · {role}</span> : null}
-        {storeName ? <span className={styles.muted}> · {storeName}</span> : null}
+        {role ? <span className="ds-muted"> · {role}</span> : null}
+        {storeName ? <span className="ds-muted"> · {storeName}</span> : null}
       </span>
-      <span className={styles.muted}>
+      <span className="ds-muted">
         {readOnly
           ? t("impersonation.readOnlyNote")
           : byName

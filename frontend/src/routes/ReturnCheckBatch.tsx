@@ -18,7 +18,6 @@ import {
 import { PageCrumbs } from "../components/PageCrumbs";
 import { ReturnCheckStatusPill } from "../components/ReturnCheckStatusPill";
 import formStyles from "./ReturnCheckForm.module.css";
-import styles from "./ReturnChecks.module.css";
 import { tn, useT, type Translate } from "../i18n";
 
 // One returned batch at /app/return-checks/batches/:id: what it adds
@@ -32,16 +31,16 @@ function checkColumns(t: Translate): DataColumn<ReturnCheckRow>[] {
     { key: "company", header: t("returnCheck.company"), render: (r) => r.company_name || "—" },
     {
       key: "check", header: t("returnCheck.checkNumberShort"),
-      render: (r) => <span className={styles.mono}>{r.check_number || "—"}</span>,
+      render: (r) => <span className="ds-mono">{r.check_number || "—"}</span>,
     },
     { key: "bank", header: t("returnCheck.bank"), render: (r) => r.payer_bank || "—" },
     {
       key: "amount", header: t("dash.amount"), align: "right",
-      render: (r) => <span className={styles.mono}>{fmtMoney2(r.amount)}</span>,
+      render: (r) => <span className="ds-mono">{fmtMoney2(r.amount)}</span>,
     },
     {
       key: "recovered", header: t("returnCheck.statusRecovered"), align: "right",
-      render: (r) => <span className={styles.mono}>{fmtMoney2(r.recovered_total)}</span>,
+      render: (r) => <span className="ds-mono">{fmtMoney2(r.recovered_total)}</span>,
     },
     { key: "status", header: t("transfer.status"), render: (r) => <ReturnCheckStatusPill status={r.status} /> },
   ];

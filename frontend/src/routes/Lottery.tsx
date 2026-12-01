@@ -137,30 +137,28 @@ function DayCloseTab() {
             />
           </KpiGrid>
           <Card>
-            <div style={{ overflowX: "auto" }}>
-              <Table>
-                <thead>
-                  <tr>
-                    {COUNT_COLUMNS.map((h) => (
-                      <th key={h} style={thStyle}>{t(h)}</th>
-                    ))}
-                    <th style={thStyle} />
-                  </tr>
-                </thead>
-                <tbody>
-                  {/* Keyed by day AND pack: a pack is counted every day,
-                      and a pack-only key would keep yesterday's typed
-                      closing number in the box after a date switch. */}
-                  {data.rows.map((r) => (
-                    <CountRow
-                      key={`${data.date}:${r.pack_id}`}
-                      row={r}
-                      onSave={saveCount}
-                    />
+            <Table>
+              <thead>
+                <tr>
+                  {COUNT_COLUMNS.map((h) => (
+                    <th key={h} style={thStyle}>{t(h)}</th>
                   ))}
-                </tbody>
-              </Table>
-            </div>
+                  <th style={thStyle} />
+                </tr>
+              </thead>
+              <tbody>
+                {/* Keyed by day AND pack: a pack is counted every day,
+                    and a pack-only key would keep yesterday's typed
+                    closing number in the box after a date switch. */}
+                {data.rows.map((r) => (
+                  <CountRow
+                    key={`${data.date}:${r.pack_id}`}
+                    row={r}
+                    onSave={saveCount}
+                  />
+                ))}
+              </tbody>
+            </Table>
           </Card>
         </>
       )}
@@ -280,58 +278,56 @@ function PacksTab() {
       )}
       {packs.data && packs.data.packs.length > 0 && (
         <Card>
-          <div style={{ overflowX: "auto" }}>
-            <Table>
-              <thead>
-                <tr>
-                  {PACK_COLUMNS
-                    .map((h) => <th key={h} style={thStyle}>{t(h)}</th>)}
+          <Table>
+            <thead>
+              <tr>
+                {PACK_COLUMNS
+                  .map((h) => <th key={h} style={thStyle}>{t(h)}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {packs.data.packs.map((p) => (
+                <tr key={p.id}>
+                  <td style={tdStyle}>#{p.game_number} {p.game_name}</td>
+                  <td style={tdStyle}>{p.pack_number}</td>
+                  <td style={tdStyle}>
+                    <Pill tone={PACK_STATUS_TONES[p.status] ?? "neutral"}>
+                      {packStatusLabel(p.status)}
+                    </Pill>
+                  </td>
+                  <td style={tdStyle}>{p.bin_number || "—"}</td>
+                  <td style={tdStyle}>{p.opening_ticket}</td>
+                  <td style={tdStyle}>
+                    <RowActions
+                      title={t("lot.packTitle", { pack: p.pack_number })}
+                      actions={[
+                        {
+                          label: t("lot.activate"),
+                          perm: "lottery.update",
+                          tone: "primary",
+                          hidden: p.status !== "received",
+                          onClick: () => setActivating(p),
+                        },
+                        {
+                          label: t("lot.settle"),
+                          perm: "lottery.update",
+                          hidden: p.status !== "active",
+                          onClick: () => ask("settle", p),
+                        },
+                        {
+                          label: t("lot.returnToState"),
+                          perm: "lottery.update",
+                          tone: "warning",
+                          hidden: !["received", "active"].includes(p.status),
+                          onClick: () => ask("return", p),
+                        },
+                      ]}
+                    />
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {packs.data.packs.map((p) => (
-                  <tr key={p.id}>
-                    <td style={tdStyle}>#{p.game_number} {p.game_name}</td>
-                    <td style={tdStyle}>{p.pack_number}</td>
-                    <td style={tdStyle}>
-                      <Pill tone={PACK_STATUS_TONES[p.status] ?? "neutral"}>
-                        {packStatusLabel(p.status)}
-                      </Pill>
-                    </td>
-                    <td style={tdStyle}>{p.bin_number || "—"}</td>
-                    <td style={tdStyle}>{p.opening_ticket}</td>
-                    <td style={tdStyle}>
-                      <RowActions
-                        title={t("lot.packTitle", { pack: p.pack_number })}
-                        actions={[
-                          {
-                            label: t("lot.activate"),
-                            perm: "lottery.update",
-                            tone: "primary",
-                            hidden: p.status !== "received",
-                            onClick: () => setActivating(p),
-                          },
-                          {
-                            label: t("lot.settle"),
-                            perm: "lottery.update",
-                            hidden: p.status !== "active",
-                            onClick: () => ask("settle", p),
-                          },
-                          {
-                            label: t("lot.returnToState"),
-                            perm: "lottery.update",
-                            tone: "warning",
-                            hidden: !["received", "active"].includes(p.status),
-                            onClick: () => ask("return", p),
-                          },
-                        ]}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </div>
+              ))}
+            </tbody>
+          </Table>
         </Card>
       )}
       <ReceivePackModal
@@ -563,43 +559,41 @@ function GamesTab() {
       )}
       {games.data && games.data.games.length > 0 && (
         <Card>
-          <div style={{ overflowX: "auto" }}>
-            <Table>
-              <thead>
-                <tr>
-                  {GAME_COLUMNS.map((h) => (
-                    <th key={h} style={thStyle}>{t(h)}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {games.data.games.map((g) => (
-                  <tr key={g.id}>
-                    <td style={tdStyle}>{g.game_number}</td>
-                    <td style={tdStyle}>{g.name}</td>
-                    <td style={tdStyle}>{fmtMoney2(g.ticket_price)}</td>
-                    <td style={tdStyle}>{g.tickets_per_pack}</td>
-                    <td style={tdStyle}>
-                      <Pill tone={g.is_active ? "accent" : "neutral"}>
-                        {g.is_active ? t("dept.active") : t("dept.inactive")}
-                      </Pill>
-                    </td>
-                    <td style={tdStyle}>
-                      <RowActions
-                        title={t("lot.gameTitle", { number: g.game_number })}
-                        actions={[{
-                          label: g.is_active ? t("dept.deactivate") : t("dept.reactivate"),
-                          perm: "lottery.update",
-                          tone: g.is_active ? "warning" : "primary",
-                          onClick: () => toggleActive(g),
-                        }]}
-                      />
-                    </td>
-                  </tr>
+          <Table>
+            <thead>
+              <tr>
+                {GAME_COLUMNS.map((h) => (
+                  <th key={h} style={thStyle}>{t(h)}</th>
                 ))}
-              </tbody>
-            </Table>
-          </div>
+              </tr>
+            </thead>
+            <tbody>
+              {games.data.games.map((g) => (
+                <tr key={g.id}>
+                  <td style={tdStyle}>{g.game_number}</td>
+                  <td style={tdStyle}>{g.name}</td>
+                  <td style={tdStyle}>{fmtMoney2(g.ticket_price)}</td>
+                  <td style={tdStyle}>{g.tickets_per_pack}</td>
+                  <td style={tdStyle}>
+                    <Pill tone={g.is_active ? "accent" : "neutral"}>
+                      {g.is_active ? t("dept.active") : t("dept.inactive")}
+                    </Pill>
+                  </td>
+                  <td style={tdStyle}>
+                    <RowActions
+                      title={t("lot.gameTitle", { number: g.game_number })}
+                      actions={[{
+                        label: g.is_active ? t("dept.deactivate") : t("dept.reactivate"),
+                        perm: "lottery.update",
+                        tone: g.is_active ? "warning" : "primary",
+                        onClick: () => toggleActive(g),
+                      }]}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
         </Card>
       )}
       <AddGameModal

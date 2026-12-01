@@ -102,10 +102,10 @@ function discountColumns(
     {
       key: "redeemed", header: t("saDisc.colRedeemed"),
       render: (r) => (
-        <span className={styles.mono}>
+        <span className="ds-mono">
           {r.redeemed_count}
           {r.max_redemptions != null && (
-            <span className={styles.muted}>{" "}/ {r.max_redemptions}</span>
+            <span className="ds-muted">{" "}/ {r.max_redemptions}</span>
           )}
         </span>
       ),

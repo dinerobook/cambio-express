@@ -49,6 +49,10 @@ export function KpiCard({
     <div
       className="ds-kpi-card"
       style={{
+        // A grid / flex child: never wider than its track, so a long
+        // value or pill wraps inside the tile instead of pushing out.
+        minWidth: 0,
+        overflowWrap: "anywhere",
         background: tokens.surface2,
         border: `1px solid ${tokens.border}`,
         borderTop: `3px solid ${kpiAccent[tone]}`,
@@ -108,7 +112,7 @@ export function KpiGrid({
       className="ds-fade-in"
       style={{
         display: "grid",
-        gridTemplateColumns: `repeat(auto-fit, minmax(${minWidth}, 1fr))`,
+        gridTemplateColumns: `repeat(auto-fit, minmax(min(${minWidth}, 100%), 1fr))`,
         gap: space.md,
       }}
     >

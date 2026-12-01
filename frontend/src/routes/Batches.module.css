@@ -1,9 +1,5 @@
 /* Page-specific styles for Batches.tsx. */
 
-.mono {
-  font-family: var(--db-font-mono);
-}
-
 .monoMuted {
   font-family: var(--db-font-mono);
   font-size: 0.85rem;

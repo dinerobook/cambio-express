@@ -2,7 +2,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
   gap: 1rem;
 }
 
@@ -67,35 +67,6 @@
   gap: 0.5rem;
   flex-wrap: wrap;
   margin-bottom: 0.25rem;
-}
-
-.statusBadge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
-  font-size: 0.65rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  border: 1px solid var(--db-border);
-}
-
-.statusBadgeOn {
-  color: var(--db-accent);
-  border-color: var(--db-neon-glow-25);
-  background: var(--db-neon-glow-15);
-}
-
-.statusBadgeMixed {
-  color: var(--db-text);
-  border-color: var(--db-border);
-  background: var(--db-fill-neutral);
-}
-
-.statusBadgeOff {
-  color: var(--db-text-muted);
-  border-color: var(--db-border);
 }
 
 .prefDesc {

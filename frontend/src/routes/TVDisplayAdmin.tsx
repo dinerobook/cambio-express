@@ -15,8 +15,8 @@ import { formatTimestamp } from "../lib/datetime";
 import {
   Alert, AppLink, Button, ButtonLink, Card, ConfirmDialog, CopyField,
   EmptyState, ErrorState, Field, FormActions, IconButton, Input, KpiCard,
-  KpiGrid, Loading, PageHeader, PageShell, Section, Select, Switch,
-  TabsBar, TabsLink, useToast,
+  KpiGrid, Loading, PageHeader, PageShell, Pill, Section, Select, Switch,
+  TabsBar, TabsLink, useToast, SectionTitle,
 } from "../components/ui";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
@@ -240,10 +240,7 @@ function Hero({
         <div className={styles.eyebrow}>{t("tv.eyebrow")}</div>
         <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
           <h1 className={styles.heroTitle}>{data.title || BOARD_DEFAULT_TITLE}</h1>
-          <span className={styles.statusPill}>
-            <span className={styles.statusDot} />
-            {t("tv.live")}
-          </span>
+          <Pill tone="accent" dot>{t("tv.live")}</Pill>
         </div>
         <div className={styles.heroMeta}>
           {tNodes("tv.heroMeta", { one: <b>{t("tv.oneLayout")}</b> })}
@@ -659,7 +656,7 @@ function CountrySections({
     <>
       <div className={styles.countriesHead}>
         <div>
-          <h2 className={styles.sectionTitle}>{t("tv.countrySections")}</h2>
+          <SectionTitle>{t("tv.countrySections")}</SectionTitle>
           <div className={styles.mutedSmall}>
             {t("tv.sectionsHint")}
           </div>

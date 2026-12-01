@@ -229,7 +229,7 @@ function storeColumns({ isSelected, allSelected, onToggle, onToggleAll }: {
           {r.stripe_customer_id.slice(0, 14)}…
         </span>
       ) : (
-        <span className={styles.dash}>—</span>
+        <span className="ds-muted">—</span>
       )),
       csv: (r) => r.stripe_customer_id,
     },
@@ -287,5 +287,5 @@ function TrialCell({ row }: { row: SuperadminStoreRow }) {
       </span>
     );
   }
-  return <span className={styles.dash}>—</span>;
+  return <span className="ds-muted">—</span>;
 }

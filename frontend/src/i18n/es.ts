@@ -708,7 +708,6 @@ export const es: Record<MessageKey, string> = {
   "dash.plTile.toReconcile.one": "{count} transacción bancaria por conciliar →",
   "dash.plTile.toReconcile.other": "{count} transacciones bancarias por conciliar →",
   "dash.plTile.open": "Abrir P&L →",
-  "dash.salesPurchases": "Ventas y compras",
   "dash.days": "Días",
   "dash.sales": "Ventas",
   "dash.purchases": "Compras",

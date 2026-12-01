@@ -11,10 +11,6 @@
   color: var(--db-text-muted);
 }
 
-.muted {
-  color: var(--db-text-muted);
-}
-
 /* ── Merge mode ─────────────────────────────────────────── */
 
 .mergeBanner {

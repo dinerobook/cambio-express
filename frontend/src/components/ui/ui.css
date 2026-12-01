@@ -674,6 +674,71 @@ textarea:not(.ds-input):focus-visible {
   outline-offset: 2px;
 }
 
+/* ── Mono text ───────────────────────────────────────────────
+   Money, dates, IDs and codes in JetBrains Mono: className="ds-mono".
+   Fifteen pages each had their own one-line `.mono` class for it. */
+
+.ds-mono {
+  font-family: var(--db-font-mono);
+}
+
+/* ── Muted text ──────────────────────────────────────────────
+   Secondary words beside or under a value: className="ds-muted".
+   Pages each had a one-line `.muted` / `.dash` class for it. */
+
+.ds-muted {
+  color: var(--db-text-muted);
+}
+
+/* ── Table scroller ──────────────────────────────────────────
+   The one box a table scrolls sideways in when it is wider than a
+   phone. The kit <Table> brings it; a hand-built <table> sits in
+   `<div className="ds-table-scroll">`. The table inside stays a real
+   table at 100% width, so it always fills its card. Never a global
+   `table { display: block }`, never a page's own `tableWrap` class.
+   UI-STANDARDS §7 "Tables". */
+
+.ds-table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+/* ── Pill (<Pill>, and the shape of <BreakdownPills>) ───────
+   The one pill box. `width: fit-content` (never `max-content`) hugs
+   the text yet lets a narrow parent shrink it: with max-content a
+   pill inside a flex row or a link counted its whole sentence as its
+   smallest size and ran out of the card ("320 bank transactions to
+   reconcile" on the phone dashboard). Text wraps inside the pill
+   instead; the 0.75rem radius is fully round on one line and stays
+   a neat capsule on two. UI-STANDARDS §3 "Pills". */
+
+.ds-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 0.35rem;
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 0.75rem;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.5;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.ds-pill--dot { flex-wrap: nowrap; }
+
+.ds-pill__dot {
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 999px;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
 /* ── Breakdown pills (<BreakdownPills>) ─────────────────────
    Stacked, status-pill-sized parts of a figure. The colour is the
    part's position (--db-series-N), set once per pill as --ds-series. */
@@ -686,19 +751,16 @@ textarea:not(.ds-input):focus-visible {
 }
 
 .ds-breakdown__pill {
+  /* The box is `.ds-pill`; this sets the smaller type and the
+     series colour. Label and amount wrap onto two lines when the
+     card is too narrow for both. */
   --ds-series: var(--db-series-1);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  width: max-content;
-  max-width: 100%;
-  border-radius: 999px;
+  column-gap: 0.3rem;
   padding: 0.125rem 0.5rem;
   font-family: var(--db-font-body);
   font-size: 0.72rem;
   font-weight: 500;
   line-height: 1.35;
-  white-space: nowrap;
   color: var(--ds-series);
   background: color-mix(in srgb, var(--ds-series) 15%, transparent);
   transition: opacity var(--ds-dur-base, 160ms) var(--ds-ease, ease);
@@ -717,6 +779,7 @@ textarea:not(.ds-input):focus-visible {
 }
 
 .ds-breakdown__amount {
+  white-space: nowrap;
   font-family: var(--db-font-mono);
   font-size: 0.69rem;
   font-weight: 400;

@@ -18,10 +18,6 @@
   font-size: 0.78rem;
 }
 
-.mono {
-  font-family: var(--db-font-mono);
-}
-
 .overShortPos {
   font-family: var(--db-font-mono);
   color: var(--db-accent);
@@ -43,16 +39,3 @@
   flex-wrap: wrap;
 }
 
-.chip {
-  display: inline-block;
-  background: var(--db-fill-neutral);
-  color: var(--db-text);
-  border-radius: 999px;
-  padding: 0.15rem 0.55rem;
-  font-size: 0.78rem;
-  font-family: var(--db-font-mono);
-}
-
-.dash {
-  color: var(--db-text-muted);
-}

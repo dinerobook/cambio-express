@@ -28,10 +28,6 @@
   font-size: 0.85rem;
 }
 
-.categorySelectMono {
-  font-family: var(--db-font-mono);
-}
-
 .errorMark {
   color: var(--db-negative);
   font-size: 0.8rem;

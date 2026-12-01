@@ -62,17 +62,15 @@ function HeadedTable({
 }) {
   const t = useT();
   return (
-    <div className={styles.tableScroll}>
-      <Table>
-        <thead>
-          <tr>
-            {columns.map((h) => <th key={h} style={thStyle}>{t(h)}</th>)}
-            {trailing && <th style={thStyle} />}
-          </tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </Table>
-    </div>
+    <Table>
+      <thead>
+        <tr>
+          {columns.map((h) => <th key={h} style={thStyle}>{t(h)}</th>)}
+          {trailing && <th style={thStyle} />}
+        </tr>
+      </thead>
+      <tbody>{children}</tbody>
+    </Table>
   );
 }
 
@@ -263,7 +261,7 @@ export default function PosImport() {
               <div className={styles.mapList}>
                 {unmapped.map((code) => (
                   <div key={code} className={styles.mapRow}>
-                    <span className={styles.mapCode}>
+                    <span className="ds-mono">
                       {t("posImp.code", { code })}
                       {code === "1024" ? t("posImp.fuel") : ""}
                     </span>
@@ -554,7 +552,7 @@ function AgentSection() {
       {freshKey && (
         <Alert tone="success">
           {t("posImp.keyCreated")}
-          {" "}<code className={styles.mapCode}>{freshKey}</code>
+          {" "}<code className="ds-mono">{freshKey}</code>
         </Alert>
       )}
       <Card>
@@ -716,7 +714,7 @@ function MovementDayBody({ data }: { data: MovementDay }) {
             <HeadedTable columns={FUEL_COLUMNS}>
               {data.fuel.map((g) => (
                 <tr key={g.grade_id}>
-                  <td style={tdStyle}><span className={styles.mapCode}>{g.grade_id}</span></td>
+                  <td style={tdStyle}><span className="ds-mono">{g.grade_id}</span></td>
                   <td style={tdStyle}>{fmtQuantity(g.gallons)}</td>
                   <td style={tdStyle}>{fmtMoney2(g.amount)}</td>
                   <td style={tdStyle}>{fmtQuantity(g.meter_gallons)}</td>
@@ -734,7 +732,7 @@ function MovementDayBody({ data }: { data: MovementDay }) {
             <HeadedTable columns={DEPT_COLUMNS}>
               {data.departments.map((d) => (
                 <tr key={d.merchandise_code}>
-                  <td style={tdStyle}><span className={styles.mapCode}>{d.merchandise_code}</span></td>
+                  <td style={tdStyle}><span className="ds-mono">{d.merchandise_code}</span></td>
                   <td style={tdStyle}>{d.description || "—"}</td>
                   <td style={tdStyle}>{fmtQuantity(d.quantity)}</td>
                   <td style={tdStyle}>{fmtMoney2(d.amount)}</td>
@@ -753,7 +751,7 @@ function MovementDayBody({ data }: { data: MovementDay }) {
             <HeadedTable columns={TAX_COLUMNS}>
               {data.tax_levels.map((l) => (
                 <tr key={l.tax_level_id}>
-                  <td style={tdStyle}><span className={styles.mapCode}>{l.tax_level_id}</span></td>
+                  <td style={tdStyle}><span className="ds-mono">{l.tax_level_id}</span></td>
                   <td style={tdStyle}>{fmtMoney2(l.taxable_sales)}</td>
                   <td style={tdStyle}>{fmtMoney2(l.tax_collected)}</td>
                   <td style={tdStyle}>{fmtMoney2(l.tax_exempt_sales)}</td>

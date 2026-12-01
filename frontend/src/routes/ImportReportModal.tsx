@@ -146,7 +146,7 @@ export function ImportReportModal({
           <div className={styles.sectionTitle}>
             {t("intermex.moneyTransfers", { count: result.giros.length })}
           </div>
-          <div className={styles.tableWrap}>
+          <div className="ds-table-scroll">
             <table className={styles.table}>
               <thead>
                 <tr>
@@ -163,11 +163,11 @@ export function ImportReportModal({
                 {result.giros.map((g) => (
                   <tr key={g.confirm_number}
                       className={g.cancelled ? styles.cancelled : undefined}>
-                    <td className={styles.mono}>{g.confirm_number}</td>
-                    <td className={`${styles.num} ${styles.mono}`}>{fmtMoney2(g.send_amount)}</td>
-                    <td className={`${styles.num} ${styles.mono}`}>{fmtMoney2(g.fee)}</td>
-                    <td className={`${styles.num} ${styles.mono}`}>{fmtMoney2(g.federal_tax)}</td>
-                    <td className={`${styles.num} ${styles.mono}`}>{fmtMoney2(g.total_collected)}</td>
+                    <td className="ds-mono">{g.confirm_number}</td>
+                    <td className={`${styles.num} ds-mono`}>{fmtMoney2(g.send_amount)}</td>
+                    <td className={`${styles.num} ds-mono`}>{fmtMoney2(g.fee)}</td>
+                    <td className={`${styles.num} ds-mono`}>{fmtMoney2(g.federal_tax)}</td>
+                    <td className={`${styles.num} ds-mono`}>{fmtMoney2(g.total_collected)}</td>
                     <td>{g.cashier || "—"}</td>
                     <td>
                       <GiroStatus giro={g} />

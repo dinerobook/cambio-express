@@ -671,11 +671,13 @@ function ItemList({
   return (
     <ul className={styles.registerItems}>
       {items.map((i) => (
-        <li key={`${i.kind}:${i.code}`} className={styles.registerItem}>
-          <span>{name(i)}</span>
-          <span className={styles.registerAmount}>
-            {fmtMoney2(i.amount_cents / 100)}
-          </span>
+        <li key={`${i.kind}:${i.code}`}>
+          <Pill>
+            <span>{name(i)}</span>
+            <span className={styles.registerAmount}>
+              {fmtMoney2(i.amount_cents / 100)}
+            </span>
+          </Pill>
         </li>
       ))}
     </ul>

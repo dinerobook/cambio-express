@@ -153,71 +153,69 @@ export default function OwnerBilling() {
             emptyBody={t("ownerBill.noStoresBody")}
           />
           {rows.length > 0 && (
-            <div className={styles.tableWrap}>
-              <Table>
-                <thead>
-                  <tr>
-                    <th style={thStyle}>{t("ownerBill.colStore")}</th>
-                    <th style={thStyle}>{t("ownerBill.colStatus")}</th>
-                    <th style={thStyle}>{t("ownerBill.colPlan")}</th>
-                    <th style={{ ...thStyle, textAlign: "right" }}>
-                      {t("ownerBill.colPerMonth")}
-                    </th>
-                    <th style={thStyle}>{t("ownerBill.colAddons")}</th>
-                    <th style={thStyle} />
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => {
-                    const status = statusFor(r);
-                    const detail = detailFor(r);
-                    return (
-                      <tr key={r.store_id}>
-                        <td style={tdStyle}>{r.store_name}</td>
-                        <td style={tdStyle}>
-                          <Pill tone={status.tone}>{t(status.label)}</Pill>
-                          {detail && (
-                            <div className={styles.detail}>{detail}</div>
-                          )}
-                        </td>
-                        <td style={tdStyle}>
-                          {r.plan_label}
-                          {r.plan_price_label && (
-                            <div className={styles.detail}>
-                              {r.plan_price_label}
-                            </div>
-                          )}
-                        </td>
-                        <td style={{ ...tdStyle, ...monoStyle, textAlign: "right" }}>
-                          {r.monthly_cost > 0 ? fmtMoney2(r.monthly_cost) : "—"}
-                        </td>
-                        <td style={tdStyle}>
-                          {r.addon_count > 0
-                            ? `${r.addon_count} · ${fmtMoney2(r.addon_monthly_cost)}`
-                            : "—"}
-                        </td>
-                        <td style={tdStyle}>
-                          {canSwitch && (
-                            <Button
-                              tone="secondary" size="sm"
-                              busy={busyId === r.store_id}
-                              disabled={busyId != null}
-                              onClick={() => { void manageStore(r); }}
-                            >
-                              {busyId === r.store_id
-                                ? t("ownerBill.opening")
-                                : r.has_paid_plan
-                                  ? t("ownerBill.manage")
-                                  : t("ownerBill.subscribe")}
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </Table>
-            </div>
+            <Table>
+              <thead>
+                <tr>
+                  <th style={thStyle}>{t("ownerBill.colStore")}</th>
+                  <th style={thStyle}>{t("ownerBill.colStatus")}</th>
+                  <th style={thStyle}>{t("ownerBill.colPlan")}</th>
+                  <th style={{ ...thStyle, textAlign: "right" }}>
+                    {t("ownerBill.colPerMonth")}
+                  </th>
+                  <th style={thStyle}>{t("ownerBill.colAddons")}</th>
+                  <th style={thStyle} />
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const status = statusFor(r);
+                  const detail = detailFor(r);
+                  return (
+                    <tr key={r.store_id}>
+                      <td style={tdStyle}>{r.store_name}</td>
+                      <td style={tdStyle}>
+                        <Pill tone={status.tone}>{t(status.label)}</Pill>
+                        {detail && (
+                          <div className={styles.detail}>{detail}</div>
+                        )}
+                      </td>
+                      <td style={tdStyle}>
+                        {r.plan_label}
+                        {r.plan_price_label && (
+                          <div className={styles.detail}>
+                            {r.plan_price_label}
+                          </div>
+                        )}
+                      </td>
+                      <td style={{ ...tdStyle, ...monoStyle, textAlign: "right" }}>
+                        {r.monthly_cost > 0 ? fmtMoney2(r.monthly_cost) : "—"}
+                      </td>
+                      <td style={tdStyle}>
+                        {r.addon_count > 0
+                          ? `${r.addon_count} · ${fmtMoney2(r.addon_monthly_cost)}`
+                          : "—"}
+                      </td>
+                      <td style={tdStyle}>
+                        {canSwitch && (
+                          <Button
+                            tone="secondary" size="sm"
+                            busy={busyId === r.store_id}
+                            disabled={busyId != null}
+                            onClick={() => { void manageStore(r); }}
+                          >
+                            {busyId === r.store_id
+                              ? t("ownerBill.opening")
+                              : r.has_paid_plan
+                                ? t("ownerBill.manage")
+                                : t("ownerBill.subscribe")}
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </Table>
           )}
         </Section>
         <p className={styles.footnote}>{t("ownerBill.footnote")}</p>

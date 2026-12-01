@@ -1,9 +1,5 @@
 /* Page-specific styles for Monthly.tsx. */
 
-.mono {
-  font-family: var(--db-font-mono);
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;

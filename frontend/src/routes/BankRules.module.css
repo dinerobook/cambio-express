@@ -93,13 +93,6 @@
   white-space: nowrap;
 }
 
-.templatesTitle {
-  margin: 0;
-  font-family: var(--db-font-display);
-  font-size: 1rem;
-  font-weight: 600;
-}
-
 @media (max-width: 40rem) {
   .rule {
     grid-template-columns: auto minmax(0, 1fr);

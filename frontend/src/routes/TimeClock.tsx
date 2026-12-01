@@ -18,7 +18,7 @@ import { passkeysSupported, performPasskeyAssert } from "../lib/webauthn";
 import {
   Button, Card, EmptyState, Empty, ErrorState, Field, InfoTip, Input,
   Loading, PageHeader, PageShell, Select, Table, tdStyle, thStyle,
-  useToast,
+  useToast, SectionTitle,
 } from "../components/ui";
 import styles from "./TimeClock.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -256,7 +256,7 @@ export default function TimeClock() {
       )}
 
       <Card>
-        <h2 className={styles.panelTitle}>{t("clock.current")}</h2>
+        <SectionTitle>{t("clock.current")}</SectionTitle>
         {status.isLoading && <Loading />}
         {status.isError && (
           <ErrorState

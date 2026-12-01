@@ -1,10 +1,5 @@
 /* Page-specific styles for TVDisplayCountry.tsx. */
 
-.cardH2 {
-  margin: 0 0 0.75rem;
-  font-size: 1rem;
-}
-
 .form {
   display: flex;
   flex-direction: column;

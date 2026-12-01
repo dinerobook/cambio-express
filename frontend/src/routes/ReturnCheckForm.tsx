@@ -301,8 +301,8 @@ export default function ReturnCheckForm() {
             </Pill>
             <span className={styles.statusMeta}>
               {tNodes("returnCheck.recoveredOf", {
-                recovered: <span className={styles.mono}>{fmtMoney2(recovered)}</span>,
-                total: <span className={styles.mono}>{fmtMoney2(totalDue)}</span>,
+                recovered: <span className="ds-mono">{fmtMoney2(recovered)}</span>,
+                total: <span className="ds-mono">{fmtMoney2(totalDue)}</span>,
               })}
             </span>
           </div>
@@ -671,7 +671,7 @@ function PaymentsTable({
                 <span className={styles.monoMuted}>{formatDate(p.paid_on)}</span>
               </td>
               <td style={{ ...tdStyle, textAlign: "right" }}>
-                <span className={styles.mono}>{fmtMoney2(p.amount)}</span>
+                <span className="ds-mono">{fmtMoney2(p.amount)}</span>
               </td>
               <td style={tdStyle}>{paymentMethodLabel(p.method)}</td>
               <td style={tdStyle}>{p.notes || "—"}</td>

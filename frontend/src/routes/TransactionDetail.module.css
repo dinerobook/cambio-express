@@ -50,10 +50,6 @@
   text-align: right;
 }
 
-.mono {
-  font-family: var(--db-font-mono);
-}
-
 .footerRow {
   display: flex;
   justify-content: flex-start;

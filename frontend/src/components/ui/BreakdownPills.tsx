@@ -22,7 +22,7 @@ export function BreakdownPills({ parts }: { parts: BreakdownPart[] }) {
       {parts.map((p, i) => (
         <span
           key={p.label}
-          className="ds-breakdown__pill"
+          className="ds-pill ds-breakdown__pill"
           data-series={(i % 5) + 1}
           data-zero={p.amount === 0 ? "" : undefined}
           data-open={p.open ? "" : undefined}

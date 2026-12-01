@@ -97,10 +97,6 @@
 
 .qty,
 .amount,
-.mono {
-  font-family: var(--db-font-mono);
-}
-
 .qty {
   color: var(--db-paper-text);
 }

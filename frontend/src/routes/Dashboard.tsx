@@ -37,6 +37,8 @@ import { AppLink,
   Section,
   Table,
   TableSkeleton,
+  tdStyle,
+  thStyle,
   fontSize,
   space,
   tokens,
@@ -267,46 +269,6 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
         />
       </KpiGrid>
 
-      {(d.sales || d.purchases) && (
-        <Section title={t("dash.salesPurchases")}>
-          <Card>
-            <Table>
-              <thead>
-                <tr>
-                  <th style={dashThStyle}>{t("dash.days")}</th>
-                  {d.sales && <th style={dashThStyle}>{t("dash.sales")}</th>}
-                  {d.purchases && <th style={dashThStyle}>{t("dash.purchases")}</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {([
-                  [t("dash.last24h"), d.sales?.today, d.purchases?.today],
-                  [t("dash.nDays", { n: 7 }), d.sales?.d7, d.purchases?.d7],
-                  [t("dash.nDays", { n: 15 }), d.sales?.d15, d.purchases?.d15],
-                  [t("dash.nDays", { n: 30 }), d.sales?.d30, d.purchases?.d30],
-                ] as Array<[string, number | undefined, number | undefined]>).map(
-                  ([label, sales, purchases]) => (
-                    <tr key={label}>
-                      <td style={dashTdStyle}>{label}</td>
-                      {d.sales && (
-                        <td style={{ ...dashTdStyle, fontFamily: tokens.fontMono }}>
-                          {fmtMoney2(sales ?? 0)}
-                        </td>
-                      )}
-                      {d.purchases && (
-                        <td style={{ ...dashTdStyle, fontFamily: tokens.fontMono }}>
-                          {fmtMoney2(purchases ?? 0)}
-                        </td>
-                      )}
-                    </tr>
-                  ),
-                )}
-              </tbody>
-            </Table>
-          </Card>
-        </Section>
-      )}
-
       {d.sales && hasTrend && (
         <Section title={t("dash.dailySales14")}>
           <Card>
@@ -429,7 +391,7 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))",
               gap: space.lg,
             }}
           >
@@ -486,7 +448,7 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))",
             gap: space.lg,
           }}
         >
@@ -495,8 +457,10 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
               <header
                 style={{
                   display: "flex",
+                  flexWrap: "wrap",
                   justifyContent: "space-between",
                   alignItems: "center",
+                  gap: space.sm,
                   marginBottom: space.md,
                 }}
               >
@@ -523,180 +487,162 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(360px, 100%), 1fr))",
           gap: space.lg,
         }}
       >
         {ms && (
         <Card>
-          <header
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: space.md,
-            }}
+          <Section
+            title={t("dash.recentTransfers")}
+            actions={<ButtonLink to="/transfers" tone="secondary" size="sm">{t("common.viewAll")}</ButtonLink>}
           >
-            <span style={{ fontWeight: 600 }}>{t("dash.recentTransfers")}</span>
-            <ButtonLink to="/transfers" tone="secondary" size="sm">{t("common.viewAll")}</ButtonLink>
-          </header>
-          <Table>
-            <thead>
-              <tr>
-                {[
-                  t("transfer.date"), t("transfer.sender"), t("transfer.company"),
-                  t("dash.amount"), t("transfer.status"),
-                ].map((h) => (
-                  <th key={h} style={dashThStyle}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {d.recent_transfers.map((row) => (
-                <tr key={row.id}>
-                  <td style={dashTdStyle}>{formatShortDate(row.send_date)}</td>
-                  <td style={dashTdStyle}>{row.sender_name}</td>
-                  <td style={dashTdStyle}>{row.company}</td>
-                  <td style={{ ...dashTdStyle, fontFamily: tokens.fontMono }}>
-                    {fmtMoney2(row.send_amount)}
-                  </td>
-                  <td style={dashTdStyle}>
-                    <StatusPill
-                      value={row.status} text={statusLabel(row.status)}
-                      tones={TRANSFER_STATUS_TONES}
-                    />
-                  </td>
-                </tr>
-              ))}
-              {d.recent_transfers.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={5}
-                    style={{
-                      ...dashTdStyle,
-                      textAlign: "center",
-                      color: tokens.textMuted,
-                    }}
-                  >
-                    {t("dash.noTransfers")}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </Table>
-        </Card>
-        )}
-
-        <div style={{ display: "flex", flexDirection: "column", gap: space.lg }}>
-          {ms && (
-          <Card>
-            <header
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: space.md,
-              }}
-            >
-              <span style={{ fontWeight: 600 }}>{t("dash.recentBatches")}</span>
-              <ButtonLink to="/batches" tone="secondary" size="sm">{t("common.viewAll")}</ButtonLink>
-            </header>
             <Table>
               <thead>
                 <tr>
                   {[
-                    t("transfer.date"), t("transfer.company"), t("batch.achAmount"),
-                    t("batch.variance"), t("transfer.status"),
+                    t("transfer.date"), t("transfer.sender"), t("transfer.company"),
+                    t("dash.amount"), t("transfer.status"),
                   ].map((h) => (
-                    <th key={h} style={dashThStyle}>
+                    <th key={h} style={thStyle}>
                       {h}
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {d.recent_batches.map((b) => (
-                  <tr key={b.id}>
-                    <td style={dashTdStyle}>{formatShortDate(b.ach_date)}</td>
-                    <td style={dashTdStyle}>{b.company}</td>
-                    <td style={{ ...dashTdStyle, fontFamily: tokens.fontMono }}>
-                      {fmtMoney2(b.ach_amount)}
+                {d.recent_transfers.map((row) => (
+                  <tr key={row.id}>
+                    <td style={tdStyle}>{formatShortDate(row.send_date)}</td>
+                    <td style={tdStyle}>{row.sender_name}</td>
+                    <td style={tdStyle}>{row.company}</td>
+                    <td style={{ ...tdStyle, fontFamily: tokens.fontMono }}>
+                      {fmtMoney2(row.send_amount)}
                     </td>
-                    <td style={dashTdStyle}>
-                      {fmtMoney2(b.variance)}
-                    </td>
-                    <td style={dashTdStyle}>
+                    <td style={tdStyle}>
                       <StatusPill
-                        value={b.status} text={batchStatusLabel(b.status)}
-                        tones={BATCH_STATUS_TONES}
+                        value={row.status} text={statusLabel(row.status)}
+                        tones={TRANSFER_STATUS_TONES}
                       />
                     </td>
                   </tr>
                 ))}
-                {d.recent_batches.length === 0 && (
+                {d.recent_transfers.length === 0 && (
                   <tr>
                     <td
                       colSpan={5}
                       style={{
-                        ...dashTdStyle,
+                        ...tdStyle,
                         textAlign: "center",
                         color: tokens.textMuted,
                       }}
                     >
-                      {t("dash.noBatches")}
+                      {t("dash.noTransfers")}
                     </td>
                   </tr>
                 )}
               </tbody>
             </Table>
+          </Section>
+        </Card>
+        )}
+
+        <div style={{ display: "flex", flexDirection: "column", gap: space.lg }}>
+          {ms && (
+          <Card>
+            <Section
+              title={t("dash.recentBatches")}
+              actions={<ButtonLink to="/batches" tone="secondary" size="sm">{t("common.viewAll")}</ButtonLink>}
+            >
+              <Table>
+                <thead>
+                  <tr>
+                    {[
+                      t("transfer.date"), t("transfer.company"), t("batch.achAmount"),
+                      t("batch.variance"), t("transfer.status"),
+                    ].map((h) => (
+                      <th key={h} style={thStyle}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.recent_batches.map((b) => (
+                    <tr key={b.id}>
+                      <td style={tdStyle}>{formatShortDate(b.ach_date)}</td>
+                      <td style={tdStyle}>{b.company}</td>
+                      <td style={{ ...tdStyle, fontFamily: tokens.fontMono }}>
+                        {fmtMoney2(b.ach_amount)}
+                      </td>
+                      <td style={tdStyle}>
+                        {fmtMoney2(b.variance)}
+                      </td>
+                      <td style={tdStyle}>
+                        <StatusPill
+                          value={b.status} text={batchStatusLabel(b.status)}
+                          tones={BATCH_STATUS_TONES}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                  {d.recent_batches.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        style={{
+                          ...tdStyle,
+                          textAlign: "center",
+                          color: tokens.textMuted,
+                        }}
+                      >
+                        {t("dash.noBatches")}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </Table>
+            </Section>
           </Card>
           )}
 
           <Card>
-            <header
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: space.md,
-              }}
+            <Section
+              title={t("dash.bankAccounts")}
+              actions={<ButtonLink to="/bank" tone="secondary" size="sm">{t("common.viewAll")}</ButtonLink>}
             >
-              <span style={{ fontWeight: 600 }}>{t("dash.bankAccounts")}</span>
-              <ButtonLink to="/bank" tone="secondary" size="sm">{t("common.viewAll")}</ButtonLink>
-            </header>
-            {d.stripe_accounts.length === 0 ? (
-              <Empty>{t("dash.noBank")}</Empty>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: space.sm }}>
-                {d.stripe_accounts.map((a) => (
-                  <div
-                    key={a.id}
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      padding: `${space.sm} 0`,
-                      borderBottom: `1px solid ${tokens.borderSubtle}`,
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 600 }}>
-                        {a.display_name || t("dash.account")}
-                        {a.last4 ? ` ••${a.last4}` : ""}
+              {d.stripe_accounts.length === 0 ? (
+                <Empty>{t("dash.noBank")}</Empty>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: space.sm }}>
+                  {d.stripe_accounts.map((a) => (
+                    <div
+                      key={a.id}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        padding: `${space.sm} 0`,
+                        borderBottom: `1px solid ${tokens.borderSubtle}`,
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 600 }}>
+                          {a.display_name || t("dash.account")}
+                          {a.last4 ? ` ••${a.last4}` : ""}
+                        </div>
+                        <div style={{ color: tokens.textMuted, fontSize: fontSize.sm }}>
+                          {a.institution_name || "—"}
+                        </div>
                       </div>
-                      <div style={{ color: tokens.textMuted, fontSize: fontSize.sm }}>
-                        {a.institution_name || "—"}
+                      <div style={{ fontFamily: tokens.fontMono }}>
+                        {fmtMoney2(a.last_balance)}
                       </div>
                     </div>
-                    <div style={{ fontFamily: tokens.fontMono }}>
-                      {fmtMoney2(a.last_balance)}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </Section>
           </Card>
         </div>
       </div>
@@ -779,7 +725,7 @@ function EmployeePanel({ d }: { d: EmployeeDashboard }) {
                   t("transfer.status"),
                   "",
                 ].map((h, i) => (
-                  <th key={i} style={dashThStyle}>
+                  <th key={i} style={thStyle}>
                     {h}
                   </th>
                 ))}
@@ -788,31 +734,31 @@ function EmployeePanel({ d }: { d: EmployeeDashboard }) {
             <tbody>
               {d.today_transfers.map((row) => (
                 <tr key={row.id}>
-                  <td style={dashTdStyle}>
+                  <td style={tdStyle}>
                     {row.created_at ? formatTime(row.created_at) : "—"}
                   </td>
-                  <td style={dashTdStyle}>{row.sender_name}</td>
-                  <td style={dashTdStyle}>{row.company}</td>
-                  <td style={{ ...dashTdStyle, fontFamily: tokens.fontMono }}>
+                  <td style={tdStyle}>{row.sender_name}</td>
+                  <td style={tdStyle}>{row.company}</td>
+                  <td style={{ ...tdStyle, fontFamily: tokens.fontMono }}>
                     {fmtMoney2(row.send_amount)}{" "}
                     <TransferKindPill
                       serviceType={row.service_type}
                       paymentMethod={row.payment_method}
                     />
                   </td>
-                  <td style={{ ...dashTdStyle, fontFamily: tokens.fontMono }}>
+                  <td style={{ ...tdStyle, fontFamily: tokens.fontMono }}>
                     {fmtMoney2(row.fee)}
                   </td>
-                  <td style={dashTdStyle}>{row.recipient_name || "—"}</td>
-                  <td style={dashTdStyle}>{row.country || "—"}</td>
-                  <td style={dashTdStyle}>{row.confirm_number || "—"}</td>
-                  <td style={dashTdStyle}>
+                  <td style={tdStyle}>{row.recipient_name || "—"}</td>
+                  <td style={tdStyle}>{row.country || "—"}</td>
+                  <td style={tdStyle}>{row.confirm_number || "—"}</td>
+                  <td style={tdStyle}>
                     <StatusPill
                       value={row.status} text={statusLabel(row.status)}
                       tones={TRANSFER_STATUS_TONES}
                     />
                   </td>
-                  <td style={dashTdStyle}>
+                  <td style={tdStyle}>
                     <AppLink
                       to={`/transfers/${row.id}/edit`}
                       className="ds-link"
@@ -828,7 +774,7 @@ function EmployeePanel({ d }: { d: EmployeeDashboard }) {
                   <td
                     colSpan={10}
                     style={{
-                      ...dashTdStyle,
+                      ...tdStyle,
                       textAlign: "center",
                       color: tokens.textMuted,
                       padding: `${space.xl} 0`,
@@ -903,20 +849,3 @@ function StatusPill({
   return <Pill tone={(value && tones[value]) || "neutral"}>{text}</Pill>;
 }
 
-// Local table cell styles — extends the DS tokens with the dense
-// table padding the dashboard tables use (sm vs md elsewhere).
-const dashThStyle: React.CSSProperties = {
-  textAlign: "left",
-  padding: `${space.sm} ${space.md}`,
-  borderBottom: `1px solid ${tokens.border}`,
-  fontSize: fontSize.xs,
-  textTransform: "uppercase",
-  letterSpacing: "0.05em",
-  color: tokens.textMuted,
-  fontWeight: 500,
-};
-
-const dashTdStyle: React.CSSProperties = {
-  padding: `${space.sm} ${space.md}`,
-  borderBottom: `1px solid ${tokens.borderSubtle}`,
-};

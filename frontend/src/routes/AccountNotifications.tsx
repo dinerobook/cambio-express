@@ -19,7 +19,7 @@ import {
 } from "../lib/push";
 import {
   Alert, Button, Card, Checkbox, ErrorState, FormActions, InfoTip, Loading,
-  PageHeader, PageShell, Section, Table, tdStyle, thStyle, tokens,
+  PageHeader, PageShell, Pill, Section, Table, tdStyle, thStyle, tokens,
   useToast,
 } from "../components/ui";
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
@@ -592,14 +592,6 @@ function ChannelStatusBadge({
   else if (emailOn){ label = "notify.badgeEmail"; kind = "mixed"; }
   else             { label = "notify.badgePush";  kind = "mixed"; }
   return (
-    <span
-      className={`${styles.statusBadge} ${
-        kind === "on"   ? styles.statusBadgeOn
-      : kind === "off"  ? styles.statusBadgeOff
-                        : styles.statusBadgeMixed
-      }`}
-    >
-      {t(label)}
-    </span>
+    <Pill tone={kind === "on" ? "accent" : "neutral"}>{t(label)}</Pill>
   );
 }

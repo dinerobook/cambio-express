@@ -50,10 +50,6 @@
   margin-top: 0.25rem;
 }
 
-.tableWrap {
-  overflow-x: auto;
-}
-
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -79,10 +75,6 @@
 
 .num {
   text-align: right;
-}
-
-.mono {
-  font-family: var(--db-font-mono);
 }
 
 .cancelled td {

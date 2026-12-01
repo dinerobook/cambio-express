@@ -2,7 +2,7 @@
 import { useDashboardSummary, type SuperadminDashboard } from "../api/dashboard";
 import { fmtMoney, fmtNumber } from "../lib/formatters";
 import { AppLink,
-  ErrorState, KpiCard, KpiGrid, Loading, PageHeader, PageShell, Section,
+  ErrorState, KpiCard, KpiGrid, Loading, PageHeader, PageShell, Pill, Section,
 } from "../components/ui";
 import styles from "./SuperadminControls.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -138,7 +138,7 @@ function ComingSoon({ title, desc }: { title: string; desc: string }) {
     <div className={styles.quickLinkDisabled}>
       <div className={styles.quickLinkTitleRow}>
         {title}
-        <span className={styles.comingPill}>{t("reports.comingSoon")}</span>
+        <Pill tone="warning">{t("reports.comingSoon")}</Pill>
       </div>
       <div className={styles.muted}>{desc}</div>
     </div>

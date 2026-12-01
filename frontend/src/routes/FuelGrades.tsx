@@ -8,7 +8,7 @@ import {
 import {
   Alert, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field,
   InfoTip, Input, Loading, Modal, ModalActions, PageHeader, PageShell, Pill,
-  RowActions, SegmentedControl, useToast,
+  RowActions, SegmentedControl, useToast, SectionTitle,
 } from "../components/ui";
 import { FuelTabs } from "../components/FuelTabs";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -225,7 +225,7 @@ function AddGrade({
   return (
     <Card>
       <form className={styles.addForm} onSubmit={(e) => { void onSubmit(e); }}>
-        <h2 className={styles.addTitle}>{t("fuel.grades.addTitle")}</h2>
+        <SectionTitle>{t("fuel.grades.addTitle")}</SectionTitle>
         {error && <Alert tone="error">{error}</Alert>}
         <div className={styles.addFields}>
           <Field label={t("fuel.grades.code")} hint={t("fuel.grades.codeHint")} required>

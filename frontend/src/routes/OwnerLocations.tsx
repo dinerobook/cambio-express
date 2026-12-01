@@ -9,7 +9,7 @@ import {
 import { getCurrentIdentity } from "../lib/auth";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  Card, DataTable, Empty, Input, PageHeader, PageShell,
+  Card, DataTable, Empty, Input, PageHeader, PageShell, Pill,
   TabsBar, TabsButton, type DataColumn,
 } from "../components/ui";
 import { csvMoney } from "../lib/csv";
@@ -145,12 +145,12 @@ const storeColumns = (): DataColumn<OwnerStoreRow>[] => [
   },
   {
     key: "transfers", header: t("owner.colTransfers"), align: "right",
-    render: (r) => <span className={styles.mono}>{fmtNumber(r.transfer_count)}</span>,
+    render: (r) => <span className="ds-mono">{fmtNumber(r.transfer_count)}</span>,
     csv: (r) => r.transfer_count,
   },
   {
     key: "volume", header: t("owner.colVolume"), align: "right",
-    render: (r) => <span className={styles.mono}>{fmtMoney2(r.volume)}</span>,
+    render: (r) => <span className="ds-mono">{fmtMoney2(r.volume)}</span>,
     csv: (r) => csvMoney(r.volume),
   },
   {
@@ -175,12 +175,12 @@ const storeColumns = (): DataColumn<OwnerStoreRow>[] => [
     render: (r) => (
       <div className={styles.companyChips}>
         {r.companies.length === 0 ? (
-          <span className={styles.dash}>—</span>
+          <span className="ds-muted">—</span>
         ) : (
           r.companies.slice(0, 5).map((c) => (
-            <span key={c.company} className={styles.chip}>
+            <Pill key={c.company} mono>
               {c.company} · {c.count}
-            </span>
+            </Pill>
           ))
         )}
       </div>

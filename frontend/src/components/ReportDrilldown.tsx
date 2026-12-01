@@ -190,7 +190,7 @@ export function ReportDrilldown({
       )}
 
       {data && data.rows.length > 0 && (
-        <div className={styles.tableWrap}>
+        <div className="ds-table-scroll">
         <table className={styles.table}>
           <thead>
             <tr>
