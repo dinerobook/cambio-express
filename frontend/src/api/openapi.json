@@ -10618,6 +10618,520 @@
         "title": "ForgotPasswordRequest",
         "type": "object"
       },
+      "FuelBlendPartRow": {
+        "additionalProperties": false,
+        "properties": {
+          "percent": {
+            "title": "Percent",
+            "type": "number"
+          },
+          "source_grade_id": {
+            "title": "Source Grade Id",
+            "type": "integer"
+          },
+          "source_name": {
+            "title": "Source Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_grade_id",
+          "source_name",
+          "percent"
+        ],
+        "title": "FuelBlendPartRow",
+        "type": "object"
+      },
+      "FuelBlendPartWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "percent": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Percent",
+            "type": "number"
+          },
+          "source_grade_id": {
+            "title": "Source Grade Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_grade_id",
+          "percent"
+        ],
+        "title": "FuelBlendPartWrite",
+        "type": "object"
+      },
+      "FuelBookGrade": {
+        "additionalProperties": false,
+        "properties": {
+          "blend": {
+            "items": {
+              "$ref": "#/components/schemas/FuelBlendPartRow"
+            },
+            "title": "Blend",
+            "type": "array"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "in_use": {
+            "title": "In Use",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "tank",
+              "blend"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "kind",
+          "sort_order",
+          "blend",
+          "in_use"
+        ],
+        "title": "FuelBookGrade",
+        "type": "object"
+      },
+      "FuelDayLineRow": {
+        "additionalProperties": false,
+        "description": "One grade on the day. ``gallons_sold`` / ``amount_sold_cents``\nare what a person typed (null: the register's figure counts);\n``sold_gallons`` / ``sold_amount_cents`` are what counts.",
+        "properties": {
+          "amount_sold_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Sold Cents"
+          },
+          "blend_out_gallons": {
+            "title": "Blend Out Gallons",
+            "type": "number"
+          },
+          "books_gallons": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Books Gallons"
+          },
+          "closing_gallons": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Gallons"
+          },
+          "closing_inches": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Inches"
+          },
+          "delivered_gallons": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered Gallons"
+          },
+          "gallons_sold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gallons Sold"
+          },
+          "grade_id": {
+            "title": "Grade Id",
+            "type": "integer"
+          },
+          "large_over_short": {
+            "title": "Large Over Short",
+            "type": "boolean"
+          },
+          "opening_estimated": {
+            "title": "Opening Estimated",
+            "type": "boolean"
+          },
+          "opening_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening From"
+          },
+          "opening_gallons": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Gallons"
+          },
+          "opening_inches": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Inches"
+          },
+          "over_short_gallons": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Over Short Gallons"
+          },
+          "register_amount_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Register Amount Cents"
+          },
+          "register_gallons": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Register Gallons"
+          },
+          "sold_amount_cents": {
+            "title": "Sold Amount Cents",
+            "type": "integer"
+          },
+          "sold_gallons": {
+            "title": "Sold Gallons",
+            "type": "number"
+          }
+        },
+        "required": [
+          "grade_id",
+          "register_gallons",
+          "register_amount_cents",
+          "gallons_sold",
+          "amount_sold_cents",
+          "sold_gallons",
+          "sold_amount_cents",
+          "delivered_gallons",
+          "blend_out_gallons",
+          "opening_inches",
+          "opening_gallons",
+          "opening_from",
+          "opening_estimated",
+          "books_gallons",
+          "closing_inches",
+          "closing_gallons",
+          "over_short_gallons",
+          "large_over_short"
+        ],
+        "title": "FuelDayLineRow",
+        "type": "object"
+      },
+      "FuelDayLineWrite": {
+        "additionalProperties": false,
+        "description": "A grade's five typed numbers; null clears one.",
+        "properties": {
+          "amount_sold_cents": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Sold Cents"
+          },
+          "closing_gallons": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Gallons"
+          },
+          "closing_inches": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Inches"
+          },
+          "delivered_gallons": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered Gallons"
+          },
+          "gallons_sold": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gallons Sold"
+          },
+          "grade_id": {
+            "title": "Grade Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "grade_id"
+        ],
+        "title": "FuelDayLineWrite",
+        "type": "object"
+      },
+      "FuelDayResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "grades": {
+            "items": {
+              "$ref": "#/components/schemas/FuelBookGrade"
+            },
+            "title": "Grades",
+            "type": "array"
+          },
+          "has_register_data": {
+            "title": "Has Register Data",
+            "type": "boolean"
+          },
+          "large_over_short_gallons": {
+            "title": "Large Over Short Gallons",
+            "type": "number"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/FuelDayLineRow"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/FuelDayTotals"
+          },
+          "unset": {
+            "items": {
+              "$ref": "#/components/schemas/FuelUnsetGrade"
+            },
+            "title": "Unset",
+            "type": "array"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "day",
+          "grades",
+          "lines",
+          "unset",
+          "has_register_data",
+          "totals",
+          "notes",
+          "updated_at",
+          "large_over_short_gallons"
+        ],
+        "title": "FuelDayResponse",
+        "type": "object"
+      },
+      "FuelDayTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "gallons": {
+            "title": "Gallons",
+            "type": "number"
+          }
+        },
+        "required": [
+          "gallons",
+          "amount_cents"
+        ],
+        "title": "FuelDayTotals",
+        "type": "object"
+      },
+      "FuelDayUpdateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FuelDayLineWrite"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "title": "FuelDayUpdateRequest",
+        "type": "object"
+      },
+      "FuelGradeCreateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 10,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "kind": {
+            "default": "tank",
+            "enum": [
+              "tank",
+              "blend"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "FuelGradeCreateRequest",
+        "type": "object"
+      },
       "FuelGradeRow": {
         "additionalProperties": false,
         "properties": {
@@ -10645,6 +11159,138 @@
           "amount"
         ],
         "title": "FuelGradeRow",
+        "type": "object"
+      },
+      "FuelGradeUpdateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "blend": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FuelBlendPartWrite"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blend"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "tank",
+                  "blend"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          }
+        },
+        "title": "FuelGradeUpdateRequest",
+        "type": "object"
+      },
+      "FuelGradesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "grades": {
+            "items": {
+              "$ref": "#/components/schemas/FuelBookGrade"
+            },
+            "title": "Grades",
+            "type": "array"
+          },
+          "register_codes": {
+            "items": {
+              "$ref": "#/components/schemas/FuelRegisterCode"
+            },
+            "title": "Register Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "grades",
+          "register_codes"
+        ],
+        "title": "FuelGradesResponse",
+        "type": "object"
+      },
+      "FuelRegisterCode": {
+        "additionalProperties": false,
+        "description": "A grade number the register sold that is not set up yet.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "last_day": {
+            "title": "Last Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "last_day"
+        ],
+        "title": "FuelRegisterCode",
+        "type": "object"
+      },
+      "FuelUnsetGrade": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "gallons": {
+            "title": "Gallons",
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "gallons",
+          "amount_cents"
+        ],
+        "title": "FuelUnsetGrade",
         "type": "object"
       },
       "GameListResponse": {
@@ -47143,6 +47789,459 @@
         "summary": "Toggle Route",
         "tags": [
           "feature-flags"
+        ]
+      }
+    },
+    "/fuel/day/{day}": {
+      "get": {
+        "description": "One day's fuel book. Writes nothing: the first save creates\nthe day.",
+        "operationId": "fuel_day_route_fuel_day__day__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelDayResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fuel Day Route",
+        "tags": [
+          "fuel"
+        ]
+      },
+      "patch": {
+        "operationId": "fuel_day_update_route_fuel_day__day__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FuelDayUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelDayResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fuel Day Update Route",
+        "tags": [
+          "fuel"
+        ]
+      }
+    },
+    "/fuel/grades": {
+      "get": {
+        "operationId": "fuel_grades_route_fuel_grades_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelGradesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fuel Grades Route",
+        "tags": [
+          "fuel"
+        ]
+      },
+      "post": {
+        "operationId": "fuel_grade_add_route_fuel_grades_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FuelGradeCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelGradesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fuel Grade Add Route",
+        "tags": [
+          "fuel"
+        ]
+      }
+    },
+    "/fuel/grades/{grade_id}": {
+      "delete": {
+        "operationId": "fuel_grade_delete_route_fuel_grades__grade_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "grade_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Grade Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelGradesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fuel Grade Delete Route",
+        "tags": [
+          "fuel"
+        ]
+      },
+      "patch": {
+        "operationId": "fuel_grade_update_route_fuel_grades__grade_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "grade_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Grade Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FuelGradeUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelGradesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fuel Grade Update Route",
+        "tags": [
+          "fuel"
         ]
       }
     },

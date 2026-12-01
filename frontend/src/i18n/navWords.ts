@@ -79,6 +79,7 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "Settings": "Configuración",
   "Daily book": "Libro diario",
   "Chart of accounts": "Catálogo de cuentas",
+  "Fuel": "Combustible",
   "Store reports": "Reportes de la tienda",
   "Stores": "Tiendas",
   "Support": "Soporte",

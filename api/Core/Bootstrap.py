@@ -142,6 +142,16 @@ DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
      "show the register's figure under each line. Needs the store's "
      "departments set up with their types (Account → Departments).",
      False),
+    # Off until a store is switched on (owner, 2026-11-28): the Fuel
+    # page — gallons sold by grade from the register's fuel report,
+    # deliveries and the closing stick typed, the book inventory and
+    # the day's over / short in gallons. Resolved with
+    # ``opt_in_flag_enabled`` — never fails open.
+    # api/Modules/Fuel/CLAUDE.md.
+    ("fuel_book", "Fuel book",
+     "The Retail Fuel page: each grade's gallons sold from the "
+     "register, deliveries and the closing stick typed, the book "
+     "inventory and the day's over / short in gallons.", False),
     # Module flags. The business-type bundle decides these per
     # store (``_BUSINESS_TYPE_MODULE_DEFAULTS``); the rows exist so
     # the superadmin Feature-flags page can set a PER-STORE override

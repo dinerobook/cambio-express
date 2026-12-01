@@ -26,6 +26,7 @@ import {
 } from "../lib/datetime";
 import styles from "./StoreBookDay.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { RegisterFigure } from "../components/RegisterFigure";
 import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
@@ -540,29 +541,13 @@ function BookRow({
         </div>
       </div>
       {hasRegister && (
-        // Green + a tick while the box still holds the register's
-        // number, red + a "not equal" mark once it differs: never
-        // colour alone.
-        <div
+        <RegisterFigure
           id={captionId}
-          className={`${styles.reg} ${differs ? styles.regDiffers : styles.regMatch}`}
-        >
-          {differs
-            ? <DiffersIcon label={t("sbDay.reg.differs")} />
-            : <MatchIcon label={t("sbDay.reg.matches")} />}
-          <span>{t("sbDay.reg.value", { amount })}</span>
-          {differs && !readOnly && (
-            <button
-              type="button"
-              className={styles.regUse}
-              title={t("sbDay.restore")}
-              aria-label={`${t("sbDay.reg.use")}: ${t("sbDay.reg.value", { amount })}`}
-              onClick={onRestore}
-            >
-              {t("sbDay.reg.use")}
-            </button>
-          )}
-        </div>
+          className={styles.reg}
+          value={amount}
+          differs={differs}
+          onUse={readOnly ? undefined : onRestore}
+        />
       )}
     </div>
   );
@@ -697,29 +682,8 @@ function ItemList({
   );
 }
 
-// Inline stroke SVGs (design system: stroke-width 2, round caps,
-// currentColor, fill none). The caption marks carry a name, so the
-// meaning is read out with the box and never rests on colour alone.
-function MatchIcon({ label }: { label: string }) {
-  return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
-      stroke="currentColor" strokeWidth="3" strokeLinecap="round"
-      strokeLinejoin="round" role="img" aria-label={label}>
-      <path d="M5 12.5l4.5 4.5L19 7.5" />
-    </svg>
-  );
-}
-
-function DiffersIcon({ label }: { label: string }) {
-  return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
-      stroke="currentColor" strokeWidth="3" strokeLinecap="round"
-      strokeLinejoin="round" role="img" aria-label={label}>
-      <path d="M5 9h14M5 15h14M16 4L8 20" />
-    </svg>
-  );
-}
-
+// Inline stroke SVG (design system: stroke-width 2, round caps,
+// currentColor, fill none).
 function RegisterIcon() {
   return (
     <svg className={styles.registerIcon} width="18" height="18"

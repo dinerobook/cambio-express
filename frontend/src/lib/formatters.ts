@@ -23,6 +23,14 @@ export function fmtMoney2(n: number | null | undefined): string {
   })}`;
 }
 
+/** Gallons and quantities as the register states them: up to three
+ *  decimals (fuel volume is metered to the thousandth), with commas.
+ *  The register import page and the fuel book share it. */
+export function fmtQuantity(n: number | null | undefined): string {
+  if (n == null || !isFinite(n)) return "0";
+  return n.toLocaleString(undefined, { maximumFractionDigits: 3 });
+}
+
 /** Format a number as a locale-aware integer with commas. */
 export function fmtNumber(n: number | null | undefined): string {
   if (n == null || !isFinite(n)) return "0";

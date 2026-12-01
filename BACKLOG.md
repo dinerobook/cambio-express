@@ -618,6 +618,21 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       fixed in code; a department puts only its sales on a line, not
       its refunds, discounts or count separately; the owner has not
       yet compared the page with Modisoft's own.
+- [x] Fuel book (owner, 2026-11-28; flag `fuel_book`): `/fuel` with
+      Daily and Grades tabs. Gallons sold by grade from the register's
+      fuel report, deliveries and the closing stick typed, the book
+      inventory and over / short; Plus as a blend of the tanks
+      (`api/Modules/Fuel/CLAUDE.md`).
+- [ ] Fuel book, not built yet (said to the owner as the next PRs):
+      fuel invoices (date, payee, invoice and BOL number; per grade
+      gross / net gallons, rack price, jobber commission, tax per
+      gallon; freight, freight tax and a fee; the net gallons fill
+      that day's Delivered and the cost per gallon shows beside it);
+      fuel payments and what is owed (unpaid invoices less the card
+      sales the jobber keeps: credit, debit, outside credit / debit by
+      day, which needs the register's payment types named first); the
+      fuel page's link to the daily book's fuel line; a low-tank alert
+      (a bell item).
 - [ ] Before switching `register_day_book` on beyond the first store:
       check a second site against its current back office. Open
       points: payment types come as numbers (3 and 4 are taken as the

@@ -93,6 +93,10 @@ def _register_routers(app: FastAPI) -> None:
     from api.Modules.StoreBook.Controllers import router as storebook_router
     app.include_router(storebook_router)
 
+    # The fuel book (Retail, opt-in per store: ``fuel_book``).
+    from api.Modules.Fuel.Controllers import router as fuel_router
+    app.include_router(fuel_router)
+
     from api.Modules.Catalog.Controllers import router as catalog_router
     app.include_router(catalog_router)
 

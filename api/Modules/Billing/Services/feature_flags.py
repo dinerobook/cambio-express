@@ -45,7 +45,8 @@ MODULE_FLAG_KEYS = (
 # its nav can hide it. Resolved with ``opt_in_flag_enabled`` (never
 # fails open) and not part of a person's ``module_access`` list.
 # ``register_day_book``: the Chart of accounts page (Retail).
-OPT_IN_NAV_FLAG_KEYS = ("check_desk", "register_day_book")
+# ``fuel_book``: the Fuel page (Retail).
+OPT_IN_NAV_FLAG_KEYS = ("check_desk", "register_day_book", "fuel_book")
 # Sent to an owner: the check cashing report link (any device, no store needed).
 OWNER_CHECK_REPORT_FLAG = "check_desk_report"
 

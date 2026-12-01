@@ -69,6 +69,9 @@ STORE_OWNED_MODELS: list[str] = [
     # Store's own lines: values FK the entry and the line — first.
     "StoreDailyEntryOriginal", "StoreDailyLineValue", "StoreDailyEntry",
     "StoreBookLine",
+    # Fuel book: day lines FK the day and the grade, blend parts FK
+    # grades — children first.
+    "FuelDayLine", "FuelDay", "FuelBlendPart", "FuelGrade",
     # POS transactions: lines + tenders FK the transaction — purge
     # children first.
     "PosTransactionLine", "PosTransactionTender", "PosTransaction",
@@ -169,6 +172,9 @@ def _store_owned_models() -> list[tuple[type, str]]:
         StoreBookAccount, StoreBookLine, StoreDailyEntry,
         StoreDailyEntryOriginal, StoreDailyLineValue,
     )
+    from api.Modules.Fuel.Models import (
+        FuelBlendPart, FuelDay, FuelDayLine, FuelGrade,
+    )
     from api.Modules.Transfers.Models import Transfer
     from api.Modules.Support.Models import SupportMessage, SupportTicket
     from api.Modules.TVDisplay.Models import TVDisplay
@@ -246,6 +252,12 @@ def _store_owned_models() -> list[tuple[type, str]]:
         (StoreDailyLineValue, "store_id"),
         (StoreDailyEntry, "store_id"),
         (StoreBookLine, "store_id"),
+        # Fuel book: day lines FK the day and the grade, blend parts
+        # FK grades — children first.
+        (FuelDayLine, "store_id"),
+        (FuelDay, "store_id"),
+        (FuelBlendPart, "store_id"),
+        (FuelGrade, "store_id"),
         # Lines + tenders FK pos_transaction — children first.
         (PosTransactionLine, "store_id"),
         (PosTransactionTender, "store_id"),

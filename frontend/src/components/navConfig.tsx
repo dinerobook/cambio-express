@@ -46,6 +46,8 @@ export const CHECK_DESK_FLAG = "check_desk";
 // The register's day close on the daily book (opt-in per store): the
 // Chart of accounts page shows only where it is on.
 export const REGISTER_DAY_FLAG = "register_day_book";
+// The fuel book (opt-in per store while it is built).
+export const FUEL_FLAG = "fuel_book";
 export const OWNER_CHECK_REPORT_FLAG = "check_desk_report";
 // The check cashing app's home: every page under it is that app.
 export const CHECK_HOME = "/check-cashing";
@@ -172,6 +174,15 @@ export const NAV: NavGroup[] = [
         flag: REGISTER_DAY_FLAG,
         icon: iconAccounts(),
         desc: "Which register figure fills which daily book line.",
+      },
+      {
+        // Gallons by grade: sold (the register), delivered and the
+        // closing stick (typed), the book inventory and over / short.
+        to: "/fuel", label: "Fuel",
+        roles: ["admin", "employee"],
+        flag: FUEL_FLAG,
+        icon: iconFuel(),
+        desc: "Gallons sold, delivered and in the tanks.",
       },
       {
         // Ticket-level detail from the register. Same flag + read
@@ -923,6 +934,20 @@ function iconAccounts() {
       <path d="M7 6h4a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H7" />
       <path d="M14 12h6" />
       <path d="M17.5 9.5 20 12l-2.5 2.5" />
+    </svg>
+  );
+}
+
+function iconFuel() {
+  // A fuel pump: the body, its window, and the hose to the nozzle.
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round">
+      <path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16" />
+      <path d="M3 21h12" />
+      <path d="M7 7h4v3H7z" />
+      <path d="M14 10h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V9l-3-3" />
     </svg>
   );
 }

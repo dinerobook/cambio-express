@@ -1,0 +1,235 @@
+"""Fuel — Controllers.
+
+  GET    /fuel/grades             the store's grades + register numbers
+  POST   /fuel/grades             add a grade
+  PATCH  /fuel/grades/{id}        rename, tank / blend, the mix, order
+  DELETE /fuel/grades/{id}        delete a grade that holds nothing
+  GET    /fuel/day/{day}          one day's fuel book (writes nothing)
+  PATCH  /fuel/day/{day}          store what a person typed
+
+Gated on the ``day_close`` resource like the daily book it sits
+beside (read to see, update to type or set up), and on the store's
+``fuel_book`` switch: a 404 while it is off.
+"""
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Path
+from sqlalchemy.orm import Session
+
+from api.Core.Audit import audit_operator
+from api.Core.Clock import parse_iso_day
+from api.Core.Database import get_db
+from api.Modules.Auth.Controllers import get_principal
+from api.Modules.Auth.Services.principal import (
+    require_permission, resolve_store_scope,
+)
+from api.Modules.Fuel.Requests import (
+    FuelDayLineRow, FuelDayResponse, FuelDayTotals, FuelDayUpdateRequest,
+    FuelGradeCreateRequest, FuelBookGrade, FuelGradesResponse,
+    FuelGradeUpdateRequest, FuelUnsetGrade,
+)
+from api.Modules.Fuel.Services import (
+    LARGE_OVER_SHORT_GALLONS, DayFigures, FuelError, FuelGradeInUse,
+    FuelGradeNotFound, add_grade, delete_grade, fuel_day, fuel_enabled,
+    grade_row, grades_overview, save_day, update_grade,
+)
+
+router = APIRouter(prefix="/fuel", tags=["fuel"])
+
+
+def _store(db: Session, claims: dict[str, Any], action: str) -> int:
+    require_permission(claims, "day_close", action)
+    store_id = resolve_store_scope(claims)
+    if not fuel_enabled(db, store_id):
+        raise HTTPException(
+            status_code=404,
+            detail="The fuel book is not switched on for this store.",
+        )
+    return store_id
+
+
+def _refuse(db: Session, exc: FuelError) -> HTTPException:
+    db.rollback()
+    if isinstance(exc, FuelGradeNotFound):
+        return HTTPException(status_code=404, detail=str(exc))
+    if isinstance(exc, FuelGradeInUse):
+        return HTTPException(status_code=409, detail=str(exc))
+    return HTTPException(status_code=422, detail=str(exc))
+
+
+def _grades_payload(db: Session, store_id: int) -> FuelGradesResponse:
+    return FuelGradesResponse(**grades_overview(db, store_id))
+
+
+@router.get("/grades", response_model=FuelGradesResponse)
+def fuel_grades_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> FuelGradesResponse:
+    store_id = _store(db, claims, "read")
+    return _grades_payload(db, store_id)
+
+
+@router.post("/grades", response_model=FuelGradesResponse, status_code=201)
+def fuel_grade_add_route(
+    body: FuelGradeCreateRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> FuelGradesResponse:
+    store_id = _store(db, claims, "update")
+    try:
+        grade = add_grade(
+            db, store_id, code=body.code, name=body.name, kind=body.kind,
+            user_id=int(claims["sub"]),
+        )
+    except FuelError as exc:
+        raise _refuse(db, exc)
+    audit_operator(
+        db, claims, target_type="fuel_grade", action="create",
+        target_id=str(grade.id), target_label=grade.name,
+        summary=f"added fuel grade {grade.code} {grade.name} ({grade.kind})",
+    )
+    db.commit()
+    return _grades_payload(db, store_id)
+
+
+@router.patch("/grades/{grade_id}", response_model=FuelGradesResponse)
+def fuel_grade_update_route(
+    grade_id: int = Path(..., ge=1),
+    body: FuelGradeUpdateRequest = ...,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> FuelGradesResponse:
+    store_id = _store(db, claims, "update")
+    try:
+        changed = update_grade(
+            db, store_id, grade_id,
+            name=body.name, kind=body.kind, sort_order=body.sort_order,
+            blend=(
+                None if body.blend is None
+                else [(p.source_grade_id, p.percent) for p in body.blend]
+            ),
+            user_id=int(claims["sub"]),
+        )
+    except FuelError as exc:
+        raise _refuse(db, exc)
+    if changed:
+        audit_operator(
+            db, claims, target_type="fuel_grade", action="update",
+            target_id=str(grade_id), summary=changed[:500],
+        )
+    db.commit()
+    return _grades_payload(db, store_id)
+
+
+@router.delete("/grades/{grade_id}", response_model=FuelGradesResponse)
+def fuel_grade_delete_route(
+    grade_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> FuelGradesResponse:
+    store_id = _store(db, claims, "update")
+    try:
+        name = delete_grade(db, store_id, grade_id)
+    except FuelError as exc:
+        raise _refuse(db, exc)
+    audit_operator(
+        db, claims, target_type="fuel_grade", action="delete",
+        target_id=str(grade_id), target_label=name,
+        summary=f"deleted fuel grade {name}",
+    )
+    db.commit()
+    return _grades_payload(db, store_id)
+
+
+def _day_payload(db: Session, figures: DayFigures) -> FuelDayResponse:
+    rows = [grade_row(db, g, figures.grades) for g in figures.grades]
+    return FuelDayResponse(
+        day=figures.day.isoformat(),
+        grades=[FuelBookGrade(**r) for r in rows],
+        lines=[
+            FuelDayLineRow(
+                grade_id=int(f.grade.id),
+                register_gallons=f.register_gallons,
+                register_amount_cents=f.register_amount_cents,
+                gallons_sold=f.gallons_sold,
+                amount_sold_cents=f.amount_sold_cents,
+                sold_gallons=f.sold_gallons,
+                sold_amount_cents=f.sold_amount_cents,
+                delivered_gallons=f.delivered_gallons,
+                blend_out_gallons=f.blend_out_gallons,
+                opening_inches=f.opening_inches,
+                opening_gallons=f.opening_gallons,
+                opening_from=(
+                    f.opening_from.isoformat() if f.opening_from else None
+                ),
+                opening_estimated=f.opening_estimated,
+                books_gallons=f.books_gallons,
+                closing_inches=f.closing_inches,
+                closing_gallons=f.closing_gallons,
+                over_short_gallons=f.over_short_gallons,
+                large_over_short=f.large_over_short,
+            )
+            for f in figures.lines
+        ],
+        unset=[
+            FuelUnsetGrade(code=code, gallons=gallons, amount_cents=cents)
+            for code, gallons, cents in figures.unset
+        ],
+        has_register_data=figures.has_register_data,
+        totals=FuelDayTotals(
+            gallons=round(sum(f.sold_gallons for f in figures.lines), 3),
+            amount_cents=sum(f.sold_amount_cents for f in figures.lines),
+        ),
+        notes=figures.notes,
+        updated_at=(
+            figures.updated_at.isoformat() if figures.updated_at else None
+        ),
+        large_over_short_gallons=LARGE_OVER_SHORT_GALLONS,
+    )
+
+
+@router.get("/day/{day}", response_model=FuelDayResponse)
+def fuel_day_route(
+    day: str = Path(...),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> FuelDayResponse:
+    """One day's fuel book. Writes nothing: the first save creates
+    the day."""
+    store_id = _store(db, claims, "read")
+    return _day_payload(
+        db, fuel_day(db, store_id, parse_iso_day(day, field="day")),
+    )
+
+
+@router.patch("/day/{day}", response_model=FuelDayResponse)
+def fuel_day_update_route(
+    day: str = Path(...),
+    body: FuelDayUpdateRequest = ...,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> FuelDayResponse:
+    store_id = _store(db, claims, "update")
+    when = parse_iso_day(day, field="day")
+    try:
+        save_day(
+            db, store_id, when,
+            lines=(
+                None if body.lines is None
+                else [line.model_dump() for line in body.lines]
+            ),
+            notes=body.notes, user_id=int(claims["sub"]),
+        )
+    except FuelError as exc:
+        raise _refuse(db, exc)
+    audit_operator(
+        db, claims, target_type="fuel_day", action="update",
+        target_id=when.isoformat(),
+        summary=f"updated the fuel book for {when}",
+    )
+    db.commit()
+    return _day_payload(db, fuel_day(db, store_id, when))
+
+
+__all__ = ["router"]

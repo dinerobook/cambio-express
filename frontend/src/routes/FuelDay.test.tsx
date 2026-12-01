@@ -1,0 +1,259 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import FuelDay from "./FuelDay";
+import { ToastProvider } from "../components/ui";
+import { setLanguage } from "../i18n";
+import { ApiError } from "../lib/api";
+import { englishLeftovers } from "../test/i18n";
+import { signInAs } from "../test/renderRoute";
+
+// The fuel book for one day: one row per grade.
+//   - what the pumps sold comes from the register; a typed number is
+//     kept over it, with the register's figure and "Use" beside it;
+//   - the book inventory and the over / short come from the server;
+//   - a row is saved when the cursor leaves it, and a box nobody
+//     touched never stores the register's figure as typed;
+//   - a blend shows its mix and has no tank boxes;
+//   - a grade the register sold that is not set up is pointed out.
+
+const fetchDay = vi.fn();
+const updateFuelDay = vi.fn();
+
+vi.mock("../api/fuel", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/fuel")>()),
+  useFuelDay: (day: string) => useQuery({
+    queryKey: ["fuel", "day", 1, day],
+    queryFn: () => fetchDay(day),
+    retry: false,
+  }),
+  updateFuelDay: (...a: unknown[]) => updateFuelDay(...a),
+}));
+
+const DAY = "2026-11-25";
+
+const GRADES = [
+  { id: 1, code: "001", name: "Regular", kind: "tank", sort_order: 1, blend: [], in_use: true },
+  {
+    id: 2, code: "002", name: "Plus", kind: "blend", sort_order: 2, in_use: true,
+    blend: [
+      { source_grade_id: 1, source_name: "Regular", percent: 66 },
+      { source_grade_id: 3, source_name: "Super", percent: 34 },
+    ],
+  },
+  { id: 3, code: "003", name: "Super", kind: "tank", sort_order: 3, blend: [], in_use: true },
+];
+
+function line(over: Record<string, unknown>) {
+  return {
+    register_gallons: null, register_amount_cents: null,
+    gallons_sold: null, amount_sold_cents: null,
+    sold_gallons: 0, sold_amount_cents: 0, delivered_gallons: null,
+    blend_out_gallons: 0, opening_inches: null, opening_gallons: null,
+    opening_from: null, opening_estimated: false, books_gallons: null,
+    closing_inches: null, closing_gallons: null, over_short_gallons: null,
+    large_over_short: false,
+    ...over,
+  };
+}
+
+function day(over: Record<string, unknown> = {}) {
+  return {
+    day: DAY,
+    grades: GRADES,
+    lines: [
+      line({
+        grade_id: 1, register_gallons: 508.114, register_amount_cents: 151_044,
+        sold_gallons: 508.114, sold_amount_cents: 151_044,
+        blend_out_gallons: 16.811, opening_gallons: 2360, opening_inches: 29.89,
+        opening_from: "2026-11-24", books_gallons: 1835.075,
+        closing_inches: 25.02, closing_gallons: 1834, over_short_gallons: -1.075,
+      }),
+      line({
+        grade_id: 2, register_gallons: 25.471, register_amount_cents: 8_503,
+        sold_gallons: 25.471, sold_amount_cents: 8_503,
+      }),
+      line({
+        grade_id: 3, register_gallons: 33.548, register_amount_cents: 12_744,
+        sold_gallons: 33.548, sold_amount_cents: 12_744,
+        blend_out_gallons: 8.66, opening_gallons: 1739, opening_inches: 52.72,
+        opening_from: "2026-11-24", books_gallons: 1696.792,
+      }),
+    ],
+    unset: [],
+    has_register_data: true,
+    totals: { gallons: 567.133, amount_cents: 172_291 },
+    notes: "",
+    updated_at: null,
+    large_over_short_gallons: 50,
+    ...over,
+  };
+}
+
+function renderPage() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[`/fuel?date=${DAY}`]}>
+          <FuelDay />
+        </MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+}
+
+async function gradeRow(name: string) {
+  return within(await screen.findByRole("group", { name }));
+}
+
+beforeEach(() => {
+  fetchDay.mockReset().mockResolvedValue(day());
+  updateFuelDay.mockReset().mockImplementation(async () => day());
+});
+afterEach(() => setLanguage("en"));
+
+describe("FuelDay", () => {
+  it("shows each grade's opening, sales, book inventory and over / short", async () => {
+    renderPage();
+    const regular = await gradeRow("Regular");
+    expect(regular.getByText("2,360")).toBeInTheDocument();
+    expect(regular.getByText("29.89 in")).toBeInTheDocument();
+    expect(regular.getByLabelText("Gallons sold, Regular")).toHaveValue(508.114);
+    expect(regular.getByLabelText("Amount sold, Regular")).toHaveValue(1510.44);
+    expect(regular.getByText("1,835.075")).toBeInTheDocument();
+    expect(regular.getByText("Blends took 16.811 gal")).toBeInTheDocument();
+    expect(regular.getByText("-1.075")).toBeInTheDocument();
+    // The box still holds the register's figure: marked as matching.
+    expect(regular.getAllByText("Register 508.114 gal")[0]).toBeInTheDocument();
+    expect(regular.queryByRole("button", { name: /^Use/ })).not.toBeInTheDocument();
+    // Totals of every grade.
+    expect(screen.getByText("567.133 gal")).toBeInTheDocument();
+    expect(screen.getByText("$1,722.91")).toBeInTheDocument();
+  });
+
+  it("shows a blend's mix and no tank boxes", async () => {
+    renderPage();
+    const plus = await gradeRow("Plus");
+    expect(plus.getByText("66% Regular · 34% Super")).toBeInTheDocument();
+    expect(plus.getByLabelText("Gallons sold, Plus")).toHaveValue(25.471);
+    expect(plus.queryByLabelText("Closing stick gallons, Plus")).not.toBeInTheDocument();
+    expect(plus.queryByLabelText("Delivered, Plus")).not.toBeInTheDocument();
+  });
+
+  it("saves a row when the cursor leaves it, never storing the register's figure as typed", async () => {
+    renderPage();
+    const sup = await gradeRow("Super");
+    await userEvent.type(sup.getByLabelText("Closing stick inches, Super"), "51.71");
+    await userEvent.type(sup.getByLabelText("Closing stick gallons, Super"), "1695");
+    await userEvent.type(sup.getByLabelText("Delivered, Super"), "500");
+    expect(updateFuelDay).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByLabelText("Notes"));
+    await waitFor(() => expect(updateFuelDay).toHaveBeenCalledTimes(1));
+    expect(updateFuelDay).toHaveBeenCalledWith(DAY, {
+      lines: [{
+        grade_id: 3, gallons_sold: null, amount_sold_cents: null,
+        delivered_gallons: 500, closing_inches: 51.71, closing_gallons: 1695,
+      }],
+    });
+    expect(await screen.findByText(/^Saved/)).toBeInTheDocument();
+  });
+
+  it("keeps a typed sale over the register's, and Use takes the register's back", async () => {
+    fetchDay.mockResolvedValue(day({
+      lines: [
+        line({
+          grade_id: 1, register_gallons: 508.114, register_amount_cents: 151_044,
+          gallons_sold: 500, sold_gallons: 500, sold_amount_cents: 151_044,
+        }),
+      ],
+    }));
+    renderPage();
+    const regular = await gradeRow("Regular");
+    expect(regular.getByLabelText("Gallons sold, Regular")).toHaveValue(500);
+    await userEvent.click(regular.getByRole("button", { name: "Use: Register 508.114 gal" }));
+    await waitFor(() => expect(updateFuelDay).toHaveBeenCalledWith(DAY, {
+      lines: [{
+        grade_id: 1, gallons_sold: null, amount_sold_cents: null,
+        delivered_gallons: null, closing_inches: null, closing_gallons: null,
+      }],
+    }));
+  });
+
+  it("says when the opening is carried forward, and flags a big over / short", async () => {
+    fetchDay.mockResolvedValue(day({
+      lines: [
+        line({
+          grade_id: 1, opening_gallons: 2780.016, opening_estimated: true,
+          opening_from: "2026-11-23", books_gallons: 2271.902,
+          closing_gallons: 2360, over_short_gallons: 88.098, large_over_short: true,
+        }),
+      ],
+    }));
+    renderPage();
+    const regular = await gradeRow("Regular");
+    expect(regular.getByText(/^Estimated: last stick/)).toBeInTheDocument();
+    expect(regular.getByText("+88.098")).toBeInTheDocument();
+    expect(regular.getByText("Check the stick")).toBeInTheDocument();
+  });
+
+  it("says before the first stick reading that there is no book yet", async () => {
+    fetchDay.mockResolvedValue(day({ lines: [line({ grade_id: 1 })] }));
+    renderPage();
+    const regular = await gradeRow("Regular");
+    expect(regular.getByText("No stick reading before this day")).toBeInTheDocument();
+  });
+
+  it("points out a grade the register sold that is not set up", async () => {
+    fetchDay.mockResolvedValue(day({
+      unset: [{ code: "004", gallons: 55.5, amount_cents: 20_000 }],
+    }));
+    renderPage();
+    expect(await screen.findByText(
+      "Sold at the register but not set up as a grade, so not counted here: grade 004 (55.5 gal, $200.00).",
+    )).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Set up grades" })[0])
+      .toHaveAttribute("href", "/fuel/grades");
+  });
+
+  it("says when the register's report has not arrived", async () => {
+    fetchDay.mockResolvedValue(day({ has_register_data: false }));
+    renderPage();
+    expect(await screen.findByText(/has not arrived/)).toBeInTheDocument();
+  });
+
+  it("sends a store with no grades to set them up", async () => {
+    fetchDay.mockResolvedValue(day({ grades: [], lines: [] }));
+    renderPage();
+    expect(await screen.findByText("No fuel grades yet")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Set up grades" })[0])
+      .toHaveAttribute("href", "/fuel/grades");
+  });
+
+  it("tells a store without the fuel book so, not an error", async () => {
+    fetchDay.mockRejectedValue(
+      new ApiError(404, "The fuel book is not switched on for this store.", {}),
+    );
+    renderPage();
+    expect(await screen.findByText("The fuel book is not switched on")).toBeInTheDocument();
+  });
+
+  it("is read only for someone who may only view the book", async () => {
+    signInAs({ role: "employee", permissions: ["day_close.read"] });
+    renderPage();
+    const regular = await gradeRow("Regular");
+    expect(regular.getByLabelText("Closing stick gallons, Regular")).toBeDisabled();
+    expect(regular.getByLabelText("Gallons sold, Regular")).toBeDisabled();
+  });
+
+  it("reads in Spanish", async () => {
+    setLanguage("es");
+    renderPage();
+    await screen.findByRole("group", { name: "Regular" });
+    expect(screen.getAllByText("Inventario en libros").length).toBeGreaterThan(0);
+    expect(englishLeftovers(document.body, ["fuel."])).toEqual([]);
+  });
+});

@@ -1,0 +1,149 @@
+"""Fuel — Requests. Gallons are decimals (a measure), money is cents."""
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+GradeKind = Literal["tank", "blend"]
+
+
+class FuelBlendPartRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_grade_id: int
+    source_name: str
+    percent: float
+
+
+class FuelBookGrade(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    code: str
+    name: str
+    kind: GradeKind
+    sort_order: int
+    blend: list[FuelBlendPartRow]
+    # Holds figures or is in a blend: it cannot be deleted.
+    in_use: bool
+
+
+class FuelRegisterCode(BaseModel):
+    """A grade number the register sold that is not set up yet."""
+    model_config = ConfigDict(extra="forbid")
+
+    code: str
+    last_day: str
+
+
+class FuelGradesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    grades: list[FuelBookGrade]
+    register_codes: list[FuelRegisterCode]
+
+
+class FuelGradeCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(..., min_length=1, max_length=10)
+    name: str = Field(..., min_length=1, max_length=40)
+    kind: GradeKind = "tank"
+
+
+class FuelBlendPartWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    source_grade_id: int
+    percent: float = Field(..., gt=0, le=100)
+
+
+class FuelGradeUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(None, min_length=1, max_length=40)
+    kind: GradeKind | None = None
+    sort_order: int | None = Field(None, ge=0, le=1000)
+    blend: list[FuelBlendPartWrite] | None = Field(None, max_length=4)
+
+
+class FuelDayLineRow(BaseModel):
+    """One grade on the day. ``gallons_sold`` / ``amount_sold_cents``
+    are what a person typed (null: the register's figure counts);
+    ``sold_gallons`` / ``sold_amount_cents`` are what counts."""
+    model_config = ConfigDict(extra="forbid")
+
+    grade_id: int
+    register_gallons: float | None
+    register_amount_cents: int | None
+    gallons_sold: float | None
+    amount_sold_cents: int | None
+    sold_gallons: float
+    sold_amount_cents: int
+    delivered_gallons: float | None
+    blend_out_gallons: float
+    opening_inches: float | None
+    opening_gallons: float | None
+    opening_from: str | None
+    opening_estimated: bool
+    books_gallons: float | None
+    closing_inches: float | None
+    closing_gallons: float | None
+    over_short_gallons: float | None
+    large_over_short: bool
+
+
+class FuelUnsetGrade(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str
+    gallons: float
+    amount_cents: int
+
+
+class FuelDayTotals(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    gallons: float
+    amount_cents: int
+
+
+class FuelDayResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    day: str
+    grades: list[FuelBookGrade]
+    lines: list[FuelDayLineRow]
+    unset: list[FuelUnsetGrade]
+    has_register_data: bool
+    totals: FuelDayTotals
+    notes: str
+    updated_at: str | None
+    large_over_short_gallons: float
+
+
+class FuelDayLineWrite(BaseModel):
+    """A grade's five typed numbers; null clears one."""
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    grade_id: int
+    gallons_sold: float | None = Field(None, ge=0, le=1_000_000)
+    amount_sold_cents: int | None = Field(None, ge=0, le=10_000_000_000)
+    delivered_gallons: float | None = Field(None, ge=0, le=1_000_000)
+    closing_inches: float | None = Field(None, ge=0, le=1_000)
+    closing_gallons: float | None = Field(None, ge=0, le=1_000_000)
+
+
+class FuelDayUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lines: list[FuelDayLineWrite] | None = Field(None, max_length=50)
+    notes: str | None = Field(None, max_length=1000)
+
+
+__all__ = [
+    "FuelBlendPartRow", "FuelBlendPartWrite", "FuelDayLineRow",
+    "FuelDayLineWrite", "FuelDayResponse", "FuelDayTotals",
+    "FuelDayUpdateRequest", "FuelGradeCreateRequest", "FuelBookGrade",
+    "FuelGradeUpdateRequest", "FuelGradesResponse", "FuelRegisterCode",
+    "FuelUnsetGrade",
+]
