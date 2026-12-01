@@ -9,7 +9,7 @@ The /owner/dashboard and /owner/store/<id> Flask landings 301 to
 Two Jinja templates retired (owner_dashboard.html, owner_store_detail.html).
 """
 from datetime import date
-from tests._app import db, db_session
+from tests._app import db, db_session, store_today
 
 
 def _seed_owner_with_store(client):
@@ -34,12 +34,12 @@ def _seed_owner_with_store(client):
         admin = db.session.query(U).filter_by(username="admin@test.com").first()
         admin_id = admin.id if admin else oid
         db.session.add(Transfer(
-            store_id=sid, created_by=admin_id, send_date=date.today(),
+            store_id=sid, created_by=admin_id, send_date=store_today(),
             company="Intermex", sender_name="A",
             send_amount=300.0, fee=3.0, status="Sent",
         ))
         db.session.add(Transfer(
-            store_id=sid, created_by=admin_id, send_date=date.today(),
+            store_id=sid, created_by=admin_id, send_date=store_today(),
             company="Intermex", sender_name="B",
             send_amount=9999.0, fee=1.0, status="Canceled",
         ))

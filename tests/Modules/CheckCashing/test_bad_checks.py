@@ -15,11 +15,11 @@ The rules under test:
     umbrella only;
   * every change is audited; the purge keeps a sibling store's records.
 """
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
-from tests._app import db, db_session
+from tests._app import db, db_session, store_today
 from tests.conftest import login_admin, login_employee
 from tests.Modules.CheckCashing.test_cash_a_check import (  # noqa: F401
     CHECKS, _cash, _levels, _review, _settings, party,
@@ -30,11 +30,11 @@ from tests.Modules.CheckCashing.test_check_cashing import (  # noqa: F401
 )
 
 BAD = f"{BASE}/bad-checks"
-TODAY = date.today().isoformat()
 
 
 def _report(client, h, check_id, **over):
-    body = {"reason": "nsf", "returned_on": TODAY, "fee": 25, **over}
+    body = {"reason": "nsf", "returned_on": store_today().isoformat(),
+            "fee": 25, **over}
     return client.post(f"{CHECKS}/{check_id}/bad-check", headers=h, json=body)
 
 
@@ -94,8 +94,8 @@ class TestReport:
         assert _report(client, admin, declined["id"]).status_code == 409
 
     def test_return_date_window(self, client, admin, cashed):
-        future = (date.today() + timedelta(days=1)).isoformat()
-        before = (date.today() - timedelta(days=1)).isoformat()
+        future = (store_today() + timedelta(days=1)).isoformat()
+        before = (store_today() - timedelta(days=1)).isoformat()
         assert _report(client, admin, cashed["id"],
                        returned_on=future).status_code == 409
         assert _report(client, admin, cashed["id"],
@@ -139,7 +139,7 @@ class TestPayback:
         assert (out["bad_check"]["paid"], out["bad_check"]["balance"],
                 out["bad_check"]["status"]) == (200.0, 325.0, "open")
         assert [(p["amount"], p["note"], p["paid_on"]) for p in out["payments"]] == [
-            (200.0, "Cash", TODAY)]
+            (200.0, "Cash", store_today().isoformat())]
         assert out["payments"][0]["store_name"]
         assert _audit_actions(on)[-1] == "add_bad_check_payment"
         assert (out["can_pay"], out["can_write_off"]) == (True, False)
@@ -293,7 +293,7 @@ class TestGates:
     ROUTES = (
         ("get", "/bad-checks", None),
         ("get", "/bad-checks/1", None),
-        ("post", "/checks/1/bad-check", {"reason": "nsf", "returned_on": TODAY}),
+        ("post", "/checks/1/bad-check", {"reason": "nsf", "returned_on": "2026-01-02"}),
         ("post", "/bad-checks/1/payments", {"amount": 1}),
         ("post", "/bad-checks/1/write-off", {"note": "x"}),
     )

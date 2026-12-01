@@ -99,6 +99,31 @@ def db_session():
         db.session.remove()
 
 
+def store_today(store_id=None):
+    """The store's own day, read the way the routes read it
+    (``store_local_today``) — the seeded ``test-store`` when no id is
+    given. A test that compares with a store day uses this, never
+    ``date.today()``: that is the computer's local day, a day off
+    from the store's in the evening, and a module-level
+    ``TODAY = date.today()`` goes stale when a CI run crosses
+    midnight. Call it inside the test, not at import.
+
+    Safe inside ``db_session()``: it reads on the session already open
+    and closes it only when it opened it. A session of its own would
+    not do — the in-memory test DB has one shared connection, so
+    closing a second session rolls back the open block's rows."""
+    from api.Core.Clock import store_local_today
+    from api.Modules.Tenancy.Models import Store
+    opened = not _scoped_session.registry.has()
+    try:
+        if store_id is None:
+            store_id = db.session.query(Store.id).filter_by(slug="test-store").scalar()
+        return store_local_today(db.session, store_id)
+    finally:
+        if opened:
+            db.session.remove()
+
+
 # ── Operator helpers (from the legacy ``app.py``) ───────────────
 
 

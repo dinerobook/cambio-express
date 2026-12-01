@@ -3,8 +3,7 @@
 Mounts at /api/v2/owner/*. First slice ships the locations
 list — per-store stats for the owner umbrella view.
 """
-from datetime import date
-from tests._app import db, db_session
+from tests._app import db, db_session, store_today
 
 
 def _make_owner(*, username="boss@example.com", password="ownerpass1!",
@@ -43,7 +42,7 @@ def _seed_transfer(store_id, *, send_amount=500.0, company="Intermex",
     from tests._app import db
     t = Transfer(
         store_id=store_id,
-        send_date=send_date_ or date.today(),
+        send_date=send_date_ or store_today(),
         company=company, sender_name="x",
         send_amount=send_amount, fee=2.0, federal_tax=0.0,
         status="Sent",

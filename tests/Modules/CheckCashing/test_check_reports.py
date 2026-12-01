@@ -14,11 +14,11 @@ The rules under test:
   * the module switch, the read right and the Accountant refusal hold;
     unrelated stores never show.
 """
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
-from tests._app import db, db_session
+from tests._app import db, db_session, store_today
 from tests.conftest import login_admin, login_employee, login_owner
 from tests.Modules.CheckCashing.test_bad_checks import _pay, _report  # noqa: F401
 from tests.Modules.CheckCashing.test_cash_a_check import (  # noqa: F401
@@ -30,13 +30,13 @@ from tests.Modules.CheckCashing.test_check_cashing import (  # noqa: F401
 )
 
 REPORT = f"{BASE}/report"
-TODAY = date.today()
 
 
 def _move_day(check_id, days_back):
     from api.Modules.CheckCashing.Models import CashedCheck
+    day = store_today() - timedelta(days=days_back)
     with db_session():
-        db.session.get(CashedCheck, check_id).store_day = TODAY - timedelta(days=days_back)
+        db.session.get(CashedCheck, check_id).store_day = day
         db.session.commit()
 
 
@@ -64,11 +64,11 @@ def activity(client, admin, party):
 class TestChecksList:
     def test_day_range_and_search(self, client, admin, activity):
         _cust, _comp, _other = activity
-        today = TODAY.isoformat()
+        today = store_today().isoformat()
         rows = client.get(f"{CHECKS}?from={today}&to={today}", headers=admin).json()
         assert rows["total"] == 4
         older = client.get(
-            f"{CHECKS}?to={(TODAY - timedelta(days=1)).isoformat()}", headers=admin,
+            f"{CHECKS}?to={(store_today() - timedelta(days=1)).isoformat()}", headers=admin,
         ).json()
         assert [r["check_number"] for r in older["rows"]] == ["3"]
         bea = client.get(f"{CHECKS}?q=bea", headers=admin).json()
@@ -82,20 +82,26 @@ class TestChecksList:
 
 class TestReport:
     def test_totals_days_parties_and_bad_checks(self, client, admin, activity):
+        today = store_today()
         r = client.get(REPORT, headers=admin)
         assert r.status_code == 200, r.text
+        # The default period is this month so far.
+        assert (r.json()["from_day"], r.json()["to_day"]) == (
+            today.replace(day=1).isoformat(), today.isoformat())
+        # Yesterday's check is last month on the 1st, so the totals
+        # read an explicit two-day period.
+        y = (today - timedelta(days=1)).isoformat()
+        r = client.get(f"{REPORT}?from={y}&to={today.isoformat()}", headers=admin)
+        assert r.status_code == 200, r.text
         out = r.json()
-        assert (out["from_day"], out["to_day"]) == (
-            TODAY.replace(day=1).isoformat() if TODAY.day > 1 else TODAY.isoformat(),
-            TODAY.isoformat())
         t = out["totals"]
         assert (t["cashed"], t["amount"], t["declined"], t["voided"]) == (3, 1000.0, 1, 1)
         assert t["fees"] == 20.0 and t["cash"] == 980.0
         assert t["average"] == 333.33
         assert [s["cashed"] for s in out["stores"]] == [3]
         assert [s["name"] for s in out["store_options"]] == [out["stores"][0]["store_name"]]
-        today = next(d for d in out["days"] if d["day"] == TODAY.isoformat())
-        assert (today["cashed"], today["amount"], today["voided"]) == (2, 800.0, 1)
+        day = next(d for d in out["days"] if d["day"] == today.isoformat())
+        assert (day["cashed"], day["amount"], day["voided"]) == (2, 800.0, 1)
         assert [c["name"] for c in out["companies"]] == ["PD Electric LLC"]
         assert [(c["name"], c["amount"]) for c in out["customers"]] == [
             ("Bea Diaz", 500.0), ("Ana Lopez", 500.0)] or [
@@ -106,15 +112,16 @@ class TestReport:
                 b["paid_back"]) == (1, 425.0, 1, 525.0, 100.0)
 
     def test_period(self, client, admin, activity):
-        y = (TODAY - timedelta(days=1)).isoformat()
+        today = store_today().isoformat()
+        y = (store_today() - timedelta(days=1)).isoformat()
         out = client.get(f"{REPORT}?from={y}&to={y}", headers=admin).json()
         assert (out["totals"]["cashed"], out["totals"]["amount"]) == (1, 200.0)
         assert out["bad_checks"]["returned"] == 0
         assert out["bad_checks"]["open_count"] == 1  # right now
         # Backwards range is swapped; bad dates fall back.
-        swapped = client.get(f"{REPORT}?from={TODAY.isoformat()}&to={y}",
+        swapped = client.get(f"{REPORT}?from={today}&to={y}",
                              headers=admin).json()
-        assert (swapped["from_day"], swapped["to_day"]) == (y, TODAY.isoformat())
+        assert (swapped["from_day"], swapped["to_day"]) == (y, today)
         assert client.get(f"{REPORT}?from=bad", headers=admin).status_code == 200
 
     def test_empty_period(self, client, admin):
