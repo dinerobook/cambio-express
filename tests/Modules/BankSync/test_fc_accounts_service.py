@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 from api.Modules.BankSync.Models import StripeBankAccount
 from api.Modules.Tenancy.Models import Store
 from tests._app import db, db_session
-from api.Core.Clock import utc_now
+from api.Core.Clock import utc_now, utc_timestamp
 
 
 def _add_store(db, *, slug="fc-acct-store"):
@@ -116,7 +116,7 @@ def test_upsert_extracts_balance_with_currency_match():
             account_id="fcacct_bal",
             balance={
                 "current": {"usd": 12345},
-                "as_of": int(datetime(2026, 5, 1).timestamp()),
+                "as_of": utc_timestamp(datetime(2026, 5, 1)),
             },
         )
         row = upsert_fc_account(db.session, s.id, api)

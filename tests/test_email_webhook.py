@@ -27,7 +27,7 @@ from api.Modules.Notifications.Services.smtp import (
     send_email as _smtp_send_email,
 )
 from tests._app import db, purge_expired_stores, db_session
-from api.Core.Clock import utc_now
+from api.Core.Clock import utc_now, utc_timestamp
 
 
 def _send_email(to_addr, subject, body, html=None):
@@ -47,7 +47,7 @@ def _secret_bytes():
 
 
 def _sign(body, svix_id="msg_1", ts=None):
-    ts = ts or str(int(utc_now().timestamp()))
+    ts = ts or str(utc_timestamp(utc_now()))
     signed = f"{svix_id}.{ts}.".encode() + body
     sig = base64.b64encode(
         hmac.new(_secret_bytes(), signed, hashlib.sha256).digest()
@@ -91,7 +91,7 @@ def test_signature_rejected_when_body_tampered(client):
 def test_signature_rejected_when_timestamp_stale(client):
     _set_webhook_secret()
     body = _webhook_body("email.delivered")
-    stale_ts = str(int(utc_now().timestamp()) - 3600)  # 1hr old
+    stale_ts = str(utc_timestamp(utc_now()) - 3600)  # 1hr old
     h = _sign(body, svix_id="x", ts=stale_ts)
     assert _verify_resend_signature(
         os.environ["RESEND_WEBHOOK_SECRET"],
@@ -102,7 +102,7 @@ def test_signature_rejected_when_secret_missing(client):
     body = _webhook_body("email.delivered")
     h = _sign.__wrapped__ if hasattr(_sign, "__wrapped__") else None  # noqa
     assert _verify_resend_signature(
-        "", "x", str(int(utc_now().timestamp())), "v1,whatever",
+        "", "x", str(utc_timestamp(utc_now())), "v1,whatever",
         body) is False
 
 
@@ -133,7 +133,7 @@ def test_webhook_rejects_bad_signature(client):
     resp = client.post("/api/v2/webhooks/resend", data=body,
                         content_type="application/json",
                         headers={"svix-id": "m", "svix-timestamp":
-                                 str(int(utc_now().timestamp())),
+                                 str(utc_timestamp(utc_now())),
                                  "svix-signature": "v1,wrong"})
     assert resp.status_code == 400
 

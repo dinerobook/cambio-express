@@ -30,7 +30,7 @@ from api.Modules.Auth.Services.jwt_issuer import (
 )
 from api.Modules.TimeClock.Models import StoreEmployeePasskey
 from webauthn.helpers.structs import PublicKeyCredentialDescriptor
-from api.Core.Clock import utc_now
+from api.Core.Clock import utc_now, utc_timestamp
 
 
 # 5 minutes mirrors the user-side ``DEFAULT_PASSKEY_REGISTER_TTL_SECONDS``.
@@ -153,8 +153,8 @@ def _encode_token(
         "store_id":            store_id,
         "store_employee_id":   store_employee_id,
         "challenge":           challenge_b64,
-        "iat":                 int(now.timestamp()),
-        "exp":                 int((now + timedelta(seconds=ttl_seconds)).timestamp()),
+        "iat":                 utc_timestamp(now),
+        "exp":                 utc_timestamp(now + timedelta(seconds=ttl_seconds)),
     }
     return jwt.encode(payload, _jwt_secret(), algorithm=JWT_ALGORITHM)
 

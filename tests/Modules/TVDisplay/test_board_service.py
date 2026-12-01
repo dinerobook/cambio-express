@@ -10,6 +10,7 @@ from datetime import datetime
 
 import pytest
 
+from api.Core.Clock import utc_timestamp
 from tests._app import db, db_session
 
 
@@ -122,7 +123,7 @@ def test_board_context_logo_urls_only_when_logo_set(test_store_id):
         _country(d.id, "Land", 0, "zz_logo_co,zz_plain_co")
         ctx = build_tv_board_context(d, _store(test_store_id), db.session)
 
-        version = int(stamp.timestamp())
+        version = utc_timestamp(stamp)
         assert ctx["global_company_logos"] == [
             f"/tv/logo/company/zz_logo_co?v={version}", ""]
         assert ctx["bank_logo_by_slug"]["zz_logo_bank"] == (

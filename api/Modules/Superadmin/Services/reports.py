@@ -9,7 +9,7 @@ from datetime import date
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from typing import Any
-from api.Core.Clock import utc_now, utc_from_timestamp
+from api.Core.Clock import utc_now, utc_from_timestamp, utc_timestamp
 
 
 def _plan_mrr_table() -> dict[tuple[str, str], float]:
@@ -633,8 +633,8 @@ def _stripe_period_unix(d_from: date, d_to: date) -> tuple[int, int]:
         day_end, day_start,
     )
     return (
-        int(day_start(d_from).timestamp()),
-        int(day_end(d_to).timestamp()),
+        utc_timestamp(day_start(d_from)),
+        utc_timestamp(day_end(d_to)),
     )
 
 
