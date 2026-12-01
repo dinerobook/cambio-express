@@ -341,7 +341,10 @@ export default function App() {
           <Route path="lottery"                element={<Gate><Lottery /></Gate>} />
           <Route path="store-book"             element={<Gate><StoreBookMonth /></Gate>} />
           <Route path="store-book/day"         element={<Gate><StoreBookDay /></Gate>} />
-          <Route path="store-book/accounts"    element={<Gate><StoreBookAccounts /></Gate>} />
+          {/* Moved to Account beside Departments (2026-12-01); old
+              links land on the new address, its tab kept. */}
+          <Route path="store-book/accounts"    element={<MovedTo pathname="/account/chart-of-accounts" />} />
+          <Route path="account/chart-of-accounts" element={<Gate><StoreBookAccounts /></Gate>} />
           <Route path="fuel"                   element={<Gate><FuelDay /></Gate>} />
           <Route path="fuel/grades"            element={<Gate><FuelGrades /></Gate>} />
           {/* The old Day close page: its job is the daily book's now.
@@ -493,6 +496,13 @@ export default function App() {
     <UnsavedChangesHost />
     </RouteErrorBoundary>
   );
+}
+
+/** A page that moved: send its old address to the new one, keeping
+ *  the query (a tab such as `?tab=lines`). */
+function MovedTo({ pathname }: { pathname: string }) {
+  const { search } = useLocation();
+  return <Navigate to={{ pathname, search }} replace />;
 }
 
 // Layout route. Bounces unauthed users to /login (RequireAuth)

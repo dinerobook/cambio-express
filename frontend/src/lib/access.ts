@@ -138,6 +138,8 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/store-book", perm: "day_close.read" },
   { path: "/store-book/day", perm: "day_close.read" },
   // Setup: who may edit the book may say where a department goes.
+  { path: "/account/chart-of-accounts", perm: "day_close.update" },
+  // Its old address, which only redirects to the one above.
   { path: "/store-book/accounts", perm: "day_close.update" },
   // The fuel book sits beside the daily book: the same rights.
   { path: "/fuel", perm: "day_close.read" },

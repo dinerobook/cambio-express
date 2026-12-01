@@ -314,6 +314,20 @@ describe("Chart of accounts in the sidebar", () => {
       .toContain("Chart of accounts");
   });
 
+  it("sits in Account beside Departments, not in Retail", () => {
+    const groups = filterNavForRole(
+      "admin", ["day_close.read", "day_close.update"],
+      ["module_day_close", "register_day_book"],
+    );
+    const account = groups.find((g) => g.title === "Account");
+    const retail = groups.find((g) => g.title === "Retail");
+    const accountLinks = account?.items.map((i) => i.to) ?? [];
+    expect(accountLinks).toContain("/account/chart-of-accounts");
+    expect(accountLinks.indexOf("/account/chart-of-accounts"))
+      .toBe(accountLinks.indexOf("/account/departments") + 1);
+    expect(retail?.items.map((i) => i.label)).not.toContain("Chart of accounts");
+  });
+
   it("is setup: someone who can only read the book does not get it", () => {
     expect(labels(["day_close.read"], ["module_day_close", "register_day_book"]))
       .not.toContain("Chart of accounts");

@@ -166,16 +166,6 @@ export const NAV: NavGroup[] = [
         desc: "Sales, tenders, deposits, and the day's over/short.",
       },
       {
-        // Setup for the daily book's register feed: which line each
-        // register department's sales go to. Only where that feed is
-        // switched on, and only for someone who may edit the book.
-        to: "/store-book/accounts", label: "Chart of accounts",
-        roles: ["admin"],
-        flag: REGISTER_DAY_FLAG,
-        icon: iconAccounts(),
-        desc: "Which register figure fills which daily book line.",
-      },
-      {
         // Gallons by grade: sold (the register), delivered and the
         // closing stick (typed), the book inventory and over / short.
         to: "/fuel", label: "Fuel",
@@ -449,6 +439,18 @@ export const NAV: NavGroup[] = [
         roles: ["admin", "employee"],
         icon: iconPriceBook(),
         desc: "Register numbers, types, tax and age limits.",
+      },
+      // Setup for the daily book's register feed: which line each
+      // register department's sales go to. Beside Departments, in
+      // Account (owner, 2026-12-01: "charts of account … accounts k
+      // tab mein move karo"). Only where that feed is switched on, and
+      // only for someone who may edit the book.
+      {
+        to: "/account/chart-of-accounts", label: "Chart of accounts",
+        roles: ["admin"],
+        flag: REGISTER_DAY_FLAG,
+        icon: iconAccounts(),
+        desc: "Which register figure fills which daily book line.",
       },
     ],
   },

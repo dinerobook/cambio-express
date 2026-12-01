@@ -635,7 +635,7 @@ function RegisterStrip({
             {t("sbDay.reg.departmentsLink")}
           </ButtonLink>
           {/* Where a department goes is the other half of this. */}
-          <ButtonLink to="/store-book/accounts" tone="secondary" size="sm">
+          <ButtonLink to="/account/chart-of-accounts" tone="secondary" size="sm">
             {navWord("Chart of accounts")}
           </ButtonLink>
         </div>
@@ -652,7 +652,7 @@ function RegisterStrip({
           {/* A department is put on a line there; a payment type is
               not (yet), so the link shows only for a department. */}
           {register.unplaced.some((item) => item.kind === "department") && (
-            <ButtonLink to="/store-book/accounts" tone="secondary" size="sm">
+            <ButtonLink to="/account/chart-of-accounts" tone="secondary" size="sm">
               {navWord("Chart of accounts")}
             </ButtonLink>
           )}

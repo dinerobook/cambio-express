@@ -78,7 +78,8 @@ before changing it; the short version:
 
 ## The chart of accounts
 `Services/accounts.py`, table `retail_store_book_account`, page
-`/store-book/accounts` (sidebar: Retail, only with `register_day_book`
+`/account/chart-of-accounts` (sidebar: Account, beside Departments since
+2026-12-01; the old `/store-book/accounts` redirects; only with `register_day_book`
 on and Edit on the daily book). The owner asked for it on 2026-11-28
 (Modisoft calls its own such page "COA"); its UI is ours, not a copy.
 

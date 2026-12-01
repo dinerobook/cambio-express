@@ -139,7 +139,7 @@ function page(over: Record<string, unknown> = {}) {
   };
 }
 
-function renderPage(path = "/store-book/accounts") {
+function renderPage(path = "/account/chart-of-accounts") {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -468,7 +468,7 @@ describe("Chart of accounts: the store's own lines", () => {
 
   it("opens the Lines tab from the address and lists every line by column", async () => {
     fetchAccounts.mockResolvedValue(OWN);
-    renderPage("/store-book/accounts?tab=lines");
+    renderPage("/account/chart-of-accounts?tab=lines");
     expect(await screen.findByRole("tab", { name: "Lines", selected: true })).toBeInTheDocument();
     expect(screen.getByText("Club Citgo")).toBeInTheDocument();
     expect(screen.getAllByText("Yours")).toHaveLength(2);
@@ -483,7 +483,7 @@ describe("Chart of accounts: the store's own lines", () => {
 
   it("adds a line with its name and column", async () => {
     addStoreBookLine.mockResolvedValue(OWN);
-    renderPage("/store-book/accounts?tab=lines");
+    renderPage("/account/chart-of-accounts?tab=lines");
     await screen.findByRole("tab", { name: "Lines", selected: true });
     const add = screen.getByRole("button", { name: "Add line" });
     expect(add).toBeDisabled();
@@ -499,7 +499,7 @@ describe("Chart of accounts: the store's own lines", () => {
     addStoreBookLine.mockRejectedValue(
       new ApiError(422, "There is already a line named 'EBT'.", {}),
     );
-    renderPage("/store-book/accounts?tab=lines");
+    renderPage("/account/chart-of-accounts?tab=lines");
     await screen.findByRole("tab", { name: "Lines", selected: true });
     await userEvent.type(screen.getByLabelText(/^Name/), "ebt");
     await userEvent.click(screen.getByRole("button", { name: "Add line" }));
@@ -509,7 +509,7 @@ describe("Chart of accounts: the store's own lines", () => {
   it("hides and shows a line at once", async () => {
     fetchAccounts.mockResolvedValue(OWN);
     updateStoreBookLine.mockResolvedValue(OWN);
-    renderPage("/store-book/accounts?tab=lines");
+    renderPage("/account/chart-of-accounts?tab=lines");
     await userEvent.click(await screen.findByRole("switch", {
       name: "Show Lottery sales on the daily book",
     }));
@@ -525,7 +525,7 @@ describe("Chart of accounts: the store's own lines", () => {
   it("renames the store's own line; a built-in one has no such action", async () => {
     fetchAccounts.mockResolvedValue(OWN);
     updateStoreBookLine.mockResolvedValue(OWN);
-    renderPage("/store-book/accounts?tab=lines");
+    renderPage("/account/chart-of-accounts?tab=lines");
     const club = within(
       (await screen.findByText("Club Citgo")).closest("li") as HTMLElement,
     );
@@ -545,7 +545,7 @@ describe("Chart of accounts: the store's own lines", () => {
   it("deletes only an unused line of the store's own, after asking", async () => {
     fetchAccounts.mockResolvedValue(OWN);
     deleteStoreBookLine.mockResolvedValue(page());
-    renderPage("/store-book/accounts?tab=lines");
+    renderPage("/account/chart-of-accounts?tab=lines");
     // EBT holds something: no Delete, only hiding.
     const ebt = within((await screen.findByText("EBT")).closest("li") as HTMLElement);
     expect(ebt.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
@@ -561,7 +561,7 @@ describe("Chart of accounts: the store's own lines", () => {
   it("reads in Spanish", async () => {
     setLanguage("es");
     fetchAccounts.mockResolvedValue(OWN);
-    renderPage("/store-book/accounts?tab=lines");
+    renderPage("/account/chart-of-accounts?tab=lines");
     expect(await screen.findByRole("tab", { name: "Líneas", selected: true })).toBeInTheDocument();
     expect(screen.getAllByText("Tuya")).toHaveLength(2);
     expect(englishLeftovers(document.body, ["coa."])).toEqual([]);
