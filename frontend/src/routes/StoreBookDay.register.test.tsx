@@ -205,7 +205,7 @@ describe("Store daily book: taking the register's day close", () => {
     }));
     renderPage();
     expect(await screen.findByRole("link", { name: "Chart of accounts" }))
-      .toHaveAttribute("href", "/store-book/accounts");
+      .toHaveAttribute("href", "/account/chart-of-accounts");
   });
 
   it("offers no such link for a payment type on no line", async () => {
