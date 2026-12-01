@@ -18,7 +18,7 @@ import {
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { useSuperadminStores } from "../api/superadmin";
 import { apiErrorMessage } from "../lib/api";
-import { getCurrentIdentity } from "../lib/auth";
+import { canDo } from "../lib/access";
 import {
   formatDate, formatDateTime, formatShortDate, parseTimestamp, zonedInputToUtcIso,
 } from "../lib/datetime";
@@ -51,11 +51,10 @@ function levelLabel(level: string): string {
 
 export default function SuperadminAnnouncements() {
   const t = useT();
-  const identity = getCurrentIdentity();
   const qc = useQueryClient();
   const { data, isLoading, isError, error, refetch } = useAnnouncements();
 
-  if (identity?.role !== "superadmin") {
+  if (!canDo("sa_announcements.read")) {
     return (
       <PageShell>
         <PageHeader title={navWord("Announcements")} />
@@ -78,9 +77,13 @@ export default function SuperadminAnnouncements() {
         subtitle={data ? t("saAnn.onFile", { count: fmtNumber(data.total) }) : "—"}
       />
 
-      <CreateForm onCreated={refresh} />
+      {canDo("sa_announcements.create") && (
+        <>
+          <CreateForm onCreated={refresh} />
 
-      <div className={styles.gap} />
+          <div className={styles.gap} />
+        </>
+      )}
 
       <Card>
         <SectionTitle>{t("saAnn.history")}</SectionTitle>
@@ -207,11 +210,13 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
               onChange={(e) => setScheduleLocal(e.target.value)}
             />
           </Field>
-          <Field label={t("saAnn.emailBlast")}>
-            <Checkbox checked={broadcast} onChange={setBroadcast}>
-              {t("saAnn.alsoEmail")}
-            </Checkbox>
-          </Field>
+          {canDo("sa_announce_email.update") && (
+            <Field label={t("saAnn.emailBlast")}>
+              <Checkbox checked={broadcast} onChange={setBroadcast}>
+                {t("saAnn.alsoEmail")}
+              </Checkbox>
+            </Field>
+          )}
         </div>
         <Field label={t("saAnn.audience")}>
           <div className={styles.targetModes}>
@@ -411,10 +416,14 @@ function ActionsCell({ row, onChanged }: { row: AnnouncementRow; onChanged: () =
   return (
     <>
       <div className={styles.actionsRow}>
-        <Button tone="secondary" size="sm" busy={busy} onClick={onToggle}>
+        <Button
+          tone="secondary" size="sm" busy={busy} onClick={onToggle}
+          perm="sa_announcements.update"
+        >
           {row.is_active ? t("saFlags.disable") : t("saFlags.enable")}
         </Button>
         <Button tone="danger" size="sm" busy={busy}
+          perm="sa_announcements.delete"
           onClick={() => setConfirmingDelete(true)}>
           {t("common.delete")}
         </Button>

@@ -8,8 +8,8 @@ import {
   type SuperadminStoreRow,
 } from "../api/superadmin";
 import { billingCycleLabel, planLabel, planTone } from "../api/billing";
+import { canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
-import { getCurrentIdentity } from "../lib/auth";
 import { csvDate, formatDate } from "../lib/datetime";
 import { useStoreSelection } from "../lib/useStoreSelection";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
@@ -31,7 +31,9 @@ import { navWord } from "../i18n/navWords";
 
 export default function SuperadminStores() {
   const t = useT();
-  const identity = getCurrentIdentity();
+  // Ticking stores only feeds the bulk bar: without the bulk right
+  // there is no tick column and no bar.
+  const canBulk = canDo("sa_store_bulk.update");
   const filters = useUrlFilterState({ q: "" }, {
     pageSizeKey: "superadmin-stores",
     defaultSort: { key: "created", direction: "desc" },
@@ -60,6 +62,7 @@ export default function SuperadminStores() {
 
   // Built during render so the headers follow a language switch.
   const columns = storeColumns({
+    selectable: canBulk,
     isSelected: selection.isSelected,
     allSelected: selection.allSelected,
     onToggle: selection.toggle,
@@ -84,7 +87,7 @@ export default function SuperadminStores() {
     }
   }
 
-  if (identity?.role !== "superadmin") {
+  if (!canDo("sa_stores.read")) {
     return (
       <PageShell>
         <PageHeader title={navWord("Stores")} />
@@ -105,7 +108,7 @@ export default function SuperadminStores() {
           : "—"}
       />
 
-      {selected.length > 0 && (
+      {canBulk && selected.length > 0 && (
         <div className={styles.bulkBar}>
           <span className={styles.bulkCount}>
             {tn("saStores.selected", selected.length, fmtNumber)}
@@ -157,6 +160,8 @@ export default function SuperadminStores() {
           }}
           exportCsv={{
             filename: "stores",
+            // Platform data leaving the app: the platform export right.
+            perm: "sa_reports_export.update",
             fetchPage: (page, perPage) => fetchSuperadminStoresPage({ ...listQuery, page, perPage }),
             extraColumns: storeCsvExtras(),
           }}
@@ -166,14 +171,15 @@ export default function SuperadminStores() {
   );
 }
 
-function storeColumns({ isSelected, allSelected, onToggle, onToggleAll }: {
+function storeColumns({ selectable, isSelected, allSelected, onToggle, onToggleAll }: {
+  selectable: boolean;
   isSelected: (id: number) => boolean;
   allSelected: boolean;
   onToggle: (id: number) => void;
   onToggleAll: () => void;
 }): DataColumn<SuperadminStoreRow>[] {
   const t = translate;
-  return [
+  const selectColumn: DataColumn<SuperadminStoreRow>[] = selectable ? [
     {
       key: "select", label: "",
       header: (
@@ -190,6 +196,9 @@ function storeColumns({ isSelected, allSelected, onToggle, onToggleAll }: {
         />
       ),
     },
+  ] : [];
+  return [
+    ...selectColumn,
     {
       key: "store", header: t("saStores.colStore"), sortKey: "name",
       csv: (r) => r.name,

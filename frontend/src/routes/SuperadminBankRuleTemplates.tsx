@@ -72,7 +72,9 @@ export default function SuperadminBankRuleTemplates() {
         title={navWord("Rule templates")}
         subtitle={t("saTpl.subtitle")}
         actions={
-          <Button onClick={() => setEditing("new")}>{t("saTpl.new")}</Button>
+          <Button onClick={() => setEditing("new")} perm="sa_bank_templates.create">
+            {t("saTpl.new")}
+          </Button>
         }
       />
 
@@ -97,8 +99,14 @@ export default function SuperadminBankRuleTemplates() {
               <RowActions
                 title={row.name}
                 actions={[
-                  { label: t("common.edit"), onClick: () => setEditing(row) },
-                  { label: t("common.delete"), tone: "danger", onClick: () => setPendingDelete(row) },
+                  {
+                    label: t("common.edit"), onClick: () => setEditing(row),
+                    perm: "sa_bank_templates.update",
+                  },
+                  {
+                    label: t("common.delete"), tone: "danger", onClick: () => setPendingDelete(row),
+                    perm: "sa_bank_templates.delete",
+                  },
                 ]}
               />
             )}

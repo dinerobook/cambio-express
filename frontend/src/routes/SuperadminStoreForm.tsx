@@ -10,7 +10,7 @@ import {
   type SuperadminStoreUpdateBody,
 } from "../api/superadmin";
 import { ApiError, apiErrorMessage } from "../lib/api";
-import { getCurrentIdentity } from "../lib/auth";
+import { canDo } from "../lib/access";
 import {
   Alert, Button, Card, ErrorState, Field, FormActions,
   Input, Loading, PageHeader, PageShell, PhoneField, SectionTitle, Select,
@@ -50,7 +50,6 @@ const SPAN_2 = { gridColumn: "1 / -1" } as const;
 
 export default function SuperadminStoreForm() {
   const t = useT();
-  const identity = getCurrentIdentity();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const params = useParams<{ id?: string }>();
@@ -136,7 +135,7 @@ export default function SuperadminStoreForm() {
   const leaveToStores = () =>
     guard.confirmLeave(() => navigate("/superadmin/stores"));
 
-  if (identity?.role !== "superadmin") {
+  if (!canDo(isEdit ? "sa_stores.update" : "sa_stores.create")) {
     return (
       <PageShell maxWidth="44rem">
         <PageHeader title={isEdit ? t("saForm.editTitle") : t("saForm.addTitle")} />

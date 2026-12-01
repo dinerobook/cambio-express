@@ -81,6 +81,7 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "Chart of accounts": "Catálogo de cuentas",
   "Fuel": "Combustible",
   "Store reports": "Reportes de la tienda",
+  "Staff": "Personal",
   "Stores": "Tiendas",
   "Support": "Soporte",
   "TV display": "Pantalla de TV",

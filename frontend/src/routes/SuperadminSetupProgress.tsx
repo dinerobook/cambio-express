@@ -192,6 +192,8 @@ export default function SuperadminSetupProgress() {
           }}
           exportCsv={{
             filename: "setup-progress",
+            // Platform data leaving the app: the platform export right.
+            perm: "sa_reports_export.update",
             fetchPage: (page, perPage) => fetchSuperadminSetupProgress({ q, status, page, perPage }),
             extraColumns: [
               { header: t("saSetup.colSlug"), csv: (r) => r.slug },

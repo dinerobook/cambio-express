@@ -46,6 +46,10 @@ export interface RouteAccess {
 }
 
 const STORE_ROLES = ["admin", "employee", "owner"];
+/** Who works on the platform side: the superadmin, platform staff
+ *  (a staff role says what each may do) and the tickets-only
+ *  support login. */
+export const PLATFORM_ROLES = ["superadmin", "staff", "support"];
 
 /** The view-only bookkeeper role (fixed access: reports, monthly P&L
  *  and the tax pack). The server refuses every API route outside its
@@ -69,8 +73,22 @@ export const ACCOUNTANT_PAGES: string[] = [
 /** Where a signed-in person lands, and where a refused page sends
  *  them. An accountant has no dashboard: Reports is their home. */
 export function homePathFor(identity: IdentityLike): string {
+  if (identity?.role === "staff") {
+    // A staff login lands on the first platform page its role opens.
+    return STAFF_HOMES.find((p) => canAccessWith(identity, p)) ?? "/settings/profile";
+  }
   return identity?.role === ACCOUNTANT_ROLE ? "/reports" : "/dashboard";
 }
+
+const STAFF_HOMES = [
+  "/superadmin/dashboard", "/superadmin/stores", "/superadmin/users",
+  "/superadmin/tickets", "/superadmin/staff", "/superadmin/staff/roles",
+  "/superadmin/announcements", "/superadmin/billing", "/superadmin/reports",
+  "/superadmin/audit-log", "/superadmin/email-log", "/superadmin/permissions",
+  "/superadmin/feature-flags", "/superadmin/discounts",
+  "/superadmin/bank-rule-templates", "/superadmin/maintenance",
+  "/superadmin/health", "/superadmin/setup-progress",
+];
 const STORE_MANAGERS = ["admin", "owner", "superadmin"];
 
 export const ROUTE_ACCESS: RouteAccess[] = [
@@ -203,7 +221,35 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/owner/*", roles: ["owner", "superadmin"] },
 
   // ── Platform ───────────────────────────────────────────────
-  { path: "/superadmin/tickets", roles: ["superadmin", "support"] },
+  // The superadmin opens every page (it holds every permission). A
+  // platform staff login opens a page its staff role shows
+  // (api/Modules/Staff: `sa_<area>.<action>`); a support login is
+  // staff with Tickets only (the server gives it those two).
+  { path: "/superadmin/tickets", perm: "sa_tickets.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/dashboard", perm: "sa_dashboard.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/controls", perm: "sa_dashboard.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/stores", perm: "sa_stores.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/stores/new", perm: "sa_stores.create", roles: PLATFORM_ROLES },
+  { path: "/superadmin/stores/:id/edit", perm: "sa_stores.update", roles: PLATFORM_ROLES },
+  { path: "/superadmin/stores/:id/drill", perm: "sa_stores.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/setup-progress", perm: "sa_setup_progress.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/users", perm: "sa_users.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/staff", perm: "sa_staff.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/staff/roles", perm: "sa_staff_roles.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/staff/roles/new", perm: "sa_staff_roles.create", roles: PLATFORM_ROLES },
+  { path: "/superadmin/staff/roles/:roleId", perm: "sa_staff_roles.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/announcements", perm: "sa_announcements.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/billing", perm: "sa_billing.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/reports", perm: "sa_reports.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/reports/:slug", perm: "sa_reports.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/audit-log", perm: "sa_audit_log.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/email-log", perm: "sa_email_log.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/permissions", perm: "sa_permissions.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/feature-flags", perm: "sa_feature_flags.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/discounts", perm: "sa_discounts.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/bank-rule-templates", perm: "sa_bank_templates.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/maintenance", perm: "sa_maintenance.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/health", perm: "sa_health.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/*", roles: ["superadmin"] },
 ];
 

@@ -127,7 +127,10 @@ function discountColumns(
     {
       key: "actions", header: t("common.actions"), label: "", align: "right",
       render: (r) => (
-        <Button size="sm" tone="secondary" onClick={() => { void onToggle(r); }}>
+        <Button
+          size="sm" tone="secondary" perm="sa_discounts.update"
+          onClick={() => { void onToggle(r); }}
+        >
           {r.is_active ? t("saDisc.disable") : t("saDisc.enable")}
         </Button>
       ),

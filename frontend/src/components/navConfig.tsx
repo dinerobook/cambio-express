@@ -353,30 +353,31 @@ export const NAV: NavGroup[] = [
   {
     // A direct link, like the store and owner Dashboards.
     title: "Dashboard",
-    roles: ["superadmin"],
+    roles: ["superadmin", "staff"],
     icon: iconDashboard(),
     to: "/superadmin/dashboard",
     items: [],
   },
   {
-    // Visible to the tickets-only "support" platform role too —
-    // per-item roles below keep everything except Tickets
-    // superadmin-only, and filterNavForRole drops the rest.
+    // Platform staff and the tickets-only support login see the
+    // items their permissions open (lib/access.ts `sa_<area>.read`);
+    // filterNavForRole drops the rest.
     title: "Manage",
-    roles: ["superadmin", "support"],
+    roles: ["superadmin", "staff", "support"],
     icon: iconPlatform(),
     items: [
-      { to: "/superadmin/stores",        label: "Stores",        icon: iconPlatform(),  desc: "Every store on the platform.",   roles: ["superadmin"] },
-      { to: "/superadmin/setup-progress", label: "Setup progress", icon: iconDaily(), desc: "Which new stores are stuck in setup.", roles: ["superadmin"] },
-      { to: "/superadmin/users",         label: "Users",         icon: iconCustomers(), desc: "All accounts across stores.",    roles: ["superadmin"] },
-      { to: "/superadmin/tickets",       label: "Tickets",       icon: iconSupport(),   desc: "Support tickets from stores.",   roles: ["superadmin", "support"] },
-      { to: "/superadmin/announcements", label: "Announcements", icon: iconBanner(),    desc: "Broadcast banners and emails.",  roles: ["superadmin"] },
-      { to: "/superadmin/billing",       label: "Billing",       icon: iconBank(),      desc: "Subscriptions and account credit.", roles: ["superadmin"] },
+      { to: "/superadmin/stores",        label: "Stores",        icon: iconPlatform(),  desc: "Every store on the platform." },
+      { to: "/superadmin/setup-progress", label: "Setup progress", icon: iconDaily(), desc: "Which new stores are stuck in setup." },
+      { to: "/superadmin/users",         label: "Users",         icon: iconCustomers(), desc: "All accounts across stores." },
+      { to: "/superadmin/staff",         label: "Staff",         icon: iconShield(),    desc: "Your team and what each may do." },
+      { to: "/superadmin/tickets",       label: "Tickets",       icon: iconSupport(),   desc: "Support tickets from stores." },
+      { to: "/superadmin/announcements", label: "Announcements", icon: iconBanner(),    desc: "Broadcast banners and emails." },
+      { to: "/superadmin/billing",       label: "Billing",       icon: iconBank(),      desc: "Subscriptions and account credit." },
     ],
   },
   {
     title: "Reports",
-    roles: ["superadmin"],
+    roles: ["superadmin", "staff"],
     icon: iconReports(),
     items: [
       { to: "/superadmin/reports",       label: "Platform reports",     icon: iconReports(), desc: "Platform BI and drilldowns." },
@@ -386,7 +387,7 @@ export const NAV: NavGroup[] = [
   },
   {
     title: "Platform",
-    roles: ["superadmin"],
+    roles: ["superadmin", "staff"],
     icon: iconSettings(),
     items: [
       { to: "/superadmin/controls",      label: "Controls",      icon: iconSettings(),    desc: "Global platform switches." },

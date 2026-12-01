@@ -185,6 +185,9 @@ def _register_routers(app: FastAPI) -> None:
     app.include_router(
         superadmin_router, prefix="/superadmin", tags=["superadmin"],
     )
+    # Platform staff: staff roles and staff logins (api/Modules/Staff).
+    from api.Modules.Staff.Controllers import router as staff_router
+    app.include_router(staff_router, prefix="/superadmin", tags=["superadmin"])
 
     from api.Modules.Billing.Controllers import router as billing_router
     app.include_router(billing_router, prefix="/billing", tags=["billing"])

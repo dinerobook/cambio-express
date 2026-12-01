@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from api.Core.Audit import audit_superadmin
 from api.Core.Database import get_db
 from api.Modules.Auth.Controllers import get_principal
-from api.Modules.Auth.Services import resolve_superadmin_user
+from api.Modules.Staff.Services import require_may_delete, require_platform
 from api.Modules.FeatureFlags.Requests import (
     FeatureFlagCreateRequest,
     FeatureFlagListResponse,
@@ -58,7 +58,7 @@ def list_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FeatureFlagListResponse:
-    resolve_superadmin_user(db, claims)
+    require_platform(db, claims, "sa_feature_flags", "read")
     from api.Modules.Billing.Models import FeatureFlag
     rows = (
         db.query(FeatureFlag).order_by(FeatureFlag.key.asc()).all()
@@ -74,7 +74,7 @@ def create_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FeatureFlagResponse:
-    user = resolve_superadmin_user(db, claims)
+    user = require_platform(db, claims, "sa_feature_flags", "create")
     from api.Modules.Billing.Models import FeatureFlag
     if db.query(FeatureFlag).filter(FeatureFlag.key == body.key).one_or_none():
         raise HTTPException(
@@ -89,6 +89,7 @@ def create_route(
         label=body.label.strip(),
         description=body.description.strip(),
         enabled_by_default=body.enabled_by_default,
+        created_by=int(user.id),
     )
     db.add(f); db.flush()
     audit_superadmin(
@@ -107,7 +108,7 @@ def toggle_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FeatureFlagResponse:
-    user = resolve_superadmin_user(db, claims)
+    user = require_platform(db, claims, "sa_feature_flags", "update")
     from api.Modules.Billing.Models import FeatureFlag
     f = db.query(FeatureFlag).filter(FeatureFlag.key == key).one_or_none()
     if f is None:
@@ -128,11 +129,13 @@ def delete_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> None:
-    user = resolve_superadmin_user(db, claims)
+    user = require_platform(db, claims, "sa_feature_flags", "delete")
     from api.Modules.Billing.Models import FeatureFlag, StoreFeatureOverride
     f = db.query(FeatureFlag).filter(FeatureFlag.key == key).one_or_none()
     if f is None:
         raise HTTPException(status_code=404, detail="Feature flag not found")
+    # Delete reaches downward only (api/Modules/Staff).
+    require_may_delete(db, user, f.created_by)
     # Cascade per-store overrides too — they reference the key
     # directly and would orphan otherwise.
     db.query(StoreFeatureOverride).filter(
@@ -171,7 +174,7 @@ def list_overrides_route(
     """Every store-level override for a given flag, ordered by
     store name. Useful for the superadmin to see which customers
     have a non-default value at a glance."""
-    resolve_superadmin_user(db, claims)
+    require_platform(db, claims, "sa_feature_flags", "read")
     from api.Modules.Billing.Models import StoreFeatureOverride
     from api.Modules.Tenancy.Models import Store
     rows = (
@@ -204,7 +207,7 @@ def upsert_override_route(
 ) -> StoreOverrideResponse:
     """Set (or update) a per-store override. The flag must exist
     globally; the target store must exist. Idempotent."""
-    user = resolve_superadmin_user(db, claims)
+    user = require_platform(db, claims, "sa_feature_flags", "update")
     from api.Modules.Billing.Models import FeatureFlag, StoreFeatureOverride
     from api.Modules.Tenancy.Models import Store
     flag = db.query(FeatureFlag).filter(FeatureFlag.key == key).one_or_none()
@@ -250,7 +253,7 @@ def clear_override_route(
     """Clear a per-store override — the store reverts to the
     flag's global default. 404 only when no override exists, so
     DELETE is idempotent for existing overrides."""
-    user = resolve_superadmin_user(db, claims)
+    user = require_platform(db, claims, "sa_feature_flags", "update")
     from api.Modules.Billing.Models import StoreFeatureOverride
     o = (
         db.query(StoreFeatureOverride)

@@ -38,6 +38,7 @@ function placeholders(s: string): string[] {
 
 // Words that are the same in both languages on purpose.
 const SAME_IN_BOTH: MessageKey[] = [
+  "staff.tab.roles",
   "login.copyright",
   // Placeholders and punctuation only.
   "range.label", "pl.rangeLeftOutLine",

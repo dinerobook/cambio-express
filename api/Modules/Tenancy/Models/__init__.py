@@ -258,6 +258,16 @@ class User(Base):
     login_phone      = Column(String(20), default="", index=True)
     timezone         = Column(String(60), default="")
     last_login_at    = Column(DateTime, nullable=True)
+    # Platform staff (role "staff", api/Modules/Staff): the staff role
+    # that says what this login may do, who made it (a user id: the
+    # superadmin or another staff user; deletes and the users list
+    # reach only downward from it), and when it was deleted (a staff
+    # login is never removed, so the audit log keeps its name).
+    # Not a foreign key (a plain ALTER on the busiest table, no batch
+    # rebuild); a staff role is never deleted while anyone has it.
+    staff_role_id    = Column(Integer, nullable=True, index=True)
+    created_by_id    = Column(Integer, nullable=True, index=True)
+    deleted_at       = Column(DateTime, nullable=True)
     # UI theme preference. Dark is the design-system default; users
     # who want light explicitly opt in via /account/profile. Stored
     # per-user (not per-device) so the preference follows the user
@@ -421,6 +431,10 @@ class StoreOwnerLink(Base):
     owner_id  = Column(Integer, ForeignKey("tenancy_user.id"), nullable=False)
     store_id  = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
     linked_at = Column(DateTime, default=utc_now)
+    # Who linked it from the superadmin's Stores page (NULL = the
+    # owner's own invite code, or the superadmin before this was
+    # recorded). Staff unlink only links they or their staff made.
+    created_by = Column(Integer, nullable=True)
     __table_args__ = (UniqueConstraint("owner_id", "store_id"),)
 
 

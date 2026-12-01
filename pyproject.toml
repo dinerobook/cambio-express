@@ -265,5 +265,10 @@ files = [
     "api/Modules/Transfers/Services/tax.py",
     "api/Modules/ReportImport/Services/intermex.py",
     "api/Modules/ReportImport/Services/commit.py",
+    # Platform staff (the Services module touches the Column-style User).
+    "api/Modules/Staff/Models/__init__.py",
+    "api/Modules/Staff/Services/areas.py",
+    "api/Modules/Staff/Requests/__init__.py",
+    "api/Modules/Staff/Controllers/__init__.py",
     "scripts/dump_schema_doc.py",
 ]

@@ -55,9 +55,10 @@ SUPPORT_REFRESH_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60
 
 
 def refresh_ttl_for_role(role: str | None) -> int:
-    """Per-role refresh-chain lifetime. Support gets the 7-day
-    absolute window; everyone else keeps the default."""
-    if role == "support":
+    """Per-role refresh-chain lifetime. Support and platform staff
+    (password only, no 2FA) get the 7-day absolute window; everyone
+    else keeps the default."""
+    if role in ("support", "staff"):
         return SUPPORT_REFRESH_TOKEN_TTL_SECONDS
     return DEFAULT_REFRESH_TOKEN_TTL_SECONDS
 

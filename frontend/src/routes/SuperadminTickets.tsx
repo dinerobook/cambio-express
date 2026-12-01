@@ -6,6 +6,7 @@ import {
   ticketCategoryLabel, ticketStatusLabel, updateTicket, useAllTickets, type TicketRow,
 } from "../api/support";
 import { useSuperadminStores } from "../api/superadmin";
+import { canDo } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { TicketThread } from "../components/TicketThread";
@@ -147,6 +148,9 @@ function TicketCard({ ticket: tk }: { ticket: TicketRow }) {
   const claimedByMe =
     tk.assigned_to_user_id != null &&
     tk.assigned_to_user_id === identity?.user_id;
+  // Answering, claiming and changing a ticket (the support login
+  // holds this too); without it the ticket is read only.
+  const canWork = canDo("sa_tickets.update");
 
   async function onClaimToggle() {
     setBusy(true);
@@ -226,7 +230,7 @@ function TicketCard({ ticket: tk }: { ticket: TicketRow }) {
           <div className={styles.headerActions}>
             {/* Claim = "I'm working this" - visible to the whole
                 platform team so nobody double-handles a ticket. */}
-            {(tk.assigned_to_user_id == null || claimedByMe) && (
+            {canWork && (tk.assigned_to_user_id == null || claimedByMe) && (
               <Button
                 tone="secondary" size="sm" busy={busy} disabled={busy}
                 onClick={() => { void onClaimToggle(); }}
@@ -248,40 +252,42 @@ function TicketCard({ ticket: tk }: { ticket: TicketRow }) {
           <>
             {/* Replies live in the thread (staff replies dual-write
                 the legacy admin_reply column server-side). */}
-            <TicketThread ticket={tk} viewerKind="staff" />
+            <TicketThread ticket={tk} viewerKind="staff" readOnly={!canWork} />
 
-            <form onSubmit={onSave} className={styles.formInner}>
-              <div className={styles.formGrid}>
-                <Field label={t("common.status")}>
-                  <Select value={newStatus} onChange={(e) => setNewStatus(e.target.value)}>
-                    {TICKET_STATUSES.map((s) => (
-                      <option key={s.value} value={s.value}>{t(s.label)}</option>
-                    ))}
-                  </Select>
-                </Field>
-                <Field label={t("saTix.priority")}>
-                  <Select value={newPriority} onChange={(e) => setNewPriority(e.target.value)}>
-                    <option value="">{t("saTix.none")}</option>
-                    <option value="P1">{t("saTix.p1")}</option>
-                    <option value="P2">{t("saTix.p2")}</option>
-                    <option value="P3">{t("saTix.p3")}</option>
-                    <option value="P4">{t("saTix.p4")}</option>
-                  </Select>
-                </Field>
-                <div className={styles.formActions}>
-                  <Button
-                    type="submit" tone="secondary" busy={busy}
-                    disabled={
-                      busy ||
-                      (newStatus === tk.status &&
-                        (newPriority || "") === (tk.priority || ""))
-                    }
-                  >
-                    {busy ? t("common.saving") : t("saTix.updateStatus")}
-                  </Button>
+            {canWork && (
+              <form onSubmit={onSave} className={styles.formInner}>
+                <div className={styles.formGrid}>
+                  <Field label={t("common.status")}>
+                    <Select value={newStatus} onChange={(e) => setNewStatus(e.target.value)}>
+                      {TICKET_STATUSES.map((s) => (
+                        <option key={s.value} value={s.value}>{t(s.label)}</option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label={t("saTix.priority")}>
+                    <Select value={newPriority} onChange={(e) => setNewPriority(e.target.value)}>
+                      <option value="">{t("saTix.none")}</option>
+                      <option value="P1">{t("saTix.p1")}</option>
+                      <option value="P2">{t("saTix.p2")}</option>
+                      <option value="P3">{t("saTix.p3")}</option>
+                      <option value="P4">{t("saTix.p4")}</option>
+                    </Select>
+                  </Field>
+                  <div className={styles.formActions}>
+                    <Button
+                      type="submit" tone="secondary" busy={busy}
+                      disabled={
+                        busy ||
+                        (newStatus === tk.status &&
+                          (newPriority || "") === (tk.priority || ""))
+                      }
+                    >
+                      {busy ? t("common.saving") : t("saTix.updateStatus")}
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            </form>
+              </form>
+            )}
           </>
         )}
       </div>

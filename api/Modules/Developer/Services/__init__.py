@@ -72,7 +72,8 @@ class DeveloperQueryError(ValueError):
 
 def is_developer(db: Session, claims: dict[str, Any]) -> bool:
     """True only on an impersonation token whose impersonator is
-    still an active superadmin. The store's own people, owners and
+    still an active superadmin, or an active staff login whose staff
+    role has the Developer tab. The store's own people, owners and
     accountants are never developers, whatever they are granted."""
     by = claims.get("impersonated_by")
     if by is None:
@@ -85,7 +86,12 @@ def is_developer(db: Session, claims: dict[str, Any]) -> bool:
     user = db.get(User, user_id)
     if user is None:
         return False
-    return str(user.role or "") == "superadmin" and bool(user.is_active)
+    if not user.is_active:
+        return False
+    if str(user.role or "") == "superadmin":
+        return True
+    from api.Modules.Staff.Services import staff_grants
+    return ("sa_developer", "read") in staff_grants(db, user)
 
 
 def store_name(db: Session, store_id: int) -> str:

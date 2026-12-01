@@ -710,6 +710,17 @@ This is enforced by the kit, not by per-page checks:
 - **Sidebar and section hubs** derive visibility from the same table
   (`filterNavForRole`). Nav items carry `roles` and `flag` only —
   never a duplicated `perm`.
+- **Platform pages gate on staff permissions, never on the role**
+  (owner, 2026-11-30). The superadmin's pages also open to platform
+  staff, each by its `sa_<area>.<action>` permission
+  (`api/Modules/Staff`). The page's row in `access.ts` carries the
+  read permission, and each control carries its own `perm`
+  (`perm="sa_stores.update"`). Never `role === "superadmin"`: that
+  hides the control from staff who hold it. The superadmin holds
+  every permission, so nothing changes for them.
+  - A staff role's grid is the shared `PermissionMatrixTable`, with
+    `available` leaving out the boxes the editor does not hold: a
+    staff user sees and gives only their own.
 - **A group only for a superadmin inside a store** (owner, 2026-11-20):
   **Developer** carries `impersonation: true` in `NAV` and shows only
   while a superadmin is signed in AS the store (`session-status.

@@ -72,8 +72,36 @@ def _snippet(text: str, limit: int = 300) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def _staff_grants(claims: dict[str, Any]) -> list[str]:
+    """A platform staff login's live permissions (api/Modules/Staff);
+    empty for everyone else."""
+    if claims.get("role") != "staff" or claims.get("sub") is None:
+        return []
+    from api.Core.Permissions import permissions_for
+    return permissions_for("staff", user_id=int(claims["sub"]))
+
+
 def _is_platform_staff(claims: dict[str, Any]) -> bool:
-    return claims.get("role") in PLATFORM_STAFF_ROLES
+    """The superadmin, a support login, or a staff login whose role
+    shows Tickets."""
+    if claims.get("role") in PLATFORM_STAFF_ROLES:
+        return True
+    return "sa_tickets.read" in _staff_grants(claims)
+
+
+def _require_ticket_work(claims: dict[str, Any]) -> None:
+    """A staff login that may only see tickets cannot answer, claim
+    or change one."""
+    if claims.get("role") == "staff" and "sa_tickets.update" not in _staff_grants(claims):
+        raise HTTPException(403, "You do not have permission to do this.")
+
+
+def _can_take_over(claims: dict[str, Any]) -> bool:
+    """Take over or release someone else's claim: the superadmin, or
+    a staff login given that switch."""
+    return claims.get("role") == "superadmin" or (
+        "sa_ticket_takeover.update" in _staff_grants(claims)
+    )
 
 
 def _viewer_kind(claims: dict[str, Any]) -> str:
@@ -388,6 +416,7 @@ def create_ticket_message(
     auto-reopens it (replying means it wasn't resolved). Returns the
     ticket so the client sees any status flip without a second
     fetch."""
+    _require_ticket_work(claims)
     ticket = _load_scoped_ticket(db, claims, ticket_id)
     if (ticket.status or "open") == "closed":
         raise HTTPException(
@@ -458,6 +487,7 @@ def reopen_ticket(
     """Reopen a CLOSED ticket (the store side's one action on a
     closed ticket — e.g. the issue came back). Open/in-progress/
     resolved tickets don't need this: 409."""
+    _require_ticket_work(claims)
     ticket = _load_scoped_ticket(db, claims, ticket_id)
     if (ticket.status or "open") != "closed":
         raise HTTPException(409, "Ticket is not closed.")
@@ -499,6 +529,7 @@ def claim_ticket(
     reassign to themselves."""
     if not _is_platform_staff(claims):
         raise HTTPException(403, "Platform staff only")
+    _require_ticket_work(claims)
     ticket = db.get(SupportTicket, ticket_id)
     if ticket is None:
         raise HTTPException(404, "Ticket not found")
@@ -506,7 +537,7 @@ def claim_ticket(
     if (
         ticket.assigned_to_user_id is not None
         and ticket.assigned_to_user_id != me
-        and claims.get("role") != "superadmin"
+        and not _can_take_over(claims)
     ):
         raise HTTPException(
             409, f"Already claimed by {ticket.assigned_to_name or 'someone else'}.",
@@ -536,13 +567,14 @@ def release_ticket(
     superadmin can release anyone's."""
     if not _is_platform_staff(claims):
         raise HTTPException(403, "Platform staff only")
+    _require_ticket_work(claims)
     ticket = db.get(SupportTicket, ticket_id)
     if ticket is None:
         raise HTTPException(404, "Ticket not found")
     if ticket.assigned_to_user_id is None:
         raise HTTPException(409, "Ticket is not claimed.")
     me = int(claims["sub"])
-    if ticket.assigned_to_user_id != me and claims.get("role") != "superadmin":
+    if ticket.assigned_to_user_id != me and not _can_take_over(claims):
         raise HTTPException(
             409, f"Claimed by {ticket.assigned_to_name or 'someone else'}.",
         )
@@ -573,6 +605,7 @@ def update_ticket(
     role = claims.get("role", "")
     if role not in ("admin", "owner") and not _is_platform_staff(claims):
         raise HTTPException(403, "Admin role required")
+    _require_ticket_work(claims)
     ticket = db.get(SupportTicket, ticket_id)
     if ticket is None:
         raise HTTPException(404, "Ticket not found")

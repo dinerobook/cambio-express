@@ -451,3 +451,28 @@ describe("<SuperadminStoreDrill> in Spanish", () => {
   });
 });
 });
+
+describe("<SuperadminStoreDrill> as platform staff", () => {
+  // A staff login sees only the controls its staff role grants; the
+  // server refuses the rest anyway (no access, no control).
+  beforeEach(() => {
+    window.localStorage.setItem("db.identity", JSON.stringify({
+      user_id: 5, username: "staffer", full_name: "Platform Staff",
+      role: "staff", store_id: null,
+      permissions: ["sa_stores.read", "sa_store_credit.update", "sa_impersonate_view.update"],
+    }));
+  });
+
+  it("shows the granted controls and hides the rest", async () => {
+    renderPage();
+    await screen.findByText("Maria Lopez");
+    expect(screen.getByRole("button", { name: "Credit account" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View as" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Freeze" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Email admin" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign in as" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Disable" })).not.toBeInTheDocument();
+    // No store permission grid without its read right.
+    expect(api.mock.calls.some(([p]) => String(p).endsWith("/permissions"))).toBe(false);
+  });
+});

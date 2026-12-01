@@ -1,4 +1,4 @@
-import { getCurrentIdentity } from "../lib/auth";
+import { canDo } from "../lib/access";
 import { PageHeader, PageShell } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { RolePermissionsEditor } from "../components/RolePermissionsEditor";
@@ -19,7 +19,8 @@ export default function SuperadminPermissions() {
       <RolePermissionsEditor
         endpoint="/api/v2/superadmin/permissions"
         queryKey={["superadmin", "permissions"]}
-        enabled={getCurrentIdentity()?.role === "superadmin"}
+        enabled={canDo("sa_permissions.read")}
+        readOnly={!canDo("sa_permissions.update")}
       />
     </PageShell>
   );

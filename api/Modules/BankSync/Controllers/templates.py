@@ -24,7 +24,8 @@ from sqlalchemy.orm import Session
 from api.Core.Audit import audit_superadmin
 from api.Core.Database import get_db
 from api.Modules.Auth.Controllers import get_principal
-from api.Modules.Auth.Services import resolve_store_scope, resolve_superadmin_user
+from api.Modules.Auth.Services import resolve_store_scope
+from api.Modules.Staff.Services import require_may_delete, require_platform
 from api.Modules.Auth.Services.principal import require_permission
 from api.Modules.BankSync.Controllers.rule_validation import (
     validate_rule_conditions,
@@ -105,7 +106,7 @@ def list_templates_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> BankRuleTemplateListResponse:
-    resolve_superadmin_user(db, claims)
+    require_platform(db, claims, "sa_bank_templates", "read")
     labels = _labels(template_category_groups(db))
     rows = [_row(t, labels) for t in list_rule_templates(db)]
     return BankRuleTemplateListResponse(rows=rows, total=len(rows))
@@ -118,7 +119,7 @@ def template_categories_route(
 ) -> BankCategoriesResponse:
     """The categories a template may target — the ones every store
     has (``template_category_groups``)."""
-    resolve_superadmin_user(db, claims)
+    require_platform(db, claims, "sa_bank_templates", "read")
     return BankCategoriesResponse(groups=[
         BankCategoryGroup(
             label=label,
@@ -172,7 +173,7 @@ def create_template_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> BankRuleTemplateResponse:
-    user = resolve_superadmin_user(db, claims)
+    user = require_platform(db, claims, "sa_bank_templates", "create")
     _validate(db, body)
     t = BankRuleTemplate(created_by=user.id)
     _write(t, body)
@@ -196,7 +197,7 @@ def update_template_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> BankRuleTemplateResponse:
-    user = resolve_superadmin_user(db, claims)
+    user = require_platform(db, claims, "sa_bank_templates", "update")
     t = _find(db, template_id)
     _validate(db, body)
     _write(t, body)
@@ -219,8 +220,10 @@ def delete_template_route(
 ) -> None:
     """Deletes the template only. Rules stores already made from it
     are their own rows and stay."""
-    user = resolve_superadmin_user(db, claims)
+    user = require_platform(db, claims, "sa_bank_templates", "delete")
     t = _find(db, template_id)
+    # Delete reaches downward only (api/Modules/Staff).
+    require_may_delete(db, user, t.created_by)
     audit_superadmin(
         db, user, action="delete_bank_rule_template",
         target_type="bank_rule_template", target_id=str(t.id),

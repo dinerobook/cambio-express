@@ -11,7 +11,7 @@ Every table is named `<area>_<thing>`. The prefix says which part of the product
 | `tenancy_` | Who exists: stores, users, employees, owner links, roles. The rows everything else points at. | Tenancy |
 | `auth_` | Credentials and sessions. Governed by Auth/INVARIANTS.md; changes need the security-review header. | Auth |
 | `billing_` | Plans, feature flags, discounts, referrals. Stripe is the counterpart. | Billing, FeatureFlags |
-| `platform_` | Superadmin-owned, no store: settings, webhook ingest, announcements, push. | Announcements, Superadmin, Webhooks |
+| `platform_` | Superadmin-owned, no store: settings, webhook ingest, announcements, push. | Announcements, Staff, Superadmin, Webhooks |
 | `support_` | Tickets between a store and the platform. | Support |
 | `audit_` | Append-only history. Never edited, never purged early. | Audit |
 | `bank_` | Bank feed via Stripe Financial Connections. Shared across product lines. | BankSync |
@@ -64,6 +64,8 @@ Library-owned, not renamed: `alembic_version`, `casbin_rule`.
 | `platform_email_event` | `EmailEvent` | `Webhooks` | user | `tenancy_user.id` | — |
 | `platform_push_subscription` | `PushSubscription` | `Announcements` | user | `tenancy_user.id` | — |
 | `platform_setting` | `PlatformSetting` | `Superadmin` | global | — | — |
+| `platform_staff_role` | `StaffRole` | `Staff` | global | — | — |
+| `platform_staff_role_grant` | `StaffRoleGrant` | `Staff` | platform_staff_role (FK) | `platform_staff_role.id` | — |
 | `platform_webhook_event` | `WebhookEvent` | `Webhooks` | global | — | — |
 
 ## `support_`

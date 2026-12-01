@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import SuperadminDiscounts from "./SuperadminDiscounts";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
+import { setCurrentIdentity } from "../lib/auth";
+import { TEST_ADMIN } from "../test/setup";
 import type { DiscountCodeRow } from "../api/featureFlags";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
@@ -54,6 +56,7 @@ function renderPage() {
 
 describe("SuperadminDiscounts", () => {
   beforeEach(() => {
+    setCurrentIdentity({ ...TEST_ADMIN, role: "superadmin", store_id: null, permissions: [] });
     toggleDiscount.mockReset();
     toggleDiscount.mockResolvedValue({});
     state = {

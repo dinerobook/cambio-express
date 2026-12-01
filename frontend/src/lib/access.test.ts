@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import {
-  ROUTE_ACCESS, canAccessWith, findAccess, modulesOffForGrants,
+  ROUTE_ACCESS, canAccessWith, findAccess, homePathFor, modulesOffForGrants,
   normalisePath,
 } from "./access";
 import { CHECK_NAV, NAV } from "../components/navConfig";
@@ -89,7 +89,28 @@ describe("canAccessWith", () => {
 
   it("more specific patterns win over splats", () => {
     expect(findAccess("/superadmin/tickets")?.roles).toContain("support");
-    expect(findAccess("/superadmin/stores")?.roles).toEqual(["superadmin"]);
+    expect(findAccess("/superadmin/stores")?.perm).toBe("sa_stores.read");
+    expect(findAccess("/superadmin/not-a-page")?.roles).toEqual(["superadmin"]);
+  });
+
+  it("opens a platform page to staff only when their role shows it", () => {
+    const staff = { role: "staff", permissions: ["sa_stores.read", "sa_tickets.read"] };
+    expect(canAccessWith(staff, "/superadmin/stores")).toBe(true);
+    expect(canAccessWith(staff, "/superadmin/stores/new")).toBe(false);
+    expect(canAccessWith(staff, "/superadmin/billing")).toBe(false);
+    expect(canAccessWith(staff, "/superadmin/tickets")).toBe(true);
+    // A page with no row of its own stays the superadmin's.
+    expect(canAccessWith(staff, "/superadmin/not-a-page")).toBe(false);
+    expect(canAccessWith({ role: "superadmin", permissions: [] }, "/superadmin/billing")).toBe(true);
+    // Store logins never reach the platform side, whatever they hold.
+    expect(canAccessWith({ role: "admin", permissions: ["sa_stores.read"] }, "/superadmin/stores")).toBe(false);
+  });
+
+  it("lands staff on the first page their role opens", () => {
+    expect(homePathFor({ role: "staff", permissions: ["sa_users.read"] })).toBe("/superadmin/users");
+    expect(homePathFor({ role: "staff", permissions: ["sa_dashboard.read", "sa_users.read"] }))
+      .toBe("/superadmin/dashboard");
+    expect(homePathFor({ role: "staff", permissions: [] })).toBe("/settings/profile");
   });
 });
 

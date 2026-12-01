@@ -2283,6 +2283,7 @@ def _resolve_switching_owner(db: Session, claims: dict[str, Any]):
 # into a full, unattributed admin session at their store.
 _IMPERSONATION_CLAIMS = (
     "impersonated_by", "impersonator_name", "impersonation_mode",
+    "impersonator_role",
 )
 
 

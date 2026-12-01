@@ -633,6 +633,15 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       day, which needs the register's payment types named first); the
       fuel page's link to the daily book's fuel line; a low-tank alert
       (a bell item).
+- [x] Platform staff (owner, 2026-11-30): the superadmin makes staff
+      roles from every superadmin feature and staff logins; every
+      `/superadmin` route asks its permission (`api/Modules/Staff`).
+- [ ] Platform staff, not built yet: refuse a staff login's email on
+      the store side too (sign-up, adding an employee, an owner
+      invite); turn today's support logins into staff with a
+      "Support" role; ticket emails to staff who hold Tickets; giving
+      a staff user only some stores; the store side's own roles
+      discussion (owner, next).
 - [ ] Before switching `register_day_book` on beyond the first store:
       check a second site against its current back office. Open
       points: payment types come as numbers (3 and 4 are taken as the

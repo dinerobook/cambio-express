@@ -188,7 +188,7 @@ export default function SuperadminBIDrilldown() {
                 />
               </label>
               <Button
-                tone="secondary" size="sm"
+                tone="secondary" size="sm" perm="sa_reports_export.update"
                 onClick={() => { void downloadCsv(csvHref, csvFilename); }}
               >
                 {t("rep.exportCsv")}
