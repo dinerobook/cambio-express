@@ -29,8 +29,9 @@ import { planLabel } from "../api/billing";
 import { t as translate, tn, useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
-// Superadmin-only banner CRUD at /app/superadmin/announcements.
-// Mirrors the legacy /superadmin/controls?tab=announcements panel.
+// Banner CRUD at /app/superadmin/announcements (Platform →
+// Announcements), for the superadmin and staff with
+// `sa_announcements`.
 
 const LEVELS: Array<CreateAnnouncementBody["level"]> = [
   "info", "warning", "error", "success",

@@ -140,7 +140,6 @@ const SubscribeSuccess = lazy(() => import("./routes/SubscribeSuccess"));
 const SuperadminAnnouncements = lazy(() => import("./routes/SuperadminAnnouncements"));
 const SuperadminBankRuleTemplates = lazy(() => import("./routes/SuperadminBankRuleTemplates"));
 const SuperadminAuditLog = lazy(() => import("./routes/SuperadminAuditLog"));
-const SuperadminControls = lazy(() => import("./routes/SuperadminControls"));
 const SuperadminDashboard = lazy(() => import("./routes/SuperadminDashboard"));
 const SuperadminDiscounts = lazy(() => import("./routes/SuperadminDiscounts"));
 const SuperadminFeatureFlags = lazy(() => import("./routes/SuperadminFeatureFlags"));
@@ -409,7 +408,9 @@ export default function App() {
           <Route path="superadmin/audit-log"     element={<Gate><SuperadminAuditLog /></Gate>} />
           <Route path="superadmin/announcements" element={<Gate><SuperadminAnnouncements /></Gate>} />
           <Route path="superadmin/tickets"       element={<Gate><SuperadminTickets /></Gate>} />
-          <Route path="superadmin/controls"      element={<Gate><SuperadminControls /></Gate>} />
+          {/* Controls repeated the Dashboard's figures (owner, 2026-12-01:
+              no duplicate pages); old links land on the Dashboard. */}
+          <Route path="superadmin/controls"      element={<Navigate to="/superadmin/dashboard" replace />} />
           <Route path="superadmin/feature-flags" element={<Gate><SuperadminFeatureFlags /></Gate>} />
           <Route path="superadmin/discounts"     element={<Gate><SuperadminDiscounts /></Gate>} />
           <Route path="superadmin/bank-rule-templates" element={<Gate><SuperadminBankRuleTemplates /></Gate>} />

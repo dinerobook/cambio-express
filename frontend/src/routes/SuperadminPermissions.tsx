@@ -13,7 +13,7 @@ export default function SuperadminPermissions() {
     <PageShell gap="1.25rem">
       <PageCrumbs />
       <PageHeader
-        title={navWord("Permissions")}
+        title={navWord("Default permissions")}
         subtitle={t("saPerm.subtitle")}
       />
       <RolePermissionsEditor

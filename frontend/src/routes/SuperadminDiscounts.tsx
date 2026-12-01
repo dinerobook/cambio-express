@@ -17,6 +17,7 @@ import {
   useToast,
   type DataColumn,
 } from "../components/ui";
+import { BillingTabs } from "../components/SuperadminTabs";
 import { PageCrumbs } from "../components/PageCrumbs";
 import styles from "./SuperadminDiscounts.module.css";
 import { t as translate, tn, useT, type MessageKey } from "../i18n";
@@ -51,11 +52,12 @@ export default function SuperadminDiscounts() {
 
   return (
     <PageShell gap="1.25rem">
-      <PageCrumbs />
+      <PageCrumbs under="/superadmin/billing" current={t("saTabs.discounts")} />
       <PageHeader
-        title={navWord("Discounts")}
+        title={navWord("Billing")}
         subtitle={t("saDisc.subtitle")}
       />
+      <BillingTabs />
 
       <Card>
         <DataTable

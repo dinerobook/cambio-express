@@ -219,7 +219,7 @@ function TicketCard({ ticket: tk }: { ticket: TicketRow }) {
             </div>
             <div className={styles.meta}>
               {tk.submitted_by} ·{" "}
-              <AppLink to={`/superadmin/stores/${tk.store_id}`}>
+              <AppLink to={`/superadmin/stores/${tk.store_id}/drill`}>
                 {tk.store_name || t("saTix.storeNo", { id: tk.store_id })}
               </AppLink>
               {" "}· {formatDateTime(tk.created_at)}

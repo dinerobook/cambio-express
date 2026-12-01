@@ -17,6 +17,7 @@ import {
   Section, useToast,
 } from "../components/ui";
 import styles from "./SuperadminBilling.module.css";
+import { BillingTabs } from "../components/SuperadminTabs";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
 import type { components } from "../api/openapi";
@@ -92,6 +93,7 @@ export default function SuperadminBilling() {
         title={navWord("Billing")}
         subtitle={t("saBill.subtitle")}
       />
+      <BillingTabs />
 
       {isLoading && <Loading />}
       {isError && (

@@ -46,7 +46,7 @@ import { navWord } from "../i18n/navWords";
 type UserAction =
   | "toggle" | "reset2fa" | "resetpw" | "impersonate" | "view" | "revokesessions";
 
-const ROLES = ["admin", "employee", "owner", "superadmin", "support"];
+const ROLES = ["admin", "employee", "owner", "superadmin", "staff", "support"];
 
 // The roles a superadmin can move a store login between.
 const CHANGEABLE_ROLES = ["admin", "employee", "owner"];

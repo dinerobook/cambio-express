@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Dashboard from "./Dashboard";
 import SuperadminAuditLog from "./SuperadminAuditLog";
 import SuperadminBilling from "./SuperadminBilling";
-import SuperadminControls from "./SuperadminControls";
 import SuperadminDashboard from "./SuperadminDashboard";
 import SuperadminEmailLog from "./SuperadminEmailLog";
 import SuperadminHealth from "./SuperadminHealth";
@@ -59,6 +58,15 @@ describe("SuperadminDashboard", () => {
     renderRoute(<SuperadminDashboard />);
     expect(await screen.findByText("1,500")).toBeInTheDocument();
     expect(screen.getByText("Cambio Nuevo")).toBeInTheDocument();
+  });
+
+  it("carries the figures the old Controls page had: inactive stores and ARR", async () => {
+    mockFetch({ "GET /api/v2/superadmin/dashboard": { body: DASH } });
+    renderRoute(<SuperadminDashboard />);
+    const tile = async (label: string) =>
+      (await screen.findByText(label)).parentElement as HTMLElement;
+    expect(within(await tile("Inactive")).getByText("300")).toBeInTheDocument();
+    expect(within(await tile("ARR")).getByText("$540,000")).toBeInTheDocument();
   });
 
   it("lets an activity row wrap so its time stays inside the card on a phone", async () => {
@@ -219,67 +227,6 @@ describe("SuperadminBilling", () => {
     renderRoute(<SuperadminBilling />);
     expect(await screen.findByText("Request failed (500)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
-  });
-});
-
-describe("SuperadminControls", () => {
-  // The superadmin answer of /dashboard/summary: exactly the ten tiles.
-  const SUMMARY = {
-    role: "superadmin", total_stores: 42, active_stores: 37, trial_stores: 5,
-    paid_stores: 30, inactive_stores: 2, mrr_total: 1234, arr_total: 14808,
-    new_stores_30d: 6, cancellations_30d: 1, retention_queue: 3,
-  };
-
-  function tile(label: string) {
-    return screen.getByText(label).parentElement as HTMLElement;
-  }
-
-  it("renders every platform figure and the hubs", async () => {
-    mockFetch({ "GET /api/v2/dashboard/summary": { body: SUMMARY } });
-    renderRoute(<SuperadminControls />);
-    expect(await screen.findByText("42")).toBeInTheDocument();
-    expect(within(tile("Active")).getByText("37")).toBeInTheDocument();
-    expect(within(tile("Trial")).getByText("5")).toBeInTheDocument();
-    expect(within(tile("Paid")).getByText("30")).toBeInTheDocument();
-    expect(within(tile("Inactive")).getByText("2")).toBeInTheDocument();
-    expect(within(tile("Retention queue")).getByText("3")).toBeInTheDocument();
-    expect(within(tile("MRR")).getByText("$1,234")).toBeInTheDocument();
-    expect(within(tile("ARR")).getByText("$14,808")).toBeInTheDocument();
-    expect(within(tile("New (30d)")).getByText("6")).toBeInTheDocument();
-    expect(within(tile("Cancellations (30d)")).getByText("1")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Audit log/ })).toBeInTheDocument();
-  });
-
-  it("shows zero figures as 0, not a dash", async () => {
-    mockFetch({
-      "GET /api/v2/dashboard/summary": {
-        body: { ...SUMMARY, mrr_total: 0, arr_total: 0, retention_queue: 0 },
-      },
-    });
-    renderRoute(<SuperadminControls />);
-    expect(await screen.findByText("42")).toBeInTheDocument();
-    expect(within(tile("MRR")).getByText("$0")).toBeInTheDocument();
-    expect(within(tile("Retention queue")).getByText("0")).toBeInTheDocument();
-  });
-
-  it("shows no platform figures for a store-shaped answer", async () => {
-    const calls = mockFetch({
-      "GET /api/v2/dashboard/summary": { body: { role: "admin" } },
-    });
-    renderRoute(<SuperadminControls />);
-    await vi.waitFor(() => expect(callsTo(calls, "GET /api/v2/dashboard/summary")).toHaveLength(1));
-    expect(screen.queryByText("Overview")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Audit log/ })).toBeInTheDocument();
-  });
-
-  it("offers a retry when the metrics fail, and recovers", async () => {
-    const { state, handler } = failThenServe(SUMMARY);
-    mockFetch({ "GET /api/v2/dashboard/summary": handler });
-    renderRoute(<SuperadminControls />);
-    expect(await screen.findByText("Couldn't load metrics for the overview.")).toBeInTheDocument();
-    state.fail = false;
-    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("42")).toBeInTheDocument();
   });
 });
 
@@ -542,20 +489,6 @@ describe("platform pages in Spanish", () => {
     expect(screen.getByRole("heading", { name: "Registro de auditoría" })).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Filtrar por acción…")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saAudit.", "sa."])).toEqual([]);
-  });
-
-  it("reads the controls hub in Spanish", async () => {
-    mockFetch({ "GET /api/v2/dashboard/summary": { body: {
-      role: "superadmin", total_stores: 42, active_stores: 37, trial_stores: 5,
-      paid_stores: 30, inactive_stores: 2, mrr_total: 1234, arr_total: 14808,
-      new_stores_30d: 6, cancellations_30d: 1, retention_queue: 3,
-    } } });
-    renderRoute(<SuperadminControls />);
-    expect(await screen.findByText("42")).toBeInTheDocument();
-    expect(screen.getByText("Tiendas en total")).toBeInTheDocument();
-    expect(screen.getByText("Cola de retención")).toBeInTheDocument();
-    expect(screen.getByText("Próximamente")).toBeInTheDocument();
-    expect(englishLeftovers(document.body, ["saCtl."])).toEqual([]);
   });
 
   it("reads the email log in Spanish; an unknown event shows as sent", async () => {

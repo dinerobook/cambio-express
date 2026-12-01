@@ -710,6 +710,29 @@ This is enforced by the kit, not by per-page checks:
 - **Sidebar and section hubs** derive visibility from the same table
   (`filterNavForRole`). Nav items carry `roles` and `flag` only —
   never a duplicated `perm`.
+- **The platform side has one structure** (owner, 2026-12-01: no
+  duplicate pages, nothing scattered). The superadmin's and platform
+  staff's sidebar is:
+  - **Dashboard**, a direct link;
+  - **Customers**: Stores, Billing, Tickets;
+  - **People**: Users, Staff;
+  - **Reports**: Platform reports, Audit log, Email log, System
+    health;
+  - **Platform**: Announcements, Feature flags, Default permissions,
+    Rule templates, Maintenance.
+
+  A page with parts of its own shows them as **route tabs** under its
+  header (`components/SuperadminTabs.tsx`, `StaffTabs`), never as
+  another sidebar item:
+  - Stores: All stores / Setup progress;
+  - Billing: Overview / Discounts;
+  - Staff: People / Roles.
+
+  Every tab has its own URL; its page keeps the parent's title and
+  trail. One store's details and actions live on its page (Stores →
+  a store). A new platform page joins a group above. It never repeats
+  another page's figures: the old Controls page did, and now
+  redirects to the Dashboard.
 - **Platform pages gate on staff permissions, never on the role**
   (owner, 2026-11-30). The superadmin's pages also open to platform
   staff, each by its `sa_<area>.<action>` permission

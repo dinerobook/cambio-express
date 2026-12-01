@@ -1,8 +1,9 @@
 """FeatureFlags module — Controllers (FastAPI router).
 
-Mounts at `/api/v2/feature-flags/*`. Superadmin-scoped CRUD over
-the platform-wide flag registry the legacy
-`/superadmin/controls?tab=feature-flags` page already manages.
+Mounts at `/api/v2/feature-flags/*`. CRUD over the platform-wide
+flag registry, for the superadmin and platform staff holding
+`sa_feature_flags` (Platform → Feature flags; one store's switches
+also sit on the store's page, Modules & add-ons).
 
   GET    /feature-flags             → list every flag
   POST   /feature-flags             → create

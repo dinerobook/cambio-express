@@ -139,7 +139,7 @@ describe("SuperadminDiscounts", () => {
     };
     setLanguage("es");
     renderPage();
-    expect(screen.getByRole("heading", { name: "Descuentos" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Facturación" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Duración" })).toBeInTheDocument();
     expect(screen.getByText("SPRING20").closest("tr")!).toHaveTextContent("3 meses");
     expect(screen.getByText("ONEMONTH").closest("tr")!).toHaveTextContent("1 mes");

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
 import {
+  AppLink,
   Card,
   ErrorState,
   Loading,
@@ -69,7 +70,7 @@ export default function SuperadminHealth() {
       <PageCrumbs />
 
       <PageHeader
-        title={navWord("Health")}
+        title={navWord("System health")}
         subtitle={t("saHealth.subtitle")}
       />
 
@@ -189,6 +190,11 @@ export default function SuperadminHealth() {
                   value={data.email.suppressed_count ?? 0}
                   status={(data.email.suppressed_count ?? 0) > 0 ? "warn" : "ok"}
                 />
+                {/* The figures here say whether email works; each
+                    email and the suppressed list live on Email log. */}
+                <AppLink to="/superadmin/email-log" className={styles.more}>
+                  {t("saHealth.openEmailLog")}
+                </AppLink>
               </Card>
             </Section>
 

@@ -44,6 +44,7 @@ import { navWord } from "../i18n/navWords";
 
 // A product word: the same in every language.
 const MRR = "MRR";
+const ARR = "ARR";
 
 // The server's activity words; one it adds later shows as sent.
 const ACTIVITY_KINDS: Record<string, MessageKey> = {
@@ -110,8 +111,19 @@ export default function SuperadminDashboard() {
               tone="positive"
             />
             <KpiCard
+              label={t("common.inactive")}
+              value={fmtNumber(data.inactive_count)}
+              tone={data.inactive_count > 0 ? "negative" : "primary"}
+            />
+            <KpiCard
               label={MRR}
               value={fmtMoney(data.estimated_mrr)}
+              tone="positive"
+            />
+            {/* Moved here from the old Controls page (2026-12-01). */}
+            <KpiCard
+              label={ARR}
+              value={fmtMoney(data.estimated_mrr * 12)}
               tone="positive"
             />
             <KpiCard

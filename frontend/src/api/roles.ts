@@ -35,6 +35,7 @@ export const ROLE_LABELS: Record<string, MessageKey> = {
   owner:      "role.owner",
   superadmin: "role.superadmin",
   support:    "role.support",
+  staff:      "role.staff",
   accountant: "role.accountant",
 };
 

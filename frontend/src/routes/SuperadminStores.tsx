@@ -19,6 +19,7 @@ import {
   Select, useToast, type CsvColumn, type DataColumn,
 } from "../components/ui";
 import styles from "./SuperadminStores.module.css";
+import { StoresTabs } from "../components/SuperadminTabs";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
 import { t as translate, tn, useT } from "../i18n";
@@ -106,7 +107,13 @@ export default function SuperadminStores() {
         subtitle={data
           ? tn(q.length >= 2 ? "saStores.matches" : "saStores.stores", data.total, fmtNumber)
           : "—"}
+        actions={(
+          <ButtonLink tone="primary" to="/superadmin/stores/new">
+            {t("saStores.newStore")}
+          </ButtonLink>
+        )}
       />
+      <StoresTabs />
 
       {canBulk && selected.length > 0 && (
         <div className={styles.bulkBar}>

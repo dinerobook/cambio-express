@@ -10,6 +10,7 @@ import {
   Select, type DataColumn,
 } from "../components/ui";
 import styles from "./SuperadminSetupProgress.module.css";
+import { StoresTabs } from "../components/SuperadminTabs";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
 import { t as translate, tn, useT, type MessageKey } from "../i18n";
@@ -149,11 +150,12 @@ export default function SuperadminSetupProgress() {
 
   return (
     <PageShell gap="1.25rem">
-      <PageCrumbs />
+      <PageCrumbs under="/superadmin/stores" current={t("saTabs.setupProgress")} />
       <PageHeader
-        title={navWord("Setup progress")}
+        title={navWord("Stores")}
         subtitle={data ? tn("saSetup.stores", data.total, fmtNumber) : "—"}
       />
+      <StoresTabs />
 
       <Card>
         <DataTable
