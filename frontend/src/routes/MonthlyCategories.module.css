@@ -14,16 +14,9 @@
   line-height: 1.5;
 }
 
-.sectionTitle {
-  margin: 0 0 1rem;
-  font-size: 0.98rem;
-  font-weight: 600;
-  font-family: var(--db-font-display);
-}
-
 .lineGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
   gap: 1rem 1.25rem;
 }
 

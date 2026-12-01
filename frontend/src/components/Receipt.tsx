@@ -136,7 +136,7 @@ function ReceiptLine({ line }: { line: Line }) {
       }));
     }
   } else {
-    if (line.pos_code) sub.push(<span key="code" className={styles.mono}>{line.pos_code}</span>);
+    if (line.pos_code) sub.push(<span key="code" className="ds-mono">{line.pos_code}</span>);
     // A department-key sale is already named after its department.
     if (dept && dept.toLowerCase() !== line.description.trim().toLowerCase()) sub.push(dept);
     if (belowRegular) {
@@ -178,7 +178,7 @@ function Fact({ label, value, mono = false }: { label: string; value: string; mo
   return (
     <div className={styles.fact}>
       <dt>{label}</dt>
-      <dd className={mono ? styles.mono : undefined}>{value}</dd>
+      <dd className={mono ? "ds-mono" : undefined}>{value}</dd>
     </div>
   );
 }

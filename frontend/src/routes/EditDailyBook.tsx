@@ -1427,7 +1427,7 @@ function ServicesWidget({
                 </p>
               ) : (
                 <>
-                  <div style={{ overflowX: "auto" }}>
+                  <div className="ds-table-scroll">
                     {activeService === null ? (
                       <table className={styles.mtTable}>
                         <thead>
@@ -1594,21 +1594,23 @@ function ServicesWidget({
                     {t("daily.byCompany")}
                     <InfoTip text={t("daily.byCompanyTip")} />
                   </PanelTitle>
-                  <table className={styles.mtTable} aria-label={t("daily.totalByCompany")}>
-                    <tbody>
-                      {companies.map((co) => (
-                        <tr key={co}>
-                          <td className={`${styles.mtTd} ${styles.mtTdStrong}`}>
-                            <span style={{ color: companyAccent(co) }}>•</span>{" "}
-                            {co}
-                          </td>
-                          <td className={`${styles.mtTd} ${styles.mtTdNum} ${styles.mtTdNumStrong}`}>
-                            {fmtMoney2(companyTotal(co))}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <div className="ds-table-scroll">
+                    <table className={styles.mtTable} aria-label={t("daily.totalByCompany")}>
+                      <tbody>
+                        {companies.map((co) => (
+                          <tr key={co}>
+                            <td className={`${styles.mtTd} ${styles.mtTdStrong}`}>
+                              <span style={{ color: companyAccent(co) }}>•</span>{" "}
+                              {co}
+                            </td>
+                            <td className={`${styles.mtTd} ${styles.mtTdNum} ${styles.mtTdNumStrong}`}>
+                              {fmtMoney2(companyTotal(co))}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </>
               )}
             </>
@@ -2296,7 +2298,7 @@ function LineItemEntriesEditor({
           : t("daily.noEntriesYet")}
       </p>
     ) : (
-      <div style={{ overflowX: "auto" }}>
+      <div className="ds-table-scroll">
         <table className={styles.widgetTable}>
           <thead>
             <tr>

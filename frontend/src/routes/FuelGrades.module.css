@@ -6,13 +6,6 @@
   gap: 0.9rem;
 }
 
-.addTitle {
-  margin: 0;
-  font-family: var(--db-font-display);
-  font-size: 1rem;
-  font-weight: 600;
-}
-
 /* Number · name · tank or blend · Add, on one row while there is room. */
 .addFields {
   display: grid;

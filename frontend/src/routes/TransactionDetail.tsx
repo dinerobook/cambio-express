@@ -126,7 +126,7 @@ function MetaRow({
   return (
     <div className={styles.metaRow}>
       <dt className={styles.metaLabel}>{label}</dt>
-      <dd className={mono ? `${styles.metaValue} ${styles.mono}` : styles.metaValue}>
+      <dd className={mono ? `${styles.metaValue} ds-mono` : styles.metaValue}>
         {value}
       </dd>
     </div>

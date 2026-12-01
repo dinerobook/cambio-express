@@ -10,7 +10,7 @@ import {
 import { apiErrorMessage } from "../lib/api";
 import { AppLink,
   Alert, Button, ButtonLink, Card, ConfirmDialog, ErrorState, Loading,
-  PageHeader, PageShell, Pill, Empty,
+  PageHeader, PageShell, Pill, Empty, SectionTitle,
 } from "../components/ui";
 import styles from "./AdminSubscription.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -186,7 +186,7 @@ export default function AdminSubscription() {
         </Card>
       </div>
 
-      <h2 className={styles.addonsHeading}>{t("adminSub.addons")}</h2>
+      <SectionTitle>{t("adminSub.addons")}</SectionTitle>
 
       {!has_paid_plan && (
         <div className={styles.bannerWarn}>

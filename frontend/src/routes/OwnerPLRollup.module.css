@@ -30,10 +30,6 @@
   color: var(--db-negative);
 }
 
-.moneyZero {
-  color: var(--db-text-muted);
-}
-
 .bold {
   font-weight: 600;
 }

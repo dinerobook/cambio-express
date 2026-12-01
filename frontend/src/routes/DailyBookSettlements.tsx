@@ -324,7 +324,7 @@ export function SettlementsList({
             {t(d.empty)}
           </p>
         ) : (
-          <div style={{ overflowX: "auto" }}>
+          <div className="ds-table-scroll">
             <table className={styles.widgetTable}>
               <thead>
                 <tr>

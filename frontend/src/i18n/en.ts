@@ -704,7 +704,6 @@ export const en = {
   "dash.plTile.toReconcile.one": "{count} bank transaction to reconcile →",
   "dash.plTile.toReconcile.other": "{count} bank transactions to reconcile →",
   "dash.plTile.open": "Open P&L →",
-  "dash.salesPurchases": "Sales & purchases",
   "dash.days": "Days",
   "dash.sales": "Sales",
   "dash.purchases": "Purchases",

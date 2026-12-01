@@ -4,10 +4,6 @@
  * the Roles & access pages.
  * Canonical styles lifted from StorePermissions.module.css. */
 
-.scroll {
-  overflow-x: auto;
-}
-
 .matrix {
   width: 100%;
   border-collapse: collapse;

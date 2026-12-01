@@ -351,7 +351,7 @@ function announcementColumns(onChanged: () => void): DataColumn<AnnouncementRow>
       key: "expires", header: t("saAnn.colExpires"),
       render: (r) => (r.expires_at
         ? <span className={styles.dateCell}>{formatDate(r.expires_at)}</span>
-        : <span className={styles.dash}>—</span>),
+        : <span className="ds-muted">—</span>),
     },
     { key: "broadcast", header: t("saAnn.colBroadcast"), render: (r) => <BroadcastCell row={r} /> },
     {
@@ -487,7 +487,7 @@ function AudienceCell({ row }: { row: AnnouncementRow }) {
 function BroadcastCell({ row }: { row: AnnouncementRow }) {
   const t = useT();
   if (!row.broadcast_requested) {
-    return <span className={styles.dash}>—</span>;
+    return <span className="ds-muted">—</span>;
   }
   if (!row.broadcast_sent_at) {
     return <Pill tone="warning">{t("saAnn.pending")}</Pill>;

@@ -11,7 +11,7 @@ import { getCurrentIdentity } from "../lib/auth";
 import {
   Alert, AppLink, Button, Card, ErrorState, Field, FormActions,
   Input, Loading, PageHeader, PageShell, Pill,
-  useToast,
+  useToast, SectionTitle,
 } from "../components/ui";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./MonthlyCategories.module.css";
@@ -144,9 +144,7 @@ export default function MonthlyCategories() {
 
           {SECTIONS.map((section) => (
             <Card key={section}>
-              <h2 className={styles.sectionTitle}>
-                {t(MONTHLY_SECTION_LABELS[section])}
-              </h2>
+              <SectionTitle>{t(MONTHLY_SECTION_LABELS[section])}</SectionTitle>
               <div className={styles.lineGrid}>
                 {rows.filter((r) => r.section === section).map((r) => {
                   // The shipped name, in the person's language.

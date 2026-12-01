@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 
+import "./ui.css";
 import { Table, TableSkeleton } from "./Table";
 
 describe("<Table>", () => {
@@ -14,6 +15,17 @@ describe("<Table>", () => {
     expect(screen.getByRole("table")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Name" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Store A" })).toBeInTheDocument();
+  });
+
+  it("fills its box and scrolls sideways in the shared scroller", () => {
+    render(<Table><tbody><tr><td>x</td></tr></tbody></Table>);
+    const table = screen.getByRole("table");
+    expect(table).toHaveStyle({ width: "100%" });
+    const box = table.parentElement as HTMLElement;
+    expect(box).toHaveClass("ds-table-scroll");
+    expect(getComputedStyle(box).overflowX).toBe("auto");
+    // Never a block: a block table's rows shrink to their content.
+    expect(getComputedStyle(table).display).not.toBe("block");
   });
 
   it("merges a caller style over the defaults", () => {

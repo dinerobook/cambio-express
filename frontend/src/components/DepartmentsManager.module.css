@@ -26,10 +26,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.muted {
-  color: var(--db-text-muted);
-}
-
 .nameCell {
   display: flex;
   flex-direction: column;

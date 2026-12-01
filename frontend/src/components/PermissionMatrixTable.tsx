@@ -169,7 +169,7 @@ export function PermissionMatrixTable({
     ? groupResources(resources)
     : [{ key: "all", title: "", resources }];
   return (
-    <div className={styles.scroll}>
+    <div className="ds-table-scroll">
       <table className={styles.matrix}>
         <thead>
           <tr>

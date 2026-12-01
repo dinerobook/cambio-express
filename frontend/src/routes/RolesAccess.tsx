@@ -332,7 +332,7 @@ function AccessByArea({
   const t = useT();
   return (
     <Card>
-      <div className={styles.scroll}>
+      <div className="ds-table-scroll">
         <table className={styles.areaTable}>
           <thead>
             <tr>

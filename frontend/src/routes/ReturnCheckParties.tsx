@@ -37,18 +37,18 @@ function partyColumns(t: Translate, by: PartyKind): DataColumn<ReturnCheckPartyR
     },
     {
       key: "checks", header: t("returnCheck.checks"), align: "right", sortKey: "checks", sortFirst: "desc",
-      render: (r) => <span className={styles.mono}>{fmtNumber(r.check_count)}</span>,
+      render: (r) => <span className="ds-mono">{fmtNumber(r.check_count)}</span>,
       csv: (r) => r.check_count,
     },
     {
       key: "amount", header: t("returnCheck.amountReturned"), align: "right", sortKey: "amount", sortFirst: "desc",
-      render: (r) => <span className={styles.mono}>{fmtMoney2(r.amount_total)}</span>,
+      render: (r) => <span className="ds-mono">{fmtMoney2(r.amount_total)}</span>,
       csv: (r) => csvMoney(r.amount_total),
     },
     {
       key: "owed", header: t("returnCheck.stillOwed"), align: "right", sortKey: "owed", sortFirst: "desc",
       render: (r) => (
-        <span className={styles.mono}>
+        <span className="ds-mono">
           {r.open_count > 0 ? fmtMoney2(r.owed_total) : "—"}
           {r.open_count > 0 && (
             <span className={styles.paymentCount}>({fmtNumber(r.open_count)})</span>
@@ -60,7 +60,7 @@ function partyColumns(t: Translate, by: PartyKind): DataColumn<ReturnCheckPartyR
     {
       key: "lost", header: t("returnCheck.writtenOff"), align: "right", sortKey: "lost", sortFirst: "desc",
       render: (r) => (
-        <span className={styles.mono}>
+        <span className="ds-mono">
           {r.lost_count > 0 ? fmtMoney2(r.lost_total) : "—"}
           {r.lost_count > 0 && (
             <span className={styles.paymentCount}>({fmtNumber(r.lost_count)})</span>

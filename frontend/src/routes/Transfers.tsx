@@ -298,7 +298,7 @@ function transferColumns(t: Translate): DataColumn<TransferRow>[] {
           paymentMethod={r.payment_method}
         />
         {/* A payout is cash going out: shown as a negative. */}
-        <span className={styles.mono}>
+        <span className="ds-mono">
           {fmtMoney2(isPayout(r.service_type) ? -r.total_collected : r.total_collected)}
         </span>
       </span>

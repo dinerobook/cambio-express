@@ -93,6 +93,18 @@ describe("Dashboard — Monthly P&L tile", () => {
     expect(link).toHaveAttribute("href", "/bank-transactions");
   });
 
+  it("lets the reconcile pill wrap inside the tile on a phone", () => {
+    // Owner, 2026-12-01: "320 bank transactions to reconcile" ran out
+    // of the tile. The pill is the kit <Pill>, and the link around it
+    // may shrink with it.
+    useDashboardSummary.mockReturnValue(ok(admin({ ...PL, to_reconcile: 320 })));
+    renderPage();
+    const link = screen.getByRole("link", { name: /320 bank transactions to reconcile/ });
+    expect(link.querySelector(".ds-pill")).not.toBeNull();
+    expect(getComputedStyle(link).minWidth).toBe("0px");
+    expect(getComputedStyle(link).maxWidth).toBe("100%");
+  });
+
   it("hides the pill when nothing is left, or the person cannot tag bank rows", () => {
     useDashboardSummary.mockReturnValue(ok(admin({ ...PL, to_reconcile: 0 })));
     const { unmount } = renderPage();

@@ -19,7 +19,7 @@ import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import {
   Alert, AppLink, Button, Card, ErrorState, FormActions,
-  Loading, MoneyInput, PageHeader, PageShell, Textarea, useToast,
+  Loading, MoneyInput, PageHeader, PageShell, Textarea, useToast, SectionTitle,
 } from "../components/ui";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./EditMonthly.module.css";
@@ -214,7 +214,7 @@ export default function EditMonthly() {
       >
         {SECTIONS.map((sec) => (
           <Card key={sec}>
-            <h2 className={styles.sectionTitle}>{t(MONTHLY_SECTION_LABELS[sec])}</h2>
+            <SectionTitle>{t(MONTHLY_SECTION_LABELS[sec])}</SectionTitle>
             <div className={styles.fieldGrid}>
               {FIELDS.filter((f) => f.section === sec).map((f) => {
                 const locked = lockedSource(f.key);
@@ -239,7 +239,7 @@ export default function EditMonthly() {
         ))}
 
         <Card>
-          <h2 className={styles.sectionTitle}>{t("pl.notes")}</h2>
+          <SectionTitle>{t("pl.notes")}</SectionTitle>
           <Textarea
             value={form.notes ?? ""}
             onChange={(e) => set("notes", e.target.value)}

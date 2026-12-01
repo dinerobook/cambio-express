@@ -34,13 +34,6 @@
   margin: 1rem 0 1.25rem;
 }
 
-.shiftsWrap {
-  /* On phones the table has 5 columns of mono timestamps —
-     wider than the card.  Scroll horizontally inside the
-     card rather than push past the card edge. */
-  overflow-x: auto;
-}
-
 .shifts {
   width: 100%;
   border-collapse: collapse;
@@ -59,10 +52,6 @@
   text-transform: uppercase;
   color: var(--db-text-muted);
   letter-spacing: 0.05em;
-}
-
-.mono {
-  font-family: var(--db-font-mono);
 }
 
 .footer {

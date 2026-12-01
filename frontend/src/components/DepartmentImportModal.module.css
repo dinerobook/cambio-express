@@ -57,10 +57,6 @@
   display: none;
 }
 
-.lines {
-  color: var(--db-text-muted);
-}
-
 /* The include box column stays narrow. */
 .tick {
   width: 2.5rem;
