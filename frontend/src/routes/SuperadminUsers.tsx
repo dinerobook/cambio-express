@@ -15,6 +15,8 @@ import {
 } from "../api/superadmin";
 import { RolePill } from "../components/RolePill";
 import { apiErrorMessage } from "../lib/api";
+import { canDo } from "../lib/access";
+import { getCurrentIdentity } from "../lib/auth";
 import { startImpersonation } from "../lib/impersonation";
 import { csvTimestamp, formatDate } from "../lib/datetime";
 import { roleLabel } from "../api/roles";
@@ -44,7 +46,7 @@ import { navWord } from "../i18n/navWords";
 type UserAction =
   | "toggle" | "reset2fa" | "resetpw" | "impersonate" | "view" | "revokesessions";
 
-const ROLES = ["admin", "employee", "owner", "superadmin", "support"];
+const ROLES = ["admin", "employee", "owner", "superadmin", "staff", "support"];
 
 // The roles a superadmin can move a store login between.
 const CHANGEABLE_ROLES = ["admin", "employee", "owner"];
@@ -95,6 +97,9 @@ export default function SuperadminUsers() {
     userId: number; username: string; currentRole: string;
   } | null>(null);
   const [newRole, setNewRole] = useState("");
+  // Creating a support login stays the superadmin's alone (the
+  // server keeps that route superadmin-only).
+  const isSuperadmin = getCurrentIdentity()?.role === "superadmin";
 
   const listQuery = {
     q: q.length >= 2 ? q : undefined, role: role || undefined,
@@ -164,7 +169,7 @@ export default function SuperadminUsers() {
       <PageHeader
         title={navWord("Users")}
         subtitle={data ? tn("saUsers.users", data.total, fmtNumber) : "—"}
-        actions={(
+        actions={isSuperadmin && (
           <Button
             tone="secondary"
             onClick={() => setShowAddSupport((v) => !v)}
@@ -176,7 +181,7 @@ export default function SuperadminUsers() {
 
       {error && <Alert tone="error">{error}</Alert>}
 
-      {showAddSupport && (
+      {isSuperadmin && showAddSupport && (
         <AddSupportLoginCard
           onCreated={() => {
             setShowAddSupport(false);
@@ -248,6 +253,8 @@ export default function SuperadminUsers() {
           }}
           exportCsv={{
             filename: "users",
+            // Platform data leaving the app: the platform export right.
+            perm: "sa_reports_export.update",
             fetchPage: (page, perPage) => fetchSuperadminUsers({ ...listQuery, page, perPage }),
             extraColumns: [
               { header: t("saUsers.colUsername"), csv: (u) => u.username },
@@ -387,36 +394,46 @@ function userColumns({ busyId, onAction, onChangeRole }: {
               label: t("saUsers.changeRole"),
               onClick: () => onChangeRole(u),
               disabled: busyId === u.id,
+              perm: "sa_users.update",
             },
             {
               label: u.is_active ? t("saUsers.disable") : t("saUsers.enable"),
               onClick: () => onAction(u, "toggle"),
               disabled: busyId === u.id,
+              perm: "sa_user_active.update",
             },
             {
               label: t("saUsers.titleResetPw"),
               onClick: () => onAction(u, "resetpw"),
               disabled: busyId === u.id,
+              perm: "sa_user_password.update",
             },
             ...(u.has_2fa ? [{
               label: t("saUsers.reset2fa"),
               onClick: () => onAction(u, "reset2fa"),
               disabled: busyId === u.id,
+              perm: "sa_user_2fa.update",
             }] : []),
             {
+              // "View only" needs either impersonation switch; a
+              // full sign-in only the change one.
               label: t("saUsers.viewAs"),
               onClick: () => onAction(u, "view"),
               disabled: busyId === u.id,
+              hidden: !canDo("sa_impersonate_view.update")
+                && !canDo("sa_impersonate_change.update"),
             },
             {
               label: t("saUsers.impersonate"),
               onClick: () => onAction(u, "impersonate"),
               disabled: busyId === u.id,
+              perm: "sa_impersonate_change.update",
             },
             {
               label: t("saUsers.titleRevoke"),
               onClick: () => onAction(u, "revokesessions"),
               disabled: busyId === u.id,
+              perm: "sa_user_sessions.update",
             },
           ]}
         />

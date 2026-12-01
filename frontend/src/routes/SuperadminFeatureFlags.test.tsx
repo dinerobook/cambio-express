@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import SuperadminFeatureFlags from "./SuperadminFeatureFlags";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
+import { setCurrentIdentity } from "../lib/auth";
+import { TEST_ADMIN } from "../test/setup";
 import type { FeatureFlagRow, StoreOverrideRow } from "../api/featureFlags";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
@@ -66,6 +68,7 @@ const rowOf = (key: string) => screen.getByText(key).closest("tr")!;
 
 describe("SuperadminFeatureFlags", () => {
   beforeEach(() => {
+    setCurrentIdentity({ ...TEST_ADMIN, role: "superadmin", store_id: null, permissions: [] });
     for (const fn of [createFeatureFlag, toggleFeatureFlag, deleteFeatureFlag,
       setStoreOverride, clearStoreOverride]) {
       fn.mockReset();
@@ -197,5 +200,27 @@ describe("SuperadminFeatureFlags", () => {
     await userEvent.click(screen.getByRole("button", { name: "+ Nueva función" }));
     expect(screen.getByRole("button", { name: "Crear función" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saFlags."])).toEqual([]);
+  });
+});
+
+describe("SuperadminFeatureFlags as platform staff", () => {
+  beforeEach(() => {
+    setCurrentIdentity({
+      ...TEST_ADMIN, role: "staff", store_id: null,
+      permissions: ["sa_feature_flags.read", "sa_feature_flags.update"],
+    });
+    flags = {
+      data: { rows: [flag(1, "bank_sync", true)], total: 1 },
+      isLoading: false, isError: false,
+    };
+    overrides = [];
+  });
+
+  it("can flip a flag but not create or delete one", () => {
+    renderPage();
+    const row = rowOf("bank_sync");
+    expect(within(row).getByRole("button", { name: "Disable" })).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ New flag" })).not.toBeInTheDocument();
   });
 });

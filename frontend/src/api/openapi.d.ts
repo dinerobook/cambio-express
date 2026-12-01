@@ -6491,6 +6491,10 @@ export interface paths {
          *     ``mode: read_only`` adds ``impersonation_mode = read_only`` and
          *     ``api.Core.ReadOnlyImpersonation`` refuses every write on the
          *     token — look, never touch.
+         *
+         *     Platform staff: "view only" needs ``sa_impersonate_view`` (or
+         *     the change switch), a full session ``sa_impersonate_change``, and
+         *     a staff user signs in only as store logins.
          */
         post: operations["impersonate_route_superadmin_impersonate__user_id__post"];
         delete?: never;
@@ -6697,6 +6701,96 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/superadmin/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Staff Route */
+        get: operations["list_staff_route_superadmin_staff_get"];
+        put?: never;
+        /** Create Staff Route */
+        post: operations["create_staff_route_superadmin_staff_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/staff-areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Staff Areas Route */
+        get: operations["staff_areas_route_superadmin_staff_areas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/staff-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Staff Roles Route */
+        get: operations["list_staff_roles_route_superadmin_staff_roles_get"];
+        put?: never;
+        /** Create Staff Role Route */
+        post: operations["create_staff_role_route_superadmin_staff_roles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/staff-roles/{role_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Staff Role Route */
+        get: operations["get_staff_role_route_superadmin_staff_roles__role_id__get"];
+        /** Update Staff Role Route */
+        put: operations["update_staff_role_route_superadmin_staff_roles__role_id__put"];
+        post?: never;
+        /** Delete Staff Role Route */
+        delete: operations["delete_staff_role_route_superadmin_staff_roles__role_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/staff/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Staff Route */
+        delete: operations["delete_staff_route_superadmin_staff__user_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Staff Route */
+        patch: operations["update_staff_route_superadmin_staff__user_id__patch"];
         trace?: never;
     };
     "/superadmin/stores": {
@@ -7197,6 +7291,10 @@ export interface paths {
         /**
          * List Users Route
          * @description List all users across all stores with search + filters.
+         *
+         *     A deleted staff login never shows. A staff caller sees store
+         *     logins only: the superadmin, support and staff logins are not
+         *     theirs to touch (staff below them are on the Staff page).
          */
         get: operations["list_users_route_superadmin_users_get"];
         put?: never;
@@ -17914,6 +18012,137 @@ export interface components {
             user_id: number;
             /** Username */
             username: string;
+        };
+        /** StaffAreaGroupRow */
+        StaffAreaGroupRow: {
+            /** Areas */
+            areas: components["schemas"]["StaffAreaRow"][];
+            /** Group */
+            group: string;
+        };
+        /** StaffAreaRow */
+        StaffAreaRow: {
+            /** Actions */
+            actions: string[];
+            /** Area */
+            area: string;
+        };
+        /**
+         * StaffAreasResponse
+         * @description Every staff permission, grouped, plus what the caller may hand
+         *     out (``mine``; every grant for the superadmin).
+         */
+        StaffAreasResponse: {
+            /** Groups */
+            groups: components["schemas"]["StaffAreaGroupRow"][];
+            /** Is Superadmin */
+            is_superadmin: boolean;
+            /** Mine */
+            mine: string[];
+        };
+        /** StaffCreateRequest */
+        StaffCreateRequest: {
+            /** Email */
+            email: string;
+            /**
+             * Full Name
+             * @default
+             */
+            full_name: string;
+            /** Password */
+            password: string;
+            /** Role Id */
+            role_id: number;
+            /** Username */
+            username: string;
+        };
+        /** StaffListResponse */
+        StaffListResponse: {
+            /** Staff */
+            staff: components["schemas"]["StaffRow"][];
+        };
+        /** StaffRoleDetailResponse */
+        StaffRoleDetailResponse: {
+            /** Member List */
+            member_list: components["schemas"]["StaffRoleMember"][];
+            role: components["schemas"]["StaffRoleRow"];
+        };
+        /** StaffRoleListResponse */
+        StaffRoleListResponse: {
+            /** Roles */
+            roles: components["schemas"]["StaffRoleRow"][];
+        };
+        /** StaffRoleMember */
+        StaffRoleMember: {
+            /** Full Name */
+            full_name: string;
+            /** Id */
+            id: number;
+            /** Username */
+            username: string;
+        };
+        /** StaffRoleRow */
+        StaffRoleRow: {
+            /** Can Delete */
+            can_delete: boolean;
+            /** Created By Name */
+            created_by_name: string;
+            /** Grants */
+            grants: string[];
+            /** Id */
+            id: number;
+            /** Is Mine */
+            is_mine: boolean;
+            /** Members */
+            members: number;
+            /** Name */
+            name: string;
+        };
+        /**
+         * StaffRoleWriteRequest
+         * @description ``grants`` are ``area.action`` strings (``sa_stores.read``).
+         */
+        StaffRoleWriteRequest: {
+            /** Grants */
+            grants?: string[];
+            /** Name */
+            name: string;
+        };
+        /** StaffRow */
+        StaffRow: {
+            /** Can Delete */
+            can_delete: boolean;
+            /** Created By Name */
+            created_by_name: string;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Last Login At */
+            last_login_at: string | null;
+            /** Role Id */
+            role_id: number | null;
+            /** Role Name */
+            role_name: string;
+            /** Username */
+            username: string;
+        };
+        /** StaffUpdateRequest */
+        StaffUpdateRequest: {
+            /** Email */
+            email?: string | null;
+            /** Full Name */
+            full_name?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Password */
+            password?: string | null;
+            /** Role Id */
+            role_id?: number | null;
         };
         /** StagedCommitRequest */
         StagedCommitRequest: {
@@ -34574,6 +34803,362 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminSetupProgressResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_staff_route_superadmin_staff_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_staff_route_superadmin_staff_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    staff_areas_route_superadmin_staff_areas_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAreasResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_staff_roles_route_superadmin_staff_roles_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRoleListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_staff_role_route_superadmin_staff_roles_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffRoleWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRoleDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_staff_role_route_superadmin_staff_roles__role_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                role_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRoleDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_staff_role_route_superadmin_staff_roles__role_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                role_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffRoleWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRoleDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_staff_role_route_superadmin_staff_roles__role_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                role_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_staff_route_superadmin_staff__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                user_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_staff_route_superadmin_staff__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                user_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffListResponse"];
                 };
             };
             /** @description Validation Error */

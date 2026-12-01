@@ -209,7 +209,7 @@ Non-negotiables:
 ## Sidebar (root invariant 2)
 The nav is ONE table, `NAV` in `src/components/navConfig.tsx` (store:
 Dashboard · MSB · Retail · Team · Finance · Displays · Owner · Account,
-plus the accountant's Reports; superadmin adds **Platform**). A store's
+plus the accountant's Reports; the platform side is Dashboard · Customers · People · Reports · Platform, UI-STANDARDS §8 "The platform side"). A store's
 work is grouped by business: MSB (money services) and Retail
 (convenience store / gas station), each with its own reports
 (UI-STANDARDS §8). A new page belongs to

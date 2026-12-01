@@ -1,0 +1,70 @@
+/* Staff and staff roles — /app/superadmin/staff, /staff/roles. One
+   row per person or role: who they are on the left, the actions on
+   the right; the actions drop under on a phone (RowActions turns
+   them into one menu there). */
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1.1rem;
+  border-bottom: 1px solid var(--db-border);
+  transition: background-color 120ms ease;
+}
+
+.item:last-child {
+  border-bottom: 0;
+}
+
+.item:hover,
+.item:focus-within {
+  background: var(--db-surface-2);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--db-font-display);
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.meta {
+  color: var(--db-text-muted);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 36rem) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

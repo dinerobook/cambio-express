@@ -240,3 +240,25 @@ describe("SuperadminAnnouncements", () => {
     expect(await screen.findByText("Elija al menos una tienda o cambie a Todas las tiendas.")).toBeInTheDocument();
   });
 });
+
+describe("SuperadminAnnouncements as platform staff", () => {
+  beforeEach(() => {
+    setCurrentIdentity({
+      ...TEST_ADMIN, role: "staff", store_id: null,
+      permissions: ["sa_announcements.read", "sa_announcements.create", "sa_announcements.update"],
+    });
+    state = {
+      data: { rows: [ann(1, "Maintenance Friday")], total: 1 },
+      isLoading: false, isError: false,
+    };
+  });
+
+  it("posts and toggles, without the email blast or delete", () => {
+    renderPage();
+    expect(screen.getByRole("button", { name: "Post banner" })).toBeInTheDocument();
+    expect(screen.queryByText("Also email opted-in users")).not.toBeInTheDocument();
+    const row = rowOf("Maintenance Friday");
+    expect(within(row).getByRole("button", { name: "Disable" })).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+});

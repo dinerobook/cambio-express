@@ -22,10 +22,13 @@ import { useT } from "../i18n";
  *    accent): "user" on the store side, "staff" on the platform side.
  */
 export function TicketThread({
-  ticket, viewerKind,
+  ticket, viewerKind, readOnly = false,
 }: {
   ticket: TicketRow;
   viewerKind: "user" | "staff";
+  /** Show the conversation only: no reply box, no "Reopen" (a
+   *  platform login that may see tickets but not answer them). */
+  readOnly?: boolean;
 }) {
   const t = useT();
   const qc = useQueryClient();
@@ -110,7 +113,7 @@ export function TicketThread({
 
       {error && <Alert tone="error">{error}</Alert>}
 
-      {closed ? (
+      {readOnly ? null : closed ? (
         <div className={styles.reopenRow}>
           <span className={styles.closedNote}>
             {t("ticket.closedNote")}

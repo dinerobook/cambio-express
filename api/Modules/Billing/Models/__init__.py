@@ -121,6 +121,10 @@ class FeatureFlag(Base):
     description        = Column(Text, default="")
     enabled_by_default = Column(Boolean, default=True)
     created_at         = Column(DateTime, default=utc_now)
+    # Who made it (staff deletes reach only what they or the staff
+    # below them made; NULL = the superadmin's). Not a foreign key,
+    # like every "made by" a staff login can leave behind.
+    created_by         = Column(Integer, nullable=True)
 
 
 class StoreFeatureOverride(Base):

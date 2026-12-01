@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api } from "../lib/api";
 import { EMAIL_EVENT_TONES } from "../api/superadmin";
-import { getCurrentIdentity } from "../lib/auth";
+import { canDo } from "../lib/access";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
   csvTimestamp, formatDate, formatTimestamp,
@@ -93,9 +93,8 @@ function fetchEmailLog(opts: EmailLogQuery): Promise<EmailLogData> {
 }
 
 function useEmailLog(opts: EmailLogQuery) {
-  const identity = getCurrentIdentity();
   return useQuery<EmailLogData>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_email_log.read"),
     queryKey: ["superadmin", "email-log", opts.q, opts.event_type, opts.page, opts.perPage],
     queryFn: () => fetchEmailLog(opts),
     placeholderData: (prev) => prev,
@@ -157,6 +156,8 @@ export default function SuperadminEmailLog() {
           }}
           exportCsv={{
             filename: "email-log",
+            // Platform data leaving the app: the platform export right.
+            perm: "sa_reports_export.update",
             fetchPage: (page, perPage) => fetchEmailLog({ ...listQuery, page, perPage }),
           }}
         />

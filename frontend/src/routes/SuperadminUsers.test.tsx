@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import SuperadminUsers from "./SuperadminUsers";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
+import { setCurrentIdentity } from "../lib/auth";
+import { TEST_ADMIN } from "../test/setup";
 import type { SuperadminUserRow } from "../api/superadmin";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
@@ -90,6 +92,7 @@ async function pick(rowName: string, action: string) {
 
 describe("SuperadminUsers", () => {
   beforeEach(() => {
+    setCurrentIdentity({ ...TEST_ADMIN, role: "superadmin", store_id: null, permissions: [] });
     Object.values(fns).forEach((f) => f.mockReset());
     startImpersonation.mockReset();
     useSuperadminUsers.mockReset();
@@ -291,5 +294,32 @@ describe("SuperadminUsers", () => {
       expect(screen.getByLabelText("Usuario")).toBeInTheDocument();
       expect(englishLeftovers(document.body, ["saUsers."])).toEqual([]);
     });
+  });
+});
+
+describe("SuperadminUsers as platform staff", () => {
+  beforeEach(() => {
+    setCurrentIdentity({
+      ...TEST_ADMIN, role: "staff", store_id: null,
+      permissions: ["sa_users.read", "sa_user_password.update"],
+    });
+    useSuperadminUsers.mockReset();
+    state = {
+      data: { rows: [user(1, "ana", { has_2fa: true })], total: 1, page: 1, total_pages: 1 },
+      isLoading: false, isError: false,
+    };
+  });
+
+  it("offers only the actions the staff role grants", () => {
+    renderPage();
+    const row = rowOf("ANA");
+    expect(within(row).getByRole("button", { name: "Reset password" })).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Change role" })).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Disable" })).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Reset 2FA" })).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "View as (read-only)" })).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Impersonate" })).not.toBeInTheDocument();
+    // Creating a support login stays the superadmin's.
+    expect(screen.queryByRole("button", { name: "Add support login" })).not.toBeInTheDocument();
   });
 });

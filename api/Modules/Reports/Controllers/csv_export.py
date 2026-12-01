@@ -492,8 +492,8 @@ def superadmin_csv_export(
     db: Session, claims: dict[str, Any],
 ) -> Response:
     """Dispatcher for /api/v2/superadmin/reports/<slug>.csv."""
-    if claims.get("role") != "superadmin":
-        raise HTTPException(status_code=403, detail="Superadmin only.")
+    from api.Modules.Staff.Services import require_platform
+    require_platform(db, claims, "sa_reports_export", "update")
     spec = _SA_REGISTRY.get(slug)
     if spec is None:
         raise HTTPException(status_code=404, detail=f"Unknown report '{slug}'.")

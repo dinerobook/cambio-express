@@ -86,7 +86,8 @@ def operator_display_name(
     by = str(claims.get("impersonator_name") or "").strip() or (
         f"#{claims.get('impersonated_by')}"
     )
-    suffix = f" (via superadmin {by})"
+    kind = "staff" if claims.get("impersonator_role") == "staff" else "superadmin"
+    suffix = f" (via {kind} {by})"
     room = max(0, _USER_NAME_MAX - len(suffix))
     return own[:room] + suffix
 

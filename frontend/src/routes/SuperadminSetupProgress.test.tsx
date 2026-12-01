@@ -159,7 +159,7 @@ describe("SuperadminSetupProgress", () => {
     expect(callsTo(calls, URL)).toHaveLength(0);
   });
 
-  it("is reachable and in the sidebar for the superadmin only", () => {
+  it("is reachable as a tab of Stores for the superadmin only", () => {
     const to = "/superadmin/setup-progress";
     const all = ["superadmin.manage", "settings.manage", "dailybook.view"];
     expect(canAccessWith({ role: "superadmin", permissions: [] }, to)).toBe(true);
@@ -168,7 +168,9 @@ describe("SuperadminSetupProgress", () => {
     }
     const links = (role: string) => filterNavForRole(role, all)
       .flatMap((g) => g.items.map((i) => i.to));
-    expect(links("superadmin")).toContain(to);
+    // A tab of Stores (owner, 2026-12-01), not a sidebar item.
+    expect(links("superadmin")).toContain("/superadmin/stores");
+    expect(links("superadmin")).not.toContain(to);
     expect(links("support")).not.toContain(to);
     expect(links("admin")).not.toContain(to);
   });

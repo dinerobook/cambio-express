@@ -121,12 +121,12 @@ For DB-schema rollbacks see §5.
      Webhooks → `https://dinerobook.com/webhooks/stripe`. Copy
      its signing secret into `STRIPE_WEBHOOK_SECRET`.
   4. Restart the service (env-var change → auto-restart).
-  5. Verify via `/superadmin/controls` → Overview → "Stripe
+  5. Verify via `/superadmin/health` (Reports → System health) → "Stripe
      connection" card. The card shows `live` mode and the
      account's `id` once verified.
   6. Test the round-trip: take a fresh test Store off-trial,
      pick a plan at `/subscribe`, run a real card through, watch
-     `/superadmin/controls` → Stores show the new `plan` =
+     `/superadmin/stores` (Customers → Stores) show the new `plan` =
      `basic` or `pro`.
 
 * **SECRET_KEY**: don't rotate unless compromised. Rotating
@@ -199,7 +199,7 @@ human attention.
 |---|---|---|
 | `502 Bad Gateway` from Render | Render → Logs → look for `WORKER TIMEOUT` | Restart the service. If it recurs, increase `--timeout 120` in the start command (already set). |
 | `500` on every page | Sentry → most recent issue | Almost always a missed env var or a DB-schema drift after a release. |
-| `503` from `/bank/stripe/connect` | `/superadmin/controls` → Stripe card | Either `STRIPE_SECRET_KEY` or `STRIPE_PUBLISHABLE_KEY` is missing/wrong. |
+| `503` from `/bank/stripe/connect` | `/superadmin/health` → Stripe card | Either `STRIPE_SECRET_KEY` or `STRIPE_PUBLISHABLE_KEY` is missing/wrong. |
 | Stripe webhook → no plan change | Stripe → Webhooks → Recent deliveries → 4xx/5xx? | Often `STRIPE_WEBHOOK_SECRET` is stale after a webhook rotation. Copy the current signing secret from Stripe and re-deploy. |
 | Login screen → "Network error" | Render → Logs → `WORKER TIMEOUT` near `/api/v2/auth/*` | Was a real prod incident in early 2026 — `a2wsgi` bridge leaked asyncio tasks. Fix shipped: `asgi.py` routes `/api/v2/*` natively. If symptom recurs, check Logs for "ASGIMiddleware" tracebacks — escalation to maintainer. |
 | 429 from `/login` after deploy | Logs show `ratelimit ... exceeded` | Honest — someone IS hammering /login from one IP. Confirm via IP in the log line. If false-positive (e.g. someone behind a NAT), bump the limit in `app.py` `_apply_rate_limits()`. |

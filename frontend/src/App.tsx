@@ -140,7 +140,6 @@ const SubscribeSuccess = lazy(() => import("./routes/SubscribeSuccess"));
 const SuperadminAnnouncements = lazy(() => import("./routes/SuperadminAnnouncements"));
 const SuperadminBankRuleTemplates = lazy(() => import("./routes/SuperadminBankRuleTemplates"));
 const SuperadminAuditLog = lazy(() => import("./routes/SuperadminAuditLog"));
-const SuperadminControls = lazy(() => import("./routes/SuperadminControls"));
 const SuperadminDashboard = lazy(() => import("./routes/SuperadminDashboard"));
 const SuperadminDiscounts = lazy(() => import("./routes/SuperadminDiscounts"));
 const SuperadminFeatureFlags = lazy(() => import("./routes/SuperadminFeatureFlags"));
@@ -150,6 +149,9 @@ const SuperadminHealth = lazy(() => import("./routes/SuperadminHealth"));
 const SuperadminMaintenance = lazy(() => import("./routes/SuperadminMaintenance"));
 const SuperadminStoreDrill = lazy(() => import("./routes/SuperadminStoreDrill"));
 const SuperadminPermissions = lazy(() => import("./routes/SuperadminPermissions"));
+const SuperadminStaff = lazy(() => import("./routes/SuperadminStaff"));
+const SuperadminStaffRoles = lazy(() => import("./routes/SuperadminStaffRoles"));
+const SuperadminStaffRoleEdit = lazy(() => import("./routes/SuperadminStaffRoleEdit"));
 const SuperadminReports = lazy(() => import("./routes/SuperadminReports"));
 const SuperadminStoreForm = lazy(() => import("./routes/SuperadminStoreForm"));
 const SuperadminStores = lazy(() => import("./routes/SuperadminStores"));
@@ -398,12 +400,17 @@ export default function App() {
           <Route path="superadmin/stores"        element={<Gate><SuperadminStores /></Gate>} />
           <Route path="superadmin/setup-progress" element={<Gate><SuperadminSetupProgress /></Gate>} />
           <Route path="superadmin/users"         element={<Gate><SuperadminUsers /></Gate>} />
+          <Route path="superadmin/staff"         element={<Gate><SuperadminStaff /></Gate>} />
+          <Route path="superadmin/staff/roles"   element={<Gate><SuperadminStaffRoles /></Gate>} />
+          <Route path="superadmin/staff/roles/:roleId" element={<Gate><SuperadminStaffRoleEdit /></Gate>} />
           <Route path="superadmin/stores/new"    element={<Gate><SuperadminStoreForm /></Gate>} />
           <Route path="superadmin/stores/:id/edit" element={<Gate><SuperadminStoreForm /></Gate>} />
           <Route path="superadmin/audit-log"     element={<Gate><SuperadminAuditLog /></Gate>} />
           <Route path="superadmin/announcements" element={<Gate><SuperadminAnnouncements /></Gate>} />
           <Route path="superadmin/tickets"       element={<Gate><SuperadminTickets /></Gate>} />
-          <Route path="superadmin/controls"      element={<Gate><SuperadminControls /></Gate>} />
+          {/* Controls repeated the Dashboard's figures (owner, 2026-12-01:
+              no duplicate pages); old links land on the Dashboard. */}
+          <Route path="superadmin/controls"      element={<Navigate to="/superadmin/dashboard" replace />} />
           <Route path="superadmin/feature-flags" element={<Gate><SuperadminFeatureFlags /></Gate>} />
           <Route path="superadmin/discounts"     element={<Gate><SuperadminDiscounts /></Gate>} />
           <Route path="superadmin/bank-rule-templates" element={<Gate><SuperadminBankRuleTemplates /></Gate>} />

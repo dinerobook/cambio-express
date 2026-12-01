@@ -82,3 +82,10 @@
   word-break: break-all;
 }
 
+
+/* "Open the email log" under the email card. */
+.more {
+  display: inline-block;
+  margin-top: 0.6rem;
+  font-size: 0.85rem;
+}

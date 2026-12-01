@@ -485,6 +485,17 @@ def check_permission(
     return (resource, action) in grants
 
 
+def _staff_permissions(user_id: int | None) -> list[str]:
+    if user_id is None:
+        return []
+    from api.Modules.Staff.Services import staff_permission_strings
+    session = _write_session()
+    try:
+        return staff_permission_strings(session, int(user_id))
+    finally:
+        session.close()
+
+
 def permissions_for(
     role: str, store_id: int | None = None,
     user_id: int | None = None, **_kw: Any,
@@ -496,6 +507,14 @@ def permissions_for(
     into the list, so a restricted user's token never carries
     perms their overlay denies. Role-only callers are unchanged."""
     legacy = list(LEGACY_ROLE_PERMISSIONS.get(role, []))
+    if role == "staff":
+        # Platform staff: what their staff role allows, read live
+        # (``sa_stores.read`` ...). No Casbin rows, no store.
+        return legacy + _staff_permissions(user_id)
+    if role == "support":
+        # The tickets-only support login is staff with Tickets: the
+        # SPA opens its one page through the same staff permission.
+        return legacy + ["sa_tickets.read", "sa_tickets.update"]
     try:
         grants = resolve_grants(role, store_id, user_id)
     except Exception as exc:  # noqa: BLE001 — see _grants_on_fault

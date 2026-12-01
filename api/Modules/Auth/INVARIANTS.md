@@ -477,6 +477,36 @@ test_support_role.py`:
 - `change-role` refuses support targets (a store role needs a
   `store_id` the row doesn't have). Deactivate + recreate
   instead.
+- Its session's permission list also carries `sa_tickets.read` /
+  `sa_tickets.update`, so the SPA opens the tickets page through the
+  same check platform staff use. No route gains anything from it.
+
+
+## The `staff` platform role — what its staff role allows
+
+A store-less platform login made on Superadmin → Staff
+(`api/Modules/Staff/CLAUDE.md` holds the detail). It is the only
+role besides the superadmin that passes a `/superadmin` route, and
+only through `require_platform(db, claims, area, action)`. That gate
+reads its staff role's grants from the database on every call, so
+there is no Casbin row and nothing baked in the token that matters.
+
+- **Never a target.** Every user action on the Users page
+  (change-role, enable/disable, reset 2FA, password, end sessions,
+  impersonate) refuses a superadmin target. A staff caller acts on
+  store logins only. Staff logins are managed on the Staff page,
+  downward only (the staff the caller made, and those below).
+- **Ceiling.** A staff user hands out only the grants they hold.
+  Editing a role keeps the boxes they do not hold. Nobody edits
+  their own role or deletes their own login.
+- **No 2FA** (`needs_totp` is unchanged; the owner's call). Their
+  refresh chain hard-expires after 7 days, like support.
+- **Impersonation by staff.** It needs `sa_impersonate_view` (read
+  only) or `sa_impersonate_change`. The token carries
+  `impersonator_role: "staff"` (kept on switch-store), and audit rows
+  say "(via staff X)". The Developer tab admits a staff impersonator
+  only with `sa_developer.read`.
+- Tests: `tests/Modules/Staff/test_staff.py`.
 
 
 ## The `accountant` store role — fixed, view-only, two locks

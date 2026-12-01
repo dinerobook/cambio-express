@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api, apiErrorMessage } from "../lib/api";
-import { getCurrentIdentity } from "../lib/auth";
+import { canDo } from "../lib/access";
 import {
+  AppLink,
   Card,
   ErrorState,
   Loading,
@@ -29,9 +30,8 @@ const ENV_SECRET_KEY = "SECRET_KEY";
 const ENV_SENTRY_DSN = "SENTRY_DSN";
 
 function useSystemHealth() {
-  const identity = getCurrentIdentity();
   return useQuery<HealthData>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_health.read"),
     queryKey: ["superadmin", "system-health"],
     queryFn: () => api<HealthData>("/api/v2/superadmin/system-health"),
   });
@@ -70,7 +70,7 @@ export default function SuperadminHealth() {
       <PageCrumbs />
 
       <PageHeader
-        title={navWord("Health")}
+        title={navWord("System health")}
         subtitle={t("saHealth.subtitle")}
       />
 
@@ -190,6 +190,11 @@ export default function SuperadminHealth() {
                   value={data.email.suppressed_count ?? 0}
                   status={(data.email.suppressed_count ?? 0) > 0 ? "warn" : "ok"}
                 />
+                {/* The figures here say whether email works; each
+                    email and the suppressed list live on Email log. */}
+                <AppLink to="/superadmin/email-log" className={styles.more}>
+                  {t("saHealth.openEmailLog")}
+                </AppLink>
               </Card>
             </Section>
 

@@ -8,7 +8,7 @@ import {
 } from "../api/superadmin";
 import { api, apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
-import { getCurrentIdentity } from "../lib/auth";
+import { canDo } from "../lib/access";
 import { formatDate } from "../lib/datetime";
 import { planLabel } from "../api/billing";
 import {
@@ -17,6 +17,7 @@ import {
   Section, useToast,
 } from "../components/ui";
 import styles from "./SuperadminBilling.module.css";
+import { BillingTabs } from "../components/SuperadminTabs";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
 import type { components } from "../api/openapi";
@@ -29,9 +30,8 @@ const PURGE_JOB = "purge_expired_stores";
 type BillingData = components["schemas"]["SuperadminBillingOverviewResponse"];
 
 function useBillingOverview() {
-  const identity = getCurrentIdentity();
   return useQuery<BillingData>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_billing.read"),
     queryKey: ["superadmin", "billing-overview"],
     queryFn: () => api<BillingData>("/api/v2/superadmin/billing-overview"),
   });
@@ -93,6 +93,7 @@ export default function SuperadminBilling() {
         title={navWord("Billing")}
         subtitle={t("saBill.subtitle")}
       />
+      <BillingTabs />
 
       {isLoading && <Loading />}
       {isError && (
@@ -189,6 +190,7 @@ export default function SuperadminBilling() {
                         <Button
                           size="sm"
                           tone="secondary"
+                          perm="sa_store_retention.update"
                           onClick={() => setClearTarget({
                             storeId: s.store_id, name: s.name,
                           })}
@@ -287,6 +289,7 @@ export default function SuperadminBilling() {
                         <Button
                           size="sm"
                           tone="secondary"
+                          perm="sa_store_retention.update"
                           onClick={() => setClearTarget({
                             storeId: s.store_id, name: s.name,
                           })}

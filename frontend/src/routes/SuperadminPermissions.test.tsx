@@ -103,7 +103,7 @@ describe("Superadmin permissions", () => {
     mockFetch(routes());
     setLanguage("es");
     renderRoute(<SuperadminPermissions />);
-    expect(await screen.findByRole("heading", { name: "Permisos" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Permisos predeterminados" })).toBeInTheDocument();
     expect(screen.getByText("Configure lo que cada rol puede hacer en toda la plataforma")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saPerm."])).toEqual([]);
   });

@@ -14,7 +14,7 @@ import { billingCycleLabel, planLabel, planTone } from "../api/billing";
 import { statusLabel } from "../lib/transferKinds";
 import { RolePill } from "../components/RolePill";
 import { clearStoreOverride, setStoreOverride } from "../api/featureFlags";
-import { getCurrentIdentity } from "../lib/auth";
+import { canDo } from "../lib/access";
 import { startImpersonation } from "../lib/impersonation";
 import {
   Alert, Button, ButtonLink, Card, ConfirmDialog, EmptyState, ErrorState,
@@ -59,9 +59,8 @@ function transferTone(status: string): "success" | "negative" | "neutral" {
 }
 
 function useStoreDrill(storeId: number | undefined) {
-  const identity = getCurrentIdentity();
   return useQuery<DrillData>({
-    enabled: identity?.role === "superadmin" && storeId != null,
+    enabled: canDo("sa_stores.read") && storeId != null,
     queryKey: ["superadmin", "store-drill", storeId],
     queryFn: () => api<DrillData>(`/api/v2/superadmin/stores/${storeId}/drill`),
   });
@@ -96,6 +95,10 @@ export default function SuperadminStoreDrill() {
   const [compReason, setCompReason] = useState("");
   const [compBusy, setCompBusy] = useState(false);
   const [compError, setCompError] = useState<string | null>(null);
+  // "View only" needs either impersonation switch; a full sign-in
+  // ("Sign in as") only the change one.
+  const canViewAs = canDo("sa_impersonate_view.update")
+    || canDo("sa_impersonate_change.update");
 
   // End comp and Disable store change what the store's people can
   // do (billing resumes / everyone is locked out), so both ask first.
@@ -200,13 +203,13 @@ export default function SuperadminStoreDrill() {
             actions={(
               <div className={styles.actions}>
                 <Button
-                  tone="secondary" size="sm"
+                  tone="secondary" size="sm" perm="sa_store_email.update"
                   onClick={() => setShowEmail(true)}
                 >
                   {t("saDrill.emailAdmin")}
                 </Button>
                 <Button
-                  tone="secondary" size="sm"
+                  tone="secondary" size="sm" perm="sa_store_credit.update"
                   onClick={() => { setShowCredit(true); setCreditError(null); }}
                 >
                   {t("saDrill.credit")}
@@ -214,13 +217,14 @@ export default function SuperadminStoreDrill() {
                 {data.store.frozen ? (
                   <Button
                     tone="secondary" size="sm" busy={actionBusy}
+                    perm="sa_store_freeze.update"
                     onClick={() => { void doUnfreeze(data.store.id); }}
                   >
                     {t("saDrill.unfreeze")}
                   </Button>
                 ) : (
                   <Button
-                    tone="danger" size="sm"
+                    tone="danger" size="sm" perm="sa_store_freeze.update"
                     onClick={() => { setShowFreeze(true); setFreezeError(null); }}
                   >
                     {t("saDrill.freeze")}
@@ -230,19 +234,21 @@ export default function SuperadminStoreDrill() {
                   <Button
                     tone="secondary" size="sm"
                     busy={actionBusy} disabled={actionBusy}
+                    perm="sa_store_plan.update"
                     onClick={() => ask("end-comp")}
                   >
                     {t("saDrill.endComp")}
                   </Button>
                 ) : (
                   <Button
-                    tone="secondary" size="sm"
+                    tone="secondary" size="sm" perm="sa_store_plan.update"
                     onClick={() => { setShowComp(true); setCompError(null); }}
                   >
                     {t("saDrill.compPlan")}
                   </Button>
                 )}
-                {data.store.plan !== "basic" && data.store.plan !== "pro" && (
+                {data.store.plan !== "basic" && data.store.plan !== "pro"
+                  && canDo("sa_store_trial.update") && (
                   <span className={styles.trialControl}>
                     <Select
                       aria-label={t("saDrill.trialExtension")}
@@ -265,7 +271,7 @@ export default function SuperadminStoreDrill() {
                 )}
                 <Button
                   tone="secondary" size="sm"
-                  busy={actionBusy}
+                  busy={actionBusy} perm="sa_store_active.update"
                   onClick={async () => {
                     // Disabling locks every user out: confirm first.
                     // Enabling gives access back and runs at once.
@@ -283,7 +289,7 @@ export default function SuperadminStoreDrill() {
                 </Button>
                 <ButtonLink
                   to={`/superadmin/stores/${data.store.id}/edit`}
-                  tone="secondary" size="sm"
+                  tone="secondary" size="sm" perm="sa_stores.update"
                 >
                   {t("common.edit")}
                 </ButtonLink>
@@ -365,16 +371,19 @@ export default function SuperadminStoreDrill() {
                         {!u.is_active && <Pill tone="neutral">{t("common.inactive")}</Pill>}
                         {u.is_active && (
                           <>
+                            {canViewAs && (
+                              <Button
+                                size="sm" tone="secondary"
+                                busy={actionBusy} disabled={actionBusy}
+                                onClick={() => { void doImpersonate(u.id, "read_only"); }}
+                              >
+                                {t("saDrill.viewAs")}
+                              </Button>
+                            )}
                             <Button
                               size="sm" tone="secondary"
                               busy={actionBusy} disabled={actionBusy}
-                              onClick={() => { void doImpersonate(u.id, "read_only"); }}
-                            >
-                              {t("saDrill.viewAs")}
-                            </Button>
-                            <Button
-                              size="sm" tone="secondary"
-                              busy={actionBusy} disabled={actionBusy}
+                              perm="sa_impersonate_change.update"
                               onClick={() => { void doImpersonate(u.id, "full"); }}
                             >
                               {t("saDrill.signInAs")}
@@ -391,7 +400,7 @@ export default function SuperadminStoreDrill() {
 
           <StoreFeaturesSection storeId={storeId} />
 
-          <OwnerLinksSection storeId={storeId} />
+          {canDo("sa_owner_links.read") && <OwnerLinksSection storeId={storeId} />}
 
           {data.roster.length > 0 && (
             <Section title={t("saDrill.rosterN", { count: String(data.roster.length) })}>
@@ -453,9 +462,11 @@ export default function SuperadminStoreDrill() {
 
           <StoreActivitySection storeId={data.store.id} />
 
-          <Section title={t("saDrill.permissions")}>
-            <StorePermissionsPanel storeId={data.store.id} />
-          </Section>
+          {canDo("sa_store_permissions.read") && (
+            <Section title={t("saDrill.permissions")}>
+              <StorePermissionsPanel storeId={data.store.id} />
+            </Section>
+          )}
         </>
       )}
 
@@ -745,6 +756,7 @@ function StorePermissionsPanel({ storeId }: { storeId: number }) {
       endpoint={`/api/v2/superadmin/stores/${storeId}/permissions`}
       queryKey={["superadmin", "store-permissions", storeId]}
       hideLockedRoles
+      readOnly={!canDo("sa_store_permissions.update")}
       intro={
         <p className={styles.permIntro}>
           {t("saDrill.permIntro")}
@@ -818,6 +830,8 @@ function StoreFeaturesSection({ storeId }: { storeId: number | undefined }) {
   }
 
   const rows = features.data?.rows ?? [];
+  // The override is the Feature-flags page's write: same right.
+  const canOverride = canDo("sa_feature_flags.update");
   return (
     <Section title={t("saDrill.modules")}>
       <Card>
@@ -845,7 +859,7 @@ function StoreFeaturesSection({ storeId }: { storeId: number | undefined }) {
                 {row.override == null
                   ? t(row.default ? "saDrill.defaultOn" : "saDrill.defaultOff")
                   : t(row.default ? "saDrill.overriddenOn" : "saDrill.overriddenOff")}
-                {row.override != null && (
+                {row.override != null && canOverride && (
                   <>
                     {" · "}
                     <button
@@ -860,12 +874,14 @@ function StoreFeaturesSection({ storeId }: { storeId: number | undefined }) {
                 )}
               </div>
             </div>
-            <Switch
-              checked={row.effective}
-              disabled={busyKey === row.key}
-              aria-label={t("saDrill.forStore", { label: row.label })}
-              onChange={(next) => { void setOverride(row, next); }}
-            />
+            {canOverride && (
+              <Switch
+                checked={row.effective}
+                disabled={busyKey === row.key}
+                aria-label={t("saDrill.forStore", { label: row.label })}
+                onChange={(next) => { void setOverride(row, next); }}
+              />
+            )}
           </div>
         ))}
       </Card>
@@ -950,6 +966,7 @@ function OwnerLinksSection({ storeId }: { storeId: number | undefined }) {
               {!r.is_active && <Pill tone="neutral">{t("common.inactive")}</Pill>}
               <Button
                 size="sm" tone="danger" disabled={busy}
+                perm="sa_owner_links.delete"
                 onClick={() => {
                   setDisconnectError(null);
                   setDisconnecting({ ownerId: r.owner_id, name: r.username });
@@ -960,24 +977,26 @@ function OwnerLinksSection({ storeId }: { storeId: number | undefined }) {
             </div>
           </div>
         ))}
-        <div className={`ds-input-row ds-input-row--end ${styles.connectRow}`}>
-          <div>
-            <Field label={t("saDrill.connectLabel")}>
-              <Input
-                placeholder="owner@example.com"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                disabled={busy}
-              />
-            </Field>
+        {canDo("sa_owner_links.create") && (
+          <div className={`ds-input-row ds-input-row--end ${styles.connectRow}`}>
+            <div>
+              <Field label={t("saDrill.connectLabel")}>
+                <Input
+                  placeholder="owner@example.com"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  disabled={busy}
+                />
+              </Field>
+            </div>
+            <Button
+              tone="primary" disabled={busy || !username.trim()}
+              onClick={() => { void add(); }}
+            >
+              {t("saDrill.connect")}
+            </Button>
           </div>
-          <Button
-            tone="primary" disabled={busy || !username.trim()}
-            onClick={() => { void add(); }}
-          >
-            {t("saDrill.connect")}
-          </Button>
-        </div>
+        )}
       </Card>
       <ConfirmDialog
         open={disconnecting != null}

@@ -43,6 +43,46 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   check_cashing: "perm.resCheckCashing",
   // One switch: fees, block / trust and the module's settings.
   check_cashing_manage: "perm.resCheckCashingManage",
+  // Platform staff areas (api/Modules/Staff): every superadmin
+  // feature, on the staff role editor only.
+  sa_dashboard: "perm.sa_dashboard",
+  sa_stores: "perm.sa_stores",
+  sa_store_trial: "perm.sa_store_trial",
+  sa_store_bulk: "perm.sa_store_bulk",
+  sa_store_plan: "perm.sa_store_plan",
+  sa_store_credit: "perm.sa_store_credit",
+  sa_store_freeze: "perm.sa_store_freeze",
+  sa_store_active: "perm.sa_store_active",
+  sa_store_retention: "perm.sa_store_retention",
+  sa_store_email: "perm.sa_store_email",
+  sa_owner_links: "perm.sa_owner_links",
+  sa_store_permissions: "perm.sa_store_permissions",
+  sa_setup_progress: "perm.sa_setup_progress",
+  sa_users: "perm.sa_users",
+  sa_user_active: "perm.sa_user_active",
+  sa_user_2fa: "perm.sa_user_2fa",
+  sa_user_password: "perm.sa_user_password",
+  sa_user_sessions: "perm.sa_user_sessions",
+  sa_staff: "perm.sa_staff",
+  sa_staff_roles: "perm.sa_staff_roles",
+  sa_impersonate_view: "perm.sa_impersonate_view",
+  sa_impersonate_change: "perm.sa_impersonate_change",
+  sa_developer: "perm.sa_developer",
+  sa_permissions: "perm.sa_permissions",
+  sa_feature_flags: "perm.sa_feature_flags",
+  sa_discounts: "perm.sa_discounts",
+  sa_announcements: "perm.sa_announcements",
+  sa_announce_email: "perm.sa_announce_email",
+  sa_maintenance: "perm.sa_maintenance",
+  sa_bank_templates: "perm.sa_bank_templates",
+  sa_billing: "perm.sa_billing",
+  sa_reports: "perm.sa_reports",
+  sa_reports_export: "perm.sa_reports_export",
+  sa_audit_log: "perm.sa_audit_log",
+  sa_email_log: "perm.sa_email_log",
+  sa_health: "perm.sa_health",
+  sa_tickets: "perm.sa_tickets",
+  sa_ticket_takeover: "perm.sa_ticket_takeover",
 };
 
 export const ACTION_LABELS: Record<string, MessageKey> = {
@@ -94,6 +134,75 @@ export const RESOURCE_GROUPS: { title: MessageKey; resources: string[] }[] = [
   { title: "perm.groupFinance", resources: ["bank_sync", "bank_dismiss", "reports"] },
   { title: "perm.groupTeam", resources: ["users", "time_clock"] },
   { title: "perm.groupStore", resources: ["settings"] },
+  // Platform staff areas, in the server's order (STAFF_AREA_GROUPS).
+  {
+    title: "perm.groupSaStores",
+    resources: [
+      "sa_dashboard",
+      "sa_stores",
+      "sa_store_trial",
+      "sa_store_bulk",
+      "sa_store_plan",
+      "sa_store_credit",
+      "sa_store_freeze",
+      "sa_store_active",
+      "sa_store_retention",
+      "sa_store_email",
+      "sa_owner_links",
+      "sa_store_permissions",
+      "sa_setup_progress",
+    ],
+  },
+  {
+    title: "perm.groupSaPeople",
+    resources: [
+      "sa_users",
+      "sa_user_active",
+      "sa_user_2fa",
+      "sa_user_password",
+      "sa_user_sessions",
+      "sa_staff",
+      "sa_staff_roles",
+    ],
+  },
+  {
+    title: "perm.groupSaSignInAs",
+    resources: [
+      "sa_impersonate_view",
+      "sa_impersonate_change",
+      "sa_developer",
+    ],
+  },
+  {
+    title: "perm.groupSaPlatform",
+    resources: [
+      "sa_permissions",
+      "sa_feature_flags",
+      "sa_discounts",
+      "sa_announcements",
+      "sa_announce_email",
+      "sa_maintenance",
+      "sa_bank_templates",
+    ],
+  },
+  {
+    title: "perm.groupSaInsight",
+    resources: [
+      "sa_billing",
+      "sa_reports",
+      "sa_reports_export",
+      "sa_audit_log",
+      "sa_email_log",
+      "sa_health",
+    ],
+  },
+  {
+    title: "perm.groupSaTickets",
+    resources: [
+      "sa_tickets",
+      "sa_ticket_takeover",
+    ],
+  },
 ];
 
 /** Split `resources` into RESOURCE_GROUPS order, dropping empty
@@ -137,6 +246,7 @@ export function PermissionMatrixTable({
   ariaContext,
   trailingColumn,
   grouped = false,
+  available,
 }: {
   resources: string[];
   actions: string[];
@@ -161,6 +271,9 @@ export function PermissionMatrixTable({
   /** Insert a section header row before each RESOURCE_GROUPS
    *  group (Money services, Books…). */
   grouped?: boolean;
+  /** Leave a cell empty when this says no: a box the editor may not
+   *  hand out (a staff user sees only the permissions they hold). */
+  available?: (resource: string, action: string) => boolean;
 }) {
   useT(); // re-render on a language switch
   const context = ariaContext ? ` (${ariaContext})` : "";
@@ -191,7 +304,8 @@ export function PermissionMatrixTable({
                   <td>{labelResource(resource)}</td>
                   {actions.map((action) => (
                     <td key={action}>
-                      {actionsFor(resource, actions).includes(action) && (
+                      {actionsFor(resource, actions).includes(action)
+                        && (!available || available(resource, action)) && (
                         <div className={styles.checkCell}>
                           <Checkbox
                             checked={checked(resource, action)}

@@ -52,6 +52,7 @@ import { tn, useT } from "../i18n";
 import TransferKindPill from "../components/TransferKindPill";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
+import { homePathFor } from "../lib/access";
 import {
   formatDateTime, formatShortDate, formatTime, getOpenStatus, monthName,
   weekdayNameLong,
@@ -94,6 +95,11 @@ export default function Dashboard() {
 
   if (identity?.role === "superadmin") {
     return <Navigate to="/superadmin/dashboard" replace />;
+  }
+
+  if (identity?.role === "staff") {
+    // Platform staff: the first page their staff role opens.
+    return <Navigate to={homePathFor(identity)} replace />;
   }
 
   if (identity?.role === "support") {

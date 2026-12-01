@@ -83,7 +83,7 @@ describe("<SuperadminTickets> filters", () => {
     renderAt();
     expect(lastFilters()).toMatchObject({ q: "", status: "", category: "", store_id: "", page: 1 });
     expect(screen.getByText("Printer jams")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "La Tienda" })).toHaveAttribute("href", "/superadmin/stores/2");
+    expect(screen.getByRole("link", { name: "La Tienda" })).toHaveAttribute("href", "/superadmin/stores/2/drill");
   });
 
   it("the search box reaches the API after the debounce, not per keystroke", async () => {

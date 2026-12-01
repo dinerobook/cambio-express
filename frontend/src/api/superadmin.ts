@@ -7,6 +7,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "../lib/api";
+import { canDo } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
 import type { PillTone } from "../components/ui";
 import type { components } from "./openapi";
@@ -64,7 +65,7 @@ export type SuperadminStoreListResponse = components["schemas"]["SuperadminStore
 export function useSuperadminStores() {
   const identity = getCurrentIdentity();
   return useQuery<SuperadminStoreListResponse>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_stores.read"),
     queryKey: ["superadmin", "stores", identity?.user_id],
     queryFn: () =>
       api<SuperadminStoreListResponse>("/api/v2/superadmin/stores"),
@@ -94,7 +95,7 @@ export function useSuperadminStoresPage(opts: SuperadminStoresQuery) {
   const identity = getCurrentIdentity();
   const { q, sort = "", dir = "desc", page, perPage } = opts;
   return useQuery<SuperadminStoreListResponse>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_stores.read"),
     queryKey: ["superadmin", "stores", identity?.user_id, "page", q, sort, dir, page, perPage],
     queryFn: () => fetchSuperadminStoresPage(opts),
     placeholderData: (prev) => prev,
@@ -125,7 +126,7 @@ export function useSuperadminSetupProgress(opts: SuperadminSetupProgressQuery) {
   const identity = getCurrentIdentity();
   const { q, status, page, perPage } = opts;
   return useQuery<SuperadminSetupProgressResponse>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_setup_progress.read"),
     queryKey: ["superadmin", "setup-progress", identity?.user_id, q, status, page, perPage],
     queryFn: () => fetchSuperadminSetupProgress(opts),
     placeholderData: (prev) => prev,
@@ -143,7 +144,7 @@ export function useSuperadminStore(storeId: number | null | undefined) {
   const identity = getCurrentIdentity();
   return useQuery<SuperadminStoreDetailResponse>({
     enabled:
-      identity?.role === "superadmin" &&
+      canDo("sa_stores.read") &&
       storeId !== null && storeId !== undefined &&
       Number.isFinite(storeId),
     queryKey: ["superadmin", "store", storeId, identity?.user_id],
@@ -191,7 +192,7 @@ export function useSuperadminAuditLog(
 ) {
   const identity = getCurrentIdentity();
   return useQuery<SuperadminAuditListResponse>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_audit_log.read"),
     queryKey: ["superadmin", "audit-log", identity?.user_id, page, action, perPage],
     queryFn: () => fetchSuperadminAuditLog(page, action, perPage),
     placeholderData: (prev) => prev,
@@ -209,7 +210,7 @@ export type SuperadminReportListResponse = components["schemas"]["SuperadminRepo
 export function useSuperadminReports() {
   const identity = getCurrentIdentity();
   return useQuery<SuperadminReportListResponse>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_reports.read"),
     queryKey: ["superadmin", "reports", identity?.user_id],
     queryFn: () =>
       api<SuperadminReportListResponse>("/api/v2/superadmin/reports"),
@@ -223,9 +224,8 @@ export type ActivityEntry = Schemas["SuperadminActivityRow"];
 export type SuperadminDashboardData = Schemas["SuperadminDashboardResponse"];
 
 export function useSuperadminDashboard() {
-  const identity = getCurrentIdentity();
   return useQuery<SuperadminDashboardData>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_dashboard.read"),
     queryKey: ["superadmin", "dashboard"],
     queryFn: () =>
       api<SuperadminDashboardData>("/api/v2/superadmin/dashboard"),
@@ -255,9 +255,8 @@ export function fetchSuperadminUsers(
 }
 
 export function useSuperadminUsers(opts: SuperadminUsersQuery) {
-  const identity = getCurrentIdentity();
   return useQuery<SuperadminUserListResponse>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_users.read"),
     queryKey: ["superadmin", "users", opts.q, opts.role, opts.store_id, opts.page, opts.perPage],
     queryFn: () => fetchSuperadminUsers(opts),
     placeholderData: (prev) => prev,

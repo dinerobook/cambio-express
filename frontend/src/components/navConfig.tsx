@@ -353,49 +353,59 @@ export const NAV: NavGroup[] = [
   {
     // A direct link, like the store and owner Dashboards.
     title: "Dashboard",
-    roles: ["superadmin"],
+    roles: ["superadmin", "staff"],
     icon: iconDashboard(),
     to: "/superadmin/dashboard",
     items: [],
   },
   {
-    // Visible to the tickets-only "support" platform role too —
-    // per-item roles below keep everything except Tickets
-    // superadmin-only, and filterNavForRole drops the rest.
-    title: "Manage",
-    roles: ["superadmin", "support"],
+    // The platform side (owner, 2026-12-01: one clear structure, the
+    // same everywhere). Customers: the stores and what they pay and
+    // ask; People: who signs in; Reports: what happened; Platform:
+    // settings for every store. A page with parts of its own shows
+    // them as route tabs (Stores, Billing, Staff), never as a second
+    // sidebar item. Platform staff and the tickets-only support
+    // login see the items their permissions open (lib/access.ts
+    // `sa_<area>.read`); filterNavForRole drops the rest.
+    title: "Customers",
+    roles: ["superadmin", "staff", "support"],
     icon: iconPlatform(),
     items: [
-      { to: "/superadmin/stores",        label: "Stores",        icon: iconPlatform(),  desc: "Every store on the platform.",   roles: ["superadmin"] },
-      { to: "/superadmin/setup-progress", label: "Setup progress", icon: iconDaily(), desc: "Which new stores are stuck in setup.", roles: ["superadmin"] },
-      { to: "/superadmin/users",         label: "Users",         icon: iconCustomers(), desc: "All accounts across stores.",    roles: ["superadmin"] },
-      { to: "/superadmin/tickets",       label: "Tickets",       icon: iconSupport(),   desc: "Support tickets from stores.",   roles: ["superadmin", "support"] },
-      { to: "/superadmin/announcements", label: "Announcements", icon: iconBanner(),    desc: "Broadcast banners and emails.",  roles: ["superadmin"] },
-      { to: "/superadmin/billing",       label: "Billing",       icon: iconBank(),      desc: "Subscriptions and account credit.", roles: ["superadmin"] },
+      { to: "/superadmin/stores",        label: "Stores",        icon: iconPlatform(),  desc: "Every store, and which are stuck in setup." },
+      { to: "/superadmin/billing",       label: "Billing",       icon: iconBank(),      desc: "Subscriptions, trials, deletions and discounts." },
+      { to: "/superadmin/tickets",       label: "Tickets",       icon: iconSupport(),   desc: "Support tickets from stores." },
+    ],
+  },
+  {
+    title: "People",
+    roles: ["superadmin", "staff"],
+    icon: iconCustomers(),
+    items: [
+      { to: "/superadmin/users",         label: "Users",         icon: iconCustomers(), desc: "Every login on the platform." },
+      { to: "/superadmin/staff",         label: "Staff",         icon: iconShield(),    desc: "Your team and what each may do." },
     ],
   },
   {
     title: "Reports",
-    roles: ["superadmin"],
+    roles: ["superadmin", "staff"],
     icon: iconReports(),
     items: [
-      { to: "/superadmin/reports",       label: "Platform reports",     icon: iconReports(), desc: "Platform BI and drilldowns." },
-      { to: "/superadmin/audit-log",     label: "Audit log",     icon: iconAudit(),   desc: "Superadmin action history." },
-      { to: "/superadmin/email-log",     label: "Email log",     icon: iconBell(),    desc: "Outbound email delivery." },
+      { to: "/superadmin/reports",       label: "Platform reports", icon: iconReports(), desc: "Platform BI and drilldowns." },
+      { to: "/superadmin/audit-log",     label: "Audit log",     icon: iconAudit(),     desc: "Who did what on the platform." },
+      { to: "/superadmin/email-log",     label: "Email log",     icon: iconBell(),      desc: "Outbound email delivery." },
+      { to: "/superadmin/health",        label: "System health", icon: iconHealth(),    desc: "Database, Stripe, email and server checks." },
     ],
   },
   {
     title: "Platform",
-    roles: ["superadmin"],
+    roles: ["superadmin", "staff"],
     icon: iconSettings(),
     items: [
-      { to: "/superadmin/controls",      label: "Controls",      icon: iconSettings(),    desc: "Global platform switches." },
-      { to: "/superadmin/permissions",   label: "Permissions",   icon: iconShield(),      desc: "Default role permission matrix." },
-      { to: "/superadmin/feature-flags", label: "Feature flags", icon: iconToggle(),      desc: "Per-store and global toggles." },
-      { to: "/superadmin/discounts",     label: "Discounts",     icon: iconBadge(),       desc: "Promo codes and credits." },
+      { to: "/superadmin/announcements", label: "Announcements", icon: iconBanner(),    desc: "Banners and emails to stores." },
+      { to: "/superadmin/feature-flags", label: "Feature flags", icon: iconToggle(),    desc: "Modules on or off, for all or one store." },
+      { to: "/superadmin/permissions",   label: "Default permissions", icon: iconShield(), desc: "What each store role may do, for new stores." },
       { to: "/superadmin/bank-rule-templates", label: "Rule templates", icon: iconRules(), desc: "Bank rules every store can use." },
-      { to: "/superadmin/maintenance",   label: "Maintenance",   icon: iconMaintenance(), desc: "Maintenance mode and banners." },
-      { to: "/superadmin/health",        label: "Health",        icon: iconHealth(),      desc: "System status checks." },
+      { to: "/superadmin/maintenance",   label: "Maintenance",   icon: iconMaintenance(), desc: "Maintenance mode and its message." },
     ],
   },
   {
@@ -881,15 +891,6 @@ function iconToggle() {
       strokeLinejoin="round">
       <rect x="1" y="5" width="22" height="14" rx="7" />
       <circle cx="16" cy="12" r="3" />
-    </svg>
-  );
-}
-function iconBadge() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
-      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
     </svg>
   );
 }

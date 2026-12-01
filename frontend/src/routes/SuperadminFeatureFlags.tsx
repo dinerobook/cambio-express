@@ -12,6 +12,7 @@ import {
   type FeatureFlagRow,
   type StoreOverrideRow,
 } from "../api/featureFlags";
+import { canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import {
@@ -42,7 +43,10 @@ export default function SuperadminFeatureFlags() {
         title={navWord("Feature flags")}
         subtitle={t("saFlags.subtitle")}
         actions={
-          <Button onClick={() => setCreating(true)} disabled={creating}>
+          <Button
+            onClick={() => setCreating(true)} disabled={creating}
+            perm="sa_feature_flags.create"
+          >
             {t("saFlags.new")}
           </Button>
         }
@@ -176,6 +180,7 @@ function FlagRow({
               {
                 label: flag.enabled_by_default ? t("saFlags.disable") : t("saFlags.enable"),
                 onClick: handleToggle, disabled: busy,
+                perm: "sa_feature_flags.update",
               },
               {
                 label: expanded ? t("saFlags.hideOverrides") : t("saFlags.overrides"),
@@ -185,6 +190,7 @@ function FlagRow({
                 label: t("common.delete"), tone: "danger",
                 onClick: () => setConfirmingDelete(true),
                 disabled: busy,
+                perm: "sa_feature_flags.delete",
               },
             ]}
           />
@@ -288,10 +294,12 @@ function OverridesPanel({ flagKey }: { flagKey: string }) {
                         {
                           label: t("saFlags.flip"),
                           onClick: () => handleSet(o.store_id, !o.enabled),
+                          perm: "sa_feature_flags.update",
                         },
                         {
                           label: t("saFlags.clear"), tone: "danger",
                           onClick: () => handleClear(o.store_id),
+                          perm: "sa_feature_flags.update",
                         },
                       ]}
                     />
@@ -302,18 +310,20 @@ function OverridesPanel({ flagKey }: { flagKey: string }) {
           </Table>
         </div>
       )}
-      <div className="ds-input-row">
-        <Input
-          type="number"
-          min={1}
-          placeholder={t("saFlags.storeId")}
-          value={addStoreId}
-          onChange={(e) => setAddStoreId(e.target.value)}
-        />
-        <Button size="sm" onClick={() => { void handleAdd(); }}>
-          {t("saFlags.addOverride")}
-        </Button>
-      </div>
+      {canDo("sa_feature_flags.update") && (
+        <div className="ds-input-row">
+          <Input
+            type="number"
+            min={1}
+            placeholder={t("saFlags.storeId")}
+            value={addStoreId}
+            onChange={(e) => setAddStoreId(e.target.value)}
+          />
+          <Button size="sm" onClick={() => { void handleAdd(); }}>
+            {t("saFlags.addOverride")}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
