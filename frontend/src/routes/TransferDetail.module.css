@@ -6,10 +6,6 @@
   border-bottom: 1px solid var(--db-border);
 }
 
-.rowLabel {
-  color: var(--db-text-muted);
-}
-
 .rowValue {
   font-weight: 400;
 }

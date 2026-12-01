@@ -1,12 +1,6 @@
 /* Owner billing rollup (B-1). Kit primitives carry the KPIs,
    table, pills and buttons — what's left is the secondary detail
-   line and the horizontal-scroll wrapper. */
-
-/* Six columns is wide for a phone; scroll the table rather than
-   let the page body scroll sideways. */
-.tableWrap {
-  overflow-x: auto;
-}
+   line. */
 
 /* Secondary line under a cell's primary value: "3 days left",
    "$450 / year". */

@@ -123,7 +123,7 @@ export default function TimeClockPaystub() {
           </KpiGrid>
         </div>
 
-        <div className={styles.shiftsWrap}>
+        <div className="ds-table-scroll">
           <table className={styles.shifts}>
             <thead>
               <tr>
@@ -144,15 +144,15 @@ export default function TimeClockPaystub() {
             )}
             {data.shifts.map((s) => (
               <tr key={s.id}>
-                <td className={styles.mono}>
+                <td className="ds-mono">
                   {formatTimestamp(s.clock_in_at)}
                 </td>
-                <td className={styles.mono}>
+                <td className="ds-mono">
                   {s.clock_out_at
                     ? formatTimestamp(s.clock_out_at)
                     : "—"}
                 </td>
-                <td className={styles.mono}>
+                <td className="ds-mono">
                   {fmtHours(s.hours_worked)}
                 </td>
                 <td>

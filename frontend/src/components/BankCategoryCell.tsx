@@ -135,7 +135,7 @@ export function BankCategoryCell({
   if (!hasPermission("bank_sync", "update")) {
     return (
       <div className={styles.categoryCell}>
-        <span className={row.category_slug ? styles.categorySelectMono : undefined}>
+        <span className={row.category_slug ? "ds-mono" : undefined}>
           {row.category_slug ? label : t("bankTxn.uncategorized")}
         </span>
         <BookedLink row={row} />
@@ -152,7 +152,7 @@ export function BankCategoryCell({
         aria-label={t("bankTxn.category")}
         className={
           row.category_slug
-            ? `${styles.categorySelect} ${styles.categorySelectMono}`
+            ? `${styles.categorySelect} ds-mono`
             : styles.categorySelect
         }
       >

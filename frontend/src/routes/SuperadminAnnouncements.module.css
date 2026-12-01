@@ -19,7 +19,7 @@
 
 .fieldGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
   gap: 0.75rem;
 }
 
@@ -31,10 +31,6 @@
 .dateCell {
   font-family: var(--db-font-mono);
   font-size: 0.85rem;
-  color: var(--db-text-muted);
-}
-
-.dash {
   color: var(--db-text-muted);
 }
 

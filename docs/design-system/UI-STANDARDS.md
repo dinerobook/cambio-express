@@ -187,6 +187,30 @@ same tone on every screen:
   type (see `TICKET_STATUS_TONES` in `api/support.ts`), not copied
   per route.
 
+### Pills — one box, wraps inside its parent
+
+Every status / tag pill is the kit `<Pill>` (or `<RolePill>` for a
+role, `<BreakdownPills>` for the parts of a figure). Its box is ONE CSS
+rule, `.ds-pill` in `components/ui/ui.css`, which both share:
+
+- `width: fit-content; max-width: 100%; min-width: 0` — it hugs its
+  text, and when its parent is narrower (a phone tile, a link inside a
+  flex row) the words **wrap inside the pill**. Never `max-content` or
+  `white-space: nowrap` on a pill: with them the pill counted its whole
+  sentence as its smallest size, so its flex parent could not shrink it
+  and "320 bank transactions to reconcile" ran out of the dashboard's
+  Monthly P&L tile on a phone (2026-12-01).
+- Radius `0.75rem`: fully round on one line, a neat capsule on two.
+- A link or button wrapped around a pill gets `min-width: 0;
+  max-width: 100%` so it can shrink with it. `KpiCard` is `min-width:
+  0` itself, so a tile's value and pills wrap inside the tile.
+- Never a page-local rounded tag class (`.statusPill`, `.currentTag`,
+  `.chip`, `.statusBadge`, `.comingPill` were all removed onto
+  `<Pill>`). `lib/consistencyGuards.test.ts` fails on a new fully
+  rounded rule in a page's `.module.css`; the few left are listed there
+  with why (buttons, a removable chip, a count circle, dots, the
+  logged-out chrome's own `StatusPill`).
+
 ### Breakdown pills — the parts of a figure
 
 When a total is made of parts (Cash / Check, Taxable / Non-taxable /
@@ -428,7 +452,8 @@ Known shared components, and what they own:
 | `useApiErrorToast` | `toast({ message: err instanceof ApiError ? … , tone: "error" })` |
 | `*_STATUS_TONES` in `api/` (`BATCH_`, `TRANSFER_`, `RETURN_CHECK_`, `TICKET_`) | a per-route status → tone map |
 | `fmtMoney2` / `formatDate` / `formatTimestamp` | `toFixed(2)`, `.slice(0, 10)`, `toLocaleDateString()` |
-| `Modal`, `Tooltip`, `Switch`, `Checkbox`, `Pill` | hand-rolled equivalents |
+| `Modal`, `Tooltip`, `Switch`, `Checkbox`, `Pill` | hand-rolled equivalents (a page's own rounded `.statusPill` / `.chip` / `.tag` class) |
+| `.ds-table-scroll` (`ui.css`), kit `<Table>` | a page's `tableWrap` / `scroll` class, an inline `overflowX: "auto"` div, a global `table { display: block }` |
 | `KpiCard` / `KpiGrid` (`colorValue` to paint a signal figure in its tone) | a page-local stat tile, `StatRow`, or `.kpi*` / `.summaryTile` CSS |
 | `CopyField` / `CopyButton` | a read-only `<input>` + Copy button with its own `navigator.clipboard.writeText` (it owns the execCommand fallback, the "Copied" flash and the failure toast) |
 | `Barcode` (kit; encoder `lib/code128`) | a page-drawn barcode, or an image from a barcode service, for a code someone scans into another program (DineroBook Manager's connect code) — Code 128, dark on `--db-paper` in both themes, with its quiet zone |
@@ -473,10 +498,41 @@ needed if the kit had been checked first.
   no light value, or a stylesheet under `static/` that no page
   links.
 - Tables: kit `<Table>`; the permission matrix uses the shared
-  matrix component, not a per-route copy. A `<Table>` cell left bare
+  matrix component, not a per-route copy. **A table always fills its
+  card**: it stays a real table at `width: 100%` and, when it is wider
+  than a phone, scrolls sideways inside the ONE shared box,
+  `.ds-table-scroll` (`ui.css`). The kit `<Table>` brings it; a
+  hand-built `<table>` (a print sheet, a form grid) sits directly in
+  `<div className="ds-table-scroll">`. Never a global
+  `table { display: block }` (it shrank every table's rows to their
+  content on phones, so the dashboard's two-column "By period" table
+  left half its card empty, 2026-12-01), never a page's own
+  `tableWrap` / `scroll` class or an inline `overflowX: "auto"`, and
+  never a second scroller around a kit `<Table>`.
+  `lib/consistencyGuards.test.ts` fails on each of these. A `<Table>` cell left bare
   still gets the kit padding, edge and header type (`:where()` rules
   in `Table.module.css`), so `thStyle` / `tdStyle` are for overriding,
   not for making a table readable.
+- **Auto-fit grids fit a phone.** A grid of cards that wraps by
+  itself (`repeat(auto-fit | auto-fill, minmax(X, 1fr))`, and the kit
+  `<KpiGrid>`) always caps the column at the room it has:
+  `minmax(min(X, 100%), 1fr)`. A bare `minmax(360px, 1fr)` on a 360px
+  phone made the dashboard's Recent transfers card wider than the
+  screen (2026-12-01). `lib/consistencyGuards.test.ts` fails on a
+  bare one.
+- **Mono and muted text.** Money, dates, IDs and codes are
+  `className="ds-mono"`; secondary words are `className="ds-muted"`
+  (both `ui.css`). Never a page's own one-line `.mono` / `.muted` /
+  `.dash` class: thirty-three were removed 2026-12-01. A class that
+  also sets a size, a margin or wrapping may stay.
+- **A card's title is `<SectionTitle>`** (or `<Section title>`), never
+  a page's own `<h2 className={styles.x}>`: eleven pages had their own
+  heading class in four sizes, two in capitals (removed 2026-12-01).
+  Guarded in `lib/consistencyGuards.test.ts`.
+- **A card with a title and a button** ("Recent transfers · View
+  all") is `<Card><Section title actions>`, never a hand-styled
+  `<header>`: the kit header wraps the button under the title when
+  the card is narrow.
 - **Lists.** Every list page is a `<DataTable>`, so every list in
   the app behaves the same:
   - **Row count, always.** `page={{ page, totalPages, total, onPage,

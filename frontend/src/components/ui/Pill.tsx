@@ -24,7 +24,11 @@ const pillPalette: Record<PillTone, { bg: string; fg: string }> = {
   success:  { bg: toneTokens.success.bg,                            fg: toneTokens.success.fg },
 };
 
-/** Small rounded badge for status / category / plan tags.
+/** Small rounded badge for status / category / plan tags — the
+ *  ONE pill in the app (UI-STANDARDS §3 "Pills"). It hugs its text,
+ *  and when its box is narrower than the text (a phone tile) the
+ *  words wrap inside the pill instead of running past the card.
+ *  Never hand-roll a rounded tag in a page's CSS.
  *
  *  Pass ``dot`` for status-style pills with a colored circle before
  *  the label (e.g. "● Active", "● Failed").  The dot uses the same
@@ -41,41 +45,19 @@ export function Pill({
   dot?: boolean;
 }) {
   const c = pillPalette[tone];
+  // The box (fit-content width, wraps inside its parent, never past
+  // it) is the shared `.ds-pill` rule in ui.css; only the tone's
+  // colours and the font vary per pill.
   return (
     <span
+      className={dot ? "ds-pill ds-pill--dot" : "ds-pill"}
       style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: dot ? "0.35rem" : 0,
-        // A pill is a label, never a bar. In a column flex parent
-        // (every auth card) `align-items: stretch` would drag it to
-        // full width; an explicit intrinsic width keeps it hugging
-        // its text without touching cross-axis alignment in rows.
-        width: "max-content",
-        maxWidth: "100%",
         background: c.bg,
         color: c.fg,
-        borderRadius: "999px",
-        padding: "0.15rem 0.6rem",
-        fontSize: "0.78rem",
-        fontWeight: 600,
         fontFamily: mono ? tokens.fontMono : tokens.fontBody,
-        lineHeight: 1.5,
-        verticalAlign: "middle",
       }}
     >
-      {dot && (
-        <span
-          aria-hidden
-          style={{
-            width: "0.42rem",
-            height: "0.42rem",
-            borderRadius: "999px",
-            background: "currentColor",
-            flexShrink: 0,
-          }}
-        />
-      )}
+      {dot && <span aria-hidden className="ds-pill__dot" />}
       {children}
     </span>
   );

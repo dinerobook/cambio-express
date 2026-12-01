@@ -13,10 +13,6 @@
   box-sizing: border-box;
 }
 
-.muted {
-  color: var(--db-text-muted);
-}
-
 .badge {
   width: 4.5rem;
   height: 4.5rem;

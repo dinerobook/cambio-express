@@ -170,7 +170,7 @@ export default function Monthly() {
 
       <PageHeader
         title={navWord("Monthly P&L")}
-        subtitle={<span className={styles.mono}>{monthLabel}</span>}
+        subtitle={<span className="ds-mono">{monthLabel}</span>}
         actions={(
           <div className={styles.actions}>
             {year && month && shown && (

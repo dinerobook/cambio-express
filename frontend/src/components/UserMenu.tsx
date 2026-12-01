@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 
 import type { getCurrentIdentity } from "../lib/auth";
 import { useT } from "../i18n";
+import { RolePill } from "./RolePill";
 import styles from "./UserMenu.module.css";
 
 // Topbar user menu — circular avatar button → fade-scale-in
@@ -56,7 +57,7 @@ export function UserMenu({
           <div className={styles.identityRow}>
             <div className={styles.username}>{username || "—"}</div>
             {role && (
-              <div className={styles.rolePill}>{role}</div>
+              <RolePill role={role} />
             )}
           </div>
           <DropdownMenu.Separator className={styles.divider} />

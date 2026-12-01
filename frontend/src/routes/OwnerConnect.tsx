@@ -213,10 +213,10 @@ export default function OwnerConnect() {
 
 // Built during render so the headings follow a language switch.
 const redeemedColumns = (): DataColumn<OwnerConnectCodeRow>[] => [
-  { key: "code", header: t("connect.colCode"), render: (r) => <span className={styles.mono}>{r.code}</span> },
+  { key: "code", header: t("connect.colCode"), render: (r) => <span className="ds-mono">{r.code}</span> },
   { key: "store", header: t("connect.colStore"), render: (r) => r.used_by_store_name || "—" },
   {
     key: "redeemed", header: t("connect.colRedeemed"),
-    render: (r) => <span className={styles.cellMuted}>{formatDate(r.used_at)}</span>,
+    render: (r) => <span className="ds-muted">{formatDate(r.used_at)}</span>,
   },
 ];

@@ -17,17 +17,9 @@
   flex-wrap: wrap;
 }
 
-.mono {
-  font-family: var(--db-font-mono);
-}
-
 .mutedSm {
   color: var(--db-text-muted);
   font-size: 0.78rem;
-}
-
-.cellMuted {
-  color: var(--db-text-muted);
 }
 
 .fine {

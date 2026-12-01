@@ -89,7 +89,10 @@ is in the file named after the arrow.
 
 1. **Design system is the source of truth** — dark by default, neon
    `#3fff00` the only accent, Space Grotesk + Inter + JetBrains Mono,
-   semantic `--db-*` tokens, reuse the kit before building.
+   semantic `--db-*` tokens, reuse the kit before building. Nothing
+   overflows its box: pills are the kit `<Pill>`, tables fill their
+   card inside `.ds-table-scroll`, auto-fit grids use
+   `minmax(min(X, 100%), 1fr)`.
    → `frontend/CLAUDE.md`, `docs/design-system/UI-STANDARDS.md`
 2. **Sidebar** is ONE table, `NAV` in
    `frontend/src/components/navConfig.tsx`; a new page joins exactly

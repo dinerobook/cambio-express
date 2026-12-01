@@ -14,13 +14,6 @@
   gap: 0.4rem;
 }
 
-.panelTitle {
-  font-size: 1rem;
-  font-weight: 600;
-  margin: 0 0 0.75rem;
-  color: var(--db-text);
-}
-
 .mono {
   font-family: var(--db-font-mono);
   font-size: 0.9rem;

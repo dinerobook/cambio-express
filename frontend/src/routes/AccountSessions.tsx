@@ -10,7 +10,7 @@ import {
 import { apiErrorMessage } from "../lib/api";
 import {
   Alert, Button, Card, ConfirmDialog, ErrorState, InfoTip, Loading,
-  PageHeader, PageShell, Section, space, DataTable,
+  PageHeader, PageShell, Pill, Section, space, DataTable,
   useToast, type DataColumn,
 } from "../components/ui";
 import styles from "./AccountSessions.module.css";
@@ -184,7 +184,7 @@ function sessionColumns({
           <div className={styles.deviceCell}>
             <strong>{describeUserAgent(session.user_agent)}</strong>
             {session.is_current && (
-              <span className={styles.currentTag}>{t("sessions.thisDevice")}</span>
+              <Pill tone="accent">{t("sessions.thisDevice")}</Pill>
             )}
           </div>
           <div className={styles.uaRaw} title={session.user_agent || t("sessions.noUa")}>

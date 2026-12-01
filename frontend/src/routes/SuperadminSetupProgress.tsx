@@ -34,7 +34,7 @@ function Step({ done, children }: { done: boolean; children: string }) {
 
 function NotUsed() {
   const t = useT();
-  return <span className={styles.dash} title={t("saSetup.notApply")}>—</span>;
+  return <span className="ds-muted" title={t("saSetup.notApply")}>—</span>;
 }
 
 function chargesLabel(r: SuperadminSetupProgressRow): string {

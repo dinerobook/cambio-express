@@ -461,7 +461,7 @@ function CustomerTable({
     {
       key: "home", header: t("customer.homeStore"),
       render: (c) => (
-        <span className={styles.muted}>{c.home_store_name || t("customer.thisStore")}</span>
+        <span className="ds-muted">{c.home_store_name || t("customer.thisStore")}</span>
       ),
     },
   ];

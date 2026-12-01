@@ -10,7 +10,7 @@ import { tn, tNodes, useT, type Translate } from "../i18n";
 import { formatDate } from "../lib/datetime";
 import {
   ButtonLink, Card, CopyButton, CopyField, Empty, ErrorState, KpiCard, KpiGrid, Loading,
-  Pill, space, DataTable, type DataColumn,
+  Pill, space, DataTable, type DataColumn, SectionTitle,
 } from "../components/ui";
 import styles from "./AdminReferrals.module.css";
 
@@ -40,7 +40,7 @@ export default function AdminReferrals() {
   if (isError && error instanceof ApiError && error.status === 409) {
     return (
       <Card>
-          <h2 className={styles.cardTitle}>{t("referral.unlockTitle")}</h2>
+          <SectionTitle>{t("referral.unlockTitle")}</SectionTitle>
           <p className={styles.lead}>{t("referral.unlockLead")}</p>
           <ButtonLink to="/subscribe" tone="primary" style={{ marginTop: space.lg }}>
             {t("referral.seePlans")}

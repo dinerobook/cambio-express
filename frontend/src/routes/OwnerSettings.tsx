@@ -50,13 +50,13 @@ export default function OwnerSettings() {
       <Card>
         <SectionTitle>{t("owner.profile")}</SectionTitle>
         <div className={styles.profileGrid}>
-          <span className={styles.muted}>{t("owner.username")}</span>
+          <span className="ds-muted">{t("owner.username")}</span>
           <span>{profile?.username ?? "—"}</span>
-          <span className={styles.muted}>{t("owner.fullName")}</span>
+          <span className="ds-muted">{t("owner.fullName")}</span>
           <span>{profile?.full_name || "—"}</span>
-          <span className={styles.muted}>{t("owner.email")}</span>
+          <span className="ds-muted">{t("owner.email")}</span>
           <span>{profile?.email || "—"}</span>
-          <span className={styles.muted}>{t("owner.phone")}</span>
+          <span className="ds-muted">{t("owner.phone")}</span>
           <span>{profile?.phone || "—"}</span>
         </div>
         <div className={styles.editRow}>

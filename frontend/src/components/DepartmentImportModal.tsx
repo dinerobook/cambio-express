@@ -274,7 +274,7 @@ function ReviewSummary({
           return (
             <li key={issue.code}>
               {tn(base, issue.count, fmtNumber)}{" "}
-              <span className={styles.lines}>
+              <span className="ds-muted">
                 {tn("deptImport.lines", issue.lines.length, String, { lines })}
               </span>
             </li>

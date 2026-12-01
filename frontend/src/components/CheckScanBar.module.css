@@ -14,10 +14,6 @@
   min-width: 12rem;
 }
 
-.mono {
-  font-family: var(--db-font-mono);
-}
-
 .hint,
 .waiting {
   color: var(--db-text-muted);

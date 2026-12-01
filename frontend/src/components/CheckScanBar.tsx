@@ -170,7 +170,7 @@ export function CheckScanBar({
           )}
           <span className={styles.line}>
           <Input
-            type="text" maxLength={120} className={styles.mono}
+            type="text" maxLength={120} className="ds-mono"
             aria-label={t("checkCashing.micrLine")}
             placeholder={t("checkCashing.micrPlaceholder")}
             title={t("checkCashing.micrHint")}

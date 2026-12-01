@@ -24,7 +24,7 @@ import {
 import {
   Button, ButtonLink, Card, ConfirmDialog, EmptyState,
   ErrorState, IconButton, Input, Loading, Modal, PageHeader, PageShell,
-  RowActions, useToast,
+  RowActions, useToast, SectionTitle,
 } from "../components/ui";
 import styles from "./BankRules.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -258,7 +258,7 @@ export default function BankRules() {
       {templateRows.length > 0 && (
         <Card>
           <div className={styles.toolbar}>
-            <h2 className={styles.templatesTitle}>{t("rules.templates")}</h2>
+            <SectionTitle>{t("rules.templates")}</SectionTitle>
             <span className={styles.hint}>{t("rules.templatesHint")}</span>
           </div>
           <BankRuleTemplateList

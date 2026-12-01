@@ -196,7 +196,7 @@ function Money({
       ? styles.moneyNeg
       : value > 0
         ? styles.moneyPos
-        : styles.moneyZero
+        : "ds-muted"
     : styles.moneyDefault;
   return (
     <td style={{ ...tdStyle, textAlign: "right" }}>

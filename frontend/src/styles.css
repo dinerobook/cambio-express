@@ -354,13 +354,12 @@ body {
   main { padding-left: 1rem !important; padding-right: 1rem !important; }
 }
 
-/* Tables overflow horizontally on narrow viewports rather than
-   bursting the layout. Wrapping every <table> with a div would
-   churn every route file; this scrolling-container fallback is
-   the lower-friction fix. */
-@media (max-width: 768px) {
-  table { display: block; overflow-x: auto; max-width: 100%; }
-}
+/* No global `table { display: block }` here, ever. It used to turn
+   every table on a phone into a block whose rows shrink to their
+   content, so a two-column table (the dashboard's "By period") left
+   the rest of its card empty. Every table scrolls sideways inside
+   its own `.ds-table-scroll` box instead (the kit <Table> brings
+   one) and stays a real table that fills it. UI-STANDARDS §7. */
 
 /* Honor user motion preference — see CLAUDE.md "Motion is part of
    the design system". Strip transitions for reduced-motion users. */

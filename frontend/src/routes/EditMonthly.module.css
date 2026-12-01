@@ -1,17 +1,8 @@
 /* Page-specific styles for EditMonthly.tsx. */
 
-.sectionTitle {
-  font-family: var(--db-font-display);
-  font-size: 0.95rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--db-text-muted);
-  margin: 0 0 1rem;
-}
-
 .fieldGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
   gap: 0.75rem;
 }
 

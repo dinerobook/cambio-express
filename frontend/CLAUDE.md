@@ -177,8 +177,13 @@ Non-negotiables:
   the page keeps only its title, trail, where the values come from and
   the save call.
 - **The UI never leaves a user stuck.** Nothing overflows its box at any
-  window size; popups scroll; pickers are never cut off — a failure
-  there is a bug in the shared component. On desktop, navigation
+  window size (UI-STANDARDS §3 "Pills", §7: a pill is the kit `<Pill>`
+  whose `.ds-pill` box wraps inside its parent; a table fills its card
+  and scrolls in `.ds-table-scroll`, never a global `table { display:
+  block }`; an auto-fit grid column is `minmax(min(X, 100%), 1fr)` —
+  `src/lib/consistencyGuards.test.ts` checks all three); popups
+  scroll; pickers are never cut off — a failure there is a bug in the
+  shared component. On desktop, navigation
   controls must not move when buttons beside them appear or change. A
   field that does not apply disappears rather than showing $0.
 - **Emoji is retired from nav.** Use inline stroke SVGs matching the set

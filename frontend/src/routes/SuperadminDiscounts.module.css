@@ -5,14 +5,6 @@
   font-weight: 600;
 }
 
-.mono {
-  font-family: var(--db-font-mono);
-}
-
-.muted {
-  color: var(--db-text-muted);
-}
-
 .small {
   font-size: 0.85rem;
 }
