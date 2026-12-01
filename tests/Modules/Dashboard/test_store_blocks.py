@@ -9,9 +9,9 @@ The summary gains three store-generic blocks:
   * ``clocked_in``— open TimeClockEntry rows joined to the roster.
                     Universal (the time clock isn't module-gated).
 """
-from datetime import date, timedelta
+from datetime import timedelta
 
-from tests._app import db, db_session
+from tests._app import db, db_session, store_today
 from tests.conftest import login_admin
 from api.Core.Clock import utc_now
 
@@ -48,7 +48,7 @@ def _seed_register_close(store_id, day, cents):
 
 def test_sales_block_rollups_and_trend(client, test_store_id):
     _set_type(test_store_id, "cstore")
-    today = date.today()
+    today = store_today()
     _seed_register_close(test_store_id, today, 9_936_14)
     _seed_register_close(test_store_id, today - timedelta(days=1), 10_676_01)
     _seed_register_close(test_store_id, today - timedelta(days=10), 5_000_00)
@@ -73,7 +73,7 @@ def test_sales_block_rollups_and_trend(client, test_store_id):
 
 def test_purchases_block_and_open_invoices(client, test_store_id):
     _set_type(test_store_id, "cstore")
-    today = date.today()
+    today = store_today()
     from api.Modules.Catalog.Models import PurchaseInvoice, Vendor
     with db_session():
         v = Vendor(store_id=test_store_id, name="Core-Mark")

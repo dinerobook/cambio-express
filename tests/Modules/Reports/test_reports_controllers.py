@@ -14,10 +14,10 @@ and `test_employee_services.py`; this file just pins the
 controller contract: query parsing, response envelope shape, and
 status codes.
 """
-from datetime import date, timedelta
+from datetime import timedelta
 
 from fastapi.testclient import TestClient
-from tests._app import db, db_session
+from tests._app import db, db_session, store_today
 import pytest
 
 
@@ -31,7 +31,7 @@ def _seed_transfer(store_id, *, send_amount=100.0, fee=2.0,
     from tests._app import db
     t = Transfer(
         store_id=store_id,
-        send_date=send_date or date.today(),
+        send_date=send_date or store_today(),
         company=company,
         service_type=service_type,
         sender_name="S",
@@ -110,7 +110,7 @@ def test_store_ids_empty_string_returns_422(test_store_id, authed_client):
 def test_period_swaps_when_from_after_to(test_store_id, authed_client):
     """Mirrors `_report_period`: if the caller passes `from > to`,
     the dependency swaps them so the SQL window is non-empty."""
-    today = date.today()
+    today = store_today()
     yesterday = today - timedelta(days=1)
     with db_session():
         _seed_transfer(test_store_id, send_amount=100.0, send_date=yesterday)
@@ -131,7 +131,7 @@ def test_period_swaps_when_from_after_to(test_store_id, authed_client):
 def test_period_falls_back_to_defaults_on_garbage_input(test_store_id, authed_client):
     """`_report_period` swallows ValueError and falls back to today /
     first-of-month. The dependency mirrors that."""
-    today = date.today()
+    today = store_today()
     with db_session():
         _seed_transfer(test_store_id, send_amount=42.0)
     resp = authed_client.get(
@@ -229,7 +229,7 @@ def test_top_recipients_rejects_out_of_range_limit(test_store_id, authed_client)
 def test_top_customers_respects_sort_by(test_store_id, authed_client):
     from api.Modules.Customers.Models import Customer
     from tests._app import db
-    today = date.today()
+    today = store_today()
     with db_session():
         c = Customer(
             store_id=test_store_id, full_name="Alice",
@@ -335,7 +335,7 @@ def test_store_ids_multi_value_aggregates_across_stores(test_store_id, authed_cl
 
 
 def test_period_filter_excludes_out_of_range_rows(test_store_id, authed_client):
-    today = date.today()
+    today = store_today()
     last_year = today - timedelta(days=365)
     with db_session():
         _seed_transfer(test_store_id, send_amount=100.0, send_date=last_year)

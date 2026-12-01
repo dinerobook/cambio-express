@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from api.Modules.DailyBook.Models import DailyReport
 from api.Modules.Tenancy.Models import Store, StoreOwnerLink, User
 from api.Modules.Transfers.Models import Transfer
-from tests._app import db, db_session
+from tests._app import db, db_session, store_today
 
 
 def _make_owner_with_stores(db, *, slug="ctx-owner",
@@ -86,7 +86,7 @@ def test_dashboard_context_aggregates_transfers_across_umbrella():
         owner, stores = _make_owner_with_stores(
             db.session, slug="agg-test", num_stores=2,
         )
-        today = date.today()
+        today = store_today()
         # Two transfers in store A, one in store B
         _add_transfer(db.session, stores[0].id,
                       send_date=today, send_amount=100.0)
@@ -121,7 +121,7 @@ def test_dashboard_context_company_breakdown_sorted_by_volume():
         owner, stores = _make_owner_with_stores(
             db.session, slug="company-sort", num_stores=1,
         )
-        today = date.today()
+        today = store_today()
         # Maxi: $50, Intermex: $500 → Intermex first.
         _add_transfer(db.session, stores[0].id,
                       send_date=today, send_amount=50.0,
@@ -145,7 +145,7 @@ def test_dashboard_context_excludes_canceled_and_rejected():
         owner, stores = _make_owner_with_stores(
             db.session, slug="excl-test", num_stores=1,
         )
-        today = date.today()
+        today = store_today()
         _add_transfer(db.session, stores[0].id,
                       send_date=today, send_amount=100.0,
                       status="Sent")
@@ -171,7 +171,7 @@ def test_dashboard_context_30day_series_always_30_entries():
             db.session, slug="30day", num_stores=1,
         )
         # Just a single transfer; series should still be 30 bars.
-        today = date.today()
+        today = store_today()
         _add_transfer(db.session, stores[0].id,
                       send_date=today, send_amount=42.0)
         db.session.commit()
@@ -250,7 +250,7 @@ def test_locations_payload_includes_transfer_stats():
         owner, stores = _make_owner_with_stores(
             db.session, slug="loc-stats", num_stores=1,
         )
-        today = date.today()
+        today = store_today()
         _add_transfer(db.session, stores[0].id,
                       send_date=today, send_amount=100.0)
         _add_transfer(db.session, stores[0].id,
@@ -275,7 +275,7 @@ def test_locations_payload_companies_sorted_by_volume():
         owner, stores = _make_owner_with_stores(
             db.session, slug="loc-co-sort", num_stores=1,
         )
-        today = date.today()
+        today = store_today()
         _add_transfer(db.session, stores[0].id,
                       send_date=today, send_amount=50.0,
                       company="Maxi")

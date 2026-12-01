@@ -1,5 +1,4 @@
 """HTTP integration tests for /api/v2/owner/pl-rollup."""
-from datetime import date
 from tests._app import db, db_session
 
 
@@ -106,7 +105,9 @@ def test_pl_rollup_returns_envelope_for_unlinked_owner(client):
     )
     assert resp.status_code == 200
     body = resp.get_json()
-    today = date.today()
+    # The owner's day (no timezone saved: UTC), never the computer's.
+    from api.Core.Clock import local_today
+    today = local_today(None)
     assert body["year"] == today.year
     assert body["month"] == today.month
     assert body["rows"] == []
