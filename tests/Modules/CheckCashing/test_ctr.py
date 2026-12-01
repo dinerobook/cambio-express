@@ -16,11 +16,11 @@ The rules under test:
     14-digit BSA ID once; every change is audited;
   * the bell reminds the manager five days before the deadline.
 """
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
-from tests._app import db, db_session
+from tests._app import db, db_session, store_today
 from tests.conftest import login_admin
 from tests.Modules.CheckCashing.test_cash_a_check import (  # noqa: F401
     CHECKS, _cash, _levels, _review, _settings, party,
@@ -31,7 +31,6 @@ from tests.Modules.CheckCashing.test_check_cashing import (  # noqa: F401
 )
 
 CTRS = f"{BASE}/ctrs"
-TODAY = date.today()
 DETAILS = {
     "dob": "1985-04-12", "tin_type": "ssn", "tin": "123-45-6789",
     "occupation": "Electrician", "address": "100 Main St",
@@ -119,7 +118,7 @@ class TestReport:
         [row] = out["rows"]
         assert (row["kind"], row["status"], row["cash"], row["check_count"]) == (
             "ctr", "to_file", 11_760.0, 2)
-        assert row["due_on"] == (TODAY + timedelta(days=15)).isoformat()
+        assert row["due_on"] == (store_today() + timedelta(days=15)).isoformat()
         assert row["customer_name"] == cust["full_name"]
         assert out["counts"] == {"to_file": 1, "overdue": 0, "due_soon": 0}
         assert _cash(client, admin, cust, comp, amount=100, check_number="1003",
@@ -149,7 +148,7 @@ class TestReport:
         assert _cash(client, admin, cust, comp, amount=1_500).status_code == 201
         [row] = _ctrs(client, admin)["rows"]
         assert row["kind"] == "gto"
-        assert row["due_on"] == (TODAY + timedelta(days=30)).isoformat()
+        assert row["due_on"] == (store_today() + timedelta(days=30)).isoformat()
         detail = client.get(f"{CTRS}/{row['id']}", headers=admin).json()["ctr"]
         assert detail["gto_mark"] == "MSB0926GTO"
 
@@ -284,7 +283,7 @@ class TestFiling:
 
     def test_file_once_with_bsa_id(self, client, admin, on, report):
         url = f"{CTRS}/{report['id']}/file"
-        body = {"bsa_id": "31000123456789", "filed_on": TODAY.isoformat()}
+        body = {"bsa_id": "31000123456789", "filed_on": store_today().isoformat()}
         resp = client.post(url, headers=admin, json=body)
         assert resp.status_code == 200, resp.text
         row = resp.json()["ctr"]["row"]
@@ -298,20 +297,20 @@ class TestFiling:
     def test_filed_report_never_changes(self, client, admin, party, report):
         cust, comp = party
         client.post(f"{CTRS}/{report['id']}/file", headers=admin,
-                    json={"bsa_id": "31000123456789", "filed_on": TODAY.isoformat()})
+                    json={"bsa_id": "31000123456789", "filed_on": store_today().isoformat()})
         assert _cash(client, admin, cust, comp, amount=50, check_number="1009",
                      ack=["cashed_today"]).status_code == 201
         [row] = _ctrs(client, admin, status="filed")["rows"]
         assert row["cash"] == report["cash"]
 
-    @pytest.mark.parametrize("body,code", [
-        ({"bsa_id": "123", "filed_on": TODAY.isoformat()}, 422),
-        ({"bsa_id": "31000123456789",
-          "filed_on": (TODAY + timedelta(days=1)).isoformat()}, 409),
-        ({"bsa_id": "31000123456789",
-          "filed_on": (TODAY - timedelta(days=1)).isoformat()}, 409),
+    @pytest.mark.parametrize("bsa_id,days,code", [
+        ("123", 0, 422),
+        ("31000123456789", 1, 409),
+        ("31000123456789", -1, 409),
     ])
-    def test_bad_filing(self, client, admin, report, body, code):
+    def test_bad_filing(self, client, admin, report, bsa_id, days, code):
+        body = {"bsa_id": bsa_id,
+                "filed_on": (store_today() + timedelta(days=days)).isoformat()}
         resp = client.post(f"{CTRS}/{report['id']}/file", headers=admin, json=body)
         assert resp.status_code == code
 
@@ -320,7 +319,7 @@ class TestFiling:
         assert client.get(f"{CTRS}/{report['id']}", headers=cashier).status_code == 403
         resp = client.post(f"{CTRS}/{report['id']}/file", headers=cashier,
                            json={"bsa_id": "31000123456789",
-                                 "filed_on": TODAY.isoformat()})
+                                 "filed_on": store_today().isoformat()})
         assert resp.status_code == 403
 
     def test_another_owner_cannot_see_it(self, client, report):
@@ -355,7 +354,7 @@ def _bell_on(store_id):
 def _due_in(ctr_id, days):
     from api.Modules.CheckCashing.Models import CtrReport
     with db_session():
-        db.session.get(CtrReport, ctr_id).due_on = TODAY + timedelta(days=days)
+        db.session.get(CtrReport, ctr_id).due_on = store_today() + timedelta(days=days)
         db.session.commit()
 
 
@@ -379,7 +378,7 @@ class TestBell:
         _bell_on(on)
         _due_in(report["id"], 1)
         client.post(f"{CTRS}/{report['id']}/file", headers=admin,
-                    json={"bsa_id": "31000123456789", "filed_on": TODAY.isoformat()})
+                    json={"bsa_id": "31000123456789", "filed_on": store_today().isoformat()})
         assert "check_cashing.ctr_due" not in _bell_kinds(client, admin)
 
     def test_not_for_a_cashier(self, client, admin, cashier, on, report):

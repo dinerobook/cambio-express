@@ -15,11 +15,11 @@ The rules under test:
   * every outcome writes an operator-audit row; purge keeps a sibling
     store's records.
 """
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
-from tests._app import db, db_session
+from tests._app import db, db_session, store_today
 from tests.conftest import login_admin
 from tests.Modules.CheckCashing.test_check_cashing import (  # noqa: F401
     BASE, _activate, _audit_actions, _employee, _flag, _h, _link_owner, _mk_company,
@@ -118,7 +118,7 @@ class TestReview:
         cust, comp = party
         r = _review(client, admin, customer_id=cust["id"],
                     company_id=comp["id"], amount=500,
-                    check_date=date.today().isoformat())
+                    check_date=store_today().isoformat())
         assert _levels(r) == {"first_check": "info"}
 
     def test_blocked_parties_block(self, client, admin):
@@ -167,8 +167,8 @@ class TestReview:
 
     def test_dates(self, client, admin, party):
         cust, comp = party
-        future = (date.today() + timedelta(days=3)).isoformat()
-        stale = (date.today() - timedelta(days=200)).isoformat()
+        future = (store_today() + timedelta(days=3)).isoformat()
+        stale = (store_today() - timedelta(days=200)).isoformat()
         assert _levels(_review(client, admin, company_id=comp["id"],
                                check_date=future))["future_dated"] == "warn"
         assert _levels(_review(client, admin, company_id=comp["id"],
@@ -185,7 +185,7 @@ class TestReview:
         assert items["cashed_today"]["level"] == "warn"
         assert (items["cashed_today"]["count"], items["cashed_today"]["amount"]) == (1, 500.0)
         assert items["duplicate"]["level"] == "approve"
-        assert items["duplicate"]["day"] == date.today().isoformat()
+        assert items["duplicate"]["day"] == store_today().isoformat()
         assert items["daily_limit"] == {"code": "daily_limit", "level": "approve",
                                         "count": None, "amount": 800.0, "day": None,
                                         "fields": []}
@@ -234,7 +234,7 @@ class TestCash:
     def test_cash_saves_fee_cash_and_audit(self, client, admin, on, party):
         cust, comp = party
         resp = _cash(client, admin, cust, comp, amount=500, fee=8,
-                     check_date=date.today().isoformat(), micr="⑆111000025⑆")
+                     check_date=store_today().isoformat(), micr="⑆111000025⑆")
         assert resp.status_code == 201, resp.text
         row = resp.json()["check"]
         assert (row["amount"], row["fee"], row["cash"]) == (500.0, 8.0, 492.0)
@@ -247,7 +247,7 @@ class TestCash:
             saved = db.session.get(CashedCheck, row["id"])
             assert saved.fee_suggested_cents == 1000
             assert saved.fee_cents == 800
-            assert saved.store_day == date.today()
+            assert saved.store_day == store_today()
         assert _audit_actions(on)[-1] == "cash_check"
 
     def test_blocks_refuse_cashing(self, client, admin):
@@ -261,7 +261,7 @@ class TestCash:
 
     def test_warnings_must_be_ticked(self, client, admin, party):
         cust, comp = party
-        future = (date.today() + timedelta(days=3)).isoformat()
+        future = (store_today() + timedelta(days=3)).isoformat()
         resp = _cash(client, admin, cust, comp, check_date=future)
         assert resp.status_code == 409
         assert "future_dated" in resp.json()["detail"]
@@ -368,7 +368,7 @@ class TestVoid:
         row = self._cashed(client, admin, party)
         with db_session():
             db.session.get(CashedCheck, row["id"]).store_day = (
-                date.today() - timedelta(days=1))
+                store_today() - timedelta(days=1))
             db.session.commit()
         resp = client.post(f"{CHECKS}/{row['id']}/void", headers=admin,
                            json={"reason": "x"})
@@ -410,7 +410,7 @@ class TestActivity:
         assert by["total"] == 2
         declined = client.get(f"{CHECKS}?status=declined", headers=admin).json()
         assert [r["reason"] for r in declined["rows"]] == ["No"]
-        today = client.get(f"{CHECKS}?day={date.today().isoformat()}",
+        today = client.get(f"{CHECKS}?day={store_today().isoformat()}",
                            headers=admin).json()
         assert today["total"] == 3
         assert client.get(f"{CHECKS}?status=bad", headers=admin).status_code == 422

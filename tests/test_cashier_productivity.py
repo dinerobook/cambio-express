@@ -6,8 +6,7 @@ rather than `created_by` (the login User who saved the row). The
 distinction matters for stores where one admin logs transfers on
 behalf of multiple cashiers.
 """
-from datetime import date
-from tests._app import db, db_session
+from tests._app import db, db_session, store_today
 
 
 def _admin_login(client, store_id):
@@ -50,7 +49,7 @@ def _make_transfer(client, store_id, *, send_date, amount, fee=2.0,
 
 def test_cashier_productivity_groups_by_employee_id(client, test_store_id):
     _admin_login(client, test_store_id)
-    today = date.today()
+    today = store_today()
     maria = _make_employee(client, test_store_id, name="Maria")
     carlos = _make_employee(client, test_store_id, name="Carlos")
     # Maria handled 3 transfers totaling $1500.
@@ -84,7 +83,7 @@ def test_cashier_productivity_marks_inactive(client, test_store_id):
     """Inactive cashiers still appear so historical productivity isn't
     lost when a roster row is deactivated."""
     _admin_login(client, test_store_id)
-    today = date.today()
+    today = store_today()
     quit_emp = _make_employee(client, test_store_id, name="Quit",
                                is_active=False)
     _make_transfer(client, test_store_id, send_date=today,
@@ -127,7 +126,7 @@ def test_cashier_productivity_listed_in_report_center(client, test_store_id):
 
 def test_cashier_productivity_csv_export(client, test_store_id):
     from tests.conftest import login_admin
-    today = date.today()
+    today = store_today()
     maria = _make_employee(client, test_store_id, name="Maria")
     _make_transfer(client, test_store_id, send_date=today, amount=500,
                    employee_id=maria, employee_name="Maria")
