@@ -28,7 +28,7 @@ from api.Modules.Auth.Models import User
 from api.Modules.Auth.Services import resolve_superadmin_user
 from api.Modules.Auth.Services.principal import revoke_refresh_tokens
 from api.Modules.Staff.Services import (
-    has_platform, platform_user, require_may_delete, require_platform,
+    platform_user, require_may_delete, require_platform,
 )
 from api.Core.Permissions.matrix_update import (
     GlobalPermissionMatrix, NamedStorePermissionMatrix,
@@ -64,7 +64,6 @@ from api.Modules.Superadmin.Requests import (
     SuperadminCompPlanRequest,
     SuperadminCompPlanResponse,
     SuperadminExtendTrialRequest,
-    SuperadminImpersonateRequest,
     SuperadminExtendTrialResponse,
     SuperadminMaintenanceRequest,
     SuperadminStoreEmailRequest,
@@ -773,7 +772,6 @@ def stop_impersonation_route(
 )
 def impersonate_route(
     response: Response,
-    body: SuperadminImpersonateRequest | None = None,
     user_id: int = Path(..., ge=1),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
@@ -797,20 +795,10 @@ def impersonate_route(
     would 401 every call and the superadmin would only see a login
     bounce. Enable the login first, impersonate, disable again.
 
-    ``mode: read_only`` adds ``impersonation_mode = read_only`` and
-    ``api.Core.ReadOnlyImpersonation`` refuses every write on the
-    token — look, never touch.
-
-    Platform staff: "view only" needs ``sa_impersonate_view`` (or
-    the change switch), a full session ``sa_impersonate_change``, and
-    a staff user signs in only as store logins."""
-    body = body or SuperadminImpersonateRequest()
-    if body.mode == "read_only" and not has_platform(
-        db, claims, "sa_impersonate_change", "update",
-    ):
-        actor = _gate(db, claims, "sa_impersonate_view", "update")
-    else:
-        actor = _gate(db, claims, "sa_impersonate_change", "update")
+    There is one kind of session: the person's own (owner,
+    2026-12-02, no view-only sign-in). Platform staff need the one
+    switch ``sa_impersonate`` and sign in only as store logins."""
+    actor = _gate(db, claims, "sa_impersonate", "update")
     from api.Modules.Auth.Services.jwt_issuer import JWTIssuer, issue_access_token
     from api.Modules.Auth.Services.login import permissions_for
     from api.Modules.Tenancy.Models import User
@@ -846,8 +834,6 @@ def impersonate_route(
         # "superadmin" or "staff": the audit suffix names which.
         "impersonator_role": sa.role or "",
     }
-    if body.mode == "read_only":
-        extra["impersonation_mode"] = "read_only"
     token = issue_access_token(
         issuer, ttl_seconds=IMPERSONATION_TTL_SECONDS, extra=extra,
     )
@@ -857,7 +843,6 @@ def impersonate_route(
         target_id=str(user.id),
         details=(
             f"User {user.username} (role={user.role}, store_id={user.store_id})"
-            + (" read-only" if body.mode == "read_only" else "")
         ),
     )
     set_access_token_cookie(response, token)

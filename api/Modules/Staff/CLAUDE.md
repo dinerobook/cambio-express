@@ -70,8 +70,9 @@ permissions.
   A staff person who owns a store signs in there with a different
   email.
 - **Impersonation.**
-  - "View only" needs `sa_impersonate_view` (or the change switch).
-    A full session needs `sa_impersonate_change`.
+  - One switch, `sa_impersonate` ("Sign in as a store user"), the
+    grid's last box. There is no view-only sign-in, for anyone
+    (owner, 2026-12-02).
   - A staff user signs in only as store logins.
   - The token carries `impersonator_role`, and audit rows say
     "(via staff <name>)".

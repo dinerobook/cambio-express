@@ -45,11 +45,6 @@ STAFF_AREA_GROUPS: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ..
         ("sa_staff", PAGE),
         ("sa_staff_roles", PAGE),
     )),
-    ("sign_in_as", (
-        ("sa_impersonate_view", SWITCH),
-        ("sa_impersonate_change", SWITCH),
-        ("sa_developer", (READ,)),
-    )),
     ("platform", (
         ("sa_permissions", (READ, UPDATE)),
         ("sa_feature_flags", PAGE),
@@ -70,6 +65,14 @@ STAFF_AREA_GROUPS: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ..
     ("tickets", (
         ("sa_tickets", (READ, UPDATE)),
         ("sa_ticket_takeover", SWITCH),
+    )),
+    # "Sign in as a store user" is ONE switch and the grid's very last
+    # box (owner, 2026-12-02: "impersonate ki permission wala box sub
+    # se end mein"). There is no view-only sign-in. The Developer tab
+    # opens only inside such a session, so it sits just before it.
+    ("sign_in_as", (
+        ("sa_developer", (READ,)),
+        ("sa_impersonate", SWITCH),
     )),
 )
 

@@ -15,7 +15,6 @@ import {
 } from "../api/superadmin";
 import { RolePill } from "../components/RolePill";
 import { apiErrorMessage } from "../lib/api";
-import { canDo } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
 import { startImpersonation } from "../lib/impersonation";
 import { csvTimestamp, formatDate } from "../lib/datetime";
@@ -44,7 +43,7 @@ import { t as translate, tn, useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
 type UserAction =
-  | "toggle" | "reset2fa" | "resetpw" | "impersonate" | "view" | "revokesessions";
+  | "toggle" | "reset2fa" | "resetpw" | "impersonate" | "revokesessions";
 
 const ROLES = ["admin", "employee", "owner", "superadmin", "staff", "support"];
 
@@ -56,7 +55,6 @@ const CONFIRM_TITLES: Record<UserAction, MessageKey> = {
   reset2fa: "saUsers.titleReset2fa",
   resetpw: "saUsers.titleResetPw",
   revokesessions: "saUsers.titleRevoke",
-  view: "saUsers.titleView",
   impersonate: "saUsers.titleImpersonate",
 };
 
@@ -65,7 +63,6 @@ const CONFIRM_MESSAGES: Record<UserAction, MessageKey> = {
   reset2fa: "saUsers.confirmReset2fa",
   resetpw: "saUsers.confirmResetPw",
   impersonate: "saUsers.confirmImpersonate",
-  view: "saUsers.confirmView",
   revokesessions: "saUsers.confirmRevoke",
 };
 
@@ -138,10 +135,7 @@ export default function SuperadminUsers() {
         toast({ message: t("saUsers.pwReset"), tone: "success" });
         refresh();
       } else if (action === "impersonate") {
-        await startImpersonation(userId, "full");
-        return;
-      } else if (action === "view") {
-        await startImpersonation(userId, "read_only");
+        await startImpersonation(userId);
         return;
       } else if (action === "revokesessions") {
         const res = await revokeUserSessions(userId);
@@ -272,7 +266,6 @@ export default function SuperadminUsers() {
           : ""}
         confirmLabel={
           confirmAction?.action === "impersonate" ? t("saUsers.signInAs")
-          : confirmAction?.action === "view" ? t("saUsers.viewReadOnly")
           : confirmAction?.action === "revokesessions" ? t("saUsers.titleRevoke")
           : t("common.confirm")
         }
@@ -415,19 +408,10 @@ function userColumns({ busyId, onAction, onChangeRole }: {
               perm: "sa_user_2fa.update",
             }] : []),
             {
-              // "View only" needs either impersonation switch; a
-              // full sign-in only the change one.
-              label: t("saUsers.viewAs"),
-              onClick: () => onAction(u, "view"),
-              disabled: busyId === u.id,
-              hidden: !canDo("sa_impersonate_view.update")
-                && !canDo("sa_impersonate_change.update"),
-            },
-            {
               label: t("saUsers.impersonate"),
               onClick: () => onAction(u, "impersonate"),
               disabled: busyId === u.id,
-              perm: "sa_impersonate_change.update",
+              perm: "sa_impersonate.update",
             },
             {
               label: t("saUsers.titleRevoke"),

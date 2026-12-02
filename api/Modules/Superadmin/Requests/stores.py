@@ -262,15 +262,6 @@ class SuperadminChangeRoleRequest(BaseModel):
     role: Literal["admin", "employee", "owner"]
 
 
-class SuperadminImpersonateRequest(BaseModel):
-    """POST body for /superadmin/impersonate/{id}. ``read_only``
-    mints a token every write is refused on (see
-    ``api.Core.ReadOnlyImpersonation``)."""
-    model_config = ConfigDict(extra="forbid")
-
-    mode: Literal["full", "read_only"] = "full"
-
-
 class SuperadminCompPlanRequest(BaseModel):
     """POST body for /superadmin/stores/{id}/comp-plan."""
     model_config = ConfigDict(extra="forbid")
@@ -342,7 +333,6 @@ __all__ = [
     "SuperadminCompPlanRequest",
     "SuperadminCompPlanResponse",
     "SuperadminExtendTrialRequest",
-    "SuperadminImpersonateRequest",
     "SuperadminExtendTrialResponse",
     "SuperadminMaintenanceRequest",
     "SuperadminStoreCreateRequest",

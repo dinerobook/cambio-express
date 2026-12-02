@@ -13,7 +13,6 @@ from api.Modules.Superadmin.Requests.stores import (
     SuperadminCompPlanRequest,
     SuperadminCompPlanResponse,
     SuperadminExtendTrialRequest,
-    SuperadminImpersonateRequest,
     SuperadminExtendTrialResponse,
     SuperadminMaintenanceRequest,
     SuperadminOwnerLinkCreateRequest,

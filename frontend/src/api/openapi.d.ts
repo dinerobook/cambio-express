@@ -6488,13 +6488,9 @@ export interface paths {
          *     would 401 every call and the superadmin would only see a login
          *     bounce. Enable the login first, impersonate, disable again.
          *
-         *     ``mode: read_only`` adds ``impersonation_mode = read_only`` and
-         *     ``api.Core.ReadOnlyImpersonation`` refuses every write on the
-         *     token — look, never touch.
-         *
-         *     Platform staff: "view only" needs ``sa_impersonate_view`` (or
-         *     the change switch), a full session ``sa_impersonate_change``, and
-         *     a staff user signs in only as store logins.
+         *     There is one kind of session: the person's own (owner,
+         *     2026-12-02, no view-only sign-in). Platform staff need the one
+         *     switch ``sa_impersonate`` and sign in only as store logins.
          */
         post: operations["impersonate_route_superadmin_impersonate__user_id__post"];
         delete?: never;
@@ -13008,8 +13004,6 @@ export interface components {
             by_name: string;
             /** By User Id */
             by_user_id: number;
-            /** Read Only */
-            read_only: boolean;
         };
         /** ImportDepartmentRow */
         ImportDepartmentRow: {
@@ -19471,20 +19465,6 @@ export interface components {
             trial_ends_at: string;
             /** Trial Status */
             trial_status: string;
-        };
-        /**
-         * SuperadminImpersonateRequest
-         * @description POST body for /superadmin/impersonate/{id}. ``read_only``
-         *     mints a token every write is refused on (see
-         *     ``api.Core.ReadOnlyImpersonation``).
-         */
-        SuperadminImpersonateRequest: {
-            /**
-             * Mode
-             * @default full
-             * @enum {string}
-             */
-            mode: "full" | "read_only";
         };
         /** SuperadminImpersonateResponse */
         SuperadminImpersonateResponse: {
@@ -34431,11 +34411,7 @@ export interface operations {
                 db_access_token?: string | null;
             };
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["SuperadminImpersonateRequest"] | null;
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

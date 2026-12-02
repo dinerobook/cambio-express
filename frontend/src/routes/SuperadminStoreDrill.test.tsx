@@ -127,20 +127,13 @@ beforeEach(() => {
 });
 
 describe("<SuperadminStoreDrill> impersonation", () => {
-  // The page navigates away on success, so each mode gets its own
-  // render (the buttons stay busy once one has fired).
-  it("'View as' starts a read-only session", async () => {
+  // One kind of session: there is no "View as" (owner, 2026-12-02).
+  it("'Sign in as' is the only sign-in button", async () => {
     renderPage();
     await screen.findByText("Maria Lopez");
-    await userEvent.click(screen.getByRole("button", { name: "View as" }));
-    expect(startImpersonation).toHaveBeenCalledWith(42, "read_only");
-  });
-
-  it("'Sign in as' starts a full session", async () => {
-    renderPage();
-    await screen.findByText("Maria Lopez");
+    expect(screen.queryByRole("button", { name: "View as" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Sign in as" }));
-    expect(startImpersonation).toHaveBeenCalledWith(42, "full");
+    expect(startImpersonation).toHaveBeenCalledWith(42);
   });
 });
 
@@ -459,7 +452,7 @@ describe("<SuperadminStoreDrill> as platform staff", () => {
     window.localStorage.setItem("db.identity", JSON.stringify({
       user_id: 5, username: "staffer", full_name: "Platform Staff",
       role: "staff", store_id: null,
-      permissions: ["sa_stores.read", "sa_store_credit.update", "sa_impersonate_view.update"],
+      permissions: ["sa_stores.read", "sa_store_credit.update"],
     }));
   });
 
@@ -467,7 +460,6 @@ describe("<SuperadminStoreDrill> as platform staff", () => {
     renderPage();
     await screen.findByText("Maria Lopez");
     expect(screen.getByRole("button", { name: "Credit account" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "View as" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Freeze" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Email admin" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sign in as" })).not.toBeInTheDocument();
