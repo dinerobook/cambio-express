@@ -140,7 +140,8 @@ is in the file named after the arrow.
     (`api/Modules/Auth/Services/totp.py`) is the single role gate; a
     browser remembered on the 2FA step skips the code for 30 days,
     after the password, never instead of it; a passkey login (not
-    built yet) is the one future carve-out.
+    built yet) is the one future carve-out. `LOCAL_2FA_OFF=1` skips it
+    on a developer's computer only, never on a deployed server.
     → `api/Modules/Auth/CLAUDE.md`
 14. **Every paginated table live-searches** through
     `useUrlFilterState` (300 ms, 2-char minimum, filters in the URL)

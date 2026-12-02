@@ -11,6 +11,8 @@ Why these live in the Auth module:
   controllers can call the same code as Flask.
 """
 import hashlib
+import logging
+import os
 import secrets
 
 import pyotp
@@ -38,6 +40,37 @@ def needs_totp(user: User | None) -> bool:
     """Which users must show a TOTP/passkey factor at login. Mirrors
     the legacy `_needs_totp(user)`."""
     return bool(user and user.role in _TOTP_REQUIRED_ROLES)
+
+
+# Local-only switch (owner, 2026-12-02): "local per band rakho aur live
+# per khula rakho". On a developer's computer the superadmin may sign
+# in with the password alone; on the live site 2FA is always asked.
+LOCAL_2FA_OFF_ENV = "LOCAL_2FA_OFF"
+_ON = ("1", "true", "yes", "on")
+_log = logging.getLogger(__name__)
+
+
+def _looks_live() -> bool:
+    """Any sign that this is a deployed server. Render sets ``RENDER``
+    on every service (it cannot be removed), and live serves
+    ``APP_BASE_URL=https://dinerobook.com``. When in doubt it is live."""
+    return bool(
+        os.environ.get("RENDER")
+        or os.environ.get("APP_BASE_URL", "").strip().lower().startswith("https://")
+        or os.environ.get("ENVIRONMENT", "").strip().lower() in ("production", "staging")
+    )
+
+
+def local_2fa_off() -> bool:
+    """True only when ``LOCAL_2FA_OFF=1`` is set AND nothing says this
+    is a deployed server. Set on Render it is ignored (and logged), so
+    live keeps 2FA whatever the env says (invariant 13)."""
+    if os.environ.get(LOCAL_2FA_OFF_ENV, "").strip().lower() not in _ON:
+        return False
+    if _looks_live():
+        _log.warning("auth.local_2fa_off_ignored: %s is set on a deployed server", LOCAL_2FA_OFF_ENV)
+        return False
+    return True
 
 
 def is_enrolled(user: User | None) -> bool:
