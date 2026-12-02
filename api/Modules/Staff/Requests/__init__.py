@@ -20,10 +20,14 @@ class StaffAreaGroupRow(BaseModel):
 
 class StaffAreasResponse(BaseModel):
     """Every staff permission, grouped, plus what the caller may hand
-    out (``mine``; every grant for the superadmin)."""
+    out (``mine``; every grant for the superadmin). The Store tab:
+    every store permission (``store_areas``, in the store grid's
+    order) and the caller's own Store boxes (``mine_store``)."""
     model_config = ConfigDict(extra="forbid")
     groups: list[StaffAreaGroupRow]
     mine: list[str]
+    store_areas: list[StaffAreaRow]
+    mine_store: list[str]
     is_superadmin: bool
 
 
@@ -32,6 +36,9 @@ class StaffRoleRow(BaseModel):
     id: int
     name: str
     grants: list[str]
+    # The Store tab: what a member may do while signed in as a store
+    # login (``daily_book.read``).
+    store_grants: list[str]
     members: int
     created_by_name: str
     can_delete: bool
@@ -57,10 +64,13 @@ class StaffRoleDetailResponse(BaseModel):
 
 
 class StaffRoleWriteRequest(BaseModel):
-    """``grants`` are ``area.action`` strings (``sa_stores.read``)."""
+    """``grants`` are ``area.action`` strings (``sa_stores.read``);
+    ``store_grants`` the Store tab's (``daily_book.read``). Leaving
+    ``store_grants`` out keeps the role's Store tab as it is."""
     model_config = ConfigDict(extra="forbid")
     name: str = Field(..., min_length=1, max_length=60)
     grants: list[str] = Field(default_factory=list, max_length=200)
+    store_grants: list[str] | None = Field(None, max_length=200)
 
 
 class StaffRow(BaseModel):
