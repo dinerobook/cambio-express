@@ -212,6 +212,9 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/settings/referrals", perm: "settings.read", roles: ["admin"] },
   { path: "/subscribe", perm: "settings.update", roles: ["admin"] },
   { path: "/subscribe/success", perm: "settings.update", roles: ["admin"] },
+  // Filing a ticket is a store person's; platform logins answer them
+  // on Customers → Tickets, so the footer Support link hides for them.
+  { path: "/account/tickets", roles: ["admin", "employee", "owner"] },
   { path: "/account/*", open: true },
 
   // ── Owner umbrella ─────────────────────────────────────────
@@ -229,8 +232,6 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/superadmin/tickets", perm: "sa_tickets.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/dashboard", perm: "sa_dashboard.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/stores", perm: "sa_stores.read", roles: PLATFORM_ROLES },
-  { path: "/superadmin/stores/new", perm: "sa_stores.create", roles: PLATFORM_ROLES },
-  { path: "/superadmin/stores/:id/edit", perm: "sa_stores.update", roles: PLATFORM_ROLES },
   { path: "/superadmin/stores/:id/drill", perm: "sa_stores.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/setup-progress", perm: "sa_setup_progress.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/users", perm: "sa_users.read", roles: PLATFORM_ROLES },

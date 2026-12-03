@@ -32,6 +32,7 @@ from api.Modules.Auth.Services.jwt_issuer import (
 )
 from api.Modules.Auth.Services.totp import (
     is_enrolled,
+    local_2fa_off,
     needs_totp,
 )
 from typing import Any
@@ -168,7 +169,8 @@ def _issue_full_login(user: User, db: Session) -> LoginResult:
 def _maybe_pending_2fa(db: Session, user: User) -> LoginPendingResult | None:
     """If `user` is in a TOTP-required role, gate the login behind
     the 2FA hop. Returns a pending result, or None if no 2FA hop is
-    needed (caller mints a full access token).
+    needed (caller mints a full access token): the role needs no 2FA,
+    or `local_2fa_off()` (a developer's computer, never live).
 
     Two pending shapes:
     - `enroll_required=False` (already enrolled) — SPA goes to
@@ -177,6 +179,10 @@ def _maybe_pending_2fa(db: Session, user: User) -> LoginPendingResult | None:
       SPA goes to /app/login/2fa/enroll to mint a secret + scan QR.
     """
     if not needs_totp(user):
+        return None
+    if local_2fa_off():
+        # Local computer only (`LOCAL_2FA_OFF=1`, never on a deployed
+        # server): the password alone signs the superadmin in.
         return None
     _require_store_open(db, user)
     from api.Modules.Auth.Models import RecoveryCode

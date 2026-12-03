@@ -19,6 +19,9 @@ python -m scripts.backfill_federal_tax       # one-shot — recompute Transfer.f
 ```
 Set `DEV_RELOAD=1` for hot-reload on Python edits. The Vite dev server
 (port 5173) handles SPA reload on its own.
+Set `LOCAL_2FA_OFF=1` to sign in as the superadmin with the password
+alone on your own computer; a deployed server ignores it (invariant 13,
+`api/Modules/Auth/CLAUDE.md`).
 
 **Prefer Postgres for dev** (parity with prod):
 ```bash

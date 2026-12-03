@@ -3,6 +3,7 @@ import { NavLink, useLocation } from "react-router-dom";
 
 import { CountBadge } from "./ui";
 import { sectionSlug } from "./navConfig";
+import { canAccess } from "../lib/access";
 import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 import styles from "./SlimSidebar.module.css";
@@ -19,6 +20,11 @@ export interface NavItem {
   /** One-line description shown under the label on the section-hub
    *  tile grid. Optional — tiles without one render label-only. */
   desc?: string;
+  /** Other tabs of the same page, in order. Someone who may not open
+   *  `to` but may open one of these gets the item pointing there
+   *  (a staff role with Staff roles but not Staff), so a tab never
+   *  becomes unreachable. */
+  alt?: string[];
 }
 
 export interface NavGroup {
@@ -209,7 +215,10 @@ export function SlimSidebar({
           >
             {/* Header doubles as a link into the section's tile
                 hub — the fast list stays below for repeat nav, the
-                header opens the polished "pick where to go" grid. */}
+                header opens the polished "pick where to go" grid.
+                Only for someone who may open the hub (the accountant
+                may not): otherwise it is the plain heading. */}
+            {canAccess(`/hub/${sectionSlug(activeGroup.title)}`) ? (
             <NavLink
               to={`/hub/${sectionSlug(activeGroup.title)}`}
               className={styles.flyoutHeader}
@@ -233,6 +242,12 @@ export function SlimSidebar({
                 </svg>
               </span>
             </NavLink>
+            ) : (
+              <div className={styles.flyoutHeader}>
+                <span className={styles.flyoutHeaderIcon}>{activeGroup.icon}</span>
+                <span className={styles.flyoutHeaderTitle}>{navWord(activeGroup.title)}</span>
+              </div>
+            )}
             <div className={styles.itemList}>
               {activeGroup.items.map((item) => (
                 <NavLink
@@ -265,7 +280,11 @@ export function SlimSidebar({
         {groups.map((group) => (
           <div key={group.title} className={styles.drawerGroup}>
             {/* Direct-link group: the title IS the destination, no
-                /hub landing and no sub-item list. */}
+                /hub landing and no sub-item list. A section title is a
+                link to its hub only for someone who may open it. */}
+            {!group.to && !canAccess(`/hub/${sectionSlug(group.title)}`) ? (
+              <span className={styles.drawerGroupTitle}>{navWord(group.title)}</span>
+            ) : (
             <NavLink
               to={group.to ?? `/hub/${sectionSlug(group.title)}`}
               end={group.end}
@@ -278,6 +297,7 @@ export function SlimSidebar({
                 ? <><span className={styles.itemIcon}>{group.icon}</span><span>{navWord(group.title)}</span></>
                 : navWord(group.title)}
             </NavLink>
+            )}
             <div className={styles.itemList}>
               {group.items.map((item) => (
                 <NavLink

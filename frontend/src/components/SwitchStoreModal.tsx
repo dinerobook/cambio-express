@@ -16,6 +16,7 @@ import {
   useToast,
 } from "./ui";
 import styles from "./SwitchStoreModal.module.css";
+import { BUSINESS_TYPE_OPTIONS } from "../lib/businessTypes";
 
 // The owner's Switch Store modal (U-2 — single-dashboard
 // principle, patterned on the competitor's picker): search by
@@ -146,10 +147,9 @@ function SwitchStoreBody({ onClose }: { onClose: () => void }) {
             onChange={(e) => setNewType(e.target.value)}
             disabled={busy}
           >
-            <option value="cstore">{t("switchStore.typeCstore")}</option>
-            <option value="gas_station">{t("switchStore.typeGasStation")}</option>
-            <option value="grocery">{t("switchStore.typeGrocery")}</option>
-            <option value="msb_hybrid">{t("switchStore.typeMsbHybrid")}</option>
+            {BUSINESS_TYPE_OPTIONS.map((b) => (
+              <option key={b.value} value={b.value}>{t(b.label)}</option>
+            ))}
           </Select>
         </Field>
         <div className={styles.footer}>

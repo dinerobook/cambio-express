@@ -620,12 +620,9 @@ routers so a new control cannot ship without its role gate, a typed
 body and an audit call.
 
 **2026-10-08 — superadmin controls, round 2** (the follow-up PR).
-*Read-only impersonation*: `POST /superadmin/impersonate/{id}` with
-`{"mode": "read_only"}` mints a token whose every write is refused
-by `api/Core/ReadOnlyImpersonation.py` (403, reason
-`read_only_impersonation`; `/auth/*` and the stop route exempt);
-"View as" sits next to "Sign in as" on the Users page and the
-store page. *Comp plan*: `POST /superadmin/stores/{id}/comp-plan`
+*Read-only impersonation* ("View as") was added here and removed on
+2026-12-02 at the owner's request: there is one kind of sign-in.
+*Comp plan*: `POST /superadmin/stores/{id}/comp-plan`
 (`Superadmin/Services/comp.py`) puts a store on a free Basic/Pro
 plan — a paying store's Stripe subscription is PAUSED
 (`pause_collection: void`), not cancelled, and

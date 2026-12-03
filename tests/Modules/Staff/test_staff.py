@@ -341,7 +341,7 @@ def test_staff_never_touch_the_superadmin(client, sa):
     rid = _role(client, sa, "Users", [
         "sa_users.update", "sa_user_active.update", "sa_user_2fa.update",
         "sa_user_password.update", "sa_user_sessions.update",
-        "sa_impersonate_change.update",
+        "sa_impersonate.update",
     ])
     _staff(client, sa, "ali", rid)
     h = _login(client, "ali")
@@ -362,22 +362,31 @@ def test_staff_act_only_on_store_logins(client, sa):
     assert client.post(f"/api/v2/superadmin/users/{zara}/toggle-active", headers=h).status_code == 404
 
 
-def test_impersonation_switches(client, sa, test_store_id):
+def test_sign_in_as_is_one_switch(client, sa, test_store_id):
+    """One switch, no view-only session (owner, 2026-12-02)."""
     from api.Modules.Tenancy.Models import User
     with db_session():
         target = db.session.query(User).filter_by(store_id=test_store_id, role="admin").first().id
-    rid = _role(client, sa, "Look", ["sa_impersonate_view.update"])
-    _staff(client, sa, "ali", rid)
-    h = _login(client, "ali")
-    full = client.post(f"/api/v2/superadmin/impersonate/{target}", headers=h)
-    assert full.status_code == 403
-    look = client.post(
-        f"/api/v2/superadmin/impersonate/{target}", headers=h, json={"mode": "read_only"},
+    rid = _role(client, sa, "Stores", ["sa_stores.read"])
+    _staff(client, sa, "zara", rid)
+    without = client.post(
+        f"/api/v2/superadmin/impersonate/{target}", headers=_login(client, "zara"),
     )
-    assert look.status_code == 200, look.text
-    claims = jwt.decode(look.get_json()["token"], options={"verify_signature": False})
-    assert claims["impersonation_mode"] == "read_only"
+    assert without.status_code == 403
+    rid = _role(client, sa, "Sign in", ["sa_impersonate.update"])
+    _staff(client, sa, "ali", rid)
+    resp = client.post(
+        f"/api/v2/superadmin/impersonate/{target}", headers=_login(client, "ali"),
+    )
+    assert resp.status_code == 200, resp.text
+    claims = jwt.decode(resp.get_json()["token"], options={"verify_signature": False})
     assert claims["impersonator_role"] == "staff"
+    assert "impersonation_mode" not in claims
+    # The old two switches are gone from the grid.
+    areas = client.get("/api/v2/superadmin/staff-areas", headers=sa).get_json()
+    keys = [a["area"] for g in areas["groups"] for a in g["areas"]]
+    assert "sa_impersonate_view" not in keys and "sa_impersonate_change" not in keys
+    assert keys[-1] == "sa_impersonate"
 
 
 def test_tickets_view_only_cannot_claim(client, sa):

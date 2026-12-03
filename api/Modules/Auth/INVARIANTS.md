@@ -354,28 +354,15 @@ never touched. Rules the flow keeps:
 - the store gate still applies: a frozen or lapsed store shows
   the superadmin exactly the screen its users see.
 
-**Read-only mode.** The body `{"mode": "read_only"}` (default
-`"full"`) adds the claim `impersonation_mode: "read_only"`.
-`api/Core/ReadOnlyImpersonation.py` is a middleware, not a
-per-route check: every non-safe method (anything but GET / HEAD /
-OPTIONS) on such a token is refused with 403 `{"detail": …,
-"reason": "read_only_impersonation"}` before the handler runs, so
-a route added later is covered without remembering to. The only
-writes it lets through are the exact paths in `EXEMPT_PATHS`:
-`/auth/refresh`, `/auth/logout`, `/auth/switch-store`, the sign-in
-routes (`/auth/login*`, forgot / reset password — they never act on
-the bearer) and `/superadmin/impersonate/stop`. Never a prefix: the
-old `/auth/` prefix let a read-only viewer change the customer's
-e-mail (their login), password, passkeys and sessions.
-`/auth/switch-store` on an impersonation token (an impersonated
-owner entering a store) carries `impersonated_by`,
-`impersonator_name` and `impersonation_mode` onto the derived token
-and never outlives the impersonation token's `exp`. `session-status.impersonation.read_only` tells the banner
-to say "every save is blocked" instead of "recorded against them".
-The claim means nothing on a token without `impersonated_by`.
+**One kind of session.** There is no view-only sign-in, for the
+superadmin or for staff (owner, 2026-12-02): the route takes no body,
+and nothing refuses writes on an impersonation token beyond what the
+person's own permissions refuse. `/auth/switch-store` on an
+impersonation token (an impersonated owner entering a store) carries
+`impersonated_by`, `impersonator_name` and `impersonator_role` onto
+the derived token and never outlives the impersonation token's `exp`.
 
-Tests: `tests/Modules/Superadmin/test_impersonation.py`,
-`test_impersonation_read_only.py`.
+Tests: `tests/Modules/Superadmin/test_impersonation.py`.
 
 ### Disabled stores — the superadmin "Disable store" switch
 
@@ -501,8 +488,8 @@ there is no Casbin row and nothing baked in the token that matters.
   their own role or deletes their own login.
 - **No 2FA** (`needs_totp` is unchanged; the owner's call). Their
   refresh chain hard-expires after 7 days, like support.
-- **Impersonation by staff.** It needs `sa_impersonate_view` (read
-  only) or `sa_impersonate_change`. The token carries
+- **Impersonation by staff.** It needs the one switch
+  `sa_impersonate`. The token carries
   `impersonator_role: "staff"` (kept on switch-store), and audit rows
   say "(via staff X)". The Developer tab admits a staff impersonator
   only with `sa_developer.read`.
@@ -1014,9 +1001,6 @@ What needs a security discussion FIRST:
   impersonation honours overlays, `revoke_refresh_tokens` scopes.
 - `tests/Modules/Superadmin/test_impersonation.py` — the cookie,
   the claims, the audit trace, the stop route.
-- `tests/Modules/Superadmin/test_impersonation_read_only.py` — a
-  read-only token is refused every write (403 with the reason code),
-  still reads, can still stop, and a full token is unaffected.
 - `tests/Modules/Superadmin/test_user_controls.py` — superadmin
   password reset / disable / role change end the sessions.
 - `tests/Modules/Superadmin/test_route_contracts.py` — walks the

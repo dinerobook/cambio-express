@@ -16,13 +16,13 @@ import { navWord } from "../i18n/navWords";
 // so the words follow a language switch; sidebar pages keep their
 // sidebar name (navWord).
 const quickLinks = (): Array<{ to: string; title: string; desc: MessageKey }> => [
-  { to: "/owner/locations", title: navWord("Locations"), desc: "owner.qLocationsDesc" },
+  { to: "/owner/locations", title: navWord("All stores"), desc: "owner.qLocationsDesc" },
   { to: "/owner/connect", title: t("owner.qConnect"), desc: "owner.qConnectDesc" },
-  { to: "/owner/users", title: navWord("Team users"), desc: "owner.qUsersDesc" },
+  { to: "/owner/users", title: navWord("Users"), desc: "owner.qUsersDesc" },
   { to: "/owner/bulk-add-user", title: t("owner.qBulkAdd"), desc: "owner.qBulkAddDesc" },
   { to: "/owner/cross-store-defaults", title: navWord("Cross-store defaults"), desc: "owner.qDefaultsDesc" },
   { to: "/owner/activity", title: navWord("Activity stream"), desc: "owner.qActivityDesc" },
-  { to: "/owner/bulk-permissions", title: navWord("Bulk permissions"), desc: "owner.qBulkPermsDesc" },
+  { to: "/owner/bulk-permissions", title: navWord("Store roles"), desc: "owner.qBulkPermsDesc" },
   { to: "/account/notifications", title: navWord("Notifications"), desc: "owner.qNotificationsDesc" },
 ];
 

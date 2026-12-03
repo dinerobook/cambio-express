@@ -179,7 +179,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     title: "Enroll a cashier's passkey",
     keywords: "passkey enrollment register fingerprint face id",
     body:
-      "<p>Open Finance → Punch credentials, pick the cashier from "
+      "<p>Open People → Punch credentials, pick the cashier from "
       + "the dropdown, then click <strong>Register</strong>. The "
       + "browser will prompt for Touch ID / Windows Hello / a "
       + "security key. One passkey per cashier — re-register to "

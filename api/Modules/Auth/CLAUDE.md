@@ -40,6 +40,13 @@ truth:
   password change or a 2FA reset forgets every remembered browser.
   Signing out does not. `Services/remembered_browser.py`; tests:
   `tests/Modules/Auth/test_remembered_browser.py`.
+- **Local computer only: `LOCAL_2FA_OFF=1` (owner, 2026-12-02).** On a
+  developer's computer the superadmin signs in with the password
+  alone (`local_2fa_off()` in `Services/totp.py`, checked in
+  `_maybe_pending_2fa`). Any sign of a deployed server (`RENDER`, an
+  `https://` `APP_BASE_URL`, `ENVIRONMENT` production / staging) makes
+  it ignored and logged, so live always asks for the code. Never add
+  it to `render.yaml`. Tests: `tests/Modules/Auth/test_local_2fa_off.py`.
 - **Passkey carve-out (FORWARD INVARIANT — not yet implemented).**
   Passkey *registration* exists; a passkey *login* does not. When it
   lands, the passkey finish route may grant full access directly after

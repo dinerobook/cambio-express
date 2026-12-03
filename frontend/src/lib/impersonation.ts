@@ -12,23 +12,16 @@
 // shell was built for the superadmin; a reload rebuilds all of it
 // for the customer in one step instead of chasing stale state.
 
-import {
-  impersonateUser, stopImpersonationRequest, type ImpersonationMode,
-} from "../api/superadmin";
+import { impersonateUser, stopImpersonationRequest } from "../api/superadmin";
 import { clearAccessToken, refreshToken, setAccessToken } from "./auth";
 
 /** Where the superadmin lands after stepping back out. */
 export const IMPERSONATION_RETURN_PATH = "/app/superadmin/users";
 
-/**
- * `mode` "full" acts as the person; "read_only" only looks (every
- * write is refused server-side, so a support agent can walk through
- * a customer's books without the risk of changing them).
- */
-export async function startImpersonation(
-  userId: number, mode: ImpersonationMode = "full",
-): Promise<void> {
-  const res = await impersonateUser(userId, mode);
+/** Sign in as the person: one kind of session, never view-only
+ *  (owner, 2026-12-02). */
+export async function startImpersonation(userId: number): Promise<void> {
+  const res = await impersonateUser(userId);
   // The cookie was set by the server; this caches the non-secret
   // claims (role, store, permissions) so the chrome renders the
   // customer's nav on first paint.

@@ -32,7 +32,6 @@ class MeResponse(_Strict):
 class ImpersonationInfo(_Strict):
     by_user_id: int
     by_name: str
-    read_only: bool
 
 
 class TrialBanner(_Strict):

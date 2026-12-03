@@ -73,7 +73,7 @@ draws the rest, the same on every screen:
 | Event | Pattern |
 |---|---|
 | Save/mutation succeeded, staying on page | `useToast()` `tone: "success"` |
-| Save succeeded, navigating away | toast FIRST, then navigate (see `SuperadminStoreForm`) |
+| Save succeeded, navigating away | toast FIRST, then navigate (see `StoreFormModal`: it closes, then opens the new store) |
 | Fetch failed (page/table data) | `<ErrorState message onRetry>` — always with retry; never `EmptyState` |
 | Mutation/form failed | `<Alert tone="error">` (root) + `<Field error>` (per-field) |
 | Data loading | list/table routes: `<TableStates>` (skeleton→error→empty); everything else: `<Loading />`. Never bare "Loading…" text, never an info Alert |
@@ -90,6 +90,46 @@ draws the rest, the same on every screen:
 | Tabs inside a popup or a box | `<TabsBar wrap>`: they wrap onto a second line instead of hiding the last tab behind a 4px scrollbar (daily book `BoxTabs`) |
 | The round help button (bottom-right) | nothing the person needs sits under it: `PageShell` leaves 5.5rem at the bottom of every page and a pinned `<FormActions>` bar keeps its right end clear |
 | Form has edits that are not saved | the unsaved-changes guard — see "Unsaved changes" below |
+
+### Popup or page — a short form never gets a page of its own
+
+Owner's standard (2026-12-03, from "Add new store" opening
+`/superadmin/stores/new`): adding or editing a simple thing happens
+in a `<Modal>` on the page that lists it (or on the thing's own page,
+for Edit). Clicking Add never takes the person somewhere else, and
+Cancel never has to find the way back.
+
+A **popup** when the form is short: about ten fields or fewer, in one
+or two sections, with no line items, no file uploads and no running
+money math. Examples: add / edit store (`StoreFormModal`), staff
+logins (`SuperadminStaff`), departments, bank rules, price book items,
+fuel grades, payroll entries.
+
+A **page** only when the form needs the room or the address:
+
+- line items or a growing table: purchase invoices, a return-check
+  batch;
+- money entry the person works through: transfers, the daily book,
+  the monthly P&L;
+- the record's own page, with history and actions around the form:
+  a returned check, a check customer;
+- tabs or a whole permission grid: an employee, a role;
+- a desk-app screen (`DeskPage`).
+
+How the popup is built:
+
+- the form is ONE component that both adds and edits (`storeId`
+  null = add);
+- the page mounts it only while open, so each open starts fresh;
+- `<Modal size="md|lg">` with a `<form>` body and `<ModalActions>`
+  as its last child;
+- on success: toast, refresh the queries the change touches, close.
+  After Add it may open the new thing's page;
+- no unsaved guard: closing a popup is explicit.
+
+Never a `/new` or `/:id/edit` route for a form that fits these
+rules. A form that grows past them becomes a page in the same PR
+that grows it, with the reason in the PR.
 
 ### Unsaved changes — one guard on every form
 
@@ -664,7 +704,7 @@ needed if the kit had been checked first.
   `RBAC_RESOURCE_ACTIONS`, it renders one box in the grid and never
   implies View. Don't model a switch as a whole create/view/edit/
   delete row.
-- Access is managed by ROLE, on Team → Roles & access
+- Access is managed by ROLE, on People → Roles & access
   (`/team/roles`). A person's login form picks a role and shows a
   one-line summary; the resources × actions grid renders there only
   for "Custom for this person only". Never put a role's full grid
@@ -766,16 +806,34 @@ This is enforced by the kit, not by per-page checks:
 - **Sidebar and section hubs** derive visibility from the same table
   (`filterNavForRole`). Nav items carry `roles` and `flag` only —
   never a duplicated `perm`.
-- **The platform side has one structure** (owner, 2026-12-01: no
-  duplicate pages, nothing scattered). The superadmin's and platform
-  staff's sidebar is:
-  - **Dashboard**, a direct link;
-  - **Customers**: Stores, Billing, Tickets;
-  - **People**: Users, Staff;
-  - **Reports**: Platform reports, Audit log, Email log, System
-    health;
-  - **Platform**: Announcements, Feature flags, Default permissions,
-    Rule templates, Maintenance.
+- **Every role's sidebar has one structure** (owner, 2026-12-03:
+  "People, Permissions, Stores … appear in different locations
+  depending on the section or role"). The groups come in one order,
+  with the same names, for every role; each person sees only the
+  items their role and access open, and a group with nothing left
+  disappears:
+
+  | Group | Store (admin, employee) | Owner | Platform (superadmin, staff) |
+  |---|---|---|---|
+  | **Dashboard** | a direct link | a direct link | a direct link |
+  | The work | **MSB**, **Retail** | **Stores**: All stores, Connect a store | **Customers**: Stores, Tickets |
+  | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | Users, Add user to stores, Store roles | Users, Staff, Default permissions |
+  | **Money** | Bank accounts, Bank transactions, Bank rules | Billing | Billing |
+  | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | P&L rollup, Cross-store reports, Check cashing report, Activity stream | Platform reports, Audit log, Email log, System health |
+  | **Setup** | Departments, Chart of accounts, TV display | Cross-store defaults, Owner settings | Announcements, Feature flags, Rule templates, Maintenance |
+  | **Account** | Settings, Notifications, My activity, Devices | the same | the same |
+
+  The rules behind it:
+  - **People** is where whoever signs in, and what each may do,
+    lives for every role: logins, staff and every roles or
+    permissions page. Never a role grid under Setup or the work.
+  - **Setup** is how the business is set up; **Account** is the
+    person's own pages only. A store setting never goes in Account.
+  - A new page joins the group its job belongs to, in the one order
+    above. A group that exists for one role only (the work groups)
+    names its roles; a shared group names the roles on each item.
+  - The URLs did not move with the groups (Departments is still
+    `/account/departments`); the trail follows the sidebar.
 
   A page with parts of its own shows them as **route tabs** under its
   header (`components/SuperadminTabs.tsx`, `StaffTabs`), never as

@@ -11719,16 +11719,11 @@
           "by_user_id": {
             "title": "By User Id",
             "type": "integer"
-          },
-          "read_only": {
-            "title": "Read Only",
-            "type": "boolean"
           }
         },
         "required": [
           "by_user_id",
-          "by_name",
-          "read_only"
+          "by_name"
         ],
         "title": "ImpersonationInfo",
         "type": "object"
@@ -27155,23 +27150,6 @@
           "trial_status"
         ],
         "title": "SuperadminExtendTrialResponse",
-        "type": "object"
-      },
-      "SuperadminImpersonateRequest": {
-        "additionalProperties": false,
-        "description": "POST body for /superadmin/impersonate/{id}. ``read_only``\nmints a token every write is refused on (see\n``api.Core.ReadOnlyImpersonation``).",
-        "properties": {
-          "mode": {
-            "default": "full",
-            "enum": [
-              "full",
-              "read_only"
-            ],
-            "title": "Mode",
-            "type": "string"
-          }
-        },
-        "title": "SuperadminImpersonateRequest",
         "type": "object"
       },
       "SuperadminImpersonateResponse": {
@@ -60358,7 +60336,7 @@
     },
     "/superadmin/impersonate/{user_id}": {
       "post": {
-        "description": "Sign the superadmin in AS another user so support can see\nexactly what the customer sees.\n\nThe token is minted with the person's live role, store and\npermission overlay (the same resolution login does), a\n``IMPERSONATION_TTL_SECONDS`` TTL and two extra claims \u2014\n``impersonated_by`` (the superadmin's user id) and\n``impersonator_name`` \u2014 that ``/auth/session-status`` surfaces\nfor the banner and ``audit_operator`` writes on every action\ntaken during the session. The SPA authenticates with the\nhttpOnly cookie, so the token is set there (the JSON copy is for\nAPI callers and tests). The superadmin's refresh cookie is left\nalone: ``POST /impersonate/stop`` + ``/auth/refresh`` is the\nway back.\n\nAn inactive login is refused (409): the live-principal check\nwould 401 every call and the superadmin would only see a login\nbounce. Enable the login first, impersonate, disable again.\n\n``mode: read_only`` adds ``impersonation_mode = read_only`` and\n``api.Core.ReadOnlyImpersonation`` refuses every write on the\ntoken \u2014 look, never touch.\n\nPlatform staff: \"view only\" needs ``sa_impersonate_view`` (or\nthe change switch), a full session ``sa_impersonate_change``, and\na staff user signs in only as store logins.",
+        "description": "Sign the superadmin in AS another user so support can see\nexactly what the customer sees.\n\nThe token is minted with the person's live role, store and\npermission overlay (the same resolution login does), a\n``IMPERSONATION_TTL_SECONDS`` TTL and two extra claims \u2014\n``impersonated_by`` (the superadmin's user id) and\n``impersonator_name`` \u2014 that ``/auth/session-status`` surfaces\nfor the banner and ``audit_operator`` writes on every action\ntaken during the session. The SPA authenticates with the\nhttpOnly cookie, so the token is set there (the JSON copy is for\nAPI callers and tests). The superadmin's refresh cookie is left\nalone: ``POST /impersonate/stop`` + ``/auth/refresh`` is the\nway back.\n\nAn inactive login is refused (409): the live-principal check\nwould 401 every call and the superadmin would only see a login\nbounce. Enable the login first, impersonate, disable again.\n\nThere is one kind of session: the person's own (owner,\n2026-12-02, no view-only sign-in). Platform staff need the one\nswitch ``sa_impersonate`` and sign in only as store logins.",
         "operationId": "impersonate_route_superadmin_impersonate__user_id__post",
         "parameters": [
           {
@@ -60404,23 +60382,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/SuperadminImpersonateRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "content": {

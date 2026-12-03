@@ -36,13 +36,13 @@ describe("PageCrumbs", () => {
   it("picks the longest matching sidebar route", () => {
     // /bank/rules sits under both /bank and /bank/rules.
     expect(trailAt("/bank/rules", <PageCrumbs />).map((c) => c.text))
-      .toEqual(["Finance", "Bank rules"]);
+      .toEqual(["Money", "Bank rules"]);
   });
 
   it("does not match a route that only shares a prefix of letters", () => {
     // /bank-transactions is its own item, not under /bank.
     expect(trailAt("/bank-transactions", <PageCrumbs />).map((c) => c.text))
-      .toEqual(["Finance", "Bank transactions"]);
+      .toEqual(["Money", "Bank transactions"]);
   });
 
   it("hangs a page the sidebar does not list under the page named", () => {
@@ -62,7 +62,7 @@ describe("PageCrumbs", () => {
   it("follows the person's own sidebar (owner)", () => {
     setCurrentIdentity({ ...TEST_ADMIN, role: "owner" });
     expect(trailAt("/owner/connect", <PageCrumbs />).map((c) => c.text))
-      .toEqual(["Owner", "Connect a store"]);
+      .toEqual(["Stores", "Connect a store"]);
   });
 
   it("shows only the page when the sidebar has no entry for it", () => {

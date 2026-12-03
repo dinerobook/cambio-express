@@ -198,12 +198,14 @@ describe("SuperadminUsers", () => {
     expect(fns.forcePasswordReset).toHaveBeenCalledWith(3);
   });
 
-  it("starts read-only impersonation from 'View as'", async () => {
+  it("signs in as the person from 'Impersonate' (no view-only option)", async () => {
     startImpersonation.mockResolvedValue(undefined);
     renderPage();
-    const dialog = await pick("ANA", "View as (read-only)");
-    await userEvent.click(within(dialog).getByRole("button", { name: "View read-only" }));
-    await waitFor(() => expect(startImpersonation).toHaveBeenCalledWith(1, "read_only"));
+    expect(within(rowOf("ANA")).queryByRole("button", { name: "View as (read-only)" }))
+      .not.toBeInTheDocument();
+    const dialog = await pick("ANA", "Impersonate");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Sign in as user" }));
+    await waitFor(() => expect(startImpersonation).toHaveBeenCalledWith(1));
   });
 
   it("shows a refused action on the page once the dialog closes", async () => {
@@ -268,8 +270,8 @@ describe("SuperadminUsers", () => {
     it("words each confirm and the role change in Spanish", async () => {
       fns.changeUserRole.mockResolvedValue({ ok: true, role: "owner" });
       renderPage();
-      let dialog = await pick("ANA", "Ver como (solo lectura)");
-      expect(dialog).toHaveTextContent('¿Ver la app como "ana"?');
+      let dialog = await pick("ANA", "Entrar como");
+      expect(dialog).toHaveTextContent('¿Entrar como "ana"?');
       expect(englishLeftovers(dialog, ["saUsers."])).toEqual([]);
       await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
       dialog = await pick("LUIS", "Cambiar el rol");
@@ -317,7 +319,6 @@ describe("SuperadminUsers as platform staff", () => {
     expect(within(row).queryByRole("button", { name: "Change role" })).not.toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Disable" })).not.toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Reset 2FA" })).not.toBeInTheDocument();
-    expect(within(row).queryByRole("button", { name: "View as (read-only)" })).not.toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Impersonate" })).not.toBeInTheDocument();
     // Creating a support login stays the superadmin's.
     expect(screen.queryByRole("button", { name: "Add support login" })).not.toBeInTheDocument();
