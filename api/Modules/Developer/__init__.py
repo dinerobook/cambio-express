@@ -11,7 +11,6 @@ Who may call it: only an impersonation token (``impersonated_by``)
 whose impersonator is still an active superadmin. Never the store's
 own people, its owner or an accountant, whatever their permissions.
 The store is the token's own (``resolve_store_scope``): no store id
-is read from the client. Every route is a GET, so it works on a
-read-only impersonation and writes no audit row (invariant 7 covers
+is read from the client. Every route is a GET and writes no audit row (invariant 7 covers
 mutations; starting the impersonation is audited).
 """

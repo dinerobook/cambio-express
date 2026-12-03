@@ -59,12 +59,11 @@ def _mk_user(store_id, role="admin"):
         return int(u.id), u.username
 
 
-def _impersonate(client, store_id, mode="full", role="admin"):
+def _impersonate(client, store_id, role="admin"):
     sa = {"Authorization": f"Bearer {login_superadmin(client)}"}
     uid, _ = _mk_user(store_id, role)
     resp = client.post(
         f"/api/v2/superadmin/impersonate/{uid}", headers=sa,
-        json={"mode": mode},
     )
     assert resp.status_code == 200, resp.text
     return {"Authorization": f"Bearer {resp.json()['token']}"}
@@ -114,11 +113,10 @@ def test_a_stranger_is_refused(client):
     assert client.get("/api/v2/developer/files").status_code == 401
 
 
-@pytest.mark.parametrize("mode", ["full", "read_only"])
 def test_a_superadmin_signed_in_as_the_store_gets_in(
-    client, test_store_id, files, mode,
+    client, test_store_id, files,
 ):
-    headers = _impersonate(client, test_store_id, mode=mode)
+    headers = _impersonate(client, test_store_id)
     resp = client.get("/api/v2/developer/files", headers=headers)
     assert resp.status_code == 200, resp.text
     body = resp.json()
@@ -246,7 +244,7 @@ def test_unknown_filters_are_refused(client, test_store_id, params):
 
 
 def test_detail_carries_the_xml_as_written(client, test_store_id, files):
-    headers = _impersonate(client, test_store_id, mode="read_only")
+    headers = _impersonate(client, test_store_id)
     resp = client.get(
         f"/api/v2/developer/files/{files['sale']}", headers=headers,
     )
@@ -284,7 +282,7 @@ def test_a_file_without_a_declaration_reads_as_utf8(client, test_store_id, files
 
 
 def test_raw_is_plain_text_never_xml(client, test_store_id, files):
-    headers = _impersonate(client, test_store_id, mode="read_only")
+    headers = _impersonate(client, test_store_id)
     resp = client.get(
         f"/api/v2/developer/files/{files['sale']}/raw", headers=headers,
     )

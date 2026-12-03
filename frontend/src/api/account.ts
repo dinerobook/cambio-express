@@ -208,8 +208,8 @@ export function useProfile() {
  *  `features`: module flags ON for this store, gating nav + routes.
  *  `permissions`: the LIVE effective list the shell adopts over the
  *  one cached at login. `trial`: topbar countdown, null when paid.
- *  `impersonation`: set while a superadmin is signed in AS this
- *  person; `read_only` sessions have every write refused. */
+ *  `impersonation`: set while a superadmin (or staff) is signed in
+ *  AS this person. */
 export type SessionStatus = components["schemas"]["SessionStatusResponse"];
 
 export type TrialBanner = components["schemas"]["TrialBanner"];

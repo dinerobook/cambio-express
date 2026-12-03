@@ -53,9 +53,6 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   sa_user_2fa: ["update"],
   sa_user_password: ["update"],
   sa_user_sessions: ["update"],
-  sa_impersonate_view: ["update"],
-  sa_impersonate_change: ["update"],
-  sa_developer: ["read"],
   sa_permissions: ["read", "update"],
   sa_discounts: ["read", "update"],
   sa_announce_email: ["update"],
@@ -68,6 +65,9 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   sa_health: ["read"],
   sa_tickets: ["read", "update"],
   sa_ticket_takeover: ["update"],
+  sa_developer: ["read"],
+  // "Sign in as a store user": one switch, the grid's last box.
+  sa_impersonate: ["update"],
 };
 
 /** The actions `resource` has, in the order `actions` lists them. */

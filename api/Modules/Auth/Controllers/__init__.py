@@ -1108,7 +1108,6 @@ def session_status_route(
             {
                 "by_user_id": int(impersonated_by),
                 "by_name": str(claims.get("impersonator_name") or ""),
-                "read_only": claims.get("impersonation_mode") == "read_only",
             }
             if impersonated_by is not None else None
         ),
@@ -2278,12 +2277,10 @@ def _resolve_switching_owner(db: Session, claims: dict[str, Any]):
 
 
 # Claims an impersonation token carries that a token derived from it
-# must keep: who is really behind the session, and whether it may
-# write at all. Dropping them turned a read-only look at an owner
-# into a full, unattributed admin session at their store.
+# must keep: who is really behind the session. Dropping them turned
+# a look at an owner's store into an unattributed admin session.
 _IMPERSONATION_CLAIMS = (
-    "impersonated_by", "impersonator_name", "impersonation_mode",
-    "impersonator_role",
+    "impersonated_by", "impersonator_name", "impersonator_role",
 )
 
 

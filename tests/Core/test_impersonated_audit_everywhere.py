@@ -37,11 +37,10 @@ def _mk_user(store_id, role="admin"):
         return u.id
 
 
-def _impersonate(client, user_id, mode=None):
+def _impersonate(client, user_id):
     sa = login_superadmin(client)
     resp = client.post(
         f"/api/v2/superadmin/impersonate/{user_id}", headers=_h(sa),
-        json={"mode": mode} if mode else None,
     )
     assert resp.status_code == 200, resp.text
     return resp.json()["token"]
@@ -134,18 +133,6 @@ def test_plain_write_has_no_superadmin_suffix(
     assert resp.status_code in ok, resp.text
     _, user_name, _ = _last_row(test_store_id, action)
     assert user_name == "admin@test.com"
-
-
-@pytest.mark.parametrize("write, action, ok", _WRITES)
-def test_read_only_impersonation_writes_nothing(
-    client, test_store_id, write, action, ok,
-):
-    uid = _mk_user(test_store_id)
-    token = _impersonate(client, uid, mode="read_only")
-    before = _count(test_store_id, action)
-    resp = write(client, _h(token), test_store_id)
-    assert resp.status_code == 403, resp.text
-    assert _count(test_store_id, action) == before
 
 
 class TestOwnerRoutes:
