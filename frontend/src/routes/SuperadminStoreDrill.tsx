@@ -17,7 +17,7 @@ import { clearStoreOverride, setStoreOverride } from "../api/featureFlags";
 import { canDo } from "../lib/access";
 import { startImpersonation } from "../lib/impersonation";
 import {
-  Alert, Button, ButtonLink, Card, ConfirmDialog, EmptyState, ErrorState,
+  Alert, Button, Card, ConfirmDialog, EmptyState, ErrorState,
   Field, Input, KpiCard, KpiGrid, Loading, Modal, MoneyInput,
   PageHeader, PageShell, Pill, Section, Select,
   Switch, Table, tdStyle, Textarea, thStyle, useToast,
@@ -31,6 +31,7 @@ import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { formatDate } from "../lib/datetime";
 import styles from "./SuperadminStoreDrill.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { StoreFormModal } from "../components/StoreFormModal";
 import { RolePermissionsEditor } from "../components/RolePermissionsEditor";
 import type { components } from "../api/openapi";
 
@@ -74,6 +75,7 @@ export default function SuperadminStoreDrill() {
   const t = useT();
   const toast = useToast();
   const toastApiError = useApiErrorToast();
+  const [editing, setEditing] = useState(false);
   const [showEmail, setShowEmail] = useState(false);
   const [emailSubject, setEmailSubject] = useState("");
   const [emailBody, setEmailBody] = useState("");
@@ -287,15 +289,18 @@ export default function SuperadminStoreDrill() {
                 >
                   {data.store.is_active ? t("saDrill.disable") : t("saDrill.enable")}
                 </Button>
-                <ButtonLink
-                  to={`/superadmin/stores/${data.store.id}/edit`}
+                <Button
                   tone="secondary" size="sm" perm="sa_stores.update"
+                  onClick={() => setEditing(true)}
                 >
                   {t("common.edit")}
-                </ButtonLink>
+                </Button>
               </div>
             )}
           />
+          {editing && (
+            <StoreFormModal storeId={data.store.id} onClose={() => setEditing(false)} />
+          )}
 
           {data.store.frozen && (
             <Alert tone="warning">

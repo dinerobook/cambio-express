@@ -20,6 +20,7 @@ import {
 } from "../components/ui";
 import styles from "./SuperadminStores.module.css";
 import { StoresTabs } from "../components/SuperadminTabs";
+import { StoreFormModal } from "../components/StoreFormModal";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
 import { t as translate, tn, useT } from "../i18n";
@@ -50,6 +51,7 @@ export default function SuperadminStores() {
   });
   const qc = useQueryClient();
   const toast = useToast();
+  const [adding, setAdding] = useState(false);
   const [bulkAction, setBulkAction] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
@@ -108,12 +110,13 @@ export default function SuperadminStores() {
           ? tn(q.length >= 2 ? "saStores.matches" : "saStores.stores", data.total, fmtNumber)
           : "—"}
         actions={(
-          <ButtonLink tone="primary" to="/superadmin/stores/new">
+          <Button tone="primary" perm="sa_stores.create" onClick={() => setAdding(true)}>
             {t("saStores.newStore")}
-          </ButtonLink>
+          </Button>
         )}
       />
       <StoresTabs />
+      {adding && <StoreFormModal onClose={() => setAdding(false)} />}
 
       {canBulk && selected.length > 0 && (
         <div className={styles.bulkBar}>

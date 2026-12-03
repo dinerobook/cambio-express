@@ -1,4 +1,10 @@
-/* Page-specific styles for SuperadminStoreForm.tsx. */
+/* The platform's Add store / Edit store popup (StoreFormModal.tsx). */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
 
 .sectionTitle {
   font-size: 0.78rem;
@@ -6,7 +12,7 @@
   text-transform: uppercase;
   font-weight: 600;
   color: var(--db-text-muted);
-  margin: 1.5rem 0 0.75rem;
+  margin-top: 0.5rem;
 }
 
 .formGrid {
