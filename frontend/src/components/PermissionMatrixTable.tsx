@@ -65,9 +65,8 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   sa_user_sessions: "perm.sa_user_sessions",
   sa_staff: "perm.sa_staff",
   sa_staff_roles: "perm.sa_staff_roles",
-  sa_impersonate_view: "perm.sa_impersonate_view",
-  sa_impersonate_change: "perm.sa_impersonate_change",
   sa_developer: "perm.sa_developer",
+  sa_impersonate: "perm.sa_impersonate",
   sa_permissions: "perm.sa_permissions",
   sa_feature_flags: "perm.sa_feature_flags",
   sa_discounts: "perm.sa_discounts",
@@ -166,14 +165,6 @@ export const RESOURCE_GROUPS: { title: MessageKey; resources: string[] }[] = [
     ],
   },
   {
-    title: "perm.groupSaSignInAs",
-    resources: [
-      "sa_impersonate_view",
-      "sa_impersonate_change",
-      "sa_developer",
-    ],
-  },
-  {
     title: "perm.groupSaPlatform",
     resources: [
       "sa_permissions",
@@ -201,6 +192,16 @@ export const RESOURCE_GROUPS: { title: MessageKey; resources: string[] }[] = [
     resources: [
       "sa_tickets",
       "sa_ticket_takeover",
+    ],
+  },
+  // Last on purpose (owner, 2026-12-02): "Sign in as a store user"
+  // is the grid's final box. The Developer tab opens only inside
+  // such a session, so it sits just before it.
+  {
+    title: "perm.groupSaSignInAs",
+    resources: [
+      "sa_developer",
+      "sa_impersonate",
     ],
   },
 ];

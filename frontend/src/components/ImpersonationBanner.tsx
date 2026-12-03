@@ -26,22 +26,18 @@ export function ImpersonationBanner() {
       role={identity?.role ?? ""}
       storeName={data.store_name}
       byName={data.impersonation.by_name}
-      readOnly={data.impersonation.read_only}
       onExit={stopImpersonation}
     />
   );
 }
 
 export function ImpersonationBannerView({
-  actingAs, role, storeName, byName, readOnly = false, onExit,
+  actingAs, role, storeName, byName, onExit,
 }: {
   actingAs: string;
   role: string;
   storeName: string;
   byName: string;
-  /** A read-only session: the server refuses every write, so the
-   *  banner says so instead of warning that actions are recorded. */
-  readOnly?: boolean;
   onExit: () => Promise<void> | void;
 }) {
   const t = useT();
@@ -57,26 +53,21 @@ export function ImpersonationBannerView({
   return (
     <div
       className={styles.bar} role="status" data-testid="impersonation-banner"
-      data-read-only={readOnly ? "true" : undefined}
     >
-      <span className={styles.eyebrow}>
-        {readOnly ? t("impersonation.viewing") : t("impersonation.signedIn")}
-      </span>
+      <span className={styles.eyebrow}>{t("impersonation.signedIn")}</span>
       <span>
         <span className={styles.who}>{actingAs}</span>
         {role ? <span className="ds-muted"> · {role}</span> : null}
         {storeName ? <span className="ds-muted"> · {storeName}</span> : null}
       </span>
       <span className="ds-muted">
-        {readOnly
-          ? t("impersonation.readOnlyNote")
-          : byName
-            ? t("impersonation.recordedBy", { name: byName })
-            : t("impersonation.recorded")}
+        {byName
+          ? t("impersonation.recordedBy", { name: byName })
+          : t("impersonation.recorded")}
       </span>
       <span className={styles.spacer} />
       <Button size="sm" tone="secondary" busy={busy} disabled={busy} onClick={() => { void exit(); }}>
-        {readOnly ? t("impersonation.exitView") : t("impersonation.exit")}
+        {t("impersonation.exit")}
       </Button>
     </div>
   );

@@ -230,8 +230,6 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/superadmin/tickets", perm: "sa_tickets.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/dashboard", perm: "sa_dashboard.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/stores", perm: "sa_stores.read", roles: PLATFORM_ROLES },
-  { path: "/superadmin/stores/new", perm: "sa_stores.create", roles: PLATFORM_ROLES },
-  { path: "/superadmin/stores/:id/edit", perm: "sa_stores.update", roles: PLATFORM_ROLES },
   { path: "/superadmin/stores/:id/drill", perm: "sa_stores.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/setup-progress", perm: "sa_setup_progress.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/users", perm: "sa_users.read", roles: PLATFORM_ROLES },

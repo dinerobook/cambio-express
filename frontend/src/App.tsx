@@ -153,7 +153,6 @@ const SuperadminStaff = lazy(() => import("./routes/SuperadminStaff"));
 const SuperadminStaffRoles = lazy(() => import("./routes/SuperadminStaffRoles"));
 const SuperadminStaffRoleEdit = lazy(() => import("./routes/SuperadminStaffRoleEdit"));
 const SuperadminReports = lazy(() => import("./routes/SuperadminReports"));
-const SuperadminStoreForm = lazy(() => import("./routes/SuperadminStoreForm"));
 const SuperadminStores = lazy(() => import("./routes/SuperadminStores"));
 const SuperadminSetupProgress = lazy(() => import("./routes/SuperadminSetupProgress"));
 const SuperadminUsers = lazy(() => import("./routes/SuperadminUsers"));
@@ -406,8 +405,6 @@ export default function App() {
           <Route path="superadmin/staff"         element={<Gate><SuperadminStaff /></Gate>} />
           <Route path="superadmin/staff/roles"   element={<Gate><SuperadminStaffRoles /></Gate>} />
           <Route path="superadmin/staff/roles/:roleId" element={<Gate><SuperadminStaffRoleEdit /></Gate>} />
-          <Route path="superadmin/stores/new"    element={<Gate><SuperadminStoreForm /></Gate>} />
-          <Route path="superadmin/stores/:id/edit" element={<Gate><SuperadminStoreForm /></Gate>} />
           <Route path="superadmin/audit-log"     element={<Gate><SuperadminAuditLog /></Gate>} />
           <Route path="superadmin/announcements" element={<Gate><SuperadminAnnouncements /></Gate>} />
           <Route path="superadmin/tickets"       element={<Gate><SuperadminTickets /></Gate>} />

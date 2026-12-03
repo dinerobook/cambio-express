@@ -8,7 +8,7 @@ import {
   compStore, creditStore, emailStore, endComp, extendTrial, freezeStore,
   linkOwnerToStore, toggleStoreActive, unfreezeStore, unlinkOwnerFromStore,
   useStoreAuditLog, useStoreFeatures, useStoreOwnerLinks,
-  type ImpersonationMode, type StoreFeatureRow,
+  type StoreFeatureRow,
 } from "../api/superadmin";
 import { billingCycleLabel, planLabel, planTone } from "../api/billing";
 import { statusLabel } from "../lib/transferKinds";
@@ -17,7 +17,7 @@ import { clearStoreOverride, setStoreOverride } from "../api/featureFlags";
 import { canDo } from "../lib/access";
 import { startImpersonation } from "../lib/impersonation";
 import {
-  Alert, Button, ButtonLink, Card, ConfirmDialog, EmptyState, ErrorState,
+  Alert, Button, Card, ConfirmDialog, EmptyState, ErrorState,
   Field, Input, KpiCard, KpiGrid, Loading, Modal, MoneyInput,
   PageHeader, PageShell, Pill, Section, Select,
   Switch, Table, tdStyle, Textarea, thStyle, useToast,
@@ -31,6 +31,7 @@ import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { formatDate } from "../lib/datetime";
 import styles from "./SuperadminStoreDrill.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { StoreFormModal } from "../components/StoreFormModal";
 import { RolePermissionsEditor } from "../components/RolePermissionsEditor";
 import type { components } from "../api/openapi";
 
@@ -74,6 +75,7 @@ export default function SuperadminStoreDrill() {
   const t = useT();
   const toast = useToast();
   const toastApiError = useApiErrorToast();
+  const [editing, setEditing] = useState(false);
   const [showEmail, setShowEmail] = useState(false);
   const [emailSubject, setEmailSubject] = useState("");
   const [emailBody, setEmailBody] = useState("");
@@ -95,10 +97,6 @@ export default function SuperadminStoreDrill() {
   const [compReason, setCompReason] = useState("");
   const [compBusy, setCompBusy] = useState(false);
   const [compError, setCompError] = useState<string | null>(null);
-  // "View only" needs either impersonation switch; a full sign-in
-  // ("Sign in as") only the change one.
-  const canViewAs = canDo("sa_impersonate_view.update")
-    || canDo("sa_impersonate_change.update");
 
   // End comp and Disable store change what the store's people can
   // do (billing resumes / everyone is locked out), so both ask first.
@@ -162,10 +160,10 @@ export default function SuperadminStoreDrill() {
     } finally { setActionBusy(false); }
   }
 
-  async function doImpersonate(userId: number, mode: ImpersonationMode) {
+  async function doImpersonate(userId: number) {
     setActionBusy(true);
     try {
-      await startImpersonation(userId, mode);
+      await startImpersonation(userId);
     } catch (e) {
       toastApiError(e, t("saDrill.impersonateFailed"));
       setActionBusy(false);
@@ -287,15 +285,18 @@ export default function SuperadminStoreDrill() {
                 >
                   {data.store.is_active ? t("saDrill.disable") : t("saDrill.enable")}
                 </Button>
-                <ButtonLink
-                  to={`/superadmin/stores/${data.store.id}/edit`}
+                <Button
                   tone="secondary" size="sm" perm="sa_stores.update"
+                  onClick={() => setEditing(true)}
                 >
                   {t("common.edit")}
-                </ButtonLink>
+                </Button>
               </div>
             )}
           />
+          {editing && (
+            <StoreFormModal storeId={data.store.id} onClose={() => setEditing(false)} />
+          )}
 
           {data.store.frozen && (
             <Alert tone="warning">
@@ -370,25 +371,14 @@ export default function SuperadminStoreDrill() {
                         <RolePill role={u.role} />
                         {!u.is_active && <Pill tone="neutral">{t("common.inactive")}</Pill>}
                         {u.is_active && (
-                          <>
-                            {canViewAs && (
-                              <Button
-                                size="sm" tone="secondary"
-                                busy={actionBusy} disabled={actionBusy}
-                                onClick={() => { void doImpersonate(u.id, "read_only"); }}
-                              >
-                                {t("saDrill.viewAs")}
-                              </Button>
-                            )}
-                            <Button
-                              size="sm" tone="secondary"
-                              busy={actionBusy} disabled={actionBusy}
-                              perm="sa_impersonate_change.update"
-                              onClick={() => { void doImpersonate(u.id, "full"); }}
-                            >
-                              {t("saDrill.signInAs")}
-                            </Button>
-                          </>
+                          <Button
+                            size="sm" tone="secondary"
+                            busy={actionBusy} disabled={actionBusy}
+                            perm="sa_impersonate.update"
+                            onClick={() => { void doImpersonate(u.id); }}
+                          >
+                            {t("saDrill.signInAs")}
+                          </Button>
                         )}
                       </div>
                     </div>

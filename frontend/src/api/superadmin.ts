@@ -307,17 +307,12 @@ export async function revokeUserSessions(userId: number) {
   );
 }
 
-/** "full" acts as the person (writes allowed, recorded "via
- *  superadmin"); "read_only" only looks — the server refuses every
- *  write on that session with 403 `read_only_impersonation`. */
-export type ImpersonationMode = "full" | "read_only";
-
-export async function impersonateUser(
-  userId: number, mode: ImpersonationMode = "full",
-) {
+/** Sign in as the person; every action is recorded "via
+ *  superadmin" (or "via staff"). There is no view-only session. */
+export async function impersonateUser(userId: number) {
   return api<Schemas["SuperadminImpersonateResponse"]>(
     `/api/v2/superadmin/impersonate/${userId}`,
-    { method: "POST", json: { mode } },
+    { method: "POST" },
   );
 }
 
