@@ -207,9 +207,13 @@ Non-negotiables:
     position.
 
 ## Sidebar (root invariant 2)
-The nav is ONE table, `NAV` in `src/components/navConfig.tsx` (store:
-Dashboard · MSB · Retail · Team · Finance · Displays · Owner · Account,
-plus the accountant's Reports; the platform side is Dashboard · Customers · People · Reports · Platform, UI-STANDARDS §8 "The platform side"). A store's
+The nav is ONE table, `NAV` in `src/components/navConfig.tsx`, with
+one group order for every role (UI-STANDARDS §8 "Every role's sidebar
+has one structure"): Dashboard · the work (MSB · Retail for a store,
+Stores for an owner, Customers for the platform) · People · Money ·
+Reports · Setup · Account. People holds every login and every roles
+page; Setup holds store and platform setup; Account is the person's
+own pages only. A store's
 work is grouped by business: MSB (money services) and Retail
 (convenience store / gas station), each with its own reports
 (UI-STANDARDS §8). A new page belongs to

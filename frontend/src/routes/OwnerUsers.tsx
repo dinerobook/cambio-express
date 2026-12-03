@@ -72,7 +72,7 @@ export default function OwnerUsers() {
     <PageShell gap="1.25rem">
       <PageCrumbs />
       <PageHeader
-        title={navWord("Team users")}
+        title={navWord("Users")}
         subtitle={t("owner.usersSubtitle")}
       />
 

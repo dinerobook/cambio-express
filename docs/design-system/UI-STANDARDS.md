@@ -704,7 +704,7 @@ needed if the kit had been checked first.
   `RBAC_RESOURCE_ACTIONS`, it renders one box in the grid and never
   implies View. Don't model a switch as a whole create/view/edit/
   delete row.
-- Access is managed by ROLE, on Team → Roles & access
+- Access is managed by ROLE, on People → Roles & access
   (`/team/roles`). A person's login form picks a role and shows a
   one-line summary; the resources × actions grid renders there only
   for "Custom for this person only". Never put a role's full grid
@@ -806,16 +806,34 @@ This is enforced by the kit, not by per-page checks:
 - **Sidebar and section hubs** derive visibility from the same table
   (`filterNavForRole`). Nav items carry `roles` and `flag` only —
   never a duplicated `perm`.
-- **The platform side has one structure** (owner, 2026-12-01: no
-  duplicate pages, nothing scattered). The superadmin's and platform
-  staff's sidebar is:
-  - **Dashboard**, a direct link;
-  - **Customers**: Stores, Billing, Tickets;
-  - **People**: Users, Staff;
-  - **Reports**: Platform reports, Audit log, Email log, System
-    health;
-  - **Platform**: Announcements, Feature flags, Default permissions,
-    Rule templates, Maintenance.
+- **Every role's sidebar has one structure** (owner, 2026-12-03:
+  "People, Permissions, Stores … appear in different locations
+  depending on the section or role"). The groups come in one order,
+  with the same names, for every role; each person sees only the
+  items their role and access open, and a group with nothing left
+  disappears:
+
+  | Group | Store (admin, employee) | Owner | Platform (superadmin, staff) |
+  |---|---|---|---|
+  | **Dashboard** | a direct link | a direct link | a direct link |
+  | The work | **MSB**, **Retail** | **Stores**: All stores, Connect a store | **Customers**: Stores, Tickets |
+  | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | Users, Add user to stores, Store roles | Users, Staff, Default permissions |
+  | **Money** | Bank accounts, Bank transactions, Bank rules | Billing | Billing |
+  | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | P&L rollup, Cross-store reports, Check cashing report, Activity stream | Platform reports, Audit log, Email log, System health |
+  | **Setup** | Departments, Chart of accounts, TV display | Cross-store defaults, Owner settings | Announcements, Feature flags, Rule templates, Maintenance |
+  | **Account** | Settings, Notifications, My activity, Devices | the same | the same |
+
+  The rules behind it:
+  - **People** is where whoever signs in, and what each may do,
+    lives for every role: logins, staff and every roles or
+    permissions page. Never a role grid under Setup or the work.
+  - **Setup** is how the business is set up; **Account** is the
+    person's own pages only. A store setting never goes in Account.
+  - A new page joins the group its job belongs to, in the one order
+    above. A group that exists for one role only (the work groups)
+    names its roles; a shared group names the roles on each item.
+  - The URLs did not move with the groups (Departments is still
+    `/account/departments`); the trail follows the sidebar.
 
   A page with parts of its own shows them as **route tabs** under its
   header (`components/SuperadminTabs.tsx`, `StaffTabs`), never as

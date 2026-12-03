@@ -63,7 +63,7 @@ before changing it; the short version:
   a box it filled itself, and otherwise only records the register's
   figure as the line's original (`retail_store_daily_entry_original`).
 - Each department goes where the chart of accounts says (below):
-  the store's own choice, else its TYPE (Account → Departments).
+  the store's own choice, else its TYPE (Setup → Departments).
   Never a department number. Taxable and non taxable come from the
   tax report for every department left as merchandise.
 - All or nothing: a department number that is not set up, a missing

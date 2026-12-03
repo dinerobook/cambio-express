@@ -54,7 +54,7 @@ export default function OwnerLocations() {
   if (!isOwner) {
     return (
       <PageShell>
-        <PageHeader title={navWord("Locations")} />
+        <PageHeader title={navWord("All stores")} />
         <Empty>{t("owner.signInLocations")}</Empty>
       </PageShell>
     );
@@ -66,7 +66,7 @@ export default function OwnerLocations() {
       <PageCrumbs />
 
       <PageHeader
-        title={navWord("Locations")}
+        title={navWord("All stores")}
         subtitle={data
           ? t("owner.matchedOf", {
             matched: fmtNumber(data.matched), total: fmtNumber(data.total),

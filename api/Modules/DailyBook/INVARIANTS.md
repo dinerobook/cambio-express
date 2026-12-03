@@ -533,7 +533,7 @@ skip the check — the SPA hid the buttons, the API did not refuse.
 
 To re-open: `POST /api/v2/daily/{store}/{date}/unlock`. Lock and
 unlock each need `daily_book.update` AND `day_lock.update` — the
-"Lock / unlock days" switch on Team → Roles & access, shared with
+"Lock / unlock days" switch on People → Roles & access, shared with
 the store daily book's lock. Admins always hold it; employees get it
 by default (it only bites alongside Edit, which they do not get by
 default) and a store admin can turn it off for the Employee role or

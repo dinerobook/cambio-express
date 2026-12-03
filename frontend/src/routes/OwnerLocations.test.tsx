@@ -127,7 +127,7 @@ describe("OwnerLocations", () => {
   it("reads in Spanish", () => {
     setLanguage("es");
     renderPage();
-    expect(screen.getByRole("heading", { name: "Ubicaciones" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Todas las tiendas" })).toBeInTheDocument();
     expect(screen.getByText("2 de 2 tiendas")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Este mes" })).toBeInTheDocument();
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent))

@@ -25,6 +25,12 @@ import { getCurrentIdentity } from "../lib/auth";
 // link falls through to the landing page like any unknown slug.
 const RENAMED_SECTIONS: Record<string, string> = {
   "money-services": "msb",
+  // One group order for every role (2026-12-03).
+  team: "people",
+  finance: "money",
+  displays: "setup",
+  platform: "setup",
+  owner: "stores",
 };
 
 export default function SectionHub() {

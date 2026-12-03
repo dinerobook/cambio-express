@@ -293,7 +293,7 @@ describe("OwnerSettings", () => {
     });
     renderRoute(<OwnerSettings />);
     expect(await screen.findByText("12 transfers")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Bulk permissions/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Store roles/ })).toBeInTheDocument();
   });
 
   it("offers a connect code when no store is linked", async () => {
@@ -421,7 +421,7 @@ describe("Owner pages in Spanish", () => {
     setLanguage("es");
     const { unmount } = renderRoute(<OwnerUsers />);
     expect(await screen.findByText("Inactivo")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Usuarios del equipo" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Usuarios" })).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Buscar por nombre o usuario…")).toBeInTheDocument();
     expect(englishLeftovers(document.body, OWNER)).toEqual([]);
     unmount();
@@ -441,7 +441,7 @@ describe("Owner pages in Spanish", () => {
     renderRoute(<OwnerSettings />);
     expect(await screen.findByRole("link", { name: "Cree un código de conexión" })).toBeInTheDocument();
     expect(screen.getByText("Acciones rápidas")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Permisos en lote/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Roles de las tiendas/ })).toBeInTheDocument();
     expect(englishLeftovers(document.body, OWNER)).toEqual([]);
   });
 
