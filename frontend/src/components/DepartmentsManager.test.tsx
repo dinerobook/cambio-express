@@ -175,7 +175,7 @@ describe("<DepartmentsManager>", () => {
   it("saves an edit as the complete register-number list and clears the age", async () => {
     departments = [TOBACCO];
     renderManager();
-    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Edit / }));
     const dialog = await screen.findByRole("dialog", { name: "Edit Tobacco" });
     const pos = within(dialog).getByLabelText(/^POS dept no/);
     expect(pos).toHaveValue("9");
@@ -225,7 +225,7 @@ describe("<DepartmentsManager>", () => {
     departments = [{ ...TOBACCO, tax_rate: 0.0825 }];
     renderManager();
     expect(screen.getByText("Taxable · 8.25%")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Edit / }));
     const dialog = await screen.findByRole("dialog", { name: "Edit Tobacco" });
     const rate = within(dialog).getByRole("textbox", { name: "Tax rate (%)" });
     expect(rate).toHaveValue("8.25");
@@ -255,7 +255,7 @@ describe("<DepartmentsManager>", () => {
     const row = screen.getByText("Tobacco").closest("tr")!;
     expect(within(row).getByText("Mercancía")).toBeInTheDocument();
     expect(within(row).getByText("Gravable")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Editar" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Editar / }));
     const dialog = await screen.findByRole("dialog", { name: "Editar Tobacco" });
     expect(within(dialog).getByLabelText(/^Departamento principal/)).toHaveDisplayValue("Ninguno (principal)");
     expect(within(dialog).getByLabelText("Edad mínima")).toHaveDisplayValue("21+");

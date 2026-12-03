@@ -206,12 +206,6 @@ export default function DepartmentsManager() {
           title={d.name}
           actions={[
             {
-              label: t("common.edit"),
-              perm: EDIT_PERM,
-              tone: "primary",
-              onClick: () => setEditing(d),
-            },
-            {
               label: d.is_active ? t("dept.deactivate") : t("dept.reactivate"),
               perm: EDIT_PERM,
               tone: d.is_active ? "warning" : "primary",

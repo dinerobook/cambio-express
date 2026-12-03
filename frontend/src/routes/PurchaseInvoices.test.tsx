@@ -113,7 +113,7 @@ describe("PurchaseInvoices", () => {
 
   it("opens the edit form from Edit", async () => {
     renderPage();
-    await userEvent.click(within(rowOf("INV-100")).getByRole("button", { name: "Edit" }));
+    await userEvent.click(rowOf("INV-100"));
     expect(await screen.findByText("invoice form")).toBeInTheDocument();
   });
 

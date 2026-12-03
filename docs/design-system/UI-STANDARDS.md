@@ -579,7 +579,10 @@ needed if the kit had been checked first.
     and its column header is blank, never "Actions". Add sits in the
     page header as one primary button and opens the popup or page;
     Delete is always a `RowActions` item with `tone: "danger"` and a
-    `<ConfirmDialog>`. A create form never sits open on the list page
+    `<ConfirmDialog>`. A short list drawn as cards rather than a
+    `<DataTable>` (bank rules, fuel grades, roles) has no row to click,
+    so its menu's Edit is how it opens; when it moves onto `<DataTable>`
+    the Edit item goes. A create form never sits open on the list page
     or drops open above it (Announcements, Feature flags and Support
     tickets had one until 2026-12-03): the Add button opens a popup.
   - **Pinned header, phone cards.** The header stays put while the

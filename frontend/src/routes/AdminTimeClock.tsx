@@ -22,6 +22,7 @@ import {
   Empty,
   ModalActions,
 } from "../components/ui";
+import { canDo } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
 import styles from "./AdminTimeClock.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -192,7 +193,6 @@ export default function AdminTimeClock() {
               t,
               lateThreshold: data.data?.late_threshold_minutes ?? 5,
               expandedHistoryId,
-              onEdit: (r) => setModal({ kind: "edit", row: r }),
               onToggleLogs: (r) => setExpandedHistoryId(
                 expandedHistoryId === r.id ? null : r.id,
               ),
@@ -201,6 +201,11 @@ export default function AdminTimeClock() {
             })}
             rows={g.rows}
             rowKey={(r) => r.id}
+            // The row opens the shift (UI-STANDARDS §7 "Opening a row");
+            // its menu keeps Logs, Overview and Delete.
+            onRowClick={canDo("time_clock.update")
+              ? (r) => setModal({ kind: "edit", row: r }) : undefined}
+            rowLabel={(r) => t("common.openNamed", { name: `${r.employee_name} · ${formatDate(r.clock_in_at)}` })}
             expandedRow={(r) => (
               expandedHistoryId === r.id ? <HistoryPanel entryId={r.id} /> : null
             )}
@@ -258,12 +263,11 @@ export default function AdminTimeClock() {
 /** One roster member's shifts as the kit ``<DataTable>``; "Logs"
  *  opens the entry's change history under its row. */
 function entryColumns({
-  t, lateThreshold, expandedHistoryId, onEdit, onToggleLogs, onOverview, onDelete,
+  t, lateThreshold, expandedHistoryId, onToggleLogs, onOverview, onDelete,
 }: {
   t: Translate;
   lateThreshold: number;
   expandedHistoryId: number | null;
-  onEdit: (r: TimeClockEntryRow) => void;
   onToggleLogs: (r: TimeClockEntryRow) => void;
   onOverview: (r: TimeClockEntryRow) => void;
   onDelete: (r: TimeClockEntryRow) => void;
@@ -299,11 +303,6 @@ function entryColumns({
         <RowActions
           title={`${r.employee_name} · ${formatDate(r.clock_in_at)}`}
           actions={[
-            {
-              label: t("common.edit"), tone: "warning",
-              perm: "time_clock.update",
-              onClick: () => onEdit(r),
-            },
             {
               label: expandedHistoryId === r.id ? t("payroll.hideLogs") : t("payroll.logs"),
               tone: "logs",
