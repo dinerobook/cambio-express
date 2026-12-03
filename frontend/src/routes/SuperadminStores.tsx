@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -8,7 +9,7 @@ import {
   type SuperadminStoreRow,
 } from "../api/superadmin";
 import { billingCycleLabel, planLabel, planTone } from "../api/billing";
-import { canDo } from "../lib/access";
+import { canAccess, canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
 import { csvDate, formatDate } from "../lib/datetime";
 import { useStoreSelection } from "../lib/useStoreSelection";
@@ -50,6 +51,7 @@ export default function SuperadminStores() {
   });
   const qc = useQueryClient();
   const toast = useToast();
+  const navigate = useNavigate();
   const [bulkAction, setBulkAction] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
@@ -156,6 +158,11 @@ export default function SuperadminStores() {
           columns={columns}
           rows={data?.rows}
           rowKey={(r) => r.store_id}
+          // A row opens its store (UI-STANDARDS §7 "Opening a row"),
+          // for anyone the store's page lets in.
+          onRowClick={canAccess("/superadmin/stores/0/drill")
+            ? (r) => navigate(`/superadmin/stores/${r.store_id}/drill`) : undefined}
+          rowLabel={(r) => t("common.openNamed", { name: r.name })}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}
           emptyTitle={t("saStores.empty")}
@@ -253,14 +260,6 @@ function storeColumns({ selectable, isSelected, allSelected, onToggle, onToggleA
       key: "created", header: t("saStores.colCreated"), sortKey: "created", sortFirst: "desc",
       render: (r) => <span className={styles.monoMuted}>{formatDate(r.created_at)}</span>,
       csv: (r) => csvDate(r.created_at),
-    },
-    {
-      key: "view", header: "", label: "", align: "right",
-      render: (r) => (
-        <ButtonLink to={`/superadmin/stores/${r.store_id}/drill`} tone="secondary" size="sm">
-          {t("common.view")}
-        </ButtonLink>
-      ),
     },
   ];
 }

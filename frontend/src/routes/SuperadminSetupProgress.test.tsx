@@ -52,9 +52,11 @@ describe("SuperadminSetupProgress", () => {
     for (const text of ["Not added", "0 of 3 set", "Not connected", "Not yet", "0 of 4", "5 days ago"]) {
       expect(tr).toHaveTextContent(text);
     }
-    expect(within(tr).getByRole("link", { name: "View" }))
-      .toHaveAttribute("href", "/superadmin/stores/1/drill");
     expect(screen.getByText("1 store")).toBeInTheDocument();
+    // The row opens the store; there is no separate View column.
+    expect(within(tr).queryByRole("link", { name: "View" })).not.toBeInTheDocument();
+    await userEvent.click(tr);
+    expect(await screen.findByText("Navigated to /superadmin/stores/1/drill")).toBeInTheDocument();
   });
 
   it("shows a finished store's steps as done", async () => {

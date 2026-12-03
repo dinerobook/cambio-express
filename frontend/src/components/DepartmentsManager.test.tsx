@@ -99,7 +99,7 @@ describe("<DepartmentsManager>", () => {
     departments = [TOBACCO, LOTTERY];
     renderManager();
     expect(screen.getAllByRole("columnheader").map((h) => (h.textContent ?? "").replace(/[↕▲▼]/g, ""))).toEqual(
-      ["POS no", "Department", "Type", "Tax", "Min age", "NACS", "Status", "Actions"],
+      ["POS no", "Department", "Type", "Tax", "Min age", "NACS", "Status", ""],
     );
     const lottery = screen.getByText("LOTTERY").closest("tr")!;
     expect(within(lottery).getByText("14")).toBeInTheDocument();
@@ -249,7 +249,7 @@ describe("<DepartmentsManager>", () => {
     departments = [TOBACCO];
     renderManager();
     expect(screen.getAllByRole("columnheader").map((h) => (h.textContent ?? "").replace(/[↕▲▼]/g, ""))).toEqual(
-      ["N.º POS", "Departamento", "Tipo", "Impuesto", "Edad mín.", "NACS", "Estado", "Acciones"],
+      ["N.º POS", "Departamento", "Tipo", "Impuesto", "Edad mín.", "NACS", "Estado", ""],
     );
     expect(screen.getByText("activo")).toBeInTheDocument();
     const row = screen.getByText("Tobacco").closest("tr")!;

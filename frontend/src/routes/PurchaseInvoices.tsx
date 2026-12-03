@@ -146,7 +146,7 @@ export default function PurchaseInvoices() {
             },
             {
               label: t("inv.delete"),
-              tone: "warning",
+              tone: "danger",
               onClick: () => setPendingRemove(inv),
             },
           ]}

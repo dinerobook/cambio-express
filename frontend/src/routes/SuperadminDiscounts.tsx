@@ -127,7 +127,7 @@ function discountColumns(
       )),
     },
     {
-      key: "actions", header: t("common.actions"), label: "", align: "right",
+      key: "actions", header: "", label: "", align: "right",
       render: (r) => (
         <Button
           size="sm" tone="secondary" perm="sa_discounts.update"

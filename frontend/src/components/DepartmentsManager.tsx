@@ -200,7 +200,7 @@ export default function DepartmentsManager() {
       ),
     },
     {
-      key: "actions", header: t("common.actions"), label: t("common.actions"), align: "right",
+      key: "actions", header: "", label: "", align: "right",
       render: (d) => (
         <RowActions
           title={d.name}

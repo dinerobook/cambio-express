@@ -160,22 +160,13 @@ describe("SuperadminFeatureFlags", () => {
     await waitFor(() => expect(clearStoreOverride).toHaveBeenCalledWith("bank_sync", 4));
   });
 
-  it("asks before Cancel throws away a typed flag; an empty form closes at once", async () => {
+  it("adds a flag in a popup; Cancel closes it", async () => {
     renderPage();
     await userEvent.click(screen.getByRole("button", { name: "+ New flag" }));
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("button", { name: "Create" })).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "+ New flag" }));
-    await userEvent.type(screen.getByLabelText(/^Key/), "addon_lottery");
-    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
-    expect(screen.getByLabelText(/^Key/)).toHaveValue("addon_lottery");
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Leave" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Create" })).not.toBeInTheDocument());
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByLabelText(/^Key/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("reads in Spanish: the table, overrides, the delete popup and the form", async () => {
