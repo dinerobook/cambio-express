@@ -180,7 +180,7 @@ export default function OwnerConnect() {
           ),
           locations: (
             <AppLink fallback="text" to="/owner/locations" className={styles.inlineLink}>
-              {navWord("Locations")}
+              {navWord("All stores")}
             </AppLink>
           ),
         })}

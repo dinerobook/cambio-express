@@ -82,11 +82,44 @@ describe("filterNavForRole → section-hub resolution", () => {
       .not.toContain("Store reports");
   });
 
-  it("Finance links the rules page so it is reachable from the nav", () => {
-    const finance = filterNavForRole("admin", ["bank_sync.read"])
-      .find((g) => g.title === "Finance");
-    expect(finance!.items.map((i) => i.to))
+  it("Money links the rules page so it is reachable from the nav", () => {
+    const money = filterNavForRole("admin", ["bank_sync.read"])
+      .find((g) => g.title === "Money");
+    expect(money!.items.map((i) => i.to))
       .toEqual(["/bank", "/bank-transactions", "/bank/rules"]);
+  });
+
+  it("every role gets its groups in one order", () => {
+    // Owner, 2026-12-03: People, permissions and stores sat in a
+    // different place for each role. One order now: Dashboard, the
+    // work, People, Money, Reports, Setup, Account.
+    const order = ["Dashboard", "MSB", "Retail", "Stores", "Customers",
+      "People", "Money", "Reports", "Setup", "Account"];
+    const titles = (role: string, perms: string[]) =>
+      filterNavForRole(role, perms).map((g) => g.title);
+    const inOrder = (t: string[]) =>
+      expect(t.map((x) => order.indexOf(x))).toEqual([...t.map((x) => order.indexOf(x))].sort((a, b) => a - b));
+    const admin = titles("admin", [
+      "daily_book.read", "day_close.read", "users.read", "bank_sync.read",
+      "settings.read", "reports.read",
+    ]);
+    expect(admin).toEqual(["Dashboard", "MSB", "Retail", "People", "Money", "Setup", "Account"]);
+    expect(titles("owner", [])).toEqual(
+      ["Dashboard", "Stores", "People", "Money", "Reports", "Setup", "Account"],
+    );
+    expect(titles("superadmin", [])).toEqual(
+      ["Dashboard", "Customers", "People", "Money", "Reports", "Setup", "Account"],
+    );
+    inOrder(titles("employee", ["daily_book.read", "day_close.read"]));
+    inOrder(titles("accountant", ["reports.read"]));
+  });
+
+  it("People holds who signs in and their roles, for every role", () => {
+    const people = (role: string, perms: string[] = []) => filterNavForRole(role, perms)
+      .find((g) => g.title === "People")!.items.map((i) => i.label);
+    expect(people("admin", ["users.read"])).toEqual(expect.arrayContaining(["Employees", "Roles & access"]));
+    expect(people("owner")).toEqual(["Users", "Add user to stores", "Store roles"]);
+    expect(people("superadmin")).toEqual(["Users", "Staff", "Default permissions"]);
   });
 
   it("Dashboard is its own direct-link entry above MSB and Retail", () => {
@@ -151,7 +184,7 @@ describe("filterNavForRole → section-hub resolution", () => {
     expect(noRights).not.toContain(CHECK_HOME);
   });
 
-  it("Returned checks lives in MSB; TV display in Displays", () => {
+  it("Returned checks lives in MSB; TV display in Setup", () => {
     // TV display's route needs settings.read; nav visibility comes
     // from the route table, so the permission has to be held here.
     const groups = filterNavForRole(
@@ -159,8 +192,8 @@ describe("filterNavForRole → section-hub resolution", () => {
     );
     const ms = groups.find((g) => g.title === "MSB");
     expect(ms!.items.map((i) => i.label)).toContain("Returned checks");
-    const displays = groups.find((g) => g.title === "Displays");
-    expect(displays!.items.map((i) => i.label)).toEqual(["TV display"]);
+    const setup = groups.find((g) => g.title === "Setup");
+    expect(setup!.items.map((i) => i.label)).toContain("TV display");
   });
 
   it("superadmin nav carries no store-level modules", () => {
@@ -178,11 +211,11 @@ describe("filterNavForRole → section-hub resolution", () => {
   it("Departments is for store people, never the superadmin", () => {
     // Owner, 2026-11-19: superadmin passes every permission check but
     // has no store, so a store page never belongs in their sidebar.
-    const account = (role: string) => filterNavForRole(role, ["day_close.read"])
-      .find((g) => g.title === "Account")!.items.map((i) => i.label);
-    expect(account("superadmin")).not.toContain("Departments");
-    expect(account("admin")).toContain("Departments");
-    expect(account("employee")).toContain("Departments");
+    const setup = (role: string) => (filterNavForRole(role, ["day_close.read"])
+      .find((g) => g.title === "Setup")?.items ?? []).map((i) => i.label);
+    expect(setup("superadmin")).not.toContain("Departments");
+    expect(setup("admin")).toContain("Departments");
+    expect(setup("employee")).toContain("Departments");
   });
 
   it("Purchases follows the price-book flag, admin only", () => {
@@ -278,14 +311,14 @@ describe("navTrail", () => {
 
   it("returns the section and item for a sidebar route", () => {
     expect(navTrail("/employees", admin)).toEqual([
-      { label: "Team", to: "/hub/team" },
+      { label: "People", to: "/hub/people" },
       { label: "Employees", to: "/employees" },
     ]);
   });
 
   it("covers the pages under a sidebar route", () => {
     expect(navTrail("/employees/4/edit", admin).map((c) => c.label))
-      .toEqual(["Team", "Employees"]);
+      .toEqual(["People", "Employees"]);
   });
 
   it("returns a direct-link section on its own", () => {
@@ -314,17 +347,17 @@ describe("Chart of accounts in the sidebar", () => {
       .toContain("Chart of accounts");
   });
 
-  it("sits in Account beside Departments, not in Retail", () => {
+  it("sits in Setup beside Departments, not in Retail", () => {
     const groups = filterNavForRole(
       "admin", ["day_close.read", "day_close.update"],
       ["module_day_close", "register_day_book"],
     );
-    const account = groups.find((g) => g.title === "Account");
+    const setup = groups.find((g) => g.title === "Setup");
     const retail = groups.find((g) => g.title === "Retail");
-    const accountLinks = account?.items.map((i) => i.to) ?? [];
-    expect(accountLinks).toContain("/account/chart-of-accounts");
-    expect(accountLinks.indexOf("/account/chart-of-accounts"))
-      .toBe(accountLinks.indexOf("/account/departments") + 1);
+    const setupLinks = setup?.items.map((i) => i.to) ?? [];
+    expect(setupLinks).toContain("/account/chart-of-accounts");
+    expect(setupLinks.indexOf("/account/chart-of-accounts"))
+      .toBe(setupLinks.indexOf("/account/departments") + 1);
     expect(retail?.items.map((i) => i.label)).not.toContain("Chart of accounts");
   });
 

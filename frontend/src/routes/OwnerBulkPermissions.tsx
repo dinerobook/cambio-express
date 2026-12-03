@@ -90,7 +90,7 @@ export default function OwnerBulkPermissions() {
     <PageShell gap="1.25rem">
       <PageCrumbs />
       <PageHeader
-        title={navWord("Bulk permissions")}
+        title={navWord("Store roles")}
         subtitle={t("bulkPerm.subtitle")}
       />
 
