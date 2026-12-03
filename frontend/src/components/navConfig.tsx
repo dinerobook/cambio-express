@@ -245,7 +245,7 @@ export const NAV: NavGroup[] = [
     roles: ["superadmin", "staff", "support"],
     icon: iconPlatform(),
     items: [
-      { to: "/superadmin/stores",  label: "Stores",  icon: iconPlatform(), desc: "Every store, and which are stuck in setup." },
+      { to: "/superadmin/stores",  label: "Stores",  alt: ["/superadmin/setup-progress"], icon: iconPlatform(), desc: "Every store, and which are stuck in setup." },
       { to: "/superadmin/tickets", label: "Tickets", icon: iconSupport(),  desc: "Support tickets from stores." },
     ],
   },
@@ -301,7 +301,7 @@ export const NAV: NavGroup[] = [
       { to: "/owner/bulk-add-user",    label: "Add user to stores", roles: ["owner"], icon: iconOwner(),     desc: "Add one user to many stores." },
       { to: "/owner/bulk-permissions", label: "Store roles",        roles: ["owner"], icon: iconShield(),    desc: "Set roles across all your stores." },
       { to: "/superadmin/users",       label: "Users",              roles: ["superadmin", "staff"], icon: iconCustomers(), desc: "Every login on the platform." },
-      { to: "/superadmin/staff",       label: "Staff",              roles: ["superadmin", "staff"], icon: iconShield(),    desc: "Your team and what each may do." },
+      { to: "/superadmin/staff",       label: "Staff",              roles: ["superadmin", "staff"], alt: ["/superadmin/staff/roles"], icon: iconShield(), desc: "Your team and what each may do." },
       { to: "/superadmin/permissions", label: "Default permissions", roles: ["superadmin", "staff"], icon: iconShield(),   desc: "What each store role may do, for new stores." },
     ],
   },
@@ -314,7 +314,7 @@ export const NAV: NavGroup[] = [
       { to: "/bank-transactions",  label: "Bank transactions", roles: ["admin"], icon: iconBank(),    desc: "Categorize imported transactions." },
       { to: "/bank/rules",         label: "Bank rules",        roles: ["admin"], icon: iconRules(),   desc: "Auto-categorize and book transactions." },
       { to: "/owner/billing",      label: "Billing",           roles: ["owner"], icon: iconBilling(), desc: "Plans and costs for every store." },
-      { to: "/superadmin/billing", label: "Billing",           roles: ["superadmin", "staff"], icon: iconBank(), desc: "Subscriptions, trials, deletions and discounts." },
+      { to: "/superadmin/billing", label: "Billing",           roles: ["superadmin", "staff"], alt: ["/superadmin/discounts"], icon: iconBank(), desc: "Subscriptions, trials, deletions and discounts." },
     ],
   },
   {
@@ -584,8 +584,16 @@ export function filterNavForRole(
   return (workspace === "checks" ? CHECK_NAV : NAV)
     .filter((g) => !g.roles || g.roles.includes(role))
     .filter((g) => !g.impersonation || impersonating)
-    .map((g) => ({ ...g, items: g.items.filter(visible) }))
+    // An item whose page is closed to this person but one of whose
+    // tabs is open points at that tab instead (`alt`).
+    .map((g) => ({ ...g, items: g.items.map((i) => toOpenTab(i, identity)).filter(visible) }))
     .filter((g) => g.items.length > 0 || linkVisible(g));
+}
+
+function toOpenTab(item: NavItem, identity: { role: string; permissions: string[] }): NavItem {
+  if (!item.alt || canAccessWith(identity, item.to)) return item;
+  const open = item.alt.find((p) => canAccessWith(identity, p));
+  return open ? { ...item, to: open } : item;
 }
 
 export interface NavCrumb {

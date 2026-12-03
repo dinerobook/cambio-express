@@ -213,6 +213,9 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/subscribe", perm: "settings.update", roles: ["admin"] },
   { path: "/subscribe/success", perm: "settings.update", roles: ["admin"] },
   { path: "/admin/subscription", perm: "settings.read", roles: ["admin"] },
+  // Filing a ticket is a store person's; platform logins answer them
+  // on Customers → Tickets, so the footer Support link hides for them.
+  { path: "/account/tickets", roles: ["admin", "employee", "owner"] },
   { path: "/account/*", open: true },
 
   // ── Owner umbrella ─────────────────────────────────────────

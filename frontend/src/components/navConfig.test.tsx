@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
 
 import {
-  CHECK_DESK_FLAG, CHECK_HOME, filterNavForRole, navTrail, sectionSlug,
+  CHECK_DESK_FLAG, CHECK_HOME, filterNavForRole, navTrail, sectionSlug, SUPPORT_LINK,
 } from "./navConfig";
+import { canAccessWith } from "../lib/access";
 import { TEST_ADMIN } from "../test/setup";
 
 describe("sectionSlug", () => {
@@ -112,6 +113,37 @@ describe("filterNavForRole → section-hub resolution", () => {
     );
     inOrder(titles("employee", ["daily_book.read", "day_close.read"]));
     inOrder(titles("accountant", ["reports.read"]));
+  });
+
+  it("a page that is a tab of another stays reachable from the sidebar", () => {
+    // Staff roles is a tab of Staff: a staff role with only it gets the
+    // Staff item pointing at the tab, never no way in.
+    const people = filterNavForRole("staff", ["sa_staff_roles.read"])
+      .find((g) => g.title === "People")!;
+    expect(people.items.map((i) => [i.label, i.to])).toEqual([["Staff", "/superadmin/staff/roles"]]);
+    const stores = filterNavForRole("staff", ["sa_setup_progress.read"])
+      .find((g) => g.title === "Customers")!;
+    expect(stores.items.map((i) => i.to)).toEqual(["/superadmin/setup-progress"]);
+    // Someone who may open the page itself keeps the page.
+    const full = filterNavForRole("staff", ["sa_staff.read", "sa_staff_roles.read"])
+      .find((g) => g.title === "People")!;
+    expect(full.items.find((i) => i.label === "Staff")!.to).toBe("/superadmin/staff");
+  });
+
+  it("filing a ticket is a store person's; platform logins answer them", () => {
+    for (const role of ["admin", "employee", "owner"]) {
+      expect(canAccessWith({ role, permissions: [] }, SUPPORT_LINK.to)).toBe(true);
+    }
+    for (const role of ["superadmin", "staff", "support"]) {
+      expect(canAccessWith({ role, permissions: [] }, SUPPORT_LINK.to)).toBe(false);
+    }
+    // The rest of /account stays open to everyone.
+    expect(canAccessWith({ role: "support", permissions: [] }, "/account/sessions")).toBe(true);
+  });
+
+  it("the accountant gets no section hub link (they may not open hubs)", () => {
+    expect(canAccessWith({ role: "accountant", permissions: ["reports.read"] }, "/hub/msb")).toBe(false);
+    expect(canAccessWith({ role: "admin", permissions: [] }, "/hub/msb")).toBe(true);
   });
 
   it("People holds who signs in and their roles, for every role", () => {
