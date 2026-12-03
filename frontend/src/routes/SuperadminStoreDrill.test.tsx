@@ -43,6 +43,15 @@ vi.mock("../api/superadmin", () => ({
   toggleStoreActive: (...args: unknown[]) => toggleStoreActive(...args),
   unfreezeStore: vi.fn(),
   unlinkOwnerFromStore: (...args: unknown[]) => unlinkOwnerFromStore(...args),
+  useSuperadminStore: () => ({
+    data: { store: {
+      id: 7, name: "Cambio Express", slug: "cambio", email: "", phone: "",
+      address: "", plan: "trial", business_type: "cstore", federal_tax_rate: 0.01,
+    } },
+    isLoading: false, isError: false, error: null, refetch: vi.fn(),
+  }),
+  createSuperadminStore: vi.fn(),
+  updateSuperadminStore: vi.fn(),
 }));
 vi.mock("../api/account", () => ({
   useProfile: () => ({ data: { timezone: "" } }),
@@ -211,6 +220,16 @@ describe("<SuperadminStoreDrill> activity", () => {
     expect(useStoreAuditLog).toHaveBeenLastCalledWith(7, { page: 1, target: "", action: "", perPage: 50 });
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Activity action" }), "lock");
     await waitFor(() => expect(useStoreAuditLog).toHaveBeenLastCalledWith(7, { page: 1, target: "", action: "lock", perPage: 50 }));
+  });
+});
+
+describe("<SuperadminStoreDrill> edit", () => {
+  it("edits the store in a popup on this page", async () => {
+    renderPage();
+    await screen.findByText("Maria Lopez");
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit store" });
+    expect(within(dialog).getByLabelText(/Business name/)).toHaveValue("Cambio Express");
   });
 });
 

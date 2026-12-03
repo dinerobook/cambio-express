@@ -9,7 +9,7 @@ import SuperadminDashboard from "./SuperadminDashboard";
 import SuperadminEmailLog from "./SuperadminEmailLog";
 import SuperadminHealth from "./SuperadminHealth";
 import SuperadminReports from "./SuperadminReports";
-import SuperadminStoreForm from "./SuperadminStoreForm";
+import { StoreFormModal } from "../components/StoreFormModal";
 import { callsTo, mockFetch, type MockHandler } from "../test/fetchMock";
 import { renderRoute, signInAs } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
@@ -18,7 +18,8 @@ import { englishLeftovers } from "../test/i18n";
 // The platform pages. Each reads platform-wide data, so pin that the
 // server's figures render, that a failed load offers a retry, that a
 // store login fetches nothing, and the writes here (pause a store's
-// retention clock, create / edit a store) on success and refusal.
+// retention clock, create / edit a store in its popup) on success
+// and refusal.
 
 vi.mock("react-chartjs-2", () => ({
   Line: () => <div data-testid="chart" />,
@@ -362,9 +363,20 @@ describe("SuperadminReports", () => {
   });
 });
 
-describe("SuperadminStoreForm", () => {
+describe("StoreFormModal (add / edit store popup)", () => {
+  function renderAdd(onClose = vi.fn()) {
+    renderRoute(<StoreFormModal onClose={onClose} />, { path: "/superadmin/stores" });
+    return onClose;
+  }
+  function renderEdit(onClose = vi.fn()) {
+    renderRoute(<StoreFormModal storeId={7} onClose={onClose} />, {
+      path: "/superadmin/stores/:id/drill", at: "/superadmin/stores/7/drill",
+    });
+    return onClose;
+  }
+
   const STORE = {
-    store: { id: 7, name: "Uno", slug: "uno", email: "uno@x.test", phone: "",
+    store: { id: 7, store_id: 7, name: "Uno", slug: "uno", email: "uno@x.test", phone: "",
       address: "1 Main", plan: "basic", business_type: "cstore", federal_tax_rate: 0.01 },
   };
 
@@ -374,22 +386,16 @@ describe("SuperadminStoreForm", () => {
     await userEvent.type(screen.getByLabelText(/Admin password/), "s3cret-pass!");
   }
 
-  it("refuses a store admin", () => {
-    signInAs({ role: "admin" });
-    mockFetch({});
-    renderRoute(<SuperadminStoreForm />, { path: "/superadmin/stores/new" });
-    expect(screen.getByText("Superadmin scope required.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Create store" })).not.toBeInTheDocument();
-  });
-
-  it("creates a store with its first login, toasts and returns to the list", async () => {
+  it("creates a store with its first login, toasts, closes and opens the new store", async () => {
     const calls = mockFetch({ "POST /api/v2/superadmin/stores": { body: STORE } });
-    renderRoute(<SuperadminStoreForm />, { path: "/superadmin/stores/new" });
+    const onClose = renderAdd();
+    expect(screen.getByRole("dialog", { name: "Add store" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create store" })).toBeDisabled();
     await fillCreate();
     await userEvent.click(screen.getByRole("button", { name: "Create store" }));
-    expect(await screen.findByText("Navigated to /superadmin/stores")).toBeInTheDocument();
+    expect(await screen.findByText("Navigated to /superadmin/stores/7/drill")).toBeInTheDocument();
     expect(screen.getByText("Store Cambio Tres created.")).toBeInTheDocument();
+    expect(onClose).toHaveBeenCalled();
     expect(callsTo(calls, "POST /api/v2/superadmin/stores")[0].body).toMatchObject({
       name: "Cambio Tres", slug: "cambio-tres", plan: "trial",
       admin_username: "admin", admin_password: "s3cret-pass!", initial_role: "admin",
@@ -402,11 +408,13 @@ describe("SuperadminStoreForm", () => {
         status: 409, body: { detail: { field: "slug", message: "That slug is taken." } },
       },
     });
-    renderRoute(<SuperadminStoreForm />, { path: "/superadmin/stores/new" });
+    const onClose = renderAdd();
     await fillCreate();
     await userEvent.click(screen.getByRole("button", { name: "Create store" }));
     expect(await screen.findByText("That slug is taken.")).toBeInTheDocument();
     expect(screen.queryByText(/Navigated to/)).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/URL slug/)).toHaveValue("cambio-tres");
   });
 
   it("maps a Pydantic 422 to its field", async () => {
@@ -415,7 +423,7 @@ describe("SuperadminStoreForm", () => {
         status: 422, body: { detail: [{ loc: ["body", "admin_password"], msg: "Too short" }] },
       },
     });
-    renderRoute(<SuperadminStoreForm />, { path: "/superadmin/stores/new" });
+    renderAdd();
     await fillCreate();
     await userEvent.click(screen.getByRole("button", { name: "Create store" }));
     expect(await screen.findByText("Too short")).toBeInTheDocument();
@@ -423,7 +431,7 @@ describe("SuperadminStoreForm", () => {
 
   it("catches a bad email before calling the server", async () => {
     const calls = mockFetch({});
-    renderRoute(<SuperadminStoreForm />, { path: "/superadmin/stores/new" });
+    renderAdd();
     await fillCreate();
     await userEvent.type(screen.getByLabelText("Email"), "not-an-email");
     // Submit the form directly: the browser's own type=email check
@@ -434,13 +442,14 @@ describe("SuperadminStoreForm", () => {
     expect(callsTo(calls, "POST /api/v2/superadmin/stores")).toHaveLength(0);
   });
 
-  it("edits a store: hydrates, saves the changed fields, and toasts", async () => {
+  it("edits a store: fills in, saves the changed fields, toasts and closes", async () => {
     const calls = mockFetch({
       "GET /api/v2/superadmin/stores/7": { body: STORE },
       "PATCH /api/v2/superadmin/stores/7": { body: STORE },
     });
-    renderRoute(<SuperadminStoreForm />, { path: "/superadmin/stores/:id/edit", at: "/superadmin/stores/7/edit" });
+    const onClose = renderEdit();
     const name = await screen.findByLabelText(/Business name/);
+    expect(screen.getByRole("dialog", { name: "Edit store" })).toBeInTheDocument();
     expect(name).toHaveValue("Uno");
     expect(screen.queryByLabelText(/Admin password/)).not.toBeInTheDocument();
     await userEvent.clear(name);
@@ -448,6 +457,7 @@ describe("SuperadminStoreForm", () => {
     await userEvent.selectOptions(screen.getByLabelText("Plan"), "pro");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Store updated.")).toBeInTheDocument();
+    expect(onClose).toHaveBeenCalled();
     expect(callsTo(calls, "PATCH /api/v2/superadmin/stores/7")[0].body).toMatchObject({
       name: "Uno Renamed", slug: "uno", plan: "pro", federal_tax_rate: 0.01,
     });
@@ -458,7 +468,7 @@ describe("SuperadminStoreForm", () => {
       "GET /api/v2/superadmin/stores/7": { body: STORE },
       "PATCH /api/v2/superadmin/stores/7": { status: 403, body: { detail: "Superadmin only." } },
     });
-    renderRoute(<SuperadminStoreForm />, { path: "/superadmin/stores/:id/edit", at: "/superadmin/stores/7/edit" });
+    renderEdit();
     await screen.findByDisplayValue("Uno");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Superadmin only.")).toBeInTheDocument();
@@ -467,7 +477,7 @@ describe("SuperadminStoreForm", () => {
   it("offers a retry when the store fails to load", async () => {
     const { state, handler } = failThenServe(STORE);
     mockFetch({ "GET /api/v2/superadmin/stores/7": handler });
-    renderRoute(<SuperadminStoreForm />, { path: "/superadmin/stores/:id/edit", at: "/superadmin/stores/7/edit" });
+    renderEdit();
     expect(await screen.findByText("Couldn't load the store. Database unavailable.")).toBeInTheDocument();
     state.fail = false;
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -595,10 +605,10 @@ describe("platform pages in Spanish, part 2", () => {
     expect(englishLeftovers(document.body, ["saDash."])).toEqual([]);
   });
 
-  it("reads the store form in Spanish, the default admin name in Spanish too", async () => {
+  it("reads the store popup in Spanish, the default admin name in Spanish too", async () => {
     const calls = mockFetch({ "POST /api/v2/superadmin/stores": { body: { store: { id: 9 } } } });
-    renderRoute(<SuperadminStoreForm />, { path: "/superadmin/stores/new" });
-    expect(screen.getByRole("heading", { name: "Agregar una tienda nueva" })).toBeInTheDocument();
+    renderRoute(<StoreFormModal onClose={vi.fn()} />, { path: "/superadmin/stores" });
+    expect(screen.getByRole("dialog", { name: "Agregar tienda" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Gasolinera" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Prueba" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saForm."])).toEqual([]);

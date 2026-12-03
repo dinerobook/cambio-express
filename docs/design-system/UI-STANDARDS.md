@@ -73,7 +73,7 @@ draws the rest, the same on every screen:
 | Event | Pattern |
 |---|---|
 | Save/mutation succeeded, staying on page | `useToast()` `tone: "success"` |
-| Save succeeded, navigating away | toast FIRST, then navigate (see `SuperadminStoreForm`) |
+| Save succeeded, navigating away | toast FIRST, then navigate (see `StoreFormModal`: it closes, then opens the new store) |
 | Fetch failed (page/table data) | `<ErrorState message onRetry>` — always with retry; never `EmptyState` |
 | Mutation/form failed | `<Alert tone="error">` (root) + `<Field error>` (per-field) |
 | Data loading | list/table routes: `<TableStates>` (skeleton→error→empty); everything else: `<Loading />`. Never bare "Loading…" text, never an info Alert |
@@ -90,6 +90,46 @@ draws the rest, the same on every screen:
 | Tabs inside a popup or a box | `<TabsBar wrap>`: they wrap onto a second line instead of hiding the last tab behind a 4px scrollbar (daily book `BoxTabs`) |
 | The round help button (bottom-right) | nothing the person needs sits under it: `PageShell` leaves 5.5rem at the bottom of every page and a pinned `<FormActions>` bar keeps its right end clear |
 | Form has edits that are not saved | the unsaved-changes guard — see "Unsaved changes" below |
+
+### Popup or page — a short form never gets a page of its own
+
+Owner's standard (2026-12-03, from "Add new store" opening
+`/superadmin/stores/new`): adding or editing a simple thing happens
+in a `<Modal>` on the page that lists it (or on the thing's own page,
+for Edit). Clicking Add never takes the person somewhere else, and
+Cancel never has to find the way back.
+
+A **popup** when the form is short: about ten fields or fewer, in one
+or two sections, with no line items, no file uploads and no running
+money math. Examples: add / edit store (`StoreFormModal`), staff
+logins (`SuperadminStaff`), departments, bank rules, price book items,
+fuel grades, payroll entries.
+
+A **page** only when the form needs the room or the address:
+
+- line items or a growing table: purchase invoices, a return-check
+  batch;
+- money entry the person works through: transfers, the daily book,
+  the monthly P&L;
+- the record's own page, with history and actions around the form:
+  a returned check, a check customer;
+- tabs or a whole permission grid: an employee, a role;
+- a desk-app screen (`DeskPage`).
+
+How the popup is built:
+
+- the form is ONE component that both adds and edits (`storeId`
+  null = add);
+- the page mounts it only while open, so each open starts fresh;
+- `<Modal size="md|lg">` with a `<form>` body and `<ModalActions>`
+  as its last child;
+- on success: toast, refresh the queries the change touches, close.
+  After Add it may open the new thing's page;
+- no unsaved guard: closing a popup is explicit.
+
+Never a `/new` or `/:id/edit` route for a form that fits these
+rules. A form that grows past them becomes a page in the same PR
+that grows it, with the reason in the PR.
 
 ### Unsaved changes — one guard on every form
 

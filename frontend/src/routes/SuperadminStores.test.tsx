@@ -104,6 +104,15 @@ describe("SuperadminStores", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
+  it("adds a store in a popup, not on a page of its own", async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "New store" }));
+    expect(screen.getByRole("dialog", { name: "Add store" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Business name/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
   it("lists stores with plan, status and trial / retention", () => {
     renderPage();
     const alpha = screen.getByText("Alpha").closest("tr")!;

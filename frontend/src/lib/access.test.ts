@@ -96,7 +96,7 @@ describe("canAccessWith", () => {
   it("opens a platform page to staff only when their role shows it", () => {
     const staff = { role: "staff", permissions: ["sa_stores.read", "sa_tickets.read"] };
     expect(canAccessWith(staff, "/superadmin/stores")).toBe(true);
-    expect(canAccessWith(staff, "/superadmin/stores/new")).toBe(false);
+    expect(canAccessWith(staff, "/superadmin/staff")).toBe(false);
     expect(canAccessWith(staff, "/superadmin/billing")).toBe(false);
     expect(canAccessWith(staff, "/superadmin/tickets")).toBe(true);
     // A page with no row of its own stays the superadmin's.

@@ -181,6 +181,10 @@ is in the file named after the arrow.
     plus its `BELL_ITEMS` row, never a new top-bar banner; items are
     worked out live, only dismissals (one store day) are stored.
     → `api/Modules/Notifications/CLAUDE.md`, UI-STANDARDS §11
+25. **A short form is a popup, not a page** — Add / Edit of a simple
+    thing (about ten fields, no line items, uploads or running money
+    math) is a `<Modal>` on the page that lists it, never a `/new` or
+    `/:id/edit` route. → UI-STANDARDS §2 "Popup or page"
 
 Money modules carry an `INVARIANTS.md` (Auth, BankSync, CheckCashing,
 DailyBook, Monthly, Transfers). It loads with that module's `CLAUDE.md`; the SPA

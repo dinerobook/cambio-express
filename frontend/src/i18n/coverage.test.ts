@@ -215,7 +215,7 @@ export const COVERED_FILES = [
   "routes/SuperadminFeatureFlags.tsx",
   "routes/SuperadminDashboard.tsx",
   "routes/SuperadminAnnouncements.tsx",
-  "routes/SuperadminStoreForm.tsx",
+  "components/StoreFormModal.tsx",
   "routes/reports/SuperadminBIDrilldown.tsx",
   "routes/SuperadminUsers.tsx",
   "routes/SuperadminStoreDrill.tsx",
