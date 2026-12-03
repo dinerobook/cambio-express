@@ -82,7 +82,7 @@ export default function SuperadminFeatureFlags() {
                 <th>{t("saFlags.colLabel")}</th>
                 <th>{t("saFlags.colDefault")}</th>
                 <th>{t("saFlags.colCreated")}</th>
-                <th style={{ textAlign: "right" }}>{t("common.actions")}</th>
+                <th style={{ textAlign: "right" }} aria-label={t("common.actions")} />
               </tr>
             </thead>
             <tbody>
@@ -271,7 +271,7 @@ function OverridesPanel({ flagKey }: { flagKey: string }) {
               <tr>
                 <th style={{ textAlign: "left" }}>{t("saFlags.colStore")}</th>
                 <th>{t("saFlags.colOverride")}</th>
-                <th style={{ textAlign: "right" }}>{t("common.actions")}</th>
+                <th style={{ textAlign: "right" }} aria-label={t("common.actions")} />
               </tr>
             </thead>
             <tbody>
