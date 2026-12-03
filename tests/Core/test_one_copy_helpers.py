@@ -13,6 +13,9 @@ shared versions:
 * ``utc_now`` (Core/Clock.py) — "now in UTC". ``datetime.utcnow`` was
   called directly in ~280 places, including every model's column
   defaults (2026-10-22).
+* ``utc_timestamp`` (Core/Clock.py) — Unix seconds for a stored naive
+  UTC datetime. ``.timestamp()`` reads naive as the computer's local
+  time, so passkey tokens were born in the future off UTC (2026-11-30).
 * ``decode_base64`` / ``b64_len`` (Core/Uploads.py) — an upload's
   base64 body. Had 3 controller copies and a private size helper
   (2026-11-18).
@@ -90,6 +93,31 @@ def test_utc_from_timestamp_is_naive_utc():
     assert utc_from_timestamp(1791599400) == datetime(2026, 10, 10, 2, 30)
     assert utc_from_timestamp(1791599400).tzinfo is None
 
+
+
+def test_nothing_calls_timestamp_directly():
+    # ``.timestamp()`` on a naive UTC value is off by the computer's
+    # zone; ``utc_timestamp`` is the one call (tests/Core/test_clock_off_utc.py).
+    offenders = [
+        p.relative_to(ROOT).as_posix()
+        for top in ("api", "scripts")
+        for p in sorted((ROOT / top).rglob("*.py"))
+        if p != ROOT / "api" / "Core" / "Clock.py"
+        and ".timestamp()" in _src(p)
+    ]
+    assert offenders == [], "use utc_timestamp() from api.Core.Clock"
+
+
+def test_utc_timestamp_reads_naive_as_utc():
+    from datetime import datetime, timezone
+
+    from api.Core.Clock import utc_from_timestamp, utc_timestamp
+
+    assert utc_timestamp(datetime(2026, 10, 10, 2, 30)) == 1791599400
+    aware = datetime(2026, 10, 10, 2, 30, tzinfo=timezone.utc)
+    assert utc_timestamp(aware) == 1791599400
+    assert utc_from_timestamp(utc_timestamp(datetime(2026, 1, 2, 3, 4, 5))) == (
+        datetime(2026, 1, 2, 3, 4, 5))
 
 def test_daily_book_checks_the_path_store_in_one_place():
     src = _src(ROOT / "api/Modules/DailyBook/Controllers/__init__.py")

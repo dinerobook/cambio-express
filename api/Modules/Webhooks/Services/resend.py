@@ -13,7 +13,7 @@ import hmac
 from sqlalchemy.orm import Session
 
 from api.Modules.Tenancy.Models import User
-from api.Core.Clock import utc_now
+from api.Core.Clock import utc_now, utc_timestamp
 
 
 _REPLAY_WINDOW_SECONDS = 5 * 60
@@ -30,7 +30,7 @@ def verify_resend_signature(secret, svix_id, svix_timestamp, svix_signature,
         return False
     try:
         ts_int = int(svix_timestamp)
-        now_int = int(utc_now().timestamp())
+        now_int = utc_timestamp(utc_now())
         if abs(now_int - ts_int) > _REPLAY_WINDOW_SECONDS:
             return False
     except ValueError:

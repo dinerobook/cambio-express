@@ -11,6 +11,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from api.Core.Clock import utc_timestamp
+
 
 def _csv_split(s: str | None) -> list[str]:
     return [x.strip() for x in (s or "").split(",") if x.strip()]
@@ -57,7 +59,7 @@ def build_tv_board_context(display, store, session: Session) -> dict[str, Any]:
     # rows whose ``logo_url`` is populated; entries without uploads
     # are absent and the template falls back to ``display_name``
     # text.
-    logo_versions = {(r.catalog_type, r.slug): int(r.updated_at.timestamp())
+    logo_versions = {(r.catalog_type, r.slug): utc_timestamp(r.updated_at)
                       for r in s.query(TVCatalogLogo).all()}
     company_logo_by_slug: dict[str, str] = {}
     for c in s.query(TVCompanyCatalog).all():
