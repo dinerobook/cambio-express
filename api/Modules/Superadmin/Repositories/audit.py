@@ -19,4 +19,7 @@ def superadmin_audit_query(
     q = db.query(SuperadminAuditLog)
     if action:
         q = q.filter(SuperadminAuditLog.action.ilike(f"%{action}%"))
-    return q.order_by(SuperadminAuditLog.created_at.desc())
+    # Newest first; two rows written in the same instant (one request
+    # that audits twice) keep the order they were written in, instead
+    # of whatever the database picks (QA, 2026-12-03).
+    return q.order_by(SuperadminAuditLog.created_at.desc(), SuperadminAuditLog.id.desc())
