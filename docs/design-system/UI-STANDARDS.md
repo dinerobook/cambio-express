@@ -800,6 +800,15 @@ This is enforced by the kit, not by per-page checks:
   - A staff role's grid is the shared `PermissionMatrixTable`, with
     `available` leaving out the boxes the editor does not hold: a
     staff user sees and gives only their own.
+- **One page per job, the same for every role** (owner, 2026-12-03:
+  no duplicate pages). The platform's ticket queue is the same
+  `<DataTable>` as a store's Support page: a row opens its
+  conversation underneath (`expandedRow` + `TicketThread`), Claim /
+  Release sit in the row's menu. A store's billing is ONE page,
+  Settings → Billing (`AdminSubscription`); the old
+  `/admin/subscription` address forwards there because emails link
+  to it. A second page for the same job is removed and its address
+  forwarded, never kept beside the first.
 - **A group only for a superadmin inside a store** (owner, 2026-11-20):
   **Developer** carries `impersonation: true` in `NAV` and shows only
   while a superadmin is signed in AS the store (`session-status.

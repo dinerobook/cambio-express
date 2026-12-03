@@ -50,7 +50,7 @@ function renderPage() {
         <MemoryRouter initialEntries={["/owner/billing"]}>
           <Routes>
             <Route path="/owner/billing" element={<OwnerBilling />} />
-            <Route path="/admin/subscription" element={<p>subscription page</p>} />
+            <Route path="/settings/billing" element={<p>subscription page</p>} />
             <Route path="/subscribe" element={<p>plan picker</p>} />
           </Routes>
         </MemoryRouter>

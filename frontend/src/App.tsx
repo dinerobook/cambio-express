@@ -122,11 +122,6 @@ const SettingsGeneral = lazy(
   ),
 );
 const SettingsMoneyServices = lazy(() => import("./routes/SettingsMoneyServices"));
-const SettingsBilling = lazy(
-  () => import("./routes/Settings").then(
-    (m) => ({ default: m.SettingsBilling }),
-  ),
-);
 const SettingsSecurity = lazy(
   () => import("./routes/Settings").then(
     (m) => ({ default: m.SettingsSecurity }),
@@ -420,7 +415,8 @@ export default function App() {
           <Route path="superadmin/reports"       element={<Gate><SuperadminReports /></Gate>} />
           <Route path="subscribe"             element={<Gate><Subscribe /></Gate>} />
           <Route path="subscribe/success"     element={<Gate><SubscribeSuccess /></Gate>} />
-          <Route path="admin/subscription"    element={<Gate><AdminSubscription /></Gate>} />
+          {/* One billing page: Settings → Billing. Emails still link here. */}
+          <Route path="admin/subscription"    element={<Navigate to="/settings/billing" replace />} />
           <Route path="admin/data-export"     element={<Gate><AdminDataExport /></Gate>} />
           <Route path="admin/timeclock"               element={<Gate><AdminTimeClock /></Gate>} />
           <Route path="admin/timeclock/credentials"   element={<Gate><AdminTimeClockCredentials /></Gate>} />
@@ -480,7 +476,7 @@ export default function App() {
                 /admin/cashiers when HR became its own sidebar
                 section.  Keep a redirect for bookmarks. */}
             <Route path="team" element={<Navigate to="/employees" replace />} />
-            <Route path="billing" element={<Gate><SettingsBilling /></Gate>} />
+            <Route path="billing" element={<Gate><AdminSubscription /></Gate>} />
             <Route path="referrals" element={<Gate><SettingsReferrals /></Gate>} />
             <Route path="security" element={<Gate><SettingsSecurity /></Gate>} />
           </Route>

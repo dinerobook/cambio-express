@@ -123,7 +123,7 @@ export default function TVDisplayAdmin() {
           <PageHeader title={navWord("TV display")} />
           <p className={styles.muted}>
             {t("tv.notActive")}{" "}
-            <AppLink to="/admin/subscription" className={styles.link}>
+            <AppLink to="/settings/billing" className={styles.link}>
               {t("tv.turnOn")}
             </AppLink>
           </p>

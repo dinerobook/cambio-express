@@ -212,7 +212,6 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/settings/referrals", perm: "settings.read", roles: ["admin"] },
   { path: "/subscribe", perm: "settings.update", roles: ["admin"] },
   { path: "/subscribe/success", perm: "settings.update", roles: ["admin"] },
-  { path: "/admin/subscription", perm: "settings.read", roles: ["admin"] },
   { path: "/account/*", open: true },
 
   // ── Owner umbrella ─────────────────────────────────────────
