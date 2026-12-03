@@ -309,6 +309,11 @@ describe("nothing overflows its box: pills and tables", () => {
     // `max-content` made a pill count its whole sentence as its
     // smallest size, so a flex row could not shrink it.
     expect(rule).not.toMatch(/max-content|nowrap/);
+    // `anywhere` let a table column shrink to one letter: "info"
+    // showed as "inf / o". A word stays whole unless it alone is wider
+    // than the box.
+    expect(rule).toMatch(/overflow-wrap: break-word;/);
+    expect(rule).not.toMatch(/anywhere/);
     expect(sources["../components/ui/Pill.tsx"]).toContain('"ds-pill');
     expect(sources["../components/ui/BreakdownPills.tsx"])
       .toContain('className="ds-pill ds-breakdown__pill"');

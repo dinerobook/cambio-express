@@ -88,6 +88,7 @@ draws the rest, the same on every screen:
 | Where focus lands in a popup | on the first field — not on a label's (i) button (its tip then covered the box) and not on a date box (its calendar then covered the buttons). No field: the first button; only a date box: the card. The kit does this; never set focus by hand |
 | Every button row in a popup | is `<ModalActions>` — a form shown only in popups (`BankRuleForm`, the daily book's box editors) uses it too, never `<FormActions>` or a page-local save row, so Save stays pinned. Passing `<ModalActions>` to `actions=` draws one row, not a row in a row |
 | Tabs inside a popup or a box | `<TabsBar wrap>`: they wrap onto a second line instead of hiding the last tab behind a 4px scrollbar (daily book `BoxTabs`) |
+| A page's tab strip on a phone | scrolls sideways, and `<TabsBar>` scrolls the open tab into view, so Settings → Billing never opens with "Billing" off-screen (QA, 2026-12-03) |
 | The round help button (bottom-right) | nothing the person needs sits under it: `PageShell` leaves 5.5rem at the bottom of every page and a pinned `<FormActions>` bar keeps its right end clear |
 | Form has edits that are not saved | the unsaved-changes guard — see "Unsaved changes" below |
 
@@ -200,6 +201,11 @@ rule, `.ds-pill` in `components/ui/ui.css`, which both share:
   sentence as its smallest size, so its flex parent could not shrink it
   and "320 bank transactions to reconcile" ran out of the dashboard's
   Monthly P&L tile on a phone (2026-12-01).
+- A word never breaks inside a pill: `overflow-wrap: break-word`,
+  never `anywhere`. With `anywhere` a table column could shrink to one
+  letter and "info" showed as "inf / o" (Announcements, QA
+  2026-12-03); now a column is at least its longest word, and only a
+  word longer than the whole box breaks.
 - Radius `0.75rem`: fully round on one line, a neat capsule on two.
 - A link or button wrapped around a pill gets `min-width: 0;
   max-width: 100%` so it can shrink with it. `KpiCard` is `min-width:

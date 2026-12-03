@@ -726,7 +726,7 @@ textarea:not(.ds-input):focus-visible {
   font-weight: 600;
   line-height: 1.5;
   vertical-align: middle;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .ds-pill--dot { flex-wrap: nowrap; }
