@@ -375,6 +375,17 @@ export const NAV: NavGroup[] = [
     // Sliders, so it never looks like Account's gear beside it.
     icon: iconToggle(),
     items: [
+      // The store's own settings: store info, money services, billing,
+      // referrals — the tabs of one page. Someone who may open only
+      // some of them lands on the first they may open (`alt`).
+      {
+        to: "/settings/general", label: "Store settings",
+        roles: ["admin", "employee"],
+        alt: ["/settings/money-services", "/settings/billing", "/settings/referrals"],
+        also: ["/settings/money-services", "/settings/billing", "/settings/referrals"],
+        icon: iconSettings(),
+        desc: "Store info, money services, billing and referrals.",
+      },
       // The store's department setup. Store-scoped: access.ts gates it
       // on day_close.read, so only people who can see retail books get
       // the link, and only store people: superadmin passes every
@@ -420,10 +431,14 @@ export const NAV: NavGroup[] = [
       // have a Profile tab.  Used to be two items here (admin-only
       // "Settings" → /settings, everyone "Profile" → /settings/profile);
       // collapsed into one when Profile became a Settings tab.
+      // The person's own settings (Profile, Security). The store's
+      // settings are Setup → Store settings (owner, 2026-12-03:
+      // Account is the person's own pages only).
       {
-        to: "/settings", label: "Settings",
+        to: "/settings/profile", label: "Settings",
+        also: ["/settings/security"],
         icon: iconSettings(),
-        desc: "Profile, store info, and theme.",
+        desc: "Your profile, language, theme and password.",
       },
       {
         to: "/account/notifications", label: "Notifications",
@@ -619,9 +634,11 @@ export function navTrail(path: string, groups: NavGroup[]): NavCrumb[] {
       if (!best || len > best.len) best = { group, len };
     }
     for (const item of group.items) {
-      if (!covers(item.to)) continue;
-      const len = item.to.split("?")[0].length;
-      if (!best || len > best.len) best = { group, item, len };
+      for (const to of [item.to, ...(item.also ?? [])]) {
+        if (!covers(to)) continue;
+        const len = to.split("?")[0].length;
+        if (!best || len > best.len) best = { group, item, len };
+      }
     }
   }
   if (!best) return [];

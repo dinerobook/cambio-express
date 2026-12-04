@@ -167,7 +167,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     title: "Anti-buddy-punching (passkey + geofence)",
     keywords: "buddy punch passkey webauthn geofence location anti-fraud",
     body:
-      "<p>Two opt-in gates on Settings → Time clock prevent "
+      "<p>Two opt-in gates on Store settings → General prevent "
       + "cashier A from punching for cashier B: the "
       + "<strong>passkey</strong> gate makes every punch require "
       + "a fresh Windows Hello / Touch ID prompt against the "
@@ -216,7 +216,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     title: "Tax export (yearly)",
     keywords: "tax export 1099 year end statement irs annual",
     body:
-      "<p>Settings → Data export → pick a year. Generates a "
+      "<p>Reports → Data export → pick a year. Generates a "
       + "single zip per store with every transfer, daily book "
       + "line, and monthly P&L for the year. Useful for the "
       + "accountant at year-end.</p>",
@@ -301,7 +301,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     title: "Upgrade my plan",
     keywords: "plan upgrade subscribe basic pro stripe billing",
     body:
-      "<p>Settings → Billing → pick a plan and click "
+      "<p>Setup → Store settings → Billing → pick a plan and click "
       + "<strong>Subscribe</strong>. We use Stripe Checkout for "
       + "the hosted flow. Coupon / referral codes go in the "
       + "Stripe page if you have one.</p>",

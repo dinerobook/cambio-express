@@ -110,7 +110,8 @@ describe("one name per page", () => {
 
   const cases = NAV.flatMap((g) => g.items).map((item) => {
     const path = item.to.split("?")[0];
-    const comp = routeComponent.get(path);
+    // A tab of a layout route (/settings/profile) is that layout's page.
+    const comp = routeComponent.get(path) ?? routeComponent.get(`/${path.split("/")[1]}`);
     const file = comp ? lazyImports.get(comp) : undefined;
     const src = file ? sources[`../${file}.tsx`] : undefined;
     const titles = src
