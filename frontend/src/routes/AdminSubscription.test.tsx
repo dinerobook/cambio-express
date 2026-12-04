@@ -72,7 +72,7 @@ describe("AdminSubscription cancel", () => {
     });
     const { unmount } = renderPage();
     expect(await screen.findByText("$45 / month · por tienda")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Facturación y suscripción" })).toBeInTheDocument();
+    expect(screen.getByText("Plan actual")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Quitar" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Cancelar la suscripción" }));
     const dialog = await screen.findByRole("dialog");
