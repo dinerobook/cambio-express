@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
 import {
   BarElement,
   CategoryScale,
@@ -12,30 +12,27 @@ import {
 } from "chart.js";
 import { Bar, Line } from "react-chartjs-2";
 
-import { api, downloadCsv, apiErrorMessage } from "../../lib/api";
+import { usePlatformReport } from "../../api/reportDrilldown";
 import { chartSeries, countChartOptions, moneyChartOptions, seriesFill } from "../../lib/chartOptions";
-import { Button, Card, DateInput, EmptyState, ErrorState, KpiCard, KpiGrid,
-  PageHeader, PageShell, TableSkeleton, tdStyle, thStyle, tokens,
-} from "../../components/ui";
-import styles from "./SuperadminBIDrilldown.module.css";
+import { Card, SegmentedControl } from "../../components/ui";
 import {
-  formatShortDate, monthStartIso, todayIso,
-} from "../../lib/datetime";
-import { PageCrumbs } from "../../components/PageCrumbs";
-import { fmtNumber } from "../../lib/formatters";
-import { t as translate, tn, useT, type MessageKey } from "../../i18n";
+  ReportDrilldownFrame, type ReportColumn, type ReportKpi,
+} from "../../components/ReportDrilldown";
+import { useReportPeriod } from "../../lib/useReportPeriod";
+import styles from "./SuperadminBIDrilldown.module.css";
+import { t as translate, useT, type MessageKey } from "../../i18n";
 
 ChartJS.register(
   CategoryScale, LinearScale, PointElement, LineElement,
   BarElement, Filler, Tooltip,
 );
 
-// Generic React shell for all superadmin BI drilldowns. The legacy
-// Jinja drilldowns shared the same shape (KPI strip + period filter
-// + paginated row table); rather than build one TSX wrapper per
-// report (20 reports → 20 files), this single component reads the
-// `{rows, totals}` envelope from /api/v2/superadmin/reports/<slug>
-// and auto-derives KPIs from totals and columns from the first row.
+// Every platform BI report, drawn by the shared report drilldown
+// (`ReportDrilldownFrame`, the screen every store and owner report
+// uses). This page only fills it: it reads the `{rows, totals}`
+// envelope from /api/v2/superadmin/reports/<slug> and derives the
+// KPIs from totals and the columns from the first row, so one page
+// serves every slug (20 reports, no wrapper per report).
 //
 // Chart auto-detection
 // --------------------
@@ -81,11 +78,7 @@ const TITLE_KEYS: Record<string, MessageKey> = {
   "webhook-health":          "reportName.webhook_health",
 };
 
-interface Envelope {
-  rows: Array<Record<string, unknown>>;
-  totals: Record<string, unknown>;
-  [extra: string]: unknown;
-}
+type Row = Record<string, unknown>;
 
 type ViewMode = "both" | "chart" | "table";
 
@@ -110,194 +103,84 @@ function saveViewMode(slug: string, mode: ViewMode): void {
 }
 
 export default function SuperadminBIDrilldown() {
-  const t = useT();
   const { slug } = useParams<{ slug: string }>();
-  const [params, setParams] = useSearchParams();
-  const [from, setFrom] = useState(() => params.get("from") || monthStartIso());
-  const [to, setTo] = useState(() => params.get("to") || todayIso());
-  const [data, setData] = useState<Envelope | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState<ViewMode>(
-    () => loadViewMode(slug ?? ""),
+  if (!slug) return null;
+  // Keyed by slug so the remembered view mode reloads per report.
+  return <BIReport key={slug} slug={slug} />;
+}
+
+function BIReport({ slug }: { slug: string }) {
+  const t = useT();
+  const period = useReportPeriod();
+  const { data, isLoading, isError, error, refetch } = usePlatformReport(
+    slug, period.from, period.to,
   );
+  const [viewMode, setViewMode] = useState<ViewMode>(() => loadViewMode(slug));
 
   useEffect(() => {
-    if (slug) saveViewMode(slug, viewMode);
+    saveViewMode(slug, viewMode);
   }, [slug, viewMode]);
 
-  useEffect(() => {
-    const next = new URLSearchParams(params);
-    next.set("from", from);
-    next.set("to", to);
-    setParams(next, { replace: true });
-  }, [from, to]);   // eslint-disable-line react-hooks/exhaustive-deps
-
-  const load = useCallback(() => {
-    if (!slug) return;
-    setLoading(true);
-    setError(null);
-    api<Envelope>(
-      `/api/v2/superadmin/reports/${slug}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-    )
-      .then(setData)
-      .catch(e => setError(apiErrorMessage(e, translate("rep.unknownError"))))
-      .finally(() => setLoading(false));
-  }, [slug, from, to]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- canonical fetch-on-mount-and-deps-change: load() drives setData/setError, which is the only path to populate the report on slug/period change
-    load();
-  }, [load]);
-
-  if (!slug) return null;
-
   const title = Object.hasOwn(TITLE_KEYS, slug) ? t(TITLE_KEYS[slug]) : humanize(slug);
-  const rows = data?.rows ?? [];
+  const rows = data?.rows;
   const totals = data?.totals ?? {};
-  const totalKeys = Object.keys(totals).filter(
-    k => k !== "current_label" && k !== "prior_label",
-  );
-  const rowKeys = rows.length > 0 ? Object.keys(rows[0]) : [];
+  const kpis: ReportKpi[] = Object.keys(totals)
+    .filter(k => k !== "current_label" && k !== "prior_label")
+    .map(k => ({ key: k, label: humanize(k), value: fmtValue(totals[k]) }));
+  const first = rows?.[0];
+  const columns: ReportColumn<Row>[] = first
+    ? Object.keys(first).map(k => {
+        const numeric = isNumericKey(k, first);
+        return {
+          key: k,
+          header: humanize(k),
+          align: numeric ? "right" : "left",
+          mono: numeric,
+          render: r => fmtCell(k, r[k]),
+        };
+      })
+    : [];
 
-  const csvHref = `/api/v2/superadmin/reports/${slug}.csv?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
-  const csvFilename = `${slug}_${from}_${to}.csv`;
+  // No chart possible → the switch is hidden and the table always shows.
+  const chartable = rows != null && detectChart(rows) != null;
+  const mode: ViewMode = chartable ? viewMode : "table";
 
   return (
-    <PageShell gap="1.25rem">
-      <div>
-        <PageCrumbs current={title} />
-        <PageHeader
-          title={title}
-          actions={(
-            <div className={styles.actionRow}>
-              <label className={styles.inputLabel}>
-                <span>{t("rep.from")}</span>
-                <DateInput
-                  value={from}
-                  onChange={e => setFrom(e.target.value)}
-                  className={styles.dateInput}
-                />
-              </label>
-              <label className={styles.inputLabel}>
-                <span>{t("rep.to")}</span>
-                <DateInput
-                  value={to}
-                  onChange={e => setTo(e.target.value)}
-                  className={styles.dateInput}
-                />
-              </label>
-              <Button
-                tone="secondary" size="sm" perm="sa_reports_export.update"
-                onClick={() => { void downloadCsv(csvHref, csvFilename); }}
-              >
-                {t("rep.exportCsv")}
-              </Button>
-              <Button
-                tone="secondary" size="sm"
-                onClick={() => window.print()}
-              >
-                {t("rep.print")}
-              </Button>
-            </div>
-          )}
-        />
-      </div>
-
-      {isLoading && <TableSkeleton rows={5} cols={4} />}
-      {error && (
-        <ErrorState
-          message={t("rep.loadFailed", { error })}
-          onRetry={load}
+    <ReportDrilldownFrame<Row>
+      title={title}
+      period={period}
+      resultUnit="saBI.rows"
+      kpis={kpis}
+      columns={columns}
+      rows={rows}
+      isLoading={isLoading}
+      isError={isError}
+      error={error}
+      onRetry={() => { void refetch(); }}
+      csvUrl={`/api/v2/superadmin/reports/${slug}.csv`}
+      csvPerm="sa_reports_export.update"
+      headerActions={chartable && (
+        <SegmentedControl<ViewMode>
+          aria-label={t("saBI.viewMode")}
+          value={viewMode}
+          onChange={setViewMode}
+          options={[
+            { value: "chart", label: t("saBI.chart") },
+            { value: "table", label: t("saBI.table") },
+            { value: "both",  label: t("saBI.both") },
+          ]}
         />
       )}
-
-      {data && totalKeys.length > 0 && (
-        <KpiGrid minWidth="180px">
-          {totalKeys.map(k => (
-            <KpiCard
-              key={k}
-              label={humanize(k)}
-              value={fmtValue(totals[k])}
-            />
-          ))}
-        </KpiGrid>
-      )}
-
-      <div className={styles.filterRow}>
-        <span className={styles.muted}>{formatShortDate(from)} – {formatShortDate(to)}</span>
-        {data && (
-          <span className={styles.muted}>{tn("saBI.rows", rows.length, fmtNumber)}</span>
-        )}
-      </div>
-
-      {data && rows.length === 0 && (
-        <EmptyState title={t("rep.noData")} />
-      )}
-
-      {data && rows.length > 0 && (() => {
-        const chartable = detectChart(rows) != null;
-        // No chart possible → toggle hidden, always table.
-        const effectiveMode: ViewMode = chartable ? viewMode : "table";
-        return (
-          <>
-            {chartable && (
-              <ViewModeToggle
-                mode={viewMode}
-                onChange={setViewMode}
-              />
-            )}
-            {effectiveMode !== "table" && (
-              <ChartBlock rows={rows} title={title} />
-            )}
-            {effectiveMode !== "chart" && (
-              <div className="ds-table-scroll">
-              <table className={styles.table}>
-          <thead>
-            <tr>
-              {rowKeys.map(k => (
-                <th key={k} style={{
-                  ...thStyle,
-                  textAlign: isNumericKey(k, rows[0]) ? "right" : "left",
-                }}>
-                  {humanize(k)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={i}>
-                {rowKeys.map(k => {
-                  const numeric = isNumericKey(k, r);
-                  return (
-                    <td key={k} style={{
-                      ...tdStyle,
-                      textAlign: numeric ? "right" : "left",
-                      fontFamily: numeric ? tokens.fontMono : undefined,
-                    }}>
-                      {fmtCell(k, r[k])}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-                </tbody>
-              </table>
-              </div>
-            )}
-          </>
-        );
-      })()}
-    </PageShell>
+      aboveTable={rows && mode !== "table" && <ChartBlock rows={rows} title={title} />}
+      showTable={mode !== "chart"}
+    />
   );
 }
 
-function isNumericKey(key: string, sample: Record<string, unknown>): boolean {
-  // Treat as numeric if the sample value is a number or any cell
-  // matches /\d/. Lets fallback string "—" co-exist with floats.
-  const v = sample?.[key];
-  return typeof v === "number";
+function isNumericKey(key: string, sample: Row): boolean {
+  // A column is numeric when the first row's value is a number, so a
+  // fallback string "—" further down still sits in a numeric column.
+  return typeof sample[key] === "number";
 }
 
 // ── Chart detection + rendering ──────────────────────────────
@@ -315,7 +198,7 @@ interface ChartPlan {
   yIsMoney: boolean;
 }
 
-function detectChart(rows: Array<Record<string, unknown>>): ChartPlan | null {
+function detectChart(rows: Row[]): ChartPlan | null {
   if (rows.length < 2 || rows.length > 40) return null;
   const first = rows[0];
   const keys = Object.keys(first);
@@ -358,55 +241,10 @@ function detectChart(rows: Array<Record<string, unknown>>): ChartPlan | null {
   return null;
 }
 
-function ViewModeToggle({
-  mode, onChange,
-}: {
-  mode: ViewMode;
-  onChange: (m: ViewMode) => void;
-}) {
-  const t = useT();
-  const opts: Array<{ value: ViewMode; label: MessageKey }> = [
-    { value: "chart", label: "saBI.chart" },
-    { value: "table", label: "saBI.table" },
-    { value: "both",  label: "saBI.both"  },
-  ];
-  return (
-    <div
-      role="group"
-      aria-label={t("saBI.viewMode")}
-      className={styles.viewToggleGroup}
-    >
-      {opts.map(o => {
-        const active = mode === o.value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onChange(o.value)}
-            className={styles.viewToggleBtn}
-            style={{
-              background: active
-                ? tokens.surface2
-                : "transparent",
-              color: active
-                ? tokens.text
-                : tokens.textMuted,
-              fontWeight: active ? 600 : 400,
-            }}
-          >
-            {t(o.label)}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 function ChartBlock({
   rows, title,
 }: {
-  rows: Array<Record<string, unknown>>;
+  rows: Row[];
   title: string;
 }) {
   const plan = detectChart(rows);
@@ -445,7 +283,7 @@ function ChartBlock({
 
   return (
     <Card padding="1.25rem">
-      <div aria-label={translate("saBI.chartLabel", { title })} style={{ height: 280 }}>
+      <div aria-label={translate("saBI.chartLabel", { title })} className={styles.chart}>
         {plan.kind === "line"
           ? <Line data={data} options={lineOpts} />
           : <Bar  data={data} options={barOpts} />
@@ -496,4 +334,3 @@ function humanize(s: string): string {
     .replace(/\bmau\b/gi, "MAU")
     .replace(/\b\w/g, c => c.toUpperCase());
 }
-
