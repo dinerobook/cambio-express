@@ -23412,7 +23412,7 @@
       },
       "StaffAreasResponse": {
         "additionalProperties": false,
-        "description": "Every staff permission, grouped, plus what the caller may hand\nout (``mine``; every grant for the superadmin).",
+        "description": "Every staff permission, grouped, plus what the caller may hand\nout (``mine``; every grant for the superadmin). The Store tab:\nevery store permission (``store_areas``, in the store grid's\norder) and the caller's own Store boxes (``mine_store``).",
         "properties": {
           "groups": {
             "items": {
@@ -23431,11 +23431,27 @@
             },
             "title": "Mine",
             "type": "array"
+          },
+          "mine_store": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Mine Store",
+            "type": "array"
+          },
+          "store_areas": {
+            "items": {
+              "$ref": "#/components/schemas/StaffAreaRow"
+            },
+            "title": "Store Areas",
+            "type": "array"
           }
         },
         "required": [
           "groups",
           "mine",
+          "store_areas",
+          "mine_store",
           "is_superadmin"
         ],
         "title": "StaffAreasResponse",
@@ -23594,12 +23610,20 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "store_grants": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Store Grants",
+            "type": "array"
           }
         },
         "required": [
           "id",
           "name",
           "grants",
+          "store_grants",
           "members",
           "created_by_name",
           "can_delete",
@@ -23610,7 +23634,7 @@
       },
       "StaffRoleWriteRequest": {
         "additionalProperties": false,
-        "description": "``grants`` are ``area.action`` strings (``sa_stores.read``).",
+        "description": "``grants`` are ``area.action`` strings (``sa_stores.read``);\n``store_grants`` the Store tab's (``daily_book.read``). Leaving\n``store_grants`` out keeps the role's Store tab as it is.",
         "properties": {
           "grants": {
             "items": {
@@ -23625,6 +23649,21 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "store_grants": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Grants"
           }
         },
         "required": [

@@ -1084,6 +1084,7 @@ def session_status_route(
     showing a page the API will 403. Owner switch-store tokens keep
     their role-only resolution (see the Auth INVARIANTS)."""
     from api.Core.Permissions import permissions_for as _live_perms
+    from api.Modules.Staff.Services import limit_store_permissions
     from api.Modules.Billing.Services import store_gate_status
     from api.Modules.Billing.Services.feature_flags import (
         enabled_module_flags_for_user,
@@ -1119,7 +1120,7 @@ def session_status_route(
             if store is not None else ""
         ),
         "features": enabled_module_flags_for_user(db, store, user),
-        "permissions": _live_perms(
+        "permissions": limit_store_permissions(claims, _live_perms(
             str(claims.get("role") or ""),
             store_id=int(store_id) if store_id is not None else None,
             # An owner who switched into a store carries an
@@ -1129,7 +1130,7 @@ def session_status_route(
                 None if claims.get("owner_id") is not None
                 else (int(sub) if sub is not None else None)
             ),
-        ),
+        )),
         # Trial countdown for the topbar (W-1). Present for the WHOLE
         # trial, not just the last few days: "5 days left" on day two
         # sets an expectation, while something that appears near the
@@ -2439,11 +2440,15 @@ def switch_store_route(
     if not store_is_active(store):
         raise HTTPException(status_code=403, detail=STORE_DISABLED_MESSAGE)
 
+    from api.Modules.Staff.Services import limit_store_permissions
     issuer = JWTIssuer(
         sub=owner.id,
         role="admin",
         store_id=store.id,
-        permissions=_perms_for("admin", store_id=store.id),
+        # An owner a staff user signed in as keeps the staff limit.
+        permissions=limit_store_permissions(
+            claims, _perms_for("admin", store_id=store.id),
+        ),
         full_name=owner.full_name or "",
         username=owner.username or "",
         session_id=claims.get("sid"),

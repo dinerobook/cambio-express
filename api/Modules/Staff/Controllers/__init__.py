@@ -37,10 +37,10 @@ from api.Modules.Staff.Services import (
     StaffError, areas_payload, create_role, create_staff, delete_role,
     delete_staff, get_role, get_staff, has_platform, is_superadmin,
     list_roles, list_staff, may_delete, member_counts, platform_user,
-    require_platform, role_grants, role_members, staff_grants, update_role,
-    update_staff,
+    require_platform, role_grants, role_members, role_store_grants,
+    staff_grants, staff_store_grants, update_role, update_staff,
 )
-from api.Modules.Staff.Services.areas import grant_strings
+from api.Modules.Staff.Services.areas import grant_strings, store_areas
 from api.Modules.Tenancy.Models import User
 
 router = APIRouter()
@@ -54,6 +54,15 @@ def _parse_grants(grants: list[str]) -> list[tuple[str, str]]:
             raise StaffError(422, f"Unknown permission: {g}.")
         out.append((area, action))
     return out
+
+
+def _mine_store(db: Session, actor: User) -> list[str]:
+    """The Store boxes ``actor`` may hand out: every one for the
+    superadmin, else their own role's Store tab."""
+    own = staff_store_grants(db, actor)
+    if own is None:
+        return sorted(f"{r}.{a}" for r, actions in store_areas() for a in actions)
+    return grant_strings(own)
 
 
 def _names(db: Session, ids: set[int]) -> dict[int, str]:
@@ -73,6 +82,7 @@ def _role_row(
         "id": int(role.id),
         "name": str(role.name),
         "grants": grant_strings(role_grants(role)),
+        "store_grants": grant_strings(role_store_grants(role)),
         "members": members,
         "created_by_name": names.get(int(role.created_by), "")
         if role.created_by is not None else "",
@@ -90,6 +100,10 @@ def staff_areas_route(
     return {
         "groups": areas_payload(),
         "mine": grant_strings(staff_grants(db, actor)),
+        "store_areas": [
+            {"area": r, "actions": list(actions)} for r, actions in store_areas()
+        ],
+        "mine_store": _mine_store(db, actor),
         "is_superadmin": is_superadmin(actor),
     }
 
@@ -125,11 +139,17 @@ def create_staff_role_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
     actor = require_platform(db, claims, "sa_staff_roles", "create")
-    role = create_role(db, actor, body.name, _parse_grants(body.grants))
+    role = create_role(
+        db, actor, body.name, _parse_grants(body.grants),
+        _parse_grants(body.store_grants or []),
+    )
+    given = grant_strings(role_grants(role)) + [
+        f"store {g}" for g in grant_strings(role_store_grants(role))
+    ]
     audit_superadmin(
         db, actor, action="staff_role_created", target_type="staff_role",
         target_id=str(role.id),
-        details=f"{role.name}: " + (", ".join(grant_strings(role_grants(role))) or "nothing"),
+        details=f"{role.name}: " + (", ".join(given) or "nothing"),
     )
     db.commit()
     db.refresh(role)
@@ -168,7 +188,10 @@ def update_staff_role_route(
     actor = require_platform(db, claims, "sa_staff_roles", "update")
     role = get_role(db, role_id)
     old_name = str(role.name)
-    added, removed = update_role(db, actor, role, body.name, _parse_grants(body.grants))
+    added, removed = update_role(
+        db, actor, role, body.name, _parse_grants(body.grants),
+        None if body.store_grants is None else _parse_grants(body.store_grants),
+    )
     parts = []
     if old_name != role.name:
         parts.append(f"renamed {old_name} → {role.name}")
