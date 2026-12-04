@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { useProfile, useSessionStatus, useStoreInfo } from "../api/account";
 import { useTicketsUnread } from "../api/support";
-import { ACCOUNTANT_ROLE, canAccess } from "../lib/access";
+import { canAccess } from "../lib/access";
 import { getCurrentIdentity, syncPermissions } from "../lib/auth";
 import { useSessionWatch } from "../lib/useSessionWatch";
 import { useSignOut } from "../lib/useSignOut";
@@ -22,7 +22,7 @@ import {
   CHECK_HOME, filterNavForRole, SUPPORT_LINK, workspaceForPath, type Workspace,
 } from "./navConfig";
 import {
-  isAccountantSession, isOwnerSession, useMyStores,
+  isAccountantSession, isMemberSession, isOwnerSession, useMyStores,
 } from "../api/switchStore";
 import { SlimSidebar } from "./SlimSidebar";
 import SwitchStoreModal from "./SwitchStoreModal";
@@ -208,7 +208,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       />
       <ContentColumn>
         <DisplayTimezone timezone={sessionStatus?.timezone}>
-          {children}
+          {/* A store switch changes the store (and maybe the role)
+              under the page: the switch clears the query cache, and
+              the new key mounts the page afresh so nothing from the
+              old store stays on screen. */}
+          <Fragment key={`${identity?.store_id ?? "-"}:${identity?.role ?? "-"}`}>
+            {children}
+          </Fragment>
         </DisplayTimezone>
       </ContentColumn>
       <button
@@ -260,7 +266,7 @@ function Topbar({
           <path d="M4 18h16" />
         </svg>
       </button>
-      {(isOwnerSession() || isAccountantSession()) && (
+      {(isOwnerSession() || isAccountantSession() || isMemberSession()) && (
         <StoreSwitchChip identity={identity} />
       )}
       {workspace && <WorkspaceSwitch current={workspace} placement="topbar" />}
@@ -332,19 +338,25 @@ function TrialChip() {
 // sessions always get it — base owner logins ("Enter a store") and
 // owner-context store views. An accountant gets it only once their
 // sign-in is linked to two or more stores (their own login at each,
-// see the Auth INVARIANTS "Linked accountant logins").
+// see the Auth INVARIANTS "Linked accountant logins"), and a store
+// admin or employee once they work at two or more stores ("Store
+// members"). Right after such a person signs in, the sign-in page
+// sends `pickStore` and the popup opens by itself.
 function StoreSwitchChip({
   identity,
 }: {
   identity: ReturnType<typeof getCurrentIdentity>;
 }) {
-  const [open, setOpen] = useState(false);
+  const location = useLocation();
+  const [open, setOpen] = useState(
+    () => (location.state as { pickStore?: boolean } | null)?.pickStore === true,
+  );
   const session = useSessionStatus();
   const t = useT();
-  const accountant = identity?.role === ACCOUNTANT_ROLE;
-  const linked = useMyStores(accountant);
-  if (accountant && (linked.data?.stores.length ?? 0) < 2) return null;
-  const inStore = accountant
+  const listOnly = !isOwnerSession();
+  const linked = useMyStores(listOnly);
+  if (listOnly && (linked.data?.stores?.length ?? 0) < 2) return null;
+  const inStore = listOnly
     || (identity?.role === "admin" && identity?.owner_id != null);
   const label = inStore
     ? (session.data?.store_name || t("shell.switchStore"))

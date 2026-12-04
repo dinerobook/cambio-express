@@ -534,3 +534,54 @@ export async function unlinkOwnerFromStore(
     { method: "DELETE" },
   );
 }
+
+// ── Store members: a person from another store works here too ──
+// One login, more than one store (Auth INVARIANTS "Store members").
+
+export type SuperadminStoreMemberRow = Schemas["SuperadminStoreMemberRow"];
+type SuperadminStoreMemberListResponse = Schemas["SuperadminStoreMemberListResponse"];
+export type StoreMemberRole = Schemas["SuperadminStoreMemberCreateRequest"]["role"];
+
+function storeMembersKey(storeId: number | undefined) {
+  return ["superadmin", "store", storeId, "members"] as const;
+}
+
+export function useStoreMembers(storeId: number | undefined) {
+  return useQuery<SuperadminStoreMemberListResponse>({
+    enabled: storeId != null,
+    queryKey: storeMembersKey(storeId),
+    queryFn: () =>
+      api<SuperadminStoreMemberListResponse>(
+        `/api/v2/superadmin/stores/${storeId}/members`,
+      ),
+  });
+}
+
+export { storeMembersKey };
+
+export async function addStoreMember(
+  storeId: number, identifier: string, role: StoreMemberRole,
+): Promise<SuperadminStoreMemberListResponse> {
+  return api<SuperadminStoreMemberListResponse>(
+    `/api/v2/superadmin/stores/${storeId}/members`,
+    { method: "POST", json: { identifier, role } },
+  );
+}
+
+export async function changeStoreMemberRole(
+  storeId: number, userId: number, role: StoreMemberRole,
+): Promise<SuperadminStoreMemberListResponse> {
+  return api<SuperadminStoreMemberListResponse>(
+    `/api/v2/superadmin/stores/${storeId}/members/${userId}`,
+    { method: "PATCH", json: { role } },
+  );
+}
+
+export async function removeStoreMember(
+  storeId: number, userId: number,
+): Promise<SuperadminStoreMemberListResponse> {
+  return api<SuperadminStoreMemberListResponse>(
+    `/api/v2/superadmin/stores/${storeId}/members/${userId}`,
+    { method: "DELETE" },
+  );
+}

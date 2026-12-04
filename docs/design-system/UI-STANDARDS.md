@@ -1035,8 +1035,9 @@ This is enforced by the kit, not by per-page checks:
   dashboard, owner 2026-11-27) is for store Admins who can read the
   P&L: never employees, custom roles, owners or accountants, even
   with report rights (`_pl_month_block` in the Dashboard controller).
-- **One store switch.** Whoever may move between stores (an owner, or
-  an accountant whose sign-in is linked to several stores) does it
+- **One store switch.** Whoever may move between stores (an owner, an
+  accountant whose sign-in is linked to several stores, or a store
+  admin or employee who works at several stores) does it
   through the top-bar store chip and the shared Switch Store popup
   (`SwitchStoreModal`). The chip appears only when there is somewhere
   to go; controls a role cannot use (+ Add store, Owner overview) are

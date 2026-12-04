@@ -6,7 +6,7 @@ import { LoginShowcase } from "../components/LoginShowcase";
 import { Alert, Button, Checkbox, Field, Input, Pill } from "../components/ui";
 import { api, apiErrorMessage } from "../lib/api";
 import { persistLoginResponse } from "../lib/auth";
-import { autoEnterOwnerStore } from "../api/switchStore";
+import { afterMemberLogin, autoEnterOwnerStore } from "../api/switchStore";
 import { useT } from "../i18n";
 import styles from "./Login.module.css";
 import chrome from "./auth.module.css";
@@ -73,6 +73,12 @@ export default function Login() {
         entered ? (stateDest || "/dashboard") : "/owner/dashboard",
         { replace: true },
       );
+      return;
+    }
+    // Someone who works at more than one store picks one (or goes
+    // back to the store this device remembers).
+    if (await afterMemberLogin() === "pick") {
+      navigate("/dashboard", { replace: true, state: { pickStore: true } });
       return;
     }
     navigate(stateDest || "/dashboard", { replace: true });

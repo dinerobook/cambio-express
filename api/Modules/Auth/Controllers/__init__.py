@@ -349,7 +349,9 @@ def _require_live_principal(db: Session, claims: dict[str, Any]) -> None:
     * the user row exists and is active;
     * the token's ``role`` is the row's role (an owner's
       switch-store token carries ``role=admin`` plus ``owner_id``
-      and is the one sanctioned mismatch);
+      and is the one sanctioned mismatch); a token for one of the
+      person's further stores (``StoreMember``) must name a store
+      they are still a member of, with the role they hold there;
     * the token's store has not been disabled (owner base tokens,
       the superadmin and impersonation tokens are exempt — see
       ``store_access.claims_locked_out_by_store``);
@@ -376,7 +378,23 @@ def _require_live_principal(db: Session, claims: dict[str, Any]) -> None:
         user.role == "owner" and claims.get("owner_id") is not None
         and str(claims.get("owner_id")) == str(user_id)
     )
-    if role != (user.role or "") and not owner_context:
+    token_store = claims.get("store_id")
+    at_member_store = (
+        not owner_context
+        and token_store is not None and user.store_id is not None
+        and str(token_store) != str(user.store_id)
+    )
+    if at_member_store:
+        # A token for a further store (Store members): the person
+        # must still be a member there, with the token's role.
+        from api.Modules.Auth.Services.members import role_at_store
+        if role_at_store(db, user, token_store) != role:
+            raise HTTPException(
+                status_code=401,
+                detail="Your access to this store changed; sign in again",
+                headers={"WWW-Authenticate": 'Bearer error="invalid"'},
+            )
+    elif role != (user.role or "") and not owner_context:
         raise HTTPException(
             status_code=401,
             detail="Your account type changed; sign in again",
@@ -2336,6 +2354,9 @@ def my_stores_route(
     from api.Modules.Tenancy.Models import Store
     if claims.get("role") == ACCOUNTANT_ROLE:
         return _accountant_my_stores(db, claims)
+    member = _switching_member(db, claims)
+    if member is not None:
+        return _member_my_stores(db, claims, member)
     owner = _resolve_switching_owner(db, claims)
     ids = _owner_switchable_store_ids(db, owner)
     current = claims.get("store_id")
@@ -2431,6 +2452,9 @@ def switch_store_route(
     from api.Modules.Tenancy.Models import Store
     if claims.get("role") == ACCOUNTANT_ROLE:
         return _accountant_switch_store(db, claims, body.store_id, response)
+    member = _switching_member(db, claims)
+    if member is not None:
+        return _member_switch_store(db, claims, member, body.store_id, response)
     owner = _resolve_switching_owner(db, claims)
     if body.store_id not in _owner_switchable_store_ids(db, owner):
         raise HTTPException(status_code=404, detail="Store not found")
@@ -2478,6 +2502,122 @@ def switch_store_route(
         full_name=owner.full_name or "",
         permissions=issuer.permissions,
         owner_id=owner.id,
+    )
+
+
+# ── Store members: one login, more than one store ──
+#
+# A store admin or employee may also work at further stores, with a
+# role at each (``Services/members.py``, ``StoreMember``). Switching
+# mints a token for the SAME user at the chosen store, with the role
+# they hold there and their own permission overlay in that store's
+# domain. The live principal re-checks the member row on every call.
+# A refresh re-mints the person's own store; the SPA re-enters the
+# store this device remembered, the same way an owner's view does.
+
+
+def _switching_member(db: Session, claims: dict[str, Any]) -> Any:
+    """The active store login behind a non-owner token that may move
+    between its stores, or None (owners, accountants and platform
+    logins have their own paths)."""
+    from api.Modules.Auth.Services.members import can_be_member
+    from api.Modules.Tenancy.Models import User
+    if claims.get("role") == "owner" or claims.get("owner_id") is not None:
+        return None
+    sub = claims.get("sub")
+    if sub is None:
+        return None
+    user = db.get(User, int(sub))
+    return user if can_be_member(user) else None
+
+
+def _member_my_stores(
+    db: Session, claims: dict[str, Any], user: Any,
+) -> MyStoresResponse:
+    """The person's own store and every further store they are a
+    member of; disabled stores left out. One row = nothing to
+    switch to."""
+    from api.Modules.Auth.Services.members import user_store_ids
+    from api.Modules.Tenancy.Models import Store
+    ids = user_store_ids(db, user)
+    current = claims.get("store_id")
+    stores = (
+        db.query(Store)
+          .filter(Store.id.in_(ids), Store.is_active.isnot(False))
+          .order_by(Store.name)
+          .all()
+    ) if ids else []
+    return MyStoresResponse(stores=[
+        SwitchableStoreRow(
+            store_id=s.id,
+            name=s.name or "",
+            slug=s.slug or "",
+            address=s.address or "",
+            is_current=(current is not None and int(current) == s.id),
+            is_home=(s.id == user.store_id),
+        )
+        for s in stores
+    ])
+
+
+def _member_switch_store(
+    db: Session, claims: dict[str, Any], user: Any, store_id: int,
+    response: Response,
+) -> SwitchStoreResponse:
+    """Move this session to ``store_id``, the person's own store or
+    one they are a member of. Anywhere else is the same opaque 404,
+    so nothing is told about another store."""
+    from api.Core.Audit import audit_operator
+    from api.Modules.Auth.Services.members import role_at_store
+    from api.Modules.Staff.Services import limit_store_permissions
+    from api.Modules.Tenancy.Models import Store
+    role = role_at_store(db, user, store_id)
+    store = db.get(Store, store_id) if role else None
+    if role is None or store is None:
+        raise HTTPException(status_code=404, detail="Store not found")
+    if not store_is_active(store):
+        raise HTTPException(status_code=403, detail=STORE_DISABLED_MESSAGE)
+    perms = limit_store_permissions(
+        claims,
+        permissions_for(role, db, store_id=store.id, user_id=user.id),
+    )
+    issuer = JWTIssuer(
+        sub=user.id,
+        role=role,
+        store_id=store.id,
+        permissions=perms,
+        full_name=user.full_name or "",
+        username=user.username or "",
+        session_id=claims.get("sid"),
+    )
+    extra, ttl = _switch_store_carryover(claims)
+    token = issue_access_token(issuer, ttl_seconds=ttl, extra=extra)
+    _set_access_token_cookie(response, token)
+    from_store = claims.get("store_id")
+    audit_operator(
+        db, claims,
+        store_id=store.id,
+        actor=user,
+        target_type="store",
+        action="member_switch_store",
+        target_id=str(store.id),
+        summary=(
+            f"switched in from store {from_store}"
+            if from_store is not None else "switched in"
+        ),
+    )
+    db.commit()
+    return SwitchStoreResponse(
+        access_token=token,
+        store_id=store.id,
+        store_name=store.name or "",
+        role=role,
+        expires_in=ttl,
+        user_id=user.id,
+        username=user.username or "",
+        full_name=user.full_name or "",
+        permissions=perms,
+        owner_id=None,
     )
 
 

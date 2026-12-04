@@ -47,6 +47,7 @@ columns; we treat the rest of the stack as untrusted input.
 | `auth_passkey` | `(user_id, credential_id, public_key, sign_count, aaguid, name)`. `credential_id` is unique across the table. |
 | `auth_password_reset_token` | `token_hash` = sha256(raw token), 1-hour expiry, single-use (`used_at` set after consumption). |
 | `auth_login_event` | Audit row per login attempt: timestamp, user_id (when known), username (raw input), succeeded, ip, user_agent. |
+| `tenancy_store_member` | A further store a person works in: `user_id`, `store_id`, `role` there (`admin` / `employee`), `added_by`. Their own store stays on `tenancy_user.store_id` (see "Store members"). |
 | `auth_trusted_browser` | A browser remembered on the 2FA step: `user_id`, `secret_hash` = sha256 of the cookie's secret, `stamp` (password + 2FA fingerprint), `expires_at` (30 days), `last_used_at`. |
 
 
@@ -549,9 +550,10 @@ column, no new token kind: a link is a refresh row.
   `link_session`, from `_to_login_response`). An identifier match
   alone never links: a store admin can create an accountant login
   with anybody's e-mail, and must not reach another store with it.
-- **Accountant to accountant only.** Other roles link nothing and
-  keep the owner-only answer on `/auth/my-stores` and
-  `/auth/switch-store` (403).
+- **Accountant to accountant only.** Other roles link nothing. A
+  store admin or employee lists and enters only their own store and
+  the stores they are a member of ("Store members" below); anything
+  else is a 404.
 - **The switch** (`/auth/switch-store` on an accountant token, which
   needs `sid`) mints a token for the TARGET login itself (its own
   id, role, store and fixed grants; `owner_id` null), sets the
@@ -573,6 +575,53 @@ column, no new token kind: a link is a refresh row.
   sessions at every linked store (`sessions._revoke_linked_rows`),
   only once the caller has shown the session is theirs. A session
   id spans several users ONLY through this link.
+
+### Store members — one login, more than one store
+
+The owner (2026-12-04): a person who works at store A can work at
+store B too, with one login and a role at each. Code:
+`Services/members.py`, model `StoreMember` (`tenancy_store_member`);
+tests: `tests/Modules/Auth/test_store_members.py`.
+
+- **Own store unchanged.** A person's own store stays on
+  `User.store_id` with `User.role`. A one-store login has no member
+  row and signs in, refreshes and is checked exactly as before.
+- **Further stores are rows.** Each `(user_id, store_id)` row carries
+  the role the person has THERE: `admin` or `employee`. Only an
+  active store login whose own role is `admin` or `employee` can hold
+  one; owners keep their umbrella, accountants their linked logins,
+  platform logins have no store.
+- **Who adds one.** The superadmin, or staff with `sa_users` update,
+  on the store's page (`/superadmin/stores/{id}/members`, add /
+  change role / remove), audited. No approval for a superadmin add
+  (the owner's call). The person is named by username or email; an
+  email two logins share is refused until the username is typed.
+- **The switch.** `/auth/my-stores` lists the own store (`is_home`)
+  and every further store that is not disabled.
+  `/auth/switch-store` mints a token for the SAME user at the chosen
+  store with `role_at_store` (their role there), their permission
+  overlay in that store's domain and the staff limit
+  (`limit_store_permissions`); impersonation claims carry over and
+  never outlive the impersonation token. Every switch writes a
+  `member_switch_store` operator-audit row at the store entered. Any
+  store not on the person's list is the same opaque 404; a disabled
+  one is 403.
+- **Live.** `_require_live_principal` checks a token whose `store_id`
+  is not the person's own store against the member row: no row, or a
+  different role there, is a 401 on the next call. So removing a
+  person from a store, or changing their role there, ends that
+  store's session at once; their own store is untouched.
+- **Refresh** re-mints the own store; the SPA re-enters the store the
+  device remembered (`db.owner_active_store`), as an owner's view
+  does. The server persists no switch state.
+- **Not yet:** a disabled OWN store still locks the person out at
+  sign-in, even when a further store is open (the login and refresh
+  paths only know the own store). A store's own Team page does not
+  list or manage its members yet; the store's saved roles
+  (`store_role_id`) are reserved for a later part.
+- **Retention.** Purging a store drops its member rows, and a purged
+  store's own people stop working at other stores
+  (`_purge_user_scoped_rows`).
 
 ## The login flow — what's actually wired today
 
@@ -984,6 +1033,9 @@ What needs a security discussion FIRST:
   `exclude_credentials` / `is_eligible`.
 - `test_password_reset_service.py` — token hashing, expiry,
   single-use.
+- `test_store_members.py` — one login, more than one store: the
+  superadmin member routes, the switch, the live member check,
+  retention.
 - `test_principal_liveness.py` — the live-principal check in
   `get_principal`: deactivation, demotion, password reset and
   every session revoke refuse the old access token at once.

@@ -82,6 +82,10 @@ from api.Modules.Superadmin.Requests import (
     SuperadminOwnerLinkCreateRequest,
     SuperadminOwnerLinkListResponse,
     SuperadminOwnerLinkRow,
+    SuperadminStoreMemberCreateRequest,
+    SuperadminStoreMemberListResponse,
+    SuperadminStoreMemberRow,
+    SuperadminStoreMemberUpdateRequest,
     SuperadminStoreCreateRequest,
     SuperadminStoreCreditRequest,
     SuperadminStoreCreditResponse,
@@ -1562,6 +1566,207 @@ def store_owner_link_delete_route(
         ),
     )
     return store_owner_links_route(store_id=store_id, db=db, claims=claims)
+
+
+# ── Store members: a person from another store works here too ──
+#
+# One login, more than one store (owner, 2026-12-04). The person's
+# own store stays theirs; these rows are the further stores, each
+# with the role they have there (api/Modules/Auth/Services/members.py).
+# The superadmin adds directly, no approval (the owner's call).
+
+
+def _member_rows(
+    db: Session, store_id: int,
+) -> SuperadminStoreMemberListResponse:
+    from api.Modules.Tenancy.Models import Store, StoreMember
+    rows = (
+        db.query(StoreMember, User)
+          .join(User, User.id == StoreMember.user_id)
+          .filter(StoreMember.store_id == store_id)
+          .order_by(User.full_name, User.username)
+          .all()
+    )
+    home_ids = {int(u.store_id) for _, u in rows if u.store_id is not None}
+    names = {
+        int(sid): str(name or "") for sid, name in
+        db.query(Store.id, Store.name).filter(Store.id.in_(home_ids)).all()
+    } if home_ids else {}
+    return SuperadminStoreMemberListResponse(rows=[
+        SuperadminStoreMemberRow(
+            user_id=int(u.id),
+            username=u.username or "",
+            full_name=u.full_name or "",
+            email=u.email or "",
+            role=str(m.role or ""),
+            is_active=bool(u.is_active),
+            home_store_id=int(u.store_id or 0),
+            home_store_name=names.get(int(u.store_id or 0), ""),
+            added_at=m.created_at.isoformat() if m.created_at else "",
+        )
+        for m, u in rows
+    ])
+
+
+def _member_store(db: Session, store_id: int) -> Any:
+    from api.Modules.Tenancy.Models import Store
+    store = db.get(Store, store_id)
+    if store is None:
+        raise HTTPException(status_code=404, detail="Store not found")
+    return store
+
+
+def _member_or_404(db: Session, store_id: int, user_id: int) -> Any:
+    from api.Modules.Auth.Services.members import member_row
+    row = member_row(db, user_id, store_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Member not found")
+    return row
+
+
+@router.get(
+    "/stores/{store_id}/members",
+    response_model=SuperadminStoreMemberListResponse,
+)
+def store_members_route(
+    store_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> SuperadminStoreMemberListResponse:
+    """People who work at this store besides their own store."""
+    _gate(db, claims, "sa_users", "read")
+    _member_store(db, store_id)
+    return _member_rows(db, store_id)
+
+
+@router.post(
+    "/stores/{store_id}/members",
+    response_model=SuperadminStoreMemberListResponse, status_code=201,
+)
+def store_member_create_route(
+    store_id: int = Path(..., ge=1),
+    body: SuperadminStoreMemberCreateRequest = ...,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> SuperadminStoreMemberListResponse:
+    """An existing store login starts working at this store too.
+
+    ``identifier`` is the person's username or email. Exactly one
+    login must match: an email two logins share is a 409 that asks
+    for the username instead."""
+    from sqlalchemy import func as _func
+    from api.Modules.Auth.Services.members import (
+        MEMBER_ROLES, MemberError, add_member,
+    )
+    actor = _gate(db, claims, "sa_users", "update")
+    store = _member_store(db, store_id)
+    ident = body.identifier.strip().lower()
+    matches = (
+        db.query(User)
+          .filter(User.deleted_at.is_(None),
+                  User.store_id.isnot(None),
+                  User.role.in_(MEMBER_ROLES),
+                  (_func.lower(User.username) == ident)
+                  | (_func.lower(User.email) == ident))
+          .all()
+    )
+    if not matches:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "field": "identifier",
+                "message": "No store admin or employee login with that "
+                           "username or email.",
+            },
+        )
+    if len(matches) > 1:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "field": "identifier",
+                "message": "More than one login uses that email. Type "
+                           "the username instead.",
+            },
+        )
+    target = matches[0]
+    _require_store_login_for_staff(actor, target)
+    try:
+        add_member(db, target, store_id, body.role, added_by=int(actor.id))
+    except MemberError as e:
+        raise HTTPException(
+            status_code=e.status,
+            detail={"field": "identifier", "message": e.message},
+        )
+    _audit_and_commit(
+        db, actor, "add_store_member",
+        target_id=str(store_id),
+        details=f"user {target.username} -> store {store.slug} as {body.role}",
+    )
+    return _member_rows(db, store_id)
+
+
+@router.patch(
+    "/stores/{store_id}/members/{user_id}",
+    response_model=SuperadminStoreMemberListResponse,
+)
+def store_member_update_route(
+    store_id: int = Path(..., ge=1),
+    user_id: int = Path(..., ge=1),
+    body: SuperadminStoreMemberUpdateRequest = ...,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> SuperadminStoreMemberListResponse:
+    """Change the person's role at this store. Their session here
+    ends on its next call (the live principal re-checks the role)."""
+    from api.Modules.Auth.Services.members import set_member_role
+    actor = _gate(db, claims, "sa_users", "update")
+    store = _member_store(db, store_id)
+    row = _member_or_404(db, store_id, user_id)
+    target = db.get(User, user_id)
+    if target is not None:
+        _require_store_login_for_staff(actor, target)
+    old = str(row.role or "")
+    set_member_role(db, row, body.role)
+    _audit_and_commit(
+        db, actor, "change_store_member_role",
+        target_id=str(store_id),
+        details=(
+            f"user {target.username if target else user_id} at store "
+            f"{store.slug}: {old} -> {body.role}"
+        ),
+    )
+    return _member_rows(db, store_id)
+
+
+@router.delete(
+    "/stores/{store_id}/members/{user_id}",
+    response_model=SuperadminStoreMemberListResponse,
+)
+def store_member_delete_route(
+    store_id: int = Path(..., ge=1),
+    user_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> SuperadminStoreMemberListResponse:
+    """The person stops working at this store. Their own store and
+    login are untouched; a session here ends on its next call."""
+    from api.Modules.Auth.Services.members import remove_member
+    actor = _gate(db, claims, "sa_users", "update")
+    store = _member_store(db, store_id)
+    row = _member_or_404(db, store_id, user_id)
+    target = db.get(User, user_id)
+    if target is not None:
+        _require_store_login_for_staff(actor, target)
+    remove_member(db, row)
+    _audit_and_commit(
+        db, actor, "remove_store_member",
+        target_id=str(store_id),
+        details=(
+            f"user {target.username if target else user_id} -x- store "
+            f"{store.slug}"
+        ),
+    )
+    return _member_rows(db, store_id)
 
 
 @router.patch(

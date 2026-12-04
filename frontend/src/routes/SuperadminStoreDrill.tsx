@@ -8,8 +8,11 @@ import {
   compStore, creditStore, emailStore, endComp, extendTrial, freezeStore,
   linkOwnerToStore, toggleStoreActive, unfreezeStore, unlinkOwnerFromStore,
   useStoreFeatures, useStoreOwnerLinks,
-  type StoreFeatureRow,
+  addStoreMember, changeStoreMemberRole, removeStoreMember, storeMembersKey,
+  useStoreMembers,
+  type StoreFeatureRow, type StoreMemberRole, type SuperadminStoreMemberRow,
 } from "../api/superadmin";
+import { roleLabel } from "../api/roles";
 import { billingCycleLabel, planLabel, planTone } from "../api/billing";
 import { RolePill } from "../components/RolePill";
 import { clearStoreOverride, setStoreOverride } from "../api/featureFlags";
@@ -379,6 +382,8 @@ export default function SuperadminStoreDrill() {
           <StoreModulesSection storeId={data.store.id} />
 
           {canDo("sa_owner_links.read") && <OwnerLinksSection storeId={storeId} />}
+
+          {canDo("sa_users.read") && <StoreMembersSection storeId={storeId} />}
         </>
       )}
 
@@ -934,6 +939,200 @@ function OwnerLinksSection({ storeId }: { storeId: number | undefined }) {
         error={disconnectError}
         onConfirm={() => { void remove(); }}
         onCancel={() => setDisconnecting(null)}
+      />
+    </Section>
+  );
+}
+
+// Store members (owner, 2026-12-04): one login, more than one store.
+// People whose own store is elsewhere and who also work here, with a
+// role at this store. The superadmin adds them directly by username
+// or email (no approval), changes the role here or removes them; their
+// own store is never touched (Auth INVARIANTS "Store members").
+
+function StoreMembersSection({ storeId }: { storeId: number | undefined }) {
+  const members = useStoreMembers(storeId);
+  const t = useT();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [identifier, setIdentifier] = useState("");
+  const [role, setRole] = useState<StoreMemberRole>("employee");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] =
+    useState<{ userId: number; name: string } | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const canEdit = canDo("sa_users.update");
+  const roleOptions: { value: StoreMemberRole; label: string }[] = [
+    { value: "employee", label: roleLabel("employee") },
+    { value: "admin", label: roleLabel("admin") },
+  ];
+
+  function show(rows: SuperadminStoreMemberRow[]) {
+    qc.setQueryData(storeMembersKey(storeId), { rows });
+  }
+
+  async function add() {
+    if (storeId == null || !identifier.trim()) return;
+    setBusy(true); setError(null);
+    try {
+      const body = await addStoreMember(storeId, identifier.trim(), role);
+      show(body.rows);
+      const added = body.rows.find(
+        (r) => r.username.toLowerCase() === identifier.trim().toLowerCase()
+          || r.email.toLowerCase() === identifier.trim().toLowerCase(),
+      );
+      setIdentifier("");
+      toast({
+        message: t("saDrill.memberAdded", {
+          name: added?.full_name || added?.username || identifier.trim(),
+        }),
+        tone: "success",
+      });
+    } catch (err) {
+      setError(apiErrorMessage(err, t("saDrill.memberAddFailed")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeRole(userId: number, next: StoreMemberRole) {
+    if (storeId == null) return;
+    setBusy(true); setError(null);
+    try {
+      show((await changeStoreMemberRole(storeId, userId, next)).rows);
+      toast({ message: t("saDrill.memberRoleChanged"), tone: "success" });
+    } catch (err) {
+      setError(apiErrorMessage(err, t("saDrill.memberRoleFailed")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (storeId == null || removing == null) return;
+    setBusy(true); setRemoveError(null);
+    try {
+      show((await removeStoreMember(storeId, removing.userId)).rows);
+      toast({
+        message: t("saDrill.memberRemoved", { name: removing.name }),
+        tone: "success",
+      });
+      setRemoving(null);
+    } catch (err) {
+      setRemoveError(apiErrorMessage(err, t("saDrill.memberRemoveFailed")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const rows = members.data?.rows ?? [];
+  return (
+    <Section title={t("saDrill.membersN", { count: fmtNumber(rows.length) })}>
+      <Card>
+        <p className={styles.teamMeta}>{t("saDrill.membersHint")}</p>
+        {error && <Alert tone="error">{error}</Alert>}
+        {members.isLoading && <Loading />}
+        {members.isError && (
+          <ErrorState
+            message={apiErrorMessage(members.error, t("common.loadFailed"))}
+            onRetry={() => { void members.refetch(); }}
+          />
+        )}
+        {rows.length === 0 && members.isSuccess && (
+          <EmptyState
+            title={t("saDrill.noMembers")}
+            body={canEdit ? t("saDrill.noMembersBody") : undefined}
+          />
+        )}
+        {rows.map((r) => {
+          const name = r.full_name || r.username;
+          return (
+            <div key={r.user_id} className={styles.teamRow}>
+              <div>
+                <div className={styles.teamName}>{name}</div>
+                <div className={styles.teamMeta}>
+                  {r.username}
+                  {" · "}
+                  {t("saDrill.memberFrom", { store: r.home_store_name })}
+                </div>
+              </div>
+              <div className={styles.memberActions}>
+                {!r.is_active && <Pill tone="neutral">{t("common.inactive")}</Pill>}
+                {canEdit ? (
+                  <Select
+                    aria-label={t("saDrill.memberRoleOf", { name })}
+                    value={r.role}
+                    disabled={busy}
+                    onChange={(e) => {
+                      void changeRole(r.user_id, e.target.value as StoreMemberRole);
+                    }}
+                  >
+                    {roleOptions.map((o) => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
+                    ))}
+                  </Select>
+                ) : (
+                  <RolePill role={r.role} />
+                )}
+                <Button
+                  size="sm" tone="danger" disabled={busy}
+                  perm="sa_users.update"
+                  onClick={() => {
+                    setRemoveError(null);
+                    setRemoving({ userId: r.user_id, name });
+                  }}
+                >
+                  {t("saDrill.memberRemove")}
+                </Button>
+              </div>
+            </div>
+          );
+        })}
+        {canEdit && (
+          <div className={`ds-input-row ds-input-row--end ${styles.connectRow}`}>
+            <div>
+              <Field label={t("saDrill.memberAddLabel")}>
+                <Input
+                  placeholder="name@example.com"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  disabled={busy}
+                />
+              </Field>
+            </div>
+            <div>
+              <Field label={t("saDrill.memberRole")}>
+                <Select
+                  value={role}
+                  disabled={busy}
+                  onChange={(e) => setRole(e.target.value as StoreMemberRole)}
+                >
+                  {roleOptions.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+            <Button
+              tone="primary" disabled={busy || !identifier.trim()}
+              onClick={() => { void add(); }}
+            >
+              {t("saDrill.memberAdd")}
+            </Button>
+          </div>
+        )}
+      </Card>
+      <ConfirmDialog
+        open={removing != null}
+        title={t("saDrill.memberRemoveTitle", { name: removing?.name ?? "" })}
+        message={t("saDrill.memberRemoveMsg")}
+        confirmLabel={t("saDrill.memberRemove")}
+        confirmTone="danger"
+        busy={busy}
+        error={removeError}
+        onConfirm={() => { void remove(); }}
+        onCancel={() => setRemoving(null)}
       />
     </Section>
   );

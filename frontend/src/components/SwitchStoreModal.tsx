@@ -3,11 +3,11 @@ import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  addOwnerStore, favoriteStoreIds, returnToOwnerView, switchStore,
-  toggleFavoriteStore, useMyStores,
+  addOwnerStore, favoriteStoreIds, isOwnerSession, returnToOwnerView,
+  switchStore, toggleFavoriteStore, useMyStores,
 } from "../api/switchStore";
 import { useT } from "../i18n";
-import { ACCOUNTANT_ROLE, homePathFor } from "../lib/access";
+import { homePathFor } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import {
@@ -28,6 +28,8 @@ import { BUSINESS_TYPE_OPTIONS } from "../lib/businessTypes";
 // is linked to (their own login at each store, see the Auth
 // INVARIANTS "Linked accountant logins"): no "+ Add store", no
 // owner overview, and a switch lands on their home page (Reports).
+// So does a store admin or employee who works at more than one
+// store (Store members): their own store and the further ones.
 
 export default function SwitchStoreModal({
   open, onClose,
@@ -45,7 +47,7 @@ export default function SwitchStoreModal({
 
 function SwitchStoreBody({ onClose }: { onClose: () => void }) {
   const identity = getCurrentIdentity();
-  const accountant = identity?.role === ACCOUNTANT_ROLE;
+  const owner = isOwnerSession();
   const t = useT();
   const stores = useMyStores(true);
   const navigate = useNavigate();
@@ -195,7 +197,7 @@ function SwitchStoreBody({ onClose }: { onClose: () => void }) {
         >
           {t("switchStore.favorites", { count: favCount })}
         </Button>
-        {!accountant && (
+        {owner && (
           <Button
             size="sm" tone="secondary"
             aria-label={t("switchStore.addStoreLabel")}

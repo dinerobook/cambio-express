@@ -23,7 +23,11 @@ const creditStore = vi.fn();
 const toggleStoreActive = vi.fn();
 const unlinkOwnerFromStore = vi.fn();
 const useStoreOwnerLinks = vi.fn();
+const addStoreMember = vi.fn();
+const changeStoreMemberRole = vi.fn();
+const removeStoreMember = vi.fn();
 let featureRows: unknown[] = [];
+let memberRows: unknown[] = [];
 
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
@@ -37,6 +41,14 @@ vi.mock("../api/superadmin", () => ({
   endComp: (...args: unknown[]) => endComp(...args),
   useStoreFeatures: () => ({ data: { rows: featureRows }, isLoading: false, isError: false, refetch: vi.fn() }),
   useStoreOwnerLinks: (...args: unknown[]) => useStoreOwnerLinks(...args),
+  useStoreMembers: () => ({
+    data: { rows: memberRows }, isLoading: false, isError: false,
+    isSuccess: true, error: null, refetch: vi.fn(),
+  }),
+  storeMembersKey: (id: unknown) => ["superadmin", "store", id, "members"],
+  addStoreMember: (...args: unknown[]) => addStoreMember(...args),
+  changeStoreMemberRole: (...args: unknown[]) => changeStoreMemberRole(...args),
+  removeStoreMember: (...args: unknown[]) => removeStoreMember(...args),
   creditStore: (...args: unknown[]) => creditStore(...args),
   emailStore: vi.fn(), extendTrial: vi.fn(),
   freezeStore: vi.fn(), linkOwnerToStore: vi.fn(),
@@ -123,6 +135,10 @@ beforeEach(() => {
   unlinkOwnerFromStore.mockReset();
   permissions = NO_OVERRIDES;
   featureRows = [];
+  memberRows = [];
+  addStoreMember.mockReset();
+  changeStoreMemberRole.mockReset();
+  removeStoreMember.mockReset();
   useStoreOwnerLinks.mockReset().mockReturnValue({
     data: { rows: [] }, isLoading: false, isError: false, refetch: vi.fn(),
   });
@@ -397,6 +413,52 @@ describe("<SuperadminStoreDrill> destructive actions ask first", () => {
       { method: "PUT", json: { matrix: { employee: expect.objectContaining({ transfers: { read: true } }) } } },
     ));
   });
+
+describe("<SuperadminStoreDrill> people from other stores", () => {
+  const pedro = {
+    user_id: 41, username: "pedro@x.com", full_name: "Pedro Ruiz",
+    email: "pedro@x.com", role: "employee", is_active: true,
+    home_store_id: 3, home_store_name: "Downtown Gas", added_at: "",
+  };
+
+  it("lists them with their own store and adds one by username or email", async () => {
+    memberRows = [pedro];
+    addStoreMember.mockResolvedValue({ rows: [pedro, {
+      ...pedro, user_id: 42, username: "ana", full_name: "Ana Diaz",
+      email: "ana@x.com", role: "admin",
+    }] });
+    renderPage();
+    expect(await screen.findByText("Pedro Ruiz")).toBeInTheDocument();
+    expect(screen.getByText(/From Downtown Gas/)).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText("Username or email"), " ana@x.com ");
+    await userEvent.selectOptions(screen.getByLabelText("Role at this store"), "admin");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(addStoreMember).toHaveBeenCalledWith(7, "ana@x.com", "admin"));
+    expect(await screen.findByText("Ana Diaz now works at this store too.")).toBeInTheDocument();
+  });
+
+  it("changes the role at this store and asks before removing", async () => {
+    memberRows = [pedro];
+    changeStoreMemberRole.mockResolvedValue({ rows: [{ ...pedro, role: "admin" }] });
+    removeStoreMember.mockResolvedValue({ rows: [] });
+    renderPage();
+    await screen.findByText("Pedro Ruiz");
+    await userEvent.selectOptions(
+      screen.getByLabelText("Role of Pedro Ruiz at this store"), "admin",
+    );
+    await waitFor(() => expect(changeStoreMemberRole).toHaveBeenCalledWith(7, 41, "admin"));
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    let dialog = await screen.findByRole("dialog", { name: "Remove Pedro Ruiz from this store?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(removeStoreMember).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    dialog = await screen.findByRole("dialog", { name: "Remove Pedro Ruiz from this store?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(removeStoreMember).toHaveBeenCalledWith(7, 41));
+  });
+});
 
 describe("<SuperadminStoreDrill> in Spanish", () => {
   beforeEach(() => { setLanguage("es"); });

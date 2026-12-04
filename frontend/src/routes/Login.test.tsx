@@ -22,6 +22,7 @@ import { englishLeftovers } from "../test/i18n";
 
 const api = vi.fn();
 const autoEnterOwnerStore = vi.fn();
+const afterMemberLogin = vi.fn();
 
 vi.mock("../lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("../lib/api")>();
@@ -29,7 +30,11 @@ vi.mock("../lib/api", async (importOriginal) => {
 });
 vi.mock("../api/switchStore", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/switchStore")>();
-  return { ...real, autoEnterOwnerStore: () => autoEnterOwnerStore() };
+  return {
+    ...real,
+    autoEnterOwnerStore: () => autoEnterOwnerStore(),
+    afterMemberLogin: () => afterMemberLogin(),
+  };
 });
 
 const ok = {
@@ -62,6 +67,7 @@ describe("Login", () => {
     window.localStorage.clear();
     api.mockReset();
     autoEnterOwnerStore.mockReset();
+    afterMemberLogin.mockReset().mockResolvedValue("none");
   });
 
   it("disables Sign in until both fields are filled", async () => {
@@ -205,6 +211,17 @@ describe("Login", () => {
     await signIn();
     expect(await screen.findByText("owner overview")).toBeInTheDocument();
     await waitFor(() => expect(autoEnterOwnerStore).toHaveBeenCalledTimes(1));
+  });
+
+  it("asks someone who works at several stores which one, on the dashboard", async () => {
+    api.mockResolvedValue(ok);
+    afterMemberLogin.mockResolvedValue("pick");
+    renderPage("/login?next=/transfers");
+    await signIn();
+    // The picker opens over the dashboard, not the return path: the
+    // store is not chosen yet.
+    expect(await screen.findByText("dashboard page")).toBeInTheDocument();
+    expect(afterMemberLogin).toHaveBeenCalledTimes(1);
   });
 
   it("lands an owner inside a store when one is entered", async () => {

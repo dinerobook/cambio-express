@@ -244,9 +244,12 @@ Reports menu carries Monthly P&L and Data export (it has no
 dashboard). A page for accountants needs a line there AND on the
 server's list (`api/Core/Permissions/accountant.py`). Moving between
 stores is the ONE shared Switch Store popup (`SwitchStoreModal`) for
-owners and accountants alike; the accountant's chip shows only once
-their sign-in is linked to two or more stores, without the owner
-controls (Auth INVARIANTS "Linked accountant logins"). Never build a
+owners, accountants and store members alike; the accountant's chip
+shows only once their sign-in is linked to two or more stores, and a
+store admin's or employee's once they work at two or more stores
+(Auth INVARIANTS "Store members"), both without the owner controls.
+Such a person picks a store right after signing in unless the device
+remembers one. Never build a
 second store picker.
 
 ## Lists (root invariant 14)

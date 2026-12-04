@@ -140,6 +140,45 @@ class SuperadminOwnerLinkCreateRequest(BaseModel):
     owner_username: str = Field(..., min_length=1, max_length=255)
 
 
+class SuperadminStoreMemberRow(BaseModel):
+    """A person who works at this store besides their own store
+    (``StoreMember``)."""
+    model_config = ConfigDict(extra="forbid")
+
+    user_id:         int
+    username:        str
+    full_name:       str
+    email:           str
+    role:            str  # their role at THIS store: admin | employee
+    is_active:       bool
+    home_store_id:   int
+    home_store_name: str
+    added_at:        str  # ISO; "" when unknown
+
+
+class SuperadminStoreMemberListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rows: list[SuperadminStoreMemberRow]
+
+
+class SuperadminStoreMemberCreateRequest(BaseModel):
+    """POST body for /superadmin/stores/{id}/members: an existing
+    store login (username or email) starts working at this store
+    with ``role``. No approval: the superadmin adds directly."""
+    model_config = ConfigDict(extra="forbid")
+
+    identifier: str = Field(..., min_length=1, max_length=255)
+    role: Literal["admin", "employee"]
+
+
+class SuperadminStoreMemberUpdateRequest(BaseModel):
+    """PATCH body for /superadmin/stores/{id}/members/{user_id}."""
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["admin", "employee"]
+
+
 class SuperadminStoreUpdateRequest(BaseModel):
     """PATCH body for /superadmin/stores/{id}.
 

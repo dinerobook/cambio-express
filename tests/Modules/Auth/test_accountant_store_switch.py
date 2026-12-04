@@ -210,9 +210,10 @@ def test_only_accountant_logins_are_linked(client):
 
 
 def test_signing_in_as_admin_links_nothing(client):
-    """The switch is for accountants: an admin signing in with a
+    """The link is for accountants: an admin signing in with a
     password that also opens an accountant login elsewhere gets no
-    linked rows, and keeps the owner-only answer."""
+    linked rows. They list only their own store (and any store they
+    are a member of, Store members) and reach no other."""
     from api.Modules.Auth.Models import RefreshToken
     a = _store("lnk-adm-a", "Alpha")
     b = _store("lnk-adm-b", "Beta")
@@ -221,9 +222,8 @@ def test_signing_in_as_admin_links_nothing(client):
     token = _sign_in(client, a)["access_token"]
     with db_session():
         assert db.session.query(RefreshToken).filter_by(user_id=ub).count() == 0
-    assert client.get("/api/v2/auth/my-stores",
-                      headers=_auth(token)).status_code == 403
-    assert _switch(client, token, b).status_code == 403
+    assert set(_my_stores(client, token)) == {a}
+    assert _switch(client, token, b).status_code == 404
 
 
 def test_a_disabled_store_is_never_linked(client):
@@ -263,10 +263,10 @@ def test_accountant_cannot_add_a_store(client):
 
 def test_employee_still_cannot_switch(client, test_store_id):
     from tests.conftest import login_admin
-    # Owner-only answer for the other store roles is unchanged.
+    # Another store role is not linked: it lists only its own store
+    # (plus the stores it is a member of, Store members).
     token = login_admin(client, test_store_id)
-    assert client.get("/api/v2/auth/my-stores",
-                      headers=_auth(token)).status_code == 403
+    assert set(_my_stores(client, token)) == {test_store_id}
 
 
 # ── revoke ──────────────────────────────────────────────────

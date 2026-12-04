@@ -97,7 +97,13 @@ async function _silentRefresh(): Promise<boolean> {
         // this device had entered a store, re-enter it now — the
         // retried request then runs store-scoped as before.
         if (body.role === "owner") {
-          await _reenterOwnerStore();
+          await _reenterOwnerStore(null);
+        } else if (body.role === "admin" || body.role === "employee") {
+          // A store member's refresh lands in their own store; go
+          // back to the further store this device was in, if any.
+          await _reenterOwnerStore(
+            typeof body.store_id === "number" ? body.store_id : null,
+          );
         }
       }
       return true;
@@ -110,14 +116,16 @@ async function _silentRefresh(): Promise<boolean> {
   return _inFlightRefresh;
 }
 
-async function _reenterOwnerStore(): Promise<void> {
+async function _reenterOwnerStore(
+  currentStoreId: number | null,
+): Promise<void> {
   let storeId: number | null = null;
   try {
     const raw = window.localStorage.getItem("db.owner_active_store");
     const id = raw != null ? Number(raw) : NaN;
     storeId = Number.isFinite(id) && id > 0 ? id : null;
   } catch { /* ignore */ }
-  if (storeId == null) return;
+  if (storeId == null || storeId === currentStoreId) return;
   try {
     const resp = await fetch("/api/v2/auth/switch-store", {
       method: "POST",

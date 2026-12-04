@@ -28,6 +28,21 @@ export function isOwnerSession(): boolean {
     && (identity.role === "owner" || identity.owner_id != null);
 }
 
+/** Roles whose login may also work at further stores (Store
+ *  members, Auth INVARIANTS): one login, a role at each store. */
+const MEMBER_ROLES = new Set(["admin", "employee"]);
+
+/** True for a store admin or employee who is not an owner: they may
+ *  work at more than one store, so the shell asks the server which
+ *  stores and shows the chip once there are two or more. */
+export function isMemberSession(): boolean {
+  const identity = getCurrentIdentity();
+  return identity != null
+    && identity.owner_id == null
+    && identity.store_id != null
+    && MEMBER_ROLES.has(identity.role);
+}
+
 /** True for a view-only accountant. Their switch (linked logins)
  *  lists only the stores the sign-in is linked to, so the shell
  *  shows the chip once there are two or more. */
@@ -70,10 +85,11 @@ export async function switchStore(
     // follows it via persistLoginResponse).
     refresh_jti: body.refresh_jti ?? undefined,
   });
-  // Only an owner's base token needs the store re-entered after a
-  // silent refresh. An accountant's switch moved the refresh row
-  // itself, so a refresh already lands in the chosen store.
-  if (body.owner_id != null) {
+  // An owner's base token, and a store member's own-store token,
+  // need the chosen store re-entered after a silent refresh. An
+  // accountant's switch moved the refresh row itself, so a refresh
+  // already lands in the chosen store.
+  if (body.owner_id != null || MEMBER_ROLES.has(body.role)) {
     try {
       window.localStorage.setItem(ACTIVE_STORE_KEY, String(body.store_id));
     } catch { /* per-device convenience only */ }
@@ -126,6 +142,32 @@ export async function autoEnterOwnerStore(): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+/** A store admin or employee just signed in. One store: nothing
+ *  to do. More: enter the store this device remembers, else ask
+ *  which one (the owner, 2026-12-04: "login ke baad store chunna").
+ *  Returns "pick" when the caller should open the store picker. */
+export async function afterMemberLogin(): Promise<"none" | "pick"> {
+  if (!isMemberSession()) return "none";
+  let rows: SwitchableStoreRow[];
+  try {
+    const body = await api<MyStoresResponse | undefined>("/api/v2/auth/my-stores");
+    rows = body?.stores ?? [];
+  } catch {
+    return "none";
+  }
+  if (rows.length < 2) return "none";
+  const remembered = rememberedStoreId();
+  const target = rows.find((s) => s.store_id === remembered);
+  if (!target) return "pick";
+  if (target.is_current) return "none";
+  try {
+    await switchStore(target.store_id);
+    return "none";
+  } catch {
+    return "pick";
   }
 }
 

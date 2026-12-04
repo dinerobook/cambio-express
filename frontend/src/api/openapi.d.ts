@@ -7101,6 +7101,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/superadmin/stores/{store_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Store Members Route
+         * @description People who work at this store besides their own store.
+         */
+        get: operations["store_members_route_superadmin_stores__store_id__members_get"];
+        put?: never;
+        /**
+         * Store Member Create Route
+         * @description An existing store login starts working at this store too.
+         *
+         *     ``identifier`` is the person's username or email. Exactly one
+         *     login must match: an email two logins share is a 409 that asks
+         *     for the username instead.
+         */
+        post: operations["store_member_create_route_superadmin_stores__store_id__members_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/stores/{store_id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Store Member Delete Route
+         * @description The person stops working at this store. Their own store and
+         *     login are untouched; a session here ends on its next call.
+         */
+        delete: operations["store_member_delete_route_superadmin_stores__store_id__members__user_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Store Member Update Route
+         * @description Change the person's role at this store. Their session here
+         *     ends on its next call (the live principal re-checks the role).
+         */
+        patch: operations["store_member_update_route_superadmin_stores__store_id__members__user_id__patch"];
+        trace?: never;
+    };
     "/superadmin/stores/{store_id}/owner-links": {
         parameters: {
             query?: never;
@@ -19823,6 +19877,62 @@ export interface components {
              * @default 1
              */
             total_pages: number;
+        };
+        /**
+         * SuperadminStoreMemberCreateRequest
+         * @description POST body for /superadmin/stores/{id}/members: an existing
+         *     store login (username or email) starts working at this store
+         *     with ``role``. No approval: the superadmin adds directly.
+         */
+        SuperadminStoreMemberCreateRequest: {
+            /** Identifier */
+            identifier: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "admin" | "employee";
+        };
+        /** SuperadminStoreMemberListResponse */
+        SuperadminStoreMemberListResponse: {
+            /** Rows */
+            rows: components["schemas"]["SuperadminStoreMemberRow"][];
+        };
+        /**
+         * SuperadminStoreMemberRow
+         * @description A person who works at this store besides their own store
+         *     (``StoreMember``).
+         */
+        SuperadminStoreMemberRow: {
+            /** Added At */
+            added_at: string;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /** Home Store Id */
+            home_store_id: number;
+            /** Home Store Name */
+            home_store_name: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Role */
+            role: string;
+            /** User Id */
+            user_id: number;
+            /** Username */
+            username: string;
+        };
+        /**
+         * SuperadminStoreMemberUpdateRequest
+         * @description PATCH body for /superadmin/stores/{id}/members/{user_id}.
+         */
+        SuperadminStoreMemberUpdateRequest: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "admin" | "employee";
         };
         /**
          * SuperadminStoreRow
@@ -35430,6 +35540,156 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminStoreFreezeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    store_members_route_superadmin_stores__store_id__members_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuperadminStoreMemberListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    store_member_create_route_superadmin_stores__store_id__members_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuperadminStoreMemberCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuperadminStoreMemberListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    store_member_delete_route_superadmin_stores__store_id__members__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+                user_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuperadminStoreMemberListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    store_member_update_route_superadmin_stores__store_id__members__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+                user_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuperadminStoreMemberUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuperadminStoreMemberListResponse"];
                 };
             };
             /** @description Validation Error */

@@ -153,16 +153,30 @@ describe("accountant store chip", () => {
     expect(screen.queryByTitle("Switch store")).not.toBeInTheDocument();
   });
 
-  it("never asks a store admin's session for stores", async () => {
+  it("hides the chip from a store admin who works at one store", async () => {
     // TEST_ADMIN is signed in by default: no owner, no accountant.
+    // An admin may work at more than one store (Store members), so
+    // the shell asks; one store means nothing to switch to.
     const calls = mockFetch({
       "GET /api/v2/maintenance-status": { body: { enabled: false, message: "" } },
+      "GET /api/v2/auth/my-stores": { body: { stores: [ALPHA] } },
       "GET /api/v2/*": { body: {} },
     });
     renderShell();
     await screen.findByText("page");
-    expect(callsTo(calls, "GET /api/v2/auth/my-stores")).toHaveLength(0);
+    await waitFor(() =>
+      expect(callsTo(calls, "GET /api/v2/auth/my-stores")).toHaveLength(1));
     expect(screen.queryByTitle("Switch store")).not.toBeInTheDocument();
+  });
+
+  it("shows a store admin the chip once they work at two stores", async () => {
+    mockFetch({
+      "GET /api/v2/maintenance-status": { body: { enabled: false, message: "" } },
+      "GET /api/v2/auth/my-stores": { body: { stores: [ALPHA, BETA] } },
+      "GET /api/v2/*": { body: {} },
+    });
+    renderShell();
+    expect(await screen.findByTitle("Switch store")).toBeInTheDocument();
   });
 });
 

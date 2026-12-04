@@ -8,7 +8,8 @@ The invariants under test (see Auth INVARIANTS.md):
     context marker — and the token actually works on admin
     surfaces of the target store,
   * re-switching from an owner-context token works (owner_id path),
-  * stores outside the umbrella 404; admins/employees 403,
+  * stores outside the umbrella 404; admins/employees switch only
+    among their own store and the stores they are a member of,
   * every switch writes an owner_enter_store audit row at the
     target store.
 """
@@ -120,16 +121,24 @@ def test_switch_outside_umbrella_404(client, test_store_id):
     assert resp.status_code == 404
 
 
-def test_non_owner_cannot_switch(client, test_store_id):
+def test_non_owner_switches_only_among_their_own_stores(
+    client, test_store_id,
+):
+    """An admin is not an owner: they get no umbrella. They list and
+    enter only their own store and the stores they are a member of
+    (tests/Modules/Auth/test_store_members.py); any other store is
+    the opaque 404."""
     from tests.conftest import login_admin
     token = login_admin(client, test_store_id)
-    assert client.get(
+    stores = client.get(
         "/api/v2/auth/my-stores", headers=_headers(token),
-    ).status_code == 403
+    ).json()["stores"]
+    assert [s["store_id"] for s in stores] == [test_store_id]
+    _, other_id, _, _ = _make_owner(username="not-mine@example.com")
     assert client.post(
         "/api/v2/auth/switch-store", headers=_headers(token),
-        json={"store_id": test_store_id},
-    ).status_code == 403
+        json={"store_id": other_id},
+    ).status_code == 404
 
 
 def test_owner_adds_new_store_and_enters_it(client):
