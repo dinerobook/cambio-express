@@ -75,11 +75,8 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   sa_announce_email: "perm.sa_announce_email",
   sa_maintenance: "perm.sa_maintenance",
   sa_billing: "perm.sa_billing",
-  sa_reports: "perm.sa_reports",
   sa_reports_export: "perm.sa_reports_export",
   sa_audit_log: "perm.sa_audit_log",
-  sa_email_log: "perm.sa_email_log",
-  sa_health: "perm.sa_health",
   sa_tickets: "perm.sa_tickets",
   sa_ticket_takeover: "perm.sa_ticket_takeover",
 };
@@ -165,11 +162,8 @@ export const RESOURCE_GROUPS: { title: MessageKey; resources: string[] }[] = [
     title: "perm.groupSaInsight",
     resources: [
       "sa_billing",
-      "sa_reports",
       "sa_reports_export",
       "sa_audit_log",
-      "sa_email_log",
-      "sa_health",
     ],
   },
   {

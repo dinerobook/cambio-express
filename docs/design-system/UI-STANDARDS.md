@@ -468,7 +468,7 @@ Known shared components, and what they own:
 | `MonthCalendar` + `MonthCalendarLegend` | a month grid, cell states, money/variance containment |
 | `PeriodStepper` (+ `shiftMonth` / `addDaysIso` / `mondayOfIso` / `monthRangeIso` / `formatWeekRange` in `lib/datetime`) | a ← / label / → day, week or month bar, its "Previous month" labels, "Today" button, ← / → key handling, or your own month/week arithmetic |
 | `BulkResultsCard` + `useStoreSelection` + `StoreChecklist` (owner bulk actions) | a per-store Store / Status / Notes results table with its own status → pill map, or a hand-rolled "Select all / N of M selected" store picker |
-| `ReportCenterPage` (`components/ReportCenter.tsx`) | a reports landing page with its own list fetch, scope message and load-error card — Reports, owner Reports and Platform reports are one page with three lists |
+| `ReportCenterPage` (`components/ReportCenter.tsx`) | a reports landing page with its own list fetch, scope message and load-error card — Reports and owner Reports are one page with two lists |
 | `AuditFilterFields` (`components/AuditFilterFields.tsx`) | your own Target / Action selects above an `AuditTable` |
 | `DeskNoStore` (`components/DeskPage.tsx`) | a check cashing page's own "sign in to a store" frame |
 | `CheckPartyList` (`components/CheckPartyList.tsx`) | a check cashing customer / company list page with its own status tabs, search and CSV wiring |
@@ -857,7 +857,7 @@ This is enforced by the kit, not by per-page checks:
   | The work | **MSB**, **Retail** | **Stores**: All stores, Connect a store | **Customers**: Stores, Tickets |
   | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | Users, Add user to stores, Store roles | Users, Staff, Default permissions |
   | **Money** | Bank accounts, Bank transactions, Bank rules | Billing | Billing |
-  | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | P&L rollup, Cross-store reports, Check cashing report, Activity stream | Platform reports, Audit log, Email log, System health |
+  | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | P&L rollup, Cross-store reports, Check cashing report, Activity stream | Audit log |
   | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | Cross-store defaults, Owner settings | Announcements, Maintenance |
   | **Account** | Notifications, My activity, Devices | the same | Devices |
 

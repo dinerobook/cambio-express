@@ -6127,9 +6127,8 @@ export interface paths {
          * @description Paginated platform-wide audit log. Newest entries first.
          *     `action` is a case-insensitive substring filter so the
          *     superadmin can drill into a specific event type (e.g. "trial",
-         *     "comp_plan", "feature_toggle"). The legacy report at
-         *     `/superadmin/reports/audit-log` covers the same data; this
-         *     endpoint feeds the SPA equivalent.
+         *     "comp_plan", "feature_toggle"). The superadmin's only report
+         *     (Reports → Audit log).
          */
         get: operations["list_audit_route_superadmin_audit_log_get"];
         put?: never;
@@ -6246,26 +6245,6 @@ export interface paths {
          *     that try to apply them are rejected by `is_redeemable`.
          */
         post: operations["toggle_discount_route_superadmin_discounts__discount_id__toggle_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/email-log": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Email Log Route
-         * @description Paginated email event log with search + type filter.
-         */
-        get: operations["email_log_route_superadmin_email_log_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6411,82 +6390,6 @@ export interface paths {
          *     would shadow one of the two accounts.
          */
         post: operations["create_platform_user_route_superadmin_platform_users_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/reports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Reports Route
-         * @description Platform-wide report-center categories (Platform Health,
-         *     Revenue, Stripe, Trial Funnel, Feature Adoption, Support / Audit).
-         *     Each report carries a Flask drilldown URL — the individual
-         *     report templates haven't migrated yet, so the SPA links straight
-         *     back into the legacy render path on click. As each report
-         *     migrates, its URL will start pointing at /app/superadmin/reports/<slug>.
-         *
-         *     The same registry that backs the legacy Jinja page is reused
-         *     here (canonical home: ``api.Modules.Reports.Services.categories``)
-         *     so categories never drift between the two surfaces.
-         */
-        get: operations["list_reports_route_superadmin_reports_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/reports/{slug}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Superadmin Report Drilldown Route
-         * @description Generic drilldown for all superadmin BI reports. Dispatches by
-         *     slug into the matching Service function in
-         *     api.Modules.Superadmin.Services.
-         *
-         *     Returns `{rows, totals}` (or `{rows, totals, ...extras}` when the
-         *     service includes extras). The SPA renders KPIs from the totals
-         *     keys and columns from the first row's keys — no per-slug config
-         *     duplication.
-         *
-         *     Unknown slugs return 404 so a typo doesn't fall back to a
-         *     silently-empty page.
-         */
-        get: operations["superadmin_report_drilldown_route_superadmin_reports__slug__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/reports/{slug}.csv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Csv Export */
-        get: operations["csv_export_superadmin_reports__slug__csv_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7073,26 +6976,6 @@ export interface paths {
          *     wasn't frozen).
          */
         post: operations["unfreeze_store_route_superadmin_stores__store_id__unfreeze_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/system-health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * System Health Route
-         * @description Platform health dashboard — DB, Stripe, SMTP, queue status.
-         */
-        get: operations["system_health_route_superadmin_system_health_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -18792,19 +18675,6 @@ export interface components {
             /** Trial Count */
             trial_count: number;
         };
-        /** SuperadminDbHealth */
-        SuperadminDbHealth: {
-            /** Error */
-            error: string;
-            /** Ok */
-            ok: boolean;
-            /** Total Stores */
-            total_stores: number;
-            /** Total Transfers */
-            total_transfers: number;
-            /** Total Users */
-            total_users: number;
-        };
         /** SuperadminDrillStats */
         SuperadminDrillStats: {
             /** Fees */
@@ -18875,71 +18745,6 @@ export interface components {
             role: string;
             /** Username */
             username: string;
-        };
-        /** SuperadminEmailEventRow */
-        SuperadminEmailEventRow: {
-            /** Bounce Type */
-            bounce_type: string;
-            /** Created At */
-            created_at: string;
-            /** Event Type */
-            event_type: string;
-            /** Id */
-            id: number;
-            /** Message Id */
-            message_id: string;
-            /** To Addr */
-            to_addr: string;
-        };
-        /** SuperadminEmailHealth */
-        SuperadminEmailHealth: {
-            /** Configured */
-            configured: boolean;
-            /**
-             * Error
-             * @default
-             */
-            error: string;
-            /** Last Event At */
-            last_event_at?: string | null;
-            /** Recent Events */
-            recent_events?: {
-                [key: string]: number;
-            } | null;
-            /** Status */
-            status?: string | null;
-            /** Suppressed Count */
-            suppressed_count?: number | null;
-        };
-        /** SuperadminEmailLogResponse */
-        SuperadminEmailLogResponse: {
-            /** Page */
-            page: number;
-            /** Rows */
-            rows: components["schemas"]["SuperadminEmailEventRow"][];
-            /** Suppressed */
-            suppressed: components["schemas"]["SuperadminSuppressedAddress"][];
-            /** Total */
-            total: number;
-            /** Total Pages */
-            total_pages: number;
-        };
-        /** SuperadminEnvInfo */
-        SuperadminEnvInfo: {
-            /** Database Url Set */
-            database_url_set: boolean;
-            /** Platform */
-            platform: string;
-            /** Python Version */
-            python_version: string;
-            /** Secret Key Set */
-            secret_key_set: boolean;
-            /** Sentry Dsn Set */
-            sentry_dsn_set: boolean;
-            /** Server Time */
-            server_time: string;
-            /** Webauthn Rp Id */
-            webauthn_rp_id: string;
         };
         /**
          * SuperadminExtendTrialRequest
@@ -19054,80 +18859,6 @@ export interface components {
             /** Ok */
             ok: boolean;
             user: components["schemas"]["SuperadminPlatformUser"];
-        };
-        /** SuperadminQueueHealth */
-        SuperadminQueueHealth: {
-            /** Enabled */
-            enabled: boolean;
-            /** Redis Configured */
-            redis_configured: boolean;
-        };
-        /** SuperadminRateLimitHealth */
-        SuperadminRateLimitHealth: {
-            /** Enabled */
-            enabled: boolean;
-        };
-        /**
-         * SuperadminReportCategory
-         * @description Group of related reports — Platform Health / Revenue /
-         *     Stripe / Trial Funnel / Feature Adoption / Support. The
-         *     `icon` is an inline stroke SVG matching the rest of the
-         *     sidebar/nav iconography (CLAUDE.md design system).
-         */
-        SuperadminReportCategory: {
-            /** Icon */
-            icon: string;
-            /** Key */
-            key: string;
-            /** Label */
-            label: string;
-            /** Reports */
-            reports: components["schemas"]["SuperadminReportRow"][];
-        };
-        /**
-         * SuperadminReportDrilldownResponse
-         * @description ``GET /superadmin/reports/{slug}`` — generic across ~20
-         *     reports: the SPA builds its KPIs from ``totals`` and its columns
-         *     from the first row's keys. Some reports add extra top-level keys
-         *     (a series beside the totals), so extras pass.
-         */
-        SuperadminReportDrilldownResponse: {
-            /** Rows */
-            rows: {
-                [key: string]: unknown;
-            }[];
-            /** Totals */
-            totals: {
-                [key: string]: unknown;
-            };
-        } & {
-            [key: string]: unknown;
-        };
-        /** SuperadminReportListResponse */
-        SuperadminReportListResponse: {
-            /** Categories */
-            categories: components["schemas"]["SuperadminReportCategory"][];
-        };
-        /**
-         * SuperadminReportRow
-         * @description One report card on the report-center index. `url` is the
-         *     Flask drilldown path (still on Flask until each report
-         *     individually migrates); `status` is `ready` when an endpoint
-         *     backs the report or `coming_soon` when only a placeholder is
-         *     declared. The SPA renders the `View` button on `ready` rows
-         *     and a disabled `Coming soon` pill on the rest.
-         */
-        SuperadminReportRow: {
-            /** Description */
-            description: string;
-            /** Key */
-            key: string;
-            /** Label */
-            label: string;
-            /** Status */
-            status: string;
-            /** Url */
-            url: string | null;
         };
         /** SuperadminRetentionDryRunResponse */
         SuperadminRetentionDryRunResponse: {
@@ -19546,67 +19277,6 @@ export interface components {
             plan?: string | null;
             /** Slug */
             slug?: string | null;
-        };
-        /**
-         * SuperadminStripeHealth
-         * @description ``check_stripe_integration()``. Which keys appear depends on
-         *     how far the probe got (no key, Stripe down, fully checked), so
-         *     every field past ``ok`` is optional and extra keys pass.
-         */
-        SuperadminStripeHealth: {
-            /** Account Email */
-            account_email?: string | null;
-            /** Account Id */
-            account_id?: string | null;
-            /** Env */
-            env?: {
-                [key: string]: boolean;
-            } | null;
-            /**
-             * Error
-             * @default
-             */
-            error: string;
-            /** Fc Error */
-            fc_error?: string | null;
-            /** Fc Ok */
-            fc_ok?: boolean | null;
-            /** Key Pair Match */
-            key_pair_match?: boolean | null;
-            /** Mode */
-            mode?: string | null;
-            /** Ok */
-            ok: boolean;
-            /** Price Errors */
-            price_errors?: {
-                [key: string]: string;
-            } | null;
-            /** Price Ok */
-            price_ok?: {
-                [key: string]: boolean;
-            } | null;
-        } & {
-            [key: string]: unknown;
-        };
-        /** SuperadminSuppressedAddress */
-        SuperadminSuppressedAddress: {
-            /** Bounced At */
-            bounced_at: string;
-            /** Email */
-            email: string | null;
-            /** User Id */
-            user_id: number;
-            /** Username */
-            username: string;
-        };
-        /** SuperadminSystemHealthResponse */
-        SuperadminSystemHealthResponse: {
-            db: components["schemas"]["SuperadminDbHealth"];
-            email: components["schemas"]["SuperadminEmailHealth"];
-            env: components["schemas"]["SuperadminEnvInfo"];
-            queue: components["schemas"]["SuperadminQueueHealth"];
-            rate_limiting: components["schemas"]["SuperadminRateLimitHealth"];
-            stripe: components["schemas"]["SuperadminStripeHealth"];
         };
         /** SuperadminTempPasswordResponse */
         SuperadminTempPasswordResponse: {
@@ -33403,46 +33073,6 @@ export interface operations {
             };
         };
     };
-    email_log_route_superadmin_email_log_get: {
-        parameters: {
-            query?: {
-                q?: string | null;
-                event_type?: string | null;
-                /** @description 1-based page number */
-                page?: number;
-                /** @description Rows per page (1 to 200) */
-                per_page?: number;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminEmailLogResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     stop_impersonation_route_superadmin_impersonate_stop_post: {
         parameters: {
             query?: never;
@@ -33676,113 +33306,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SuperadminPlatformUserResponse"];
                 };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_reports_route_superadmin_reports_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminReportListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_report_drilldown_route_superadmin_reports__slug__get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                slug: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminReportDrilldownResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    csv_export_superadmin_reports__slug__csv_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                slug: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -34994,39 +34517,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminStoreFreezeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    system_health_route_superadmin_system_health_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminSystemHealthResponse"];
                 };
             };
             /** @description Validation Error */

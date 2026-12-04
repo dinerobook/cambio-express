@@ -1,6 +1,4 @@
-"""Transactional email send + SMTP health probe.
-
-Two pieces:
+"""Transactional email send.
 
   - `send_email(db, to_addr, subject, body, html=None)` —
     transactional send via stdlib `smtplib`. Multipart/alternative
@@ -13,21 +11,15 @@ Two pieces:
     us from hammering the provider with guaranteed-failing
     addresses (Resend penalises that as a sender-reputation hit).
 
-  - `health_check(db)` — dict describing email-delivery state,
-    matching the shape of the Stripe health-check so the template
-    stays symmetric. Doesn't do a live SMTP probe — reads the
-    module-level `last_attempt` (updated on every send) plus
-    delivery-event totals from `EmailEvent`.
-
-The module-level `last_attempt` dict is the one piece of mutable
-global state — it's the bridge from "last send" to "Overview
-health card" without round-tripping the SMTP server. Tests reset
-it via the `reset_last_attempt()` helper.
+The module-level `last_attempt` dict records the last send's outcome
+(sent / failed / unconfigured / suppressed) — the one piece of
+mutable global state. The superadmin System health card that showed
+it was removed (2026-12-04); tests read it to see what a send did,
+and reset it via the `reset_last_attempt()` helper.
 """
 import logging
 import os
 import smtplib
-from datetime import timedelta
 from email.message import EmailMessage
 from typing import Any
 
@@ -39,9 +31,8 @@ from api.Core.Clock import utc_now
 logger = logging.getLogger(__name__)
 
 
-# Mutable module-level state — the Overview health card reads
-# this instead of round-tripping the SMTP server. Reset between
-# test runs via `reset_last_attempt()`.
+# Mutable module-level state: the last send's outcome. Reset
+# between test runs via `reset_last_attempt()`.
 last_attempt: dict[str, Any] = {
     "status": "unknown", "error": "", "when": None,
     "last_to_domain": "", "last_subject": "",
@@ -68,8 +59,7 @@ def send_email(
 ) -> bool:
     """Send a transactional email. Returns True on success, False
     on failure or when SMTP isn't configured. Every attempt
-    updates `last_attempt` so the superadmin health card reflects
-    the most recent outcome.
+    updates `last_attempt` with its outcome.
 
     Multipart/alternative when `html` is given — keeps the
     plaintext fallback for accessibility + spam-filter signal.
@@ -162,72 +152,3 @@ def send_email(
             "last_subject": subject,
         })
         return False
-
-
-def health_check(db: Session) -> dict[str, Any]:
-    """Return a dict describing email-delivery state.
-
-    Matches the shape of `stripe_health_check` so the template
-    stays symmetric. Doesn't do a live SMTP probe — reads
-    `last_attempt` (updated on every send) and joins delivery-
-    event totals from `EmailEvent` (updated by the Resend webhook).
-    """
-    from api.Modules.Tenancy.Models import User
-    from api.Modules.Webhooks.Models import EmailEvent
-
-    env = {
-        "host":           bool(os.environ.get("SMTP_HOST")),
-        "user":           bool(os.environ.get("SMTP_USER")),
-        "password":       bool(os.environ.get("SMTP_PASS")),
-        "from":           bool(os.environ.get("SMTP_FROM")),
-        "webhook_secret": bool(os.environ.get("RESEND_WEBHOOK_SECRET")),
-    }
-    configured = env["host"] and env["user"] and env["password"]
-
-    # Event totals over the last 7 days — a quick signal that:
-    #   - the webhook is wired (any events at all)
-    #   - bounce/complaint rate is under the ~2% Resend flags
-    # Safe to run every Overview load; indexed on created_at.
-    recent_events = {
-        "delivered": 0, "bounced": 0, "complained": 0,
-        "sent": 0, "opened": 0, "clicked": 0,
-    }
-    suppressed_count = 0
-    last_event_at = None
-    try:
-        since = utc_now() - timedelta(days=7)
-        rows = (
-            db.query(EmailEvent.event_type, func.count(EmailEvent.id))
-              .filter(EmailEvent.created_at >= since)
-              .group_by(EmailEvent.event_type)
-              .all()
-        )
-        for t, n in rows:
-            # event_type comes in as "email.delivered" etc.
-            key = t.split(".", 1)[-1] if "." in t else t
-            if key in recent_events:
-                recent_events[key] = n
-        latest = db.query(func.max(EmailEvent.created_at)).scalar()
-        last_event_at = latest
-        suppressed_count = (
-            db.query(User)
-              .filter(User.email_bounced_at.isnot(None))
-              .count()
-        )
-    except Exception:
-        # EmailEvent / User columns may not exist on a pristine
-        # test DB between migrations; don't blow up the Overview.
-        pass
-
-    return {
-        "env":              env,
-        "configured":       configured,
-        "status":           last_attempt["status"],
-        "error":            last_attempt["error"],
-        "when":             last_attempt["when"],
-        "last_to_domain":   last_attempt["last_to_domain"],
-        "last_subject":     last_attempt["last_subject"],
-        "recent_events":    recent_events,
-        "last_event_at":    last_event_at,
-        "suppressed_count": suppressed_count,
-    }

@@ -1,9 +1,7 @@
 """Unit tests for Notifications.Services.smtp (PR 82)."""
-from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 from api.Modules.Tenancy.Models import User
-from api.Modules.Webhooks.Models import EmailEvent
 from tests._app import db, db_session
 from api.Core.Clock import utc_now
 
@@ -262,100 +260,6 @@ def test_reset_last_attempt_clears_state():
     assert smtp_svc.last_attempt["error"] == ""
     assert smtp_svc.last_attempt["when"] is None
     assert smtp_svc.last_attempt["last_to_domain"] == ""
-
-
-# ── health_check ──────────────────────────────────────────
-
-
-def test_health_returns_required_keys():
-    from tests._app import db
-    from api.Modules.Notifications.Services import smtp_health_check
-    with db_session():
-        result = smtp_health_check(db.session)
-        required = {
-            "env", "configured", "status", "error", "when",
-            "last_to_domain", "last_subject",
-            "recent_events", "last_event_at", "suppressed_count",
-        }
-        assert required.issubset(set(result.keys()))
-
-
-def test_health_configured_true_when_required_env_set(monkeypatch):
-    from tests._app import db
-    from api.Modules.Notifications.Services import smtp_health_check
-    _set_smtp_env(monkeypatch)
-    with db_session():
-        result = smtp_health_check(db.session)
-        assert result["configured"] is True
-        assert result["env"]["host"] is True
-        assert result["env"]["user"] is True
-        assert result["env"]["password"] is True
-
-
-def test_health_configured_false_when_partial(monkeypatch):
-    from tests._app import db
-    from api.Modules.Notifications.Services import smtp_health_check
-    monkeypatch.delenv("SMTP_HOST", raising=False)
-    monkeypatch.delenv("SMTP_USER", raising=False)
-    monkeypatch.delenv("SMTP_PASS", raising=False)
-    with db_session():
-        result = smtp_health_check(db.session)
-        assert result["configured"] is False
-
-
-def test_health_aggregates_recent_events():
-    from tests._app import db
-    from api.Modules.Notifications.Services import smtp_health_check
-    with db_session():
-        db.session.query(EmailEvent).delete()
-        db.session.commit()
-        # Within the 7-day window
-        recent = utc_now() - timedelta(days=2)
-        for evt in ("email.delivered", "email.delivered",
-                    "email.bounced"):
-            e = EmailEvent(
-                event_type=evt, message_id=f"m_{evt}_{recent}",
-                created_at=recent,
-            )
-            db.session.add(e)
-        # Outside the 7-day window — should NOT count.
-        old = EmailEvent(
-            event_type="email.delivered",
-            message_id="m_old", created_at=utc_now()
-                - timedelta(days=14),
-        )
-        db.session.add(old)
-        db.session.commit()
-        result = smtp_health_check(db.session)
-        assert result["recent_events"]["delivered"] == 2
-        assert result["recent_events"]["bounced"] == 1
-        assert result["recent_events"]["complained"] == 0
-
-
-def test_health_suppressed_count_includes_bounced_users():
-    from tests._app import db
-    from api.Modules.Notifications.Services import smtp_health_check
-    with db_session():
-        db.session.query(User).filter(
-            User.email.in_([
-                "supp1@example.com", "supp2@example.com",
-                "active@example.com",
-            ]),
-        ).delete()
-        db.session.commit()
-        before = (
-            db.session.query(User).filter(User.email_bounced_at.isnot(None))
-                .count()
-        )
-        _add_user(db.session, email="supp1@example.com",
-                   bounced=True)
-        _add_user(db.session, email="supp2@example.com",
-                   bounced=True)
-        _add_user(db.session, email="active@example.com",
-                   bounced=False)
-        db.session.flush()
-        result = smtp_health_check(db.session)
-        assert result["suppressed_count"] >= before + 2
 
 
 # ── legacy Flask wrappers ─────────────────────────────────

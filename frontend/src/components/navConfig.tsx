@@ -360,10 +360,7 @@ export const NAV: NavGroup[] = [
     roles: ["superadmin", "staff"],
     icon: iconReports(),
     items: [
-      { to: "/superadmin/reports",       label: "Platform reports", icon: iconReports(), desc: "Platform BI and drilldowns." },
       { to: "/superadmin/audit-log",     label: "Audit log",     icon: iconAudit(),     desc: "Who did what on the platform." },
-      { to: "/superadmin/email-log",     label: "Email log",     icon: iconBell(),      desc: "Outbound email delivery." },
-      { to: "/superadmin/health",        label: "System health", icon: iconHealth(),    desc: "Database, Stripe, email and server checks." },
     ],
   },
   {
@@ -901,15 +898,6 @@ function iconShield() {
       stroke="currentColor" strokeWidth="2" strokeLinecap="round"
       strokeLinejoin="round">
       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-    </svg>
-  );
-}
-function iconHealth() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
-      <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
     </svg>
   );
 }

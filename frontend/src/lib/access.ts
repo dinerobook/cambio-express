@@ -83,11 +83,11 @@ export function homePathFor(identity: IdentityLike): string {
 const STAFF_HOMES = [
   "/superadmin/dashboard", "/superadmin/stores", "/superadmin/users",
   "/superadmin/tickets", "/superadmin/staff", "/superadmin/staff/roles",
-  "/superadmin/announcements", "/superadmin/billing", "/superadmin/reports",
-  "/superadmin/audit-log", "/superadmin/email-log", "/superadmin/permissions",
+  "/superadmin/announcements", "/superadmin/billing",
+  "/superadmin/audit-log", "/superadmin/permissions",
   "/superadmin/discounts",
   "/superadmin/maintenance",
-  "/superadmin/health", "/superadmin/setup-progress",
+  "/superadmin/setup-progress",
 ];
 const STORE_MANAGERS = ["admin", "owner", "superadmin"];
 
@@ -248,14 +248,10 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/superadmin/staff/roles/:roleId", perm: "sa_staff_roles.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/announcements", perm: "sa_announcements.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/billing", perm: "sa_billing.read", roles: PLATFORM_ROLES },
-  { path: "/superadmin/reports", perm: "sa_reports.read", roles: PLATFORM_ROLES },
-  { path: "/superadmin/reports/:slug", perm: "sa_reports.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/audit-log", perm: "sa_audit_log.read", roles: PLATFORM_ROLES },
-  { path: "/superadmin/email-log", perm: "sa_email_log.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/permissions", perm: "sa_permissions.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/discounts", perm: "sa_discounts.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/maintenance", perm: "sa_maintenance.read", roles: PLATFORM_ROLES },
-  { path: "/superadmin/health", perm: "sa_health.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/*", roles: ["superadmin"] },
 ];
 

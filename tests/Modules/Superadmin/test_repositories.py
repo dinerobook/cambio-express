@@ -65,15 +65,6 @@ class TestStoresRepository:
         with db_session():
             assert get_store_by_slug(db.session, "does-not-exist-xxx") is None
 
-    def test_count_all_stores(self):
-        from api.Modules.Superadmin.Repositories import (
-            count_all_stores, list_all_stores,
-        )
-        with db_session():
-            n = count_all_stores(db.session)
-            assert n == len(list_all_stores(db.session))
-
-
 class TestUsersRepository:
     def test_list_users_in_store_filters_correctly(self, test_store_id):
         from api.Modules.Superadmin.Repositories import list_users_in_store
@@ -120,13 +111,6 @@ class TestUsersRepository:
             admins = list_active_admins_for_store(db.session, test_store_id)
             assert not any(a.role == "employee" for a in admins)
 
-    def test_count_all_users(self):
-        from api.Modules.Superadmin.Repositories import count_all_users
-        with db_session():
-            n = count_all_users(db.session)
-            assert n >= 1
-
-
 class TestDiscountsRepository:
     def test_list_discount_codes_empty(self):
         from api.Modules.Superadmin.Repositories import list_discount_codes
@@ -168,53 +152,3 @@ class TestAuditRepository:
             actions = [r.action for r in q1.all()]
             assert "extend_trial" in actions
             assert "comp_plan" not in actions
-
-
-class TestWebhooksRepository:
-    def test_email_events_query_no_filter(self):
-        from api.Modules.Superadmin.Repositories import email_events_query
-        from sqlalchemy.orm import Query
-        with db_session():
-            q = email_events_query(db.session)
-            assert isinstance(q, Query)
-
-    def test_email_events_query_filters_by_search(self):
-        from api.Modules.Superadmin.Repositories import email_events_query
-        from api.Modules.Webhooks.Models import EmailEvent
-        with db_session():
-            db.session.add(EmailEvent(
-                to_addr="findme@x.com",
-                event_type="delivered",
-                created_at=utc_now(),
-            ))
-            db.session.add(EmailEvent(
-                to_addr="other@x.com",
-                event_type="delivered",
-                created_at=utc_now(),
-            ))
-            db.session.commit()
-
-            q = email_events_query(db.session, search="findme")
-            addrs = [r.to_addr for r in q.all()]
-            assert "findme@x.com" in addrs
-            assert "other@x.com" not in addrs
-
-    def test_email_events_query_filters_by_type(self):
-        from api.Modules.Superadmin.Repositories import email_events_query
-        from api.Modules.Webhooks.Models import EmailEvent
-        with db_session():
-            db.session.add(EmailEvent(
-                to_addr="t@x.com",
-                event_type="bounced",
-                created_at=utc_now(),
-            ))
-            db.session.add(EmailEvent(
-                to_addr="t2@x.com",
-                event_type="delivered",
-                created_at=utc_now(),
-            ))
-            db.session.commit()
-
-            q = email_events_query(db.session, event_type="bounced")
-            types = [r.event_type for r in q.all()]
-            assert all(t == "bounced" for t in types)

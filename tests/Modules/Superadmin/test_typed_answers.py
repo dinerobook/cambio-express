@@ -5,9 +5,8 @@ Each of these routes documents its answer with a model
 always built. conftest checks every answer against its model, but a
 list that is empty in every other test proves nothing about its rows —
 so here each list carries at least one row: stores in every billing
-state, transfers, email events, a bounced address, a
-store with its own permission rows, a sent email, and Stripe
-/ SMTP health on both the success and the failure branch.
+state, transfers, a store with its own permission rows and a sent
+email.
 """
 from datetime import timedelta
 from unittest.mock import patch
@@ -28,9 +27,8 @@ def h(client):
 
 def _stores():
     """One store per billing-overview list, a transfer on the test
-    store and a bounced admin email. Returns the test store's id."""
+    store and an admin email. Returns the test store's id."""
     from api.Modules.Tenancy.Models import Store, User
-    from api.Modules.Webhooks.Models import EmailEvent
     now = utc_now()
     with db_session():
         home = db.session.query(Store).filter_by(slug="test-store").one()
@@ -47,11 +45,7 @@ def _stores():
                   data_retention_until=now - timedelta(days=1)),
         ])
         admin = db.session.query(User).filter_by(store_id=home.id).first()
-        admin.email = "admin@test.com"
-        admin.email_bounced_at = now
-        db.session.add(EmailEvent(message_id="m1", to_addr="admin@test.com",
-                                  event_type="email.bounced",
-                                  bounce_type="hard", user_id=admin.id))
+        admin.email = "admin@test.com"  # who "Email admin" reaches
         db.session.commit()
         sid, admin_id = home.id, admin.id
     seed_transfer(sid, admin_id)
@@ -73,13 +67,6 @@ def test_billing_overview_every_list(client, h):
     assert data["in_grace"][0]["grace_ends_at"]
     assert data["retention_queue"][0]["days_left"] >= 79
     assert data["recent_cancels"][0]["canceled_at"]
-
-
-def test_email_log_rows_and_suppressed(client, h):
-    _stores()
-    data = client.get(f"{SA}/email-log", headers=h).json()
-    assert data["rows"][0]["bounce_type"] == "hard"
-    assert data["suppressed"][0]["email"] == "admin@test.com"
 
 
 def test_store_drill_with_transfer_stats(client, h):
@@ -128,32 +115,3 @@ def test_bulk_extend_trial_reports_skips(client, h):
     by_id = {r["store_id"]: r for r in data["results"]}
     assert by_id[sid]["trial_ends_at"]
     assert by_id[paid_id]["skipped"]
-
-
-def test_system_health_when_stripe_and_smtp_answer(client, h):
-    stripe_ok = {
-        "env": {"secret_key": True}, "ok": True, "error": "",
-        "price_ok": {"basic": True}, "price_errors": {"basic": ""},
-        "fc_ok": True, "fc_error": "", "key_pair_match": True,
-        "account_id": "acct_1", "account_email": "a@b.co", "mode": "test",
-    }
-    smtp_ok = {"configured": True, "status": "ok", "error": "",
-               "recent_events": {"sent": 1}, "suppressed_count": 0,
-               "last_event_at": utc_now()}
-    with patch("api.Modules.Billing.Services.health.check_stripe_integration",
-               return_value=stripe_ok), \
-         patch("api.Modules.Notifications.Services.smtp.health_check",
-               return_value=smtp_ok):
-        data = client.get(f"{SA}/system-health", headers=h).json()
-    assert data["stripe"]["mode"] == "test"
-    assert data["email"]["last_event_at"]
-
-
-def test_system_health_when_stripe_and_smtp_fail(client, h):
-    with patch("api.Modules.Billing.Services.health.check_stripe_integration",
-               side_effect=RuntimeError("down")), \
-         patch("api.Modules.Notifications.Services.smtp.health_check",
-               side_effect=RuntimeError("down")):
-        data = client.get(f"{SA}/system-health", headers=h).json()
-    assert data["stripe"] == {"ok": False, "error": "down"}
-    assert data["email"] == {"configured": False, "error": "down"}

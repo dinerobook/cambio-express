@@ -1,6 +1,0 @@
-/* The platform BI page's chart box; the rest of the page is the
- * shared report drilldown (components/ReportDrilldown.tsx). */
-
-.chart {
-  height: 280px;
-}

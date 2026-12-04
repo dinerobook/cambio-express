@@ -199,24 +199,6 @@ export function useSuperadminAuditLog(
   });
 }
 
-// ── Report center ───────────────────────────────────────────
-
-export type SuperadminReportRow = components["schemas"]["SuperadminReportRow"];
-
-export type SuperadminReportCategory = components["schemas"]["SuperadminReportCategory"];
-
-export type SuperadminReportListResponse = components["schemas"]["SuperadminReportListResponse"];
-
-export function useSuperadminReports() {
-  const identity = getCurrentIdentity();
-  return useQuery<SuperadminReportListResponse>({
-    enabled: canDo("sa_reports.read"),
-    queryKey: ["superadmin", "reports", identity?.user_id],
-    queryFn: () =>
-      api<SuperadminReportListResponse>("/api/v2/superadmin/reports"),
-  });
-}
-
 type Schemas = components["schemas"];
 
 export type SuperadminDashboardData = Schemas["SuperadminDashboardResponse"];

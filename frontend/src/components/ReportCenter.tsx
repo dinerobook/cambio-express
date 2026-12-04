@@ -9,10 +9,9 @@ import styles from "./ReportCenter.module.css";
 import { t, useLanguage, type MessageKey } from "../i18n";
 import { en } from "../i18n/en";
 
-// Shared report-center used by /app/reports, /app/owner/reports,
-// and /app/superadmin/reports. Renders a search box in the
-// PageHeader actions slot + one card per category with report rows
-// inside.
+// Shared report-center used by /app/reports and /app/owner/reports.
+// Renders a search box in the PageHeader actions slot + one card per
+// category with report rows inside.
 
 export interface ReportRow {
   key: string;
@@ -47,7 +46,7 @@ const reportDescription = (r: ReportRow) =>
 export default function ReportCenter({
   title, categories,
 }: {
-  /** The page's sidebar name ("MSB reports", "Platform reports"…). */
+  /** The page's sidebar name ("MSB reports", "Cross-store reports"…). */
   title: string;
   categories: ReportCategoryRow[];
 }) {

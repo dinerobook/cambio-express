@@ -59,11 +59,8 @@ STAFF_AREA_GROUPS: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ..
     )),
     ("insight", (
         ("sa_billing", (READ,)),
-        ("sa_reports", (READ,)),
         ("sa_reports_export", SWITCH),
         ("sa_audit_log", (READ,)),
-        ("sa_email_log", (READ,)),
-        ("sa_health", (READ,)),
     )),
     ("tickets", (
         ("sa_tickets", (READ, UPDATE)),
