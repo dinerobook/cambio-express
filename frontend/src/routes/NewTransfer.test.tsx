@@ -351,7 +351,7 @@ describe("NewTransfer", () => {
     expect(screen.getByLabelText(/^Company/)).toBeDisabled();
     expect(screen.getByText(/No money transfer companies are switched on/))
       .toBeInTheDocument();
-    expect(screen.getByText("Settings → General")).toBeInTheDocument();
+    expect(screen.getByText("Store settings → General")).toBeInTheDocument();
     await fillValid(user);
     await user.click(screen.getByRole("button", { name: "Save transfer" }));
     expect(await screen.findByText("Pick a company")).toBeInTheDocument();

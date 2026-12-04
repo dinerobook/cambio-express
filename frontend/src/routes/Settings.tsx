@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type FormEvent } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -52,9 +52,17 @@ import { PageCrumbs } from "../components/PageCrumbs";
 // /app/settings (no sub-path) redirects to /app/settings/general
 // so existing inbound links keep working.
 
+// One page, two sets of tabs (owner, 2026-12-03): Account → Settings
+// is the person's own (Profile, Security); Setup → Store settings is
+// the store's (General, Money services, Billing, Referrals). The URL
+// decides which; the addresses did not move.
+const STORE_TABS = ["/settings/general", "/settings/money-services", "/settings/billing", "/settings/referrals"];
+
 export default function Settings() {
   const identity = getCurrentIdentity();
   const t = useT();
+  const { pathname } = useLocation();
+  const store = STORE_TABS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   // Which tabs show is NOT decided here. Each TabsLink hides itself
   // when the person cannot open its route (lib/access.ts), and the
   // route's <Gate> reads the same table — so a tab can never lead
@@ -66,16 +74,24 @@ export default function Settings() {
 
       <PageCrumbs />
 
-      <PageHeader title={navWord("Settings")} subtitle={identity?.username || "—"} />
+      <PageHeader
+        title={store ? navWord("Store settings") : navWord("Settings")}
+        subtitle={store ? undefined : identity?.username || "—"}
+      />
 
-      <TabsBar>
-        <TabsLink to="/settings/profile">{t("settings.tabProfile")}</TabsLink>
-        <TabsLink to="/settings/general">{t("settings.tabGeneral")}</TabsLink>
-        <TabsLink to="/settings/money-services">{t("settings.tabMoneyServices")}</TabsLink>
-        <TabsLink to="/settings/billing">{navWord("Billing")}</TabsLink>
-        <TabsLink to="/settings/referrals">{t("settings.tabReferrals")}</TabsLink>
-        <TabsLink to="/settings/security">{t("settings.tabSecurity")}</TabsLink>
-      </TabsBar>
+      {store ? (
+        <TabsBar>
+          <TabsLink to="/settings/general">{t("settings.tabGeneral")}</TabsLink>
+          <TabsLink to="/settings/money-services">{t("settings.tabMoneyServices")}</TabsLink>
+          <TabsLink to="/settings/billing">{navWord("Billing")}</TabsLink>
+          <TabsLink to="/settings/referrals">{t("settings.tabReferrals")}</TabsLink>
+        </TabsBar>
+      ) : (
+        <TabsBar>
+          <TabsLink to="/settings/profile">{t("settings.tabProfile")}</TabsLink>
+          <TabsLink to="/settings/security">{t("settings.tabSecurity")}</TabsLink>
+        </TabsBar>
+      )}
 
       <Outlet />
     </PageShell>

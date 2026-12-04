@@ -25,6 +25,10 @@ export interface NavItem {
    *  (a staff role with Staff roles but not Staff), so a tab never
    *  becomes unreachable. */
   alt?: string[];
+  /** Other pages that belong to this item: the trail names it on
+   *  them and the sidebar marks it open there (its page's other
+   *  tabs, e.g. Store settings → Billing). */
+  also?: string[];
 }
 
 export interface NavGroup {
@@ -86,6 +90,10 @@ export function SlimSidebar({
   supportBadge?: number;
 }) {
   const location = useLocation();
+  // An item is open on its own page and on the pages it lists in `also`.
+  const onAlso = (item: NavItem) => (item.also ?? []).some(
+    (p) => location.pathname === p || location.pathname.startsWith(`${p}/`),
+  );
   // Labels show through navWord(); NAV itself stays English (it
   // names URLs and the page titles). useT re-renders on a switch.
   const t = useT();
@@ -254,7 +262,7 @@ export function SlimSidebar({
                   key={item.to}
                   to={item.to}
                   className={({ isActive }) =>
-                    `${styles.itemRow}${isActive ? " " + styles.isActive : ""}`
+                    `${styles.itemRow}${isActive || onAlso(item) ? " " + styles.isActive : ""}`
                   }
                   end={false}
                   role="menuitem"
@@ -304,7 +312,7 @@ export function SlimSidebar({
                   key={item.to}
                   to={item.to}
                   className={({ isActive }) =>
-                    `${styles.itemRow}${isActive ? " " + styles.isActive : ""}`
+                    `${styles.itemRow}${isActive || onAlso(item) ? " " + styles.isActive : ""}`
                   }
                   end={false}
                 >

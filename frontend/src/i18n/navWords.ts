@@ -71,6 +71,7 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "Rule templates": "Plantillas de reglas",
   "Schedule": "Horario",
   "Settings": "Configuración",
+  "Store settings": "Configuración de la tienda",
   "Daily book": "Libro diario",
   "Chart of accounts": "Catálogo de cuentas",
   "Fuel": "Combustible",

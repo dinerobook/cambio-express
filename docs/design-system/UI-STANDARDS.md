@@ -857,8 +857,8 @@ This is enforced by the kit, not by per-page checks:
   | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | Users, Add user to stores, Store roles | Users, Staff, Default permissions |
   | **Money** | Bank accounts, Bank transactions, Bank rules | Billing | Billing |
   | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | P&L rollup, Cross-store reports, Check cashing report, Activity stream | Platform reports, Audit log, Email log, System health |
-  | **Setup** | Departments, Chart of accounts, TV display | Cross-store defaults, Owner settings | Announcements, Feature flags, Rule templates, Maintenance |
-  | **Account** | Settings, Notifications, My activity, Devices | the same | the same |
+  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | Cross-store defaults, Owner settings | Announcements, Feature flags, Rule templates, Maintenance |
+  | **Account** | Settings (Profile, Security), Notifications, My activity, Devices | the same | the same |
 
   The rules behind it:
   - **People** is where whoever signs in, and what each may do,
