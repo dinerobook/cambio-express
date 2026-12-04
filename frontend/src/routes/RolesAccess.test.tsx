@@ -158,13 +158,15 @@ describe("Roles & access list", () => {
     expect(within(section).getByText("Save as role")).toBeInTheDocument();
   });
 
-  it("offers Edit on the Employee role but only View on Admin", () => {
+  it("opens every role from its row; a built-in role has no Delete", () => {
     renderAt("/team/roles");
+    // The row opens the role (UI-STANDARDS §7 "Opening a row"); the
+    // role's own page decides edit or view.
+    expect(screen.getByRole("button", { name: "Open Admin" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open Employee" })).toBeInTheDocument();
     const admin = screen.getByText("Admin").closest("tr")!;
-    expect(within(admin).getByText("View")).toBeInTheDocument();
     expect(within(admin).queryByText("Delete")).not.toBeInTheDocument();
-    const employee = screen.getByText("Employee").closest("tr")!;
-    expect(within(employee).getByText("Edit")).toBeInTheDocument();
+    expect(within(admin).getByText("Duplicate")).toBeInTheDocument();
   });
 
   it("draws every area against every role on the by-area tab", () => {
