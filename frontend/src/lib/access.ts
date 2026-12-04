@@ -215,6 +215,13 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   // Filing a ticket is a store person's; platform logins answer them
   // on Customers → Tickets, so the footer Support link hides for them.
   { path: "/account/tickets", roles: ["admin", "employee", "owner"] },
+  // My activity lists the person's own store work (transfers, daily
+  // books, batches) and Notifications its store emails (trial, daily
+  // summary, locked days). A platform login does none of it (owner,
+  // 2026-12-04: "iska superadmin se kya lena dena"): its actions are on
+  // Reports → Audit log.
+  { path: "/account/activity", roles: ["admin", "employee", "owner", "accountant"] },
+  { path: "/account/notifications", roles: ["admin", "employee", "owner"] },
   { path: "/account/*", open: true },
 
   // ── Owner umbrella ─────────────────────────────────────────

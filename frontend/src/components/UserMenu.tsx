@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import type { getCurrentIdentity } from "../lib/auth";
+import { canAccess } from "../lib/access";
 import { useT } from "../i18n";
 import { RolePill } from "./RolePill";
 import styles from "./UserMenu.module.css";
@@ -68,13 +69,17 @@ export function UserMenu({
             <ProfileIcon />
             <span>{t("shell.profile")}</span>
           </DropdownMenu.Item>
-          <DropdownMenu.Item
-            className={styles.item}
-            onSelect={() => navigate("/account/notifications")}
-          >
-            <BellIcon />
-            <span>{t("shell.notifications")}</span>
-          </DropdownMenu.Item>
+          {/* Only for someone who may open the page: a platform login has
+              no store emails to choose (no access, no control). */}
+          {canAccess("/account/notifications") && (
+            <DropdownMenu.Item
+              className={styles.item}
+              onSelect={() => navigate("/account/notifications")}
+            >
+              <BellIcon />
+              <span>{t("shell.notifications")}</span>
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Separator className={styles.divider} />
           <DropdownMenu.Item
             className={`${styles.item} ${styles.signOut}`}

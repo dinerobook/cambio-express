@@ -28,7 +28,9 @@ export function hasBackOffice(
 ): boolean {
   return filterNavForRole(role, permissions, features, "backoffice").some((g) =>
     [...(g.to ? [g.to] : []), ...g.items.map((i) => i.to)]
-      .some((to) => !findAccess(to)?.open && workspaceForPath(to) !== "checks"));
+      // A person's own pages (Account, `workspaceForPath` null) belong to
+      // neither app, so they never make someone a back office user.
+      .some((to) => !findAccess(to)?.open && workspaceForPath(to) === "backoffice"));
 }
 
 const key = (userId: number) => `db.workspace.${userId}`;
