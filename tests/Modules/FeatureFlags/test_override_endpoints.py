@@ -1,7 +1,6 @@
 """HTTP integration tests for the per-store FeatureFlag override
-endpoints.
+endpoints (the superadmin store page's module switches).
 
-  GET    /api/v2/feature-flags/{key}/overrides
   PUT    /api/v2/feature-flags/{key}/stores/{store_id}
   DELETE /api/v2/feature-flags/{key}/stores/{store_id}
 
@@ -50,11 +49,6 @@ def _seed_override(store_id, key, enabled):
 
 
 # ── Auth ────────────────────────────────────────────────────
-
-
-def test_list_overrides_requires_jwt(client):
-    resp = client.get("/api/v2/feature-flags/x/overrides")
-    assert resp.status_code == 401
 
 
 def test_upsert_rejects_admin_role(client, test_store_id):
@@ -130,37 +124,7 @@ def test_upsert_404_when_store_missing(client):
     assert resp.status_code == 404
 
 
-# ── List + clear ────────────────────────────────────────────
-
-
-def test_list_returns_per_store_rows(client, test_store_id):
-    from api.Modules.Tenancy.Models import Store
-    from tests._app import db
-    with db_session():
-        _seed_flag(key="bank_sync")
-        s2 = Store(name="Beta", slug="beta-flag",
-                   email="b@x.com", plan="basic")
-        db.session.add(s2); db.session.commit()
-        _seed_override(test_store_id, "bank_sync", enabled=True)
-        _seed_override(s2.id, "bank_sync", enabled=False)
-    token = _login_superadmin(client)
-    body = client.get(
-        "/api/v2/feature-flags/bank_sync/overrides",
-        headers={"Authorization": f"Bearer {token}"},
-    ).get_json()
-    assert body["total"] == 2
-    slugs = [r["store_slug"] for r in body["rows"]]
-    # Sorted by store_name lowercased: Beta < Test Store
-    assert slugs[0] == "beta-flag"
-
-
-def test_list_empty_for_unknown_flag(client):
-    token = _login_superadmin(client)
-    body = client.get(
-        "/api/v2/feature-flags/nonexistent/overrides",
-        headers={"Authorization": f"Bearer {token}"},
-    ).get_json()
-    assert body == {"rows": [], "total": 0}
+# ── Clear ────────────────────────────────────────────
 
 
 def test_clear_removes_override(client, test_store_id):

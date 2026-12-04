@@ -1106,11 +1106,10 @@ def store_features_route(
     ``module_*``, global default otherwise), the per-store override
     if any, and the effective value its users see right now.
 
-    Read-only. Changes go through the existing
-    ``PUT`` / ``DELETE /feature-flags/{key}/stores/{store_id}``, so
-    the store page and the Feature-flags page stay one mechanism.
+    Read-only. Changes go through
+    ``PUT`` / ``DELETE /feature-flags/{key}/stores/{store_id}``.
     Rows come from the flag registry (``DEFAULT_FEATURE_FLAGS``)
-    plus any flag a superadmin added; modules first."""
+    plus any other flag row in the database; modules first."""
     _gate(db, claims, "sa_stores", "read")
     from api.Core.Bootstrap import DEFAULT_FEATURE_FLAGS
     from api.Modules.Billing.Models import FeatureFlag, StoreFeatureOverride

@@ -47,6 +47,7 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   sa_store_email: ["update"],
   sa_owner_links: ["read", "create", "delete"],
   sa_store_permissions: ["read", "update"],
+  sa_feature_flags: ["update"],
   sa_setup_progress: ["read"],
   sa_users: ["read", "update"],
   sa_user_active: ["update"],

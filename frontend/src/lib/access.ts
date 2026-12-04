@@ -85,7 +85,7 @@ const STAFF_HOMES = [
   "/superadmin/tickets", "/superadmin/staff", "/superadmin/staff/roles",
   "/superadmin/announcements", "/superadmin/billing", "/superadmin/reports",
   "/superadmin/audit-log", "/superadmin/email-log", "/superadmin/permissions",
-  "/superadmin/feature-flags", "/superadmin/discounts",
+  "/superadmin/discounts",
   "/superadmin/bank-rule-templates", "/superadmin/maintenance",
   "/superadmin/health", "/superadmin/setup-progress",
 ];
@@ -253,7 +253,6 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/superadmin/audit-log", perm: "sa_audit_log.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/email-log", perm: "sa_email_log.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/permissions", perm: "sa_permissions.read", roles: PLATFORM_ROLES },
-  { path: "/superadmin/feature-flags", perm: "sa_feature_flags.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/discounts", perm: "sa_discounts.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/bank-rule-templates", perm: "sa_bank_templates.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/maintenance", perm: "sa_maintenance.read", roles: PLATFORM_ROLES },

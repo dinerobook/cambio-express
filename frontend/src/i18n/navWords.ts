@@ -49,7 +49,6 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "Default permissions": "Permisos predeterminados",
   "Email log": "Registro de correos",
   "Employees": "Empleados",
-  "Feature flags": "Funciones",
   "Lottery": "Lotería",
   "MSB daily book": "Libro diario MSB",
   "MSB reports": "Reportes MSB",

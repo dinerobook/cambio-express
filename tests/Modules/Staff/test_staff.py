@@ -292,7 +292,7 @@ def test_deleting_a_staff_login_takes_the_chain_below_it(client, sa):
 
 
 def test_without_delete_a_staff_user_deletes_nothing(client, sa):
-    rid = _role(client, sa, "Maker", ["sa_staff.create", "sa_feature_flags.create"])
+    rid = _role(client, sa, "Maker", ["sa_staff.create", "sa_announcements.create"])
     _staff(client, sa, "ali", rid)
     h = _login(client, "ali")
     other = _role(client, sa, "Empty", [])
@@ -307,17 +307,19 @@ def test_without_delete_a_staff_user_deletes_nothing(client, sa):
 
 
 def test_delete_reaches_only_what_the_staff_user_made(client, sa):
-    rid = _role(client, sa, "Flags", ["sa_feature_flags.create", "sa_feature_flags.delete"])
+    rid = _role(client, sa, "Banners", ["sa_announcements.create", "sa_announcements.delete"])
     _staff(client, sa, "ali", rid)
     h = _login(client, "ali")
-    for key, headers in (("sa_made", sa), ("ali_made", h)):
+    made = {}
+    for who, headers in (("sa", sa), ("ali", h)):
         r = client.post(
-            "/api/v2/feature-flags", headers=headers,
-            json={"key": key, "label": key, "description": "", "enabled_by_default": False},
+            "/api/v2/announcements", headers=headers,
+            json={"message": f"Made by {who}", "level": "info"},
         )
         assert r.status_code in (200, 201), r.text
-    assert client.delete("/api/v2/feature-flags/sa_made", headers=h).status_code == 403
-    assert client.delete("/api/v2/feature-flags/ali_made", headers=h).status_code in (200, 204)
+        made[who] = r.get_json()["announcement"]["id"]
+    assert client.delete(f"/api/v2/announcements/{made['sa']}", headers=h).status_code == 403
+    assert client.delete(f"/api/v2/announcements/{made['ali']}", headers=h).status_code in (200, 204)
 
 
 def test_a_role_in_use_is_never_deleted(client, sa):

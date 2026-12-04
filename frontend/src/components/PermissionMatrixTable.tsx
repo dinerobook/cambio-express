@@ -136,6 +136,7 @@ export const RESOURCE_GROUPS: { title: MessageKey; resources: string[] }[] = [
       "sa_store_email",
       "sa_owner_links",
       "sa_store_permissions",
+      "sa_feature_flags",
       "sa_setup_progress",
     ],
   },
@@ -155,7 +156,6 @@ export const RESOURCE_GROUPS: { title: MessageKey; resources: string[] }[] = [
     title: "perm.groupSaPlatform",
     resources: [
       "sa_permissions",
-      "sa_feature_flags",
       "sa_discounts",
       "sa_announcements",
       "sa_announce_email",

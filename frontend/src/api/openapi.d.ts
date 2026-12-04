@@ -3890,63 +3890,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/feature-flags": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Route */
-        get: operations["list_route_feature_flags_get"];
-        put?: never;
-        /** Create Route */
-        post: operations["create_route_feature_flags_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/feature-flags/{key}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete Route */
-        delete: operations["delete_route_feature_flags__key__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/feature-flags/{key}/overrides": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Overrides Route
-         * @description Every store-level override for a given flag, ordered by
-         *     store name. Useful for the superadmin to see which customers
-         *     have a non-default value at a glance.
-         */
-        get: operations["list_overrides_route_feature_flags__key__overrides_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/feature-flags/{key}/stores/{store_id}": {
         parameters: {
             query?: never;
@@ -3969,23 +3912,6 @@ export interface paths {
          *     DELETE is idempotent for existing overrides.
          */
         delete: operations["clear_override_route_feature_flags__key__stores__store_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/feature-flags/{key}/toggle": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Toggle Route */
-        post: operations["toggle_route_feature_flags__key__toggle_post"];
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7057,11 +6983,10 @@ export interface paths {
          *     ``module_*``, global default otherwise), the per-store override
          *     if any, and the effective value its users see right now.
          *
-         *     Read-only. Changes go through the existing
-         *     ``PUT`` / ``DELETE /feature-flags/{key}/stores/{store_id}``, so
-         *     the store page and the Feature-flags page stay one mechanism.
+         *     Read-only. Changes go through
+         *     ``PUT`` / ``DELETE /feature-flags/{key}/stores/{store_id}``.
          *     Rows come from the flag registry (``DEFAULT_FEATURE_FLAGS``)
-         *     plus any flag a superadmin added; modules first.
+         *     plus any other flag row in the database; modules first.
          */
         get: operations["store_features_route_superadmin_stores__store_id__features_get"];
         put?: never;
@@ -12551,68 +12476,6 @@ export interface components {
             login_only: components["schemas"]["LoginOnlyRow"][];
             /** Rows */
             rows: components["schemas"]["EmployeeRecord"][];
-        };
-        /**
-         * FeatureFlagCreateRequest
-         * @description POST body for /feature-flags. Mirrors the legacy
-         *     /superadmin/features/new form. `key` is slug-style — lowercase
-         *     letters, digits, underscores; the convention is `addon_<thing>`
-         *     for paid add-ons or `<feature>` for general toggles.
-         */
-        FeatureFlagCreateRequest: {
-            /**
-             * Description
-             * @default
-             */
-            description: string;
-            /**
-             * Enabled By Default
-             * @default true
-             */
-            enabled_by_default: boolean;
-            /** Key */
-            key: string;
-            /**
-             * Label
-             * @default
-             */
-            label: string;
-        };
-        /** FeatureFlagListResponse */
-        FeatureFlagListResponse: {
-            /** Rows */
-            rows: components["schemas"]["FeatureFlagRow"][];
-            /** Total */
-            total: number;
-        };
-        /** FeatureFlagResponse */
-        FeatureFlagResponse: {
-            flag: components["schemas"]["FeatureFlagRow"];
-        };
-        /** FeatureFlagRow */
-        FeatureFlagRow: {
-            /** Created At */
-            created_at: string;
-            /** Description */
-            description: string;
-            /** Enabled By Default */
-            enabled_by_default: boolean;
-            /** Id */
-            id: number;
-            /** Key */
-            key: string;
-            /** Label */
-            label: string;
-        };
-        /**
-         * FeatureFlagToggleRequest
-         * @description POST body for /feature-flags/{key}/toggle. Explicit
-         *     `enabled_by_default` so callers don't accidentally flip the
-         *     wrong way on stale data.
-         */
-        FeatureFlagToggleRequest: {
-            /** Enabled By Default */
-            enabled_by_default: boolean;
         };
         /** FeesVsTaxResponse */
         FeesVsTaxResponse: {
@@ -18769,13 +18632,6 @@ export interface components {
             slug: string;
             /** Store Id */
             store_id: number;
-        };
-        /** StoreOverrideListResponse */
-        StoreOverrideListResponse: {
-            /** Rows */
-            rows: components["schemas"]["StoreOverrideRow"][];
-            /** Total */
-            total: number;
         };
         /**
          * StoreOverrideRequest
@@ -28750,144 +28606,6 @@ export interface operations {
             };
         };
     };
-    list_route_feature_flags_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeatureFlagListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_route_feature_flags_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FeatureFlagCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeatureFlagResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_route_feature_flags__key__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                key: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_overrides_route_feature_flags__key__overrides_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                key: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StoreOverrideListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     upsert_override_route_feature_flags__key__stores__store_id__put: {
         parameters: {
             query?: never;
@@ -28950,45 +28668,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    toggle_route_feature_flags__key__toggle_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                key: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FeatureFlagToggleRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeatureFlagResponse"];
-                };
             };
             /** @description Validation Error */
             422: {
