@@ -7,7 +7,7 @@ import {
   type StaffRow,
 } from "../api/staff";
 import {
-  Alert, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, Input,
+  Alert, Button, Card, ConfirmDialog, DataTable, ErrorState, Field, Input,
   Loading, Modal, ModalActions, PageHeader, PageShell, Pill, RowActions,
   Select, Switch, useToast,
 } from "../components/ui";
@@ -106,57 +106,66 @@ export default function SuperadminStaff() {
         <Alert tone="info">{t("staff.needRole")}</Alert>
       )}
 
-      <Card padding="0">
-        {staff.length === 0 ? (
-          <EmptyState
-            title={t("staff.none")}
-            body={t("staff.noneBody")}
-            cta={addButton}
-          />
-        ) : (
-          <ul className={styles.list}>
-            {staff.map((s) => (
-              <li key={s.id} className={styles.item}>
-                <div className={styles.main}>
-                  <span className={styles.name}>
-                    {s.full_name || s.username}
-                    <Pill tone={s.role_name ? "accent" : "warning"}>
-                      {s.role_name || t("staff.noRole")}
-                    </Pill>
-                    {!s.is_active && <Pill tone="neutral">{t("staff.off")}</Pill>}
-                  </span>
-                  <span className={styles.meta}>
-                    {[
-                      s.username,
-                      s.email,
-                      s.created_by_name ? t("staff.madeBy", { name: s.created_by_name }) : "",
-                      s.last_login_at
-                        ? t("staff.lastSignIn", { when: formatTimestamp(s.last_login_at) })
-                        : t("staff.neverSignedIn"),
-                    ].filter(Boolean).join(" · ")}
-                  </span>
-                </div>
+      <Card>
+        <DataTable
+          columns={[
+            {
+              key: "name", header: t("staff.colName"),
+              render: (s) => (
+                <span className={styles.name}>
+                  {s.full_name || s.username}
+                  {!s.is_active && <Pill tone="neutral">{t("staff.off")}</Pill>}
+                </span>
+              ),
+            },
+            {
+              key: "login", header: t("staff.colLogin"),
+              render: (s) => (
+                <span className={styles.meta}>{[s.username, s.email].filter(Boolean).join(" · ")}</span>
+              ),
+            },
+            {
+              key: "role", header: t("staff.colRole"),
+              render: (s) => (
+                <Pill tone={s.role_name ? "accent" : "warning"}>{s.role_name || t("staff.noRole")}</Pill>
+              ),
+            },
+            {
+              key: "last", header: t("staff.colLastSignIn"),
+              render: (s) => (
+                <span className={styles.meta}>
+                  {s.last_login_at ? formatTimestamp(s.last_login_at) : t("staff.neverSignedIn")}
+                </span>
+              ),
+            },
+            {
+              key: "by", header: t("staff.colMadeBy"),
+              render: (s) => <span className={styles.meta}>{s.created_by_name || "—"}</span>,
+            },
+            {
+              key: "actions", header: "", label: "", align: "right",
+              render: (s) => (
                 <RowActions
                   title={s.full_name || s.username}
-                  actions={[
-                    {
-                      label: t("staff.edit"),
-                      perm: "sa_staff.update",
-                      onClick: () => setEditing(s),
-                    },
-                    {
-                      label: t("staff.delete"),
-                      perm: "sa_staff.delete",
-                      tone: "danger",
-                      hidden: !s.can_delete,
-                      onClick: () => { setDeleteError(null); setDeleting(s); },
-                    },
-                  ]}
+                  actions={[{
+                    label: t("staff.delete"),
+                    perm: "sa_staff.delete",
+                    tone: "danger",
+                    hidden: !s.can_delete,
+                    onClick: () => { setDeleteError(null); setDeleting(s); },
+                  }]}
                 />
-              </li>
-            ))}
-          </ul>
-        )}
+              ),
+            },
+          ]}
+          rows={staff}
+          rowKey={(s) => s.id}
+          // The row opens the person (UI-STANDARDS §7 "Opening a row").
+          onRowClick={canDo("sa_staff.update") ? (s) => setEditing(s) : undefined}
+          rowLabel={(s) => t("common.openNamed", { name: s.full_name || s.username })}
+          emptyTitle={t("staff.none")}
+          emptyBody={t("staff.noneBody")}
+        />
       </Card>
 
       {editing && (

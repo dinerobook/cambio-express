@@ -28,6 +28,8 @@ import {
   DataTable,
   Field,
   Input,
+  Modal,
+  ModalActions,
   PageHeader,
   PageShell,
   Pill,
@@ -166,9 +168,9 @@ export default function SuperadminUsers() {
         actions={isSuperadmin && (
           <Button
             tone="secondary"
-            onClick={() => setShowAddSupport((v) => !v)}
+            onClick={() => setShowAddSupport(true)}
           >
-            {showAddSupport ? t("common.cancel") : t("saUsers.addSupport")}
+            {t("saUsers.addSupport")}
           </Button>
         )}
       />
@@ -176,7 +178,8 @@ export default function SuperadminUsers() {
       {error && <Alert tone="error">{error}</Alert>}
 
       {isSuperadmin && showAddSupport && (
-        <AddSupportLoginCard
+        <AddSupportLoginModal
+          onClose={() => setShowAddSupport(false)}
           onCreated={() => {
             setShowAddSupport(false);
             refresh();
@@ -379,7 +382,7 @@ function userColumns({ busyId, onAction, onChangeRole }: {
       csv: (u) => (u.last_login_at ? csvTimestamp(u.last_login_at) : t("saUsers.never")),
     },
     {
-      key: "actions", header: t("common.actions"), label: "", align: "right",
+      key: "actions", header: "", label: "", align: "right",
       render: (u) => (u.role === "superadmin" ? null : (
         <RowActions
           actions={[
@@ -431,7 +434,8 @@ function userColumns({ busyId, onAction, onChangeRole }: {
  *  tickets-only role, password sign-in with a 7-day login window.
  *  The role is fixed server-side (POST /superadmin/platform-users
  *  only mints support). */
-function AddSupportLoginCard({ onCreated }: { onCreated: () => void }) {
+// A popup the page header opens (UI-STANDARDS §2 "Popup or page").
+function AddSupportLoginModal({ onCreated, onClose }: { onCreated: () => void; onClose: () => void }) {
   const t = useT();
   const toast = useToast();
   const [username, setUsername] = useState("");
@@ -467,8 +471,8 @@ function AddSupportLoginCard({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <Card>
-      <form onSubmit={onSubmit} autoComplete="off">
+    <Modal open onClose={onClose} title={t("saUsers.addSupport")} size="lg" disabled={busy}>
+      <form onSubmit={onSubmit} autoComplete="off" className="ds-form">
         <p className={styles.addSupportLead}>
           {t("saUsers.supportLead")}
         </p>
@@ -500,10 +504,15 @@ function AddSupportLoginCard({ onCreated }: { onCreated: () => void }) {
             />
           </Field>
         </div>
-        <Button type="submit" busy={busy} disabled={busy}>
-          {busy ? t("saForm.creating") : t("saUsers.createSupport")}
-        </Button>
+        <ModalActions>
+          <Button tone="secondary" type="button" onClick={onClose} disabled={busy}>
+            {t("common.cancel")}
+          </Button>
+          <Button type="submit" busy={busy} disabled={busy}>
+            {busy ? t("saForm.creating") : t("saUsers.createSupport")}
+          </Button>
+        </ModalActions>
       </form>
-    </Card>
+    </Modal>
   );
 }
