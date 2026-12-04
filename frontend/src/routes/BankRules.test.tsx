@@ -126,8 +126,10 @@ function renderPage() {
   );
 }
 
+// Rows of the rules table (a rule's row is a button that opens it).
 function ruleRows() {
-  return screen.getAllByRole("listitem").filter((el) => el.textContent?.includes("Categorize as"));
+  return [...document.querySelectorAll<HTMLElement>("tbody tr")]
+    .filter((el) => el.textContent?.includes("Categorize as"));
 }
 
 function rowFor(text: string) {
@@ -408,9 +410,8 @@ describe("Bank rule form", () => {
   it("edits an existing rule through the same form", async () => {
     updateRule.mockResolvedValue({ rule: ruleOne, applied: null });
     renderPage();
-    await userEvent.click(
-      within(rowFor("Remote deposits")).getByRole("button", { name: "Edit" }),
-    );
+    // The row opens the rule (no Edit button in its menu).
+    await userEvent.click(rowFor("Remote deposits"));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText("Description match text")).toHaveValue("REMOTE DEPOSIT");
     expect(within(dialog).getByLabelText("Categorize as")).toHaveValue("check_deposit");
@@ -437,7 +438,7 @@ describe("Bank rules permissions", () => {
   it("update without delete: no Delete action", () => {
     asRole(["bank_sync.read", "bank_sync.update"]);
     renderPage();
-    expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(2);
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "+ New rule" })).not.toBeInTheDocument();
   });
@@ -446,7 +447,7 @@ describe("Bank rules permissions", () => {
     asRole(["bank_sync.read", "bank_sync.create"]);
     renderPage();
     expect(screen.getByRole("button", { name: "+ New rule" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Open / })).not.toBeInTheDocument();
   });
 });
 
@@ -461,7 +462,7 @@ describe("Rule templates", () => {
     setTemplates([commissionTemplate]);
     renderPage();
     expect(screen.getByRole("heading", { name: "Templates" })).toBeInTheDocument();
-    const row = screen.getByText("Intermex commission deposit").closest("li")!;
+    const row = screen.getByText("Intermex commission deposit").closest("tr")!;
     expect(within(row).getByText("“INTERMEX COMM”")).toBeInTheDocument();
     expect(within(row).getByText("money in")).toBeInTheDocument();
     expect(within(row).getByText("Remittance commissions")).toBeInTheDocument();
@@ -523,7 +524,8 @@ describe("Bank rules in Spanish", () => {
   it("the delete popup quotes the rule in Spanish", async () => {
     setLanguage("es");
     renderPage();
-    const li = screen.getAllByRole("listitem").find((el) => el.textContent?.includes("Remote deposits"))!;
+    const li = [...document.querySelectorAll<HTMLElement>("tbody tr")]
+      .find((el) => el.textContent?.includes("Remote deposits"))!;
     await userEvent.click(within(li).getByRole("button", { name: "Eliminar" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("¿Eliminar la regla «Remote deposits: si descripción contiene");

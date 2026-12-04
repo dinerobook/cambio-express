@@ -14,9 +14,9 @@ import {
   actionLabel, actionShort, groupResources, resourceLabel,
 } from "../components/PermissionMatrixTable";
 import {
-  ButtonLink, Card, ConfirmDialog, EmptyState, ErrorState,
+  ButtonLink, Card, ConfirmDialog, DataTable, EmptyState, ErrorState,
   Loading, PageHeader, PageShell, Pill, RowActions, Section, TabsBar,
-  TabsLink, Table, tdStyle, thStyle, useToast,
+  TabsLink, Table, tdStyle, useToast,
 } from "../components/ui";
 import styles from "./RolesAccess.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -153,92 +153,63 @@ export default function RolesAccess({
       {saved.data && view === "roles" && (
         <>
           <Card>
-            <Table>
-              <thead>
-                <tr>
-                  {[t("employee.role"), t("roles.colPeople"), t("roles.colAreas"), ""].map((h) => (
-                    <th key={h} style={thStyle}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {builtinColumns.map((col) => {
-                  const editable =
-                    (builtin.data?.editable_roles.includes(col.key) ?? false)
-                    && hasPermission("settings", "update");
-                  return (
-                    <tr key={`builtin-${col.key}`}>
-                      <td style={tdStyle}>
-                        {col.name}{" "}
-                        <Pill tone="neutral">{t("roles.builtin")}</Pill>
-                      </td>
-                      <td style={tdStyle}>
-                        {peoplePill(people.filter(
-                          (u) => u.role === col.key && followsBuiltin(u),
-                        ).length)}
-                      </td>
-                      <td style={tdStyle} className={styles.num}>
-                        {t("roles.areasOf", { granted: areasGranted(col.matrix), total: resources.length })}
-                      </td>
-                      <td style={{ ...tdStyle, textAlign: "right" }}>
-                        <RowActions
-                          title={col.name}
-                          actions={[
-                            {
-                              label: editable ? t("common.edit") : t("roles.view"),
-                              tone: "primary",
-                              onClick: () => navigate(`/team/roles/${col.key}`),
-                            },
-                            {
-                              label: t("roles.duplicate"),
-                              perm: "users.update",
-                              onClick: () => navigate(
-                                `/team/roles/new?copy=${col.key}`,
-                              ),
-                            },
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-                {saved.data.roles.map((r) => (
-                  <tr key={r.id}>
-                    <td style={tdStyle}>{r.name}</td>
-                    <td style={tdStyle}>{peoplePill(r.member_count)}</td>
-                    <td style={tdStyle} className={styles.num}>
-                      {t("roles.areasOf", { granted: areasGranted(r.matrix), total: resources.length })}
-                    </td>
-                    <td style={{ ...tdStyle, textAlign: "right" }}>
-                      <RowActions
-                        title={r.name}
-                        actions={[
-                          {
-                            label: t("common.edit"),
-                            perm: "users.update",
-                            tone: "primary",
-                            onClick: () => navigate(`/team/roles/${r.id}`),
-                          },
-                          {
-                            label: t("roles.duplicate"),
-                            perm: "users.update",
-                            onClick: () => navigate(
-                              `/team/roles/new?copy=${r.id}`,
-                            ),
-                          },
-                          {
-                            label: t("roles.delete"),
-                            perm: "users.update",
-                            tone: "danger",
-                            onClick: () => setConfirmDelete(r),
-                          },
-                        ]}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
+            <DataTable
+              columns={[
+                {
+                  key: "role", header: t("employee.role"),
+                  render: (row) => (row.kind === "builtin" ? (
+                    <>{row.name}{" "}<Pill tone="neutral">{t("roles.builtin")}</Pill></>
+                  ) : row.name),
+                },
+                { key: "people", header: t("roles.colPeople"), render: (row) => peoplePill(row.people) },
+                {
+                  key: "areas", header: t("roles.colAreas"),
+                  render: (row) => (
+                    <span className={styles.num}>
+                      {t("roles.areasOf", { granted: areasGranted(row.matrix), total: resources.length })}
+                    </span>
+                  ),
+                },
+                {
+                  key: "actions", header: "", label: "", align: "right",
+                  render: (row) => (
+                    <RowActions
+                      title={row.name}
+                      actions={[
+                        {
+                          label: t("roles.duplicate"),
+                          perm: "users.update",
+                          onClick: () => navigate(`/team/roles/new?copy=${row.id}`),
+                        },
+                        ...(row.kind === "custom" ? [{
+                          label: t("roles.delete"),
+                          perm: "users.update",
+                          tone: "danger" as const,
+                          onClick: () => setConfirmDelete(row.role),
+                        }] : []),
+                      ]}
+                    />
+                  ),
+                },
+              ]}
+              rows={[
+                ...builtinColumns.map((col) => ({
+                  kind: "builtin" as const, id: col.key, name: col.name, matrix: col.matrix,
+                  people: people.filter((u) => u.role === col.key && followsBuiltin(u)).length,
+                  role: null,
+                })),
+                ...saved.data.roles.map((r) => ({
+                  kind: "custom" as const, id: String(r.id), name: r.name, matrix: r.matrix,
+                  people: r.member_count, role: r,
+                })),
+              ]}
+              rowKey={(row) => `${row.kind}-${row.id}`}
+              // The row opens the role (UI-STANDARDS §7 "Opening a row"):
+              // to edit, or to view a built-in this store may not change.
+              onRowClick={(row) => navigate(`/team/roles/${row.id}`)}
+              rowLabel={(row) => t("common.openNamed", { name: row.name })}
+              emptyTitle={t("roles.emptyTitle")}
+            />
             {saved.data.roles.length === 0 && (
               <EmptyState
                 title={t("roles.emptyTitle")}

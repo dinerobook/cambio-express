@@ -6,14 +6,14 @@ import {
   STAFF_KEYS, deleteStaffRole, useStaffRoles, type StaffRoleRow,
 } from "../api/staff";
 import {
-  ButtonLink, Card, ConfirmDialog, EmptyState, ErrorState, Loading,
+  ButtonLink, Card, ConfirmDialog, DataTable, ErrorState, Loading,
   PageHeader, PageShell, Pill, RowActions, useToast,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { StaffTabs } from "../components/StaffTabs";
 import { apiErrorMessage } from "../lib/api";
 import { fmtNumber } from "../lib/formatters";
-import { tn, useT } from "../i18n";
+import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 import styles from "./SuperadminStaff.module.css";
 
@@ -79,47 +79,52 @@ export default function SuperadminStaffRoles() {
   return (
     <PageShell>
       {head}
-      <Card padding="0">
-        {list.length === 0 ? (
-          <EmptyState title={t("staffRoles.none")} body={t("staffRoles.noneBody")} cta={newButton} />
-        ) : (
-          <ul className={styles.list}>
-            {list.map((r) => (
-              <li key={r.id} className={styles.item}>
-                <div className={styles.main}>
-                  <span className={styles.name}>
-                    {r.name}
-                    {r.is_mine && <Pill tone="info">{t("staffRoles.yours")}</Pill>}
-                  </span>
-                  <span className={styles.meta}>
-                    {[
-                      tn("staffRoles.people", r.members, fmtNumber),
-                      tn("staffRoles.permissions", r.grants.length, fmtNumber),
-                      r.created_by_name ? t("staff.madeBy", { name: r.created_by_name }) : "",
-                    ].filter(Boolean).join(" · ")}
-                  </span>
-                </div>
+      <Card>
+        <DataTable
+          columns={[
+            {
+              key: "name", header: t("staffRoles.colRole"),
+              render: (r) => (
+                <span className={styles.name}>
+                  {r.name}
+                  {r.is_mine && <Pill tone="info">{t("staffRoles.yours")}</Pill>}
+                </span>
+              ),
+            },
+            { key: "people", header: t("staffRoles.colPeople"), align: "right", render: (r) => fmtNumber(r.members) },
+            {
+              key: "perms", header: t("staffRoles.colPermissions"), align: "right",
+              render: (r) => fmtNumber(r.grants.length + (r.store_grants?.length ?? 0)),
+            },
+            {
+              key: "by", header: t("staff.colMadeBy"),
+              render: (r) => <span className={styles.meta}>{r.created_by_name || "—"}</span>,
+            },
+            {
+              key: "actions", header: "", label: "", align: "right",
+              render: (r) => (
                 <RowActions
                   title={r.name}
-                  actions={[
-                    {
-                      label: r.is_mine ? t("staffRoles.view") : t("staffRoles.edit"),
-                      perm: "sa_staff_roles.read",
-                      onClick: () => navigate(`/superadmin/staff/roles/${r.id}`),
-                    },
-                    {
-                      label: t("staffRoles.delete"),
-                      perm: "sa_staff_roles.delete",
-                      tone: "danger",
-                      hidden: !r.can_delete,
-                      onClick: () => { setDeleteError(null); setDeleting(r); },
-                    },
-                  ]}
+                  actions={[{
+                    label: t("staffRoles.delete"),
+                    perm: "sa_staff_roles.delete",
+                    tone: "danger",
+                    hidden: !r.can_delete,
+                    onClick: () => { setDeleteError(null); setDeleting(r); },
+                  }]}
                 />
-              </li>
-            ))}
-          </ul>
-        )}
+              ),
+            },
+          ]}
+          rows={list}
+          rowKey={(r) => r.id}
+          // The row opens the role; its page shows it read-only for
+          // the role you are in (UI-STANDARDS §7 "Opening a row").
+          onRowClick={(r) => navigate(`/superadmin/staff/roles/${r.id}`)}
+          rowLabel={(r) => t("common.openNamed", { name: r.name })}
+          emptyTitle={t("staffRoles.none")}
+          emptyBody={t("staffRoles.noneBody")}
+        />
       </Card>
 
       <ConfirmDialog

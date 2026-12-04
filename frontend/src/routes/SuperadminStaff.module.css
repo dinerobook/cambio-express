@@ -3,38 +3,6 @@
    the right; the actions drop under on a phone (RowActions turns
    them into one menu there). */
 
-.list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.9rem 1.1rem;
-  border-bottom: 1px solid var(--db-border);
-  transition: background-color 120ms ease;
-}
-
-.item:last-child {
-  border-bottom: 0;
-}
-
-.item:hover,
-.item:focus-within {
-  background: var(--db-surface-2);
-}
-
-.main {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  min-width: 0;
-}
-
 .name {
   display: flex;
   flex-wrap: wrap;

@@ -22,9 +22,9 @@ import {
   ruleSentence,
 } from "../lib/bankRules";
 import {
-  Button, ButtonLink, Card, ConfirmDialog, EmptyState,
-  ErrorState, IconButton, Input, Loading, Modal, PageHeader, PageShell,
-  RowActions, useToast, SectionTitle,
+  Button, ButtonLink, Card, ConfirmDialog, DataTable, IconButton, Input,
+  Modal, PageHeader, PageShell, RowActions, useToast, SectionTitle,
+  type DataColumn,
 } from "../components/ui";
 import styles from "./BankRules.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -127,6 +127,82 @@ export default function BankRules() {
     }
   }
 
+  // Built during render so the headings follow a language switch.
+  function ruleColumns(): DataColumn<BankRuleRow>[] {
+    return [
+      {
+        key: "order", header: t("rules.colOrder"), label: "",
+        render: (r) => {
+          const i = shown.indexOf(r);
+          return canReorder ? (
+            <div className={styles.order}>
+              <IconButton
+                size="sm" tone="ghost" title={t("rules.moveUp")}
+                disabled={i === 0 || busyId != null}
+                onClick={() => { void move(r, -1); }}
+              >
+                <ArrowIcon dir="up" />
+              </IconButton>
+              <span className={styles.orderNum}>{i + 1}</span>
+              <IconButton
+                size="sm" tone="ghost" title={t("rules.moveDown")}
+                disabled={i === shown.length - 1 || busyId != null}
+                onClick={() => { void move(r, 1); }}
+              >
+                <ArrowIcon dir="down" />
+              </IconButton>
+            </div>
+          ) : (
+            <span className={styles.orderNum}>{i + 1}</span>
+          );
+        },
+      },
+      {
+        key: "rule", header: t("rules.colRule"),
+        render: (r) => (
+          <div className={styles.sentence}>
+            <BankRuleSentence
+              rule={r}
+              target={labels.get(r.target_kind) ?? r.target_kind}
+              off={!r.enabled}
+            />
+            <div className={styles.meta}>
+              {r.description && <span className={styles.name}>{r.description}</span>}
+              <span>
+                {tn("rules.matches", r.match_count, fmtNumber)}
+                {r.account_filter_label ? ` · ${r.account_filter_label}` : ""}
+              </span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: "actions", header: "", label: "", align: "right",
+        render: (r) => (
+          <RowActions
+            title={r.description || r.desc_match_value || t("rules.rule")}
+            actions={[
+              {
+                label: t("rules.applyNow"), perm: "bank_sync.update",
+                busy: busyId === r.id, disabled: !r.enabled,
+                onClick: () => handleApply(r),
+              },
+              {
+                label: r.enabled ? t("rules.disable") : t("rules.enable"), perm: "bank_sync.update",
+                busy: busyId === r.id,
+                onClick: () => handleToggle(r),
+              },
+              {
+                label: t("rules.delete"), tone: "danger", perm: "bank_sync.delete",
+                onClick: () => setPendingDelete(r),
+              },
+            ]}
+          />
+        ),
+      },
+    ];
+  }
+
   return (
     <PageShell gap="1.25rem">
       <PageCrumbs />
@@ -150,109 +226,37 @@ export default function BankRules() {
       />
 
       <Card>
-        <div className={styles.toolbar}>
-          <span className={styles.count}>
-            {tn("rules.count", rows.length, fmtNumber)}
-          </span>
-          <Input
-            type="search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={t("rules.searchPh")}
-            aria-label={t("rules.searchAria")}
-            className={styles.search}
-          />
-        </div>
-
-        {rules.isLoading && <Loading />}
-        {rules.isError && (
-          <ErrorState
-            message={t("rules.loadFailed")}
-            onRetry={() => { void rules.refetch(); }}
-          />
-        )}
-        {!rules.isLoading && !rules.isError && rows.length === 0 && (
-          <EmptyState
-            title={t("rules.emptyTitle")}
-            body={t("rules.emptyBody")}
-          />
-        )}
-        {!rules.isLoading && rows.length > 0 && shown.length === 0 && (
-          <EmptyState title={t("rules.noMatch")} />
-        )}
-
-        {shown.length > 0 && (
-          <ol className={styles.list}>
-            {shown.map((r, i) => (
-              <li
-                key={r.id}
-                className={[styles.rule, r.enabled ? "" : styles.ruleDisabled].join(" ")}
-              >
-                <div className={styles.order}>
-                  {canReorder ? (
-                    <>
-                      <IconButton
-                        size="sm" tone="ghost" title={t("rules.moveUp")}
-                        disabled={i === 0 || busyId != null}
-                        onClick={() => { void move(r, -1); }}
-                      >
-                        <ArrowIcon dir="up" />
-                      </IconButton>
-                      <span className={styles.orderNum}>{i + 1}</span>
-                      <IconButton
-                        size="sm" tone="ghost" title={t("rules.moveDown")}
-                        disabled={i === shown.length - 1 || busyId != null}
-                        onClick={() => { void move(r, 1); }}
-                      >
-                        <ArrowIcon dir="down" />
-                      </IconButton>
-                    </>
-                  ) : (
-                    <span className={styles.orderNum}>{i + 1}</span>
-                  )}
-                </div>
-
-                <div className={styles.sentence}>
-                  <BankRuleSentence
-                    rule={r}
-                    target={labels.get(r.target_kind) ?? r.target_kind}
-                    off={!r.enabled}
-                  />
-                  <div className={styles.meta}>
-                    {r.description && <span className={styles.name}>{r.description}</span>}
-                    <span>
-                      {tn("rules.matches", r.match_count, fmtNumber)}
-                      {r.account_filter_label ? ` · ${r.account_filter_label}` : ""}
-                    </span>
-                  </div>
-                </div>
-
-                <div className={styles.actions}>
-                  <RowActions
-                    title={r.description || r.desc_match_value || t("rules.rule")}
-                    actions={[
-                      { label: t("rules.edit"), perm: "bank_sync.update", onClick: () => setEditing(r) },
-                      {
-                        label: t("rules.applyNow"), perm: "bank_sync.update",
-                        busy: busyId === r.id, disabled: !r.enabled,
-                        onClick: () => handleApply(r),
-                      },
-                      {
-                        label: r.enabled ? t("rules.disable") : t("rules.enable"), perm: "bank_sync.update",
-                        busy: busyId === r.id,
-                        onClick: () => handleToggle(r),
-                      },
-                      {
-                        label: t("rules.delete"), tone: "danger", perm: "bank_sync.delete",
-                        onClick: () => setPendingDelete(r),
-                      },
-                    ]}
-                  />
-                </div>
-              </li>
-            ))}
-          </ol>
-        )}
+        <DataTable
+          toolbar={(
+            <>
+              <span className={styles.count}>
+                {tn("rules.count", rows.length, fmtNumber)}
+              </span>
+              <Input
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder={t("rules.searchPh")}
+                aria-label={t("rules.searchAria")}
+              />
+            </>
+          )}
+          columns={ruleColumns()}
+          rows={rules.isLoading || rules.isError ? undefined : shown}
+          rowKey={(r) => r.id}
+          // The row opens its rule (UI-STANDARDS §7 "Opening a row").
+          onRowClick={canDo("bank_sync.update") ? (r) => setEditing(r) : undefined}
+          rowLabel={(r) => t("common.openNamed", {
+            name: r.description || r.desc_match_value || t("rules.rule"),
+          })}
+          rowClassName={(r) => (r.enabled ? undefined : styles.ruleDisabled)}
+          isLoading={rules.isLoading}
+          isError={rules.isError}
+          errorMessage={t("rules.loadFailed")}
+          onRetry={() => { void rules.refetch(); }}
+          emptyTitle={rows.length === 0 ? t("rules.emptyTitle") : t("rules.noMatch")}
+          emptyBody={rows.length === 0 ? t("rules.emptyBody") : undefined}
+        />
       </Card>
 
       {templateRows.length > 0 && (
@@ -263,6 +267,7 @@ export default function BankRules() {
           </div>
           <BankRuleTemplateList
             rows={templateRows}
+            emptyTitle={t("rules.templates")}
             action={(tpl) => (
               <Button
                 size="sm" tone="secondary" perm="bank_sync.create"

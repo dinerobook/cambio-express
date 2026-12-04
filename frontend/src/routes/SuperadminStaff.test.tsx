@@ -66,9 +66,9 @@ afterEach(() => setLanguage("en"));
 describe("SuperadminStaff", () => {
   it("lists each staff login with its role and who added it", async () => {
     renderPage();
-    const row = within((await screen.findByText("Ali Khan")).closest("li") as HTMLElement);
+    const row = within((await screen.findByText("Ali Khan")).closest("tr") as HTMLElement);
     expect(row.getByText("Support")).toBeInTheDocument();
-    expect(row.getByText(/Added by Owner/)).toBeInTheDocument();
+    expect(row.getByText("Owner")).toBeInTheDocument(); // Made by
     expect(row.getByText(/Never signed in/)).toBeInTheDocument();
   });
 
@@ -105,15 +105,15 @@ describe("SuperadminStaff", () => {
     expect(dialog.getByRole("option", { name: "Billing (has permissions you don't have)" })).toBeDisabled();
     // No Edit or Delete without those permissions.
     await userEvent.keyboard("{Escape}");
-    const row = within((await screen.findByText("Ali Khan")).closest("li") as HTMLElement);
-    expect(row.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    const row = within((await screen.findByText("Ali Khan")).closest("tr") as HTMLElement);
+    expect(screen.queryByRole("button", { name: "Open Ali Khan" })).not.toBeInTheDocument();
     expect(row.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
   });
 
   it("deletes after asking, and says what goes with it", async () => {
     deleteStaff.mockResolvedValue({ staff: [] });
     renderPage();
-    const row = within((await screen.findByText("Ali Khan")).closest("li") as HTMLElement);
+    const row = within((await screen.findByText("Ali Khan")).closest("tr") as HTMLElement);
     await userEvent.click(row.getByRole("button", { name: "Delete" }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByText(/the staff they added are deleted too/)).toBeInTheDocument();
@@ -125,8 +125,8 @@ describe("SuperadminStaff", () => {
   it("shows the server's reason when a save is refused", async () => {
     updateStaff.mockRejectedValue(new ApiError(409, "Another login already uses this email.", {}));
     renderPage();
-    const row = within((await screen.findByText("Ali Khan")).closest("li") as HTMLElement);
-    await userEvent.click(row.getByRole("button", { name: "Edit" }));
+    // The row opens the person (no Edit in its menu).
+    await userEvent.click(await screen.findByRole("button", { name: "Open Ali Khan" }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByLabelText(/^Username/)).toBeDisabled();
     await userEvent.click(dialog.getByRole("button", { name: "Save changes" }));
