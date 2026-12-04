@@ -28,7 +28,8 @@ from api.Modules.Auth.Models import User
 from api.Modules.Auth.Services import resolve_superadmin_user
 from api.Modules.Auth.Services.principal import revoke_refresh_tokens
 from api.Modules.Staff.Services import (
-    platform_user, require_may_delete, require_platform,
+    limit_store_permissions, platform_user, require_may_delete,
+    require_platform,
 )
 from api.Core.Permissions.matrix_update import (
     GlobalPermissionMatrix, NamedStorePermissionMatrix,
@@ -817,13 +818,19 @@ def impersonate_route(
             ),
         )
     sa = actor
+    # A staff user gets only what the login may do AND their role's
+    # Store tab allows; the server enforces it on every call
+    # (``has_permission``), this keeps the token's list the same.
     issuer = JWTIssuer(
         sub=user.id,
         role=user.role or "employee",
         store_id=user.store_id,
-        permissions=permissions_for(
-            user.role or "employee", db,
-            store_id=user.store_id, user_id=user.id,
+        permissions=limit_store_permissions(
+            {"impersonator_role": sa.role or "", "impersonated_by": sa.id},
+            permissions_for(
+                user.role or "employee", db,
+                store_id=user.store_id, user_id=user.id,
+            ),
         ),
         full_name=user.full_name or "",
         username=user.username,

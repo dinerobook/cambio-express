@@ -76,6 +76,24 @@ permissions.
   - A staff user signs in only as store logins.
   - The token carries `impersonator_role`, and audit rows say
     "(via staff <name>)".
+- **Two tabs on a staff role** (owner, 2026-12-02): **Platform** (the
+  `sa_*` areas) and **Store** (every store permission, the store
+  grid's list, `store_areas()`).
+  - The Store tab is what a member may do while signed in as a store
+    login. They get only what that login may do AND what the tab
+    allows ("common"), never more than the tab.
+  - Enforced on every call in `has_permission`
+    (`api/Modules/Auth/Services/principal.py`) through
+    `impersonation_store_limit`, read live: unticking a box bites on
+    the next request. The token, session-status and switch-store
+    lists go through `limit_store_permissions` so the SPA shows the
+    same.
+  - Store boxes are rows in `platform_staff_role_grant` with the area
+    prefixed `store:` (`store:daily_book` / `read`); they never reach
+    a staff login's own session.
+  - The ceiling covers both tabs. A PUT without `store_grants` keeps
+    the Store tab as it is.
+  - The superadmin's own sign-in has no Store limit.
 - The tickets-only `support` login is unchanged. Its session carries
   `sa_tickets.read` / `.update` so the SPA opens its page through the
   same check.

@@ -489,7 +489,10 @@ there is no Casbin row and nothing baked in the token that matters.
 - **No 2FA** (`needs_totp` is unchanged; the owner's call). Their
   refresh chain hard-expires after 7 days, like support.
 - **Impersonation by staff.** It needs the one switch
-  `sa_impersonate`. The token carries
+  `sa_impersonate`. While signed in, `has_permission` also requires
+  the grant on the staff role's Store tab (live,
+  `impersonation_store_limit`): the staff user gets only what the
+  login may do AND the tab allows. The token carries
   `impersonator_role: "staff"` (kept on switch-store), and audit rows
   say "(via staff X)". The Developer tab admits a staff impersonator
   only with `sa_developer.read`.

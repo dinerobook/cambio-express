@@ -18024,7 +18024,9 @@ export interface components {
         /**
          * StaffAreasResponse
          * @description Every staff permission, grouped, plus what the caller may hand
-         *     out (``mine``; every grant for the superadmin).
+         *     out (``mine``; every grant for the superadmin). The Store tab:
+         *     every store permission (``store_areas``, in the store grid's
+         *     order) and the caller's own Store boxes (``mine_store``).
          */
         StaffAreasResponse: {
             /** Groups */
@@ -18033,6 +18035,10 @@ export interface components {
             is_superadmin: boolean;
             /** Mine */
             mine: string[];
+            /** Mine Store */
+            mine_store: string[];
+            /** Store Areas */
+            store_areas: components["schemas"]["StaffAreaRow"][];
         };
         /** StaffCreateRequest */
         StaffCreateRequest: {
@@ -18091,16 +18097,22 @@ export interface components {
             members: number;
             /** Name */
             name: string;
+            /** Store Grants */
+            store_grants: string[];
         };
         /**
          * StaffRoleWriteRequest
-         * @description ``grants`` are ``area.action`` strings (``sa_stores.read``).
+         * @description ``grants`` are ``area.action`` strings (``sa_stores.read``);
+         *     ``store_grants`` the Store tab's (``daily_book.read``). Leaving
+         *     ``store_grants`` out keeps the role's Store tab as it is.
          */
         StaffRoleWriteRequest: {
             /** Grants */
             grants?: string[];
             /** Name */
             name: string;
+            /** Store Grants */
+            store_grants?: string[] | null;
         };
         /** StaffRow */
         StaffRow: {

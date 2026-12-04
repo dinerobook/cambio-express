@@ -55,19 +55,22 @@ export function useStaffList() {
   });
 }
 
+/** `grants`: the Platform tab (`sa_stores.read`); `storeGrants`: the
+ *  Store tab (`daily_book.read`), what a member may do while signed
+ *  in as a store user. */
 export async function createStaffRole(
-  name: string, grants: string[],
+  name: string, grants: string[], storeGrants: string[] = [],
 ): Promise<StaffRoleDetail> {
   return api<StaffRoleDetail>(`${BASE}/staff-roles`, {
-    method: "POST", json: { name, grants },
+    method: "POST", json: { name, grants, store_grants: storeGrants },
   });
 }
 
 export async function updateStaffRole(
-  id: number, name: string, grants: string[],
+  id: number, name: string, grants: string[], storeGrants: string[],
 ): Promise<StaffRoleDetail> {
   return api<StaffRoleDetail>(`${BASE}/staff-roles/${id}`, {
-    method: "PUT", json: { name, grants },
+    method: "PUT", json: { name, grants, store_grants: storeGrants },
   });
 }
 
@@ -93,7 +96,11 @@ export async function deleteStaff(id: number): Promise<StaffList> {
  *  staff user gives only roles that fit inside their own (the server
  *  refuses the rest). The superadmin holds everything. */
 export function roleFits(
-  role: Pick<StaffRoleRow, "grants">, mine: string[], isSuperadmin: boolean,
+  role: Pick<StaffRoleRow, "grants" | "store_grants">,
+  mine: string[], isSuperadmin: boolean, mineStore: string[] = [],
 ): boolean {
-  return isSuperadmin || role.grants.every((g) => mine.includes(g));
+  return isSuperadmin || (
+    role.grants.every((g) => mine.includes(g))
+    && role.store_grants.every((g) => mineStore.includes(g))
+  );
 }
