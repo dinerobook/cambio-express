@@ -9,15 +9,15 @@ import { ToastProvider } from "../components/ui";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
-// The superadmin store page's round-2 controls: a read-only "View
-// as" next to "Sign in as", the comp plan modal + "End comp", and
-// the Activity section fed by the store's own audit log.
+// The superadmin store page: Sign in as, the comp plan modal + "End
+// comp", credit, edit, modules, owners and permissions. The store's own
+// records (transfers, employees, activity) are not here: the superadmin
+// signs in as the store to read them (owner, 2026-12-04).
 
 const api = vi.fn();
 const startImpersonation = vi.fn();
 const compStore = vi.fn();
 const endComp = vi.fn();
-const useStoreAuditLog = vi.fn();
 const creditStore = vi.fn();
 const toggleStoreActive = vi.fn();
 const unlinkOwnerFromStore = vi.fn();
@@ -34,7 +34,6 @@ vi.mock("../lib/impersonation", () => ({
 vi.mock("../api/superadmin", () => ({
   compStore: (...args: unknown[]) => compStore(...args),
   endComp: (...args: unknown[]) => endComp(...args),
-  useStoreAuditLog: (...args: unknown[]) => useStoreAuditLog(...args),
   useStoreFeatures: () => ({ data: { rows: featureRows }, isLoading: false, isError: false, refetch: vi.fn() }),
   useStoreOwnerLinks: (...args: unknown[]) => useStoreOwnerLinks(...args),
   creditStore: (...args: unknown[]) => creditStore(...args),
@@ -75,7 +74,6 @@ function drill(overrides: Record<string, unknown> = {}) {
       id: 42, username: "maria", full_name: "Maria Lopez", role: "admin",
       email: "", is_active: true, has_2fa: false, last_login_at: "",
     }],
-    roster: [], recent_transfers: [],
     stats_30d: { transfer_count: 0, volume: 0, fees: 0 },
   };
 }
@@ -119,7 +117,6 @@ beforeEach(() => {
   startImpersonation.mockReset();
   compStore.mockReset();
   endComp.mockReset();
-  useStoreAuditLog.mockReset();
   creditStore.mockReset();
   toggleStoreActive.mockReset();
   unlinkOwnerFromStore.mockReset();
@@ -127,10 +124,6 @@ beforeEach(() => {
   featureRows = [];
   useStoreOwnerLinks.mockReset().mockReturnValue({
     data: { rows: [] }, isLoading: false, isError: false, refetch: vi.fn(),
-  });
-  useStoreAuditLog.mockReturnValue({
-    data: { rows: [], total: 0, page: 1, per_page: 50, total_pages: 1 },
-    isLoading: false, isError: false, refetch: vi.fn(),
   });
   mockDrill();
 });
@@ -200,26 +193,14 @@ describe("<SuperadminStoreDrill> comp plan", () => {
   });
 });
 
-describe("<SuperadminStoreDrill> activity", () => {
-  it("lists the store's audit rows and drives the filters into the query", async () => {
-    useStoreAuditLog.mockReturnValue({
-      data: {
-        rows: [{
-          ts: "2026-10-08T14:00:00", user_name: "cashier (via superadmin Platform Admin)",
-          user_role: "employee", action: "update", target_type: "transfer",
-          target_id: "41", target_label: "Transfer #41", summary: "fee 5 → 6",
-          source: "operator",
-        }],
-        total: 1, page: 1, per_page: 50, total_pages: 1,
-      },
-      isLoading: false, isError: false, refetch: vi.fn(),
-    });
+describe("<SuperadminStoreDrill> store records", () => {
+  it("shows no transfers, employees or activity: those are read by signing in as the store", async () => {
     renderPage();
     await screen.findByText("Maria Lopez");
-    expect(screen.getByText("cashier (via superadmin Platform Admin)")).toBeInTheDocument();
-    expect(useStoreAuditLog).toHaveBeenLastCalledWith(7, { page: 1, target: "", action: "", perPage: 50 });
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Activity action" }), "lock");
-    await waitFor(() => expect(useStoreAuditLog).toHaveBeenLastCalledWith(7, { page: 1, target: "", action: "lock", perPage: 50 }));
+    expect(screen.queryByText(/Recent transfers/)).toBeNull();
+    expect(screen.queryByText(/^Employees/)).toBeNull();
+    expect(screen.queryByText("Activity")).toBeNull();
+    expect(api.mock.calls.some(([path]) => String(path).includes("/audit-log"))).toBe(false);
   });
 });
 
@@ -363,7 +344,7 @@ describe("<SuperadminStoreDrill> destructive actions ask first", () => {
 describe("<SuperadminStoreDrill> in Spanish", () => {
   beforeEach(() => { setLanguage("es"); });
 
-  it("shows a frozen, comped store with its team, transfers, modules and owners in Spanish", async () => {
+  it("shows a frozen, comped store with its team, modules and owners in Spanish", async () => {
     api.mockImplementation((path: string) => {
       if (String(path).endsWith("/drill")) {
         const d = drill({
@@ -372,15 +353,7 @@ describe("<SuperadminStoreDrill> in Spanish", () => {
           frozen_at: "2026-10-02T00:00:00", frozen_reason: "Disputa", trial_status: "grace",
         });
         d.team.push({ ...d.team[0], id: 43, username: "luis", full_name: "Luis", is_active: false });
-        return Promise.resolve({
-          ...d,
-          roster: [{ id: 1, name: "Rosa", is_active: true }, { id: 2, name: "Pepe", is_active: false }],
-          recent_transfers: [
-            { id: 1, send_date: "2026-10-03", sender_name: "Ana", recipient_name: "Juan", company: "Intermex", send_amount: 200, status: "Sent" },
-            { id: 2, send_date: "2026-10-04", sender_name: "", recipient_name: "", company: "", send_amount: 50, status: "Cancelled" },
-            { id: 3, send_date: "2026-10-05", sender_name: "", recipient_name: "", company: "", send_amount: 75, status: "OnHold" },
-          ],
-        });
+        return Promise.resolve(d);
       }
       if (String(path).endsWith("/permissions")) return Promise.resolve(permissions);
       return Promise.reject(new Error(`unexpected ${path}`));
@@ -393,10 +366,6 @@ describe("<SuperadminStoreDrill> in Spanish", () => {
       data: { rows: [{ owner_id: 9, username: "dueno", full_name: "", linked_at: "2026-09-02T00:00:00", is_active: false }] },
       isLoading: false, isError: false, refetch: vi.fn(),
     });
-    useStoreAuditLog.mockReturnValue({
-      data: { rows: [], total: 1, page: 1, per_page: 50, total_pages: 1 },
-      isLoading: false, isError: false, refetch: vi.fn(),
-    });
     renderPage();
     await screen.findByText("Maria Lopez");
     expect(screen.getByText("Pro (cortesía)")).toBeInTheDocument();
@@ -404,15 +373,10 @@ describe("<SuperadminStoreDrill> in Spanish", () => {
     expect(screen.getByText(/Esta tienda tiene el plan Pro/)).toHaveTextContent("El cobro de Stripe está en pausa.");
     expect(screen.getByText("período de gracia")).toBeInTheDocument();
     expect(screen.getByText("mensual")).toBeInTheDocument();
-    expect(screen.getByText("Enviado")).toBeInTheDocument();
-    expect(screen.getByText("Cancelado")).toBeInTheDocument();
-    // A status the SPA doesn't list shows as sent.
-    expect(screen.getByText("OnHold")).toBeInTheDocument();
     expect(screen.getByText("Módulo")).toBeInTheDocument();
     expect(screen.getByText("Interruptor de la plataforma")).toBeInTheDocument();
     expect(screen.getByText(/Cambiado \(predeterminado: desactivado\)/)).toBeInTheDocument();
     expect(screen.getByText("Dueños (1)")).toBeInTheDocument();
-    expect(screen.getByText("1 evento")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saDrill.", "common.", "role.", "plan."])).toEqual([]);
   });
 

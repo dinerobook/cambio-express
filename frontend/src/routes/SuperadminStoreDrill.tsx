@@ -7,11 +7,10 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   compStore, creditStore, emailStore, endComp, extendTrial, freezeStore,
   linkOwnerToStore, toggleStoreActive, unfreezeStore, unlinkOwnerFromStore,
-  useStoreAuditLog, useStoreFeatures, useStoreOwnerLinks,
+  useStoreFeatures, useStoreOwnerLinks,
   type StoreFeatureRow,
 } from "../api/superadmin";
 import { billingCycleLabel, planLabel, planTone } from "../api/billing";
-import { statusLabel } from "../lib/transferKinds";
 import { RolePill } from "../components/RolePill";
 import { clearStoreOverride, setStoreOverride } from "../api/featureFlags";
 import { canDo } from "../lib/access";
@@ -20,12 +19,9 @@ import {
   Alert, Button, Card, ConfirmDialog, EmptyState, ErrorState,
   Field, Input, KpiCard, KpiGrid, Loading, Modal, MoneyInput,
   PageHeader, PageShell, Pill, Section, Select,
-  Switch, Table, tdStyle, Textarea, thStyle, useToast,
+  Switch, Textarea, useToast,
   ModalActions,
 } from "../components/ui";
-import { AuditTable } from "../components/AuditTable";
-import { useUrlFilterState } from "../lib/useUrlFilterState";
-import { AuditFilterFields } from "../components/AuditFilterFields";
 import { t as translate, tn, tNodes, useT, type MessageKey } from "../i18n";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { formatDate } from "../lib/datetime";
@@ -48,15 +44,6 @@ const TRIAL_STATUS_KEYS: Record<string, MessageKey> = {
 function trialStatusLabel(status: string): string {
   return Object.hasOwn(TRIAL_STATUS_KEYS, status)
     ? translate(TRIAL_STATUS_KEYS[status]) : status;
-}
-
-// A transfer's status pill colour. The stored values are "Sent" /
-// "Cancelled" (lib/transferKinds STATUSES); the older "Completed" /
-// "Canceled" spellings are kept so old rows colour the same.
-function transferTone(status: string): "success" | "negative" | "neutral" {
-  if (status === "Sent" || status === "Completed") return "success";
-  if (status === "Cancelled" || status === "Canceled") return "negative";
-  return "neutral";
 }
 
 function useStoreDrill(storeId: number | undefined) {
@@ -391,66 +378,6 @@ export default function SuperadminStoreDrill() {
           <StoreFeaturesSection storeId={storeId} />
 
           {canDo("sa_owner_links.read") && <OwnerLinksSection storeId={storeId} />}
-
-          {data.roster.length > 0 && (
-            <Section title={t("saDrill.rosterN", { count: String(data.roster.length) })}>
-              <Card>
-                <KpiGrid minWidth="120px">
-                  {data.roster.map((e) => (
-                    <KpiCard
-                      key={e.id}
-                      label={e.is_active ? t("common.active") : t("common.inactive")}
-                      value={e.name}
-                      tone={e.is_active ? "neutral" : "muted"}
-                    />
-                  ))}
-                </KpiGrid>
-              </Card>
-            </Section>
-          )}
-
-          <Section title={t("saDrill.recentN", { count: String(data.recent_transfers.length) })}>
-            <Card>
-              {data.recent_transfers.length === 0 ? (
-                <EmptyState title={t("saDrill.noTransfers")} />
-              ) : (
-                <Table>
-                  <thead>
-                    <tr>
-                      <th style={thStyle}>{t("saDrill.colDate")}</th>
-                      <th style={thStyle}>{t("saDrill.colSender")}</th>
-                      <th style={thStyle}>{t("saDrill.colRecipient")}</th>
-                      <th style={thStyle}>{t("saDrill.colCompany")}</th>
-                      <th style={{ ...thStyle, textAlign: "right" }}>{t("saDrill.colAmount")}</th>
-                      <th style={thStyle}>{t("common.status")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.recent_transfers.map((tr) => (
-                      <tr key={tr.id}>
-                        <td style={tdStyle}>
-                          <span className={styles.monoMuted}>{formatDate(tr.send_date)}</span>
-                        </td>
-                        <td style={tdStyle}>{tr.sender_name || "—"}</td>
-                        <td style={tdStyle}>{tr.recipient_name || "—"}</td>
-                        <td style={tdStyle}>{tr.company || "—"}</td>
-                        <td style={{ ...tdStyle, textAlign: "right" }}>
-                          <span className={styles.mono}>{fmtMoney2(tr.send_amount)}</span>
-                        </td>
-                        <td style={tdStyle}>
-                          <Pill tone={transferTone(tr.status)}>
-                            {statusLabel(tr.status)}
-                          </Pill>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              )}
-            </Card>
-          </Section>
-
-          <StoreActivitySection storeId={data.store.id} />
 
           {canDo("sa_store_permissions.read") && (
             <Section title={t("saDrill.permissions")}>
@@ -999,59 +926,6 @@ function OwnerLinksSection({ storeId }: { storeId: number | undefined }) {
         onConfirm={() => { void remove(); }}
         onCancel={() => setDisconnecting(null)}
       />
-    </Section>
-  );
-}
-
-
-// ── Activity ──────────────────────────────────────────────────
-//
-// The store's own audit feed (what its admin sees on
-// /app/admin/audit-log), read here so a support question about
-// "who changed this" is answered from the store page. Rows written
-// during an impersonation carry "(via superadmin …)" in the actor.
-function StoreActivitySection({ storeId }: { storeId: number }) {
-  const t = useT();
-  // Filters and page in the URL, like every list: refresh and Back
-  // keep the superadmin where they were.
-  const filters = useUrlFilterState(
-    { activity_target: "", activity_action: "" },
-    { pageSizeKey: "store-activity" },
-  );
-  const target = filters.params.activity_target;
-  const action = filters.params.activity_action;
-  const log = useStoreAuditLog(storeId, {
-    page: filters.page, target, action, perPage: filters.perPage,
-  });
-
-  return (
-    <Section title={t("saDrill.activity")}>
-      <Card>
-        <div className="ds-filter-bar">
-          <AuditFilterFields
-            target={target} action={action}
-            onTarget={(v) => filters.setParam("activity_target", v)}
-            onAction={(v) => filters.setParam("activity_action", v)}
-            targetAria={t("saDrill.activityTarget")}
-            actionAria={t("saDrill.activityAction")}
-          />
-          <span className="ds-filter-bar__end">
-            {log.data ? tn("saEmail.events", log.data.total, fmtNumber) : ""}
-          </span>
-        </div>
-        <AuditTable
-          rows={log.data?.rows}
-          isLoading={log.isLoading} isError={log.isError} error={log.error}
-          onRetry={() => { void log.refetch(); }}
-          errorMessage={t("saDrill.activityFailed")}
-          emptyTitle={t("saDrill.noActivity")}
-          page={log.data && {
-            page: log.data.page, totalPages: log.data.total_pages, total: log.data.total,
-            onPage: filters.setPage,
-            perPage: filters.perPage, onPerPage: filters.setPerPage,
-          }}
-        />
-      </Card>
     </Section>
   );
 }

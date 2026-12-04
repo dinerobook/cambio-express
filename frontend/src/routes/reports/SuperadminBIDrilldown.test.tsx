@@ -29,9 +29,9 @@ vi.mock("../../lib/api", async (importOriginal) => {
   return { ...real, downloadCsv: (...a: unknown[]) => downloadCsv(...a) };
 });
 
-const MRR = {
-  rows: [{ plan: "basic", stores: 2, mrr: 60 }, { plan: "pro", stores: 1, mrr: 49 }],
-  totals: { mrr: 109, stores: 3 },
+const PLANS = {
+  rows: [{ plan: "basic", count: 2 }, { plan: "pro", count: 1 }],
+  totals: { count: 3 },
 };
 
 function renderAt(slug: string, routes: Record<string, MockHandler>, query = "") {
@@ -44,24 +44,24 @@ function renderAt(slug: string, routes: Record<string, MockHandler>, query = "")
 
 beforeEach(() => {
   signInAs({ role: "superadmin", store_id: null, permissions: [] });
-  localStorage.removeItem("dinerobook.bi.view-mode.mrr-arr");
+  localStorage.removeItem("dinerobook.bi.view-mode.active-stores-by-plan");
   downloadCsv.mockReset().mockResolvedValue(undefined);
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("SuperadminBIDrilldown", () => {
   it("titles the report by its report center name and draws totals and rows", async () => {
-    renderAt("mrr-arr", { "GET /api/v2/superadmin/reports/mrr-arr": { body: MRR } });
+    renderAt("active-stores-by-plan", { "GET /api/v2/superadmin/reports/active-stores-by-plan": { body: PLANS } });
     expect(await screen.findByText("basic")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "MRR / ARR" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Active stores by plan" })).toBeInTheDocument();
     expect(screen.getByText("2 rows")).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "MRR" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Count" })).toBeInTheDocument();
     expect(screen.getByTestId("chart")).toBeInTheDocument();
   });
 
   it("renders through the shared report drilldown", async () => {
     const calls = renderAt(
-      "mrr-arr", { "GET /api/v2/superadmin/reports/mrr-arr": { body: MRR } },
+      "active-stores-by-plan", { "GET /api/v2/superadmin/reports/active-stores-by-plan": { body: PLANS } },
       "?from=2026-10-01&to=2026-10-13",
     );
     const table = await screen.findByRole("table");
@@ -79,8 +79,8 @@ describe("SuperadminBIDrilldown", () => {
     await userEvent.click(exportBtn);
     await waitFor(() => expect(downloadCsv).toHaveBeenCalledTimes(1));
     expect(downloadCsv).toHaveBeenCalledWith(
-      "/api/v2/superadmin/reports/mrr-arr.csv?from=2026-10-01&to=2026-10-13",
-      "mrr-arr_2026-10-01_2026-10-13.csv",
+      "/api/v2/superadmin/reports/active-stores-by-plan.csv?from=2026-10-01&to=2026-10-13",
+      "active-stores-by-plan_2026-10-01_2026-10-13.csv",
     );
     // No second copy of the screen: the page fills the shared frame.
     expect(pageSource).toContain("<ReportDrilldownFrame");
@@ -88,7 +88,7 @@ describe("SuperadminBIDrilldown", () => {
   });
 
   it("switches chart, table and both with the kit segmented control, keeping the tool row", async () => {
-    renderAt("mrr-arr", { "GET /api/v2/superadmin/reports/mrr-arr": { body: MRR } });
+    renderAt("active-stores-by-plan", { "GET /api/v2/superadmin/reports/active-stores-by-plan": { body: PLANS } });
     await screen.findByText("basic");
     const view = screen.getByRole("group", { name: "View mode" });
     expect(within(view).getByRole("button", { name: "Both" })).toHaveAttribute("aria-pressed", "true");
@@ -98,7 +98,7 @@ describe("SuperadminBIDrilldown", () => {
     expect(screen.getByTestId("chart")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Export CSV" }).closest(".ds-filter-bar")).not.toBeNull();
     expect(screen.getByText("From")).toBeInTheDocument();
-    expect(localStorage.getItem("dinerobook.bi.view-mode.mrr-arr")).toBe("chart");
+    expect(localStorage.getItem("dinerobook.bi.view-mode.active-stores-by-plan")).toBe("chart");
 
     await userEvent.click(within(view).getByRole("button", { name: "Table" }));
     expect(screen.getByRole("table")).toBeInTheDocument();
@@ -114,10 +114,10 @@ describe("SuperadminBIDrilldown", () => {
 
   it("offers a retry on a failed load", async () => {
     let fail = true;
-    renderAt("mrr-arr", {
-      "GET /api/v2/superadmin/reports/mrr-arr": () => (fail
+    renderAt("active-stores-by-plan", {
+      "GET /api/v2/superadmin/reports/active-stores-by-plan": () => (fail
         ? { status: 500, body: { detail: "Database unavailable." } }
-        : { body: MRR }),
+        : { body: PLANS }),
     });
     expect(await screen.findByText("Couldn't load report — Database unavailable.")).toBeInTheDocument();
     fail = false;
@@ -127,12 +127,12 @@ describe("SuperadminBIDrilldown", () => {
 
   it("reads in Spanish, field names kept as sent", async () => {
     setLanguage("es");
-    renderAt("mrr-arr", { "GET /api/v2/superadmin/reports/mrr-arr": { body: MRR } });
+    renderAt("active-stores-by-plan", { "GET /api/v2/superadmin/reports/active-stores-by-plan": { body: PLANS } });
     expect(await screen.findByText("2 filas")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Exportar CSV" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Vista" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Gráfica" })).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "Stores" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Count" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saBI.", "rep."])).toEqual([]);
   });
 });

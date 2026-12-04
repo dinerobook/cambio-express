@@ -6349,8 +6349,8 @@ export interface paths {
         };
         /**
          * Dashboard Route
-         * @description Platform-wide KPIs, signup trends, plan breakdown, transfer
-         *     volume, and recent activity for the superadmin dashboard.
+         * @description The platform dashboard's store counts: every store, the ones not
+         *     disabled, and the stores on a trial, a paid plan or no plan.
          */
         get: operations["dashboard_route_superadmin_dashboard_get"];
         put?: never;
@@ -6862,30 +6862,6 @@ export interface paths {
         patch: operations["update_store_route_superadmin_stores__store_id__patch"];
         trace?: never;
     };
-    "/superadmin/stores/{store_id}/audit-log": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Store Audit Log Route
-         * @description The store's own activity: the same merged operator + transfer
-         *     feed its admin sees on /app/admin/audit-log
-         *     (``Admin.Services.audit_log.list_audit_rows``), read by the
-         *     superadmin from the store page. Rows written during an
-         *     impersonation carry "(via superadmin …)" in the actor name.
-         */
-        get: operations["store_audit_log_route_superadmin_stores__store_id__audit_log_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/superadmin/stores/{store_id}/clear-retention": {
         parameters: {
             query?: never;
@@ -6986,7 +6962,10 @@ export interface paths {
         };
         /**
          * Store Drill Route
-         * @description Read-only deep view of a store's data for support.
+         * @description The platform's view of one store: its account (plan, trial,
+         *     freeze, comp), its logins and its last 30 days in numbers. The
+         *     store's own records (transfers, employees, activity) are read by
+         *     signing in as the store, not from here.
          */
         get: operations["store_drill_route_superadmin_stores__store_id__drill_get"];
         put?: never;
@@ -18925,19 +18904,6 @@ export interface components {
             /** Trial Status */
             trial_status: string | null;
         };
-        /** SuperadminActivityRow */
-        SuperadminActivityRow: {
-            /** Detail */
-            detail: string;
-            /** Kind */
-            kind: string;
-            /** Plan */
-            plan: string | null;
-            /** Store Name */
-            store_name: string | null;
-            /** When */
-            when: string;
-        };
         /** SuperadminAnomalyListResponse */
         SuperadminAnomalyListResponse: {
             /** Rows */
@@ -19157,113 +19123,18 @@ export interface components {
              */
             stripe_resumed: boolean;
         };
-        /** SuperadminCompanyVolume */
-        SuperadminCompanyVolume: {
-            /** Company */
-            company: string;
-            /** Count */
-            count: number;
-            /** Total */
-            total: number;
-        };
-        /**
-         * SuperadminDashboard
-         * @description The ten figures the Platform → Controls overview shows
-         *     (``platform_summary``). The full platform BI is
-         *     ``GET /superadmin/dashboard``.
-         */
-        SuperadminDashboard: {
-            /** Active Stores */
-            active_stores: number;
-            /** Arr Total */
-            arr_total: number;
-            /** Cancellations 30D */
-            cancellations_30d: number;
-            /** Inactive Stores */
-            inactive_stores: number;
-            /** Mrr Total */
-            mrr_total: number;
-            /** New Stores 30D */
-            new_stores_30d: number;
-            /** Paid Stores */
-            paid_stores: number;
-            /** Retention Queue */
-            retention_queue: number;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            role: "superadmin";
-            /** Total Stores */
-            total_stores: number;
-            /** Trial Stores */
-            trial_stores: number;
-        };
         /** SuperadminDashboardResponse */
         SuperadminDashboardResponse: {
             /** Active Count */
             active_count: number;
-            /** Activity */
-            activity: components["schemas"]["SuperadminActivityRow"][];
-            /** Basic Count */
-            basic_count: number;
-            /** Basic Monthly */
-            basic_monthly: number;
-            /** Basic Monthly Mrr */
-            basic_monthly_mrr: number;
-            /** Basic Yearly */
-            basic_yearly: number;
-            /** Basic Yearly Mrr */
-            basic_yearly_mrr: number;
-            /** Churn 30D */
-            churn_30d: number;
-            /** Churn Delta */
-            churn_delta: number;
-            /** Direct Signups */
-            direct_signups: number;
-            /** Estimated Mrr */
-            estimated_mrr: number;
             /** Inactive Count */
             inactive_count: number;
-            mrr_trend: components["schemas"]["SuperadminMrrTrend"];
-            /** New Stores 30D */
-            new_stores_30d: number;
-            /** New Stores Delta */
-            new_stores_delta: number;
             /** Paid Count */
             paid_count: number;
-            /** Plan Dist */
-            plan_dist: components["schemas"]["SuperadminPlanCount"][];
-            /** Pro Count */
-            pro_count: number;
-            /** Pro Monthly */
-            pro_monthly: number;
-            /** Pro Monthly Mrr */
-            pro_monthly_mrr: number;
-            /** Pro Yearly */
-            pro_yearly: number;
-            /** Pro Yearly Mrr */
-            pro_yearly_mrr: number;
-            /** Referral Signups */
-            referral_signups: number;
-            /** Signup Direct */
-            signup_direct: number[];
-            /** Signup Labels */
-            signup_labels: string[];
-            /** Signup Referral */
-            signup_referral: number[];
-            /** Top Referrers */
-            top_referrers: components["schemas"]["SuperadminTopReferrer"][];
             /** Total Stores */
             total_stores: number;
-            /** Total Transfers 30D */
-            total_transfers_30d: number;
-            /** Total Volume 30D */
-            total_volume_30d: number;
             /** Trial Count */
             trial_count: number;
-            /** Volume By Company */
-            volume_by_company: components["schemas"]["SuperadminCompanyVolume"][];
         };
         /** SuperadminDbHealth */
         SuperadminDbHealth: {
@@ -19277,15 +19148,6 @@ export interface components {
             total_transfers: number;
             /** Total Users */
             total_users: number;
-        };
-        /** SuperadminDrillRosterRow */
-        SuperadminDrillRosterRow: {
-            /** Id */
-            id: number;
-            /** Is Active */
-            is_active: boolean;
-            /** Name */
-            name: string;
         };
         /** SuperadminDrillStats */
         SuperadminDrillStats: {
@@ -19357,29 +19219,6 @@ export interface components {
             role: string;
             /** Username */
             username: string;
-        };
-        /** SuperadminDrillTransfer */
-        SuperadminDrillTransfer: {
-            /** Company */
-            company: string;
-            /** Created At */
-            created_at: string;
-            /** Fee */
-            fee: number;
-            /** Id */
-            id: number;
-            /** Recipient Name */
-            recipient_name: string;
-            /** Send Amount */
-            send_amount: number;
-            /** Send Date */
-            send_date: string;
-            /** Sender Name */
-            sender_name: string;
-            /** Status */
-            status: string;
-            /** Total Collected */
-            total_collected: number;
         };
         /** SuperadminEmailEventRow */
         SuperadminEmailEventRow: {
@@ -19513,13 +19352,6 @@ export interface components {
              */
             message: string;
         };
-        /** SuperadminMrrTrend */
-        SuperadminMrrTrend: {
-            /** Labels */
-            labels: string[];
-            /** Values */
-            values: number[];
-        };
         /**
          * SuperadminOwnerLinkCreateRequest
          * @description POST body for /superadmin/stores/{id}/owner-links — connect
@@ -19547,13 +19379,6 @@ export interface components {
             owner_id: number;
             /** Username */
             username: string;
-        };
-        /** SuperadminPlanCount */
-        SuperadminPlanCount: {
-            /** Count */
-            count: number;
-            /** Label */
-            label: string;
         };
         /** SuperadminPlatformUser */
         SuperadminPlatformUser: {
@@ -19731,19 +19556,6 @@ export interface components {
             /** Store Id */
             store_id: number;
         };
-        /** SuperadminStoreAuditLogResponse */
-        SuperadminStoreAuditLogResponse: {
-            /** Page */
-            page: number;
-            /** Per Page */
-            per_page: number;
-            /** Rows */
-            rows: components["schemas"]["AdminAuditRow"][];
-            /** Total */
-            total: number;
-            /** Total Pages */
-            total_pages: number;
-        };
         /**
          * SuperadminStoreCreateRequest
          * @description POST body for /superadmin/stores.
@@ -19898,10 +19710,6 @@ export interface components {
         };
         /** SuperadminStoreDrillResponse */
         SuperadminStoreDrillResponse: {
-            /** Recent Transfers */
-            recent_transfers: components["schemas"]["SuperadminDrillTransfer"][];
-            /** Roster */
-            roster: components["schemas"]["SuperadminDrillRosterRow"][];
             stats_30d: components["schemas"]["SuperadminDrillStats"];
             store: components["schemas"]["SuperadminDrillStore"];
             /** Team */
@@ -20157,19 +19965,6 @@ export interface components {
             is_active: boolean;
             /** Ok */
             ok: boolean;
-        };
-        /** SuperadminTopReferrer */
-        SuperadminTopReferrer: {
-            /** Code */
-            code: string;
-            /** Redeemed */
-            redeemed: number;
-            /** Reward Total Cents */
-            reward_total_cents: number;
-            /** Slug */
-            slug: string | null;
-            /** Store Name */
-            store_name: string | null;
         };
         /** SuperadminUserListResponse */
         SuperadminUserListResponse: {
@@ -28532,7 +28327,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdminDashboard"] | components["schemas"]["EmployeeDashboard"] | components["schemas"]["SuperadminDashboard"];
+                    "application/json": components["schemas"]["AdminDashboard"] | components["schemas"]["EmployeeDashboard"];
                 };
             };
             /** @description Validation Error */
@@ -35300,46 +35095,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminStoreDetailResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    store_audit_log_route_superadmin_stores__store_id__audit_log_get: {
-        parameters: {
-            query?: {
-                target?: string;
-                action?: string;
-                page?: number;
-                per_page?: number;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                store_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminStoreAuditLogResponse"];
                 };
             };
             /** @description Validation Error */

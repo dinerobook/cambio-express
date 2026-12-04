@@ -49,7 +49,6 @@ from api.Modules.Superadmin.Requests.responses import (
     SuperadminRetentionDryRunResponse,
     SuperadminRevokeSessionsResponse,
     SuperadminSetupProgressResponse,
-    SuperadminStoreAuditLogResponse,
     SuperadminStoreDrillResponse,
     SuperadminStoreEmailResponse,
     SuperadminSystemHealthResponse,
@@ -220,98 +219,13 @@ def dashboard_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """Platform-wide KPIs, signup trends, plan breakdown, transfer
-    volume, and recent activity for the superadmin dashboard."""
+    """The platform dashboard's store counts: every store, the ones not
+    disabled, and the stores on a trial, a paid plan or no plan."""
     _gate(db, claims, "sa_dashboard", "read")
     from api.Modules.Superadmin.Services.dashboard import (
-        superadmin_dashboard_context,
+        superadmin_dashboard_counts,
     )
-    ctx = superadmin_dashboard_context(db)
-    activity = []
-    for a in ctx.get("activity", []):
-        activity.append({
-            "when": a["when"].isoformat() if a["when"] else "",
-            "kind": a["kind"],
-            "store_name": a["store_name"],
-            "detail": a["detail"],
-            "plan": a["plan"],
-        })
-    return {
-        "total_stores": ctx["total_stores"],
-        "active_count": ctx["active_count"],
-        "trial_count": ctx["trial_count"],
-        "paid_count": ctx["paid_count"],
-        "inactive_count": ctx["inactive_count"],
-        "estimated_mrr": ctx["estimated_mrr"],
-        "new_stores_30d": ctx["new_stores_30d"],
-        "new_stores_delta": ctx["new_stores_delta"],
-        "churn_30d": ctx["churn_30d"],
-        "churn_delta": ctx["churn_delta"],
-        "basic_count": ctx["basic_count"],
-        "pro_count": ctx["pro_count"],
-        "basic_monthly": ctx["basic_monthly"],
-        "basic_yearly": ctx["basic_yearly"],
-        "pro_monthly": ctx["pro_monthly"],
-        "pro_yearly": ctx["pro_yearly"],
-        "basic_monthly_mrr": ctx["basic_monthly_mrr"],
-        "basic_yearly_mrr": ctx["basic_yearly_mrr"],
-        "pro_monthly_mrr": ctx["pro_monthly_mrr"],
-        "pro_yearly_mrr": ctx["pro_yearly_mrr"],
-        "signup_labels": ctx["signup_labels"],
-        "signup_direct": ctx["signup_direct"],
-        "signup_referral": ctx["signup_referral"],
-        "plan_dist": ctx["plan_dist"],
-        "volume_by_company": ctx["volume_by_company"],
-        "total_volume_30d": ctx["total_volume_30d"],
-        "total_transfers_30d": ctx["total_transfers_30d"],
-        "top_referrers": ctx["top_referrers"],
-        "direct_signups": ctx["direct_signups"],
-        "referral_signups": ctx["referral_signups"],
-        "activity": activity,
-        "mrr_trend": _compute_mrr_trend(db),
-    }
-
-
-def _compute_mrr_trend(db: Session) -> dict[str, Any]:
-    """Approximate MRR for each of the last 12 months.
-
-    Uses current paid-store counts as of today — doesn't track
-    historical plan changes. Good enough for a trend chart until
-    we add a monthly MRR snapshot table."""
-    from datetime import date, timedelta
-    from api.Modules.Superadmin.Services.dashboard import compute_mrr
-    from api.Modules.Tenancy.Models import Store
-
-    today = date.today()
-    labels: list[str] = []
-    values: list[int] = []
-    for i in range(11, -1, -1):
-        d = today.replace(day=1) - timedelta(days=i * 30)
-        month_end = d.replace(day=28)
-        stores = (
-            db.query(Store.plan, Store.billing_cycle)
-            .filter(
-                Store.created_at <= month_end,
-                Store.plan.in_(["basic", "pro"]),
-            )
-            .all()
-        )
-        bm = by = pm = py_ = 0
-        for plan, cycle in stores:
-            if plan == "basic":
-                if cycle == "yearly":
-                    by += 1
-                else:
-                    bm += 1
-            elif plan == "pro":
-                if cycle == "yearly":
-                    py_ += 1
-                else:
-                    pm += 1
-        _, _, _, _, total = compute_mrr(bm, by, pm, py_)
-        labels.append(d.strftime("%b %Y"))
-        values.append(total)
-    return {"labels": labels, "values": values}
+    return superadmin_dashboard_counts(db)
 
 
 # ── Maintenance mode ───────────────────────────────────────
@@ -1002,11 +916,14 @@ def store_drill_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """Read-only deep view of a store's data for support."""
+    """The platform's view of one store: its account (plan, trial,
+    freeze, comp), its logins and its last 30 days in numbers. The
+    store's own records (transfers, employees, activity) are read by
+    signing in as the store, not from here."""
     _gate(db, claims, "sa_stores", "read")
     from datetime import timedelta
     from api.Modules.Billing.Services.trial import get_trial_status
-    from api.Modules.Tenancy.Models import Store, StoreEmployee
+    from api.Modules.Tenancy.Models import Store
     from api.Modules.Owners.Services import OWNER_TRANSFER_EXCLUDED
     from api.Modules.Transfers.Models import Transfer
 
@@ -1023,35 +940,6 @@ def store_drill_route(
          "is_active": bool(u.is_active), "has_2fa": bool(u.totp_enrolled_at),
          "last_login_at": _iso(u.last_login_at)}
         for u in users
-    ]
-
-    # Employees (roster names)
-    employees = (
-        db.query(StoreEmployee)
-        .filter(StoreEmployee.store_id == store_id)
-        .order_by(StoreEmployee.name)
-        .all()
-    )
-    roster = [
-        {"id": e.id, "name": e.name or "", "is_active": bool(e.is_active)}
-        for e in employees
-    ]
-
-    # Recent transfers (last 20)
-    recent_transfers = (
-        db.query(Transfer)
-        .filter(Transfer.store_id == store_id)
-        .order_by(Transfer.created_at.desc())
-        .limit(20)
-        .all()
-    )
-    transfers = [
-        {"id": t.id, "send_date": t.send_date or "",
-         "sender_name": t.sender_name or "", "recipient_name": t.recipient_name or "",
-         "company": t.company or "", "send_amount": float(t.send_amount or 0),
-         "fee": float(t.fee or 0), "total_collected": float(t.total_collected or 0),
-         "status": t.status or "", "created_at": _iso(t.created_at)}
-        for t in recent_transfers
     ]
 
     # Transfer stats
@@ -1094,8 +982,6 @@ def store_drill_route(
             "comp_reason": store.comp_reason or "",
         },
         "team": team,
-        "roster": roster,
-        "recent_transfers": transfers,
         "stats_30d": {
             "transfer_count": transfer_count_30d,
             "volume": volume_30d,
@@ -1204,43 +1090,6 @@ def end_comp_route(
         ),
     )
     return _comp_response(s, stripe_resumed=bool(result["stripe_resumed"]))
-
-
-@router.get(
-    "/stores/{store_id}/audit-log", response_model=None,
-    responses={200: {"model": SuperadminStoreAuditLogResponse}},
-)
-def store_audit_log_route(
-    store_id: int = Path(..., ge=1),
-    target: str = Query("", max_length=40),
-    action: str = Query("", max_length=40),
-    page: int = Query(1, ge=1),
-    per_page: int = Query(50, ge=1, le=200),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict[str, Any]:
-    """The store's own activity: the same merged operator + transfer
-    feed its admin sees on /app/admin/audit-log
-    (``Admin.Services.audit_log.list_audit_rows``), read by the
-    superadmin from the store page. Rows written during an
-    impersonation carry "(via superadmin …)" in the actor name."""
-    _gate(db, claims, "sa_stores", "read")
-    from api.Modules.Admin.Services.audit_log import list_audit_rows
-    from api.Modules.Tenancy.Models import Store
-    if db.get(Store, store_id) is None:
-        raise HTTPException(status_code=404, detail="Store not found")
-    payload = list_audit_rows(
-        db, store_id=store_id,
-        target_filter=target.strip(), action_filter=action.strip(),
-        page=page, per_page=per_page,
-    )
-    return {
-        "rows": payload["rows"],
-        "total": payload["total"],
-        "page": payload["page"],
-        "per_page": payload["per_page"],
-        "total_pages": payload["total_pages"],
-    }
 
 
 @router.get(
@@ -2421,10 +2270,7 @@ def list_reports_route(
 
 _SA_SERVICE_DISPATCH = {
     "active-stores-by-plan":    "active_stores_by_plan",
-    "signup-funnel":            "signup_funnel",
     "login-activity":           "login_activity",
-    "mrr-arr":                  "mrr_arr",
-    "churn-cohort":             "churn_cohort",
     "conversion-rate":          "conversion_rate",
     "time-to-convert":          "time_to_convert",
     "trial-expiry-timing":      "trial_expiry_timing",

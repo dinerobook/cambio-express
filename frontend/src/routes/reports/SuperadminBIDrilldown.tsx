@@ -40,11 +40,11 @@ ChartJS.register(
 // permits it:
 //   - Line: first row has a date-like identity key (date / month /
 //           period / day / bucket-of-dates). x = identity, y =
-//           first numeric column. Good for trends (signup-funnel,
-//           dau-mau, churn-cohort, login-activity).
+//           first numeric column. Good for trends (dau-mau,
+//           login-activity).
 //   - Bar:  no date key but a single string identity column +
 //           single numeric value column. Good for categorical
-//           breakdowns (active-stores-by-plan, mrr-arr, payouts,
+//           breakdowns (active-stores-by-plan, payouts,
 //           bank-sync-adoption).
 //   - Skip: <2 or >40 rows (too cluttered or too sparse), or
 //           ambiguous shapes. Falls through to table-only render.
@@ -57,10 +57,7 @@ ChartJS.register(
 // reads the same name in the list and on its own page.
 const TITLE_KEYS: Record<string, MessageKey> = {
   "active-stores-by-plan":   "reportName.active_stores_by_plan",
-  "signup-funnel":           "reportName.signup_funnel",
   "login-activity":          "reportName.login_activity",
-  "mrr-arr":                 "reportName.mrr_arr",
-  "churn-cohort":            "reportName.churn",
   "conversion-rate":         "reportName.conversion_rate",
   "time-to-convert":         "reportName.time_to_convert",
   "trial-expiry-timing":     "reportName.trial_expiry_timing",
@@ -188,7 +185,7 @@ function isNumericKey(key: string, sample: Row): boolean {
 const DATE_KEYS = new Set([
   "date", "month", "period", "day", "bucket", "week", "year",
 ]);
-const MONEY_KEY_RE = /amount|sent|revenue|fee|mrr|arr|payout|refund|charge/i;
+const MONEY_KEY_RE = /amount|sent|revenue|fee|payout|refund|charge/i;
 
 interface ChartPlan {
   kind: "line" | "bar";
@@ -310,7 +307,7 @@ function fmtCell(key: string, v: unknown): React.ReactNode {
   if (v == null) return "—";
   if (typeof v === "number") {
     // Detect money keys by name and prepend $.
-    const looksMoney = /amount|sent|revenue|fee|mrr|arr|payout|refund/i.test(key);
+    const looksMoney = /amount|sent|revenue|fee|payout|refund/i.test(key);
     const isPercent  = /pct|percent|rate|fraction/i.test(key);
     const formatted = Number.isInteger(v)
       ? v.toLocaleString()
@@ -328,8 +325,6 @@ function fmtCell(key: string, v: unknown): React.ReactNode {
 function humanize(s: string): string {
   return s
     .replace(/[_-]/g, " ")
-    .replace(/\bmrr\b/gi, "MRR")
-    .replace(/\barr\b/gi, "ARR")
     .replace(/\bdau\b/gi, "DAU")
     .replace(/\bmau\b/gi, "MAU")
     .replace(/\b\w/g, c => c.toUpperCase());

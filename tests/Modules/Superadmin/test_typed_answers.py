@@ -5,8 +5,8 @@ Each of these routes documents its answer with a model
 always built. conftest checks every answer against its model, but a
 list that is empty in every other test proves nothing about its rows —
 so here each list carries at least one row: stores in every billing
-state, a referrer, transfers, email events, a bounced address, a
-roster, a store with its own permission rows, a sent email, and Stripe
+state, transfers, email events, a bounced address, a
+store with its own permission rows, a sent email, and Stripe
 / SMTP health on both the success and the failure branch.
 """
 from datetime import timedelta
@@ -27,11 +27,9 @@ def h(client):
 
 
 def _stores():
-    """One store per billing-overview list, the test store as a
-    referrer with a redeemed code, transfers, a roster and a bounced
-    admin email. Returns the test store's id."""
-    from api.Modules.Billing.Models import ReferralCode
-    from api.Modules.Tenancy.Models import Store, StoreEmployee, User
+    """One store per billing-overview list, a transfer on the test
+    store and a bounced admin email. Returns the test store's id."""
+    from api.Modules.Tenancy.Models import Store, User
     from api.Modules.Webhooks.Models import EmailEvent
     now = utc_now()
     with db_session():
@@ -48,9 +46,6 @@ def _stores():
                   canceled_at=now - timedelta(days=200),
                   data_retention_until=now - timedelta(days=1)),
         ])
-        db.session.add(ReferralCode(code="TESTREF", owner_store_id=home.id,
-                                    redeemed_count=2))
-        db.session.add(StoreEmployee(store_id=home.id, name="Ana"))
         admin = db.session.query(User).filter_by(store_id=home.id).first()
         admin.email = "admin@test.com"
         admin.email_bounced_at = now
@@ -63,13 +58,12 @@ def _stores():
     return sid
 
 
-def test_dashboard_lists_carry_rows(client, h):
+def test_dashboard_counts_every_store(client, h):
     _stores()
     data = client.get(f"{SA}/dashboard", headers=h).json()
-    assert data["top_referrers"][0]["code"] == "TESTREF"
-    assert data["volume_by_company"][0]["company"] == "Intermex"
-    assert {a["kind"] for a in data["activity"]} == {"signup", "cancel"}
-    assert len(data["mrr_trend"]["labels"]) == 12
+    assert data["total_stores"] == 4
+    assert data["trial_count"] == 2
+    assert data["inactive_count"] == 2
 
 
 def test_billing_overview_every_list(client, h):
@@ -88,11 +82,9 @@ def test_email_log_rows_and_suppressed(client, h):
     assert data["suppressed"][0]["email"] == "admin@test.com"
 
 
-def test_store_drill_with_roster_and_transfers(client, h):
+def test_store_drill_with_transfer_stats(client, h):
     sid = _stores()
     data = client.get(f"{SA}/stores/{sid}/drill", headers=h).json()
-    assert data["roster"][0]["name"] == "Ana"
-    assert data["recent_transfers"][0]["company"] == "Intermex"
     assert data["stats_30d"]["transfer_count"] == 1
 
 

@@ -25754,54 +25754,6 @@
         "title": "SubscriptionSummaryResponse",
         "type": "object"
       },
-      "SuperadminActivityRow": {
-        "additionalProperties": false,
-        "properties": {
-          "detail": {
-            "title": "Detail",
-            "type": "string"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "plan": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Plan"
-          },
-          "store_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Store Name"
-          },
-          "when": {
-            "title": "When",
-            "type": "string"
-          }
-        },
-        "required": [
-          "when",
-          "kind",
-          "store_name",
-          "detail",
-          "plan"
-        ],
-        "title": "SuperadminActivityRow",
-        "type": "object"
-      },
       "SuperadminAnomalyListResponse": {
         "additionalProperties": false,
         "properties": {
@@ -26363,96 +26315,6 @@
         "title": "SuperadminCompPlanResponse",
         "type": "object"
       },
-      "SuperadminCompanyVolume": {
-        "additionalProperties": false,
-        "properties": {
-          "company": {
-            "title": "Company",
-            "type": "string"
-          },
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "number"
-          }
-        },
-        "required": [
-          "company",
-          "count",
-          "total"
-        ],
-        "title": "SuperadminCompanyVolume",
-        "type": "object"
-      },
-      "SuperadminDashboard": {
-        "additionalProperties": false,
-        "description": "The ten figures the Platform \u2192 Controls overview shows\n(``platform_summary``). The full platform BI is\n``GET /superadmin/dashboard``.",
-        "properties": {
-          "active_stores": {
-            "title": "Active Stores",
-            "type": "integer"
-          },
-          "arr_total": {
-            "title": "Arr Total",
-            "type": "number"
-          },
-          "cancellations_30d": {
-            "title": "Cancellations 30D",
-            "type": "integer"
-          },
-          "inactive_stores": {
-            "title": "Inactive Stores",
-            "type": "integer"
-          },
-          "mrr_total": {
-            "title": "Mrr Total",
-            "type": "integer"
-          },
-          "new_stores_30d": {
-            "title": "New Stores 30D",
-            "type": "integer"
-          },
-          "paid_stores": {
-            "title": "Paid Stores",
-            "type": "integer"
-          },
-          "retention_queue": {
-            "title": "Retention Queue",
-            "type": "integer"
-          },
-          "role": {
-            "const": "superadmin",
-            "title": "Role",
-            "type": "string"
-          },
-          "total_stores": {
-            "title": "Total Stores",
-            "type": "integer"
-          },
-          "trial_stores": {
-            "title": "Trial Stores",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "role",
-          "total_stores",
-          "active_stores",
-          "trial_stores",
-          "paid_stores",
-          "inactive_stores",
-          "mrr_total",
-          "arr_total",
-          "new_stores_30d",
-          "cancellations_30d",
-          "retention_queue"
-        ],
-        "title": "SuperadminDashboard",
-        "type": "object"
-      },
       "SuperadminDashboardResponse": {
         "additionalProperties": false,
         "properties": {
@@ -26460,149 +26322,21 @@
             "title": "Active Count",
             "type": "integer"
           },
-          "activity": {
-            "items": {
-              "$ref": "#/components/schemas/SuperadminActivityRow"
-            },
-            "title": "Activity",
-            "type": "array"
-          },
-          "basic_count": {
-            "title": "Basic Count",
-            "type": "integer"
-          },
-          "basic_monthly": {
-            "title": "Basic Monthly",
-            "type": "integer"
-          },
-          "basic_monthly_mrr": {
-            "title": "Basic Monthly Mrr",
-            "type": "integer"
-          },
-          "basic_yearly": {
-            "title": "Basic Yearly",
-            "type": "integer"
-          },
-          "basic_yearly_mrr": {
-            "title": "Basic Yearly Mrr",
-            "type": "integer"
-          },
-          "churn_30d": {
-            "title": "Churn 30D",
-            "type": "integer"
-          },
-          "churn_delta": {
-            "title": "Churn Delta",
-            "type": "integer"
-          },
-          "direct_signups": {
-            "title": "Direct Signups",
-            "type": "integer"
-          },
-          "estimated_mrr": {
-            "title": "Estimated Mrr",
-            "type": "integer"
-          },
           "inactive_count": {
             "title": "Inactive Count",
-            "type": "integer"
-          },
-          "mrr_trend": {
-            "$ref": "#/components/schemas/SuperadminMrrTrend"
-          },
-          "new_stores_30d": {
-            "title": "New Stores 30D",
-            "type": "integer"
-          },
-          "new_stores_delta": {
-            "title": "New Stores Delta",
             "type": "integer"
           },
           "paid_count": {
             "title": "Paid Count",
             "type": "integer"
           },
-          "plan_dist": {
-            "items": {
-              "$ref": "#/components/schemas/SuperadminPlanCount"
-            },
-            "title": "Plan Dist",
-            "type": "array"
-          },
-          "pro_count": {
-            "title": "Pro Count",
-            "type": "integer"
-          },
-          "pro_monthly": {
-            "title": "Pro Monthly",
-            "type": "integer"
-          },
-          "pro_monthly_mrr": {
-            "title": "Pro Monthly Mrr",
-            "type": "integer"
-          },
-          "pro_yearly": {
-            "title": "Pro Yearly",
-            "type": "integer"
-          },
-          "pro_yearly_mrr": {
-            "title": "Pro Yearly Mrr",
-            "type": "integer"
-          },
-          "referral_signups": {
-            "title": "Referral Signups",
-            "type": "integer"
-          },
-          "signup_direct": {
-            "items": {
-              "type": "integer"
-            },
-            "title": "Signup Direct",
-            "type": "array"
-          },
-          "signup_labels": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Signup Labels",
-            "type": "array"
-          },
-          "signup_referral": {
-            "items": {
-              "type": "integer"
-            },
-            "title": "Signup Referral",
-            "type": "array"
-          },
-          "top_referrers": {
-            "items": {
-              "$ref": "#/components/schemas/SuperadminTopReferrer"
-            },
-            "title": "Top Referrers",
-            "type": "array"
-          },
           "total_stores": {
             "title": "Total Stores",
             "type": "integer"
           },
-          "total_transfers_30d": {
-            "title": "Total Transfers 30D",
-            "type": "integer"
-          },
-          "total_volume_30d": {
-            "title": "Total Volume 30D",
-            "type": "number"
-          },
           "trial_count": {
             "title": "Trial Count",
             "type": "integer"
-          },
-          "volume_by_company": {
-            "items": {
-              "$ref": "#/components/schemas/SuperadminCompanyVolume"
-            },
-            "title": "Volume By Company",
-            "type": "array"
           }
         },
         "required": [
@@ -26610,34 +26344,7 @@
           "active_count",
           "trial_count",
           "paid_count",
-          "inactive_count",
-          "estimated_mrr",
-          "new_stores_30d",
-          "new_stores_delta",
-          "churn_30d",
-          "churn_delta",
-          "basic_count",
-          "pro_count",
-          "basic_monthly",
-          "basic_yearly",
-          "pro_monthly",
-          "pro_yearly",
-          "basic_monthly_mrr",
-          "basic_yearly_mrr",
-          "pro_monthly_mrr",
-          "pro_yearly_mrr",
-          "signup_labels",
-          "signup_direct",
-          "signup_referral",
-          "plan_dist",
-          "volume_by_company",
-          "total_volume_30d",
-          "total_transfers_30d",
-          "top_referrers",
-          "direct_signups",
-          "referral_signups",
-          "activity",
-          "mrr_trend"
+          "inactive_count"
         ],
         "title": "SuperadminDashboardResponse",
         "type": "object"
@@ -26674,30 +26381,6 @@
           "total_transfers"
         ],
         "title": "SuperadminDbHealth",
-        "type": "object"
-      },
-      "SuperadminDrillRosterRow": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "is_active": {
-            "title": "Is Active",
-            "type": "boolean"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "is_active"
-        ],
-        "title": "SuperadminDrillRosterRow",
         "type": "object"
       },
       "SuperadminDrillStats": {
@@ -26880,65 +26563,6 @@
           "last_login_at"
         ],
         "title": "SuperadminDrillTeamMember",
-        "type": "object"
-      },
-      "SuperadminDrillTransfer": {
-        "additionalProperties": false,
-        "properties": {
-          "company": {
-            "title": "Company",
-            "type": "string"
-          },
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
-          },
-          "fee": {
-            "title": "Fee",
-            "type": "number"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "recipient_name": {
-            "title": "Recipient Name",
-            "type": "string"
-          },
-          "send_amount": {
-            "title": "Send Amount",
-            "type": "number"
-          },
-          "send_date": {
-            "title": "Send Date",
-            "type": "string"
-          },
-          "sender_name": {
-            "title": "Sender Name",
-            "type": "string"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          },
-          "total_collected": {
-            "title": "Total Collected",
-            "type": "number"
-          }
-        },
-        "required": [
-          "id",
-          "send_date",
-          "sender_name",
-          "recipient_name",
-          "company",
-          "send_amount",
-          "fee",
-          "total_collected",
-          "status",
-          "created_at"
-        ],
-        "title": "SuperadminDrillTransfer",
         "type": "object"
       },
       "SuperadminEmailEventRow": {
@@ -27276,31 +26900,6 @@
         "title": "SuperadminMaintenanceRequest",
         "type": "object"
       },
-      "SuperadminMrrTrend": {
-        "additionalProperties": false,
-        "properties": {
-          "labels": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Labels",
-            "type": "array"
-          },
-          "values": {
-            "items": {
-              "type": "integer"
-            },
-            "title": "Values",
-            "type": "array"
-          }
-        },
-        "required": [
-          "labels",
-          "values"
-        ],
-        "title": "SuperadminMrrTrend",
-        "type": "object"
-      },
       "SuperadminOwnerLinkCreateRequest": {
         "additionalProperties": false,
         "description": "POST body for /superadmin/stores/{id}/owner-links \u2014 connect\nan existing owner login to a store on the customer's\ninstruction (concierge onboarding).",
@@ -27367,25 +26966,6 @@
           "linked_at"
         ],
         "title": "SuperadminOwnerLinkRow",
-        "type": "object"
-      },
-      "SuperadminPlanCount": {
-        "additionalProperties": false,
-        "properties": {
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          }
-        },
-        "required": [
-          "label",
-          "count"
-        ],
-        "title": "SuperadminPlanCount",
         "type": "object"
       },
       "SuperadminPlatformUser": {
@@ -27844,43 +27424,6 @@
         "title": "SuperadminSetupProgressRow",
         "type": "object"
       },
-      "SuperadminStoreAuditLogResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "page": {
-            "title": "Page",
-            "type": "integer"
-          },
-          "per_page": {
-            "title": "Per Page",
-            "type": "integer"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/AdminAuditRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          },
-          "total_pages": {
-            "title": "Total Pages",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "rows",
-          "total",
-          "page",
-          "per_page",
-          "total_pages"
-        ],
-        "title": "SuperadminStoreAuditLogResponse",
-        "type": "object"
-      },
       "SuperadminStoreCreateRequest": {
         "additionalProperties": false,
         "description": "POST body for /superadmin/stores.\n\nIdentity fields mirror the Jinja form's required set: `name` and\n`slug` are mandatory; the rest default to empty strings (matches\nthe legacy ``request.form.get(\"phone\",\"\")`` style). `plan`\naccepts any of the four canonical values though the legacy form\nonly ever submitted trial / basic / pro.\n\nThe initial admin user is also created in the same transaction.\nDefaults match the legacy handler so an operator can submit just\nname + slug + admin_password and get a usable store back \u2014\n`admin_username` falls back to \"admin\", `admin_name` to \"Store\nAdmin\", and `admin_password` is required (the legacy fallback to\n\"changeme123!\" was a footgun and is dropped here).",
@@ -28120,20 +27663,6 @@
       "SuperadminStoreDrillResponse": {
         "additionalProperties": false,
         "properties": {
-          "recent_transfers": {
-            "items": {
-              "$ref": "#/components/schemas/SuperadminDrillTransfer"
-            },
-            "title": "Recent Transfers",
-            "type": "array"
-          },
-          "roster": {
-            "items": {
-              "$ref": "#/components/schemas/SuperadminDrillRosterRow"
-            },
-            "title": "Roster",
-            "type": "array"
-          },
           "stats_30d": {
             "$ref": "#/components/schemas/SuperadminDrillStats"
           },
@@ -28151,8 +27680,6 @@
         "required": [
           "store",
           "team",
-          "roster",
-          "recent_transfers",
           "stats_30d"
         ],
         "title": "SuperadminStoreDrillResponse",
@@ -28790,54 +28317,6 @@
           "is_active"
         ],
         "title": "SuperadminToggleActiveResponse",
-        "type": "object"
-      },
-      "SuperadminTopReferrer": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "title": "Code",
-            "type": "string"
-          },
-          "redeemed": {
-            "title": "Redeemed",
-            "type": "integer"
-          },
-          "reward_total_cents": {
-            "title": "Reward Total Cents",
-            "type": "integer"
-          },
-          "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slug"
-          },
-          "store_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Store Name"
-          }
-        },
-        "required": [
-          "store_name",
-          "slug",
-          "code",
-          "redeemed",
-          "reward_total_cents"
-        ],
-        "title": "SuperadminTopReferrer",
         "type": "object"
       },
       "SuperadminUserListResponse": {
@@ -46688,8 +46167,7 @@
                   "discriminator": {
                     "mapping": {
                       "admin": "#/components/schemas/AdminDashboard",
-                      "employee": "#/components/schemas/EmployeeDashboard",
-                      "superadmin": "#/components/schemas/SuperadminDashboard"
+                      "employee": "#/components/schemas/EmployeeDashboard"
                     },
                     "propertyName": "role"
                   },
@@ -46699,9 +46177,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/EmployeeDashboard"
-                    },
-                    {
-                      "$ref": "#/components/schemas/SuperadminDashboard"
                     }
                   ],
                   "title": "Response 200 Dashboard Summary Dashboard Summary Get"
@@ -59967,7 +59442,7 @@
     },
     "/superadmin/dashboard": {
       "get": {
-        "description": "Platform-wide KPIs, signup trends, plan breakdown, transfer\nvolume, and recent activity for the superadmin dashboard.",
+        "description": "The platform dashboard's store counts: every store, the ones not\ndisabled, and the stores on a trial, a paid plan or no plan.",
         "operationId": "dashboard_route_superadmin_dashboard_get",
         "parameters": [
           {
@@ -62351,127 +61826,6 @@
         ]
       }
     },
-    "/superadmin/stores/{store_id}/audit-log": {
-      "get": {
-        "description": "The store's own activity: the same merged operator + transfer\nfeed its admin sees on /app/admin/audit-log\n(``Admin.Services.audit_log.list_audit_rows``), read by the\nsuperadmin from the store page. Rows written during an\nimpersonation carry \"(via superadmin \u2026)\" in the actor name.",
-        "operationId": "store_audit_log_route_superadmin_stores__store_id__audit_log_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "store_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Store Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "target",
-            "required": false,
-            "schema": {
-              "default": "",
-              "maxLength": 40,
-              "title": "Target",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "action",
-            "required": false,
-            "schema": {
-              "default": "",
-              "maxLength": 40,
-              "title": "Action",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "minimum": 1,
-              "title": "Page",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "per_page",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Per Page",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuperadminStoreAuditLogResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Store Audit Log Route",
-        "tags": [
-          "superadmin"
-        ]
-      }
-    },
     "/superadmin/stores/{store_id}/clear-retention": {
       "post": {
         "description": "Cancel a store's retention timer so the purge cron will\nleave it alone \u2014 does NOT reactivate the Stripe subscription\n(that goes through Checkout). Use when:\n  * a stuck `customer.subscription.deleted` retry stamped a\n    fresh window on a near-expired store\n  * the operator asks for an extension while they decide\n    whether to reactivate\n  * forensic / support-investigation hold",
@@ -62722,7 +62076,7 @@
     },
     "/superadmin/stores/{store_id}/drill": {
       "get": {
-        "description": "Read-only deep view of a store's data for support.",
+        "description": "The platform's view of one store: its account (plan, trial,\nfreeze, comp), its logins and its last 30 days in numbers. The\nstore's own records (transfers, employees, activity) are read by\nsigning in as the store, not from here.",
         "operationId": "store_drill_route_superadmin_stores__store_id__drill_get",
         "parameters": [
           {

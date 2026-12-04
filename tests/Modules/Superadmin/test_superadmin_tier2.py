@@ -71,8 +71,10 @@ class TestStoreDrill:
         data = resp.json()
         assert data["store"]["id"] == store_id
         assert "team" in data
-        assert "roster" in data
-        assert "recent_transfers" in data
+        # The store's own data (roster, transfers, activity) is read by
+        # signing in as the store, not from the platform page.
+        assert "roster" not in data
+        assert "recent_transfers" not in data
         assert "stats_30d" in data
         assert "transfer_count" in data["stats_30d"]
         assert "volume" in data["stats_30d"]
@@ -300,13 +302,12 @@ class TestDashboard:
     def test_returns_dashboard_data(self, client, sa_headers):
         resp = client.get("/api/v2/superadmin/dashboard", headers=sa_headers)
         assert resp.status_code == 200
-        data = resp.json()
-        assert "total_stores" in data
-        assert "estimated_mrr" in data
-        assert "signup_labels" in data
-        assert "plan_dist" in data
-        assert "activity" in data
-        assert "mrr_trend" in data
+        # The five store counts and nothing else: revenue, signups,
+        # churn, volume and activity left the dashboard (2026-12-04).
+        assert set(resp.json()) == {
+            "total_stores", "active_count", "trial_count",
+            "paid_count", "inactive_count",
+        }
 
     def test_requires_superadmin(self, client):
         resp = client.get("/api/v2/superadmin/dashboard")

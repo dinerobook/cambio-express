@@ -11,8 +11,6 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from api.Modules.Admin.Requests.audit_log import AdminAuditRow
-
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -21,71 +19,12 @@ class _Strict(BaseModel):
 # ── Dashboard ────────────────────────────────────────────────────
 
 
-class SuperadminPlanCount(_Strict):
-    label: str
-    count: int
-
-
-class SuperadminCompanyVolume(_Strict):
-    company: str
-    count: int
-    total: float
-
-
-class SuperadminTopReferrer(_Strict):
-    store_name: str | None
-    slug: str | None
-    code: str
-    redeemed: int
-    reward_total_cents: int
-
-
-class SuperadminActivityRow(_Strict):
-    when: str
-    kind: str
-    store_name: str | None
-    detail: str
-    plan: str | None
-
-
-class SuperadminMrrTrend(_Strict):
-    labels: list[str]
-    values: list[int]
-
-
 class SuperadminDashboardResponse(_Strict):
     total_stores: int
     active_count: int
     trial_count: int
     paid_count: int
     inactive_count: int
-    estimated_mrr: int
-    new_stores_30d: int
-    new_stores_delta: int
-    churn_30d: int
-    churn_delta: int
-    basic_count: int
-    pro_count: int
-    basic_monthly: int
-    basic_yearly: int
-    pro_monthly: int
-    pro_yearly: int
-    basic_monthly_mrr: int
-    basic_yearly_mrr: int
-    pro_monthly_mrr: int
-    pro_yearly_mrr: int
-    signup_labels: list[str]
-    signup_direct: list[int]
-    signup_referral: list[int]
-    plan_dist: list[SuperadminPlanCount]
-    volume_by_company: list[SuperadminCompanyVolume]
-    total_volume_30d: float
-    total_transfers_30d: int
-    top_referrers: list[SuperadminTopReferrer]
-    direct_signups: int
-    referral_signups: int
-    activity: list[SuperadminActivityRow]
-    mrr_trend: SuperadminMrrTrend
 
 
 # ── Users ────────────────────────────────────────────────────────
@@ -276,25 +215,6 @@ class SuperadminDrillTeamMember(_Strict):
     last_login_at: str
 
 
-class SuperadminDrillRosterRow(_Strict):
-    id: int
-    name: str
-    is_active: bool
-
-
-class SuperadminDrillTransfer(_Strict):
-    id: int
-    send_date: str
-    sender_name: str
-    recipient_name: str
-    company: str
-    send_amount: float
-    fee: float
-    total_collected: float
-    status: str
-    created_at: str
-
-
 class SuperadminDrillStats(_Strict):
     transfer_count: int
     volume: float
@@ -304,17 +224,7 @@ class SuperadminDrillStats(_Strict):
 class SuperadminStoreDrillResponse(_Strict):
     store: SuperadminDrillStore
     team: list[SuperadminDrillTeamMember]
-    roster: list[SuperadminDrillRosterRow]
-    recent_transfers: list[SuperadminDrillTransfer]
     stats_30d: SuperadminDrillStats
-
-
-class SuperadminStoreAuditLogResponse(_Strict):
-    rows: list[AdminAuditRow]
-    total: int
-    page: int
-    per_page: int
-    total_pages: int
 
 
 # ── System health ────────────────────────────────────────────────
