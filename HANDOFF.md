@@ -423,8 +423,7 @@ crons → 100%).
   ~50 inline styles + dashTh/TdStyle constants;
   SuperadminFeatureFlags / OwnerBulkPermissions
   have no module.css; EditDailyBook's five duplicated
-  widget-card buttons + two raw tables; ReportDrilldown /
-  SuperadminBIDrilldown raw tables; Login hero SVG hexes
+  widget-card buttons + two raw tables; Login hero SVG hexes
   (intentional single-look illustration); four independent
   day/month stepper implementations (kit-extraction candidate).
 

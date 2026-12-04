@@ -638,6 +638,20 @@ needed if the kit had been checked first.
     customer directory (its own server export, `customers.update`)
     have none. Server CSVs defuse formulas the same way
     (`api/Core/Csv.py` `safe_cell`).
+  - **Report drilldowns — one screen.** Every report drilldown, the
+    store's, the owner's and the platform's BI reports alike, is
+    `components/ReportDrilldown.tsx` on the kit `<DataTable>`: the
+    title and trail, Print (and the BI page's Chart / Table / Both
+    `SegmentedControl`) in the header, the KPI tiles, then the table
+    with From / To, the row count and Export CSV in its `toolbar`
+    row. A report page hands `ReportDrilldown` its keys; the BI page
+    fills `ReportDrilldownFrame` from its own endpoint; both share the
+    period through `useReportPeriod` (`from` / `to` in the URL). The
+    CSV stays the server's file (`/api/v2/…/<slug>.csv` with the same
+    period and stores), downloaded by a kit `Button` in
+    `ds-filter-bar__end` — `exportCsv` writes the table's own columns
+    and is not used here. Never a second drilldown, a raw `<table>`
+    or a page-local filter row for a report (owner, 2026-12-03).
   - **Filter bar — one row of list tools.** A list's search,
     filters and the table's own actions sit on ONE row, the way
     premium dashboards do it (researched live, 2026-11-20: Vuexy's

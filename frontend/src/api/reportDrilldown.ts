@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
+import type { components } from "./openapi";
 
 export interface AggregatedTotals {
   // Most reports use these four keys. New batches (e.g. new-vs-returning,
@@ -73,6 +74,22 @@ export function useReportDrilldown(opts: UseReportDrilldownOpts) {
     queryFn: () =>
       api<ReportDrilldownResponse>(
         `/api/v2/reports/${opts.apiSlug}?${params.toString()}`,
+      ),
+  });
+}
+
+/** A platform BI report (`/api/v2/superadmin/reports/<slug>`): the
+ *  same `{rows, totals}` envelope, any field names, no store scope. */
+export type PlatformReportResponse =
+  components["schemas"]["SuperadminReportDrilldownResponse"];
+
+export function usePlatformReport(slug: string, from: string, to: string) {
+  const params = new URLSearchParams({ from, to });
+  return useQuery<PlatformReportResponse>({
+    queryKey: ["platform-report", slug, from, to],
+    queryFn: () =>
+      api<PlatformReportResponse>(
+        `/api/v2/superadmin/reports/${slug}?${params.toString()}`,
       ),
   });
 }
