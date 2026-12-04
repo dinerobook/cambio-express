@@ -6,7 +6,7 @@ always built. conftest checks every answer against its model, but a
 list that is empty in every other test proves nothing about its rows —
 so here each list carries at least one row: stores in every billing
 state, a referrer, transfers, email events, a bounced address, a
-roster, a store with its own permission rows, a sent email, and Stripe
+store with its own permission rows, a sent email, and Stripe
 / SMTP health on both the success and the failure branch.
 """
 from datetime import timedelta
@@ -28,10 +28,10 @@ def h(client):
 
 def _stores():
     """One store per billing-overview list, the test store as a
-    referrer with a redeemed code, transfers, a roster and a bounced
+    referrer with a redeemed code, transfers and a bounced
     admin email. Returns the test store's id."""
     from api.Modules.Billing.Models import ReferralCode
-    from api.Modules.Tenancy.Models import Store, StoreEmployee, User
+    from api.Modules.Tenancy.Models import Store, User
     from api.Modules.Webhooks.Models import EmailEvent
     now = utc_now()
     with db_session():
@@ -50,7 +50,6 @@ def _stores():
         ])
         db.session.add(ReferralCode(code="TESTREF", owner_store_id=home.id,
                                     redeemed_count=2))
-        db.session.add(StoreEmployee(store_id=home.id, name="Ana"))
         admin = db.session.query(User).filter_by(store_id=home.id).first()
         admin.email = "admin@test.com"
         admin.email_bounced_at = now
@@ -88,11 +87,9 @@ def test_email_log_rows_and_suppressed(client, h):
     assert data["suppressed"][0]["email"] == "admin@test.com"
 
 
-def test_store_drill_with_roster_and_transfers(client, h):
+def test_store_drill_with_transfer_stats(client, h):
     sid = _stores()
     data = client.get(f"{SA}/stores/{sid}/drill", headers=h).json()
-    assert data["roster"][0]["name"] == "Ana"
-    assert data["recent_transfers"][0]["company"] == "Intermex"
     assert data["stats_30d"]["transfer_count"] == 1
 
 

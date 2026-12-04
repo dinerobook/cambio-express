@@ -49,7 +49,6 @@ from api.Modules.Superadmin.Requests.responses import (
     SuperadminRetentionDryRunResponse,
     SuperadminRevokeSessionsResponse,
     SuperadminSetupProgressResponse,
-    SuperadminStoreAuditLogResponse,
     SuperadminStoreDrillResponse,
     SuperadminStoreEmailResponse,
     SuperadminSystemHealthResponse,
@@ -1002,11 +1001,14 @@ def store_drill_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """Read-only deep view of a store's data for support."""
+    """The platform's view of one store: its account (plan, trial,
+    freeze, comp), its logins and its last 30 days in numbers. The
+    store's own records (transfers, employees, activity) are read by
+    signing in as the store, not from here."""
     _gate(db, claims, "sa_stores", "read")
     from datetime import timedelta
     from api.Modules.Billing.Services.trial import get_trial_status
-    from api.Modules.Tenancy.Models import Store, StoreEmployee
+    from api.Modules.Tenancy.Models import Store
     from api.Modules.Owners.Services import OWNER_TRANSFER_EXCLUDED
     from api.Modules.Transfers.Models import Transfer
 
@@ -1023,35 +1025,6 @@ def store_drill_route(
          "is_active": bool(u.is_active), "has_2fa": bool(u.totp_enrolled_at),
          "last_login_at": _iso(u.last_login_at)}
         for u in users
-    ]
-
-    # Employees (roster names)
-    employees = (
-        db.query(StoreEmployee)
-        .filter(StoreEmployee.store_id == store_id)
-        .order_by(StoreEmployee.name)
-        .all()
-    )
-    roster = [
-        {"id": e.id, "name": e.name or "", "is_active": bool(e.is_active)}
-        for e in employees
-    ]
-
-    # Recent transfers (last 20)
-    recent_transfers = (
-        db.query(Transfer)
-        .filter(Transfer.store_id == store_id)
-        .order_by(Transfer.created_at.desc())
-        .limit(20)
-        .all()
-    )
-    transfers = [
-        {"id": t.id, "send_date": t.send_date or "",
-         "sender_name": t.sender_name or "", "recipient_name": t.recipient_name or "",
-         "company": t.company or "", "send_amount": float(t.send_amount or 0),
-         "fee": float(t.fee or 0), "total_collected": float(t.total_collected or 0),
-         "status": t.status or "", "created_at": _iso(t.created_at)}
-        for t in recent_transfers
     ]
 
     # Transfer stats
@@ -1094,8 +1067,6 @@ def store_drill_route(
             "comp_reason": store.comp_reason or "",
         },
         "team": team,
-        "roster": roster,
-        "recent_transfers": transfers,
         "stats_30d": {
             "transfer_count": transfer_count_30d,
             "volume": volume_30d,
@@ -1204,43 +1175,6 @@ def end_comp_route(
         ),
     )
     return _comp_response(s, stripe_resumed=bool(result["stripe_resumed"]))
-
-
-@router.get(
-    "/stores/{store_id}/audit-log", response_model=None,
-    responses={200: {"model": SuperadminStoreAuditLogResponse}},
-)
-def store_audit_log_route(
-    store_id: int = Path(..., ge=1),
-    target: str = Query("", max_length=40),
-    action: str = Query("", max_length=40),
-    page: int = Query(1, ge=1),
-    per_page: int = Query(50, ge=1, le=200),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict[str, Any]:
-    """The store's own activity: the same merged operator + transfer
-    feed its admin sees on /app/admin/audit-log
-    (``Admin.Services.audit_log.list_audit_rows``), read by the
-    superadmin from the store page. Rows written during an
-    impersonation carry "(via superadmin …)" in the actor name."""
-    _gate(db, claims, "sa_stores", "read")
-    from api.Modules.Admin.Services.audit_log import list_audit_rows
-    from api.Modules.Tenancy.Models import Store
-    if db.get(Store, store_id) is None:
-        raise HTTPException(status_code=404, detail="Store not found")
-    payload = list_audit_rows(
-        db, store_id=store_id,
-        target_filter=target.strip(), action_filter=action.strip(),
-        page=page, per_page=per_page,
-    )
-    return {
-        "rows": payload["rows"],
-        "total": payload["total"],
-        "page": payload["page"],
-        "per_page": payload["per_page"],
-        "total_pages": payload["total_pages"],
-    }
 
 
 @router.get(

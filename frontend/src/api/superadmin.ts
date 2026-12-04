@@ -387,35 +387,6 @@ export async function endComp(storeId: number) {
   );
 }
 
-export type StoreAuditLogResponse = Schemas["SuperadminStoreAuditLogResponse"];
-
-/** The store's own activity feed (what its admin sees on
- *  /app/admin/audit-log), read from the superadmin store page. */
-export function useStoreAuditLog(
-  storeId: number | undefined,
-  opts: { page?: number; target?: string; action?: string; perPage?: number } = {},
-) {
-  const page = opts.page ?? 1;
-  const perPage = opts.perPage ?? 50;
-  const target = opts.target ?? "";
-  const action = opts.action ?? "";
-  return useQuery<StoreAuditLogResponse>({
-    enabled: storeId != null,
-    queryKey: ["superadmin", "store-audit-log", storeId, page, target, action, perPage],
-    queryFn: () => {
-      const p = new URLSearchParams();
-      p.set("page", String(page));
-      p.set("per_page", String(perPage));
-      if (target) p.set("target", target);
-      if (action) p.set("action", action);
-      return api<StoreAuditLogResponse>(
-        `/api/v2/superadmin/stores/${storeId}/audit-log?${p.toString()}`,
-      );
-    },
-    placeholderData: (prev) => prev,
-  });
-}
-
 export interface StoreFeatureRow {
   key: string;
   label: string;

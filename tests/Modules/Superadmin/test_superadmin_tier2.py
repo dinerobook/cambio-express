@@ -71,8 +71,10 @@ class TestStoreDrill:
         data = resp.json()
         assert data["store"]["id"] == store_id
         assert "team" in data
-        assert "roster" in data
-        assert "recent_transfers" in data
+        # The store's own data (roster, transfers, activity) is read by
+        # signing in as the store, not from the platform page.
+        assert "roster" not in data
+        assert "recent_transfers" not in data
         assert "stats_30d" in data
         assert "transfer_count" in data["stats_30d"]
         assert "volume" in data["stats_30d"]

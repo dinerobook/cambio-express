@@ -629,9 +629,9 @@ plan — a paying store's Stripe subscription is PAUSED
 `end-comp` resumes collection and derives the plan from the
 subscription's price (no subscription → fresh trial). Columns
 `tenancy_store.comped_at` / `comp_reason` (revision
-`b7d2e4f6a1c3`). *Activity*: `GET /superadmin/stores/{id}/audit-log`
-is the store's own feed (`Admin.Services.audit_log.list_audit_rows`)
-on the store page, through the shared `components/AuditTable`.
+`b7d2e4f6a1c3`). A store's own data (transfers, employees, its
+activity) is not on the platform store page: the superadmin signs in
+as the store to read it (owner, 2026-12-04).
 *Tickets*: `GET /tickets/all` takes `q` (2+ chars), `store_id`,
 `page` / `per_page`; the queue page has a debounced search, a store
 filter and a pager, state in the URL.

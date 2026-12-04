@@ -11,7 +11,6 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from api.Modules.Admin.Requests.audit_log import AdminAuditRow
 
 
 class _Strict(BaseModel):
@@ -276,25 +275,6 @@ class SuperadminDrillTeamMember(_Strict):
     last_login_at: str
 
 
-class SuperadminDrillRosterRow(_Strict):
-    id: int
-    name: str
-    is_active: bool
-
-
-class SuperadminDrillTransfer(_Strict):
-    id: int
-    send_date: str
-    sender_name: str
-    recipient_name: str
-    company: str
-    send_amount: float
-    fee: float
-    total_collected: float
-    status: str
-    created_at: str
-
-
 class SuperadminDrillStats(_Strict):
     transfer_count: int
     volume: float
@@ -304,17 +284,7 @@ class SuperadminDrillStats(_Strict):
 class SuperadminStoreDrillResponse(_Strict):
     store: SuperadminDrillStore
     team: list[SuperadminDrillTeamMember]
-    roster: list[SuperadminDrillRosterRow]
-    recent_transfers: list[SuperadminDrillTransfer]
     stats_30d: SuperadminDrillStats
-
-
-class SuperadminStoreAuditLogResponse(_Strict):
-    rows: list[AdminAuditRow]
-    total: int
-    page: int
-    per_page: int
-    total_pages: int
 
 
 # ── System health ────────────────────────────────────────────────
