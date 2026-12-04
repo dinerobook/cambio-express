@@ -10,6 +10,7 @@ import {
   type BankRuleTemplateRow,
 } from "../api/bankSync";
 import { BankRuleForm } from "../components/BankRuleForm";
+import { canDo } from "../lib/access";
 import { BankRuleTemplateList } from "../components/BankRuleTemplateList";
 import { PageCrumbs } from "../components/PageCrumbs";
 import {
@@ -95,14 +96,13 @@ export default function SuperadminBankRuleTemplates() {
         {rows.length > 0 && (
           <BankRuleTemplateList
             rows={rows}
+            emptyTitle={t("saTpl.emptyTitle")}
+            // The row opens the template; the menu keeps Delete.
+            onRowClick={canDo("sa_bank_templates.update") ? (row) => setEditing(row) : undefined}
             action={(row) => (
               <RowActions
                 title={row.name}
                 actions={[
-                  {
-                    label: t("common.edit"), onClick: () => setEditing(row),
-                    perm: "sa_bank_templates.update",
-                  },
                   {
                     label: t("common.delete"), tone: "danger", onClick: () => setPendingDelete(row),
                     perm: "sa_bank_templates.delete",

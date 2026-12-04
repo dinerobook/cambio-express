@@ -65,8 +65,14 @@ function renderPage() {
 }
 
 async function item(name: string) {
-  const cell = await screen.findByText(name, { selector: "span" });
-  return within(cell.closest("li") as HTMLElement);
+  const cell = await screen.findByText(name, { selector: "strong" });
+  return within(cell.closest("tr") as HTMLElement);
+}
+
+// "Add grade" opens a popup from the page header.
+async function openAdd() {
+  await userEvent.click(await screen.findByRole("button", { name: "Add grade" }));
+  return within(await screen.findByRole("dialog"));
 }
 
 beforeEach(() => {
@@ -94,30 +100,34 @@ describe("FuelGrades", () => {
   it("adds a grade, offering the numbers the register sold", async () => {
     addFuelGrade.mockResolvedValue(grades());
     renderPage();
-    const add = await screen.findByRole("button", { name: "Add grade" });
+    const dialog = await openAdd();
+    const add = dialog.getByRole("button", { name: "Add grade" });
     expect(add).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "005" }));
-    expect(screen.getByLabelText(/^Register grade number/)).toHaveValue("005");
-    await userEvent.type(screen.getByLabelText(/^Name/), " Kerosene ");
-    await userEvent.click(screen.getByRole("button", { name: "Blend" }));
+    await userEvent.click(dialog.getByRole("button", { name: "005" }));
+    expect(dialog.getByLabelText(/^Register grade number/)).toHaveValue("005");
+    await userEvent.type(dialog.getByLabelText(/^Name/), " Kerosene ");
+    await userEvent.click(dialog.getByRole("button", { name: "Blend" }));
     await userEvent.click(add);
     await waitFor(() => expect(addFuelGrade).toHaveBeenCalledWith("005", "Kerosene", "blend"));
     expect(await screen.findByText("Kerosene added.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("says why a grade could not be added", async () => {
     addFuelGrade.mockRejectedValue(new ApiError(422, "Grade number 001 is already set up.", {}));
     renderPage();
-    await userEvent.type(await screen.findByLabelText(/^Register grade number/), "001");
-    await userEvent.type(screen.getByLabelText(/^Name/), "Unleaded");
-    await userEvent.click(screen.getByRole("button", { name: "Add grade" }));
-    expect(await screen.findByText("Grade number 001 is already set up.")).toBeInTheDocument();
+    const dialog = await openAdd();
+    await userEvent.type(dialog.getByLabelText(/^Register grade number/), "001");
+    await userEvent.type(dialog.getByLabelText(/^Name/), "Unleaded");
+    await userEvent.click(dialog.getByRole("button", { name: "Add grade" }));
+    expect(await dialog.findByText("Grade number 001 is already set up.")).toBeInTheDocument();
   });
 
   it("sets a blend's mix: shares of the grades with a tank, adding up to 100%", async () => {
     updateFuelGrade.mockResolvedValue(grades());
     renderPage();
-    await userEvent.click((await item("Plus")).getByRole("button", { name: "Edit" }));
+    await item("Plus");
+    await userEvent.click(screen.getByRole("button", { name: "Open Plus" }));
     const dialog = within(await screen.findByRole("dialog"));
     const regular = dialog.getByLabelText("Share of Regular");
     expect(regular).toHaveValue(66);
@@ -157,7 +167,7 @@ describe("FuelGrades", () => {
     renderPage();
     await item("Regular");
     expect(screen.queryByRole("button", { name: "Add grade" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Open / })).not.toBeInTheDocument();
   });
 
   it("tells a store without the fuel book so", async () => {

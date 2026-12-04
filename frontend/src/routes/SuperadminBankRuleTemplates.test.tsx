@@ -57,7 +57,8 @@ function setup(routes: Record<string, MockHandler> = {}) {
 }
 
 function rowFor(name: string) {
-  const li = screen.getAllByRole("listitem").find((el) => el.textContent?.includes(name));
+  const li = [...document.querySelectorAll<HTMLElement>("tbody tr")]
+    .find((el) => el.textContent?.includes(name));
   if (!li) throw new Error(`no template row ${name}`);
   return li;
 }
@@ -133,7 +134,8 @@ describe("Superadmin rule templates", () => {
       },
     });
     await screen.findByText("Intermex commission deposit");
-    await userEvent.click(within(rowFor("Intermex commission deposit")).getByRole("button", { name: "Edit" }));
+    // The row opens the template (no Edit in its menu).
+    await userEvent.click(rowFor("Intermex commission deposit"));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Edit template")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Template name")).toHaveValue("Intermex commission deposit");
