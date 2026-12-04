@@ -1,10 +1,10 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import SupportTickets from "./SupportTickets";
 import { ApiError } from "../lib/api";
-import { renderRoute, renderRouteWithGuard, signInAs } from "../test/renderRoute";
+import { renderRoute, signInAs } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
@@ -157,25 +157,22 @@ describe("SupportTickets", () => {
     expect(screen.getByText(/Navigated to \/superadmin\/tickets/)).toBeInTheDocument();
   });
 
-  it("asks before leaving a typed ticket; a submitted one leaves freely", async () => {
+  it("writes a ticket in a popup; closing it keeps what was typed", async () => {
     createTicket.mockResolvedValue({ ticket: ticket(3, "Help") });
-    const { router } = renderRouteWithGuard(<SupportTickets />, { path: "/account/tickets" });
+    renderPage();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "+ New ticket" }));
-    // Picking a category alone is not work to protect.
-    await user.selectOptions(screen.getByLabelText("Category"), "feature");
-    expect(screen.queryByText("Unsaved changes")).toBeNull();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
     await user.type(screen.getByPlaceholderText("Brief summary"), "Help");
-    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
-    act(() => { void router.navigate("/dashboard"); });
-    await user.click(await screen.findByRole("button", { name: "Keep editing" }));
-    expect(screen.getByPlaceholderText("Brief summary")).toHaveValue("Help");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
+    await user.click(screen.getByRole("button", { name: "+ New ticket" }));
+    expect(screen.getByPlaceholderText("Brief summary")).toHaveValue("Help");
     await user.type(screen.getByPlaceholderText(/Describe the issue/), "It broke");
     await user.click(screen.getByRole("button", { name: "Submit ticket" }));
     expect(await screen.findByText(/Ticket submitted/)).toBeInTheDocument();
-    act(() => { void router.navigate("/dashboard"); });
-    expect(await screen.findByText("Navigated to /dashboard")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("reads in Spanish, the new-ticket form included", async () => {

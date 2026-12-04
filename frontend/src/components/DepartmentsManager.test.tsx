@@ -99,7 +99,7 @@ describe("<DepartmentsManager>", () => {
     departments = [TOBACCO, LOTTERY];
     renderManager();
     expect(screen.getAllByRole("columnheader").map((h) => (h.textContent ?? "").replace(/[↕▲▼]/g, ""))).toEqual(
-      ["POS no", "Department", "Type", "Tax", "Min age", "NACS", "Status", "Actions"],
+      ["POS no", "Department", "Type", "Tax", "Min age", "NACS", "Status", ""],
     );
     const lottery = screen.getByText("LOTTERY").closest("tr")!;
     expect(within(lottery).getByText("14")).toBeInTheDocument();
@@ -175,7 +175,7 @@ describe("<DepartmentsManager>", () => {
   it("saves an edit as the complete register-number list and clears the age", async () => {
     departments = [TOBACCO];
     renderManager();
-    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Edit / }));
     const dialog = await screen.findByRole("dialog", { name: "Edit Tobacco" });
     const pos = within(dialog).getByLabelText(/^POS dept no/);
     expect(pos).toHaveValue("9");
@@ -225,7 +225,7 @@ describe("<DepartmentsManager>", () => {
     departments = [{ ...TOBACCO, tax_rate: 0.0825 }];
     renderManager();
     expect(screen.getByText("Taxable · 8.25%")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Edit / }));
     const dialog = await screen.findByRole("dialog", { name: "Edit Tobacco" });
     const rate = within(dialog).getByRole("textbox", { name: "Tax rate (%)" });
     expect(rate).toHaveValue("8.25");
@@ -249,13 +249,13 @@ describe("<DepartmentsManager>", () => {
     departments = [TOBACCO];
     renderManager();
     expect(screen.getAllByRole("columnheader").map((h) => (h.textContent ?? "").replace(/[↕▲▼]/g, ""))).toEqual(
-      ["N.º POS", "Departamento", "Tipo", "Impuesto", "Edad mín.", "NACS", "Estado", "Acciones"],
+      ["N.º POS", "Departamento", "Tipo", "Impuesto", "Edad mín.", "NACS", "Estado", ""],
     );
     expect(screen.getByText("activo")).toBeInTheDocument();
     const row = screen.getByText("Tobacco").closest("tr")!;
     expect(within(row).getByText("Mercancía")).toBeInTheDocument();
     expect(within(row).getByText("Gravable")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Editar" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Editar / }));
     const dialog = await screen.findByRole("dialog", { name: "Editar Tobacco" });
     expect(within(dialog).getByLabelText(/^Departamento principal/)).toHaveDisplayValue("Ninguno (principal)");
     expect(within(dialog).getByLabelText("Edad mínima")).toHaveDisplayValue("21+");

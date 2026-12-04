@@ -1,12 +1,15 @@
+import { useNavigate } from "react-router-dom";
+
 import {
   fetchSuperadminSetupProgress,
   useSuperadminSetupProgress,
   type SuperadminSetupProgressRow,
 } from "../api/superadmin";
+import { canAccess } from "../lib/access";
 import { csvDate, formatDate } from "../lib/datetime";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  ButtonLink, Card, DataTable, Input, PageHeader, PageShell, Pill,
+  Card, DataTable, Input, PageHeader, PageShell, Pill,
   Select, type DataColumn,
 } from "../components/ui";
 import styles from "./SuperadminSetupProgress.module.css";
@@ -127,19 +130,12 @@ function setupColumns(): DataColumn<SuperadminSetupProgressRow>[] {
     ),
     csv: progressLabel,
   },
-  {
-    key: "view", header: "", label: "", align: "right",
-    render: (r) => (
-      <ButtonLink to={`/superadmin/stores/${r.store_id}/drill`} tone="secondary" size="sm">
-        {t("common.view")}
-      </ButtonLink>
-    ),
-  },
   ];
 }
 
 export default function SuperadminSetupProgress() {
   const t = useT();
+  const navigate = useNavigate();
   const filters = useUrlFilterState({ q: "", status: "open" }, { pageSizeKey: "setup-progress" });
   const q = filters.params.q.trim();
   const status = STATUSES.some((s) => s.value === filters.params.status)
@@ -182,6 +178,11 @@ export default function SuperadminSetupProgress() {
           columns={setupColumns()}
           rows={data?.rows}
           rowKey={(r) => r.store_id}
+          // A row opens its store (UI-STANDARDS §7 "Opening a row"),
+          // for anyone the store's page lets in.
+          onRowClick={canAccess("/superadmin/stores/0/drill")
+            ? (r) => navigate(`/superadmin/stores/${r.store_id}/drill`) : undefined}
+          rowLabel={(r) => t("common.openNamed", { name: r.name })}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}
           emptyTitle={status === "open"

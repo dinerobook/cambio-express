@@ -9,7 +9,7 @@ import { getCurrentIdentity } from "../lib/auth";
 import { csvDate, formatDate } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  Button, ButtonLink, Card, DataTable, Empty, Field, Input, PageHeader,
+  Button, Card, DataTable, Empty, Field, Input, PageHeader,
   PageShell, Pill, Select, type CsvColumn, type DataColumn,
 } from "../components/ui";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
@@ -74,16 +74,6 @@ function returnCheckColumns(t: Translate): DataColumn<ReturnCheckRow>[] {
   },
   { key: "status", header: t("transfer.status"), sortKey: "status", render: (r) => <ReturnCheckStatusPill status={r.status} />,
     csv: (r) => returnCheckStatusLabel(r.status) },
-  {
-    // The explicit, discoverable action; the whole row opens the
-    // same page for a cashier who taps any cell.
-    key: "edit", header: "", label: "", align: "right",
-    render: (r) => (
-      <ButtonLink to={`/return-checks/${r.id}/edit`} tone="secondary" size="sm">
-        {t("returnCheck.editOrPay")}
-      </ButtonLink>
-    ),
-  },
   ];
 }
 

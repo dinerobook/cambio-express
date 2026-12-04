@@ -171,7 +171,6 @@ function ItemsTab() {
         <RowActions
           title={i.name}
           actions={[
-            { label: t("common.edit"), tone: "primary", onClick: () => setEditing(i) },
             {
               label: i.is_active ? t("dept.deactivate") : t("dept.reactivate"),
               tone: i.is_active ? "warning" : "primary",
