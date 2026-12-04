@@ -1,8 +1,8 @@
 # BankSync — read before editing
 
 Loaded automatically when Claude reads a file in this module. The full
-rules (the three category families, booking, rules, rule templates,
-matching, audit) are in `INVARIANTS.md`, imported below. SPA files that
+rules (the three category families, booking, rules, the removed rule
+templates, matching, audit) are in `INVARIANTS.md`, imported below. SPA files that
 count as BankSync files: `frontend/src/api/bankSync.ts`,
 `routes/BankTransactions.tsx`, `routes/BankRules.tsx`,
 `routes/BankMatching.tsx`, `components/BankRuleForm.tsx`.

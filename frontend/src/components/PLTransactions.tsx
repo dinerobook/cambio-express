@@ -182,10 +182,7 @@ export function PLTransactions({
             const txnId = r.txn_id;
             const suggestion = r.status === "to_review" && r.suggested_slug ? (
               <span className={styles.suggestion}>
-                <span
-                  title={tr(r.suggested_source === "template"
-                    ? "plTx.suggestedTemplate" : "plTx.suggestedHistory")}
-                >
+                <span title={tr("plTx.suggestedHistory")}>
                   {tr("plTx.suggested", {
                     category: catLabels.get(r.suggested_slug) ?? r.suggested_slug,
                   })}

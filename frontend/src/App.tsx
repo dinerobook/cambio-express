@@ -133,7 +133,6 @@ const SignupOwner = lazy(() => import("./routes/SignupOwner"));
 const Subscribe = lazy(() => import("./routes/Subscribe"));
 const SubscribeSuccess = lazy(() => import("./routes/SubscribeSuccess"));
 const SuperadminAnnouncements = lazy(() => import("./routes/SuperadminAnnouncements"));
-const SuperadminBankRuleTemplates = lazy(() => import("./routes/SuperadminBankRuleTemplates"));
 const SuperadminAuditLog = lazy(() => import("./routes/SuperadminAuditLog"));
 const SuperadminDashboard = lazy(() => import("./routes/SuperadminDashboard"));
 const SuperadminDiscounts = lazy(() => import("./routes/SuperadminDiscounts"));
@@ -406,7 +405,6 @@ export default function App() {
               no duplicate pages); old links land on the Dashboard. */}
           <Route path="superadmin/controls"      element={<Navigate to="/superadmin/dashboard" replace />} />
           <Route path="superadmin/discounts"     element={<Gate><SuperadminDiscounts /></Gate>} />
-          <Route path="superadmin/bank-rule-templates" element={<Gate><SuperadminBankRuleTemplates /></Gate>} />
           <Route path="superadmin/reports"       element={<Gate><SuperadminReports /></Gate>} />
           <Route path="subscribe"             element={<Gate><Subscribe /></Gate>} />
           <Route path="subscribe/success"     element={<Gate><SubscribeSuccess /></Gate>} />

@@ -56,7 +56,6 @@ STAFF_AREA_GROUPS: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ..
         ("sa_announcements", PAGE),
         ("sa_announce_email", SWITCH),
         ("sa_maintenance", (READ, UPDATE)),
-        ("sa_bank_templates", PAGE),
     )),
     ("insight", (
         ("sa_billing", (READ,)),

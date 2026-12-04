@@ -416,7 +416,6 @@ export const NAV: NavGroup[] = [
       { to: "/owner/cross-store-defaults",      label: "Cross-store defaults", roles: ["owner"], icon: iconRollup(),   desc: "Shared settings for every store." },
       { to: "/owner/settings",                  label: "Owner settings",       roles: ["owner"], icon: iconSettings(), desc: "Your owner account preferences." },
       { to: "/superadmin/announcements",        label: "Announcements",  roles: ["superadmin", "staff"], icon: iconBanner(),      desc: "Banners and emails to stores." },
-      { to: "/superadmin/bank-rule-templates",  label: "Rule templates", roles: ["superadmin", "staff"], icon: iconRules(),       desc: "Bank rules every store can use." },
       { to: "/superadmin/maintenance",          label: "Maintenance",    roles: ["superadmin", "staff"], icon: iconMaintenance(), desc: "Maintenance mode and its message." },
     ],
   },

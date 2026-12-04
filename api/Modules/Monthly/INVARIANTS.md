@@ -340,11 +340,12 @@ P&L's Transactions tab lists what the statement is made of:
 A bank row to review carries `suggested_slug` / `suggested_source`
 (`Services/suggestions.py`), worked out on read, never stored:
 
-1. `history` — the store's newest tag (last 400 days) for a row with
-   the same words (`description_words`: no dates, no numbers, the
-   SPA's "Make a rule" reading) and money going the same way;
-2. `template` — an enabled platform rule template that fires on the
-   row, shown without the store pressing "Use" (owner, 2026-11-27).
+- `history` — the store's newest tag (last 400 days) for a row with
+  the same words (`description_words`: no dates, no numbers, the
+  SPA's "Make a rule" reading) and money going the same way. The only
+  source: platform rule templates (`template`) were removed with the
+  Rule templates page (owner, 2026-12-04); a row left in
+  `bank_rule_template` suggests nothing.
 
 Only a category the store may pick (`is_valid_bank_category`) is
 suggested. Nothing is tagged until a person accepts:

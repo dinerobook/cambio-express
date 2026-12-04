@@ -86,7 +86,7 @@ const STAFF_HOMES = [
   "/superadmin/announcements", "/superadmin/billing", "/superadmin/reports",
   "/superadmin/audit-log", "/superadmin/email-log", "/superadmin/permissions",
   "/superadmin/discounts",
-  "/superadmin/bank-rule-templates", "/superadmin/maintenance",
+  "/superadmin/maintenance",
   "/superadmin/health", "/superadmin/setup-progress",
 ];
 const STORE_MANAGERS = ["admin", "owner", "superadmin"];
@@ -254,7 +254,6 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/superadmin/email-log", perm: "sa_email_log.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/permissions", perm: "sa_permissions.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/discounts", perm: "sa_discounts.read", roles: PLATFORM_ROLES },
-  { path: "/superadmin/bank-rule-templates", perm: "sa_bank_templates.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/maintenance", perm: "sa_maintenance.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/health", perm: "sa_health.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/*", roles: ["superadmin"] },

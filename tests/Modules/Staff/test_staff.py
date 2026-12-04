@@ -102,7 +102,9 @@ def test_every_superadmin_route_is_gated(client, sa):
             assert resp.status_code in (403, 404, 422), (method, url, resp.status_code)
             if resp.status_code != 422:
                 checked += 1
-    assert checked > 40
+    # The walker found the platform's routes (fewer since the Feature
+    # flags and Rule templates pages went, 2026-12-04).
+    assert checked > 30
 
 
 # ── Sign-in and the gate ───────────────────────────────────────

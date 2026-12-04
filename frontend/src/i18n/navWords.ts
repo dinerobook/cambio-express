@@ -67,7 +67,6 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "Returned checks": "Cheques devueltos",
   "Roles & access": "Roles y acceso",
   "Store roles": "Roles de las tiendas",
-  "Rule templates": "Plantillas de reglas",
   "Schedule": "Horario",
   "Settings": "Configuración",
   "Store settings": "Configuración de la tienda",
