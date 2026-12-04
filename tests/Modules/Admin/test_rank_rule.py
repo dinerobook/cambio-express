@@ -481,10 +481,18 @@ def test_employee_cannot_edit_or_delete_a_role_an_admin_wears(
     finally:
         restore()
 
-    # The admin still edits and deletes the admin-worn role.
+    # The admin still edits the admin-worn role, and deletes it once
+    # nobody has it any more (a role in use is never deleted).
     r = client.put(
         f"/api/v2/admin/roles/{rid}", headers=_h(admin_tok),
         json={"name": "Managers"},
+    )
+    assert r.status_code == 200, r.text
+    r = client.delete(f"/api/v2/admin/roles/{rid}", headers=_h(admin_tok))
+    assert r.status_code == 409, r.text
+    r = client.put(
+        f"/api/v2/admin/users/{admin2}/role", headers=_h(admin_tok),
+        json={"role_id": None},
     )
     assert r.status_code == 200, r.text
     r = client.delete(f"/api/v2/admin/roles/{rid}", headers=_h(admin_tok))

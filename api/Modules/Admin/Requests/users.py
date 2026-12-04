@@ -27,6 +27,10 @@ class AdminUserRow(BaseModel):
     # by an employee with the Team permission. The SPA hides the edit controls; the
     # API refuses the write either way.
     can_manage: bool = True
+    # True for the store's only active Admin: the store side cannot
+    # change their role or switch their login off (only the platform
+    # can), so the SPA hides those controls.
+    is_last_admin: bool = False
 
 
 class AdminUserListResponse(BaseModel):

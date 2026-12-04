@@ -979,12 +979,16 @@ def refresh_route(
         _clear_access_token_cookie(response)
         _clear_refresh_token_cookie(response)
         raise HTTPException(status_code=401, detail=STORE_DISABLED_MESSAGE)
+    # The own store, or an open member store when the own store is
+    # disabled (``members.sign_in_store``).
+    from api.Modules.Auth.Services.members import sign_in_store
+    seat_store, seat_role = sign_in_store(db, user)
     perms = permissions_for(
-        user.role, db, store_id=user.store_id, user_id=user.id,
+        seat_role, db, store_id=seat_store, user_id=user.id,
     )
     new_access = issue_access_token(JWTIssuer(
-        sub=user.id, role=user.role or "",
-        store_id=user.store_id, permissions=perms,
+        sub=user.id, role=seat_role,
+        store_id=seat_store, permissions=perms,
         full_name=user.full_name or "",
         username=user.username,
         session_id=row.session_id,
@@ -1013,8 +1017,8 @@ def refresh_route(
         user_id=user.id,
         username=user.username,
         full_name=user.full_name or "",
-        role=user.role or "",
-        store_id=user.store_id,
+        role=seat_role,
+        store_id=seat_store,
         permissions=perms,
         refresh_jti=row.jti,
     )

@@ -108,5 +108,4 @@ class AccessRoleUpdateResponse(AccessRoleRow):
 
 class AccessRoleDeleteResponse(_Strict):
     deleted: str
-    detached: list[AffectedMember]
 

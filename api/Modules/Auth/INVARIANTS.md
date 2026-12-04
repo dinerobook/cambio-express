@@ -260,6 +260,16 @@ before it writes:
   name, the overlay routes, saved-role assignment). An employee
   with the Team permission therefore cannot touch admins. Peer
   admins may manage each other (a store runs on that).
+- **Every store keeps an Admin** (owner, 2026-12-04). The store side
+  can never change the role of, or switch off, the store's only
+  active Admin (own admin logins plus member Admins,
+  `members.store_admin_ids`): `PATCH /admin/users/{id}` answers 409
+  and the roster's `is_last_admin` hides those controls. Only the
+  superadmin can. Removing one of several Admins writes a "removed
+  Admin" line in the activity log.
+- **A saved role still given to someone is never deleted** (409
+  naming them, `RoleInUseError`); the page lists who has it instead
+  of offering Delete.
 - You may assign roles at or below your own rank only
   (`assignable_roles`), so an employee can never create or
   promote an admin.
@@ -601,11 +611,15 @@ tests: `tests/Modules/Auth/test_store_members.py`.
 - **Refresh** re-mints the own store; the SPA re-enters the store the
   device remembered (`db.owner_active_store`, a key name kept so no
   device forgets its store). The server persists no switch state.
-- **Not yet:** a disabled OWN store still locks the person out at
-  sign-in, even when a further store is open (the login and refresh
-  paths only know the own store). A store's own Team page does not
-  list or manage its members yet; the store's saved roles
-  (`store_role_id`) are reserved for a later part.
+- **A closed own store is not a lock-out** (owner, 2026-12-04: a
+  store whose subscription ended is disabled and just drops off the
+  person's list). Sign-in and refresh land on `sign_in_store`: the own
+  store when open, else the first open member store with the role
+  held there; only with no open store left is the person refused
+  (`user_locked_out_by_store` asks the same helper).
+- **Not yet:** a store's own Team page does not list or manage its
+  members; the store's saved roles (`store_role_id`) are reserved for
+  a later part.
 - **Retention.** Purging a store drops its member rows, and a purged
   store's own people stop working at other stores
   (`_purge_user_scoped_rows`).
@@ -1029,6 +1043,9 @@ What needs a security discussion FIRST:
 - `tests/Core/test_accountant_role.py` — the accountant role: the
   fixed grants, the route list walked over every route, revoke,
   store isolation, the rank rule.
+- `tests/Modules/Admin/test_last_admin.py` — every store keeps an
+  Admin (only the superadmin removes the last one), "removed Admin"
+  in the log, a closed own store signs in at an open member store.
 - `tests/Modules/Admin/test_rank_rule.py` — the rank rule: admin
   rows out of an employee's reach, the Team permission is not a
   store takeover, rejected matrix bodies write nothing.

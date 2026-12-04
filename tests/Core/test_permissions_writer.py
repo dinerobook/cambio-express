@@ -295,6 +295,12 @@ def test_role_update_that_fails_before_commit_changes_nobody(test_store_id):
     finally:
         with db_session():
             if role_id is not None:
+                # A role in use is never deleted: take the members out
+                # of it first.
+                from api.Modules.Tenancy.Models import User
+                for uid in (u1, u2):
+                    db.session.get(User, uid).store_role_id = None
+                db.session.flush()
                 delete_role(db.session, test_store_id, role_id)
                 db.session.commit()
         clear_user_permissions(test_store_id, u1)

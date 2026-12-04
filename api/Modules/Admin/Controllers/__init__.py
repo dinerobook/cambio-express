@@ -1023,7 +1023,18 @@ def export_admin_audit_log_csv_route(
 # ── Per-store user management ───────────────────────────────
 
 
-def _user_row(u, claims: dict[str, Any] | None = None) -> AdminUserRow:
+def _last_admin_id(db: Session, store_id: int) -> int | None:
+    """The id of the store's only active Admin, or None when it has
+    several (or none)."""
+    from api.Modules.Auth.Services.members import store_admin_ids
+    ids = store_admin_ids(db, store_id)
+    return next(iter(ids)) if len(ids) == 1 else None
+
+
+def _user_row(
+    u, claims: dict[str, Any] | None = None,
+    last_admin_id: int | None = None,
+) -> AdminUserRow:
     # module_access CSV → list: NULL = None (all store modules),
     # "" = [] (none of the optional modules) — see U-3 semantics
     # on the User model.
@@ -1048,6 +1059,7 @@ def _user_row(u, claims: dict[str, Any] | None = None) -> AdminUserRow:
         store_role_id=getattr(u, "store_role_id", None),
         store_role_name=_role_name_for(u),
         can_manage=_can_manage(claims, u) if claims else True,
+        is_last_admin=(last_admin_id is not None and u.id == last_admin_id),
     )
 
 
@@ -1132,7 +1144,10 @@ def list_users_route(
     rows = list_store_users(db, store_id)
     from api.Core.Permissions.ranks import assignable_roles
     return AdminUserListResponse(
-        rows=[_user_row(u, claims) for u in rows],
+        rows=[
+            _user_row(u, claims, _last_admin_id(db, store_id))
+            for u in rows
+        ],
         assignable_roles=assignable_roles(claims),
     )
 
@@ -1239,7 +1254,9 @@ def get_user_route(
     user = find_store_user(db, store_id, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
-    return AdminUserDetailResponse(user=_user_row(user, claims))
+    return AdminUserDetailResponse(
+        user=_user_row(user, claims, _last_admin_id(db, store_id)),
+    )
 
 
 @router.patch(
@@ -1265,6 +1282,7 @@ def update_user_route(
     fields = body.model_dump(exclude_unset=True)
     if fields.get("role") is not None:
         _require_assignable_role(claims, fields["role"])
+    _refuse_removing_last_admin(db, claims, store_id, user, fields)
     actor_id_raw = claims.get("sub")
     actor_id = int(actor_id_raw) if actor_id_raw is not None else None
     standing_before = (user.role, bool(user.is_active))
@@ -1314,6 +1332,16 @@ def update_user_route(
         f"updated user {user.username!r} "
         f"({', '.join(changed_keys) or 'no changes'})"
     )
+    if standing_before[0] == "admin" and (
+        user.role != "admin" or not user.is_active
+    ):
+        # Removing an Admin is its own line in the activity log
+        # (owner, 2026-12-04).
+        summary = (
+            f"removed Admin {user.username!r} "
+            + ("(login switched off)" if not user.is_active
+               else f"(now {user.role})")
+        )
     _audit_user_action(
         db, claims=claims, action="update",
         target_user=user, summary=summary,
@@ -1328,7 +1356,38 @@ def update_user_route(
     ):
         revoke_refresh_tokens(db, user_id=user.id)
     db.commit()
-    return _user_row(user, claims)
+    return _user_row(user, claims, _last_admin_id(db, store_id))
+
+
+LAST_ADMIN_MESSAGE = (
+    "This is the store's last Admin. Only the DineroBook platform "
+    "can remove them."
+)
+
+
+def _refuse_removing_last_admin(
+    db: Session, claims: dict[str, Any], store_id: int, user: Any,
+    fields: dict[str, Any],
+) -> None:
+    """A store always keeps at least one Admin; the store side can
+    never change the last one's role or switch their login off. Only
+    the superadmin can (owner, 2026-12-04). Editing yourself is the
+    self-edit guard's business (``SelfDemotionError``)."""
+    if (user.role or "") != "admin":
+        return
+    if str(claims.get("sub")) == str(user.id):
+        return
+    demoted = fields.get("role") not in (None, "admin")
+    switched_off = fields.get("is_active") is False
+    if not (demoted or switched_off):
+        return
+    from api.Modules.Auth.Services.members import is_last_admin
+    if is_last_admin(db, store_id, int(user.id)):
+        field = "role" if demoted else "is_active"
+        raise HTTPException(
+            status_code=409,
+            detail={"field_errors": {field: LAST_ADMIN_MESSAGE}},
+        )
 
 
 # ── Per-user permission overlays (R-1) ─────────────────────
@@ -1787,35 +1846,36 @@ def delete_role_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict:
-    """Delete a role. Members KEEP their current access and simply
-    stop being tracked — deleting a label must never change what
-    anyone can do, in either direction."""
+    """Delete a role nobody holds. A role still given to someone is
+    a 409 naming them (owner, 2026-12-04): give them another role
+    first."""
     require_permission(claims, "users", "update")
     store_id = resolve_store_scope(claims)
     _require_can_manage_role_members(db, claims, store_id, role_id)
     from api.Modules.Admin.Services.roles import (
-        RoleNotFoundError, delete_role,
+        RoleInUseError, RoleNotFoundError, delete_role,
     )
     try:
-        name, detached = delete_role(db, store_id, role_id)
+        name = delete_role(db, store_id, role_id)
     except RoleNotFoundError:
         raise HTTPException(status_code=404, detail="Role not found")
+    except RoleInUseError as exc:
+        names = ", ".join(_member_label(u) for u in exc.holders)
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"This role is still given to {names}. "
+                "Give them another role first."
+            ),
+        )
     _audit_admin_action(
         db, claims=claims, action="delete_access_role",
         target_type="store_role", target_id=str(role_id),
         target_label=name[:160],
-        summary=(
-            f"deleted access role {name!r} — {len(detached)} member(s) "
-            "kept their access"
-        ),
+        summary=f"deleted access role {name!r}",
     )
     db.commit()
-    return {
-        "deleted": name,
-        "detached": [
-            {"id": u.id, "name": _member_label(u)} for u in detached
-        ],
-    }
+    return {"deleted": name}
 
 
 @router.put(

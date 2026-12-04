@@ -233,9 +233,9 @@ export interface paths {
         post?: never;
         /**
          * Delete Role Route
-         * @description Delete a role. Members KEEP their current access and simply
-         *     stop being tracked — deleting a label must never change what
-         *     anyone can do, in either direction.
+         * @description Delete a role nobody holds. A role still given to someone is
+         *     a 409 naming them (owner, 2026-12-04): give them another role
+         *     first.
          */
         delete: operations["delete_role_route_admin_roles__role_id__delete"];
         options?: never;
@@ -7673,8 +7673,6 @@ export interface components {
         AccessRoleDeleteResponse: {
             /** Deleted */
             deleted: string;
-            /** Detached */
-            detached: components["schemas"]["AffectedMember"][];
         };
         /** AccessRoleListResponse */
         AccessRoleListResponse: {
@@ -8073,6 +8071,11 @@ export interface components {
             id: number;
             /** Is Active */
             is_active: boolean;
+            /**
+             * Is Last Admin
+             * @default false
+             */
+            is_last_admin: boolean;
             /** Module Access */
             module_access: string[] | null;
             /** Role */

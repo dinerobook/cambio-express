@@ -7,18 +7,10 @@
           "deleted": {
             "title": "Deleted",
             "type": "string"
-          },
-          "detached": {
-            "items": {
-              "$ref": "#/components/schemas/AffectedMember"
-            },
-            "title": "Detached",
-            "type": "array"
           }
         },
         "required": [
-          "deleted",
-          "detached"
+          "deleted"
         ],
         "title": "AccessRoleDeleteResponse",
         "type": "object"
@@ -1051,6 +1043,11 @@
           },
           "is_active": {
             "title": "Is Active",
+            "type": "boolean"
+          },
+          "is_last_admin": {
+            "default": false,
+            "title": "Is Last Admin",
             "type": "boolean"
           },
           "module_access": {
@@ -30118,7 +30115,7 @@
     },
     "/admin/roles/{role_id}": {
       "delete": {
-        "description": "Delete a role. Members KEEP their current access and simply\nstop being tracked \u2014 deleting a label must never change what\nanyone can do, in either direction.",
+        "description": "Delete a role nobody holds. A role still given to someone is\na 409 naming them (owner, 2026-12-04): give them another role\nfirst.",
         "operationId": "delete_role_route_admin_roles__role_id__delete",
         "parameters": [
           {

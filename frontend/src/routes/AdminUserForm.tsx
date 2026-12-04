@@ -191,6 +191,9 @@ export default function AdminUserForm() {
     if (!isEdit || !detail.data || !identity) return false;
     return detail.data.user.id === identity.user_id;
   }, [isEdit, detail.data, identity]);
+  // The store's only Admin: only the platform can change their role
+  // or switch their login off (owner, 2026-12-04).
+  const isLastAdmin = isEdit && detail.data?.user.is_last_admin === true;
 
   function set<K extends keyof typeof draft>(
     key: K, value: (typeof draft)[K],
@@ -459,12 +462,16 @@ export default function AdminUserForm() {
             label={t("userForm.accountType")}
             required
             error={fieldErrors.role}
-            hint={isSelf ? t("userForm.selfRole") : undefined}
+            hint={
+              isSelf ? t("userForm.selfRole")
+                : isLastAdmin ? t("userForm.lastAdmin")
+                  : undefined
+            }
           >
             <Select
               value={draft.role}
               onChange={(e) => set("role", e.target.value)}
-              disabled={busy || isSelf}
+              disabled={busy || isSelf || isLastAdmin}
             >
               {assignableRoles.includes("employee") && (
                 <option value="employee">{t("role.employee")}</option>
@@ -624,12 +631,16 @@ export default function AdminUserForm() {
             <Field
               label=""
               error={fieldErrors.is_active}
-              hint={isSelf ? t("userForm.selfActive") : undefined}
+              hint={
+                isSelf ? t("userForm.selfActive")
+                  : isLastAdmin ? t("userForm.lastAdmin")
+                    : undefined
+              }
             >
               <Checkbox
                 checked={draft.is_active}
                 onChange={(v) => set("is_active", v)}
-                disabled={busy || isSelf}
+                disabled={busy || isSelf || isLastAdmin}
               >
                 {t("userForm.accountActive")}
               </Checkbox>

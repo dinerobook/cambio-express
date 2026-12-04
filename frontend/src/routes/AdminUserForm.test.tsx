@@ -102,3 +102,28 @@ describe("AdminUserForm in Spanish", () => {
     expect(englishLeftovers(document.body, ["userForm.", "common.", "role."])).toEqual([]);
   });
 });
+
+describe("AdminUserForm — the store's only Admin", () => {
+  it("cannot change the role or switch the login off (owner, 2026-12-04)", async () => {
+    const user = {
+      id: 7, username: "boss@x.com", full_name: "Boss", role: "admin",
+      is_active: true, created_at: "", module_access: null,
+      has_custom_permissions: false, store_role_id: null,
+      store_role_name: "", can_manage: true, is_last_admin: true,
+    };
+    mockFetch(routes({
+      "GET /api/v2/admin/users/7": { body: { user } },
+      "GET /api/v2/admin/users/7/permissions": {
+        body: { matrix: {}, has_overrides: false, resources: [], actions: [] },
+      },
+    }));
+    renderRouteWithGuard(<AdminUserForm />, {
+      path: "/admin/users/:uid/edit", at: "/admin/users/7/edit",
+    });
+    expect(await screen.findByDisplayValue("Boss")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Account type/)).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Account is active" })).toBeDisabled();
+    expect(screen.getAllByText(/This is the store's only Admin\./).length)
+      .toBeGreaterThan(0);
+  });
+});

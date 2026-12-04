@@ -51,12 +51,15 @@ def store_id_is_disabled(db: Session, store_id: Any) -> bool:
 
 def user_locked_out_by_store(db: Session, user: Any) -> bool:
     """True when ``user`` may not sign in because their store is
-    disabled. The superadmin is never locked out here;
-    store-less platform logins (``store_id IS NULL``) have no store
-    to be disabled."""
+    disabled and no other store of theirs is open (a store member
+    signs in at an open store instead, ``members.sign_in_store``).
+    The superadmin is never locked out here; store-less platform
+    logins (``store_id IS NULL``) have no store to be disabled."""
     if (getattr(user, "role", "") or "") in _UNAFFECTED_ROLES:
         return False
-    return store_id_is_disabled(db, getattr(user, "store_id", None))
+    from api.Modules.Auth.Services.members import sign_in_store
+    store_id, _role = sign_in_store(db, user)
+    return store_id_is_disabled(db, store_id)
 
 
 def claims_locked_out_by_store(db: Session, claims: dict[str, Any]) -> bool:
