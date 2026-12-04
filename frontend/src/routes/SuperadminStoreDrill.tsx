@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, apiErrorMessage } from "../lib/api";
@@ -18,8 +18,8 @@ import { startImpersonation } from "../lib/impersonation";
 import {
   Alert, Button, Card, ConfirmDialog, EmptyState, ErrorState,
   Field, Input, KpiCard, KpiGrid, Loading, Modal, MoneyInput,
-  PageHeader, PageShell, Pill, Section, Select,
-  Switch, Textarea, useToast,
+  PageHeader, PageShell, Pill, Section, SectionTitle, Select,
+  Switch, TabsBar, TabsButton, Textarea, useToast,
   ModalActions,
 } from "../components/ui";
 import { t as translate, tn, tNodes, useT, type MessageKey } from "../i18n";
@@ -29,6 +29,7 @@ import styles from "./SuperadminStoreDrill.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { StoreFormModal } from "../components/StoreFormModal";
 import { RolePermissionsEditor } from "../components/RolePermissionsEditor";
+import { STORE_MODULE_GROUPS, storeModuleOf, type StoreModuleKey } from "../lib/storeModules";
 import type { components } from "../api/openapi";
 
 type DrillData = components["schemas"]["SuperadminStoreDrillResponse"];
@@ -375,15 +376,9 @@ export default function SuperadminStoreDrill() {
             </Section>
           </div>
 
-          <StoreFeaturesSection storeId={storeId} />
+          <StoreModulesSection storeId={data.store.id} />
 
           {canDo("sa_owner_links.read") && <OwnerLinksSection storeId={storeId} />}
-
-          {canDo("sa_store_permissions.read") && (
-            <Section title={t("saDrill.permissions")}>
-              <StorePermissionsPanel storeId={data.store.id} />
-            </Section>
-          )}
         </>
       )}
 
@@ -663,47 +658,34 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-// One store's role grid, from the superadmin side: only the roles
-// the platform lets a store change are shown. The shared
-// RolePermissionsEditor owns the grid, save, reset and unsaved bar.
-function StorePermissionsPanel({ storeId }: { storeId: number }) {
-  const t = useT();
-  return (
-    <RolePermissionsEditor
-      endpoint={`/api/v2/superadmin/stores/${storeId}/permissions`}
-      queryKey={["superadmin", "store-permissions", storeId]}
-      hideLockedRoles
-      readOnly={!canDo("sa_store_permissions.update")}
-      intro={
-        <p className={styles.permIntro}>
-          {t("saDrill.permIntro")}
-        </p>
-      }
-    />
-  );
-}
-
-
-// ── Owner links (U-5b concierge onboarding) ────────────────
+// Modules & permissions: one tab per part of a store's work (MSB,
+// Retail, Money, Store — lib/storeModules.ts, owner 2026-12-04),
+// each with that part's switches and its role permissions together.
 //
-// "We create the logins and connect the stores to the owner login
-// on the customer's instruction" — list the owners connected to
-// this store, connect an existing owner by username, disconnect
-// on request. Home-store links are protected server-side.
-
-// Modules, add-ons and platform flags as they apply to THIS store.
-// The switch sets a per-store override on the same endpoint the
+// A switch sets a per-store override on the same endpoint the
 // Feature-flags page uses; "Reset" clears it so the store follows
 // its business-type bundle (modules) or the global default again.
 // A module change reaches the store's users on their next shell
-// load (session-status carries the live module list).
+// load (session-status carries the live module list). The
+// permissions are this store's own grid; one editor holds every
+// tab, so a change survives a tab switch and Save sends it all.
 const FEATURE_KIND_LABEL: Record<StoreFeatureRow["kind"], MessageKey> = {
   module: "saDrill.kindModule", addon: "saDrill.kindAddon", flag: "saDrill.kindFlag",
 };
 
-function StoreFeaturesSection({ storeId }: { storeId: number | undefined }) {
+function StoreModulesSection({ storeId }: { storeId: number }) {
   const features = useStoreFeatures(storeId);
   const t = useT();
+  const [params, setParams] = useSearchParams();
+  const active = STORE_MODULE_GROUPS.find((g) => g.key === params.get("module"))
+    ?? STORE_MODULE_GROUPS[0];
+  function pick(key: StoreModuleKey) {
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("module", key);
+      return next;
+    }, { replace: true });
+  }
   const qc = useQueryClient();
   const toast = useToast();
   const toastApiError = useApiErrorToast();
@@ -716,7 +698,6 @@ function StoreFeaturesSection({ storeId }: { storeId: number | undefined }) {
   }
 
   async function setOverride(row: StoreFeatureRow, enabled: boolean) {
-    if (storeId == null) return;
     setBusyKey(row.key);
     try {
       await setStoreOverride(row.key, storeId, enabled);
@@ -733,7 +714,6 @@ function StoreFeaturesSection({ storeId }: { storeId: number | undefined }) {
   }
 
   async function reset(row: StoreFeatureRow) {
-    if (storeId == null) return;
     setBusyKey(row.key);
     try {
       await clearStoreOverride(row.key, storeId);
@@ -746,12 +726,21 @@ function StoreFeaturesSection({ storeId }: { storeId: number | undefined }) {
     }
   }
 
-  const rows = features.data?.rows ?? [];
+  const rows = (features.data?.rows ?? [])
+    .filter((row) => storeModuleOf("features", row.key) === active.key);
   // The override is the Feature-flags page's write: same right.
   const canOverride = canDo("sa_feature_flags.update");
   return (
     <Section title={t("saDrill.modules")}>
+      <TabsBar>
+        {STORE_MODULE_GROUPS.map((g) => (
+          <TabsButton key={g.key} active={g.key === active.key} onClick={() => pick(g.key)}>
+            {t(g.title)}
+          </TabsButton>
+        ))}
+      </TabsBar>
       <Card>
+        <SectionTitle>{t("saDrill.switches")}</SectionTitle>
         {features.isLoading && <Loading />}
         {features.isError && (
           <ErrorState
@@ -802,10 +791,30 @@ function StoreFeaturesSection({ storeId }: { storeId: number | undefined }) {
           </div>
         ))}
       </Card>
+      {canDo("sa_store_permissions.read") && (
+        <>
+          <SectionTitle>{t("saDrill.permissions")}</SectionTitle>
+          <RolePermissionsEditor
+            endpoint={`/api/v2/superadmin/stores/${storeId}/permissions`}
+            queryKey={["superadmin", "store-permissions", storeId]}
+            hideLockedRoles
+            readOnly={!canDo("sa_store_permissions.update")}
+            show={(resource) => storeModuleOf("resources", resource) === active.key}
+            intro={<p className={styles.permIntro}>{t("saDrill.permIntro")}</p>}
+          />
+        </>
+      )}
     </Section>
   );
 }
 
+
+// ── Owner links (U-5b concierge onboarding) ────────────────
+//
+// "We create the logins and connect the stores to the owner login
+// on the customer's instruction" — list the owners connected to
+// this store, connect an existing owner by username, disconnect
+// on request. Home-store links are protected server-side.
 
 function OwnerLinksSection({ storeId }: { storeId: number | undefined }) {
   const links = useStoreOwnerLinks(storeId);

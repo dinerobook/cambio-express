@@ -1,0 +1,65 @@
+import type { MessageKey } from "../i18n";
+
+// A store's work in four parts, the way its sidebar groups it
+// (owner, 2026-12-04): MSB (money services), Retail (convenience
+// store / gas station), Money (bank and P&L, used by both) and Store
+// (people, settings and reports, for every store). Each part names
+// its permission areas (`resources`, api/Core/Permissions) and its
+// modules, add-ons and flags (`features`, the keys of
+// GET /superadmin/stores/{id}/features). Every permission grid reads
+// its sections from here, and the superadmin store page shows one
+// tab per part with that part's switches and permissions together.
+
+export type StoreModuleKey = "msb" | "retail" | "money" | "store";
+
+export interface StoreModuleGroup {
+  key: StoreModuleKey;
+  title: MessageKey;
+  resources: string[];
+  features: string[];
+}
+
+export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
+  {
+    key: "msb",
+    title: "perm.groupMsb",
+    resources: [
+      "transfers", "customers", "batches", "return_checks",
+      "daily_book", "day_lock", "check_cashing", "check_cashing_manage",
+    ],
+    features: [
+      "module_money_services", "module_check_cashing", "check_desk",
+      "addon_tv_display",
+    ],
+  },
+  {
+    key: "retail",
+    title: "perm.groupRetail",
+    resources: ["day_close", "lottery", "catalog"],
+    features: [
+      "module_day_close", "module_lottery", "module_price_book",
+      "register_day_book", "fuel_book",
+    ],
+  },
+  {
+    key: "money",
+    title: "perm.groupFinance",
+    resources: ["bank_sync", "bank_dismiss", "monthly"],
+    features: ["bank_sync", "bank_matching", "pl_transactions"],
+  },
+  {
+    key: "store",
+    title: "perm.groupStore",
+    resources: ["users", "time_clock", "settings", "reports"],
+    features: ["multi_store_owner", "notification_bell"],
+  },
+];
+
+/** The part a store permission area or feature key belongs to. One
+ *  no part names (a flag added later) shows under Store, so nothing
+ *  is ever hidden. */
+export function storeModuleOf(
+  kind: "resources" | "features", key: string,
+): StoreModuleKey {
+  return STORE_MODULE_GROUPS.find((g) => g[kind].includes(key))?.key ?? "store";
+}

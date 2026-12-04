@@ -8,6 +8,7 @@ import SuperadminStoreDrill from "./SuperadminStoreDrill";
 import { ToastProvider } from "../components/ui";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { resourceLabel } from "../components/PermissionMatrixTable";
 
 // The superadmin store page: Sign in as, the comp plan modal + "End
 // comp", credit, edit, modules, owners and permissions. The store's own
@@ -341,6 +342,62 @@ describe("<SuperadminStoreDrill> destructive actions ask first", () => {
     await waitFor(() => expect(screen.queryByText("Unsaved changes")).toBeNull());
   });
 
+  it("shows modules and permissions together, one tab per part, and a change survives a tab switch", async () => {
+    permissions = {
+      ...NO_OVERRIDES, roles: ["employee"], editable_roles: ["employee"],
+      resources: ["transfers", "day_close", "bank_sync", "users", "brand_new_area"], actions: ["read"],
+      matrix: { employee: {
+        transfers: { read: false }, day_close: { read: false }, bank_sync: { read: false },
+        users: { read: false }, brand_new_area: { read: false },
+      } },
+      has_overrides: [],
+    };
+    const row = (key: string, label: string, kind = "flag") =>
+      ({ key, label, kind, description: "", default: true, override: null, effective: true });
+    featureRows = [
+      row("module_money_services", "Money services", "module"),
+      row("fuel_book", "Fuel book"),
+      row("bank_matching", "Bank matched to daily book"),
+      row("notification_bell", "Notification bell"),
+      row("brand_new_flag", "Brand new flag"),
+    ];
+    renderPage();
+    await screen.findByText("Maria Lopez");
+    const box = (resource: string) => screen.queryByLabelText(`View — ${resourceLabel(resource)} (employee)`);
+    const only = (labels: string[], resources: string[]) => {
+      for (const r of featureRows as { label: string }[]) {
+        if (labels.includes(r.label)) expect(screen.getByText(r.label)).toBeInTheDocument();
+        else expect(screen.queryByText(r.label)).toBeNull();
+      }
+      for (const r of ["transfers", "day_close", "bank_sync", "users", "brand_new_area"]) {
+        if (resources.includes(r)) expect(box(r)).not.toBeNull();
+        else expect(box(r)).toBeNull();
+      }
+    };
+
+    // MSB opens first.
+    expect(screen.getByRole("tab", { name: "MSB" })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(box("transfers")).not.toBeNull());
+    only(["Money services"], ["transfers"]);
+    await userEvent.click(box("transfers")!);
+
+    await userEvent.click(screen.getByRole("tab", { name: "Retail" }));
+    only(["Fuel book"], ["day_close"]);
+    await userEvent.click(screen.getByRole("tab", { name: "Money" }));
+    only(["Bank matched to daily book"], ["bank_sync"]);
+    // Store also holds anything no part names, so nothing is hidden.
+    await userEvent.click(screen.getByRole("tab", { name: "Store" }));
+    only(["Notification bell", "Brand new flag"], ["users", "brand_new_area"]);
+
+    // The MSB change is still there: one Save sends it.
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save permissions" }));
+    await waitFor(() => expect(api).toHaveBeenCalledWith(
+      "/api/v2/superadmin/stores/7/permissions",
+      { method: "PUT", json: { matrix: { employee: expect.objectContaining({ transfers: { read: true } }) } } },
+    ));
+  });
+
 describe("<SuperadminStoreDrill> in Spanish", () => {
   beforeEach(() => { setLanguage("es"); });
 
@@ -359,8 +416,8 @@ describe("<SuperadminStoreDrill> in Spanish", () => {
       return Promise.reject(new Error(`unexpected ${path}`));
     });
     featureRows = [
-      { key: "transfers", label: "Transfers", kind: "module", description: "", default: true, override: null, effective: true },
-      { key: "bank_sync", label: "bank_sync", kind: "flag", description: "", default: false, override: true, effective: true },
+      { key: "module_money_services", label: "Money services", kind: "module", description: "", default: true, override: null, effective: true },
+      { key: "check_desk", label: "check_desk", kind: "flag", description: "", default: false, override: true, effective: true },
     ];
     useStoreOwnerLinks.mockReturnValue({
       data: { rows: [{ owner_id: 9, username: "dueno", full_name: "", linked_at: "2026-09-02T00:00:00", is_active: false }] },
@@ -373,6 +430,12 @@ describe("<SuperadminStoreDrill> in Spanish", () => {
     expect(screen.getByText(/Esta tienda tiene el plan Pro/)).toHaveTextContent("El cobro de Stripe está en pausa.");
     expect(screen.getByText("período de gracia")).toBeInTheDocument();
     expect(screen.getByText("mensual")).toBeInTheDocument();
+    // The four parts of a store's work, as tabs; MSB is open.
+    for (const tab of ["MSB", "Tienda", "Dinero", "General de la tienda"]) {
+      expect(screen.getByRole("tab", { name: tab })).toBeInTheDocument();
+    }
+    expect(screen.getByRole("tab", { name: "MSB" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Módulos y complementos")).toBeInTheDocument();
     expect(screen.getByText("Módulo")).toBeInTheDocument();
     expect(screen.getByText("Interruptor de la plataforma")).toBeInTheDocument();
     expect(screen.getByText(/Cambiado \(predeterminado: desactivado\)/)).toBeInTheDocument();
