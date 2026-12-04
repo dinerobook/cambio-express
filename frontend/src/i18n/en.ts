@@ -5336,6 +5336,8 @@ export const en = {
   "fuel.grades.codeHint": "As the register sends it, like 001.",
   "fuel.grades.name": "Name",
   "fuel.grades.namePlaceholder": "Regular",
+  "fuel.grades.colNumber": "Grade number",
+  "fuel.grades.colMix": "Mix",
   "fuel.grades.kind": "Tank or blend",
   "fuel.grades.kindHint": "A blend is mixed at the pump and has no tank of its own.",
   "fuel.grades.add": "Add grade",

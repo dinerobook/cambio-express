@@ -6,9 +6,9 @@ import {
   type FuelGrade, type FuelGradeKind, type FuelGrades as FuelGradesData,
 } from "../api/fuel";
 import {
-  Alert, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field,
+  Alert, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, Field,
   InfoTip, Input, Loading, Modal, ModalActions, PageHeader, PageShell, Pill,
-  RowActions, SegmentedControl, useToast, SectionTitle,
+  RowActions, SegmentedControl, useToast, type DataColumn,
 } from "../components/ui";
 import { FuelTabs } from "../components/FuelTabs";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -17,7 +17,7 @@ import { ApiError, apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { formatDate } from "../lib/datetime";
 import { fmtQuantity } from "../lib/formatters";
-import { useT } from "../i18n";
+import { t as translate, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 import styles from "./FuelGrades.module.css";
 
@@ -36,6 +36,7 @@ export default function FuelGrades() {
   const { data, isLoading, isError, error, refetch, isFetching } = useFuelGrades();
   const canEdit = canDo("day_close.update");
   const [editing, setEditing] = useState<FuelGrade | null>(null);
+  const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<FuelGrade | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -55,7 +56,13 @@ export default function FuelGrades() {
   const head = (
     <>
       <PageCrumbs under="/fuel" current={t("fuel.tab.grades")} />
-      <PageHeader title={title} subtitle={t("fuel.grades.subtitle")} />
+      <PageHeader
+        title={title}
+        subtitle={t("fuel.grades.subtitle")}
+        actions={canEdit ? (
+          <Button onClick={() => setAdding(true)}>{t("fuel.grades.add")}</Button>
+        ) : undefined}
+      />
       <FuelTabs />
     </>
   );
@@ -102,64 +109,29 @@ export default function FuelGrades() {
     <PageShell>
       {head}
 
-      {canEdit && (
+      {adding && (
         <AddGrade
           registerCodes={data.register_codes}
+          onClose={() => setAdding(false)}
           onAdded={(next, name) => {
             replace(next);
+            setAdding(false);
             toast({ message: t("fuel.grades.added", { name }), tone: "success" });
           }}
         />
       )}
 
-      <Card padding="0">
-        {data.grades.length === 0 ? (
-          <EmptyState title={t("fuel.grades.none")} body={t("fuel.grades.noneBody")} />
-        ) : (
-          <ul className={styles.list}>
-            {data.grades.map((g) => (
-              <li key={g.id} className={styles.item}>
-                <div className={styles.itemMain}>
-                  <span className={styles.itemName}>{g.name}</span>
-                  <span className={styles.itemMeta}>
-                    <span className={styles.code}>
-                      {t("fuel.gradeNumber", { code: g.code })}
-                    </span>
-                    <Pill tone={g.kind === "tank" ? "neutral" : "info"}>
-                      {g.kind === "tank" ? t("fuel.kind.tank") : t("fuel.kind.blend")}
-                    </Pill>
-                  </span>
-                  {g.kind === "blend" && (
-                    <span className={g.blend.length ? styles.mix : `${styles.mix} ${styles.warn}`}>
-                      {g.blend.length
-                        ? g.blend.map((p) => t("fuel.mixPart", {
-                          percent: fmtQuantity(p.percent), grade: p.source_name,
-                        })).join(" · ")
-                        : t("fuel.mixNotSet")}
-                    </span>
-                  )}
-                </div>
-                <RowActions
-                  title={g.name}
-                  actions={[
-                    {
-                      label: t("fuel.grades.edit"),
-                      perm: "day_close.update",
-                      onClick: () => setEditing(g),
-                    },
-                    {
-                      label: t("fuel.grades.delete"),
-                      perm: "day_close.update",
-                      tone: "danger",
-                      hidden: g.in_use,
-                      onClick: () => { setDeleteError(null); setDeleting(g); },
-                    },
-                  ]}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
+      <Card>
+        <DataTable
+          columns={gradeColumns(canEdit, (g) => { setDeleteError(null); setDeleting(g); })}
+          rows={data.grades}
+          rowKey={(g) => g.id}
+          // The row opens the grade (UI-STANDARDS §7 "Opening a row").
+          onRowClick={canEdit ? (g) => setEditing(g) : undefined}
+          rowLabel={(g) => t("common.openNamed", { name: g.name })}
+          emptyTitle={t("fuel.grades.none")}
+          emptyBody={t("fuel.grades.noneBody")}
+        />
       </Card>
 
       {editing && (
@@ -191,11 +163,62 @@ export default function FuelGrades() {
 }
 
 
+function gradeColumns(
+  canEdit: boolean, onDelete: (g: FuelGrade) => void,
+): DataColumn<FuelGrade>[] {
+  const t = translate;
+  return [
+    { key: "name", header: t("fuel.grades.name"), render: (g) => <strong>{g.name}</strong> },
+    {
+      key: "code", header: t("fuel.grades.colNumber"),
+      render: (g) => <span className={styles.code}>{t("fuel.gradeNumber", { code: g.code })}</span>,
+    },
+    {
+      key: "kind", header: t("fuel.grades.kind"),
+      render: (g) => (
+        <Pill tone={g.kind === "tank" ? "neutral" : "info"}>
+          {g.kind === "tank" ? t("fuel.kind.tank") : t("fuel.kind.blend")}
+        </Pill>
+      ),
+    },
+    {
+      key: "mix", header: t("fuel.grades.colMix"),
+      render: (g) => (g.kind !== "blend" ? "—" : (
+        <span className={g.blend.length ? styles.mix : `${styles.mix} ${styles.warn}`}>
+          {g.blend.length
+            ? g.blend.map((p) => t("fuel.mixPart", {
+              percent: fmtQuantity(p.percent), grade: p.source_name,
+            })).join(" · ")
+            : t("fuel.mixNotSet")}
+        </span>
+      )),
+    },
+    {
+      key: "actions", header: "", label: "", align: "right",
+      render: (g) => (canEdit && !g.in_use ? (
+        <RowActions
+          title={g.name}
+          actions={[{
+            label: t("fuel.grades.delete"),
+            perm: "day_close.update",
+            tone: "danger",
+            onClick: () => onDelete(g),
+          }]}
+        />
+      ) : null),
+    },
+  ];
+}
+
+
+/** Add a grade: a popup the page header opens (UI-STANDARDS §2
+ *  "Popup or page"). */
 function AddGrade({
-  registerCodes, onAdded,
+  registerCodes, onAdded, onClose,
 }: {
   registerCodes: FuelGradesData["register_codes"];
   onAdded: (next: FuelGradesData, name: string) => void;
+  onClose: () => void;
 }) {
   const t = useT();
   const [code, setCode] = useState("");
@@ -212,9 +235,6 @@ function AddGrade({
     try {
       const next = await addFuelGrade(code.trim(), name.trim(), kind);
       onAdded(next, name.trim());
-      setCode("");
-      setName("");
-      setKind("tank");
     } catch (err) {
       setError(apiErrorMessage(err, t("fuel.grades.addFailed")));
     } finally {
@@ -223,9 +243,8 @@ function AddGrade({
   }
 
   return (
-    <Card>
-      <form className={styles.addForm} onSubmit={(e) => { void onSubmit(e); }}>
-        <SectionTitle>{t("fuel.grades.addTitle")}</SectionTitle>
+    <Modal open onClose={onClose} title={t("fuel.grades.addTitle")} disabled={busy}>
+      <form className="ds-form" onSubmit={(e) => { void onSubmit(e); }}>
         {error && <Alert tone="error">{error}</Alert>}
         <div className={styles.addFields}>
           <Field label={t("fuel.grades.code")} hint={t("fuel.grades.codeHint")} required>
@@ -255,11 +274,6 @@ function AddGrade({
               ]}
             />
           </Field>
-          <div className={styles.addButton}>
-            <Button type="submit" busy={busy} disabled={!code.trim() || !name.trim()}>
-              {t("fuel.grades.add")}
-            </Button>
-          </div>
         </div>
         {registerCodes.length > 0 && (
           <div className={styles.seen}>
@@ -277,8 +291,16 @@ function AddGrade({
             ))}
           </div>
         )}
+        <ModalActions>
+          <Button tone="secondary" type="button" onClick={onClose} disabled={busy}>
+            {t("common.cancel")}
+          </Button>
+          <Button type="submit" busy={busy} disabled={!code.trim() || !name.trim()}>
+            {t("fuel.grades.add")}
+          </Button>
+        </ModalActions>
       </form>
-    </Card>
+    </Modal>
   );
 }
 
