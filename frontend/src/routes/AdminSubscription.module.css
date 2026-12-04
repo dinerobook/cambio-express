@@ -1,3 +1,10 @@
+/* Settings → Billing: the tab's sections, stacked like a page's. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
 /* Page-specific styles for AdminSubscription.tsx. */
 
 .twoColGrid {

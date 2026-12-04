@@ -10,14 +10,16 @@ import {
 import { apiErrorMessage } from "../lib/api";
 import { AppLink,
   Alert, Button, ButtonLink, Card, ConfirmDialog, ErrorState, Loading,
-  PageHeader, PageShell, Pill, Empty, SectionTitle,
+  Pill, Empty, SectionTitle,
 } from "../components/ui";
 import styles from "./AdminSubscription.module.css";
-import { PageCrumbs } from "../components/PageCrumbs";
 import { t as translate, tn, tNodes, useT } from "../i18n";
 
-// /app/admin/subscription — current plan hero + account snapshot +
-// add-ons grid + cancel modal. Mirrors the legacy
+// Settings → Billing (/app/settings/billing): current plan hero +
+// account snapshot + add-ons grid + cancel modal. The store's ONE
+// billing page (owner, 2026-12-03: no duplicate pages); the old
+// /app/admin/subscription address forwards here, so the trial emails'
+// links keep working. A Settings tab, so no page shell of its own. Mirrors the legacy
 // /admin/subscription Jinja page; reads /api/v2/admin/subscription
 // for the page state, calls /api/v2/billing/portal for the
 // Manage / Cancel actions, and /api/v2/admin/addons/<key>/toggle
@@ -71,33 +73,16 @@ export default function AdminSubscription() {
   }
 
   if (error && !data) {
-    return (
-      <PageShell>
-        <PageHeader title={t("adminSub.title")} />
-        <ErrorState message={error} onRetry={() => { void load(); }} />
-      </PageShell>
-    );
+    return <ErrorState message={error} onRetry={() => { void load(); }} />;
   }
-  if (!data) {
-    return (
-      <PageShell>
-        <PageHeader title={t("adminSub.title")} />
-        <Loading />
-      </PageShell>
-    );
-  }
+  if (!data) return <Loading />;
 
   const { store, has_paid_plan, plan_label, plan_price } = data;
   const inactive = store.plan === "inactive";
   const trial = store.plan === "trial";
 
   return (
-    <PageShell>
-
-      <PageCrumbs under="/settings" current={t("adminSub.title")} />
-
-      <PageHeader title={t("adminSub.title")} />
-
+    <div className={styles.panel}>
       {error && <Alert tone="error">{error}</Alert>}
 
       {inactive && data.retention_days_left != null && (
@@ -274,7 +259,7 @@ export default function AdminSubscription() {
         onConfirm={() => handlePortal("cancel")}
         onCancel={() => setShowCancel(false)}
       />
-    </PageShell>
+    </div>
   );
 }
 

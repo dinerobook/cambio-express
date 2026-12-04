@@ -85,7 +85,7 @@ export default function OwnerBilling() {
       // Land on the page that can actually act: a store with no
       // paid plan needs the plan picker, one with a plan needs the
       // Stripe portal on its subscription page.
-      navigate(row.has_paid_plan ? "/admin/subscription" : "/subscribe");
+      navigate(row.has_paid_plan ? "/settings/billing" : "/subscribe");
     } catch (err) {
       toastApiError(err, t("ownerBill.openFailed"));
       setBusyId(null);

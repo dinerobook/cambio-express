@@ -301,11 +301,11 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     title: "Upgrade my plan",
     keywords: "plan upgrade subscribe basic pro stripe billing",
     body:
-      "<p>Settings → Subscription → pick a plan and click "
+      "<p>Settings → Billing → pick a plan and click "
       + "<strong>Subscribe</strong>. We use Stripe Checkout for "
       + "the hosted flow. Coupon / referral codes go in the "
       + "Stripe page if you have one.</p>",
-    deepLink: { label: "Open subscription", to: "/admin/subscription" },
+    deepLink: { label: "Open subscription", to: "/settings/billing" },
   },
   {
     title: "What happens when my trial ends?",

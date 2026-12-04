@@ -44,7 +44,7 @@ import { PageCrumbs } from "../components/PageCrumbs";
 // /app/settings — tabbed admin / account hub.  The route is a
 // LAYOUT route (this default export renders the page chrome +
 // `<Outlet />`); each tab is a child route mounted in App.tsx
-// (`SettingsGeneral`, `SettingsTeam`, `SettingsBilling`,
+// (`SettingsGeneral`, `SettingsTeam`, the billing tab (AdminSubscription),
 // `SettingsSecurity`).  Tab URLs are deep-linkable, browser back
 // works correctly, and each section's form-save logic stays
 // independent.
@@ -98,10 +98,6 @@ export function SettingsGeneral() {
       <OwnerAccessCard />
     </>
   );
-}
-
-export function SettingsBilling() {
-  return <SubscriptionCard />;
 }
 
 export function SettingsSecurity() {
@@ -530,59 +526,6 @@ function PasskeysCard() {
         onConfirm={() => { void doRemove(); }}
         onCancel={() => setPendingRemove(null)}
       />
-    </Card>
-  );
-}
-
-function SubscriptionCard() {
-  const identity = getCurrentIdentity();
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const t = useT();
-  const canManage =
-    identity?.role === "admin" ||
-    identity?.role === "owner" ||
-    identity?.role === "superadmin";
-  if (!canManage || identity?.store_id == null) return null;
-
-  async function openPortal() {
-    setErr(null);
-    setBusy(true);
-    try {
-      const { openBillingPortal } = await import("../api/billing");
-      const result = await openBillingPortal();
-      window.location.assign(result.url);
-    } catch (e) {
-      // 409 = no Stripe customer yet (trial store) — push to subscribe
-      if (e instanceof ApiError && e.status === 409) {
-        window.location.assign("/app/subscribe");
-        return;
-      }
-      setErr(apiErrorMessage(e, t("subscription.portalFailed")));
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card>
-      <SectionTitle>{t("subscription.title")}</SectionTitle>
-      <p className={styles.subscriptionInfo}>
-        {t("subscription.info")}
-      </p>
-      <div className={styles.actionsRow}>
-        <ButtonLink to="/subscribe" tone="primary">
-          {t("subscription.choose")}
-        </ButtonLink>
-        <Button
-          tone="secondary"
-          onClick={openPortal}
-          busy={busy}
-          disabled={busy}
-        >
-          {busy ? t("subscription.opening") : t("subscription.manage")}
-        </Button>
-      </div>
-      {err && <Alert tone="error">{err}</Alert>}
     </Card>
   );
 }
