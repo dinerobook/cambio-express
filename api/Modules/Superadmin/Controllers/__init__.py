@@ -308,7 +308,7 @@ def update_permissions_route(
     sa = platform_user(db, claims)
     affected = apply_matrix_update(
         db, store_id=None, matrix=body.matrix,
-        editable_roles=("admin", "employee"),
+        editable_roles=("employee",),
     )
     _audit_and_commit(
         db, sa,
@@ -1694,6 +1694,11 @@ def update_store_route(
             details=",".join(changed),
         )
     db.commit()
+    if "business_type" in changed:
+        # The business type picks the default modules: the Admin
+        # follows at once.
+        from api.Core.Permissions.admin_modules import forget_store_modules
+        forget_store_modules(int(s.id))
     return SuperadminStoreDetailResponse(store=_adapt_detail(s))
 
 
@@ -2391,8 +2396,8 @@ def superadmin_store_permissions_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict:
-    """Permission matrix for a specific store. Superadmin can see
-    and edit admin + employee roles."""
+    """Permission matrix for a specific store. Superadmin sees
+    admin + employee and edits employee (the Admin follows modules)."""
     _gate(db, claims, "sa_store_permissions", "read")
     from api.Modules.Tenancy.Models import Store
     store = db.get(Store, store_id)
@@ -2400,8 +2405,9 @@ def superadmin_store_permissions_route(
         raise HTTPException(status_code=404, detail="Store not found")
 
     from api.Core.Permissions import get_permission_matrix
+    # The Admin follows the store's modules (shown, never edited).
     visible_roles = ["admin", "employee"]
-    editable_roles = ["admin", "employee"]
+    editable_roles = ["employee"]
     result = get_permission_matrix(store_id, visible_roles, editable_roles)
     result["store_name"] = store.name or ""
     return result
@@ -2417,7 +2423,8 @@ def superadmin_update_store_permissions_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict:
-    """Replace a store's matrix for the admin and/or employee role."""
+    """Replace a store's Employee matrix. The Admin follows the
+    store's modules and is never edited (403)."""
     _gate(db, claims, "sa_store_permissions", "update")
     from api.Modules.Tenancy.Models import Store
     store = db.get(Store, store_id)
@@ -2425,7 +2432,7 @@ def superadmin_update_store_permissions_route(
         raise HTTPException(status_code=404, detail="Store not found")
     affected = apply_matrix_update(
         db, store_id=store_id, matrix=body.matrix,
-        editable_roles=("admin", "employee"),
+        editable_roles=("employee",),
     )
     sa = platform_user(db, claims)
     _audit_and_commit(
@@ -2460,7 +2467,7 @@ def superadmin_reset_store_permissions_route(
         raise HTTPException(status_code=404, detail="Store not found")
     apply_matrix_reset(
         db, store_id=store_id, role=body.role,
-        editable_roles=("admin", "employee"),
+        editable_roles=("employee",),
     )
     sa = platform_user(db, claims)
     _audit_and_commit(

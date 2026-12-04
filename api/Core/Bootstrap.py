@@ -91,8 +91,6 @@ DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
     ("bank_sync", "Bank sync (Stripe)",
      "Enable the Pro-tier Stripe Financial Connections bank sync for stores.",
      True),
-    ("multi_store_owner", "Multi-store owner portal",
-     "Allow store admins to generate owner invite codes.", True),
     # Off until a store is switched on (owner, 2026-10-21): the
     # owner's store first, every store once it has proven itself.
     # BankSync INVARIANTS.md "Matching".

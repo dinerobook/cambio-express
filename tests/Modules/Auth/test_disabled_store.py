@@ -242,10 +242,12 @@ def test_member_store_token_ends_when_that_store_is_disabled(client):
     tok = _login(client, "dis.member@test.com", home).json()["access_token"]
     store_tok = _switch(client, tok, other).json()["access_token"]
     h = _h(store_tok)
-    assert client.get("/api/v2/dayclose/departments", headers=h).status_code == 200
+    # A route of no module: the Admin there holds it whatever the
+    # store's modules (api/Core/Permissions/admin_modules.py).
+    assert client.get("/api/v2/admin/users", headers=h).status_code == 200
 
     _set_active(other, False)
-    assert client.get("/api/v2/dayclose/departments", headers=h).status_code == 401
+    assert client.get("/api/v2/admin/users", headers=h).status_code == 401
     # Their own store's token is untouched.
     assert client.get("/api/v2/auth/my-stores", headers=_h(tok)).status_code == 200
 

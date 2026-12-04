@@ -802,7 +802,14 @@ function StoreModulesSection({ storeId }: { storeId: number }) {
             hideLockedRoles
             readOnly={!canDo("sa_store_permissions.update")}
             show={(resource) => storeModuleOf("resources", resource) === active.key}
-            intro={<p className={styles.permIntro}>{t("saDrill.permIntro")}</p>}
+            intro={
+              <>
+                <p className={styles.permIntro}>{t("saDrill.permIntro")}</p>
+                {/* The Admin is not edited here: it follows the
+                    modules switched on above (owner, 2026-12-04). */}
+                <p className={styles.permIntro}>{t("permEditor.adminFollows")}</p>
+              </>
+            }
           />
         </>
       )}

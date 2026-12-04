@@ -74,14 +74,20 @@ def test_superadmin_reset_clears_the_override_and_audits(client, test_store_id):
     assert admin_name
 
 
-def test_reset_leaves_the_other_role_alone(client, test_store_id):
+def test_the_admin_row_follows_modules_and_is_never_reset(client, test_store_id):
+    """The Admin follows the store's modules: a leftover store row for
+    it is not an override, and resetting it is refused (owner,
+    2026-12-04)."""
     from api.Core.Permissions import set_store_permissions
     _restrict_employees(test_store_id)
     set_store_permissions(test_store_id, "admin", {"transfers": {"read": True}})
-    resp = client.post(_url(test_store_id), headers=_h(login_superadmin(client)),
-                       json={"role": "employee"})
+    sa = _h(login_superadmin(client))
+    resp = client.post(_url(test_store_id), headers=sa, json={"role": "admin"})
+    assert resp.status_code == 403
+    assert _audit_rows() == []
+    resp = client.post(_url(test_store_id), headers=sa, json={"role": "employee"})
     assert resp.status_code == 200
-    assert resp.get_json()["has_overrides"] == ["admin"]
+    assert resp.get_json()["has_overrides"] == []
 
 
 def test_reset_signs_the_roles_sessions_out(client, test_store_id):

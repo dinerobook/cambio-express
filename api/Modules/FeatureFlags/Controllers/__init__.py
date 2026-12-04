@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from api.Core.Audit import audit_superadmin
 from api.Core.Database import get_db
+from api.Core.Permissions.admin_modules import forget_store_modules
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Staff.Services import require_may_delete, require_platform
 from api.Modules.FeatureFlags.Requests import (
@@ -99,6 +100,8 @@ def create_route(
         details=f"enabled_by_default={body.enabled_by_default}",
     )
     db.commit()
+    # A flag may open or close a module: the Admin follows at once.
+    forget_store_modules()
     return FeatureFlagResponse(flag=_adapt(f))
 
 
@@ -121,6 +124,8 @@ def toggle_route(
         details=f"enabled_by_default={body.enabled_by_default}",
     )
     db.commit()
+    # A flag may open or close a module: the Admin follows at once.
+    forget_store_modules()
     return FeatureFlagResponse(flag=_adapt(f))
 
 
@@ -149,6 +154,8 @@ def delete_route(
         details=(f.label or "")[:80],
     )
     db.commit()
+    # A flag may open or close a module: the Admin follows at once.
+    forget_store_modules()
     return None
 
 
@@ -241,6 +248,8 @@ def upsert_override_route(
         details=f"enabled={body.enabled}",
     )
     db.commit()
+    # A flag may open or close a module: the Admin follows at once.
+    forget_store_modules()
     return StoreOverrideResponse(override=_adapt_override(o, store=store))
 
 
@@ -272,4 +281,6 @@ def clear_override_route(
         target_id=f"{key}:{store_id}",
     )
     db.commit()
+    # A flag may open or close a module: the Admin follows at once.
+    forget_store_modules()
     return None

@@ -311,17 +311,25 @@ class TestUnlockedDays:
         _c, jwt_ = make_employee_client(on)
         assert _kinds(client, _h(jwt_)) == []
 
-    def test_store_revoking_the_lock_switch_hides_it(self, client, admin, on):
+    def test_losing_the_lock_switch_hides_it(self, client, admin, on):
+        """The Admin role always holds the switch (it follows the
+        store's modules); a person's own overlay without it hides the
+        item for them."""
         from api.Core.Permissions import (
-            RBAC_DEFAULTS, set_store_permissions,
+            RBAC_DEFAULTS, set_user_permissions,
         )
+        from api.Modules.Tenancy.Models import User
         _report(on, TODAY - timedelta(days=1))
         assert "daily_book.unlocked" in _kinds(client, admin)
+        with db_session():
+            uid = db.session.query(User).filter_by(
+                store_id=on, role="admin",
+            ).first().id
         matrix: dict[str, dict[str, bool]] = {}
         for perm in RBAC_DEFAULTS["admin"]:
             r, a = perm.split(".", 1)
             matrix.setdefault(r, {})[a] = not (r == "day_lock")
-        set_store_permissions(on, "admin", matrix)
+        set_user_permissions(on, uid, matrix)
         assert "daily_book.unlocked" not in _kinds(client, admin)
 
     def test_uses_the_store_timezone(self, client, admin, on, today):

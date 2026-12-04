@@ -323,6 +323,13 @@ def _resolve_grants(role: str, store_id: int) -> set[tuple[str, str]]:
     """
     if role in FIXED_ROLE_GRANTS:
         return set(FIXED_ROLE_GRANTS[role])
+    if role == "admin":
+        # The Admin follows the store's modules (owner, 2026-12-04):
+        # every area of a module the store has, plus the areas of no
+        # module. No store or global row changes it
+        # (``admin_modules``).
+        from api.Core.Permissions.admin_modules import admin_grants
+        return admin_grants(int(store_id), RBAC_RESOURCES)
     e = _get_enforcer()
     store_rules = e.get_filtered_policy(0, role, str(store_id))
     if not store_rules:
@@ -843,7 +850,10 @@ def get_permission_matrix(
     for role in visible_roles:
         dom = str(store_id)
         store_rules = e.get_filtered_policy(0, role, dom)
-        if store_rules:
+        if role == "admin":
+            # Follows the store's modules; never "customized".
+            granted = _resolve_grants(role, store_id)
+        elif store_rules:
             has_overrides.append(role)
             # Same per-resource overlay as _resolve_grants, so the
             # UI shows the grants that are actually enforced.
@@ -881,7 +891,9 @@ def get_global_matrix() -> dict:
                 res, act = perm.split(".", 1)
                 granted.add((role, res, act))
 
-    roles = ["admin", "employee"]
+    # The Admin follows each store's modules (``admin_modules``), so
+    # there is no platform-wide Admin row to edit: Employee only.
+    roles = ["employee"]
     matrix: dict[str, dict[str, dict[str, bool]]] = {}
     for role in roles:
         matrix[role] = {}

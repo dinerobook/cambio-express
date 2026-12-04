@@ -26,7 +26,7 @@ def _second_store_admin(client):
     from api.Modules.Tenancy.Models import Store, User
     with db_session():
         s = Store(name="Lottery B", slug="lottery-b", email="b@x.com",
-                  plan="basic")
+                  plan="basic", business_type="cstore")  # Retail store: the Admin follows its modules.
         db.session.add(s)
         db.session.flush()
         u = User(store_id=s.id, username="admin-b@x.com",

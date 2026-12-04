@@ -92,7 +92,7 @@ def test_one_login_two_stores_with_a_role_at_each(client, test_store_id):
     assert "store.admin" in body["permissions"]
     there = body["access_token"]
     # The token works as an admin of the other store …
-    assert client.get("/api/v2/dayclose/departments",
+    assert client.get("/api/v2/admin/users",
                       headers=_h(there)).status_code == 200
     status = client.get("/api/v2/auth/session-status", headers=_h(there))
     assert status.json()["store_name"] == "Other Store"

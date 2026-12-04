@@ -142,7 +142,8 @@ def test_another_store_may_use_the_same_number(client, test_store_id):
     h = _admin(client, test_store_id)
     _create(client, h, name="BEER", pos_codes=["4"])
     with db_session():
-        s = Store(name="Dept B", slug="dept-setup-b", email="db@x.com", plan="basic")
+        s = Store(name="Dept B", slug="dept-setup-b", email="db@x.com", plan="basic",
+                  business_type="cstore")  # Retail store: the Admin follows its modules.
         db.session.add(s)
         db.session.flush()
         u = User(store_id=s.id, username="admin-dsb@x.com", full_name="Admin B", role="admin")

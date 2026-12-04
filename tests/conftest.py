@@ -14,6 +14,9 @@ os.environ.setdefault("STRIPE_WEBHOOK_SECRET", "whsec_test_secret")
 # tests/test_rate_limiting.py). Force-set (not setdefault) so a
 # stray RATELIMIT_ENABLED=1 in the shell can't break CI.
 os.environ["RATELIMIT_ENABLED"] = "0"
+# The Admin follows the store's modules; a test that switches one
+# reads the change at once (api/Core/Permissions/admin_modules.py).
+os.environ["ADMIN_MODULES_CACHE_SECONDS"] = "0"
 
 import pytest
 from datetime import date, timedelta

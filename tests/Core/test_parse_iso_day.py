@@ -11,6 +11,7 @@ import pytest
 from fastapi import HTTPException
 
 from api.Core.Clock import parse_iso_day
+from tests._modules import turn_on_retail
 from tests.conftest import login_admin
 
 
@@ -43,6 +44,9 @@ def test_bad_values_are_422_naming_the_field(raw):
 
 
 def _h(client, store_id):
+    # The test store is msb_hybrid (Retail off); the Admin follows the
+    # store's modules, so the Retail routes need them on.
+    turn_on_retail(store_id)
     return {"Authorization": f"Bearer {login_admin(client, store_id)}"}
 
 

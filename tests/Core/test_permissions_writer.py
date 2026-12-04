@@ -70,11 +70,14 @@ def test_global_all_off_resolves_to_nothing(restore_global):
         check_permission, get_global_matrix, permissions_for,
         set_global_permissions,
     )
-    set_global_permissions("admin", _all_off())
-    assert check_permission("admin", None, "settings", "update") is False
-    assert check_permission("admin", 777, "settings", "update") is False
-    assert [p for p in permissions_for("admin") if "." in p and not p.startswith("store.")] == []
-    shown = get_global_matrix()["matrix"]["admin"]
+    # Employee: the Admin follows each store's modules and has no
+    # global row any more (api/Core/Permissions/admin_modules.py).
+    assert check_permission("employee", None, "transfers", "read") is True
+    set_global_permissions("employee", _all_off())
+    assert check_permission("employee", None, "transfers", "read") is False
+    assert check_permission("employee", 777, "transfers", "read") is False
+    assert [p for p in permissions_for("employee") if "." in p and not p.startswith("store.")] == []
+    shown = get_global_matrix()["matrix"]["employee"]
     assert not any(v for row in shown.values() for v in row.values())
 
 
@@ -105,13 +108,13 @@ def test_storeless_principal_honours_global_rows(restore_global):
         check_permission, get_global_matrix, permissions_for,
         set_global_permissions,
     )
-    assert check_permission("admin", None, "settings", "update") is True
-    m = get_global_matrix()["matrix"]["admin"]
-    m["settings"] = {"create": False, "read": True, "update": False, "delete": False}
-    set_global_permissions("admin", m)
-    assert check_permission("admin", None, "settings", "update") is False
-    assert check_permission("admin", None, "settings", "read") is True
-    assert "settings.update" not in permissions_for("admin")
+    assert check_permission("employee", None, "transfers", "update") is True
+    m = get_global_matrix()["matrix"]["employee"]
+    m["transfers"] = {"create": False, "read": True, "update": False, "delete": False}
+    set_global_permissions("employee", m)
+    assert check_permission("employee", None, "transfers", "update") is False
+    assert check_permission("employee", None, "transfers", "read") is True
+    assert "transfers.update" not in permissions_for("employee")
 
 
 # ── Finding 3: seed once, never undo an explicit off ──

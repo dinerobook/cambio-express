@@ -159,6 +159,22 @@ no route writes `RefreshToken.revoked_at` itself. Impersonation
 tokens bake the person's own overlay (`user_id=`), the same as
 login. `tests/Core/test_matrix_update.py` pins all of it.
 
+**The Admin follows the store's modules** (owner, 2026-12-04: a store
+with MSB and no Retail gives its Admin the MSB permissions plus the
+ones of no module). `_resolve_grants("admin", store_id)` answers from
+`api/Core/Permissions/admin_modules.py`: every action of every area
+whose module (`RESOURCE_MODULE`) is on for the store, plus every area
+of no module (users, settings, reports, time clock, the Monthly P&L,
+locking days). Store and global rows for `admin` are ignored; the
+superadmin's store and platform grids show the Admin view only
+(editing or resetting it is a 403 from `matrix_update`), and the
+platform grid lists the Employee only. A store's switches are cached
+for `ADMIN_MODULES_CACHE_SECONDS` (2 s, 0 in the tests) and every
+path that changes them (`FeatureFlags` writes, the business type on
+the superadmin store edit) calls `forget_store_modules`. A per-user
+overlay on an Admin still applies. Tests:
+`tests/Core/test_admin_follows_modules.py`.
+
 **Seed once.** `api.Core.Boot.seed_new_resources` adds a later
 resource's default rows ONCE per database and records it in
 `platform_setting` (`casbin_seeded:<resource>`); a superadmin's

@@ -186,6 +186,9 @@ export function RolePermissionsEditor({
                 </Button>
               )}
             </div>
+            {role === "admin" && !editable && (
+              <p className={styles.roleNote}>{t("permEditor.adminFollows")}</p>
+            )}
             <PermissionMatrixTable
               grouped={show == null}
               resources={show ? draft.resources.filter(show) : draft.resources}
