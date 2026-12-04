@@ -227,28 +227,7 @@ class EmployeeDashboard(_Strict):
     totals: EmployeeTotals
 
 
-# ── Superadmin ───────────────────────────────────────────────────
-
-
-class SuperadminDashboard(_Strict):
-    """The ten figures the Platform → Controls overview shows
-    (``platform_summary``). The full platform BI is
-    ``GET /superadmin/dashboard``."""
-
-    role: Literal["superadmin"]
-    total_stores: int
-    active_stores: int
-    trial_stores: int
-    paid_stores: int
-    inactive_stores: int
-    mrr_total: int
-    arr_total: float
-    new_stores_30d: int
-    cancellations_30d: int
-    retention_queue: int
-
-
 DashboardSummaryResponse = Annotated[
-    AdminDashboard | EmployeeDashboard | SuperadminDashboard,
+    AdminDashboard | EmployeeDashboard,
     Field(discriminator="role"),
 ]

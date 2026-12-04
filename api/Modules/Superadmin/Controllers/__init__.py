@@ -219,98 +219,13 @@ def dashboard_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """Platform-wide KPIs, signup trends, plan breakdown, transfer
-    volume, and recent activity for the superadmin dashboard."""
+    """The platform dashboard's store counts: every store, the ones not
+    disabled, and the stores on a trial, a paid plan or no plan."""
     _gate(db, claims, "sa_dashboard", "read")
     from api.Modules.Superadmin.Services.dashboard import (
-        superadmin_dashboard_context,
+        superadmin_dashboard_counts,
     )
-    ctx = superadmin_dashboard_context(db)
-    activity = []
-    for a in ctx.get("activity", []):
-        activity.append({
-            "when": a["when"].isoformat() if a["when"] else "",
-            "kind": a["kind"],
-            "store_name": a["store_name"],
-            "detail": a["detail"],
-            "plan": a["plan"],
-        })
-    return {
-        "total_stores": ctx["total_stores"],
-        "active_count": ctx["active_count"],
-        "trial_count": ctx["trial_count"],
-        "paid_count": ctx["paid_count"],
-        "inactive_count": ctx["inactive_count"],
-        "estimated_mrr": ctx["estimated_mrr"],
-        "new_stores_30d": ctx["new_stores_30d"],
-        "new_stores_delta": ctx["new_stores_delta"],
-        "churn_30d": ctx["churn_30d"],
-        "churn_delta": ctx["churn_delta"],
-        "basic_count": ctx["basic_count"],
-        "pro_count": ctx["pro_count"],
-        "basic_monthly": ctx["basic_monthly"],
-        "basic_yearly": ctx["basic_yearly"],
-        "pro_monthly": ctx["pro_monthly"],
-        "pro_yearly": ctx["pro_yearly"],
-        "basic_monthly_mrr": ctx["basic_monthly_mrr"],
-        "basic_yearly_mrr": ctx["basic_yearly_mrr"],
-        "pro_monthly_mrr": ctx["pro_monthly_mrr"],
-        "pro_yearly_mrr": ctx["pro_yearly_mrr"],
-        "signup_labels": ctx["signup_labels"],
-        "signup_direct": ctx["signup_direct"],
-        "signup_referral": ctx["signup_referral"],
-        "plan_dist": ctx["plan_dist"],
-        "volume_by_company": ctx["volume_by_company"],
-        "total_volume_30d": ctx["total_volume_30d"],
-        "total_transfers_30d": ctx["total_transfers_30d"],
-        "top_referrers": ctx["top_referrers"],
-        "direct_signups": ctx["direct_signups"],
-        "referral_signups": ctx["referral_signups"],
-        "activity": activity,
-        "mrr_trend": _compute_mrr_trend(db),
-    }
-
-
-def _compute_mrr_trend(db: Session) -> dict[str, Any]:
-    """Approximate MRR for each of the last 12 months.
-
-    Uses current paid-store counts as of today — doesn't track
-    historical plan changes. Good enough for a trend chart until
-    we add a monthly MRR snapshot table."""
-    from datetime import date, timedelta
-    from api.Modules.Superadmin.Services.dashboard import compute_mrr
-    from api.Modules.Tenancy.Models import Store
-
-    today = date.today()
-    labels: list[str] = []
-    values: list[int] = []
-    for i in range(11, -1, -1):
-        d = today.replace(day=1) - timedelta(days=i * 30)
-        month_end = d.replace(day=28)
-        stores = (
-            db.query(Store.plan, Store.billing_cycle)
-            .filter(
-                Store.created_at <= month_end,
-                Store.plan.in_(["basic", "pro"]),
-            )
-            .all()
-        )
-        bm = by = pm = py_ = 0
-        for plan, cycle in stores:
-            if plan == "basic":
-                if cycle == "yearly":
-                    by += 1
-                else:
-                    bm += 1
-            elif plan == "pro":
-                if cycle == "yearly":
-                    py_ += 1
-                else:
-                    pm += 1
-        _, _, _, _, total = compute_mrr(bm, by, pm, py_)
-        labels.append(d.strftime("%b %Y"))
-        values.append(total)
-    return {"labels": labels, "values": values}
+    return superadmin_dashboard_counts(db)
 
 
 # ── Maintenance mode ───────────────────────────────────────
@@ -2355,10 +2270,7 @@ def list_reports_route(
 
 _SA_SERVICE_DISPATCH = {
     "active-stores-by-plan":    "active_stores_by_plan",
-    "signup-funnel":            "signup_funnel",
     "login-activity":           "login_activity",
-    "mrr-arr":                  "mrr_arr",
-    "churn-cohort":             "churn_cohort",
     "conversion-rate":          "conversion_rate",
     "time-to-convert":          "time_to_convert",
     "trial-expiry-timing":      "trial_expiry_timing",

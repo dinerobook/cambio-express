@@ -41,47 +41,29 @@ function failThenServe(body: unknown) {
 describe("SuperadminDashboard", () => {
   const DASH = {
     total_stores: 1500, active_count: 1200, trial_count: 100, paid_count: 1100,
-    inactive_count: 300, estimated_mrr: 45000, new_stores_30d: 12, new_stores_delta: 2,
-    churn_30d: 3, churn_delta: -1, basic_count: 600, pro_count: 500,
-    basic_monthly: 500, basic_yearly: 100, pro_monthly: 400, pro_yearly: 100,
-    basic_monthly_mrr: 15000, basic_yearly_mrr: 2500, pro_monthly_mrr: 24000, pro_yearly_mrr: 3500,
-    signup_labels: ["2026-10-01"], signup_direct: [1], signup_referral: [0],
-    plan_dist: [], volume_by_company: [{ company: "Intermex", count: 5, total: 900 }],
-    total_volume_30d: 900, total_transfers_30d: 5, top_referrers: [],
-    direct_signups: 1, referral_signups: 0,
-    activity: [{ when: "2026-10-09T15:00:00", kind: "signup", store_name: "Cambio Nuevo",
-      detail: "Signed up", plan: "trial" }],
-    mrr_trend: { labels: ["Oct"], values: [45000] },
+    inactive_count: 300,
   };
 
-  it("renders platform KPIs and recent activity", async () => {
-    mockFetch({ "GET /api/v2/superadmin/dashboard": { body: DASH } });
-    renderRoute(<SuperadminDashboard />);
-    expect(await screen.findByText("1,500")).toBeInTheDocument();
-    expect(screen.getByText("Cambio Nuevo")).toBeInTheDocument();
-  });
-
-  it("carries the figures the old Controls page had: inactive stores and ARR", async () => {
+  it("shows the five store counts", async () => {
     mockFetch({ "GET /api/v2/superadmin/dashboard": { body: DASH } });
     renderRoute(<SuperadminDashboard />);
     const tile = async (label: string) =>
       (await screen.findByText(label)).parentElement as HTMLElement;
+    expect(within(await tile("Total stores")).getByText("1,500")).toBeInTheDocument();
+    expect(within(await tile("Active stores")).getByText("1,200")).toBeInTheDocument();
+    expect(within(await tile("Trial stores")).getByText("100")).toBeInTheDocument();
+    expect(within(await tile("Paid stores")).getByText("1,100")).toBeInTheDocument();
     expect(within(await tile("Inactive")).getByText("300")).toBeInTheDocument();
-    expect(within(await tile("ARR")).getByText("$540,000")).toBeInTheDocument();
   });
 
-  it("lets an activity row wrap so its time stays inside the card on a phone", async () => {
+  it("shows no revenue, signups, churn, volume or activity (owner, 2026-12-04)", async () => {
     mockFetch({ "GET /api/v2/superadmin/dashboard": { body: DASH } });
     renderRoute(<SuperadminDashboard />);
-    const row = (await screen.findByText("Cambio Nuevo")).parentElement!;
-    expect(getComputedStyle(row).flexWrap).toBe("wrap");
-  });
-
-  it("shows the kit empty state when there is no recent activity", async () => {
-    mockFetch({ "GET /api/v2/superadmin/dashboard": { body: { ...DASH, activity: [] } } });
-    renderRoute(<SuperadminDashboard />);
-    expect(await screen.findByText("No recent activity", { selector: "div" })).toBeInTheDocument();
-    expect(screen.getByText("New signups and cancellations show here.")).toBeInTheDocument();
+    await screen.findByText("1,500");
+    for (const gone of [/MRR/, /ARR/, /New \(30d\)/, /Churn/, /volume/i, /Signup/, /Plan breakdown/, /Recent activity/]) {
+      expect(screen.queryByText(gone)).toBeNull();
+    }
+    expect(screen.queryAllByTestId("chart")).toHaveLength(0);
   });
 
   it("offers a retry on a failed load", async () => {
@@ -232,10 +214,11 @@ describe("SuperadminBilling", () => {
 });
 
 describe("Dashboard as superadmin", () => {
-  it("sends the superadmin to the platform dashboard", () => {
-    mockFetch({ "GET /api/v2/dashboard/summary": { body: { role: "superadmin" } } });
+  it("sends the superadmin to the platform dashboard without asking for a store summary", () => {
+    const calls = mockFetch({});
     renderRoute(<Dashboard />);
     expect(screen.getByText("Navigated to /superadmin/dashboard")).toBeInTheDocument();
+    expect(callsTo(calls, "GET /api/v2/dashboard/summary")).toHaveLength(0);
   });
 });
 
@@ -335,14 +318,14 @@ describe("SuperadminHealth", () => {
 describe("SuperadminReports", () => {
   const LIST = {
     categories: [{ key: "platform", label: "Platform", icon: "", reports: [
-      { key: "mrr", label: "MRR by plan", description: "Recurring revenue", url: "/superadmin/reports/mrr", status: "ready" },
+      { key: "active_stores_by_plan", label: "Active stores by plan", description: "Headcount by plan", url: "/superadmin/reports/active-stores-by-plan", status: "ready" },
     ] }],
   };
 
   it("lists the platform reports", async () => {
     mockFetch({ "GET /api/v2/superadmin/reports": { body: LIST } });
     renderRoute(<SuperadminReports />);
-    expect(await screen.findByText("MRR by plan")).toBeInTheDocument();
+    expect(await screen.findByText("Active stores by plan")).toBeInTheDocument();
   });
 
   it("says scope is required on a 403, with no retry", async () => {
@@ -359,7 +342,7 @@ describe("SuperadminReports", () => {
     expect(await screen.findByText(/Couldn't load the report list/)).toBeInTheDocument();
     state.fail = false;
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("MRR by plan")).toBeInTheDocument();
+    expect(await screen.findByText("Active stores by plan")).toBeInTheDocument();
   });
 });
 
@@ -578,30 +561,13 @@ describe("platform pages in Spanish, part 2", () => {
     expect(englishLeftovers(dialog, ["saBill."])).toEqual([]);
   });
 
-  it("reads the dashboard in Spanish; server activity words it knows translate", async () => {
+  it("reads the dashboard in Spanish", async () => {
     mockFetch({ "GET /api/v2/superadmin/dashboard": { body: {
       total_stores: 15, active_count: 12, trial_count: 1, paid_count: 11, inactive_count: 3,
-      estimated_mrr: 450, new_stores_30d: 2, new_stores_delta: 1, churn_30d: 0, churn_delta: 0,
-      basic_count: 6, pro_count: 5, basic_monthly: 5, basic_yearly: 1, pro_monthly: 4, pro_yearly: 1,
-      basic_monthly_mrr: 150, basic_yearly_mrr: 25, pro_monthly_mrr: 240, pro_yearly_mrr: 35,
-      signup_labels: [], signup_direct: [], signup_referral: [], plan_dist: [],
-      volume_by_company: [], total_volume_30d: 0, total_transfers_30d: 1, top_referrers: [],
-      direct_signups: 0, referral_signups: 0,
-      activity: [
-        { when: "2026-10-09T15:00:00", kind: "signup", store_name: "Nueva", detail: "via referral", plan: "trial" },
-        { when: "2026-10-08T15:00:00", kind: "refund", store_name: "Vieja", detail: "manual note", plan: "pro" },
-      ],
-      mrr_trend: { labels: [], values: [] },
     } } });
     renderRoute(<SuperadminDashboard />);
     expect(await screen.findByText("Tiendas activas")).toBeInTheDocument();
-    expect(screen.getByText("+1 frente a los 30 d anteriores")).toBeInTheDocument();
-    expect(screen.getByText("1 envío")).toBeInTheDocument();
-    expect(screen.getByText("registro")).toBeInTheDocument();
-    expect(screen.getByText("por referido")).toBeInTheDocument();
-    // Words the SPA doesn't list show as sent.
-    expect(screen.getByText("refund")).toBeInTheDocument();
-    expect(screen.getByText("manual note")).toBeInTheDocument();
+    expect(screen.getByText("Tiendas en total")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saDash."])).toEqual([]);
   });
 

@@ -51,7 +51,7 @@ const SAME_IN_BOTH: MessageKey[] = [
   "dept.colNacs", "dept.agePlus",
   "settings.tabGeneral", "store.planPro", "notify.colControl",
   "common.no", "saHealth.error", "plan.basic", "plan.pro", "saStores.colPlan",
-  "saAnn.lvl.error", "reportCat.stripe", "reportName.mrr_arr",
+  "saAnn.lvl.error", "reportCat.stripe",
   "saUsers.col2fa", "checkCashing.statusNormal", "checkCashing.idMatricula",
   // FinCEN's own abbreviations, the same on the Spanish screen.
   "checkCashing.ctrKindCtr", "checkCashing.ctrKindGto", "checkCashing.ctrTitleShort",

@@ -6349,8 +6349,8 @@ export interface paths {
         };
         /**
          * Dashboard Route
-         * @description Platform-wide KPIs, signup trends, plan breakdown, transfer
-         *     volume, and recent activity for the superadmin dashboard.
+         * @description The platform dashboard's store counts: every store, the ones not
+         *     disabled, and the stores on a trial, a paid plan or no plan.
          */
         get: operations["dashboard_route_superadmin_dashboard_get"];
         put?: never;
@@ -18904,19 +18904,6 @@ export interface components {
             /** Trial Status */
             trial_status: string | null;
         };
-        /** SuperadminActivityRow */
-        SuperadminActivityRow: {
-            /** Detail */
-            detail: string;
-            /** Kind */
-            kind: string;
-            /** Plan */
-            plan: string | null;
-            /** Store Name */
-            store_name: string | null;
-            /** When */
-            when: string;
-        };
         /** SuperadminAnomalyListResponse */
         SuperadminAnomalyListResponse: {
             /** Rows */
@@ -19136,113 +19123,18 @@ export interface components {
              */
             stripe_resumed: boolean;
         };
-        /** SuperadminCompanyVolume */
-        SuperadminCompanyVolume: {
-            /** Company */
-            company: string;
-            /** Count */
-            count: number;
-            /** Total */
-            total: number;
-        };
-        /**
-         * SuperadminDashboard
-         * @description The ten figures the Platform → Controls overview shows
-         *     (``platform_summary``). The full platform BI is
-         *     ``GET /superadmin/dashboard``.
-         */
-        SuperadminDashboard: {
-            /** Active Stores */
-            active_stores: number;
-            /** Arr Total */
-            arr_total: number;
-            /** Cancellations 30D */
-            cancellations_30d: number;
-            /** Inactive Stores */
-            inactive_stores: number;
-            /** Mrr Total */
-            mrr_total: number;
-            /** New Stores 30D */
-            new_stores_30d: number;
-            /** Paid Stores */
-            paid_stores: number;
-            /** Retention Queue */
-            retention_queue: number;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            role: "superadmin";
-            /** Total Stores */
-            total_stores: number;
-            /** Trial Stores */
-            trial_stores: number;
-        };
         /** SuperadminDashboardResponse */
         SuperadminDashboardResponse: {
             /** Active Count */
             active_count: number;
-            /** Activity */
-            activity: components["schemas"]["SuperadminActivityRow"][];
-            /** Basic Count */
-            basic_count: number;
-            /** Basic Monthly */
-            basic_monthly: number;
-            /** Basic Monthly Mrr */
-            basic_monthly_mrr: number;
-            /** Basic Yearly */
-            basic_yearly: number;
-            /** Basic Yearly Mrr */
-            basic_yearly_mrr: number;
-            /** Churn 30D */
-            churn_30d: number;
-            /** Churn Delta */
-            churn_delta: number;
-            /** Direct Signups */
-            direct_signups: number;
-            /** Estimated Mrr */
-            estimated_mrr: number;
             /** Inactive Count */
             inactive_count: number;
-            mrr_trend: components["schemas"]["SuperadminMrrTrend"];
-            /** New Stores 30D */
-            new_stores_30d: number;
-            /** New Stores Delta */
-            new_stores_delta: number;
             /** Paid Count */
             paid_count: number;
-            /** Plan Dist */
-            plan_dist: components["schemas"]["SuperadminPlanCount"][];
-            /** Pro Count */
-            pro_count: number;
-            /** Pro Monthly */
-            pro_monthly: number;
-            /** Pro Monthly Mrr */
-            pro_monthly_mrr: number;
-            /** Pro Yearly */
-            pro_yearly: number;
-            /** Pro Yearly Mrr */
-            pro_yearly_mrr: number;
-            /** Referral Signups */
-            referral_signups: number;
-            /** Signup Direct */
-            signup_direct: number[];
-            /** Signup Labels */
-            signup_labels: string[];
-            /** Signup Referral */
-            signup_referral: number[];
-            /** Top Referrers */
-            top_referrers: components["schemas"]["SuperadminTopReferrer"][];
             /** Total Stores */
             total_stores: number;
-            /** Total Transfers 30D */
-            total_transfers_30d: number;
-            /** Total Volume 30D */
-            total_volume_30d: number;
             /** Trial Count */
             trial_count: number;
-            /** Volume By Company */
-            volume_by_company: components["schemas"]["SuperadminCompanyVolume"][];
         };
         /** SuperadminDbHealth */
         SuperadminDbHealth: {
@@ -19460,13 +19352,6 @@ export interface components {
              */
             message: string;
         };
-        /** SuperadminMrrTrend */
-        SuperadminMrrTrend: {
-            /** Labels */
-            labels: string[];
-            /** Values */
-            values: number[];
-        };
         /**
          * SuperadminOwnerLinkCreateRequest
          * @description POST body for /superadmin/stores/{id}/owner-links — connect
@@ -19494,13 +19379,6 @@ export interface components {
             owner_id: number;
             /** Username */
             username: string;
-        };
-        /** SuperadminPlanCount */
-        SuperadminPlanCount: {
-            /** Count */
-            count: number;
-            /** Label */
-            label: string;
         };
         /** SuperadminPlatformUser */
         SuperadminPlatformUser: {
@@ -20087,19 +19965,6 @@ export interface components {
             is_active: boolean;
             /** Ok */
             ok: boolean;
-        };
-        /** SuperadminTopReferrer */
-        SuperadminTopReferrer: {
-            /** Code */
-            code: string;
-            /** Redeemed */
-            redeemed: number;
-            /** Reward Total Cents */
-            reward_total_cents: number;
-            /** Slug */
-            slug: string | null;
-            /** Store Name */
-            store_name: string | null;
         };
         /** SuperadminUserListResponse */
         SuperadminUserListResponse: {
@@ -28462,7 +28327,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdminDashboard"] | components["schemas"]["EmployeeDashboard"] | components["schemas"]["SuperadminDashboard"];
+                    "application/json": components["schemas"]["AdminDashboard"] | components["schemas"]["EmployeeDashboard"];
                 };
             };
             /** @description Validation Error */

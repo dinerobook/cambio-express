@@ -219,8 +219,6 @@ export function useSuperadminReports() {
 
 type Schemas = components["schemas"];
 
-export type VolumeByCompany = Schemas["SuperadminCompanyVolume"];
-export type ActivityEntry = Schemas["SuperadminActivityRow"];
 export type SuperadminDashboardData = Schemas["SuperadminDashboardResponse"];
 
 export function useSuperadminDashboard() {

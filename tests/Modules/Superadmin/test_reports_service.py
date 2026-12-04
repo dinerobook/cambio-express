@@ -1,8 +1,7 @@
 """Unit tests for Superadmin.Services reports (PR 97).
 
-Covers the first three platform-health aggregators:
+Covers two platform-health aggregators:
   - active_stores_by_plan
-  - signup_funnel
   - login_activity
 """
 from datetime import date, datetime, timedelta
@@ -99,52 +98,6 @@ def test_active_stores_by_plan_unknown_plan_label():
             db.session, date(2026, 5, 1), date(2026, 5, 31),
         )
         assert rows[0]["plan"] == "(Unknown)"
-
-
-# ── signup_funnel ────────────────────────────────────────
-
-
-def test_signup_funnel_only_counts_stores_created_in_window():
-    from tests._app import db
-    from api.Modules.Superadmin.Services import signup_funnel
-    with db_session():
-        db.session.query(Store).delete()
-        db.session.commit()
-        # Outside window (before).
-        _add_store(db.session, slug="sa-sf-old", plan="trial",
-                   created_at=datetime(2026, 4, 30))
-        # Inside.
-        _add_store(db.session, slug="sa-sf-in-1", plan="trial",
-                   created_at=datetime(2026, 5, 5))
-        _add_store(db.session, slug="sa-sf-in-2", plan="basic",
-                   created_at=datetime(2026, 5, 10))
-        # Outside (after).
-        _add_store(db.session, slug="sa-sf-future", plan="trial",
-                   created_at=datetime(2026, 6, 1))
-        _, totals = signup_funnel(
-            db.session, date(2026, 5, 1), date(2026, 5, 31),
-        )
-        assert totals["count"] == 2
-
-
-def test_signup_funnel_groups_by_plan():
-    from tests._app import db
-    from api.Modules.Superadmin.Services import signup_funnel
-    with db_session():
-        db.session.query(Store).delete()
-        db.session.commit()
-        _add_store(db.session, slug="sa-sf-trial-1", plan="trial",
-                   created_at=datetime(2026, 5, 5))
-        _add_store(db.session, slug="sa-sf-trial-2", plan="trial",
-                   created_at=datetime(2026, 5, 10))
-        _add_store(db.session, slug="sa-sf-pro", plan="pro",
-                   created_at=datetime(2026, 5, 15))
-        rows, _ = signup_funnel(
-            db.session, date(2026, 5, 1), date(2026, 5, 31),
-        )
-        by_plan = {r["plan"]: r for r in rows}
-        assert by_plan["Trial"]["count"] == 2
-        assert by_plan["Pro"]["count"] == 1
 
 
 # ── login_activity ───────────────────────────────────────

@@ -10,9 +10,9 @@ The payload branches on the caller's JWT role:
                batches, bank-account peek, today/this-month report
                status.
   - employee → today's transfers + same-day totals.
-  - superadmin → the ten platform figures on Platform → Controls
-                 (``platform_summary``); the full platform BI lives
-                 on ``GET /superadmin/dashboard``.
+
+A platform login (superadmin, staff, support) has no store here: its
+dashboard is ``GET /superadmin/dashboard``.
 """
 from datetime import date
 
@@ -812,11 +812,6 @@ def _employee_summary(
     }
 
 
-
-def _staff_sees_dashboard(db: Session, claims: dict[str, Any]) -> bool:
-    from api.Modules.Staff.Services import has_platform
-    return has_platform(db, claims, "sa_dashboard", "read")
-
 @router.get(
     "/summary", response_model=None,
     responses={200: {"model": DashboardSummaryResponse}},
@@ -831,14 +826,6 @@ def dashboard_summary(
     and render the matching component without a second round-trip.
     """
     role = claims.get("role")
-    if role == "superadmin" or (
-        # Platform staff whose role shows the platform dashboard.
-        role == "staff" and _staff_sees_dashboard(db, claims)
-    ):
-        from api.Modules.Superadmin.Services.dashboard import (
-            platform_summary,
-        )
-        return {"role": "superadmin", **platform_summary(db)}
     store_id = claims.get("store_id")
     if not store_id:
         raise HTTPException(

@@ -18,8 +18,8 @@ from tests._app import db, db_session
 # period-pl merged into the Monthly P&L (/monthly/range, 2026-11-27).
 _ADMIN_BATCH = ["employee-activity"]
 _SA_BATCH = [
-    "active-stores-by-plan", "signup-funnel", "login-activity",
-    "mrr-arr", "churn-cohort", "conversion-rate", "time-to-convert",
+    "active-stores-by-plan", "login-activity",
+    "conversion-rate", "time-to-convert",
     "trial-expiry-timing", "bank-sync-adoption", "tv-display-adoption",
     "owner-adoption", "passkey-adoption", "password-resets",
     "suspended-stores", "retention-queue", "refunds", "failed-payments",
@@ -128,7 +128,7 @@ def test_generic_superadmin_api_requires_superadmin(client, test_store_id):
               "store_id": test_store_id},
     ).get_json()["access_token"]
     resp = client.get(
-        "/api/v2/superadmin/reports/mrr-arr",
+        "/api/v2/superadmin/reports/active-stores-by-plan",
         headers={"Authorization": f"Bearer {jwt}"},
     )
     assert resp.status_code == 403

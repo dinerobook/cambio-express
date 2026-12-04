@@ -356,12 +356,11 @@ def register(router) -> None:
 
 
 from api.Modules.Superadmin.Services import (  # noqa: E402
-    active_stores_by_plan, bank_sync_adoption, churn_cohort,
-    conversion_rate, dau_mau, failed_payments, login_activity,
-    mrr_arr, owner_adoption, passkey_adoption, password_resets,
-    payouts, refunds, retention_queue, signup_funnel,
-    suspended_stores, time_to_convert, trial_expiry_timing,
-    tv_display_adoption, webhook_health,
+    active_stores_by_plan, bank_sync_adoption, conversion_rate,
+    dau_mau, failed_payments, login_activity, owner_adoption,
+    passkey_adoption, password_resets, payouts, refunds,
+    retention_queue, suspended_stores, time_to_convert,
+    trial_expiry_timing, tv_display_adoption, webhook_health,
 )
 
 
@@ -380,28 +379,11 @@ _SA_REGISTRY: dict[str, dict] = {
         totals_fn=lambda t: ['TOTAL', t['count']],
         fname_prefix='active-stores-by-plan',
     ),
-    "signup-funnel": _sa_spec(
-        service=signup_funnel,
-        columns=['Plan', 'Signups'],
-        row_fn=lambda r: [r['plan'], r['count']],
-        totals_fn=lambda t: ['TOTAL', t['count']],
-    ),
     "login-activity": _sa_spec(
         service=login_activity,
         columns=['Role', 'Active Users'],
         row_fn=lambda r: [r['role'], r['count']],
         totals_fn=lambda t: ['TOTAL', t['count']],
-    ),
-    "mrr-arr": _sa_spec(
-        service=mrr_arr,
-        columns=['Plan', 'Cycle', 'Stores', 'MRR', 'ARR'],
-        row_fn=lambda r: [r['plan'], r['cycle'], r['stores'], f"{r['mrr']:.2f}", f"{r['arr']:.2f}"],
-        totals_fn=lambda t: ['TOTAL', '', t['stores'], f"{t['mrr']:.2f}", f"{t['arr']:.2f}"],
-    ),
-    "churn-cohort": _sa_spec(
-        service=churn_cohort,
-        columns=['Cohort', 'Cancelled', 'Still Active', 'Churn %'],
-        row_fn=lambda r: [r['cohort'], r['cancelled'], r['active'], f"{r['churn_pct']:.1f}%"],
     ),
     "conversion-rate": _sa_spec(
         service=conversion_rate,
