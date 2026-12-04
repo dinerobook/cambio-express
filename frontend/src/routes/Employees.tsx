@@ -7,6 +7,7 @@ import {
   type EmployeeRow, type LoginOnlyRow,
 } from "../api/employees";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
+import { canDo } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
 import { csvDate, formatDate } from "../lib/datetime";
 import { csvMoney } from "../lib/csv";
@@ -158,11 +159,6 @@ export default function Employees() {
         <RowActions
           title={r.name}
           actions={[
-            {
-              label: t("common.edit"),
-              perm: "users.update",
-              onClick: () => navigate(`/employees/${r.id}/edit`),
-            },
             // No access, no control: a login that outranks the
             // viewer (the owner's own account seen by an admin)
             // gets no access or deactivate actions — the server
@@ -222,6 +218,10 @@ export default function Employees() {
           columns={columns}
           rows={data ? shown.rows : undefined}
           rowKey={(r) => r.id}
+          // The row opens the person (UI-STANDARDS §7 "Opening a row");
+          // the row's menu keeps only the other jobs.
+          onRowClick={canDo("users.update") ? (r) => navigate(`/employees/${r.id}/edit`) : undefined}
+          rowLabel={(r) => t("common.openNamed", { name: r.name })}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}
           emptyTitle={t("employee.emptyTitle")}

@@ -76,6 +76,12 @@ function renderPage() {
 
 const rowOf = (msg: string) => screen.getByText(msg).closest("tr")!;
 
+// The form is a popup the header button opens (UI-STANDARDS §2).
+async function openForm(label = "Post a new banner") {
+  await userEvent.click(screen.getByRole("button", { name: label }));
+  return screen.getByRole("dialog");
+}
+
 describe("SuperadminAnnouncements", () => {
   beforeEach(() => {
     setCurrentIdentity({ ...TEST_ADMIN, role: "superadmin", store_id: null });
@@ -124,8 +130,9 @@ describe("SuperadminAnnouncements", () => {
     expect(refetch).toHaveBeenCalled();
   });
 
-  it("posts a global banner with the form's values", async () => {
+  it("posts a global banner with the form's values, then closes", async () => {
     renderPage();
+    await openForm();
     const post = screen.getByRole("button", { name: "Post banner" });
     expect(post).toBeDisabled();
     await userEvent.type(screen.getByLabelText("Message"), "  Rates updated  ");
@@ -138,11 +145,12 @@ describe("SuperadminAnnouncements", () => {
       message: "Rates updated", level: "warning", expires_days: 7, broadcast: true,
       start_at_iso: "", target_store_ids: [],
     }));
-    await waitFor(() => expect(screen.getByLabelText("Message")).toHaveValue(""));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("refuses 'Specific stores' with none picked, without calling the API", async () => {
     renderPage();
+    await openForm();
     await userEvent.type(screen.getByLabelText("Message"), "Hi");
     await userEvent.click(screen.getByRole("radio", { name: "Specific stores" }));
     await userEvent.click(screen.getByRole("button", { name: "Post banner" }));
@@ -152,6 +160,7 @@ describe("SuperadminAnnouncements", () => {
 
   it("targets only the picked stores", async () => {
     renderPage();
+    await openForm();
     await userEvent.type(screen.getByLabelText("Message"), "Hi South");
     await userEvent.click(screen.getByRole("radio", { name: "Specific stores" }));
     await userEvent.click(screen.getByRole("checkbox", { name: /South/ }));
@@ -164,6 +173,7 @@ describe("SuperadminAnnouncements", () => {
   it("shows a refused post and keeps the message", async () => {
     createAnnouncement.mockRejectedValue(new ApiError(422, "Message too long.", null));
     renderPage();
+    await openForm();
     await userEvent.type(screen.getByLabelText("Message"), "Hello");
     await userEvent.click(screen.getByRole("button", { name: "Post banner" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Message too long.");
@@ -197,25 +207,13 @@ describe("SuperadminAnnouncements", () => {
       .toBeInTheDocument();
   });
 
-  it("shows Unsaved changes on a typed banner and clears it once posted", async () => {
+  it("Cancel closes the popup and posts nothing", async () => {
     renderPage();
-    expect(screen.queryByText("Unsaved changes")).toBeNull();
-    await userEvent.type(screen.getByLabelText("Message"), "Rates updated");
-    await userEvent.selectOptions(screen.getByLabelText("Level"), "warning");
-    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Post banner" }));
-    await waitFor(() => expect(screen.getByLabelText("Message")).toHaveValue(""));
-    expect(screen.queryByText("Unsaved changes")).toBeNull();
-  });
-
-  it("keeps Unsaved changes when posting fails", async () => {
-    createAnnouncement.mockRejectedValue(new Error("down"));
-    renderPage();
-    await userEvent.type(screen.getByLabelText("Message"), "Rates updated");
-    await userEvent.click(screen.getByRole("button", { name: "Post banner" }));
-    await waitFor(() => expect(createAnnouncement).toHaveBeenCalled());
-    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
-    expect(screen.getByLabelText("Message")).toHaveValue("Rates updated");
+    const dialog = await openForm();
+    await userEvent.type(within(dialog).getByLabelText("Message"), "Rates updated");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(createAnnouncement).not.toHaveBeenCalled();
   });
 
   it("reads in Spanish: the form, store picker and history", async () => {
@@ -232,6 +230,7 @@ describe("SuperadminAnnouncements", () => {
     expect(within(old).getByText("pendiente")).toBeInTheDocument();
     // A level the SPA doesn't list shows as sent.
     expect(within(rowOf("Odd level")).getByText("critical")).toBeInTheDocument();
+    await openForm("Publicar un aviso nuevo");
     await userEvent.click(screen.getByRole("radio", { name: "Tiendas específicas" }));
     expect(screen.getByRole("checkbox", { name: /South Prueba/ })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saAnn."])).toEqual([]);
@@ -253,10 +252,13 @@ describe("SuperadminAnnouncements as platform staff", () => {
     };
   });
 
-  it("posts and toggles, without the email blast or delete", () => {
+  it("posts and toggles, without the email blast or delete", async () => {
     renderPage();
+    await openForm();
     expect(screen.getByRole("button", { name: "Post banner" })).toBeInTheDocument();
     expect(screen.queryByText("Also email opted-in users")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     const row = rowOf("Maintenance Friday");
     expect(within(row).getByRole("button", { name: "Disable" })).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();

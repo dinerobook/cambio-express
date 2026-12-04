@@ -82,7 +82,7 @@ describe("Payroll history on the store clock", () => {
 
   it("prefills the edit form on the store clock and saves the same instant", async () => {
     renderPage();
-    await userEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+    await userEvent.click(screen.getAllByRole("button", { name: /^Open / })[0]);
     const dialog = await screen.findByRole("dialog");
     expect(input(dialog, /^Clock in/).value).toBe("2026-10-09T10:00");
     expect(input(dialog, /^Clock out/).value).toBe("2026-10-09T18:30");
@@ -111,7 +111,7 @@ describe("Payroll history on the store clock", () => {
       new ApiError(422, "Clock out must be after clock in.", {}),
     );
     renderPage();
-    await userEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+    await userEvent.click(screen.getAllByRole("button", { name: /^Open / })[0]);
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
     expect(await within(dialog).findByText("Clock out must be after clock in."))
@@ -139,7 +139,7 @@ describe("Payroll history in Spanish", () => {
     expect(screen.getByText("Horas aprobadas")).toBeInTheDocument();
     expect(englishLeftovers(document.body, P)).toEqual([]);
 
-    await userEvent.click(screen.getAllByRole("button", { name: "Editar" })[0]);
+    await userEvent.click(screen.getAllByRole("button", { name: /^Abrir / })[0]);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: "Editar registro" })).toBeInTheDocument();
     expect(within(dialog).getByRole("option", { name: "Aprobado" })).toHaveValue("approved");

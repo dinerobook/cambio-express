@@ -200,17 +200,11 @@ export default function DepartmentsManager() {
       ),
     },
     {
-      key: "actions", header: t("common.actions"), label: t("common.actions"), align: "right",
+      key: "actions", header: "", label: "", align: "right",
       render: (d) => (
         <RowActions
           title={d.name}
           actions={[
-            {
-              label: t("common.edit"),
-              perm: EDIT_PERM,
-              tone: "primary",
-              onClick: () => setEditing(d),
-            },
             {
               label: d.is_active ? t("dept.deactivate") : t("dept.reactivate"),
               perm: EDIT_PERM,

@@ -17,10 +17,9 @@ import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import {
   Alert, Button, Card, Checkbox, ConfirmDialog, EmptyState, ErrorState,
-  Field, FormActions, Input, Loading, PageHeader, PageShell, Pill,
+  Field, Input, Loading, Modal, ModalActions, PageHeader, PageShell, Pill,
   RowActions, Table, Textarea, useToast,
 } from "../components/ui";
-import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { formatDate } from "../lib/datetime";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { tNodes, useT } from "../i18n";
@@ -43,10 +42,7 @@ export default function SuperadminFeatureFlags() {
         title={navWord("Feature flags")}
         subtitle={t("saFlags.subtitle")}
         actions={
-          <Button
-            onClick={() => setCreating(true)} disabled={creating}
-            perm="sa_feature_flags.create"
-          >
+          <Button onClick={() => setCreating(true)} perm="sa_feature_flags.create">
             {t("saFlags.new")}
           </Button>
         }
@@ -70,7 +66,7 @@ export default function SuperadminFeatureFlags() {
         />
       )}
 
-      {data && data.rows.length === 0 && !creating && (
+      {data && data.rows.length === 0 && (
         <EmptyState
           title={t("saFlags.emptyTitle")}
           body={t("saFlags.emptyBody")}
@@ -86,7 +82,7 @@ export default function SuperadminFeatureFlags() {
                 <th>{t("saFlags.colLabel")}</th>
                 <th>{t("saFlags.colDefault")}</th>
                 <th>{t("saFlags.colCreated")}</th>
-                <th style={{ textAlign: "right" }}>{t("common.actions")}</th>
+                <th style={{ textAlign: "right" }} aria-label={t("common.actions")} />
               </tr>
             </thead>
             <tbody>
@@ -275,7 +271,7 @@ function OverridesPanel({ flagKey }: { flagKey: string }) {
               <tr>
                 <th style={{ textAlign: "left" }}>{t("saFlags.colStore")}</th>
                 <th>{t("saFlags.colOverride")}</th>
-                <th style={{ textAlign: "right" }}>{t("common.actions")}</th>
+                <th style={{ textAlign: "right" }} aria-label={t("common.actions")} />
               </tr>
             </thead>
             <tbody>
@@ -343,10 +339,6 @@ function CreateFlagForm({
   const [enabled, setEnabled] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { dirty } = useDirtyBaseline({ key, label, description, enabled });
-  const guard = useUnsavedGuard(dirty && !busy, {
-    message: t("saFlags.unsaved"),
-  });
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -369,10 +361,11 @@ function CreateFlagForm({
     }
   }
 
+  // A popup on the Feature flags page (UI-STANDARDS §2 "Popup or
+  // page"): a short form never opens inline or on a page of its own.
   return (
-    <Card>
-      <form onSubmit={(e) => { void handleSubmit(e); }} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-        <div style={{ fontWeight: 600 }}>{t("saFlags.formTitle")}</div>
+    <Modal open onClose={onCancel} title={t("saFlags.formTitle")} disabled={busy}>
+      <form onSubmit={(e) => { void handleSubmit(e); }} className="ds-form">
         {error && <Alert tone="error">{error}</Alert>}
         <Field label={t("saFlags.colKey")} hint={t("saFlags.keyHint")}>
           <Input
@@ -392,16 +385,13 @@ function CreateFlagForm({
         <Checkbox checked={enabled} onChange={setEnabled}>
           {t("saFlags.enabledDefault")}
         </Checkbox>
-        <FormActions guard={guard}>
-          <Button
-            tone="secondary" type="button"
-            onClick={() => guard.confirmLeave(onCancel)}
-          >
+        <ModalActions>
+          <Button tone="secondary" type="button" onClick={onCancel} disabled={busy}>
             {t("common.cancel")}
           </Button>
           <Button type="submit" busy={busy}>{t("saFlags.create")}</Button>
-        </FormActions>
+        </ModalActions>
       </form>
-    </Card>
+    </Modal>
   );
 }

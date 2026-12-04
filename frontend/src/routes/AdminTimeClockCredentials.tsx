@@ -198,7 +198,7 @@ export default function AdminTimeClockCredentials() {
                         onClick: () => register(r),
                       },
                       {
-                        label: t("punch.remove"),
+                        label: t("punch.remove"), tone: "danger",
                         hidden: !r.has_passkey,
                         disabled: busyEmpId !== null,
                         onClick: () => setPendingRemove(r),

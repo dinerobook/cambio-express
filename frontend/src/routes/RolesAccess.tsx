@@ -229,7 +229,7 @@ export default function RolesAccess({
                           {
                             label: t("roles.delete"),
                             perm: "users.update",
-                            tone: "warning",
+                            tone: "danger",
                             onClick: () => setConfirmDelete(r),
                           },
                         ]}

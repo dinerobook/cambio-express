@@ -1,20 +1,9 @@
 /* Page-specific styles for SuperadminAnnouncements.tsx. */
 
-.gap {
-  height: 1rem;
-}
-
 .helpText {
   margin: 0.25rem 0 1rem;
   color: var(--db-text-muted);
   font-size: 0.85rem;
-}
-
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  margin-top: 0.75rem;
 }
 
 .fieldGrid {
@@ -32,12 +21,6 @@
   font-family: var(--db-font-mono);
   font-size: 0.85rem;
   color: var(--db-text-muted);
-}
-
-.actionsRow {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
 }
 
 .rowError {

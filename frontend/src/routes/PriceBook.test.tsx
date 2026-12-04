@@ -245,7 +245,7 @@ describe("PriceBook", () => {
   it("edits an item and sends its money back unchanged", async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: /^Edit / }));
     expect(money("Retail price")).toHaveValue("1.99");
     expect(money("Unit cost")).toHaveValue("0.85");
     expect(money("Case cost")).toHaveValue("20.4");
@@ -260,7 +260,7 @@ describe("PriceBook", () => {
   it("clearing the case cost sends 0, the server's clear", async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: /^Edit / }));
     await user.clear(money("Case cost"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(updateItem).toHaveBeenCalledTimes(1));
@@ -301,7 +301,7 @@ describe("PriceBook", () => {
     renderPage();
     expect(screen.getByText("Cola 12oz")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "+ Add item" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit Cola 12oz" })).toBeNull();
   });
