@@ -39,7 +39,7 @@ export interface RoleMatrixResponse {
  *  the rest alone) and the same confirmed reset. */
 export function RolePermissionsEditor({
   endpoint, queryKey, enabled = true, hideLockedRoles = false, intro,
-  readOnly = false,
+  readOnly = false, show,
 }: {
   /** GET loads the grid, PUT `{matrix}` saves it. */
   endpoint: string;
@@ -53,6 +53,11 @@ export function RolePermissionsEditor({
   /** Show the grids without changing them: no boxes to click, no
    *  Save, no reset (a staff login that may only view them). */
   readOnly?: boolean;
+  /** Show only the areas this says yes to, as one section (the
+   *  superadmin store page shows one module's areas per tab). The
+   *  draft and Save still cover every area, so a change made under
+   *  one module survives a switch to another. */
+  show?: (resource: string) => boolean;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -182,8 +187,8 @@ export function RolePermissionsEditor({
               )}
             </div>
             <PermissionMatrixTable
-              grouped
-              resources={draft.resources}
+              grouped={show == null}
+              resources={show ? draft.resources.filter(show) : draft.resources}
               actions={draft.actions}
               checked={(resource, action) => Boolean(draft.matrix[role]?.[resource]?.[action])}
               onToggle={(resource, action) =>

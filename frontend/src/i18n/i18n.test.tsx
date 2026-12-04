@@ -51,7 +51,7 @@ const SAME_IN_BOTH: MessageKey[] = [
   "dept.colNacs", "dept.agePlus",
   "settings.tabGeneral", "store.planPro", "notify.colControl",
   "common.no", "saHealth.error", "plan.basic", "plan.pro", "saStores.colPlan",
-  "saAnn.lvl.error", "reportCat.stripe",
+  "saAnn.lvl.error", "reportCat.stripe", "perm.groupMsb",
   "saUsers.col2fa", "checkCashing.statusNormal", "checkCashing.idMatricula",
   // FinCEN's own abbreviations, the same on the Spanish screen.
   "checkCashing.ctrKindCtr", "checkCashing.ctrKindGto", "checkCashing.ctrTitleShort",
@@ -383,7 +383,7 @@ describe("roles, permission areas and shift statuses", () => {
     const letters = ["create", "read", "update", "delete"].map(actionShort);
     expect(new Set(letters).size).toBe(4);
     expect(groupResources(["transfers", "mystery"])).toEqual([
-      { key: "perm.groupMoneyServices", title: "Servicios de dinero", resources: ["transfers"] },
+      { key: "perm.groupMsb", title: "MSB", resources: ["transfers"] },
       { key: "other", title: "Otros", resources: ["mystery"] },
     ]);
   });

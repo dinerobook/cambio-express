@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 
 import { actionsFor } from "../lib/permissions";
+import { STORE_MODULE_GROUPS } from "../lib/storeModules";
 import { Checkbox } from "./ui";
 import { t, useT, type MessageKey } from "../i18n";
 import styles from "./PermissionMatrixTable.module.css";
@@ -112,27 +113,13 @@ export function actionShort(action: string): string {
 }
 
 /** Areas grouped the way the sidebar groups their pages, so a
- *  long grid reads in sections instead of one undivided list.
- *  A resource missing here still renders, under "Other". `title`
- *  is a translator key. */
+ *  long grid reads in sections instead of one undivided list: a
+ *  store's areas by module (MSB, Retail, Money, Store —
+ *  lib/storeModules.ts), then the platform staff areas. A resource
+ *  missing here still renders, under "Other". `title` is a
+ *  translator key. */
 export const RESOURCE_GROUPS: { title: MessageKey; resources: string[] }[] = [
-  {
-    title: "perm.groupMoneyServices",
-    resources: ["transfers", "customers", "batches", "return_checks"],
-  },
-  {
-    title: "perm.groupBooks",
-    resources: [
-      "daily_book", "day_close", "day_lock", "monthly", "lottery", "catalog",
-    ],
-  },
-  {
-    title: "perm.groupCheckCashing",
-    resources: ["check_cashing", "check_cashing_manage"],
-  },
-  { title: "perm.groupFinance", resources: ["bank_sync", "bank_dismiss", "reports"] },
-  { title: "perm.groupTeam", resources: ["users", "time_clock"] },
-  { title: "perm.groupStore", resources: ["settings"] },
+  ...STORE_MODULE_GROUPS.map(({ title, resources }) => ({ title, resources })),
   // Platform staff areas, in the server's order (STAFF_AREA_GROUPS).
   {
     title: "perm.groupSaStores",

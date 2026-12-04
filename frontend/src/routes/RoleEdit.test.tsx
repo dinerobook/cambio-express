@@ -241,7 +241,8 @@ describe("RoleEdit in Spanish", () => {
     mockFetch(routes());
     renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/employee" });
     expect(await screen.findByRole("heading", { name: "Empleado" })).toBeInTheDocument();
-    expect(await screen.findByText("Libros")).toBeInTheDocument();
+    // Monthly P&L sits under Money (lib/storeModules.ts).
+    expect(await screen.findByText("Dinero")).toBeInTheDocument();
     expect(screen.getByLabelText("Ver — Envíos de dinero (Empleado)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Restablecer valores de DineroBook" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, P)).toEqual([]);
