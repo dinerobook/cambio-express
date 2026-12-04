@@ -153,7 +153,7 @@ def list_route(
     from api.Modules.Announcements.Models import Announcement
     rows = (
         db.query(Announcement)
-          .order_by(Announcement.created_at.desc())
+          .order_by(Announcement.created_at.desc(), Announcement.id.desc())
           .all()
     )
     targets = _targets_for(db, [a.id for a in rows])
