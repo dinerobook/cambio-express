@@ -75,7 +75,6 @@ function drill(overrides: Record<string, unknown> = {}) {
       id: 42, username: "maria", full_name: "Maria Lopez", role: "admin",
       email: "", is_active: true, has_2fa: false, last_login_at: "",
     }],
-    stats_30d: { transfer_count: 0, volume: 0, fees: 0 },
   };
 }
 

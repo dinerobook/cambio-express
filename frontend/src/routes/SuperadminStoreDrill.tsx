@@ -315,9 +315,6 @@ export default function SuperadminStoreDrill() {
               </Pill>
             } />
             <KpiCard label={t("common.status")} value={data.store.is_active ? t("common.active") : t("common.inactive")} tone={data.store.is_active ? "positive" : "muted"} />
-            <KpiCard label={t("saDrill.transfers30")} value={fmtNumber(data.stats_30d.transfer_count)} />
-            <KpiCard label={t("saDrill.volume30")} value={fmtMoney2(data.stats_30d.volume)} tone="positive" />
-            <KpiCard label={t("saDrill.fees30")} value={fmtMoney2(data.stats_30d.fees)} />
             <KpiCard label={t("saDrill.team")} value={data.team.length} />
           </KpiGrid>
 

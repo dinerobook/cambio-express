@@ -917,16 +917,12 @@ def store_drill_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
     """The platform's view of one store: its account (plan, trial,
-    freeze, comp), its logins and its last 30 days in numbers. The
-    store's own records (transfers, employees, activity) are read by
-    signing in as the store, not from here."""
+    freeze, comp) and its logins. The store's own records and numbers
+    (transfers, volume, fees, employees, activity) are read by signing
+    in as the store, not from here (owner, 2026-12-04)."""
     _gate(db, claims, "sa_stores", "read")
-    from datetime import timedelta
     from api.Modules.Billing.Services.trial import get_trial_status
     from api.Modules.Tenancy.Models import Store
-    from api.Modules.Owners.Services import OWNER_TRANSFER_EXCLUDED
-    from api.Modules.Transfers.Models import Transfer
-
     store = db.get(Store, store_id)
     if store is None:
         raise HTTPException(status_code=404, detail="Store not found")
@@ -941,26 +937,6 @@ def store_drill_route(
          "last_login_at": _iso(u.last_login_at)}
         for u in users
     ]
-
-    # Transfer stats
-    now = utc_now()
-    stats_30d = (
-        db.query(
-            func.count(Transfer.id),
-            func.coalesce(func.sum(Transfer.send_amount_cents), 0) / 100.0,
-            func.coalesce(func.sum(Transfer.fee_cents), 0) / 100.0,
-        )
-        .filter(
-            Transfer.store_id == store_id,
-            Transfer.created_at >= now - timedelta(days=30),
-            Transfer.status.notin_(OWNER_TRANSFER_EXCLUDED),
-            Transfer.is_send,  # a payout is cash out, not volume
-        )
-        .first()
-    )
-    transfer_count_30d = stats_30d[0] if stats_30d else 0
-    volume_30d = float(stats_30d[1]) if stats_30d else 0.0
-    fees_30d = float(stats_30d[2]) if stats_30d else 0.0
 
     return {
         "store": {
@@ -982,11 +958,6 @@ def store_drill_route(
             "comp_reason": store.comp_reason or "",
         },
         "team": team,
-        "stats_30d": {
-            "transfer_count": transfer_count_30d,
-            "volume": volume_30d,
-            "fees": fees_30d,
-        },
     }
 
 

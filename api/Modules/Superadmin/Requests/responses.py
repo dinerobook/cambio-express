@@ -215,16 +215,9 @@ class SuperadminDrillTeamMember(_Strict):
     last_login_at: str
 
 
-class SuperadminDrillStats(_Strict):
-    transfer_count: int
-    volume: float
-    fees: float
-
-
 class SuperadminStoreDrillResponse(_Strict):
     store: SuperadminDrillStore
     team: list[SuperadminDrillTeamMember]
-    stats_30d: SuperadminDrillStats
 
 
 # ── System health ────────────────────────────────────────────────
