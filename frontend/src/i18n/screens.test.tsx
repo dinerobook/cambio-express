@@ -98,7 +98,7 @@ describe("in Spanish", () => {
       </MemoryRouter>,
     );
     await userEvent.click(screen.getByRole("button", { name: "Menú de usuario de ana" }));
-    expect(screen.getByText("Perfil")).toBeInTheDocument();
+    expect(screen.getByText("Configuración")).toBeInTheDocument();
     expect(screen.getByText("Cerrar sesión")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["shell."])).toEqual([]);
   });

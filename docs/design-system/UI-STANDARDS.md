@@ -859,7 +859,7 @@ This is enforced by the kit, not by per-page checks:
   | **Money** | Bank accounts, Bank transactions, Bank rules | Billing | Billing |
   | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | P&L rollup, Cross-store reports, Check cashing report, Activity stream | Platform reports, Audit log, Email log, System health |
   | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | Cross-store defaults, Owner settings | Announcements, Maintenance |
-  | **Account** | Settings (Profile, Security), Notifications, My activity, Devices | the same | the same |
+  | **Account** | Notifications, My activity, Devices | the same | Devices |
 
   The rules behind it:
   - **People** is where whoever signs in, and what each may do,
@@ -867,6 +867,9 @@ This is enforced by the kit, not by per-page checks:
     permissions page. Never a role grid under Setup or the work.
   - **Setup** is how the business is set up; **Account** is the
     person's own pages only. A store setting never goes in Account.
+  - The person's own **Settings** (Profile, Security) open from the
+    top-right user menu ("Settings", `UserMenu.tsx`) and nowhere in
+    the sidebar (owner, 2026-12-04): one way in, for every role.
   - A new page joins the group its job belongs to, in the one order
     above. A group that exists for one role only (the work groups)
     names its roles; a shared group names the roles on each item.

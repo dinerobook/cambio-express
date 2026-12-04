@@ -137,7 +137,7 @@ export const en = {
   "shell.maintenance": "The platform is under maintenance.",
   "shell.userMenu": "User menu for {name}",
   "shell.currentUser": "current user",
-  "shell.profile": "Profile",
+  "shell.settings": "Settings",
   "shell.notifications": "Notifications",
   "shell.signOut": "Sign out",
   "shell.lightMode": "Switch to light mode",

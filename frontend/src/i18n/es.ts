@@ -141,7 +141,7 @@ export const es: Record<MessageKey, string> = {
   "shell.maintenance": "La plataforma está en mantenimiento.",
   "shell.userMenu": "Menú de usuario de {name}",
   "shell.currentUser": "usuario actual",
-  "shell.profile": "Perfil",
+  "shell.settings": "Configuración",
   "shell.notifications": "Notificaciones",
   "shell.signOut": "Cerrar sesión",
   "shell.lightMode": "Cambiar a modo claro",

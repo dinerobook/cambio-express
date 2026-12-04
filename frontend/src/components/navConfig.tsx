@@ -423,21 +423,9 @@ export const NAV: NavGroup[] = [
     title: "Account",
     icon: iconSettings(),
     items: [
-      // Single "Settings" entry that lands on /settings (which
-      // redirects to /settings/profile, the first tab).  Visible
-      // to every authed role — owners + employees + admins all
-      // have a Profile tab.  Used to be two items here (admin-only
-      // "Settings" → /settings, everyone "Profile" → /settings/profile);
-      // collapsed into one when Profile became a Settings tab.
-      // The person's own settings (Profile, Security). The store's
-      // settings are Setup → Store settings (owner, 2026-12-03:
-      // Account is the person's own pages only).
-      {
-        to: "/settings/profile", label: "Settings",
-        also: ["/settings/security"],
-        icon: iconSettings(),
-        desc: "Your profile, language, theme and password.",
-      },
+      // The person's own Settings (Profile, Security) open from the
+      // top-right user menu, not from here (owner, 2026-12-04). The
+      // store's settings are Setup → Store settings.
       {
         to: "/account/notifications", label: "Notifications",
         icon: iconBell(),
