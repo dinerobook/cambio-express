@@ -141,6 +141,19 @@ describe("filterNavForRole → section-hub resolution", () => {
     expect(canAccessWith({ role: "support", permissions: [] }, "/account/sessions")).toBe(true);
   });
 
+  it("a platform login's Account holds only Settings and Devices", () => {
+    // My activity and Notifications are a store person's (owner,
+    // 2026-12-04): for a platform login they were always empty.
+    const account = (role: string) => filterNavForRole(role, [])
+      .find((g) => g.title === "Account")!.items.map((i) => i.label);
+    for (const role of ["superadmin", "staff", "support"]) {
+      expect(account(role)).toEqual(["Settings", "Devices"]);
+    }
+    for (const role of ["admin", "employee", "owner"]) {
+      expect(account(role)).toEqual(expect.arrayContaining(["My activity", "Notifications"]));
+    }
+  });
+
   it("the accountant gets no section hub link (they may not open hubs)", () => {
     expect(canAccessWith({ role: "accountant", permissions: ["reports.read"] }, "/hub/msb")).toBe(false);
     expect(canAccessWith({ role: "admin", permissions: [] }, "/hub/msb")).toBe(true);
