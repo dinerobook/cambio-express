@@ -25,7 +25,7 @@ from api.Core.Permissions.matrix_update import (
 from api.Modules.Admin.Requests.responses import (
     AccessRoleDeleteResponse, AccessRoleListResponse,
     AccessRoleMembersResponse, AccessRoleRow, AccessRoleUpdateResponse,
-    RedeemConnectCodeResponse, SubscriptionSummaryResponse,
+    SubscriptionSummaryResponse,
     UserRoleAssignmentResponse,
 )
 from api.Modules.Admin.Requests.roles import (
@@ -158,8 +158,7 @@ def _to_row(s) -> StoreInfoRow:
 
 
 def _sees_referrals(claims: dict[str, Any]) -> bool:
-    """Referrals are the store admin's business (an owner signed
-    into a store carries role ``admin`` too). Employees can hold
+    """Referrals are the store admin's business. Employees can hold
     ``settings.read`` for store info, so the permission alone is not
     enough: they must never get the referral code or the $100 badge.
     Mirrors ``/settings/referrals`` in ``frontend/src/lib/access.ts``."""
@@ -246,9 +245,8 @@ def update_store_info_route(
 
 
 def _require_can_manage(claims: dict[str, Any], user: User) -> None:
-    """403 when the target outranks the actor (an admin editing the
-    owner's row, an employee with the Team permission editing an
-    admin). Self-edits are governed by the self-edit guards."""
+    """403 when the target outranks the actor (an employee with the
+    Team permission editing an admin). Self-edits are governed by the self-edit guards."""
     from api.Core.Permissions.ranks import can_manage
     sub = claims.get("sub")
     if sub is not None and int(sub) == user.id:
@@ -1597,73 +1595,10 @@ def reset_store_permissions_route(
 
 def _editable_roles_for(claims: dict) -> list[str]:
     """Which built-in roles the caller may edit at this store: the
-    Employee row, for a store admin or an owner working in the
-    store (whose token carries role ``admin``). Superadmin edits a
-    store through ``/superadmin/stores/{id}/permissions``, never
-    here, and an employee-rank token has no Settings edit."""
-    return ["employee"] if claims.get("role") in ("admin", "owner") else []
-
-
-# ── Connect-code redemption (store admin) ──────────────────
-
-
-@router.post(
-    "/redeem-connect-code", response_model=None,
-    responses={200: {"model": RedeemConnectCodeResponse}},
-)
-def redeem_connect_code_route(
-    body: dict,
-    db: Session = Depends(get_db),
-    claims: dict = Depends(get_principal),
-) -> dict:
-    """Store admin redeems an owner connect code to link this store
-    to the owner's umbrella. Creates StoreOwnerLink + marks code used."""
-    require_permission(claims, "settings", "update")
-    sid = resolve_store_scope(claims)
-    code_str = (body.get("code") or "").strip().upper()
-    if not code_str:
-        raise HTTPException(status_code=422, detail="Code is required")
-
-    from api.Modules.Tenancy.Models import StoreOwnerLink, User
-    from api.Modules.Owners.Repositories import connect_codes as connect_codes_repo
-    from api.Modules.Owners.Repositories import store_links as store_links_repo
-
-    occ = connect_codes_repo.find_by_code(db, code_str)
-    if occ is None:
-        raise HTTPException(status_code=404, detail="Code not found")
-    if occ.revoked_at is not None:
-        raise HTTPException(status_code=422, detail="Code has been revoked")
-    if occ.used_at is not None:
-        raise HTTPException(status_code=422, detail="Code has already been redeemed")
-    if occ.expires_at and occ.expires_at < utc_now():
-        raise HTTPException(status_code=422, detail="Code has expired")
-
-    existing = store_links_repo.find_link(db, occ.owner_id, sid)
-    if existing:
-        raise HTTPException(status_code=409, detail="Store is already linked to this owner")
-
-    sub = claims.get("sub")
-    link = StoreOwnerLink(owner_id=occ.owner_id, store_id=sid)
-    db.add(link)
-    occ.used_at = utc_now()
-    occ.used_by_user_id = int(sub) if sub else None
-    occ.used_by_store_id = sid
-
-    owner = db.get(User, occ.owner_id)
-    owner_name = (owner.full_name or owner.username or "") if owner else ""
-
-    from api.Core.Audit import audit_operator
-    audit_operator(
-        db, claims,
-        store_id=sid,
-        target_type="store_owner_link",
-        target_id=str(occ.owner_id),
-        target_label=owner_name[:160],
-        action="redeem_owner_connect_code",
-        summary=f"redeemed code {code_str} — linked to owner '{owner_name}'",
-    )
-    db.commit()
-    return {"owner_name": owner_name}
+    Employee row, for a store admin. Superadmin edits a store
+    through ``/superadmin/stores/{id}/permissions``, never here, and
+    an employee-rank token has no Settings edit."""
+    return ["employee"] if claims.get("role") == "admin" else []
 
 
 # ── Named access roles (R-3) ────────────────────────────────

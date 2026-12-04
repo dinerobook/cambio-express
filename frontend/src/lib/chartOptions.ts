@@ -7,8 +7,7 @@
 // Two presets:
 //   moneyChartOptions(label)  — $-prefixed Y-axis ticks + tooltip
 //                                values. Use on revenue / volume /
-//                                fees charts (OwnerDashboard,
-//                                OwnerStoreDetail volume, etc.).
+//                                fees charts.
 //   countChartOptions(label)  — plain integer-formatted ticks.
 //                                Use on transfer-count charts,
 //                                signup funnels, DAU/MAU, etc.

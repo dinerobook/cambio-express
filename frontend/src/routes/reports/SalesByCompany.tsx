@@ -1,17 +1,14 @@
-import { useLocation } from "react-router-dom";
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
 import { fmtMoney2, fmtNumber } from "../../lib/formatters";
 
 export default function SalesByCompany() {
-  const isOwner = useLocation().pathname.startsWith("/owner/");
-  const baseRoute = isOwner ? "/owner/reports" : "/reports";
   return (
     <ReportDrilldown
       apiSlug="sales-by-company"
       title="reportName.sales_by_company"
       resultUnit="rep.unit.company"
-      backTo={baseRoute}
+      backTo="/reports"
       csvUrl={`/api/v2/reports/sales-by-company.csv`}
       kpis={[
         { label: "rep.totalSent",     tone: "primary", value: t => fmtMoney2(Number(t.sent ?? 0)) },

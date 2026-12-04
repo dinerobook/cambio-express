@@ -2,16 +2,13 @@
 whom on the team pages.
 
 Security-critical. Before this rule (audit of 2026-10-08):
-  * a store admin, or anyone holding users.update, could reset the
-    OWNER's password at the home store, demote or deactivate them,
-    or write a custom-access grid onto them — then sign in as the
-    owner across every store in the umbrella;
   * an employee given the Team permission could promote a
     colleague to admin, reset the admin's password, create new
     admins, or hand a colleague (or a saved role) every permission.
 
 The rule under test: you may manage people at or below your own
-rank (employee < admin < owner), assign roles at or below it, and
+rank (employee < admin < superadmin; there is no owner rank since
+2026-12-04, a store's Admins are peers), assign roles at or below it, and
 never grant access you do not hold yourself (which only bites on
 employee-rank actors; admins hold the whole store).
 """
@@ -60,92 +57,6 @@ def _give_employee_team_rights(store_id, *, create=False):
 def _all_on():
     from api.Core.Permissions import RBAC_ACTIONS, RBAC_RESOURCES
     return {r: {a: True for a in RBAC_ACTIONS} for r in RBAC_RESOURCES}
-
-
-# ── Finding 1: the owner's row is out of a store admin's reach ──
-
-
-def test_admin_cannot_touch_the_owner_row(client, test_store_id):
-    owner_id = _mk_user(
-        test_store_id, "owner.rank@test.com", role="owner",
-        password="ownerpass123",
-    )
-    tok = login_admin(client, test_store_id)
-
-    # Visible on the roster, flagged as not manageable.
-    rows = client.get("/api/v2/admin/users", headers=_h(tok)).get_json()
-    owner_row = next(r for r in rows["rows"] if r["id"] == owner_id)
-    assert owner_row["role"] == "owner"
-    assert owner_row["can_manage"] is False
-    assert rows["assignable_roles"] == ["admin", "employee", "accountant"]
-
-    for body in (
-        {"password": "pwned-pass-1"},
-        {"role": "employee"},
-        {"is_active": False},
-        {"full_name": "Renamed"},
-    ):
-        r = client.patch(
-            f"/api/v2/admin/users/{owner_id}", headers=_h(tok), json=body,
-        )
-        assert r.status_code == 403, (body, r.text)
-
-    r = client.put(
-        f"/api/v2/admin/users/{owner_id}/permissions", headers=_h(tok),
-        json={"matrix": {"users": {"read": True}}},
-    )
-    assert r.status_code == 403, r.text
-    r = client.delete(
-        f"/api/v2/admin/users/{owner_id}/permissions", headers=_h(tok),
-    )
-    assert r.status_code == 403, r.text
-    r = client.put(
-        f"/api/v2/admin/users/{owner_id}/role", headers=_h(tok),
-        json={"role_id": None},
-    )
-    assert r.status_code == 403, r.text
-
-    # The owner still signs in with their own password, as owner.
-    status, data = _login(
-        client, "owner.rank@test.com", "ownerpass123", test_store_id,
-    )
-    assert status == 200 and data["role"] == "owner"
-    from api.Core.Permissions import user_has_custom_permissions
-    assert user_has_custom_permissions(owner_id, test_store_id) is False
-
-
-def test_owner_inside_their_store_manages_admins_and_self(
-    client, test_store_id, test_admin_id,
-):
-    """An owner's switch-store token (role=admin + owner_id) ranks
-    as owner: it can manage the admin, and the owner's own row."""
-    owner_id = _mk_user(
-        test_store_id, "owner.switch@test.com", role="owner",
-        password="ownerpass123",
-    )
-    status, data = _login(
-        client, "owner.switch@test.com", "ownerpass123", test_store_id,
-    )
-    assert status == 200 and data["role"] == "owner"
-    switched = client.post(
-        "/api/v2/auth/switch-store", headers=_h(data["access_token"]),
-        json={"store_id": test_store_id},
-    )
-    assert switched.status_code == 200, switched.text
-    tok = switched.get_json()["access_token"]
-
-    r = client.patch(
-        f"/api/v2/admin/users/{test_admin_id}", headers=_h(tok),
-        json={"full_name": "Store Admin"},
-    )
-    assert r.status_code == 200, r.text
-    r = client.patch(
-        f"/api/v2/admin/users/{owner_id}", headers=_h(tok),
-        json={"full_name": "The Owner"},
-    )
-    assert r.status_code == 200, r.text
-    rows = client.get("/api/v2/admin/users", headers=_h(tok)).get_json()
-    assert all(row["can_manage"] for row in rows["rows"])
 
 
 def test_admin_still_manages_peers_and_employees(client, test_store_id):
@@ -351,35 +262,6 @@ def test_store_permissions_rejected_body_writes_nothing(
         assert db.session.query(OperatorAuditLog).count() == n0
 
 
-def test_owner_store_permissions_rejected_body_writes_nothing(
-    client, test_store_id,
-):
-    from api.Core.Permissions import _get_enforcer, get_permission_matrix
-    from api.Modules.Tenancy.Models import StoreOwnerLink
-    owner_id = _mk_user(
-        None, "owner.matrix@test.com", role="owner", password="ownerpass123",
-    )
-    with db_session():
-        db.session.add(StoreOwnerLink(owner_id=owner_id, store_id=test_store_id))
-        db.session.commit()
-    _, data = _login(client, "owner.matrix@test.com", "ownerpass123", None)
-    tok = data["access_token"]
-    emp = get_permission_matrix(
-        test_store_id, ["employee"], ["employee"],
-    )["matrix"]["employee"]
-    emp["transfers"] = {"create": False, "read": False,
-                        "update": False, "delete": False}
-    before = _get_enforcer().get_filtered_policy(0, "employee", str(test_store_id))
-    r = client.put(
-        f"/api/v2/owner/store/{test_store_id}/permissions", headers=_h(tok),
-        json={"matrix": {"employee": emp, "admin": {}}},
-    )
-    assert r.status_code == 403, r.text
-    assert _get_enforcer().get_filtered_policy(
-        0, "employee", str(test_store_id),
-    ) == before
-
-
 # ── The rule itself ──
 
 
@@ -389,14 +271,16 @@ def test_rank_helpers():
         grants_beyond_ceiling, matrix_grants,
     )
     admin = {"sub": "7", "role": "admin", "store_id": 1}
-    owner_in_store = {"sub": "9", "role": "admin", "owner_id": 9, "store_id": 1}
+    # A token minted before the owner role went away still carries an
+    # owner_id claim: it ranks as the admin it says it is, no higher.
+    old_owner_switch = {"sub": "9", "role": "admin", "owner_id": 9, "store_id": 1}
     employee = {"sub": "3", "role": "employee", "store_id": 1}
 
-    assert actor_rank_role(owner_in_store) == "owner"
+    assert actor_rank_role(old_owner_switch) == "admin"
     assert actor_rank_role(admin) == "admin"
-    assert can_manage(admin, "owner") is False
+    assert can_manage(admin, "superadmin") is False
     assert can_manage(admin, "admin") is True
-    assert can_manage(owner_in_store, "owner") is True
+    assert can_manage(old_owner_switch, "superadmin") is False
     assert can_manage(employee, "admin") is False
     assert can_manage(employee, "employee") is True
     assert can_manage(employee, "") is True  # a malformed row is cleanable
@@ -404,6 +288,7 @@ def test_rank_helpers():
     assert assignable_roles(admin) == ["admin", "employee", "accountant"]
     assert can_assign_role(employee, "admin") is False
     assert can_assign_role(admin, "owner") is False
+    assert can_assign_role(admin, "superadmin") is False
     # Any write implies read before the ceiling is checked.
     assert matrix_grants({"transfers": {"update": True}}) == {
         ("transfers", "update"), ("transfers", "read"),

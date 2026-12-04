@@ -4,7 +4,7 @@ summary, missed-shift digest, locked-day digest and trial reminders."""
 from datetime import datetime, timezone
 
 from api.Modules.Notifications.Services.recipients import store_email_recipients
-from api.Modules.Tenancy.Models import Store, StoreOwnerLink, User
+from api.Modules.Tenancy.Models import Store, StoreMember, StoreOwnerLink, User
 from tests._app import db, db_session
 
 
@@ -36,14 +36,21 @@ def test_each_email_switch_is_its_own():
     assert digest == {"digest_only"}
 
 
-def test_admins_and_linked_owners_once_never_employees_inactive_bounced_or_blank():
+def test_own_and_member_admins_once_never_employees_inactive_bounced_or_blank():
+    """The store's own admins plus the people who are Admin here from
+    another store (a member row); a member employee is not, and an
+    owner link alone no longer makes anyone a recipient."""
     with db_session():
         s = _store("recip-who")
-        home = _store("recip-owner-home")
+        home = _store("recip-member-home")
         other = _store("recip-other")
-        owner = _user(home.id, "owner1", role="owner", notify_daily_summary=True)
-        db.session.add(StoreOwnerLink(owner_id=owner.id, store_id=s.id))
-        db.session.add(StoreOwnerLink(owner_id=owner.id, store_id=other.id))
+        partner = _user(home.id, "partner1", notify_daily_summary=True)
+        db.session.add(StoreMember(user_id=partner.id, store_id=s.id, role="admin"))
+        helper = _user(home.id, "helper1", notify_daily_summary=True)
+        db.session.add(StoreMember(user_id=helper.id, store_id=s.id, role="employee"))
+        linked = _user(home.id, "linked1", role="employee", notify_daily_summary=True)
+        db.session.add(StoreOwnerLink(owner_id=linked.id, store_id=s.id))
+        db.session.add(StoreOwnerLink(owner_id=partner.id, store_id=other.id))
         _user(s.id, "admin1", notify_daily_summary=True)
         _user(s.id, "cashier", role="employee", notify_daily_summary=True)
         _user(s.id, "gone", notify_daily_summary=True, is_active=False)
@@ -53,4 +60,4 @@ def test_admins_and_linked_owners_once_never_employees_inactive_bounced_or_blank
         _user(other.id, "stranger", notify_daily_summary=True)
         db.session.commit()
         got = [u.username for u in store_email_recipients(db.session, s, "notify_daily_summary")]
-    assert sorted(got) == ["admin1", "owner1"]
+    assert sorted(got) == ["admin1", "partner1"]

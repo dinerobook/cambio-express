@@ -6,8 +6,7 @@ import { api, apiErrorMessage } from "../lib/api";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   compStore, creditStore, emailStore, endComp, extendTrial, freezeStore,
-  linkOwnerToStore, toggleStoreActive, unfreezeStore, unlinkOwnerFromStore,
-  useStoreFeatures, useStoreOwnerLinks,
+  toggleStoreActive, unfreezeStore, useStoreFeatures,
   addStoreMember, changeStoreMemberRole, removeStoreMember, storeMembersKey,
   useStoreMembers,
   type StoreFeatureRow, type StoreMemberRole, type SuperadminStoreMemberRow,
@@ -380,8 +379,6 @@ export default function SuperadminStoreDrill() {
           </div>
 
           <StoreModulesSection storeId={data.store.id} />
-
-          {canDo("sa_owner_links.read") && <OwnerLinksSection storeId={storeId} />}
 
           {canDo("sa_users.read") && <StoreMembersSection storeId={storeId} />}
         </>
@@ -813,136 +810,6 @@ function StoreModulesSection({ storeId }: { storeId: number }) {
   );
 }
 
-
-// ── Owner links (U-5b concierge onboarding) ────────────────
-//
-// "We create the logins and connect the stores to the owner login
-// on the customer's instruction" — list the owners connected to
-// this store, connect an existing owner by username, disconnect
-// on request. Home-store links are protected server-side.
-
-function OwnerLinksSection({ storeId }: { storeId: number | undefined }) {
-  const links = useStoreOwnerLinks(storeId);
-  const t = useT();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [username, setUsername] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  function refresh() {
-    void qc.invalidateQueries({
-      queryKey: ["superadmin", "store", storeId, "owner-links"],
-    });
-  }
-
-  async function add() {
-    if (storeId == null || !username.trim()) return;
-    setBusy(true); setError(null);
-    try {
-      await linkOwnerToStore(storeId, username.trim());
-      setUsername("");
-      refresh();
-      toast({ message: t("saDrill.ownerConnected"), tone: "success" });
-    } catch (err) {
-      setError(apiErrorMessage(err, t("saDrill.connectFailed")));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  // Disconnect asks first; a refusal shows inside the dialog.
-  const [disconnecting, setDisconnecting] =
-    useState<{ ownerId: number; name: string } | null>(null);
-  const [disconnectError, setDisconnectError] = useState<string | null>(null);
-
-  async function remove() {
-    if (storeId == null || disconnecting == null) return;
-    const { ownerId, name } = disconnecting;
-    setBusy(true); setDisconnectError(null);
-    try {
-      await unlinkOwnerFromStore(storeId, ownerId);
-      setDisconnecting(null);
-      refresh();
-      toast({ message: t("saDrill.disconnected", { name }), tone: "success" });
-    } catch (err) {
-      setDisconnectError(apiErrorMessage(err, t("saDrill.disconnectFailed")));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const rows = links.data?.rows ?? [];
-  return (
-    <Section title={t("saDrill.ownersN", { count: String(rows.length) })}>
-      <Card>
-        {error && <Alert tone="error">{error}</Alert>}
-        {links.isLoading && <Loading />}
-        {rows.length === 0 && !links.isLoading && (
-          <EmptyState
-            title={t("saDrill.noOwner")}
-            body={t("saDrill.noOwnerBody")}
-          />
-        )}
-        {rows.map((r) => (
-          <div key={r.owner_id} className={styles.teamRow}>
-            <div>
-              <div className={styles.teamName}>{r.full_name || r.username}</div>
-              <div className={styles.teamMeta}>
-                {r.username}
-                {r.linked_at ? t("saDrill.linked", { date: formatDate(r.linked_at) }) : ""}
-              </div>
-            </div>
-            <div style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
-              {!r.is_active && <Pill tone="neutral">{t("common.inactive")}</Pill>}
-              <Button
-                size="sm" tone="danger" disabled={busy}
-                perm="sa_owner_links.delete"
-                onClick={() => {
-                  setDisconnectError(null);
-                  setDisconnecting({ ownerId: r.owner_id, name: r.username });
-                }}
-              >
-                {t("saDrill.disconnect")}
-              </Button>
-            </div>
-          </div>
-        ))}
-        {canDo("sa_owner_links.create") && (
-          <div className={`ds-input-row ds-input-row--end ${styles.connectRow}`}>
-            <div>
-              <Field label={t("saDrill.connectLabel")}>
-                <Input
-                  placeholder="owner@example.com"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  disabled={busy}
-                />
-              </Field>
-            </div>
-            <Button
-              tone="primary" disabled={busy || !username.trim()}
-              onClick={() => { void add(); }}
-            >
-              {t("saDrill.connect")}
-            </Button>
-          </div>
-        )}
-      </Card>
-      <ConfirmDialog
-        open={disconnecting != null}
-        title={t("saDrill.disconnectTitle", { name: disconnecting?.name ?? "" })}
-        message={t("saDrill.disconnectMsg")}
-        confirmLabel={t("saDrill.disconnect")}
-        confirmTone="danger"
-        busy={busy}
-        error={disconnectError}
-        onConfirm={() => { void remove(); }}
-        onCancel={() => setDisconnecting(null)}
-      />
-    </Section>
-  );
-}
 
 // Store members (owner, 2026-12-04): one login, more than one store.
 // People whose own store is elsewhere and who also work here, with a

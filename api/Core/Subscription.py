@@ -91,7 +91,7 @@ def write_block_reason(store: Any) -> tuple[str, str] | None:
     Pure, and separately testable from the HTTP plumbing.
     """
     if store is None:
-        # No store scope — superadmin, or an owner between stores.
+        # No store scope — the platform's logins.
         # They are not on a store's subscription.
         return None
     if getattr(store, "frozen_at", None) is not None:

@@ -6,7 +6,7 @@
 // see `DisplayTimezoneSync` in AppShell) and every helper below
 // reads it, so a page never threads a timezone through props.
 // The server picks the zone: the store's, else the person's own
-// (store-less principals: superadmin, owner portfolio), else ""
+// (store-less principals: the platform), else ""
 // — and "" means "the device's timezone".
 //
 // The server stores every timestamp as NAIVE UTC and serialises

@@ -105,12 +105,12 @@ class TestCasbinPermissions:
         assert check_permission("employee", 993, "transfers", "read") is True
         reset_store_to_defaults(994, "employee")
 
-    def test_owner_role_permissions(self):
-        from api.Core.Permissions import permissions_for
-        perms = permissions_for("owner", store_id=1)
-        assert "transfers.read" in perms
-        assert "settings.update" in perms
-        assert "transfers.create" not in perms
+    def test_there_is_no_owner_role(self):
+        """No owner role any more (2026-12-04): a stray "owner" row
+        resolves to nothing, like any unknown role."""
+        from api.Core.Permissions import RBAC_DEFAULTS, permissions_for
+        assert "owner" not in RBAC_DEFAULTS
+        assert permissions_for("owner", store_id=1) == []
 
     def test_employee_role_default_permissions(self):
         from api.Core.Permissions import permissions_for
@@ -133,7 +133,7 @@ class TestCasbinPermissions:
         result = get_global_matrix()
         assert "admin" in result["matrix"]
         assert "employee" in result["matrix"]
-        assert "owner" in result["matrix"]
+        assert "owner" not in result["matrix"]
 
     def test_all_permissions_off_persists(self):
         """Setting ALL permissions off should result in zero access,
@@ -176,9 +176,9 @@ class TestCasbinPermissions:
         reset_store_to_defaults(990, "employee")
 
     def test_permission_check_with_none_store_id(self):
-        """Roles with no store scope (owners) use RBAC_DEFAULTS."""
+        """No store scope resolves against the global rows / defaults."""
         from api.Core.Permissions import check_permission
-        assert check_permission("owner", None, "transfers", "read") is True
+        assert check_permission("owner", None, "transfers", "read") is False
         assert check_permission("admin", None, "transfers", "create") is True
         assert check_permission("employee", None, "settings", "delete") is False
 

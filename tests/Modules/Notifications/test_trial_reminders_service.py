@@ -209,7 +209,7 @@ def test_recipients_excludes_opted_out_users():
 
 
 def test_recipients_excludes_employees():
-    """Only admin + owner roles get the reminder; cashiers don't."""
+    """Only admins get the reminder; cashiers don't."""
     from tests._app import db
     from api.Modules.Notifications.Services import eligible_recipients
     with db_session():
@@ -225,9 +225,9 @@ def test_recipients_excludes_employees():
         assert eligible_recipients(db.session, s) == []
 
 
-def test_recipients_includes_linked_owner_from_other_store():
-    """Owner's User row sits in another store; the StoreOwnerLink
-    pulls them into this store's reminder list."""
+def test_recipients_includes_member_admin_from_other_store():
+    """A person whose own store is elsewhere and who is Admin here (a
+    member row) is on this store's reminder list."""
     from tests._app import db
     from api.Modules.Notifications.Services import eligible_recipients
     with db_session():
@@ -235,27 +235,28 @@ def test_recipients_includes_linked_owner_from_other_store():
         db.session.query(User).delete()
         db.session.query(StoreOwnerLink).delete()
         db.session.commit()
-        # Trial store the owner is linked to.
+        from api.Modules.Tenancy.Models import StoreMember
+        # Trial store the person is Admin at.
         target = _add_store(db.session, slug="target-trial-co")
-        # Owner lives in another store entirely.
-        owner_home = _add_store(
-            db.session, slug="owner-home-co", plan="basic",
+        # Their own store is another one entirely.
+        member_home = _add_store(
+            db.session, slug="member-home-co", plan="basic",
         )
-        owner = _add_user(
-            db.session, store_id=owner_home.id, role="owner",
-            username="multi-owner@test.com",
-            email="multi-owner@test.com",
+        partner = _add_user(
+            db.session, store_id=member_home.id, role="admin",
+            username="multi-admin@test.com",
+            email="multi-admin@test.com",
         )
-        db.session.add(StoreOwnerLink(
-            owner_id=owner.id, store_id=target.id,
+        db.session.add(StoreMember(
+            user_id=partner.id, store_id=target.id, role="admin",
         ))
         db.session.flush()
         result = eligible_recipients(db.session, target)
-        assert owner in result
+        assert partner in result
 
 
 def test_recipients_dedupes_admin_who_is_also_linked_owner():
-    """Same User row reachable via store_id AND owner-link →
+    """An admin of this store who also has an old owner link to it
     appears once in the list."""
     from tests._app import db
     from api.Modules.Notifications.Services import eligible_recipients

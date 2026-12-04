@@ -9,7 +9,7 @@ Two data tables + two pure helpers:
   - :func:`url_from_endpoint(name)` — derives the public SPA URL
     from the report's slug-style endpoint name (e.g.
     ``report_sales_by_company`` → ``/reports/sales-by-company``).
-  - :func:`resolved_categories(registry, endpoint_prefix="")` —
+  - :func:`resolved_categories(registry)` —
     walks a registry, fills in each entry's ``url`` + ``status``
     fields so the React Report Center can render directly.
 
@@ -299,10 +299,6 @@ SUPERADMIN_REPORT_CATEGORIES: list[dict[str, Any]] = [
              "label": "TV display add-on",
              "description": "Active TV-display installations by store.",
              "endpoint": "superadmin_report_tv_display_adoption"},
-            {"key": "owner_adoption",
-             "label": "Multi-store owners",
-             "description": "Owner accounts linked to more than one store.",
-             "endpoint": "superadmin_report_owner_adoption"},
             {"key": "passkey_adoption",
              "label": "Passkey adoption",
              "description": "Users with at least one registered passkey, by role.",
@@ -348,10 +344,7 @@ SUPERADMIN_REPORT_CATEGORIES: list[dict[str, Any]] = [
 # single place to find everything. They carry literal SPA `url`s
 # (no /app basename — the React Report Center adds it via `to`).
 #
-# Injected ONLY into the admin store index (endpoint_prefix="") by
-# `with_admin_store_extras`. The owner umbrella index
-# (endpoint_prefix="owner_") must NOT include them — those are
-# store-scoped routes an owner viewing the umbrella has no use for.
+# Injected into the store index by `with_admin_store_extras`.
 
 ADMIN_MONTHLY_PL_REPORT: dict[str, Any] = {
     "key": "monthly_pl",
@@ -404,15 +397,11 @@ def url_from_endpoint(endpoint: str) -> str | None:
     """Convention-based reverse of the report-route endpoint names.
 
       ``report_<slug_underscored>``            → ``/reports/<slug>``
-      ``owner_report_<slug_underscored>``      → ``/owner/reports/<slug>``
       ``superadmin_report_<slug_underscored>`` → ``/superadmin/reports/<slug>``
 
     Returns None for names that don't match the convention so the
     Report Center can flag those as ``coming_soon``.
     """
-    if endpoint.startswith("owner_report_"):
-        slug = endpoint[len("owner_report_"):].replace("_", "-")
-        return f"/owner/reports/{slug}"
     if endpoint.startswith("superadmin_report_"):
         slug = endpoint[len("superadmin_report_"):].replace("_", "-")
         return f"/superadmin/reports/{slug}"
@@ -422,7 +411,7 @@ def url_from_endpoint(endpoint: str) -> str | None:
     return None
 
 
-def resolved_categories(registry: list[dict[str, Any]], endpoint_prefix: str = "") -> list[dict[str, Any]]:
+def resolved_categories(registry: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Return ``registry`` with each report enriched with a rendered
     URL plus a ``status`` flag the template uses to swap between
     "View" button and "Coming soon" pill.
@@ -431,10 +420,6 @@ def resolved_categories(registry: list[dict[str, Any]], endpoint_prefix: str = "
       1. Literal ``url`` on the registry entry (wins outright).
       2. ``url_from_endpoint(endpoint)`` — convention-based.
       3. None → status='coming_soon'.
-
-    ``endpoint_prefix`` lets the owner Report Center reuse the
-    admin registry while routing to owner-prefixed mirrors (every
-    ``report_<x>`` admin endpoint maps to ``owner_report_<x>``).
     """
     out = []
     for cat in registry:
@@ -443,10 +428,7 @@ def resolved_categories(registry: list[dict[str, Any]], endpoint_prefix: str = "
             ep = r.get("endpoint")
             url = r.get("url")  # literal URL takes precedence
             if not url and ep:
-                effective_ep = ep
-                if endpoint_prefix and not ep.startswith(endpoint_prefix):
-                    effective_ep = endpoint_prefix + ep
-                url = url_from_endpoint(effective_ep)
+                url = url_from_endpoint(ep)
             reports.append({
                 **r,
                 "url": url,

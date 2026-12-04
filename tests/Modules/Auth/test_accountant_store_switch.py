@@ -105,7 +105,7 @@ def test_accountant_switches_store_and_back_without_signing_in(client):
     assert body["store_id"] == b
     assert body["store_name"] == "Beta Books"
     assert body["role"] == "accountant"
-    assert body["owner_id"] is None
+    assert "owner_id" not in body
     assert body["refresh_jti"]
     assert "reports.read" in body["permissions"]
     token_b = body["access_token"]
@@ -254,11 +254,18 @@ def test_a_token_without_a_session_cannot_switch(client):
 
 
 def test_accountant_cannot_add_a_store(client):
+    """The switch only lists and switches: there is no "add a store"
+    route behind it any more (the owner one went with the owner role)."""
+    from api.Modules.Tenancy.Models import Store
     a, _, _, _ = _two_stores()
     token = _sign_in(client, a)["access_token"]
+    with db_session():
+        before = db.session.query(Store).count()
     resp = client.post("/api/v2/auth/my-stores", headers=_auth(token),
                        json={"name": "Sneaky"})
-    assert resp.status_code == 403
+    assert resp.status_code == 405
+    with db_session():
+        assert db.session.query(Store).count() == before
 
 
 def test_employee_still_cannot_switch(client, test_store_id):

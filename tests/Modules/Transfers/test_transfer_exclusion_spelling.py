@@ -1,7 +1,7 @@
 """The cancelled-transfer exclusion list must use the spelling the
 app actually writes.
 
-``OWNER_TRANSFER_EXCLUDED`` is the single filter that keeps
+``EXCLUDED_TRANSFER_STATUSES`` is the single filter that keeps
 cancelled transfers out of owner dashboards, superadmin BI, the
 tax pack, daily-summary emails, customer segments, employee
 activity and the cancelled-transfers report — about twenty call
@@ -18,7 +18,7 @@ subject is cancelled transfers matched only the rejected ones.
 These tests pin the spelling to what is written, so a future
 tidy-up cannot quietly reintroduce the mismatch.
 """
-from api.Modules.Owners.Services import OWNER_TRANSFER_EXCLUDED
+from api.Modules.Transfers.Models import EXCLUDED_TRANSFER_STATUSES
 
 # The values the app writes. EditTransfer.tsx offers exactly
 # these four; "Sent"/"Pending"/"Returned" are not exclusions.
@@ -26,20 +26,20 @@ SPA_CANCEL_STATUS = "Cancelled"
 
 
 def test_exclusion_list_catches_the_status_the_app_writes():
-    assert SPA_CANCEL_STATUS in OWNER_TRANSFER_EXCLUDED, (
+    assert SPA_CANCEL_STATUS in EXCLUDED_TRANSFER_STATUSES, (
         "the exclusion list must contain the exact string the "
         "transfer form saves, or cancelled transfers count as volume"
     )
 
 
 def test_rejected_is_still_excluded():
-    assert "Rejected" in OWNER_TRANSFER_EXCLUDED
+    assert "Rejected" in EXCLUDED_TRANSFER_STATUSES
 
 
 def test_legacy_single_l_spelling_is_kept():
     """Rows written before the spelling was reconciled may carry
     the one-L form; dropping it would resurrect the bug for them."""
-    assert "Canceled" in OWNER_TRANSFER_EXCLUDED
+    assert "Canceled" in EXCLUDED_TRANSFER_STATUSES
 
 
 def test_a_cancelled_transfer_is_actually_filtered_out():
@@ -75,7 +75,7 @@ def test_a_cancelled_transfer_is_actually_filtered_out():
             db.session.query(Transfer)
             .filter(
                 Transfer.store_id == store.id,
-                Transfer.status.notin_(OWNER_TRANSFER_EXCLUDED),
+                Transfer.status.notin_(EXCLUDED_TRANSFER_STATUSES),
             )
             .all()
         )

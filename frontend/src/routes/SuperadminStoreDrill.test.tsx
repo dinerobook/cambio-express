@@ -11,7 +11,7 @@ import { englishLeftovers } from "../test/i18n";
 import { resourceLabel } from "../components/PermissionMatrixTable";
 
 // The superadmin store page: Sign in as, the comp plan modal + "End
-// comp", credit, edit, modules, owners and permissions. The store's own
+// comp", credit, edit, modules and permissions. The store's own
 // records (transfers, employees, activity) are not here: the superadmin
 // signs in as the store to read them (owner, 2026-12-04).
 
@@ -21,8 +21,6 @@ const compStore = vi.fn();
 const endComp = vi.fn();
 const creditStore = vi.fn();
 const toggleStoreActive = vi.fn();
-const unlinkOwnerFromStore = vi.fn();
-const useStoreOwnerLinks = vi.fn();
 const addStoreMember = vi.fn();
 const changeStoreMemberRole = vi.fn();
 const removeStoreMember = vi.fn();
@@ -40,7 +38,6 @@ vi.mock("../api/superadmin", () => ({
   compStore: (...args: unknown[]) => compStore(...args),
   endComp: (...args: unknown[]) => endComp(...args),
   useStoreFeatures: () => ({ data: { rows: featureRows }, isLoading: false, isError: false, refetch: vi.fn() }),
-  useStoreOwnerLinks: (...args: unknown[]) => useStoreOwnerLinks(...args),
   useStoreMembers: () => ({
     data: { rows: memberRows }, isLoading: false, isError: false,
     isSuccess: true, error: null, refetch: vi.fn(),
@@ -51,10 +48,9 @@ vi.mock("../api/superadmin", () => ({
   removeStoreMember: (...args: unknown[]) => removeStoreMember(...args),
   creditStore: (...args: unknown[]) => creditStore(...args),
   emailStore: vi.fn(), extendTrial: vi.fn(),
-  freezeStore: vi.fn(), linkOwnerToStore: vi.fn(),
+  freezeStore: vi.fn(),
   toggleStoreActive: (...args: unknown[]) => toggleStoreActive(...args),
   unfreezeStore: vi.fn(),
-  unlinkOwnerFromStore: (...args: unknown[]) => unlinkOwnerFromStore(...args),
   useSuperadminStore: () => ({
     data: { store: {
       id: 7, name: "Cambio Express", slug: "cambio", email: "", phone: "",
@@ -132,16 +128,12 @@ beforeEach(() => {
   endComp.mockReset();
   creditStore.mockReset();
   toggleStoreActive.mockReset();
-  unlinkOwnerFromStore.mockReset();
   permissions = NO_OVERRIDES;
   featureRows = [];
   memberRows = [];
   addStoreMember.mockReset();
   changeStoreMemberRole.mockReset();
   removeStoreMember.mockReset();
-  useStoreOwnerLinks.mockReset().mockReturnValue({
-    data: { rows: [] }, isLoading: false, isError: false, refetch: vi.fn(),
-  });
   mockDrill();
 });
 
@@ -296,28 +288,6 @@ describe("<SuperadminStoreDrill> destructive actions ask first", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("Disconnect owner confirms; Cancel keeps the link", async () => {
-    unlinkOwnerFromStore.mockResolvedValue({});
-    useStoreOwnerLinks.mockReturnValue({
-      data: { rows: [{
-        owner_id: 77, username: "boss", full_name: "Big Boss",
-        is_active: true, linked_at: "",
-      }] },
-      isLoading: false, isError: false, refetch: vi.fn(),
-    });
-    renderPage();
-    await screen.findByText("Big Boss");
-    await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
-    let dialog = await screen.findByRole("dialog", { name: "Disconnect boss?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(unlinkOwnerFromStore).not.toHaveBeenCalled();
-
-    await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
-    dialog = await screen.findByRole("dialog", { name: "Disconnect boss?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Disconnect" }));
-    await waitFor(() => expect(unlinkOwnerFromStore).toHaveBeenCalledWith(7, 77));
-  });
-
   it("Reset role permissions confirms; Cancel resets nothing", async () => {
     permissions = {
       ...NO_OVERRIDES, roles: ["employee"], editable_roles: ["employee"],
@@ -463,7 +433,7 @@ describe("<SuperadminStoreDrill> people from other stores", () => {
 describe("<SuperadminStoreDrill> in Spanish", () => {
   beforeEach(() => { setLanguage("es"); });
 
-  it("shows a frozen, comped store with its team, modules and owners in Spanish", async () => {
+  it("shows a frozen, comped store with its team and modules in Spanish", async () => {
     api.mockImplementation((path: string) => {
       if (String(path).endsWith("/drill")) {
         const d = drill({
@@ -481,10 +451,6 @@ describe("<SuperadminStoreDrill> in Spanish", () => {
       { key: "module_money_services", label: "Money services", kind: "module", description: "", default: true, override: null, effective: true },
       { key: "check_desk", label: "check_desk", kind: "flag", description: "", default: false, override: true, effective: true },
     ];
-    useStoreOwnerLinks.mockReturnValue({
-      data: { rows: [{ owner_id: 9, username: "dueno", full_name: "", linked_at: "2026-09-02T00:00:00", is_active: false }] },
-      isLoading: false, isError: false, refetch: vi.fn(),
-    });
     renderPage();
     await screen.findByText("Maria Lopez");
     expect(screen.getByText("Pro (cortesía)")).toBeInTheDocument();
@@ -501,7 +467,6 @@ describe("<SuperadminStoreDrill> in Spanish", () => {
     expect(screen.getByText("Módulo")).toBeInTheDocument();
     expect(screen.getByText("Interruptor de la plataforma")).toBeInTheDocument();
     expect(screen.getByText(/Cambiado \(predeterminado: desactivado\)/)).toBeInTheDocument();
-    expect(screen.getByText("Dueños (1)")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saDrill.", "common.", "role.", "plan."])).toEqual([]);
   });
 

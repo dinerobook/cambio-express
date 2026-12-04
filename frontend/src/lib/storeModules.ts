@@ -51,7 +51,7 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
     key: "store",
     title: "perm.groupStore",
     resources: ["users", "time_clock", "settings", "reports"],
-    features: ["multi_store_owner", "notification_bell"],
+    features: ["notification_bell"],
   },
 ];
 

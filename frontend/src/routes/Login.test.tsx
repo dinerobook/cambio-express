@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,12 +16,10 @@ import { englishLeftovers } from "../test/i18n";
 //   - enroll_required sends the person to /login/2fa/enroll;
 //   - the 409 store_ambiguous answer shows a store picker and the
 //     pick re-submits with that store_id;
-//   - an owner lands inside a store, or on the owner overview when
-//     no store could be entered;
+//   - someone who works at several stores is asked which one;
 //   - server refusals render verbatim.
 
 const api = vi.fn();
-const autoEnterOwnerStore = vi.fn();
 const afterMemberLogin = vi.fn();
 
 vi.mock("../lib/api", async (importOriginal) => {
@@ -32,7 +30,6 @@ vi.mock("../api/switchStore", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/switchStore")>();
   return {
     ...real,
-    autoEnterOwnerStore: () => autoEnterOwnerStore(),
     afterMemberLogin: () => afterMemberLogin(),
   };
 });
@@ -49,7 +46,6 @@ function renderPage(at = "/login") {
         <Route path="/login" element={<Login />} />
         <Route path="/dashboard" element={<p>dashboard page</p>} />
         <Route path="/transfers" element={<p>transfers page</p>} />
-        <Route path="/owner/dashboard" element={<p>owner overview</p>} />
         <Route path="/login/2fa/enroll" element={<p>enroll page</p>} />
       </Routes>
     </MemoryRouter>,
@@ -66,7 +62,6 @@ describe("Login", () => {
   beforeEach(() => {
     window.localStorage.clear();
     api.mockReset();
-    autoEnterOwnerStore.mockReset();
     afterMemberLogin.mockReset().mockResolvedValue("none");
   });
 
@@ -204,15 +199,6 @@ describe("Login", () => {
     });
   });
 
-  it("lands an owner on the owner overview when no store can be entered", async () => {
-    api.mockResolvedValue({ ...ok, role: "owner", store_id: null });
-    autoEnterOwnerStore.mockResolvedValue(false);
-    renderPage();
-    await signIn();
-    expect(await screen.findByText("owner overview")).toBeInTheDocument();
-    await waitFor(() => expect(autoEnterOwnerStore).toHaveBeenCalledTimes(1));
-  });
-
   it("asks someone who works at several stores which one, on the dashboard", async () => {
     api.mockResolvedValue(ok);
     afterMemberLogin.mockResolvedValue("pick");
@@ -222,14 +208,6 @@ describe("Login", () => {
     // store is not chosen yet.
     expect(await screen.findByText("dashboard page")).toBeInTheDocument();
     expect(afterMemberLogin).toHaveBeenCalledTimes(1);
-  });
-
-  it("lands an owner inside a store when one is entered", async () => {
-    api.mockResolvedValue({ ...ok, role: "owner", store_id: null });
-    autoEnterOwnerStore.mockResolvedValue(true);
-    renderPage();
-    await signIn();
-    expect(await screen.findByText("dashboard page")).toBeInTheDocument();
   });
 });
 

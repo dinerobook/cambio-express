@@ -3,7 +3,7 @@
 How a bell answer is built (one request, ``GET /notifications/bell``):
 
   1. The store comes from the session, never the request. No store
-     (superadmin, support, an owner at the umbrella) or the
+     (superadmin, support) or the
      ``notification_bell`` flag off → ``enabled: false``, no items.
   2. Every source in ``SOURCES`` whose permissions, module and
      feature the person holds runs its ``collect`` inside a

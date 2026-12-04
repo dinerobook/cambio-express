@@ -17,8 +17,8 @@ class EmployeeLoginInfo(BaseModel):
     # R-3: name the saved role instead of the generic "Custom
     # access" pill — "Shift lead" tells the reader something.
     store_role_name: str = ""
-    # Rank rule: False when this login outranks the asker (the
-    # owner's account seen by an admin). Hides "Manage access".
+    # Rank rule: False when this login outranks the asker (an
+    # admin's account seen by an employee). Hides "Manage access".
     can_manage: bool = True
 
 

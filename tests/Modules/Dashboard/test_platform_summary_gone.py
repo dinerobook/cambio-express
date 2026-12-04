@@ -6,9 +6,8 @@ MRR, ARR, new stores, cancellations and the retention queue. Nothing
 showed them (the SPA sends a platform login to /superadmin/dashboard),
 and revenue, signups and churn left the platform dashboard (owner,
 2026-12-04). A platform login has no store here now, so it gets the
-same 400 an owner gets, and no figure leaves.
+same 400 any store-less login gets, and no figure leaves.
 """
-from tests._app import db, db_session
 
 
 _PLATFORM_KEYS = {
@@ -54,16 +53,3 @@ def test_employee_gets_the_store_dashboard(test_store_id):
     assert body["role"] == "employee"
     assert not _PLATFORM_KEYS & set(body)
 
-
-def test_owner_is_refused_the_summary(client):
-    from api.Modules.Tenancy.Models import User
-    from tests.conftest import login_owner
-    with db_session():
-        u = User(username="slim-owner", full_name="Owner",
-                 role="owner", store_id=None)
-        u.set_password("ownerpass123")
-        db.session.add(u)
-        db.session.commit()
-    resp = _get(client, login_owner(client, "slim-owner"))
-    assert resp.status_code == 400
-    assert "total_stores" not in resp.text

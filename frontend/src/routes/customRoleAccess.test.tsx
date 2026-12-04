@@ -15,7 +15,7 @@ import { TEST_ADMIN } from "../test/setup";
 // Roles are not permissions (UI-STANDARDS §8). These pages are
 // guarded by <Gate> from lib/access.ts and by the API's
 // require_permission; they used to ALSO refuse anyone whose account
-// type wasn't admin/owner, so a custom access role that grants
+// type wasn't admin, so a custom access role that grants
 // users.* or reports.read got "You need a store-admin sign-in".
 
 const NO_SESSION = { data: undefined, isLoading: false, isError: false };

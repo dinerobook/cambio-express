@@ -29,8 +29,8 @@ import { getCurrentIdentity, type IdentityClaims } from "./auth";
  * Semantics:
  *   - `perm`  — "resource.action"; superadmin always passes.
  *   - `roles` — exact list, NO superadmin bypass. List superadmin
- *               explicitly where they should get through (owner
- *               routes, for support). This is deliberate: some
+ *               explicitly where they should get through. This
+ *               is deliberate: some
  *               surfaces (store billing) are wrong for superadmin
  *               even though they hold every permission.
  *   - `open`  — any signed-in user.
@@ -45,7 +45,7 @@ export interface RouteAccess {
   open?: true;
 }
 
-const STORE_ROLES = ["admin", "employee", "owner"];
+const STORE_ROLES = ["admin", "employee"];
 /** Who works on the platform side: the superadmin, platform staff
  *  (a staff role says what each may do) and the tickets-only
  *  support login. */
@@ -89,7 +89,7 @@ const STAFF_HOMES = [
   "/superadmin/bank-rule-templates", "/superadmin/maintenance",
   "/superadmin/health", "/superadmin/setup-progress",
 ];
-const STORE_MANAGERS = ["admin", "owner", "superadmin"];
+const STORE_MANAGERS = ["admin", "superadmin"];
 
 export const ROUTE_ACCESS: RouteAccess[] = [
   // ── Landing + hubs ─────────────────────────────────────────
@@ -170,7 +170,7 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/admin/data-export", perm: "reports.read" },
   // The audit log is the store's own activity record, not a report
   // for the accountant: every role holding reports.read but them.
-  { path: "/admin/audit-log", perm: "reports.read", roles: ["admin", "employee", "owner", "superadmin"] },
+  { path: "/admin/audit-log", perm: "reports.read", roles: ["admin", "employee", "superadmin"] },
 
   // ── Finance ────────────────────────────────────────────────
   { path: "/bank", perm: "bank_sync.read" },
@@ -200,13 +200,11 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   // ── Settings + billing ─────────────────────────────────────
   // Profile and Security are personal — everyone has them. General
   // is the store's own info (superadmin has no store). Billing is
-  // the store admin's alone: an owner pays per store from inside
-  // that store (role becomes "admin" there), a superadmin never.
+  // the store admin's alone, a superadmin never.
   { path: "/settings", open: true },
   { path: "/settings/profile", open: true },
   { path: "/settings/security", open: true },
   { path: "/settings/general", perm: "settings.read", roles: STORE_ROLES },
-  // Owners at the umbrella level have no single store to set up.
   { path: "/settings/money-services", perm: "settings.read", roles: ["admin", "employee"] },
   { path: "/settings/billing", perm: "settings.update", roles: ["admin"] },
   { path: "/settings/referrals", perm: "settings.read", roles: ["admin"] },
@@ -214,22 +212,15 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/subscribe/success", perm: "settings.update", roles: ["admin"] },
   // Filing a ticket is a store person's; platform logins answer them
   // on Customers → Tickets, so the footer Support link hides for them.
-  { path: "/account/tickets", roles: ["admin", "employee", "owner"] },
+  { path: "/account/tickets", roles: ["admin", "employee"] },
   // My activity lists the person's own store work (transfers, daily
   // books, batches) and Notifications its store emails (trial, daily
   // summary, locked days). A platform login does none of it (owner,
   // 2026-12-04: "iska superadmin se kya lena dena"): its actions are on
   // Reports → Audit log.
-  { path: "/account/activity", roles: ["admin", "employee", "owner", "accountant"] },
-  { path: "/account/notifications", roles: ["admin", "employee", "owner"] },
+  { path: "/account/activity", roles: ["admin", "employee", "accountant"] },
+  { path: "/account/notifications", roles: ["admin", "employee"] },
   { path: "/account/*", open: true },
-
-  // ── Owner umbrella ─────────────────────────────────────────
-  // The report index is the one owner endpoint the server refuses
-  // the superadmin (Owners/Controllers `owner_reports_route`).
-  { path: "/owner/reports/check-cashing", roles: ["owner"] },
-  { path: "/owner/reports", roles: ["owner"] },
-  { path: "/owner/*", roles: ["owner", "superadmin"] },
 
   // ── Platform ───────────────────────────────────────────────
   // The superadmin opens every page (it holds every permission). A

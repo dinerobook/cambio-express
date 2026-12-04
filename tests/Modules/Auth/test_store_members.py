@@ -88,7 +88,7 @@ def test_one_login_two_stores_with_a_role_at_each(client, test_store_id):
     body = switched.json()
     assert body["user_id"] == uid
     assert body["store_id"] == other and body["role"] == "admin"
-    assert body["owner_id"] is None
+    assert "owner_id" not in body
     assert "store.admin" in body["permissions"]
     there = body["access_token"]
     # The token works as an admin of the other store …

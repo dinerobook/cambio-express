@@ -22,7 +22,7 @@ describe("filterNavForRole → section-hub resolution", () => {
   // the current role's filtered groups. That only works if the slugs
   // are unique per role — this is the guard against a future rename
   // that collides two sections and makes a hub ambiguous.
-  for (const role of ["admin", "employee", "owner", "superadmin"]) {
+  for (const role of ["admin", "employee", "superadmin"]) {
     it(`produces unique section slugs for ${role}`, () => {
       const groups = filterNavForRole(role, []);
       const slugs = groups.map((g) => sectionSlug(g.title));
@@ -45,15 +45,14 @@ describe("filterNavForRole → section-hub resolution", () => {
     const titles = (role: string, impersonating?: boolean) =>
       filterNavForRole(role, [], undefined, "backoffice", impersonating)
         .map((g) => g.title);
-    for (const role of ["admin", "employee", "owner", "superadmin", "accountant"]) {
+    for (const role of ["admin", "employee", "superadmin", "accountant"]) {
       expect(titles(role)).not.toContain("Developer");
     }
     const dev = filterNavForRole("admin", [], undefined, "backoffice", true)
       .find((g) => g.title === "Developer");
     expect(dev?.to).toBe("/developer/files");
     expect(titles("employee", true)).toContain("Developer");
-    // An impersonated owner outside a store, or check cashing view: no.
-    expect(titles("owner", true)).not.toContain("Developer");
+    // The check cashing view: no.
     expect(filterNavForRole("admin", [], undefined, "checks", true).map((g) => g.title))
       .not.toContain("Developer");
     // Its trail reads "Developer / <file>" on the file page.
@@ -94,7 +93,7 @@ describe("filterNavForRole → section-hub resolution", () => {
     // Owner, 2026-12-03: People, permissions and stores sat in a
     // different place for each role. One order now: Dashboard, the
     // work, People, Money, Reports, Setup, Account.
-    const order = ["Dashboard", "MSB", "Retail", "Stores", "Customers",
+    const order = ["Dashboard", "MSB", "Retail", "Customers",
       "People", "Money", "Reports", "Setup", "Account"];
     const titles = (role: string, perms: string[]) =>
       filterNavForRole(role, perms).map((g) => g.title);
@@ -105,9 +104,6 @@ describe("filterNavForRole → section-hub resolution", () => {
       "settings.read", "reports.read",
     ]);
     expect(admin).toEqual(["Dashboard", "MSB", "Retail", "People", "Money", "Setup", "Account"]);
-    expect(titles("owner", [])).toEqual(
-      ["Dashboard", "Stores", "People", "Money", "Reports", "Setup", "Account"],
-    );
     expect(titles("superadmin", [])).toEqual(
       ["Dashboard", "Customers", "People", "Money", "Reports", "Setup", "Account"],
     );
@@ -131,7 +127,7 @@ describe("filterNavForRole → section-hub resolution", () => {
   });
 
   it("filing a ticket is a store person's; platform logins answer them", () => {
-    for (const role of ["admin", "employee", "owner"]) {
+    for (const role of ["admin", "employee"]) {
       expect(canAccessWith({ role, permissions: [] }, SUPPORT_LINK.to)).toBe(true);
     }
     for (const role of ["superadmin", "staff", "support"]) {
@@ -149,7 +145,7 @@ describe("filterNavForRole → section-hub resolution", () => {
     for (const role of ["superadmin", "staff", "support"]) {
       expect(account(role)).toEqual(["Settings", "Devices"]);
     }
-    for (const role of ["admin", "employee", "owner"]) {
+    for (const role of ["admin", "employee"]) {
       expect(account(role)).toEqual(expect.arrayContaining(["My activity", "Notifications"]));
     }
   });
@@ -163,7 +159,6 @@ describe("filterNavForRole → section-hub resolution", () => {
     const people = (role: string, perms: string[] = []) => filterNavForRole(role, perms)
       .find((g) => g.title === "People")!.items.map((i) => i.label);
     expect(people("admin", ["users.read"])).toEqual(expect.arrayContaining(["Employees", "Roles & access"]));
-    expect(people("owner")).toEqual(["Users", "Add user to stores", "Store roles"]);
     expect(people("superadmin")).toEqual(["Users", "Staff", "Default permissions"]);
   });
 
@@ -173,9 +168,15 @@ describe("filterNavForRole → section-hub resolution", () => {
     expect(titles.slice(0, 3)).toEqual(["Dashboard", "MSB", "Retail"]);
     const dash = groups.find((g) => g.title === "Dashboard");
     expect(dash!.to).toBe("/dashboard");
-    const owner = filterNavForRole("owner", [])
-      .find((g) => g.title === "Dashboard");
-    expect(owner!.to).toBe("/owner/dashboard");
+  });
+
+  it("no sidebar link leads to the retired owner pages", () => {
+    // Owner, 2026-12-04: "owner over view chiya hi nahi … a to z".
+    for (const role of ["admin", "employee", "superadmin", "staff", "accountant"]) {
+      const links = filterNavForRole(role, ["users.read", "reports.read", "settings.read"])
+        .flatMap((g) => [g.to, ...g.items.map((i) => i.to)]);
+      expect(links.filter((to) => to?.startsWith("/owner"))).toEqual([]);
+    }
   });
 
   it("splits the store's work into MSB and Retail hubs", () => {

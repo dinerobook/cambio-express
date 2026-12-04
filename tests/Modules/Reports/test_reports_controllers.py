@@ -316,15 +316,15 @@ def test_store_ids_multi_value_aggregates_across_stores(test_store_id, authed_cl
         sid2 = s2.id
         _seed_transfer(test_store_id, send_amount=100.0)
         _seed_transfer(sid2, send_amount=200.0)
-    from tests.conftest import owner_token_for
-    # Multi-store aggregation is the owner's view; a store admin
+    from tests.conftest import AsgiTestClient, login_superadmin
+    # Multi-store aggregation is the platform's view; a store admin
     # asking for a second store is refused (api.Core.StoreScope).
     assert authed_client.get(
         "/reports/sales-by-company",
         params={"store_ids": f"{test_store_id},{sid2}"},
     ).status_code == 403
     authed_client.headers["Authorization"] = (
-        f"Bearer {owner_token_for([test_store_id, sid2])}"
+        f"Bearer {login_superadmin(AsgiTestClient())}"
     )
     resp = authed_client.get(
         "/reports/sales-by-company",
@@ -419,17 +419,6 @@ def test_admin_report_list_surfaces_monthly_pl_and_logs(authed_client):
     assert le["audit_log"]["url"] == "/admin/audit-log"
     assert le["data_export"]["url"] == "/admin/data-export"
     assert all(r["status"] == "ready" for r in cats["logs_exports"]["reports"])
-
-
-def test_owner_report_list_excludes_admin_extras():
-    """The owner umbrella index (prefix='owner_') must NOT carry the
-    store-scoped admin extras — those routes don't apply to it."""
-    from api.Modules.Reports.Controllers import _build_report_list
-    resp = _build_report_list(prefix="owner_")
-    keys = {c.key for c in resp.categories}
-    assert "logs_exports" not in keys
-    fin = next(c for c in resp.categories if c.key == "financial")
-    assert all(r.key != "monthly_pl" for r in fin.reports)
 
 
 def test_store_report_collection_is_separate(authed_client):

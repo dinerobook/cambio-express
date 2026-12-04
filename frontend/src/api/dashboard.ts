@@ -37,7 +37,7 @@ export type DashboardSummary =
   | EmployeeDashboard;
 
 export function useDashboardSummary() {
-  // Owners and platform logins (superadmin, staff, support) have no
+  // Platform logins (superadmin, staff, support) have no
   // store_id on their JWT — /api/v2/dashboard/summary 400s for them.
   // The Dashboard route component <Navigate>s them
   // away, but the hook still mounts before that branch returns, so
@@ -46,7 +46,7 @@ export function useDashboardSummary() {
   const identity = getCurrentIdentity();
   const enabled =
     identity != null
-    && !["owner", "support", "superadmin", "staff"].includes(identity.role);
+    && !["support", "superadmin", "staff"].includes(identity.role);
   return useQuery<DashboardSummary>({
     enabled,
     queryKey: ["dashboard", "summary"],

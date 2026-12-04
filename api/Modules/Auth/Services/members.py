@@ -14,8 +14,8 @@ How it is stored (``tenancy_store_member``, model ``StoreMember``):
 The rules (``api/Modules/Auth/INVARIANTS.md``, "Store members"):
 
 * **Who can be a member.** An active store login whose own role is
-  ``admin`` or ``employee``. Owners keep their umbrella, accountants
-  their linked logins, platform logins have no store.
+  ``admin`` or ``employee``. Accountants keep their linked logins,
+  platform logins have no store.
 * **Who adds one.** The superadmin (or staff with ``sa_users``
   update), from the store's page, never the store itself (for now).
   No approval: the owner's call for a superadmin add.

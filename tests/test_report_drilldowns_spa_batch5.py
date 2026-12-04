@@ -21,7 +21,7 @@ _SA_BATCH = [
     "active-stores-by-plan", "login-activity",
     "conversion-rate", "time-to-convert",
     "trial-expiry-timing", "bank-sync-adoption", "tv-display-adoption",
-    "owner-adoption", "passkey-adoption", "password-resets",
+    "passkey-adoption", "password-resets",
     "suspended-stores", "retention-queue", "refunds", "failed-payments",
     "payouts", "dau-mau", "webhook-health",
 ]

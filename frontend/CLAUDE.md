@@ -210,7 +210,7 @@ Non-negotiables:
 The nav is ONE table, `NAV` in `src/components/navConfig.tsx`, with
 one group order for every role (UI-STANDARDS §8 "Every role's sidebar
 has one structure"): Dashboard · the work (MSB · Retail for a store,
-Stores for an owner, Customers for the platform) · People · Money ·
+Customers for the platform) · People · Money ·
 Reports · Setup · Account. People holds every login and every roles
 page; Setup holds store and platform setup; Account is the person's
 own pages only. A store's
@@ -244,10 +244,11 @@ Reports menu carries Monthly P&L and Data export (it has no
 dashboard). A page for accountants needs a line there AND on the
 server's list (`api/Core/Permissions/accountant.py`). Moving between
 stores is the ONE shared Switch Store popup (`SwitchStoreModal`) for
-owners, accountants and store members alike; the accountant's chip
-shows only once their sign-in is linked to two or more stores, and a
-store admin's or employee's once they work at two or more stores
-(Auth INVARIANTS "Store members"), both without the owner controls.
+accountants and store members alike; the accountant's chip shows only
+once their sign-in is linked to two or more stores, and a store
+admin's or employee's once they work at two or more stores (Auth
+INVARIANTS "Store members"). There is no owner role and no owner
+page (owner, 2026-12-04).
 Such a person picks a store right after signing in unless the device
 remembers one. Never build a
 second store picker.

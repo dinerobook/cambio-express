@@ -17,7 +17,7 @@ const IDENTITY_KEY = "db.identity";
 const REFRESH_FALLBACK_KEY = "db.refresh_fallback";
 // Same key as ACTIVE_STORE_KEY in api/switchStore.ts (which imports
 // this module, so it can't be imported from here).
-const OWNER_ACTIVE_STORE_KEY = "db.owner_active_store";
+const ACTIVE_STORE_KEY = "db.owner_active_store";
 
 export interface IdentityClaims {
   user_id: number;
@@ -26,11 +26,6 @@ export interface IdentityClaims {
   role: string;
   store_id: number | null;
   permissions: string[];
-  // Owner-context marker: set when this session is an owner who
-  // switched INTO a store (role becomes "admin" for that store,
-  // but the chrome keeps offering the store switcher). Absent on
-  // ordinary admin/employee sessions.
-  owner_id?: number | null;
 }
 
 
@@ -107,10 +102,10 @@ export async function logout(): Promise<void> {
   // the next /auth/refresh (which accepts it in the body) would bring
   // back the session the person just ended.
   clearRefreshFallback();
-  // An owner's remembered store is per-session context, not a
+  // A remembered store is per-session context, not a
   // preference: the next person on this browser must not land in it.
   try {
-    window.localStorage.removeItem(OWNER_ACTIVE_STORE_KEY);
+    window.localStorage.removeItem(ACTIVE_STORE_KEY);
   } catch { /* storage blocked: nothing was remembered */ }
   try {
     await fetch("/api/v2/auth/logout", {
@@ -137,7 +132,6 @@ export function persistLoginResponse(body: {
   store_id: number | null;
   permissions: string[];
   refresh_jti?: string;
-  owner_id?: number | null;
 }): void {
   _write({
     user_id: body.user_id,
@@ -146,7 +140,6 @@ export function persistLoginResponse(body: {
     role: body.role,
     store_id: body.store_id,
     permissions: body.permissions,
-    owner_id: body.owner_id ?? null,
   });
   if (body.refresh_jti) {
     persistRefreshFallback(body.refresh_jti);

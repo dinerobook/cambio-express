@@ -45,7 +45,6 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   sa_store_active: ["update"],
   sa_store_retention: ["update"],
   sa_store_email: ["update"],
-  sa_owner_links: ["read", "create", "delete"],
   sa_store_permissions: ["read", "update"],
   sa_setup_progress: ["read"],
   sa_users: ["read", "update"],
@@ -110,13 +109,11 @@ export function toggleMatrixCell(
 
 /** Human label for a login's account type, named by `roleLabel`
  *  like everywhere else (a store admin is "Admin" — owner,
- *  2026-10-21). "owner" is the signup account that owns the store;
- *  it is shown but never managed from the team pages (the rank
- *  rule). An accountant is the view-only bookkeeper. Anything else is
- *  an employee login. */
+ *  2026-10-21). An accountant is the view-only bookkeeper. Anything
+ *  else is an employee login. */
 export function accountTypeLabel(role: string | null | undefined): string {
   return roleLabel(
-    role === "owner" || role === "admin" || role === "accountant"
+    role === "admin" || role === "accountant"
       ? role : "employee",
   );
 }

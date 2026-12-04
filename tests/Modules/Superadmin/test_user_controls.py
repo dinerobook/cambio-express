@@ -110,37 +110,22 @@ class TestChangeRole:
         )
         assert resp.status_code == 422
 
-    def test_promoting_to_owner_links_the_home_store(
+    def test_promoting_to_owner_is_refused(
         self, client, sa_headers, test_store_id,
     ):
+        """No owner role any more (2026-12-04): change-role offers
+        admin and employee only, and a refused change writes nothing."""
         uid, _ = _mk_user(test_store_id)
-        resp = client.post(
-            f"/api/v2/superadmin/users/{uid}/change-role",
-            headers=sa_headers, json={"role": "owner"},
-        )
-        assert resp.status_code == 200, resp.text
         from api.Modules.Tenancy.Models import StoreOwnerLink, User
         with db_session():
-            assert db.session.get(User, uid).role == "owner"
-            links = (
-                db.session.query(StoreOwnerLink)
-                .filter_by(owner_id=uid, store_id=test_store_id)
-                .count()
-            )
-            assert links == 1
-        # Idempotent on a second promote (no duplicate link row).
-        client.post(
-            f"/api/v2/superadmin/users/{uid}/change-role",
-            headers=sa_headers, json={"role": "admin"},
-        )
+            before = db.session.get(User, uid).role
         resp = client.post(
             f"/api/v2/superadmin/users/{uid}/change-role",
             headers=sa_headers, json={"role": "owner"},
         )
-        assert resp.status_code == 200, resp.text
+        assert resp.status_code == 422, resp.text
         with db_session():
-            assert (
-                db.session.query(StoreOwnerLink)
-                .filter_by(owner_id=uid, store_id=test_store_id)
-                .count()
-            ) == 1
+            assert db.session.get(User, uid).role == before
+            assert db.session.query(StoreOwnerLink).filter_by(
+                owner_id=uid,
+            ).count() == 0

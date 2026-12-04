@@ -196,7 +196,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     keywords: "customer sender add lookup phone search",
     body:
       "<p>On the New Transfer form, start typing the sender's name "
-      + "or phone. Matches across every store the owner runs "
+      + "or phone. Matches across the stores linked to yours "
       + "(\"sibling stores\"), so a repeat sender at Store A "
       + "auto-populates at Store B. New customers get created "
       + "automatically when the form is saved.</p>",
@@ -207,9 +207,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     keywords: "csv export download tax report transfer data",
     body:
       "<p>Go to Reports → pick the report you want, set the date "
-      + "range, then click <strong>Download CSV</strong>. The same "
-      + "endpoint works under <code>/owner/reports/*</code> for "
-      + "multi-store owners.</p>",
+      + "range, then click <strong>Download CSV</strong>.</p>",
     deepLink: { label: "Open reports", to: "/reports" },
   },
   {

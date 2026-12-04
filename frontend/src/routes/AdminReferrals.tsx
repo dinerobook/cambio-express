@@ -30,7 +30,7 @@ export default function AdminReferrals() {
   const identity = getCurrentIdentity();
   const { data, isLoading, isError, error, refetch } = useReferralCode();
 
-  if (identity?.role !== "admin" && identity?.role !== "owner") {
+  if (identity?.role !== "admin") {
     return (
       <Empty>{t("referral.needAdmin")}</Empty>
     );

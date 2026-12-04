@@ -1,17 +1,14 @@
-import { useLocation } from "react-router-dom";
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
 import { fmtMoney2, fmtNumber } from "../../lib/formatters";
 
 export default function FeesVsTax() {
-  const isOwner = useLocation().pathname.startsWith("/owner/");
-  const baseRoute = isOwner ? "/owner/reports" : "/reports";
   return (
     <ReportDrilldown
       apiSlug="fees-vs-tax"
       title="reportName.fees_vs_tax"
       resultUnit="rep.unit.line"
-      backTo={baseRoute}
+      backTo="/reports"
       csvUrl={`/api/v2/reports/fees-vs-tax.csv`}
       kpis={[
         { label: "rep.totalFees",     tone: "neon",

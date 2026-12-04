@@ -28,8 +28,7 @@ from api.Modules.Auth.Models import User
 from api.Modules.Auth.Services import resolve_superadmin_user
 from api.Modules.Auth.Services.principal import revoke_refresh_tokens
 from api.Modules.Staff.Services import (
-    limit_store_permissions, platform_user, require_may_delete,
-    require_platform,
+    limit_store_permissions, platform_user, require_platform,
 )
 from api.Core.Permissions.matrix_update import (
     GlobalPermissionMatrix, NamedStorePermissionMatrix,
@@ -79,9 +78,6 @@ from api.Modules.Superadmin.Requests import (
     SuperadminReportCategory,
     SuperadminReportListResponse,
     SuperadminReportRow,
-    SuperadminOwnerLinkCreateRequest,
-    SuperadminOwnerLinkListResponse,
-    SuperadminOwnerLinkRow,
     SuperadminStoreMemberCreateRequest,
     SuperadminStoreMemberListResponse,
     SuperadminStoreMemberRow,
@@ -127,7 +123,7 @@ def _gate(db: Session, claims: dict[str, Any], area: str, action: str) -> User:
     return require_platform(db, claims, area, action)
 
 
-_STORE_ROLES = ("admin", "employee", "owner", "accountant")
+_STORE_ROLES = ("admin", "employee", "accountant")
 
 
 def _require_store_login_for_staff(actor: User, target: User) -> None:
@@ -312,7 +308,7 @@ def update_permissions_route(
     sa = platform_user(db, claims)
     affected = apply_matrix_update(
         db, store_id=None, matrix=body.matrix,
-        editable_roles=("admin", "employee", "owner"),
+        editable_roles=("admin", "employee"),
     )
     _audit_and_commit(
         db, sa,
@@ -390,16 +386,13 @@ def change_user_role_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """Change a user's role. Valid roles: admin, employee, owner.
+    """Change a user's role. Valid roles: admin, employee.
 
     Ends the person's sessions (their next call signs them out and
     the new role applies at the next login, the same as the store-
-    admin path). Promoting to ``owner`` also links their home store
-    into the owner umbrella, the shape self-service signup and the
-    store-create route produce, so the store switcher works at
-    once."""
+    admin path)."""
     actor = _gate(db, claims, "sa_users", "update")
-    from api.Modules.Tenancy.Models import StoreOwnerLink, User
+    from api.Modules.Tenancy.Models import User
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
@@ -418,16 +411,6 @@ def change_user_role_route(
     sa = platform_user(db, claims)
     old_role = user.role
     user.role = new_role
-    linked = False
-    if new_role == "owner" and user.store_id is not None:
-        exists = (
-            db.query(StoreOwnerLink)
-              .filter_by(owner_id=user.id, store_id=user.store_id)
-              .first()
-        )
-        if exists is None:
-            db.add(StoreOwnerLink(owner_id=user.id, store_id=user.store_id))
-            linked = True
     revoked = revoke_refresh_tokens(db, user_id=user.id)
     _audit_and_commit(
         db, sa,
@@ -435,8 +418,7 @@ def change_user_role_route(
         target_id=str(user.id),
         details=(
             f"User {user.username}: {old_role} → {new_role}"
-            + (" (home store linked to the owner umbrella)" if linked else "")
-            + f"; {revoked} sessions ended"
+            f"; {revoked} sessions ended"
         ),
     )
     return {"ok": True, "role": new_role}
@@ -928,7 +910,7 @@ def store_drill_route(
     from datetime import timedelta
     from api.Modules.Billing.Services.trial import get_trial_status
     from api.Modules.Tenancy.Models import Store
-    from api.Modules.Owners.Services import OWNER_TRANSFER_EXCLUDED
+    from api.Modules.Transfers.Models import EXCLUDED_TRANSFER_STATUSES
     from api.Modules.Transfers.Models import Transfer
 
     store = db.get(Store, store_id)
@@ -957,7 +939,7 @@ def store_drill_route(
         .filter(
             Transfer.store_id == store_id,
             Transfer.created_at >= now - timedelta(days=30),
-            Transfer.status.notin_(OWNER_TRANSFER_EXCLUDED),
+            Transfer.status.notin_(EXCLUDED_TRANSFER_STATUSES),
             Transfer.is_send,  # a payout is cash out, not volume
         )
         .first()
@@ -1410,162 +1392,12 @@ def create_store_route(
     )
     a.set_password(body.admin_password)
     db.add(a)
-    if body.initial_role == "owner":
-        # Concierge onboarding (U-5b): mirror self-service signup —
-        # the owner's home store also gets a StoreOwnerLink row so
-        # the umbrella + sibling-store logic see it.
-        from api.Modules.Tenancy.Models import StoreOwnerLink
-        db.flush()
-        db.add(StoreOwnerLink(owner_id=a.id, store_id=s.id))
     _audit_and_commit(
         db, user, "create_store",
         target_id=str(s.id),
         details=f"{s.slug} (initial {body.initial_role})",
     )
     return SuperadminStoreDetailResponse(store=_adapt_detail(s))
-
-
-# ── Owner links (U-5b concierge onboarding) ─────────────────
-#
-# "We the software company create the logins and connect the
-# stores to the owner login on the customer's instruction." The
-# invite-code dance stays for self-service; these routes let the
-# superadmin do the connection directly, audited.
-
-
-@router.get(
-    "/stores/{store_id}/owner-links",
-    response_model=SuperadminOwnerLinkListResponse,
-)
-def store_owner_links_route(
-    store_id: int = Path(..., ge=1),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> SuperadminOwnerLinkListResponse:
-    """Owners connected to this store (home-store links included)."""
-    _gate(db, claims, "sa_owner_links", "read")
-    from api.Modules.Tenancy.Models import Store, StoreOwnerLink
-    store = db.get(Store, store_id)
-    if store is None:
-        raise HTTPException(status_code=404, detail="Store not found")
-    rows = (
-        db.query(StoreOwnerLink, User)
-          .join(User, User.id == StoreOwnerLink.owner_id)
-          .filter(StoreOwnerLink.store_id == store_id)
-          .order_by(User.username)
-          .all()
-    )
-    return SuperadminOwnerLinkListResponse(rows=[
-        SuperadminOwnerLinkRow(
-            owner_id=u.id,
-            username=u.username or "",
-            full_name=u.full_name or "",
-            is_active=bool(u.is_active),
-            linked_at=link.linked_at.isoformat() if link.linked_at else "",
-        )
-        for link, u in rows
-    ])
-
-
-@router.post(
-    "/stores/{store_id}/owner-links",
-    response_model=SuperadminOwnerLinkListResponse, status_code=201,
-)
-def store_owner_link_create_route(
-    store_id: int = Path(..., ge=1),
-    body: SuperadminOwnerLinkCreateRequest = ...,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> SuperadminOwnerLinkListResponse:
-    """Connect an existing owner login to this store. The target
-    user must be role=owner and active; duplicates return 409."""
-    user = _gate(db, claims, "sa_owner_links", "create")
-    from api.Modules.Tenancy.Models import Store, StoreOwnerLink
-    store = db.get(Store, store_id)
-    if store is None:
-        raise HTTPException(status_code=404, detail="Store not found")
-    uname = body.owner_username.strip().lower()
-    owner = (
-        db.query(User)
-          .filter(User.username == uname, User.role == "owner")
-          .first()
-    )
-    if owner is None or not owner.is_active:
-        raise HTTPException(
-            status_code=404,
-            detail={
-                "field": "owner_username",
-                "message": "No active owner account with that username.",
-            },
-        )
-    existing = (
-        db.query(StoreOwnerLink)
-          .filter_by(owner_id=owner.id, store_id=store_id)
-          .first()
-    )
-    if existing is not None:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "field": "owner_username",
-                "message": "That owner is already connected to this store.",
-            },
-        )
-    db.add(StoreOwnerLink(
-        owner_id=owner.id, store_id=store_id, created_by=int(user.id),
-    ))
-    _audit_and_commit(
-        db, user, "link_owner",
-        target_id=str(store_id),
-        details=f"owner {owner.username} -> store {store.slug}",
-    )
-    return store_owner_links_route(store_id=store_id, db=db, claims=claims)
-
-
-@router.delete(
-    "/stores/{store_id}/owner-links/{owner_id}",
-    response_model=SuperadminOwnerLinkListResponse,
-)
-def store_owner_link_delete_route(
-    store_id: int = Path(..., ge=1),
-    owner_id: int = Path(..., ge=1),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> SuperadminOwnerLinkListResponse:
-    """Disconnect an owner from a store (on customer instruction).
-    Won't remove an owner's link to their HOME store — that pairing
-    is the account's anchor; deactivate the owner instead."""
-    user = _gate(db, claims, "sa_owner_links", "delete")
-    from api.Modules.Tenancy.Models import Store, StoreOwnerLink
-    store = db.get(Store, store_id)
-    if store is None:
-        raise HTTPException(status_code=404, detail="Store not found")
-    link = (
-        db.query(StoreOwnerLink)
-          .filter_by(owner_id=owner_id, store_id=store_id)
-          .first()
-    )
-    if link is None:
-        raise HTTPException(status_code=404, detail="Link not found")
-    target = db.get(User, owner_id)
-    if target is not None and target.store_id == store_id:
-        raise HTTPException(
-            status_code=422,
-            detail="This is the owner's home store — deactivate the "
-                   "owner account instead of unlinking it.",
-        )
-    # Delete reaches downward only (api/Modules/Staff).
-    require_may_delete(db, user, link.created_by)
-    db.delete(link)
-    _audit_and_commit(
-        db, user, "unlink_owner",
-        target_id=str(store_id),
-        details=(
-            f"owner {(target.username if target else owner_id)} "
-            f"-x- store {store.slug}"
-        ),
-    )
-    return store_owner_links_route(store_id=store_id, db=db, claims=claims)
 
 
 # ── Store members: a person from another store works here too ──
@@ -2481,7 +2313,6 @@ _SA_SERVICE_DISPATCH = {
     "trial-expiry-timing":      "trial_expiry_timing",
     "bank-sync-adoption":       "bank_sync_adoption",
     "tv-display-adoption":      "tv_display_adoption",
-    "owner-adoption":           "owner_adoption",
     "passkey-adoption":         "passkey_adoption",
     "password-resets":          "password_resets",
     "suspended-stores":         "suspended_stores",

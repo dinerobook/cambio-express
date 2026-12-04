@@ -30,18 +30,13 @@ def resolve_store_scope(claims: dict[str, Any]) -> int:
     """
     sid = claims.get("store_id")
     if sid is None:
-        role = claims.get("role", "")
-        if role == "owner":
-            detail = (
-                "This endpoint requires a store scope. "
-                "Use the /owner/* endpoints instead."
-            )
-        else:
-            detail = (
+        raise HTTPException(
+            status_code=403,
+            detail=(
                 "JWT does not carry a store scope. "
                 "Sign in to a specific store first."
-            )
-        raise HTTPException(status_code=403, detail=detail)
+            ),
+        )
     return int(sid)
 
 

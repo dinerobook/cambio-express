@@ -6,7 +6,7 @@ import { LoginShowcase } from "../components/LoginShowcase";
 import { Alert, Button, Checkbox, Field, Input, Pill } from "../components/ui";
 import { api, apiErrorMessage } from "../lib/api";
 import { persistLoginResponse } from "../lib/auth";
-import { afterMemberLogin, autoEnterOwnerStore } from "../api/switchStore";
+import { afterMemberLogin } from "../api/switchStore";
 import { useT } from "../i18n";
 import styles from "./Login.module.css";
 import chrome from "./auth.module.css";
@@ -31,7 +31,7 @@ interface PendingState {
  *  uses (AuthChrome), with the features panel beside it. This is
  *  also what the site root shows a signed-out visitor (Home). Two-step when the role requires 2FA (superadmin):
  *  step 1 POSTs creds, step 2 verifies a 6-digit TOTP or recovery
- *  code. Admin/owner/employee skip step 2 and get the token straight
+ *  code. Admin/employee skip step 2 and get the token straight
  *  from /login-cross-store. */
 export default function Login() {
   const [username, setUsername] = useState("");
@@ -62,19 +62,6 @@ export default function Login() {
       permissions: result.permissions ?? [],
       refresh_jti: result.refresh_jti ?? undefined,
     });
-    // Single-dashboard rule (U-4a): an owner lands inside a store —
-    // the same view their team sees — not on a separate owner
-    // surface. Remembered store → home store → first store; the
-    // owner overview stays reachable via the store switcher. Only
-    // an owner with no active stores falls back to the overview.
-    if (result.role === "owner") {
-      const entered = await autoEnterOwnerStore();
-      navigate(
-        entered ? (stateDest || "/dashboard") : "/owner/dashboard",
-        { replace: true },
-      );
-      return;
-    }
     // Someone who works at more than one store picks one (or goes
     // back to the store this device remembers).
     if (await afterMemberLogin() === "pick") {
@@ -262,7 +249,7 @@ function PrimaryForm({
       </form>
 
       {/* The "Employee? Enter your store code" box that used to sit
-          here is gone. Everyone — owner, admin, employee — signs in
+          here is gone. Everyone — admin, employee — signs in
           with the form above; sending cashiers off to a slug-scoped
           page was the last thing making a simple sign-in feel
           complicated. /login/:slug still resolves for old bookmarks. */}

@@ -1,17 +1,14 @@
-import { useLocation } from "react-router-dom";
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
 import { fmtMoney2, fmtNumber } from "../../lib/formatters";
 
 export default function BankRuleAudit() {
-  const isOwner = useLocation().pathname.startsWith("/owner/");
-  const baseRoute = isOwner ? "/owner/reports" : "/reports";
   return (
     <ReportDrilldown
       apiSlug="bank-rule-audit"
       title="reportName.bank_rule_audit"
       resultUnit="rep.unit.rule"
-      backTo={baseRoute}
+      backTo="/reports"
       csvUrl={`/api/v2/reports/bank-rule-audit.csv`}
       kpis={[
         { label: "rep.activeRules",  tone: "primary",

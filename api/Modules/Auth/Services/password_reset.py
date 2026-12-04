@@ -29,7 +29,7 @@ DEFAULT_TTL_HOURS = 1
 # superadmins are deliberately excluded:
 # - Employees: ask their store admin (admin_reset_employee_password)
 # - Superadmins: 2FA bypass risk; reset via `flask reset-superadmin`
-_ELIGIBLE_ROLES = ("admin", "owner")
+_ELIGIBLE_ROLES = ("admin",)
 
 
 @dataclass

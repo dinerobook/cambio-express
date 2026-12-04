@@ -104,8 +104,8 @@ class StoreDisabledError(AuthenticationError):
 
 
 def _require_store_open(db: Session, user: User) -> None:
-    """Refuse a store-scoped login whose store is disabled. Owners
-    and the superadmin pass (see ``store_access``)."""
+    """Refuse a store-scoped login whose store is disabled. The
+    superadmin passes (see ``store_access``)."""
     from api.Modules.Auth.Services.store_access import (
         user_locked_out_by_store,
     )

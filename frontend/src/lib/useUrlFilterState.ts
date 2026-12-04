@@ -2,7 +2,7 @@
  * useUrlFilterState — list/search page state synced to URL params.
  *
  * Standardises the pattern shared across Transfers, AdminAuditLog,
- * OwnerActivity, and any future list page:
+ * and any future list page:
  *
  *   - `params` reflect the current URL (string values, easy to feed
  *     straight into API hooks)

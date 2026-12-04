@@ -8,9 +8,9 @@ The rules under test:
     for a period, each store and each day, the top companies and
     customers, and where bad checks stand;
   * the report is view only and opens on ANY device (no activated
-    computer needed), for Admins, cashiers with the read right and
-    owners signed in without a store (their stores with check cashing
-    on); one store can be picked, only one of the caller's;
+    computer needed), for Admins and cashiers with the read right, over
+    the linked stores with check cashing on; one store can be picked,
+    only one of the caller's;
   * the module switch, the read right and the Accountant refusal hold;
     unrelated stores never show.
 """
@@ -19,7 +19,7 @@ from datetime import timedelta
 import pytest
 
 from tests._app import db, db_session, store_today
-from tests.conftest import login_admin, login_employee, login_owner
+from tests.conftest import login_admin, login_employee
 from tests.Modules.CheckCashing.test_bad_checks import _pay, _report  # noqa: F401
 from tests.Modules.CheckCashing.test_cash_a_check import (  # noqa: F401
     CHECKS, _cash, _settings, party,
@@ -158,20 +158,6 @@ class TestReport:
         other = _new_store("cc-rep-other")
         assert client.get(f"{REPORT}?store_id={other}", headers=h).status_code == 403
 
-    def test_owner_without_a_store(self, client, admin, on, party):
-        cust, comp = party
-        _cash(client, admin, cust, comp, amount=100)
-        off = _new_store("cc-rep-off")  # check cashing off there
-        _link_owner(on, off)
-        h = _h(login_owner(client, "cc-owner@x.com"))
-        out = client.get(REPORT, headers=h)
-        assert out.status_code == 200, out.text
-        assert out.json()["totals"]["amount"] == 100.0
-        assert [s["id"] for s in out.json()["store_options"]] == [on]
-        assert client.get(f"{REPORT}?store_id={off}", headers=h).status_code == 403
-        _flag(on, False)
-        assert client.get(REPORT, headers=h).status_code == 403
-
     def test_unrelated_store_sees_nothing(self, client, admin, activity):
         other = _new_store("cc-rep-unrel")
         _flag(other, True)
@@ -206,18 +192,3 @@ class TestGates:
     def test_signed_out(self, client, on):
         assert client.get(REPORT).status_code == 401
 
-
-def test_owner_session_gets_the_report_flag_only_when_a_store_has_it(client, test_store_id):
-    """An owner without a store sees the report link (``check_desk_report``)
-    once one of their stores has check cashing on; never the desk flag."""
-    _link_owner(test_store_id)
-    h = _h(login_owner(client, "cc-owner@x.com"))
-    url = "/api/v2/auth/session-status"
-    features = client.get(url, headers=h).json()["features"]
-    assert "check_desk_report" not in features
-    _flag(test_store_id, True)
-    features = client.get(url, headers=h).json()["features"]
-    assert "check_desk_report" in features
-    assert "check_desk" not in features  # no store: no desk
-    admin_h = _h(login_admin(client, test_store_id))
-    assert "check_desk_report" not in client.get(url, headers=admin_h).json()["features"]

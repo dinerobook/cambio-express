@@ -1,12 +1,11 @@
 """Unit tests for SA adoption services (PR 100):
-bank_sync_adoption, tv_display_adoption, owner_adoption,
-passkey_adoption.
+bank_sync_adoption, tv_display_adoption, passkey_adoption.
 """
 from datetime import date, datetime
 
 from api.Modules.Auth.Models import Passkey
 from api.Modules.BankSync.Models import StripeBankAccount
-from api.Modules.Tenancy.Models import Store, StoreOwnerLink, User
+from api.Modules.Tenancy.Models import Store, User
 from tests._app import db, db_session
 from api.Core.Clock import utc_now
 
@@ -153,53 +152,6 @@ def test_tv_display_adoption_sorted_by_name():
             db.session, date(2026, 5, 1), date(2026, 5, 31),
         )
         assert [r["slug"] for r in rows] == ["tvda-a", "tvda-z"]
-
-
-# ── owner_adoption ─────────────────────────────────────
-
-
-def test_owner_adoption_includes_only_multi_store_owners():
-    """Owners with exactly 1 linked store are excluded — the
-    report's purpose is to surface umbrella owners."""
-    from tests._app import db
-    from api.Modules.Superadmin.Services import owner_adoption
-    with db_session():
-        db.session.query(StoreOwnerLink).delete()
-        db.session.query(Store).delete()
-        db.session.commit()
-        s1 = _add_store(db.session, slug="oa-1", plan="basic")
-        s2 = _add_store(db.session, slug="oa-2", plan="basic")
-        s3 = _add_store(db.session, slug="oa-3", plan="basic")
-        owner_multi  = _add_user(db.session, role="owner",
-                                 full_name="Multi Owner")
-        owner_single = _add_user(db.session, role="owner",
-                                 full_name="Single Owner")
-        for s in (s1, s2):
-            db.session.add(StoreOwnerLink(
-                owner_id=owner_multi.id, store_id=s.id))
-        db.session.add(StoreOwnerLink(
-            owner_id=owner_single.id, store_id=s3.id))
-        db.session.flush()
-        rows, totals = owner_adoption(
-            db.session, date(2026, 5, 1), date(2026, 5, 31),
-        )
-        assert len(rows) == 1
-        assert rows[0]["owner"] == "Multi Owner"
-        assert rows[0]["stores"] == 2
-        assert totals["owners"] == 1
-
-
-def test_owner_adoption_empty_when_no_multi_store_owners():
-    from tests._app import db
-    from api.Modules.Superadmin.Services import owner_adoption
-    with db_session():
-        db.session.query(StoreOwnerLink).delete()
-        db.session.commit()
-        rows, totals = owner_adoption(
-            db.session, date(2026, 5, 1), date(2026, 5, 31),
-        )
-        assert rows == []
-        assert totals == {"count": 0, "owners": 0}
 
 
 # ── passkey_adoption ────────────────────────────────────

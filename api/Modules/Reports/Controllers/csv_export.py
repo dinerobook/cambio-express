@@ -357,7 +357,7 @@ def register(router) -> None:
 
 from api.Modules.Superadmin.Services import (  # noqa: E402
     active_stores_by_plan, bank_sync_adoption, conversion_rate,
-    dau_mau, failed_payments, login_activity, owner_adoption,
+    dau_mau, failed_payments, login_activity,
     passkey_adoption, password_resets, payouts, refunds,
     retention_queue, suspended_stores, time_to_convert,
     trial_expiry_timing, tv_display_adoption, webhook_health,
@@ -410,11 +410,6 @@ _SA_REGISTRY: dict[str, dict] = {
         service=tv_display_adoption,
         columns=['Slug', 'Name', 'Plan'],
         row_fn=lambda r: [r['slug'], r['name'], r['plan']],
-    ),
-    "owner-adoption": _sa_spec(
-        service=owner_adoption,
-        columns=['Owner', 'Email', 'Linked Stores'],
-        row_fn=lambda r: [r['owner'], r['email'], r['stores']],
     ),
     "passkey-adoption": _sa_spec(
         service=passkey_adoption,

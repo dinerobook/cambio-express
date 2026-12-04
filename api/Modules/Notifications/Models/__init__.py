@@ -8,7 +8,7 @@ done and nothing can go stale. Only the dismissal is remembered,
 and only for the store day it was made on: tomorrow the item comes
 back if it is still true.
 
-``user_id`` is deliberately NOT a foreign key. An owner dismisses
+``user_id`` is deliberately NOT a foreign key. Someone who works at several stores dismisses
 items in a store their ``User`` row does not belong to, and an
 employee can be deleted while their dismissals are still on file;
 neither may be blocked by a row that only ever hides a reminder.

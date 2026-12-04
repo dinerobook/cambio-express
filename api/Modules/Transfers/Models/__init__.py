@@ -32,6 +32,17 @@ PAYMENT_CASH = "cash"
 PAYMENT_DEBIT_CARD = "debit_card"
 PAYMENT_METHODS: tuple[str, ...] = (PAYMENT_CASH, PAYMENT_DEBIT_CARD)
 
+# Transfer statuses that never count as volume: dashboards, BI, the
+# tax pack, daily-summary emails and the reports all leave them out.
+# BOTH spellings of cancel are listed on purpose. The app writes
+# "Cancelled" (two L) — see EditTransfer.tsx and INVARIANTS.md — but
+# this list once shipped with only the one-L "Canceled", so for a long
+# time no caller excluded a cancelled transfer. Keeping the one-L form
+# covers any row written while it was the only value tested for. Do
+# not "tidy" either spelling away;
+# tests/Modules/Transfers/test_transfer_exclusion_spelling.py pins both.
+EXCLUDED_TRANSFER_STATUSES: list[str] = ["Cancelled", "Canceled", "Rejected"]
+
 
 class Transfer(Base):
     __tablename__ = "msb_transfer"
@@ -208,6 +219,6 @@ from api.Modules.Tenancy.Models import Store, User  # noqa: E402
 
 
 __all__ = [
-    "ACHBatch", "Customer", "PAYMENT_CASH", "PAYMENT_DEBIT_CARD",
+    "ACHBatch", "Customer", "EXCLUDED_TRANSFER_STATUSES", "PAYMENT_CASH", "PAYMENT_DEBIT_CARD",
     "PAYMENT_METHODS", "PAYOUT_SERVICE", "Store", "Transfer", "User",
 ]

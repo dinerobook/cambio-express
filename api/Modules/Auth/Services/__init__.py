@@ -72,12 +72,9 @@ from api.Modules.Auth.Services.push_subscriptions import (
 from api.Modules.Auth.Services.signup import (
     DEFAULT_GRACE_DAYS,
     DEFAULT_TRIAL_DAYS,
-    OwnerSignupResult,
     SignupConflictError,
     SignupResult,
-    create_owner,
-    create_store_and_owner,
-    create_store_for_owner,
+    create_store_and_admin,
 )
 from api.Modules.Auth.Services.totp import (
     RECOVERY_CODES_PER_USER,
@@ -101,7 +98,6 @@ __all__ = [
     "LoginPendingResult",
     "LoginResult",
     "MIN_PASSWORD_LENGTH",
-    "OwnerSignupResult",
     "PASSKEY_RP_NAME",
     "ProfileValidationError",
     "RECOVERY_CODES_PER_USER",
@@ -116,9 +112,7 @@ __all__ = [
     "confirm_recovery_codes_saved",
     "consume_password_reset_token",
     "consume_recovery_code",
-    "create_owner",
-    "create_store_and_owner",
-    "create_store_for_owner",
+    "create_store_and_admin",
     "decode_access_token",
     "decode_passkey_register_token",
     "decode_pending_2fa_token",

@@ -8,9 +8,8 @@ import styles from "./PermissionMatrixTable.module.css";
 
 // Single source of truth for permission-matrix labels — every
 // route that renders the resources × actions grid goes through
-// these (StorePermissions, OwnerStorePermissions,
-// SuperadminPermissions, SuperadminStoreDrill, AdminUserForm,
-// OwnerBulkPermissions, RoleEdit, RolesAccess). The tables hold
+// these (StorePermissions, SuperadminPermissions,
+// SuperadminStoreDrill, AdminUserForm, RoleEdit, RolesAccess). The tables hold
 // translator keys (UI-STANDARDS §10); screens show the words through
 // `resourceLabel()` / `actionLabel()` / `actionShort()`, and an
 // unknown resource or action shows as stored.
@@ -56,7 +55,6 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   sa_store_active: "perm.sa_store_active",
   sa_store_retention: "perm.sa_store_retention",
   sa_store_email: "perm.sa_store_email",
-  sa_owner_links: "perm.sa_owner_links",
   sa_store_permissions: "perm.sa_store_permissions",
   sa_setup_progress: "perm.sa_setup_progress",
   sa_users: "perm.sa_users",
@@ -134,7 +132,6 @@ export const RESOURCE_GROUPS: { title: MessageKey; resources: string[] }[] = [
       "sa_store_active",
       "sa_store_retention",
       "sa_store_email",
-      "sa_owner_links",
       "sa_store_permissions",
       "sa_setup_progress",
     ],

@@ -3,7 +3,7 @@
 // The search endpoint scopes results to the umbrella of stores
 // owned by whoever owns the current store_id — same behavior
 // as the legacy /api/customers/search route. Single-store admins
-// see only their store; multi-store owners see every sibling.
+// see only their store and its linked sibling stores.
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 

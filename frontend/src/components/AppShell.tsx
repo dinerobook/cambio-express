@@ -22,7 +22,7 @@ import {
   CHECK_HOME, filterNavForRole, SUPPORT_LINK, workspaceForPath, type Workspace,
 } from "./navConfig";
 import {
-  isAccountantSession, isMemberSession, isOwnerSession, useMyStores,
+  isAccountantSession, isMemberSession, useMyStores,
 } from "../api/switchStore";
 import { SlimSidebar } from "./SlimSidebar";
 import SwitchStoreModal from "./SwitchStoreModal";
@@ -48,7 +48,7 @@ import {
 //   │   │   tapped — see SlimSidebar)          │
 //   └───┴──────────────────────────────────────┘
 //
-// Groups are: Daily · Finance · Owner · Platform · Account
+// Groups are: Daily · Finance · Platform · Account
 // (Workspace + Books merged into Daily — the day-to-day flow
 // of running a store).  Each group renders as an icon in the
 // 4.75rem slim column; clicking opens a fly-out with that
@@ -266,8 +266,8 @@ function Topbar({
           <path d="M4 18h16" />
         </svg>
       </button>
-      {(isOwnerSession() || isAccountantSession() || isMemberSession()) && (
-        <StoreSwitchChip identity={identity} />
+      {(isAccountantSession() || isMemberSession()) && (
+        <StoreSwitchChip />
       )}
       {workspace && <WorkspaceSwitch current={workspace} placement="topbar" />}
       <span style={topbarSpacer} />
@@ -334,33 +334,22 @@ function TrialChip() {
 }
 
 // Store-context chip (U-2, single-dashboard principle): shows
-// which store is in view and opens the Switch Store modal. Owner
-// sessions always get it — base owner logins ("Enter a store") and
-// owner-context store views. An accountant gets it only once their
-// sign-in is linked to two or more stores (their own login at each,
+// which store is in view and opens the Switch Store modal. An
+// accountant gets it only once their sign-in is linked to two or more stores (their own login at each,
 // see the Auth INVARIANTS "Linked accountant logins"), and a store
 // admin or employee once they work at two or more stores ("Store
 // members"). Right after such a person signs in, the sign-in page
 // sends `pickStore` and the popup opens by itself.
-function StoreSwitchChip({
-  identity,
-}: {
-  identity: ReturnType<typeof getCurrentIdentity>;
-}) {
+function StoreSwitchChip() {
   const location = useLocation();
   const [open, setOpen] = useState(
     () => (location.state as { pickStore?: boolean } | null)?.pickStore === true,
   );
   const session = useSessionStatus();
   const t = useT();
-  const listOnly = !isOwnerSession();
-  const linked = useMyStores(listOnly);
-  if (listOnly && (linked.data?.stores?.length ?? 0) < 2) return null;
-  const inStore = listOnly
-    || (identity?.role === "admin" && identity?.owner_id != null);
-  const label = inStore
-    ? (session.data?.store_name || t("shell.switchStore"))
-    : t("shell.enterStore");
+  const linked = useMyStores(true);
+  if ((linked.data?.stores?.length ?? 0) < 2) return null;
+  const label = session.data?.store_name || t("shell.switchStore");
   return (
     <>
       <button

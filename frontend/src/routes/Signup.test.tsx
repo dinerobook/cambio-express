@@ -9,15 +9,14 @@ import { getCurrentIdentity } from "../lib/auth";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
-// Owner-first signup (U-4b). Pinned: the body the API receives
-// (trimmed, upper-cased referral code, chosen business type), the
-// identity is cached and the new store auto-entered, a field-level
+// Signup (U-4b). Pinned: the body the API receives (trimmed,
+// upper-cased referral code, chosen business type), the identity —
+// the new store's Admin — is cached, a field-level
 // refusal lands on its field (not a banner), and a ?ref= code
 // previews the referral reward.
 
 const signup = vi.fn();
 const previewReferral = vi.fn();
-const autoEnterOwnerStore = vi.fn();
 
 vi.mock("../api/account", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/account")>();
@@ -26,10 +25,6 @@ vi.mock("../api/account", async (importOriginal) => {
     signup: (...a: unknown[]) => signup(...a),
     previewReferral: (...a: unknown[]) => previewReferral(...a),
   };
-});
-vi.mock("../api/switchStore", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../api/switchStore")>();
-  return { ...real, autoEnterOwnerStore: () => autoEnterOwnerStore() };
 });
 
 function renderPage(url = "/signup") {
@@ -55,13 +50,11 @@ describe("Signup", () => {
     signup.mockReset();
     previewReferral.mockReset();
     previewReferral.mockRejectedValue(new ApiError(404, "not found", null));
-    autoEnterOwnerStore.mockReset();
-    autoEnterOwnerStore.mockResolvedValue(true);
   });
 
-  it("creates the store, caches the identity and enters it", async () => {
+  it("creates the store and caches its Admin's identity", async () => {
     signup.mockResolvedValue({
-      user_id: 5, username: "lamar@shop.com", full_name: "", role: "owner",
+      user_id: 5, username: "lamar@shop.com", full_name: "", role: "admin",
       store_id: 12, permissions: [], access_token: "jwt",
     });
     renderPage();
@@ -73,8 +66,7 @@ describe("Signup", () => {
       store_name: "Lamar Corner", email: "lamar@shop.com", password: "longpass1",
       phone: "", ref_code: "", business_type: "gas_station",
     });
-    expect(getCurrentIdentity()).toMatchObject({ user_id: 5, role: "owner", store_id: 12 });
-    expect(autoEnterOwnerStore).toHaveBeenCalledTimes(1);
+    expect(getCurrentIdentity()).toMatchObject({ user_id: 5, role: "admin", store_id: 12 });
   });
 
   it("puts a field-level refusal under its field, not in a banner", async () => {
@@ -100,7 +92,7 @@ describe("Signup", () => {
   it("previews a ?ref= code and sends it upper-cased", async () => {
     previewReferral.mockResolvedValue({ code: "ABCD1234", reward_referee_cents: 5000 });
     signup.mockResolvedValue({
-      user_id: 5, username: "x", full_name: "", role: "owner",
+      user_id: 5, username: "x", full_name: "", role: "admin",
       store_id: 1, permissions: [], access_token: "jwt",
     });
     renderPage("/signup?ref=abcd1234");

@@ -68,7 +68,7 @@ describe("Time-clock credentials", () => {
     signInAs({ role: "employee" });
     mockFetch(routes());
     renderRoute(<AdminTimeClockCredentials />);
-    expect(screen.getByText("Admin or owner only.")).toBeInTheDocument();
+    expect(screen.getByText("Admins only.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Enroll/ })).not.toBeInTheDocument();
   });
 

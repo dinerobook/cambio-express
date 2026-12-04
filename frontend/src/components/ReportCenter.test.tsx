@@ -102,7 +102,7 @@ describe("ReportCenter in Spanish", () => {
 });
 
 describe("<ReportCenterPage>", () => {
-  // The store, owner and platform report pages share this: loading,
+  // The store and platform report pages share this: loading,
   // the 403 (outside the list's scope, no retry), any other failure
   // with retry, then the center.
   const base = { isLoading: false, isError: false, error: null, refetch: vi.fn() };

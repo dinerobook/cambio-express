@@ -28,7 +28,7 @@ ChartJS.register(
 );
 
 // Every platform BI report, drawn by the shared report drilldown
-// (`ReportDrilldownFrame`, the screen every store and owner report
+// (`ReportDrilldownFrame`, the screen every store report
 // uses). This page only fills it: it reads the `{rows, totals}`
 // envelope from /api/v2/superadmin/reports/<slug> and derives the
 // KPIs from totals and the columns from the first row, so one page
@@ -63,7 +63,6 @@ const TITLE_KEYS: Record<string, MessageKey> = {
   "trial-expiry-timing":     "reportName.trial_expiry_timing",
   "bank-sync-adoption":      "reportName.bank_sync_adoption",
   "tv-display-adoption":     "reportName.tv_display_adoption",
-  "owner-adoption":          "reportName.owner_adoption",
   "passkey-adoption":        "reportName.passkey_adoption",
   "password-resets":         "reportName.password_resets",
   "suspended-stores":        "reportName.suspended_stores",

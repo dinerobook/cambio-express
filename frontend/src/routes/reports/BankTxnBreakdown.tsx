@@ -1,17 +1,14 @@
-import { useLocation } from "react-router-dom";
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
 import { fmtMoney2, fmtNumber } from "../../lib/formatters";
 
 export default function BankTxnBreakdown() {
-  const isOwner = useLocation().pathname.startsWith("/owner/");
-  const baseRoute = isOwner ? "/owner/reports" : "/reports";
   return (
     <ReportDrilldown
       apiSlug="bank-transactions-breakdown"
       title="reportName.bank_txn_breakdown"
       resultUnit="rep.unit.category"
-      backTo={baseRoute}
+      backTo="/reports"
       csvUrl={`/api/v2/reports/bank-transactions-breakdown.csv`}
       kpis={[
         { label: "rep.inflows",          tone: "primary",

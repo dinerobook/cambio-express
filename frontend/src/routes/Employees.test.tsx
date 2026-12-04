@@ -21,10 +21,10 @@ const ANA = {
     has_custom_permissions: false, store_role_name: "Shift lead", can_manage: true,
   },
 };
-const OWNER_ROW = {
+const LOCKED_ROW = {
   id: 2, name: "Olga Ortiz", is_active: true, hourly_rate: 0, hired_on: null,
   login: {
-    user_id: 11, username: "olga", role: "owner", is_active: true,
+    user_id: 11, username: "olga", role: "admin", is_active: true,
     has_custom_permissions: false, store_role_name: null, can_manage: false,
   },
 };
@@ -36,7 +36,7 @@ const LOGIN_ONLY = { user_id: 12, username: "carla", full_name: "Carla", role: "
 function routes(extra: Record<string, MockHandler> = {}) {
   return {
     "GET /api/v2/admin/employees": {
-      body: { rows: [ANA, OWNER_ROW, GONE], login_only: [LOGIN_ONLY] },
+      body: { rows: [ANA, LOCKED_ROW, GONE], login_only: [LOGIN_ONLY] },
     },
     ...extra,
   };
@@ -70,7 +70,7 @@ describe("Employees hub", () => {
       .toBeInTheDocument();
   });
 
-  it("hides access and deactivate on a login that outranks the viewer", async () => {
+  it("hides access and deactivate on a login the viewer may not manage", async () => {
     mockFetch(routes());
     renderRoute(<Employees />, { path: "/employees" });
     await screen.findByText("Olga Ortiz");
@@ -218,7 +218,7 @@ describe("Employees CSV export", () => {
     const lines = (await saved[0].text()).replace(/^\uFEFF/, "").split("\r\n");
     expect(lines.slice(0, 4)).toEqual([
       "Name,Login,Hourly rate,Hired,Status,Account type",
-      "Olga Ortiz,olga,,,Active,Owner",
+      "Olga Ortiz,olga,,,Active,Admin",
       "Gus,,,,Inactive,",
       "Ana,ana,15.00,2026-01-05,Active,Employee",
     ]);
@@ -247,7 +247,7 @@ describe("Employees hub in Spanish", () => {
     expect(within(row("Ana")).getByText("Empleado")).toBeInTheDocument();
     expect(within(row("Gus")).getByText("Sin acceso")).toBeInTheDocument();
     expect(within(row("Gus")).getByText("Inactivo")).toBeInTheDocument();
-    expect(within(row("Olga Ortiz")).getByText("Dueño")).toBeInTheDocument();
+    expect(within(row("Olga Ortiz")).getByText("Administrador")).toBeInTheDocument();
     expect(screen.getByText("Accesos sin ficha de empleado")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["employee.", "common.", "role."])).toEqual([]);
 

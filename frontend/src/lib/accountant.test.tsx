@@ -8,7 +8,6 @@ import Gate from "../components/Gate";
 import { filterNavForRole, SUPPORT_LINK } from "../components/navConfig";
 import AdminDataExport from "../routes/AdminDataExport";
 import AdminUserForm from "../routes/AdminUserForm";
-import OwnerBulkAddUser from "../routes/OwnerBulkAddUser";
 import { ACCOUNTANT_PAGES, canAccessWith, homePathFor } from "./access";
 import { setCurrentIdentity } from "./auth";
 import { accountTypeLabel } from "./permissions";
@@ -53,7 +52,7 @@ describe("accountant page access", () => {
       "/bank-transactions", "/employees", "/team/roles", "/timeclock",
       "/settings/general", "/settings/money-services", "/settings/billing",
       "/admin/audit-log", "/store-reports", "/account/notifications",
-      "/account/tickets", "/owner/reports", "/superadmin/stores",
+      "/account/tickets", "/superadmin/stores",
     ]) {
       expect(canAccessWith(accountant, to), to).toBe(false);
     }
@@ -222,39 +221,3 @@ describe("adding an accountant on Team", () => {
   });
 });
 
-const bulkAddUser = vi.fn();
-vi.mock("../api/owner", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../api/owner")>()),
-  useOwnerLocations: () => ({
-    data: { rows: [
-      { store_id: 1, store_name: "Downtown", store_slug: "downtown" },
-      { store_id: 2, store_name: "Uptown", store_slug: "uptown" },
-    ] },
-    isLoading: false, isError: false, refetch: vi.fn(),
-  }),
-  bulkAddUser: (...a: unknown[]) => bulkAddUser(...a),
-}));
-
-describe("owner adds one accountant to several stores", () => {
-  it("sends the accountant role for every picked store", async () => {
-    setCurrentIdentity({ ...TEST_ADMIN, role: "owner", store_id: null });
-    bulkAddUser.mockResolvedValue({ created: 2, skipped: 0, rejected: 0, results: [] });
-    const user = userEvent.setup();
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter><OwnerBulkAddUser /></MemoryRouter>
-      </QueryClientProvider>,
-    );
-    await user.type(screen.getByPlaceholderText("manager@example.com"), "cpa@example.com");
-    await user.type(screen.getByLabelText(/^Password/), "ledger-pass-1");
-    await user.selectOptions(screen.getByLabelText(/^Role/), "accountant");
-    expect(screen.getByText(/They pick the store when they sign in/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Select all" }));
-    await user.click(screen.getByRole("button", { name: /Create/ }));
-    expect(bulkAddUser).toHaveBeenCalledTimes(1);
-    expect(bulkAddUser.mock.calls[0][0]).toMatchObject({
-      email: "cpa@example.com", role: "accountant", store_ids: [1, 2],
-    });
-  });
-});

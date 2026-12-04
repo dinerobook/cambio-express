@@ -64,7 +64,7 @@ describe("Paystub", () => {
     signInAs({ role: "employee" });
     const calls = mockFetch(routes());
     renderRoute(<TimeClockPaystub />, { path: PATH, at: AT });
-    expect(screen.getByText("Admin or owner only.")).toBeInTheDocument();
+    expect(screen.getByText("Admins only.")).toBeInTheDocument();
     expect(screen.queryByText("Ana Pérez")).not.toBeInTheDocument();
     // A refusal is not a failure: retrying cannot change it.
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();

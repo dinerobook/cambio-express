@@ -121,7 +121,7 @@ describe("Payroll history on the store clock", () => {
   it("shows nothing to an employee", () => {
     setCurrentIdentity({ ...TEST_ADMIN, role: "employee" });
     renderPage();
-    expect(screen.getByText("Admin or owner only.")).toBeInTheDocument();
+    expect(screen.getByText("Admins only.")).toBeInTheDocument();
     expect(screen.queryByText("Oct 9, 2026, 10:00 CDT")).not.toBeInTheDocument();
   });
 });

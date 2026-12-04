@@ -11,7 +11,7 @@ import { englishLeftovers } from "../../test/i18n";
 
 // One page draws every platform BI report from the server's
 // {rows, totals} answer, through the shared report drilldown every
-// store and owner report uses. Pinned: the title is the report
+// store report uses. Pinned: the title is the report
 // center's name for the slug (a slug it doesn't know is humanized),
 // totals become tiles, rows the kit DataTable with From / To and the
 // server's CSV in its tool row, the view switch is the kit

@@ -40,7 +40,6 @@ export default function AdminTimeClockCredentials() {
   const t = useT();
 
   const canView = identity?.role === "admin"
-                  || identity?.role === "owner"
                   || identity?.role === "superadmin";
   const browserSupports = passkeysSupported();
   const gateOn = Boolean(storeInfo?.store?.timeclock_require_passkey);

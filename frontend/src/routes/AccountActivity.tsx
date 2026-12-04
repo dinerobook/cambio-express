@@ -13,7 +13,7 @@ import { tn, useT } from "../i18n";
 // /app/account/activity — cross-store per-user audit feed.
 // Mirrors /app/admin/audit-log visually but is scoped to "things
 // I did" across every store I've touched (handy for a multi-
-// store cashier or an owner who works behind the counter).
+// store cashier or an admin who works behind the counter).
 
 export default function AccountActivity() {
   const t = useT();

@@ -16,7 +16,7 @@ import { TEST_ADMIN } from "../test/setup";
 
 // The Checks page (check cashing app: every check, today by default,
 // the period's summary on top) and the back office Check cashing
-// report (view only, any device, owners included). CheckCashing
+// report (view only, any device). CheckCashing
 // INVARIANTS "Checks and reports". Checked in Spanish too.
 
 const api = vi.hoisted(() => ({
@@ -173,7 +173,7 @@ describe("the back office Check cashing report", () => {
     expect(screen.getByRole("button", { name: /Retry|Try again/ })).toBeInTheDocument();
   });
 
-  it("is in the Reports menu for admins and owners only where check cashing is on", () => {
+  it("is in the Reports menu for admins only where check cashing is on", () => {
     const labels = (role: string, perms: string[], flags: string[]) =>
       filterNavForRole(role, perms, flags).flatMap((g) => g.items.map((i) => i.label));
     expect(labels("admin", [...TEST_ADMIN.permissions, ...READER], ["check_desk"]))
@@ -182,8 +182,6 @@ describe("the back office Check cashing report", () => {
       .not.toContain("Check cashing report");
     expect(labels("admin", TEST_ADMIN.permissions.filter((p) => !p.startsWith("check_cashing")),
       ["check_desk"])).not.toContain("Check cashing report");
-    expect(labels("owner", [], ["check_desk_report"])).toContain("Check cashing report");
-    expect(labels("owner", [], [])).not.toContain("Check cashing report");
     expect(labels("accountant", ["reports.read"], ["check_desk"]))
       .not.toContain("Check cashing report");
   });
@@ -194,7 +192,6 @@ describe("the back office Check cashing report", () => {
     expect(canAccess("/check-cashing/checks")).toBe(true);
     signInAs({ permissions: ["reports.read"] });
     expect(canAccess("/reports/check-cashing")).toBe(false);
-    expect(canAccess("/owner/reports/check-cashing")).toBe(false);
   });
 
   it("is in Spanish", () => {

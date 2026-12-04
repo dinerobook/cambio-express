@@ -95,8 +95,3 @@
   border-color: var(--db-accent);
   box-shadow: inset 0 0 0 3.5px var(--db-accent);
 }
-
-.footer {
-  display: flex;
-  justify-content: flex-start;
-}

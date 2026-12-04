@@ -23,7 +23,6 @@ import pytest
 from tests._app import db, db_session
 from tests.conftest import (
     AsgiTestClient, login_admin, login_superadmin, make_employee_client,
-    owner_token_for,
 )
 from api.Core.Clock import utc_now
 
@@ -266,12 +265,8 @@ class TestOptIn:
         assert client.get(BELL).status_code == 401
         assert client.post(DISMISS, json={"key": "bank.to_check"}).status_code == 401
 
-    def test_superadmin_and_umbrella_owner_get_no_bell(
-        self, client, on,
-    ):
+    def test_superadmin_gets_no_bell(self, client, on):
         assert _bell(client, _h(login_superadmin(client)))["enabled"] is False
-        owner = _h(owner_token_for([on]))
-        assert _bell(client, owner)["enabled"] is False
 
 
 # ── Sources ─────────────────────────────────────────────────────

@@ -3,7 +3,7 @@
 Phase 2 of the late-arrival / no-show backlog item.  Phase 1
 (PR #625) shipped the "Late by Xm" badge that reads at table
 time; this service runs out-of-band at end-of-day and notifies
-admins / owners about shifts on the prior day that had **no
+admins about shifts on the prior day that had **no
 clock-in at all** — the cashier didn't show up.
 
 Pattern mirrors ``Notifications/Services/daily_summary``:
@@ -18,7 +18,7 @@ Pattern mirrors ``Notifications/Services/daily_summary``:
     opens its own ``SessionLocal`` for the D5 enqueue pattern.
 
 Recipient gating reuses the existing ``User.notify_daily_summary``
-toggle since the audience (admins + linked owners) and intent
+toggle since the audience (the store's admins) and intent
 (close-out alerts) overlap.  A user opted out of daily summaries
 won't get the missed-shift digest either; we can split into a
 separate toggle if/when operators ask for it.
@@ -98,11 +98,11 @@ def find_missed_shifts(
 
 
 def eligible_recipients(db: Session, store: Any) -> list[Any]:
-    """Admins + linked owners with email set + the daily-summary
+    """The store's admins with email set + the daily-summary
     toggle on + no hard-bounce flag.
 
     Reuses the daily-summary toggle by design — the audience
-    (admins + owners) and intent (close-out close-of-day
+    (the store's admins) and intent (close-out close-of-day
     info) overlap.  Splitting into its own column is a
     follow-up if operators ask.
     """
@@ -168,7 +168,7 @@ def run(
     """Cron orchestrator.  Iterates active stores, finds missed
     shifts on ``on_date`` (defaults to each store's yesterday in
     its own timezone), and emails +
-    pushes the digest to opted-in admins/owners.
+    pushes the digest to opted-in admins.
 
     Returns the count of notifications attempted (one per
     recipient).  Idempotent at the per-store level via

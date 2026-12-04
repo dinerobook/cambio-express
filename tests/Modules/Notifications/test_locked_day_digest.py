@@ -103,9 +103,9 @@ def test_recipients_skip_inactive_users():
     assert recipients == []
 
 
-def test_recipients_pick_up_linked_owners():
-    """Multi-store owner pattern — owner's User row lives in another
-    store but StoreOwnerLink connects them in."""
+def test_recipients_pick_up_member_admins():
+    """A person whose own store is B and who is Admin at A (a member
+    row) gets A's digest."""
     from tests._app import db
     from api.Modules.Notifications.Services import (
         locked_day_digest_recipients,
@@ -113,21 +113,23 @@ def test_recipients_pick_up_linked_owners():
     with db_session():
         # Store A — has the daily book being locked.
         store_a = _add_store(db.session, slug="locked-store-a")
-        # Store B — where the owner's user row actually lives.
+        # Store B — where the person's user row actually lives.
         store_b = _add_store(db.session, slug="locked-store-b")
-        owner = _add_user(db.session, store_id=store_b.id, role="owner",
-                          username="multi-owner",
-                          email="multi-owner@x.com")
-        link = StoreOwnerLink(owner_id=owner.id, store_id=store_a.id)
-        db.session.add(link); db.session.commit()
+        partner = _add_user(db.session, store_id=store_b.id, role="admin",
+                            username="multi-admin",
+                            email="multi-admin@x.com")
+        from api.Modules.Tenancy.Models import StoreMember
+        db.session.add(StoreMember(user_id=partner.id, store_id=store_a.id,
+                                   role="admin"))
+        db.session.commit()
 
         recipients = locked_day_digest_recipients(db.session, store_a)
-    assert {u.username for u in recipients} == {"multi-owner"}
+    assert {u.username for u in recipients} == {"multi-admin"}
 
 
 def test_recipients_dedup_owner_admin_overlap():
-    """Same user could be both admin of this store AND linked owner —
-    they should only get one email."""
+    """An admin of this store who also has an old owner link to it
+    gets one email."""
     from tests._app import db
     from api.Modules.Notifications.Services import (
         locked_day_digest_recipients,

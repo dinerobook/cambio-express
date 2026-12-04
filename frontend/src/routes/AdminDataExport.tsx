@@ -106,7 +106,7 @@ export default function AdminDataExport() {
     try {
       // ``store_ids`` is required by the reports CSV endpoint
       // — leave it empty so the server falls back to the JWT
-      // principal's home store via owner-umbrella resolution.
+      // principal's own store.
       const url = `/api/v2/reports/transfers.csv`
         + `?from=${encodeURIComponent(transFrom)}`
         + `&to=${encodeURIComponent(transTo)}`

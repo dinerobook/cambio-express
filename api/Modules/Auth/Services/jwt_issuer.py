@@ -70,8 +70,8 @@ def issue_access_token(
     """Mint an HS256 JWT carrying the issuer's claims. Returns the
     encoded token string.
 
-    ``extra`` adds auxiliary claims (e.g. the owner-context marker
-    ``owner_id`` on a store-scoped token minted by /auth/switch-
+    ``extra`` adds auxiliary claims (e.g. the impersonation claims
+    carried onto a store-scoped token minted by /auth/switch-
     store). Reserved claim names can't be overridden — auxiliary
     context must never rewrite identity, scope, or expiry."""
     now = _now()

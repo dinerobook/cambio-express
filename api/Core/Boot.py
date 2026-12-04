@@ -204,3 +204,15 @@ def init_db(logger: Optional[logging.Logger] = None) -> None:
             seed_new_resources(session, log)
         except Exception as exc:
             log.warning("Casbin seed skipped: %s", exc)
+
+        # No "owner" role any more (owner, 2026-12-04): every owner
+        # login becomes an Admin of each store it owns. A no-op once
+        # none is left; after the Casbin seed, which it reads.
+        try:
+            from api.Modules.Auth.Services.owner_conversion import (
+                convert_owners_to_admins,
+            )
+            convert_owners_to_admins(session, log)
+        except Exception as exc:
+            session.rollback()
+            log.warning("Owner to admin conversion skipped: %s", exc)

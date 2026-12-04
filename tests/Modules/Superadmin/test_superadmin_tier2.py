@@ -272,7 +272,7 @@ class TestPermissions:
         assert "matrix" in data
         assert "admin" in data["matrix"]
         assert "employee" in data["matrix"]
-        assert "owner" in data["matrix"]
+        assert "owner" not in data["matrix"]
 
     def test_update_permissions(self, client, sa_headers):
         cur = client.get(

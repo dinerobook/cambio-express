@@ -211,12 +211,12 @@ same tone on every screen:
 | Inactive / off / disabled / archived — NOT red; red is for failures | `neutral` | `Inactive` |
 | Pending / expiring / needs attention | `warning` | — |
 | Failed / rejected / cancelled / destructive | `negative` | — |
-| Informational / secondary identity (owner role, info) | `info` | — |
+| Informational / secondary identity (accountant role, info) | `info` | — |
 
 - Boolean table cells: `Active` / `Inactive` (lifecycle) — never
   `Yes`/`No`, `Disabled`, `✓`, or `—` — except dense matrices, where
   `✓` / `—` is the standard pair.
-- Role pills: `admin → accent`, `employee → neutral`, `owner → info`,
+- Role pills: `admin → accent`, `employee → neutral`,
   `accountant → info` (a secondary, view-only identity);
   the platform roles `superadmin → warning`, `support → info` (never
   red — no role is a failure). One map: `ROLE_TONES` / `roleTone()`
@@ -467,8 +467,8 @@ Known shared components, and what they own:
 |---|---|
 | `MonthCalendar` + `MonthCalendarLegend` | a month grid, cell states, money/variance containment |
 | `PeriodStepper` (+ `shiftMonth` / `addDaysIso` / `mondayOfIso` / `monthRangeIso` / `formatWeekRange` in `lib/datetime`) | a ← / label / → day, week or month bar, its "Previous month" labels, "Today" button, ← / → key handling, or your own month/week arithmetic |
-| `BulkResultsCard` + `useStoreSelection` + `StoreChecklist` (owner bulk actions) | a per-store Store / Status / Notes results table with its own status → pill map, or a hand-rolled "Select all / N of M selected" store picker |
-| `ReportCenterPage` (`components/ReportCenter.tsx`) | a reports landing page with its own list fetch, scope message and load-error card — Reports, owner Reports and Platform reports are one page with three lists |
+| `useStoreSelection` | a hand-rolled "Select all / N of M selected" store picker |
+| `ReportCenterPage` (`components/ReportCenter.tsx`) | a reports landing page with its own list fetch, scope message and load-error card — Reports and Platform reports are one page with two lists |
 | `AuditFilterFields` (`components/AuditFilterFields.tsx`) | your own Target / Action selects above an `AuditTable` |
 | `DeskNoStore` (`components/DeskPage.tsx`) | a check cashing page's own "sign in to a store" frame |
 | `CheckPartyList` (`components/CheckPartyList.tsx`) | a check cashing customer / company list page with its own status tabs, search and CSV wiring |
@@ -483,9 +483,9 @@ Known shared components, and what they own:
 | `pageOf` / `sortRows` (`lib/pagination`) | slicing or sorting a whole list in the browser by hand |
 | `Table`, `TableStates` | small tables inside a form or box (receipt lines, the daily-book boxes) — not list pages |
 | `PermissionMatrixTable` | a per-route permission grid |
-| `RolePermissionsEditor` (`components/RolePermissionsEditor.tsx`) | a page that loads, edits, saves or resets a set of roles' grids — Platform → Permissions, an owner's store permissions and the superadmin store page all render it; give it the endpoint and it brings the grouped grid, the "All" column, "Customized" / "View only" labels, the unsaved-changes bar, a save of only the roles that changed, and the confirmed "Reset to defaults" |
+| `RolePermissionsEditor` (`components/RolePermissionsEditor.tsx`) | a page that loads, edits, saves or resets a set of roles' grids — Platform → Permissions, a store's Roles & access and the superadmin store page all render it; give it the endpoint and it brings the grouped grid, the "All" column, "Customized" / "View only" labels, the unsaved-changes bar, a save of only the roles that changed, and the confirmed "Reset to defaults" |
 | `STORE_MODULE_GROUPS` / `storeModuleOf` (`lib/storeModules.ts`) | a second list of which permission area or module belongs where. A store's work has four parts, the way its sidebar groups it: MSB, Retail, Money (bank and P&L, used by both) and Store (people, settings, reports). Every permission grid's sections and the superadmin store page's "Modules & permissions" tabs (each tab: that part's switches, then its permissions through `RolePermissionsEditor show=…`) read this one table; a new area or flag joins a part here, and one no part names shows under Store (owner, 2026-12-04) |
-| `RolePill` (`components/RolePill.tsx`), `roleLabel` (`api/roles.ts`) | `<Pill tone={roleTone(r)}>{r}</Pill>` (it printed "owner" in lower case), a page-local `{ admin: "Admin", … }` map or an inline role-name ternary |
+| `RolePill` (`components/RolePill.tsx`), `roleLabel` (`api/roles.ts`) | `<Pill tone={roleTone(r)}>{r}</Pill>` (it printed "admin" in lower case), a page-local `{ admin: "Admin", … }` map or an inline role-name ternary |
 | `RowActions` | inline row buttons (it handles the mobile sheet) |
 | `TabsBar` / `TabsLink` / `TabsButton` | a hand-built tab strip |
 | `ConfirmDialog` | `window.confirm` |
@@ -753,7 +753,7 @@ needed if the kit had been checked first.
 ## 7a. Logged-out pages — one chrome
 
 Every page a person sees before signing in (sign-in, per-store
-sign-in, 2FA verify / recover / enrol, sign-up, owner sign-up,
+sign-in, 2FA verify / recover / enrol, sign-up,
 forgot / reset password) renders inside `AuthChrome`
 (`frontend/src/components/AuthChrome.tsx`) and takes its layout
 from `routes/auth.module.css`. That is the whole standard:
@@ -806,8 +806,9 @@ fails on each rule below.
 
   The trail replaces "← Back to …" links at the top of a page.
 - **One name per role.** A built-in role is named by `roleLabel()`
-  (`api/roles.ts`) and shown as `<RolePill>` on every screen — "Admin", "Employee", "Owner",
-  "Superadmin", "Support"; never a page-local map. A store admin is
+  (`api/roles.ts`) and shown as `<RolePill>` on every screen — "Admin", "Employee",
+  "Accountant", "Superadmin", "Support"; there is no owner role (a
+  store's owner is an Admin, owner 2026-12-04); never a page-local map. A store admin is
   "Admin", never "Super Admin" (owner, 2026-10-21) — "Superadmin" is
   only the platform role.
 - **Wording.** "Sign in" / "Sign out", never "Log in" / "Log out". The
@@ -851,15 +852,18 @@ This is enforced by the kit, not by per-page checks:
   items their role and access open, and a group with nothing left
   disappears:
 
-  | Group | Store (admin, employee) | Owner | Platform (superadmin, staff) |
-  |---|---|---|---|
-  | **Dashboard** | a direct link | a direct link | a direct link |
-  | The work | **MSB**, **Retail** | **Stores**: All stores, Connect a store | **Customers**: Stores, Tickets |
-  | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | Users, Add user to stores, Store roles | Users, Staff, Default permissions |
-  | **Money** | Bank accounts, Bank transactions, Bank rules | Billing | Billing |
-  | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | P&L rollup, Cross-store reports, Check cashing report, Activity stream | Platform reports, Audit log, Email log, System health |
-  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | Cross-store defaults, Owner settings | Announcements, Feature flags, Rule templates, Maintenance |
-  | **Account** | Settings (Profile, Security), Notifications, My activity, Devices | the same | the same |
+  | Group | Store (admin, employee) | Platform (superadmin, staff) |
+  |---|---|---|
+  | **Dashboard** | a direct link | a direct link |
+  | The work | **MSB**, **Retail** | **Customers**: Stores, Tickets |
+  | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | Users, Staff, Default permissions |
+  | **Money** | Bank accounts, Bank transactions, Bank rules | Billing |
+  | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | Platform reports, Audit log, Email log, System health |
+  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | Announcements, Feature flags, Rule templates, Maintenance |
+  | **Account** | Settings (Profile, Security), Notifications, My activity, Devices | the same |
+
+  There is no owner column: no owner role, no Owner overview (owner,
+  2026-12-04, "a to z"). Whoever owns a store is its Admin.
 
   The rules behind it:
   - **People** is where whoever signs in, and what each may do,
@@ -994,7 +998,7 @@ This is enforced by the kit, not by per-page checks:
   parser). After a save or clear the focus returns there. Scanner
   messages go through `lib/scanner.ts` only.
 - **Check cashing reports read from the back office.** The desk is the
-  separate app on one computer; what owners and Admins read about it
+  separate app on one computer; what Admins read about it
   elsewhere is the back office "Check cashing report"
   (`routes/CashedChecksReport.tsx`, a normal `PageShell` page in the
   MSB group, phone friendly, view only). A period's totals are ONE
@@ -1033,15 +1037,15 @@ This is enforced by the kit, not by per-page checks:
   key) to everyone else, and the SPA renders the block only when it
   arrives. The Monthly P&L tile (`PLMonthTile`, first on the admin
   dashboard, owner 2026-11-27) is for store Admins who can read the
-  P&L: never employees, custom roles, owners or accountants, even
+  P&L: never employees, custom roles or accountants, even
   with report rights (`_pl_month_block` in the Dashboard controller).
-- **One store switch.** Whoever may move between stores (an owner, an
+- **One store switch.** Whoever may move between stores (an
   accountant whose sign-in is linked to several stores, or a store
   admin or employee who works at several stores) does it
   through the top-bar store chip and the shared Switch Store popup
   (`SwitchStoreModal`). The chip appears only when there is somewhere
-  to go; controls a role cannot use (+ Add store, Owner overview) are
-  hidden, and a switch lands on that person's home page
+  to go; it only lists and switches (no "+ Add store", no overview),
+  and a switch lands on that person's home page
   (`homePathFor`).
 - **Tests sign someone in.** `src/test/setup.ts` seeds a
   full-permission admin before every test, so an isolated component
@@ -1176,7 +1180,6 @@ always the same Spanish word):
 |---|---|
 | Admin (store role) | Administrador — never "Superadministrador" |
 | Employee | Empleado |
-| Owner | Dueño |
 | Daily book | Libro diario |
 | Money transfer / Transfers | Envío de dinero / Envíos |
 | Money order | Giro postal |
@@ -1229,8 +1232,7 @@ always the same Spanish word):
 | Monthly P&L / P&L categories | P&L mensual / Categorías del P&L |
 | Report / Report center | Reporte / Reportes |
 | Commit (an import) | Confirmar |
-| Owner / Linked stores | Dueño / Tiendas vinculadas |
-| Connect code (owner invite) / Revoke | Código de conexión / Anular |
+| Linked stores | Tiendas vinculadas |
 | Add-on / Free trial | Complemento / Prueba gratis |
 | Ticket (support) / Reopen | Ticket / Reabrir |
 | Pair / Unpair (TV) | Vincular / Desvincular |
@@ -1263,18 +1265,14 @@ banner, install button, 404, and the rest of the kit); the team pages
 permission grids, payroll, schedule, punch credentials, the time
 clock and the paystub); the Subscribe plan picker and the billing
 server messages it can show; settings (profile, passkeys, store info
-and hours, password, owner access, money services, billing and
+and hours, password, money services, billing and
 referrals tabs), the account pages (notifications, devices, my
 activity), the audit log and its shared table and filters, data
 export and the switch store popup; the bank pages (accounts,
 transactions, matching to the daily book, rules, the rule form and
 its sentence); the monthly P&L, its edit form and P&L categories, the
-report center, every report page and the Intermex report import; the
-owner pages (dashboard, locations, a store's page and its permissions,
-P&L rollup, cross-store reports, billing, connect a store, add user to
-stores, bulk permissions, cross-store defaults, team users, activity,
-owner settings) and the shared bulk results table; signup (store and
-owner), the payment-received page, billing and subscription with its
+report center, every report page and the Intermex report import;
+signup, the payment-received page, billing and subscription with its
 cancel popup, support tickets and their conversation, and the TV
 display console and country editor; the store daily book (month
 calendar and day sheet, with the register closes and their popup),

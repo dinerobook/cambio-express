@@ -60,27 +60,20 @@ import {
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 
 // Role-shaped dashboard. /api/v2/dashboard/summary returns one
-// payload tagged by role; we render the matching panel.
-//
-// Owner sessions have no `store_id` on their JWT (they live across
-// every store under their umbrella), so /api/v2/dashboard/summary
-// 400s for them. The Flask /dashboard route already handles this
-// by redirecting owners to /owner/dashboard; mirror that in the
-// SPA so owners who hit /app/dashboard directly (post-login,
-// bookmark, hard refresh) land on their own dashboard.
+// payload tagged by role; we render the matching panel. Platform
+// logins have their own dashboard and are sent there.
 export default function Dashboard() {
   const t = useT();
   const identity = getCurrentIdentity();
   // Hooks must be called unconditionally before any early return —
-  // the owner-redirect branch below uses `<Navigate>` to short-circuit
+  // the platform redirects below use `<Navigate>` to short-circuit
   // *render*, but the hook itself still fires. TanStack Query reads
-  // the role from getCurrentIdentity() and skips the request when
-  // owner-shaped JWTs are detected via its own `enabled` flag (see
+  // the role from getCurrentIdentity() and skips the request for a
+  // login with no store via its own `enabled` flag (see
   // useDashboardSummary in ../api/dashboard.ts).
   const { data, isLoading, isError, error, refetch } = useDashboardSummary();
-  // Store-info lookup powers the "Open now" pill. Owners /
-  // superadmin (no store_id on the JWT) are excluded; the hook
-  // gates itself.
+  // Store-info lookup powers the "Open now" pill. The superadmin
+  // (no store_id on the JWT) is excluded; the hook gates itself.
   const { data: storeInfo } = useStoreInfo();
   const openStatus = identity?.role !== "superadmin"
     ? getOpenStatus(
@@ -88,10 +81,6 @@ export default function Dashboard() {
         storeInfo?.store?.timezone,
       )
     : null;
-
-  if (identity?.role === "owner") {
-    return <Navigate to="/owner/dashboard" replace />;
-  }
 
   if (identity?.role === "superadmin") {
     return <Navigate to="/superadmin/dashboard" replace />;

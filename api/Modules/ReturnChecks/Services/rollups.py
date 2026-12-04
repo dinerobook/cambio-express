@@ -1,6 +1,6 @@
-"""Owner-facing return-check rollups.
+"""Return-check rollups for the monthly P&L and the reports.
 
-Five read-side aggregates the owner dashboard + monthly P&L share:
+Read-side aggregates the monthly P&L and reports share:
 
   - `writeoff_total(...)`  : sum unrecovered balance of closed
                               checks (loss / fraud) in a window.
@@ -35,8 +35,8 @@ and is NOT profit. The P&L moves only on:
     REMAINING face amount (parent.amount − payments already
     received).
 
-Cash recovered (`recoveries`) is still reported, as a cash figure
-for the owner dashboard, never as profit.
+Cash recovered (`recoveries`) is still reported, as a cash figure,
+never as profit.
 """
 from calendar import monthrange
 from datetime import date

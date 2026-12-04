@@ -23,8 +23,8 @@ class AdminUserRow(BaseModel):
     store_role_id: int | None = None
     store_role_name: str = ""
     # The rank rule (api/Core/Permissions/ranks.py): False when this
-    # row outranks the person asking, e.g. the owner's own login
-    # seen by a store admin. The SPA hides the edit controls; the
+    # row outranks the person asking, e.g. an admin's login seen
+    # by an employee with the Team permission. The SPA hides the edit controls; the
     # API refuses the write either way.
     can_manage: bool = True
 

@@ -92,16 +92,12 @@ async function _silentRefresh(): Promise<boolean> {
         typeof body.user_id === "number"
       ) {
         persistLoginResponse(body);
-        // Owner store context: refresh re-mints the BASE owner
-        // token (the server never persists switch state), so if
-        // this device had entered a store, re-enter it now — the
-        // retried request then runs store-scoped as before.
-        if (body.role === "owner") {
-          await _reenterOwnerStore(null);
-        } else if (body.role === "admin" || body.role === "employee") {
-          // A store member's refresh lands in their own store; go
-          // back to the further store this device was in, if any.
-          await _reenterOwnerStore(
+        // A store member's refresh lands in their own store (the
+        // server never persists switch state); go back to the
+        // further store this device was in, if any — the retried
+        // request then runs store-scoped as before.
+        if (body.role === "admin" || body.role === "employee") {
+          await _reenterRememberedStore(
             typeof body.store_id === "number" ? body.store_id : null,
           );
         }
@@ -116,7 +112,7 @@ async function _silentRefresh(): Promise<boolean> {
   return _inFlightRefresh;
 }
 
-async function _reenterOwnerStore(
+async function _reenterRememberedStore(
   currentStoreId: number | null,
 ): Promise<void> {
   let storeId: number | null = null;
@@ -144,7 +140,7 @@ async function _reenterOwnerStore(
       // stop trying on every refresh.
       window.localStorage.removeItem("db.owner_active_store");
     }
-  } catch { /* base owner token still works; the chrome recovers */ }
+  } catch { /* the own-store token still works; the chrome recovers */ }
 }
 
 

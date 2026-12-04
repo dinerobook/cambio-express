@@ -34,7 +34,8 @@ A multi-tenant bookkeeping SaaS for money-service businesses (MSBs —
 small shops that send remittances via Intermex / Maxi / Barri and keep
 a daily cash ledger + monthly P&L), pivoting toward a back office for
 convenience stores and gas stations. Each **Store** has admins +
-employees; multi-store **Owners** connect via invite codes; the
+employees (a store's owner is an Admin; there is no owner role); one
+login can work at several stores, with a role at each; the
 platform runs under one **Superadmin**.
 
 **It is live with paying customers. Every merge to `main` deploys
@@ -117,7 +118,7 @@ is in the file named after the arrow.
    so `purge_expired_stores()` cascades. → `api/CLAUDE.md`
 5. **Customer upsert** — `find_or_upsert_customer()` is the only path
    that creates or updates `Customer` rows from the transfer form,
-   scoped to the owner umbrella. → `api/CLAUDE.md`,
+   shared across linked stores (`sibling_store_ids`). → `api/CLAUDE.md`,
    `api/Modules/Transfers/INVARIANTS.md`
 6. **Feature flags** — `store_feature_enabled()` resolves per-store →
    global default → fail-open; declare defaults in

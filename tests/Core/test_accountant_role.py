@@ -13,7 +13,7 @@ Two locks, both fail closed, and both are pinned here:
    EVERY route in the app as an accountant.
 
 Plus grant / deny / revoke, store isolation and the rank rule (only
-an admin, an owner or the superadmin manages an accountant).
+an admin or the superadmin manages an accountant).
 """
 from __future__ import annotations
 
@@ -253,83 +253,6 @@ def test_accountant_sees_only_their_own_store(client, test_store_id):
     assert resp.status_code == 403
 
 
-def test_owner_adds_one_accountant_to_several_stores(client):
-    """Option A: one login per store, created in one go by the owner;
-    the sign-in page asks which store, and each token is scoped to
-    the store picked."""
-    from api.Modules.Tenancy.Models import StoreOwnerLink, User
-    sid_a = _make_store("acc-a", "Books A")
-    sid_b = _make_store("acc-b", "Books B")
-    with db_session():
-        owner = User(store_id=sid_a, username="boss@books.example",
-                     email="boss@books.example", role="owner", full_name="Boss")
-        owner.set_password("ownerpass1!")
-        db.session.add(owner)
-        db.session.flush()
-        db.session.add(StoreOwnerLink(owner_id=owner.id, store_id=sid_a))
-        db.session.add(StoreOwnerLink(owner_id=owner.id, store_id=sid_b))
-        db.session.commit()
-    owner_token = client.post(
-        "/api/v2/auth/login-cross-store",
-        json={"username": "boss@books.example", "password": "ownerpass1!"},
-    ).get_json()["access_token"]
-    resp = client.post(
-        "/api/v2/owner/bulk-add-user",
-        json={"email": ACC_EMAIL, "password": ACC_PW, "full_name": "CPA",
-              "role": "accountant", "store_ids": [sid_a, sid_b]},
-        headers=_auth(owner_token),
-    )
-    assert resp.status_code == 200, resp.get_data(as_text=True)
-    assert resp.get_json()["created"] == 2
-    with db_session():
-        roles = {
-            u.store_id: u.role
-            for u in db.session.query(User).filter_by(username=ACC_EMAIL)
-        }
-    assert roles == {sid_a: "accountant", sid_b: "accountant"}
-
-    picker = client.post(
-        "/api/v2/auth/login-cross-store",
-        json={"username": ACC_EMAIL, "password": ACC_PW},
-    )
-    assert picker.status_code == 409
-    stores = picker.get_json()["detail"]["stores"]
-    assert {s["store_id"] for s in stores} == {sid_a, sid_b}
-    assert {s["role"] for s in stores} == {"accountant"}
-
-    token_a = _login(client, sid_a)
-    ok = client.get(f"/api/v2/reports/sales-by-company?store_ids={sid_a}", headers=_auth(token_a))
-    assert ok.status_code == 200
-    # The store-A sign-in never reaches store B, even though the
-    # same person has a store-B login too.
-    no = client.get(f"/api/v2/reports/sales-by-company?store_ids={sid_b}", headers=_auth(token_a))
-    assert no.status_code == 403
-
-
-def test_owner_bulk_add_refuses_unknown_roles(client):
-    from api.Modules.Tenancy.Models import StoreOwnerLink, User
-    sid = _make_store("acc-c", "Books C")
-    with db_session():
-        owner = User(store_id=sid, username="boss2@books.example",
-                     email="boss2@books.example", role="owner")
-        owner.set_password("ownerpass1!")
-        db.session.add(owner)
-        db.session.flush()
-        db.session.add(StoreOwnerLink(owner_id=owner.id, store_id=sid))
-        db.session.commit()
-    token = client.post(
-        "/api/v2/auth/login-cross-store",
-        json={"username": "boss2@books.example", "password": "ownerpass1!"},
-    ).get_json()["access_token"]
-    resp = client.post(
-        "/api/v2/owner/bulk-add-user",
-        json={"email": ACC_EMAIL, "password": ACC_PW,
-              "role": "auditor", "store_ids": [sid]},
-        headers=_auth(token),
-    )
-    assert resp.status_code == 422
-
-
 # ── revoke ──────────────────────────────────────────────────
 
 
@@ -497,14 +420,12 @@ def test_rank_helpers():
     admin = {"role": "admin", "sub": "1", "store_id": 1}
     employee = {"role": "employee", "sub": "2", "store_id": 1}
     accountant = {"role": "accountant", "sub": "3", "store_id": 1}
-    owner_ctx = {"role": "admin", "sub": "4", "owner_id": "4", "store_id": 1}
     assert can_manage(admin, "accountant")
-    assert can_manage(owner_ctx, "accountant")
     assert not can_manage(employee, "accountant")
     assert "accountant" in assignable_roles(admin)
     assert assignable_roles(employee) == ["employee"]
     # An accountant manages nobody and hands out nothing.
     assert assignable_roles(accountant) == []
-    for role in ("employee", "admin", "accountant", "owner"):
+    for role in ("employee", "admin", "accountant"):
         assert not can_manage(accountant, role)
     assert grant_ceiling(accountant, 1) is not None

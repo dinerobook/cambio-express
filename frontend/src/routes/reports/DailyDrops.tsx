@@ -1,18 +1,15 @@
-import { useLocation } from "react-router-dom";
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
 import { fmtMoney2, fmtNumber } from "../../lib/formatters";
 import { formatDateCompact } from "../../lib/datetime";
 
 export default function DailyDrops() {
-  const isOwner = useLocation().pathname.startsWith("/owner/");
-  const baseRoute = isOwner ? "/owner/reports" : "/reports";
   return (
     <ReportDrilldown
       apiSlug="daily-drops"
       title="reportName.daily_drops"
       resultUnit="rep.unit.day"
-      backTo={baseRoute}
+      backTo="/reports"
       csvUrl={`/api/v2/reports/daily-drops.csv`}
       kpis={[
         { label: "rep.totalAmount",  tone: "primary",

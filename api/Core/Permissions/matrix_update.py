@@ -1,6 +1,6 @@
 """One path for every route that replaces a role's permission matrix.
 
-Three controllers (Admin, Owners, Superadmin) used to carry their own
+Three controllers (Admin, the old Owners, Superadmin) used to carry their own
 copy of the same loop — parse the body, check each role, write, audit,
 revoke — and the copies had drifted: two of them silently dropped a
 role the caller may not edit, one audited an empty body, and every

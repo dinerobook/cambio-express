@@ -1,4 +1,4 @@
-"""Unit tests for Owners.Services.return_checks (PR 62)."""
+"""Unit tests for ReturnChecks.Services.rollups."""
 from datetime import date, timedelta
 
 from api.Modules.DailyBook.Models import DailyReport
@@ -45,9 +45,9 @@ def _add_payment(db, return_check_id, *, paid_on, amount=100.0):
 
 def test_writeoff_empty_store_ids_returns_zero():
     from tests._app import db
-    from api.Modules.Owners.Services import return_check_writeoff_total
+    from api.Modules.ReturnChecks.Services.rollups import writeoff_total
     with db_session():
-        result = return_check_writeoff_total(
+        result = writeoff_total(
             db.session, [], date(2026, 1, 1), date(2026, 12, 31), "loss",
         )
         assert result == 0.0
@@ -56,7 +56,7 @@ def test_writeoff_empty_store_ids_returns_zero():
 def test_writeoff_nets_payments_against_remaining_balance():
     """A $500 check with $100 paid before loss → $400 writeoff."""
     from tests._app import db
-    from api.Modules.Owners.Services import return_check_writeoff_total
+    from api.Modules.ReturnChecks.Services.rollups import writeoff_total
     with db_session():
         db.session.query(ReturnCheck).delete()
         db.session.query(ReturnCheckPayment).delete()
@@ -73,7 +73,7 @@ def test_writeoff_nets_payments_against_remaining_balance():
             db.session, rc.id,
             paid_on=date(2026, 2, 1), amount=100.0,
         )
-        total = return_check_writeoff_total(
+        total = writeoff_total(
             db.session, [s.id],
             date(2026, 5, 1), date(2026, 5, 31), "loss",
         )
@@ -83,7 +83,7 @@ def test_writeoff_nets_payments_against_remaining_balance():
 def test_writeoff_filters_by_status_value():
     """A check marked 'fraud' isn't included when status_value='loss'."""
     from tests._app import db
-    from api.Modules.Owners.Services import return_check_writeoff_total
+    from api.Modules.ReturnChecks.Services.rollups import writeoff_total
     with db_session():
         db.session.query(ReturnCheck).delete()
         db.session.commit()
@@ -95,7 +95,7 @@ def test_writeoff_filters_by_status_value():
             status="fraud",
             status_changed_on=date(2026, 5, 1),
         )
-        loss_total = return_check_writeoff_total(
+        loss_total = writeoff_total(
             db.session, [s.id],
             date(2026, 5, 1), date(2026, 5, 31), "loss",
         )
@@ -105,7 +105,7 @@ def test_writeoff_filters_by_status_value():
 def test_writeoff_filters_by_status_changed_window():
     """Loss outside window → excluded."""
     from tests._app import db
-    from api.Modules.Owners.Services import return_check_writeoff_total
+    from api.Modules.ReturnChecks.Services.rollups import writeoff_total
     with db_session():
         db.session.query(ReturnCheck).delete()
         db.session.commit()
@@ -118,7 +118,7 @@ def test_writeoff_filters_by_status_changed_window():
             status_changed_on=date(2026, 3, 1),  # March
         )
         # Window is May
-        total = return_check_writeoff_total(
+        total = writeoff_total(
             db.session, [s.id],
             date(2026, 5, 1), date(2026, 5, 31), "loss",
         )
@@ -130,11 +130,11 @@ def test_writeoff_filters_by_status_changed_window():
 
 def test_period_aggregates_empty_store_ids_returns_zeros():
     from tests._app import db
-    from api.Modules.Owners.Services import (
-        return_check_period_aggregates,
+    from api.Modules.ReturnChecks.Services.rollups import (
+        period_aggregates,
     )
     with db_session():
-        result = return_check_period_aggregates(
+        result = period_aggregates(
             db.session, [], date(2026, 1, 1), date(2026, 12, 31),
         )
         assert result == {
@@ -147,8 +147,8 @@ def test_period_aggregates_recoveries_by_payment_date():
     """Recoveries are measured at the PAYMENT level — installments
     in different months go to different months."""
     from tests._app import db
-    from api.Modules.Owners.Services import (
-        return_check_period_aggregates,
+    from api.Modules.ReturnChecks.Services.rollups import (
+        period_aggregates,
     )
     with db_session():
         db.session.query(ReturnCheck).delete()
@@ -166,12 +166,12 @@ def test_period_aggregates_recoveries_by_payment_date():
         _add_payment(db.session, rc.id, paid_on=date(2026, 5, 12),
                      amount=400.0)
         # April-only window
-        agg = return_check_period_aggregates(
+        agg = period_aggregates(
             db.session, [s.id], date(2026, 4, 1), date(2026, 4, 30),
         )
         assert agg["recoveries"] == 300.0
         # May-only window
-        agg = return_check_period_aggregates(
+        agg = period_aggregates(
             db.session, [s.id], date(2026, 5, 1), date(2026, 5, 31),
         )
         assert agg["recoveries"] == 400.0
@@ -180,8 +180,8 @@ def test_period_aggregates_recoveries_by_payment_date():
 def test_period_aggregates_pending_balance_subtracts_installments():
     """Pending = parent.amount − payments already received."""
     from tests._app import db
-    from api.Modules.Owners.Services import (
-        return_check_period_aggregates,
+    from api.Modules.ReturnChecks.Services.rollups import (
+        period_aggregates,
     )
     with db_session():
         db.session.query(ReturnCheck).delete()
@@ -194,7 +194,7 @@ def test_period_aggregates_pending_balance_subtracts_installments():
         )
         _add_payment(db.session, rc.id,
                      paid_on=date(2026, 2, 1), amount=200.0)
-        agg = return_check_period_aggregates(
+        agg = period_aggregates(
             db.session, [s.id], date(2026, 1, 1), date(2026, 12, 31),
         )
         # Outstanding = 1000 - 200 = 800
@@ -206,8 +206,8 @@ def test_period_aggregates_net_gl_uses_gain_positive():
     """net_gl = fee income - (losses + fraud). Cash paid back up to
     the face amount is reported as a recovery but is not a gain."""
     from tests._app import db
-    from api.Modules.Owners.Services import (
-        return_check_period_aggregates,
+    from api.Modules.ReturnChecks.Services.rollups import (
+        period_aggregates,
     )
     with db_session():
         db.session.query(ReturnCheck).delete()
@@ -227,7 +227,7 @@ def test_period_aggregates_net_gl_uses_gain_positive():
             amount=200.0, status="loss",
             status_changed_on=date(2026, 5, 10),
         )
-        agg = return_check_period_aggregates(
+        agg = period_aggregates(
             db.session, [s.id], date(2026, 5, 1), date(2026, 5, 31),
         )
         assert agg["recoveries"] == 500.0
@@ -242,9 +242,9 @@ def test_full_payback_is_not_a_gain():
     back showed as an $11,579.75 gain. Getting the face amount back
     is the store's own money returning — the month's P&L line is 0."""
     from tests._app import db
-    from api.Modules.Owners.Services import (
-        return_check_monthly_pl,
-        return_check_period_aggregates,
+    from api.Modules.ReturnChecks.Services.rollups import (
+        monthly_pl,
+        period_aggregates,
     )
     with db_session():
         db.session.query(ReturnCheck).delete()
@@ -260,22 +260,22 @@ def test_full_payback_is_not_a_gain():
         _add_payment(db.session, a.id, paid_on=date(2026, 9, 10), amount=6000.0)
         _add_payment(db.session, a.id, paid_on=date(2026, 9, 20), amount=5000.0)
         _add_payment(db.session, b.id, paid_on=date(2026, 9, 21), amount=579.75)
-        agg = return_check_period_aggregates(
+        agg = period_aggregates(
             db.session, [s.id], date(2026, 9, 1), date(2026, 9, 30),
         )
         assert agg["recoveries"] == 11579.75   # cash back, still reported
         assert agg["fee_income"] == 0.0
         assert agg["net_gl"] == 0.0
-        assert return_check_monthly_pl(db.session, s.id, 2026, 9) == 0.0
+        assert monthly_pl(db.session, s.id, 2026, 9) == 0.0
 
 
 def test_fee_on_top_of_face_amount_is_the_gain_in_the_month_paid():
     """Paybacks pay the face amount first; what lands above it is the
     returned-check fee, and it counts in the month it was paid."""
     from tests._app import db
-    from api.Modules.Owners.Services import (
-        return_check_monthly_pl,
-        return_check_period_aggregates,
+    from api.Modules.ReturnChecks.Services.rollups import (
+        monthly_pl,
+        period_aggregates,
     )
     with db_session():
         db.session.query(ReturnCheck).delete()
@@ -288,22 +288,22 @@ def test_fee_on_top_of_face_amount_is_the_gain_in_the_month_paid():
         _add_payment(db.session, rc.id, paid_on=date(2026, 4, 20), amount=250.0)
         _add_payment(db.session, rc.id, paid_on=date(2026, 5, 3), amount=75.0)
         _add_payment(db.session, rc.id, paid_on=date(2026, 5, 9), amount=5.0)
-        april = return_check_period_aggregates(
+        april = period_aggregates(
             db.session, [s.id], date(2026, 4, 1), date(2026, 4, 30),
         )
-        may = return_check_period_aggregates(
+        may = period_aggregates(
             db.session, [s.id], date(2026, 5, 1), date(2026, 5, 31),
         )
         assert (april["recoveries"], april["fee_income"]) == (250.0, 0.0)
         assert (may["recoveries"], may["fee_income"]) == (80.0, 30.0)
         # Expense convention: a gain is negative on the P&L line.
-        assert return_check_monthly_pl(db.session, s.id, 2026, 5) == -30.0
-        assert return_check_monthly_pl(db.session, s.id, 2026, 4) == 0.0
+        assert monthly_pl(db.session, s.id, 2026, 5) == -30.0
+        assert monthly_pl(db.session, s.id, 2026, 4) == 0.0
 
 
 def test_fee_income_is_scoped_to_the_stores_asked_for():
     from tests._app import db
-    from api.Modules.Owners.Services.return_checks import fee_income
+    from api.Modules.ReturnChecks.Services.rollups import fee_income
     with db_session():
         db.session.query(ReturnCheck).delete()
         db.session.query(ReturnCheckPayment).delete()
@@ -324,9 +324,9 @@ def test_fee_income_is_scoped_to_the_stores_asked_for():
 
 def test_aging_buckets_empty_store_ids_returns_zero_buckets():
     from tests._app import db
-    from api.Modules.Owners.Services import return_check_aging_buckets
+    from api.Modules.ReturnChecks.Services.rollups import aging_buckets
     with db_session():
-        result = return_check_aging_buckets(
+        result = aging_buckets(
             db.session, [], today=date(2026, 5, 6),
         )
         labels = [b["label"] for b in result]
@@ -336,7 +336,7 @@ def test_aging_buckets_empty_store_ids_returns_zero_buckets():
 
 def test_aging_buckets_classifies_by_age():
     from tests._app import db
-    from api.Modules.Owners.Services import return_check_aging_buckets
+    from api.Modules.ReturnChecks.Services.rollups import aging_buckets
     with db_session():
         db.session.query(ReturnCheck).delete()
         db.session.commit()
@@ -354,7 +354,7 @@ def test_aging_buckets_classifies_by_age():
         _add_check(db.session, s.id,
                    bounced_on=today - timedelta(days=100),
                    amount=300.0)
-        buckets = return_check_aging_buckets(
+        buckets = aging_buckets(
             db.session, [s.id], today=today,
         )
         by_label = {b["label"]: b for b in buckets}
@@ -370,9 +370,9 @@ def test_aging_buckets_classifies_by_age():
 
 def test_monthly_series_returns_12_months():
     from tests._app import db
-    from api.Modules.Owners.Services import return_check_monthly_series
+    from api.Modules.ReturnChecks.Services.rollups import monthly_series
     with db_session():
-        labels, rec, loss = return_check_monthly_series(
+        labels, rec, loss = monthly_series(
             db.session, [], today=date(2026, 5, 6),
         )
         assert len(labels) == 12
@@ -385,9 +385,9 @@ def test_monthly_series_returns_12_months():
 
 def test_monthly_series_handles_year_rollover():
     from tests._app import db
-    from api.Modules.Owners.Services import return_check_monthly_series
+    from api.Modules.ReturnChecks.Services.rollups import monthly_series
     with db_session():
-        labels, _, _ = return_check_monthly_series(
+        labels, _, _ = monthly_series(
             db.session, [], today=date(2026, 1, 15),
         )
         # Going back 12 months from January 2026 → starts at Feb 2025
@@ -402,9 +402,9 @@ def test_monthly_pl_uses_loss_positive_convention():
     """net_gl is gain-positive; monthly_pl is loss-positive (expense
     convention). The two should be exact negatives."""
     from tests._app import db
-    from api.Modules.Owners.Services import (
-        return_check_monthly_pl,
-        return_check_period_aggregates,
+    from api.Modules.ReturnChecks.Services.rollups import (
+        monthly_pl,
+        period_aggregates,
     )
     with db_session():
         db.session.query(ReturnCheck).delete()
@@ -417,10 +417,10 @@ def test_monthly_pl_uses_loss_positive_convention():
             amount=300.0, status="loss",
             status_changed_on=date(2026, 5, 5),
         )
-        pl = return_check_monthly_pl(db.session, s.id, 2026, 5)
+        pl = monthly_pl(db.session, s.id, 2026, 5)
         assert pl == 300.0  # positive expense
 
-        agg = return_check_period_aggregates(
+        agg = period_aggregates(
             db.session, [s.id], date(2026, 5, 1), date(2026, 5, 31),
         )
         assert agg["net_gl"] == -300.0  # negative gain

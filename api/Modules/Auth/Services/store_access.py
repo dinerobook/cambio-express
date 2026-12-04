@@ -12,9 +12,7 @@ stores"):
   The column is nullable with no server default, so a NULL row
   (never written through the ORM) counts as active;
 * a disabled store refuses its store-scoped people — every role
-  that is not ``owner``, ``superadmin`` or store-less platform
-  staff;
-* owners keep their umbrella login but cannot enter the store;
+  that is not ``superadmin`` or store-less platform staff;
 * superadmin impersonation (``impersonated_by`` claim) is exempt so
   support can still look at the store.
 """
@@ -26,9 +24,9 @@ from sqlalchemy.orm import Session
 
 STORE_DISABLED_MESSAGE = "This store has been disabled. Contact support."
 
-# Roles a disabled store never locks out: owners keep the umbrella
-# view, the superadmin runs the platform.
-_UNAFFECTED_ROLES = frozenset({"owner", "superadmin"})
+# Roles a disabled store never locks out: the superadmin runs the
+# platform.
+_UNAFFECTED_ROLES = frozenset({"superadmin"})
 
 
 def store_is_active(store: Any) -> bool:
@@ -53,7 +51,7 @@ def store_id_is_disabled(db: Session, store_id: Any) -> bool:
 
 def user_locked_out_by_store(db: Session, user: Any) -> bool:
     """True when ``user`` may not sign in because their store is
-    disabled. Owners and the superadmin are never locked out here;
+    disabled. The superadmin is never locked out here;
     store-less platform logins (``store_id IS NULL``) have no store
     to be disabled."""
     if (getattr(user, "role", "") or "") in _UNAFFECTED_ROLES:
@@ -64,10 +62,7 @@ def user_locked_out_by_store(db: Session, user: Any) -> bool:
 def claims_locked_out_by_store(db: Session, claims: dict[str, Any]) -> bool:
     """True when an access token is scoped to a disabled store and
     is not exempt. Exempt: superadmin impersonation (support must
-    be able to look) and the owner's base token (``role=owner``),
-    whose umbrella view stays open. An owner's switch-store token
-    (``role=admin`` + ``owner_id``) IS refused — it is a store
-    session like any other."""
+    be able to look) and the superadmin's own token."""
     if claims.get("impersonated_by") is not None:
         return False
     if str(claims.get("role") or "") in _UNAFFECTED_ROLES:

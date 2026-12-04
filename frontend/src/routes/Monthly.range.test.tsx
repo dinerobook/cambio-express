@@ -15,7 +15,7 @@ import { englishLeftovers } from "../test/i18n";
 //     read-only: no Edit, no Transactions, a note naming what a cut
 //     month leaves out;
 //   - from/to that are one whole month open that month's full page;
-//   - old Period P&L links (store and owner) land here with their days.
+//   - old Period P&L links land here with their days.
 
 const useMonthly = vi.fn();
 const useLoggedMonths = vi.fn();
@@ -56,7 +56,6 @@ function renderAt(url: string) {
       <Routes>
         <Route path="/monthly" element={<><Monthly /><Where /></>} />
         <Route path="/reports/period-pl" element={<PeriodPLRedirect />} />
-        <Route path="/owner/reports/period-pl" element={<PeriodPLRedirect />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -114,13 +113,13 @@ describe("Monthly P&L for any days", () => {
     expect(screen.getByRole("button", { name: /Try again|Retry/ })).toBeInTheDocument();
   });
 
-  it("takes old Period P&L links, the store's and the owner's, with their days", () => {
+  it("takes old Period P&L links with their days", () => {
     renderAt("/reports/period-pl?from=2026-10-15&to=2026-11-10");
     expect(screen.getByTestId("where")).toHaveTextContent("/monthly?from=2026-10-15&to=2026-11-10");
   });
 
-  it("takes an owner's old link with no days to this month's page", () => {
-    renderAt("/owner/reports/period-pl");
+  it("takes an old link with no days to this month's page", () => {
+    renderAt("/reports/period-pl");
     expect(screen.getByTestId("where").textContent).toMatch(/^\/monthly\?year=\d{4}&month=\d+$/);
   });
 

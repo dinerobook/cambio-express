@@ -299,51 +299,6 @@ def tv_display_adoption(
     return rows, totals
 
 
-def owner_adoption(
-    db: Session,
-    d_from: date,  # unused — point-in-time
-    d_to: date,
-) -> tuple[list[dict], dict]:
-    """Owners with multiple linked stores (umbrella ownership).
-    Each row: owner display label + email + linked-store count.
-    Single-store owners are excluded.
-    """
-    from api.Modules.Tenancy.Models import StoreOwnerLink, User
-
-    rows_q = (
-        db.query(
-            StoreOwnerLink.owner_id,
-            func.count(StoreOwnerLink.store_id),
-        )
-        .group_by(StoreOwnerLink.owner_id)
-        .all()
-    )
-    multi = [(oid, c) for oid, c in rows_q if (c or 0) > 1]
-    if not multi:
-        return [], {"count": 0, "owners": 0}
-
-    user_ids = [oid for oid, _ in multi]
-    users = {
-        u.id: u
-        for u in db.query(User).filter(User.id.in_(user_ids)).all()
-    }
-    rows = []
-    for oid, count in multi:
-        u = users.get(oid)
-        rows.append({
-            "owner":  (u.full_name or u.username) if u else f"User #{oid}",
-            "email":  (u.email or u.username) if u else "",
-            "stores": int(count or 0),
-        })
-    rows.sort(key=lambda r: r["stores"], reverse=True)
-    totals = {
-        "count":  len(rows),
-        "owners": len(rows),
-        "stores": sum(r["stores"] for r in rows),
-    }
-    return rows, totals
-
-
 def passkey_adoption(
     db: Session,
     d_from: date,  # unused — point-in-time
