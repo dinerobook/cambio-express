@@ -12,10 +12,6 @@ import type { NavGroup, NavItem } from "./SlimSidebar";
 //   employee  — Dashboard + MSB + Retail + Time clock, as far as
 //               the store runs each business.
 //   admin     — the same + Team, Finance, Displays and Account.
-//   owner     — Owner Dashboard + Owner umbrella + Account. No
-//               Finance — those are per-store surfaces the owner
-//               reaches via the per-store drill-down inside the
-//               Owner section.
 //   superadmin — Platform + every other surface for support.
 //
 // A store's own work is split by business (owner, 2026-11-19): MSB
@@ -26,7 +22,7 @@ import type { NavGroup, NavItem } from "./SlimSidebar";
 // store has switched on, and vanishes when nothing in it is.
 //
 // The Dashboard target depends on role: store users land on
-// /dashboard, owners on /owner/dashboard, superadmin on
+// /dashboard, superadmin on
 // /superadmin/dashboard. Each variant is its own group with a
 // `roles` filter so the sidebar shows exactly one Dashboard per role.
 
@@ -39,16 +35,13 @@ export function sectionSlug(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-// The store's check cashing switch, and the flag an owner signed in
-// without a store gets once any of their stores has it on (the report
-// only: the desk needs a store). See "Workspaces" below.
+// The store's check cashing switch. See "Workspaces" below.
 export const CHECK_DESK_FLAG = "check_desk";
 // The register's day close on the daily book (opt-in per store): the
 // Chart of accounts page shows only where it is on.
 export const REGISTER_DAY_FLAG = "register_day_book";
 // The fuel book (opt-in per store while it is built).
 export const FUEL_FLAG = "fuel_book";
-export const OWNER_CHECK_REPORT_FLAG = "check_desk_report";
 // The check cashing app's home: every page under it is that app.
 export const CHECK_HOME = "/check-cashing";
 
@@ -65,14 +58,7 @@ export const NAV: NavGroup[] = [
     items: [],
   },
   {
-    title: "Dashboard",
-    roles: ["owner"],
-    icon: iconDashboard(),
-    to: "/owner/dashboard",
-    items: [],
-  },
-  {
-    // A direct link, like the store and owner Dashboards.
+    // A direct link, like the store Dashboard.
     title: "Dashboard",
     roles: ["superadmin", "staff"],
     icon: iconDashboard(),
@@ -223,18 +209,6 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    // The owner's stores (owner, 2026-12-03: one structure for every
-    // role: Dashboard, the work, People, Money, Reports, Setup,
-    // Account). The platform's version of this group is Customers.
-    title: "Stores",
-    roles: ["owner"],
-    icon: iconOwner(),
-    items: [
-      { to: "/owner/locations", label: "All stores",      icon: iconOwner(),  desc: "Stores under your umbrella." },
-      { to: "/owner/connect",   label: "Connect a store", icon: iconBanner(), desc: "Link a store via invite code." },
-    ],
-  },
-  {
     // The platform's work: the stores it serves and what they ask.
     // A page with parts of its own shows them as route tabs (Stores,
     // Billing, Staff), never as a second sidebar item. Platform staff
@@ -253,8 +227,7 @@ export const NAV: NavGroup[] = [
     // People: who signs in and what each may do, the same group for
     // every role (owner, 2026-12-03: People and permissions sat in a
     // different place for each role). A store: its employees, their
-    // roles and the time clock. An owner: users across their stores
-    // and the roles there. The platform: every login, its staff and
+    // roles and the time clock. The platform: every login, its staff and
     // the default store roles. Each item names the roles it is for;
     // filterNavForRole drops the rest, and the group when nothing is
     // left.
@@ -297,9 +270,6 @@ export const NAV: NavGroup[] = [
         icon: iconClock(),
         desc: "PINs employees use to punch.",
       },
-      { to: "/owner/users",            label: "Users",              roles: ["owner"], icon: iconCustomers(), desc: "People across all your stores." },
-      { to: "/owner/bulk-add-user",    label: "Add user to stores", roles: ["owner"], icon: iconOwner(),     desc: "Add one user to many stores." },
-      { to: "/owner/bulk-permissions", label: "Store roles",        roles: ["owner"], icon: iconShield(),    desc: "Set roles across all your stores." },
       { to: "/superadmin/users",       label: "Users",              roles: ["superadmin", "staff"], icon: iconCustomers(), desc: "Every login on the platform." },
       { to: "/superadmin/staff",       label: "Staff",              roles: ["superadmin", "staff"], alt: ["/superadmin/staff/roles"], icon: iconShield(), desc: "Your team and what each may do." },
       { to: "/superadmin/permissions", label: "Default permissions", roles: ["superadmin", "staff"], icon: iconShield(),   desc: "What each store role may do, for new stores." },
@@ -313,7 +283,6 @@ export const NAV: NavGroup[] = [
       { to: "/bank",               label: "Bank accounts",     roles: ["admin"], icon: iconBank(),    desc: "Connect and reconcile accounts." },
       { to: "/bank-transactions",  label: "Bank transactions", roles: ["admin"], icon: iconBank(),    desc: "Categorize imported transactions." },
       { to: "/bank/rules",         label: "Bank rules",        roles: ["admin"], icon: iconRules(),   desc: "Auto-categorize and book transactions." },
-      { to: "/owner/billing",      label: "Billing",           roles: ["owner"], icon: iconBilling(), desc: "Plans and costs for every store." },
       { to: "/superadmin/billing", label: "Billing",           roles: ["superadmin", "staff"], alt: ["/superadmin/discounts"], icon: iconBank(), desc: "Subscriptions, trials, deletions and discounts." },
     ],
   },
@@ -341,21 +310,6 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    // Owner Reports — the cross-store analytical surfaces lifted
-    // out of the Owner group so the sidebar tells the same
-    // "LOOK at what happened" vs "MOVE money / configure umbrella"
-    // story it does for admins.
-    title: "Reports",
-    roles: ["owner"],
-    icon: iconReports(),
-    items: [
-      { to: "/owner/pl-rollup",  label: "P&L rollup", icon: iconRollup(),  desc: "Combined P&L for all stores." },
-      { to: "/owner/reports", label: "Cross-store reports",    icon: iconReports(), desc: "Cross-store analytics." },
-      { to: "/owner/reports/check-cashing", label: "Check cashing report", flag: OWNER_CHECK_REPORT_FLAG, icon: iconCheckCashing(), desc: "Checks cashed, fees and bad checks." },
-      { to: "/owner/activity",              label: "Activity stream",       icon: iconReports(),   desc: "Recent actions across stores." },
-    ],
-  },
-  {
     title: "Reports",
     roles: ["superadmin", "staff"],
     icon: iconReports(),
@@ -366,7 +320,7 @@ export const NAV: NavGroup[] = [
   {
     // Setup: how the business is set up, apart from the person's own
     // Account. A store's departments, chart of accounts and customer
-    // screens; an owner's shared defaults; the platform's settings
+    // screens; the platform's settings
     // for every store.
     title: "Setup",
     // Sliders, so it never looks like Account's gear beside it.
@@ -410,8 +364,6 @@ export const NAV: NavGroup[] = [
         icon: iconDevice(),
         desc: "In-store rate board and pairing.",
       },
-      { to: "/owner/cross-store-defaults",      label: "Cross-store defaults", roles: ["owner"], icon: iconRollup(),   desc: "Shared settings for every store." },
-      { to: "/owner/settings",                  label: "Owner settings",       roles: ["owner"], icon: iconSettings(), desc: "Your owner account preferences." },
       { to: "/superadmin/announcements",        label: "Announcements",  roles: ["superadmin", "staff"], icon: iconBanner(),      desc: "Banners and emails to stores." },
       { to: "/superadmin/maintenance",          label: "Maintenance",    roles: ["superadmin", "staff"], icon: iconMaintenance(), desc: "Maintenance mode and its message." },
     ],
@@ -763,17 +715,6 @@ function iconReturnChecks() {
     </svg>
   );
 }
-function iconOwner() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
-      <circle cx="9" cy="6" r="3" />
-      <path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2" />
-      <path d="M16 3l2 2 4-4" />
-    </svg>
-  );
-}
 function iconRollup() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
@@ -836,17 +777,6 @@ function iconDevice() {
       <rect x="2" y="4" width="20" height="14" rx="2" />
       <path d="M8 21h8" />
       <path d="M12 18v3" />
-    </svg>
-  );
-}
-function iconBilling() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
-      <rect x="2" y="5" width="20" height="14" rx="2" />
-      <path d="M2 10h20" />
-      <path d="M6 15h4" />
     </svg>
   );
 }
@@ -1030,8 +960,8 @@ function iconCalendarStar() {
 }
 
 // Briefcase — universal HR / employer / payroll glyph.  Distinct
-// from iconOwner (single person with check) + iconCustomers
-// (two-person group) so the slim sidebar reads cleanly.
+// from iconCustomers (two-person group) so the slim sidebar reads
+// cleanly.
 function iconHR() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"

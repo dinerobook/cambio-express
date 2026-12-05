@@ -33,7 +33,7 @@ import { fmtNumber } from "../lib/formatters";
 // Two interaction modes:
 //   * search mode (default) — type to filter; rows are plain
 //     read-only summaries.
-//   * merge mode — admins / owners only. Pick exactly two rows;
+//   * merge mode — admins only. Pick exactly two rows;
 //     pick a winner; confirm; the loser's transfers get re-pointed
 //     and the loser row is deleted. Backed by POST
 //     /api/v2/customers/{winner_id}/merge.

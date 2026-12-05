@@ -320,7 +320,7 @@ def _transfers_rollup(
     side by side.
 
     Cancelled and rejected transfers are excluded through the
-    shared ``OWNER_TRANSFER_EXCLUDED`` list rather than a literal
+    shared ``EXCLUDED_TRANSFER_STATUSES`` list rather than a literal
     here — money that never moved does not belong in a volume
     figure, and the spelling of "cancelled" is exactly the thing
     that has gone wrong before.
@@ -329,7 +329,7 @@ def _transfers_rollup(
 
     from sqlalchemy import func
 
-    from api.Modules.Owners.Services import OWNER_TRANSFER_EXCLUDED
+    from api.Modules.Transfers.Models import EXCLUDED_TRANSFER_STATUSES
     from api.Modules.Transfers.Models import Transfer
 
     def _sum_since(start: date) -> float:
@@ -343,7 +343,7 @@ def _transfers_rollup(
                 Transfer.store_id == store_id,
                 Transfer.send_date >= start,
                 Transfer.send_date <= today,
-                Transfer.status.notin_(OWNER_TRANSFER_EXCLUDED),
+                Transfer.status.notin_(EXCLUDED_TRANSFER_STATUSES),
                 Transfer.is_send,  # a payout is cash out, not volume
             )
             .scalar()
@@ -494,8 +494,8 @@ def _pl_month_block(
     Store Admins only (owner, 2026-11-27): the caller is already an
     admin here, and an Admin whose access overlay takes away the
     Monthly P&L gets nothing. Employees never reach this builder,
-    custom roles are overlays on an employee, and owners and
-    accountants have no store dashboard, so the figures never leave
+    custom roles are overlays on an employee, and accountants have
+    no store dashboard, so the figures never leave
     the server for anyone else. ``to_reconcile`` is None unless the
     person can tag bank rows and the store has bank sync on (the
     bell's bank item asks the same two things)."""
@@ -536,7 +536,7 @@ def _admin_summary(
     )
     from api.Modules.DailyBook.Models import DailyReport
     from api.Modules.Tenancy.Models import Store
-    from api.Modules.Owners.Services import OWNER_TRANSFER_EXCLUDED
+    from api.Modules.Transfers.Models import EXCLUDED_TRANSFER_STATUSES
     from api.Modules.Transfers.Models import Transfer
     from api.Modules.Transfers.Services import store_mt_companies
     store = db.get(Store, store_id)
@@ -596,7 +596,7 @@ def _admin_summary(
         ).filter(
             Transfer.store_id == store_id,
             Transfer.send_date >= month_start,
-            Transfer.status.notin_(OWNER_TRANSFER_EXCLUDED),
+            Transfer.status.notin_(EXCLUDED_TRANSFER_STATUSES),
             Transfer.is_send,  # a payout is cash out, not volume
         ).group_by(Transfer.company).all())
         co_by_name = {co: (int(c or 0), float(t or 0), float(f or 0))
@@ -830,7 +830,7 @@ def dashboard_summary(
     if not store_id:
         raise HTTPException(
             status_code=400,
-            detail="No store context — owners use /api/v2/owner/*.",
+            detail="No store context — sign in to a store first.",
         )
     if role == "admin":
         return {

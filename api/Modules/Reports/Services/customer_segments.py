@@ -32,7 +32,7 @@ def new_vs_returning(
         for the headline KPI.
     """
     from api.Modules.Transfers.Models import Transfer
-    from api.Modules.Owners.Services import OWNER_TRANSFER_EXCLUDED
+    from api.Modules.Transfers.Models import EXCLUDED_TRANSFER_STATUSES
     from api.Modules.Reports.Repositories.transfers import period_filters
 
     period_q = (
@@ -60,7 +60,7 @@ def new_vs_returning(
                   .filter(
                       Transfer.store_id.in_(store_ids),
                       Transfer.send_date < d_from,
-                      Transfer.status.notin_(OWNER_TRANSFER_EXCLUDED),
+                      Transfer.status.notin_(EXCLUDED_TRANSFER_STATUSES),
                       Transfer.customer_id.in_(cust_ids),
                   )
                   .distinct()

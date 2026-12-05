@@ -15,7 +15,7 @@ import { englishLeftovers } from "../test/i18n";
 // The personal account pages (and the store's referral page). Pinned
 // for each: the server's data renders, a failed load offers a retry,
 // the write succeeds with a toast or shows the server's refusal, and
-// the role gates (referrals: store admin/owner; tickets: superadmin
+// the role gates (referrals: store admin; tickets: superadmin
 // goes to the platform inbox).
 
 const push = vi.hoisted(() => ({

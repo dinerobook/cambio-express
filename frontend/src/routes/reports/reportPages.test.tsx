@@ -139,10 +139,10 @@ describe("report drill-down pages", () => {
   });
 
   it("asks a person with no store to sign in to one, without fetching", async () => {
-    signInAs({ role: "owner", store_id: null });
+    signInAs({ role: "superadmin", store_id: null });
     const calls = reports({ body: { rows: [], totals: {} } });
     const Page = PAGES[0].Page;
-    renderRoute(<Page />, { path: "/owner/reports/x" });
+    renderRoute(<Page />, { path: "/reports/x" });
     expect(screen.getByText("Sign in to a store to see this report.")).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 20));
     expect(calls).toHaveLength(0);

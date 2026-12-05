@@ -4,18 +4,17 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthChrome, StatusPill } from "../components/AuthChrome";
 import { Alert, Button, Field, Input, Select } from "../components/ui";
 import { previewReferral, signup, type ReferralPreview } from "../api/account";
-import { autoEnterOwnerStore } from "../api/switchStore";
 import { ApiError } from "../lib/api";
 import { persistLoginResponse } from "../lib/auth";
 import styles from "./auth.module.css";
 import { fmtMoney } from "../lib/formatters";
 import { tNodes, useT } from "../i18n";
 
-// Owner-first signup at /app/signup (U-4b). Creates a store + its
-// OWNER user + JWT in one POST, then auto-enters the new store so
-// the first thing the owner sees is the same dashboard their team
-// will see. Optional ?ref= preview reads /referral/<code> to show
-// the inline "$X off" banner before the user submits.
+// Signup at /app/signup (U-4b). Creates a store + its first login,
+// the store's Admin, + JWT in one POST; the token is already for the
+// new store, so the dashboard opens straight away. Optional ?ref=
+// preview reads /referral/<code> to show the inline "$X off" banner
+// before the user submits.
 export default function Signup() {
   const t = useT();
   const navigate = useNavigate();
@@ -61,11 +60,6 @@ export default function Signup() {
         business_type: bizType,
       });
       persistLoginResponse(result);
-      // Enter the brand-new store right away (single-dashboard
-      // rule) — a failure still lands somewhere sane: /home
-      // bounces to /dashboard, whose owner fallback shows the
-      // owner overview.
-      await autoEnterOwnerStore();
       navigate("/home", { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {

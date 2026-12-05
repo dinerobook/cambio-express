@@ -1,17 +1,14 @@
-import { useLocation } from "react-router-dom";
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
 import { fmtMoney2, fmtNumber } from "../../lib/formatters";
 
 export default function TopRecipients() {
-  const isOwner = useLocation().pathname.startsWith("/owner/");
-  const baseRoute = isOwner ? "/owner/reports" : "/reports";
   return (
     <ReportDrilldown
       apiSlug="top-recipients"
       title="reportName.top_recipients"
       resultUnit="rep.unit.recipient"
-      backTo={baseRoute}
+      backTo="/reports"
       csvUrl={`/api/v2/reports/top-recipients.csv`}
       kpis={[
         { label: "rep.totalSent",      tone: "primary", value: t => fmtMoney2(Number(t.sent ?? 0)) },

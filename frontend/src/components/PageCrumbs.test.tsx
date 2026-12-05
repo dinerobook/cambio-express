@@ -59,12 +59,6 @@ describe("PageCrumbs", () => {
     ]);
   });
 
-  it("follows the person's own sidebar (owner)", () => {
-    setCurrentIdentity({ ...TEST_ADMIN, role: "owner" });
-    expect(trailAt("/owner/connect", <PageCrumbs />).map((c) => c.text))
-      .toEqual(["Stores", "Connect a store"]);
-  });
-
   it("shows only the page when the sidebar has no entry for it", () => {
     expect(trailAt("/nowhere", <PageCrumbs current="Somewhere" />))
       .toEqual([{ text: "Somewhere", href: null }]);

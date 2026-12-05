@@ -6,14 +6,14 @@ import { RolePermissionsEditor } from "./RolePermissionsEditor";
 import { callsTo, mockFetch, type MockHandler } from "../test/fetchMock";
 import { renderRoute, signInAs } from "../test/renderRoute";
 
-// The one role-permissions editor behind Platform → Permissions, an
-// owner's store permissions and the superadmin store page. A
+// The one role-permissions editor behind Platform → Permissions and
+// the superadmin store page. A
 // privilege-escalation surface (Auth INVARIANTS): pinned here are
 // what is sent (only changed, editable roles — a role sent to a
 // store endpoint becomes that store's override), what is locked or
 // hidden, and that a reset always asks first.
 
-const URL = "/api/v2/owner/store/7/permissions";
+const URL = "/api/v2/superadmin/stores/7/permissions";
 const row = (on: Partial<Record<string, boolean>> = {}) => ({
   create: false, read: false, update: false, delete: false, ...on,
 });
@@ -38,7 +38,7 @@ function render(handlers: Record<string, MockHandler>, props: { hideLockedRoles?
   return calls;
 }
 
-beforeEach(() => { signInAs({ role: "owner", store_id: 7, permissions: [] }); });
+beforeEach(() => { signInAs({ role: "superadmin", store_id: null, permissions: [] }); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("RolePermissionsEditor", () => {

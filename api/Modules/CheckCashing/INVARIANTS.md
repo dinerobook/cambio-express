@@ -17,7 +17,7 @@
 
 | Right | Who by default | Allows |
 |---|---|---|
-| `check_cashing.read` | Admin, employee, owner | Lists, profiles, settings (read) |
+| `check_cashing.read` | Admin, employee | Lists, profiles, settings (read) |
 | `check_cashing.create` | Admin, employee | Add a customer or company; cash a check or save it as not accepted; record a bad check payment |
 | `check_cashing.update` | Admin, employee | Edit a profile, add / edit / remove an ID |
 | `check_cashing_manage.update` | Admin | Settings; block or trust; an own fee on a customer or company; approve a check that needs a manager; void a check; mark a bad check; write one off |
@@ -202,13 +202,10 @@ saves the BSA ID back; direct filing later).
   numbers or pictures. Same module switch and `check_cashing.read`;
   the Accountant is refused. Only stores with check cashing on are in
   it; `store_id` must be one of them (403).
-- **Who**: an Admin or cashier with the read right sees their umbrella;
-  an owner signed in without a store sees each of their stores with
-  check cashing on. The back office link is "Check cashing report" in
-  the MSB group (admins, flag `check_desk`) and in the owner's Reports
-  (flag `check_desk_report`, which session-status gives an owner once
-  any of their stores has check cashing on; never the desk flag
-  without a store).
+- **Who**: an Admin or cashier with the read right sees their umbrella
+  (the stores linked to theirs). The back office link is "Check cashing
+  report" in the MSB group (admins, flag `check_desk`). There is no
+  store-less owner view any more (owner, 2026-12-04: no owner role).
 
 ## One computer
 

@@ -1,7 +1,0 @@
-/* Page-specific styles for OwnerBulkAddUser.tsx. */
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
-  gap: 0.85rem;
-}

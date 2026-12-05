@@ -14,6 +14,9 @@ os.environ.setdefault("STRIPE_WEBHOOK_SECRET", "whsec_test_secret")
 # tests/test_rate_limiting.py). Force-set (not setdefault) so a
 # stray RATELIMIT_ENABLED=1 in the shell can't break CI.
 os.environ["RATELIMIT_ENABLED"] = "0"
+# The Admin follows the store's modules; a test that switches one
+# reads the change at once (api/Core/Permissions/admin_modules.py).
+os.environ["ADMIN_MODULES_CACHE_SECONDS"] = "0"
 
 import pytest
 from datetime import date, timedelta
@@ -275,17 +278,6 @@ def login_employee(client, store_id: int, username: str,
     ).get_json()["access_token"]
 
 
-def login_owner(client, username: str,
-                password: str = "ownerpass123") -> str:
-    """Log in as an owner user (store_id=None — owners aren't
-    pinned to a single store) and return the JWT."""
-    return client.post(
-        "/api/v2/auth/login",
-        json={"username": username, "password": password,
-              "store_id": None},
-    ).get_json()["access_token"]
-
-
 def seed_test_data():
     from api.Modules.Tenancy.Models import Store, User
     from api.Modules.TVDisplay.Services.seed import seed_catalogs
@@ -467,18 +459,3 @@ def seed_transfer(store_id, creator_id, *, send_date=None,
         return t.id
 
 
-def owner_token_for(store_ids, username="umbrella-owner@x.com"):
-    """Seed an owner linked to ``store_ids`` and return their JWT.
-    Multi-store reads (``store_ids=1,2``) are an owner's view — a
-    store admin is pinned to their own store (api.Core.StoreScope)."""
-    from api.Modules.Tenancy.Models import StoreOwnerLink, User
-    with db_session():
-        u = User(store_id=None, username=username, email=username,
-                 full_name="Umbrella Owner", role="owner")
-        u.set_password("ownerpass123")
-        db.session.add(u)
-        db.session.flush()
-        for sid in store_ids:
-            db.session.add(StoreOwnerLink(owner_id=u.id, store_id=sid))
-        db.session.commit()
-    return login_owner(AsgiTestClient(), username)

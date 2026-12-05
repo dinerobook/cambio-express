@@ -603,7 +603,7 @@ def update_ticket(
     Admin role required (store admin for own store, superadmin
     for any)."""
     role = claims.get("role", "")
-    if role not in ("admin", "owner") and not _is_platform_staff(claims):
+    if role != "admin" and not _is_platform_staff(claims):
         raise HTTPException(403, "Admin role required")
     _require_ticket_work(claims)
     ticket = db.get(SupportTicket, ticket_id)

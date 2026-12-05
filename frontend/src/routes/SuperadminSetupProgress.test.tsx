@@ -165,7 +165,7 @@ describe("SuperadminSetupProgress", () => {
     const to = "/superadmin/setup-progress";
     const all = ["superadmin.manage", "settings.manage", "dailybook.view"];
     expect(canAccessWith({ role: "superadmin", permissions: [] }, to)).toBe(true);
-    for (const role of ["admin", "employee", "owner", "support"]) {
+    for (const role of ["admin", "employee", "support"]) {
       expect(canAccessWith({ role, permissions: all }, to)).toBe(false);
     }
     const links = (role: string) => filterNavForRole(role, all)

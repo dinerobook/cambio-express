@@ -16,14 +16,14 @@ from dataclasses import dataclass
 from sqlalchemy import desc, func
 from sqlalchemy.orm import Session
 
-# The Transfer + _OWNER_TRANSFER_EXCLUDED model + status filter are
+# The Transfer + _EXCLUDED_TRANSFER_STATUSES model + status filter are
 # already re-exported on the Reports module side; we reuse those
 # rather than build a parallel re-export.
 from api.Modules.Customers.Repositories import (
     find_by_id_in_stores,
     sibling_store_ids,
 )
-from api.Modules.Reports.Models import Transfer, _OWNER_TRANSFER_EXCLUDED
+from api.Modules.Reports.Models import Transfer, _EXCLUDED_TRANSFER_STATUSES
 
 
 @dataclass
@@ -67,7 +67,7 @@ def list_recent_recipients(
         .filter(
             Transfer.customer_id == customer_id,
             Transfer.store_id.in_(siblings),
-            Transfer.status.notin_(_OWNER_TRANSFER_EXCLUDED),
+            Transfer.status.notin_(_EXCLUDED_TRANSFER_STATUSES),
             Transfer.is_send,  # a payout is cash out, not volume
             Transfer.recipient_name != "",
         )

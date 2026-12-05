@@ -31,12 +31,3 @@ export function useReportList(collection: "msb" | "store" = "msb") {
       api<ReportListResponse>(`/api/v2/reports?collection=${collection}`),
   });
 }
-
-export function useOwnerReportList() {
-  const identity = getCurrentIdentity();
-  return useQuery<ReportListResponse>({
-    enabled: identity?.role === "owner",
-    queryKey: ["owner", "reports", "index", identity?.user_id],
-    queryFn: () => api<ReportListResponse>("/api/v2/owner/reports"),
-  });
-}

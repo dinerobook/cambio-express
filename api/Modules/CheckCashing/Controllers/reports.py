@@ -4,12 +4,11 @@
                                                    top parties, bad checks
 
 View only, and the one check cashing route besides the device routes
-that does NOT need the activated computer: owners and Admins read it
-from the back office on any device, a phone included (owner,
-2026-11-11). It changes nothing and shows no ID numbers or pictures.
-Same module switch and ``check_cashing.read`` right as every check
-cashing route; the Accountant is refused. An owner signed in without a
-store sees every store of theirs that has check cashing on.
+that does NOT need the activated computer: Admins read it from the
+back office on any device, a phone included (owner, 2026-11-11). It
+changes nothing and shows no ID numbers or pictures. Same module switch
+and ``check_cashing.read`` right as every check cashing route; the
+Accountant is refused.
 Rules: ``INVARIANTS.md`` ("Checks and reports").
 """
 from typing import Any
@@ -19,10 +18,8 @@ from sqlalchemy.orm import Session
 
 from api.Core.Clock import resolve_period, store_local_today
 from api.Core.Database import get_db
-from api.Core.StoreScope import authorize_store_ids
 from api.Modules.Auth.Controllers import get_principal
-from api.Modules.Auth.Services.principal import require_permission
-from api.Modules.CheckCashing.Controllers import RESOURCE, _scope, _store_names
+from api.Modules.CheckCashing.Controllers import _scope, _store_names
 from api.Modules.CheckCashing.Requests import (
     CheckReportBadChecks,
     CheckReportDayRow,
@@ -37,7 +34,6 @@ from api.Modules.CheckCashing.Services.reports import Party, Totals, summary
 
 router = APIRouter(prefix="/check-cashing", tags=["check-cashing"])
 
-OFF = "Check cashing is not turned on for this store."
 
 
 def _dollars(cents: int) -> float:
@@ -62,15 +58,6 @@ def _party(p: Party) -> CheckReportPartyRow:
 def _report_stores(db: Session, claims: dict[str, Any]) -> tuple[list[int], int]:
     """The stores the caller may report on (check cashing on in each),
     and the store whose calendar decides "today"."""
-    if claims.get("role") == "owner" and claims.get("store_id") is None:
-        require_permission(claims, RESOURCE, "read")
-        stores = [
-            s for s in sorted(authorize_store_ids(db, claims, []))
-            if module_enabled(db, s)
-        ]
-        if not stores:
-            raise HTTPException(status_code=403, detail=OFF)
-        return stores, stores[0]
     sid = _scope(db, claims, "read")
     return [s for s in umbrella(db, sid) if module_enabled(db, s)], sid
 

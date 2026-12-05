@@ -14,7 +14,7 @@ from datetime import date
 import pytest
 
 from tests._app import db, db_session
-from tests.conftest import login_admin, login_owner, login_superadmin
+from tests.conftest import login_admin, login_superadmin
 
 D1 = date(2026, 8, 10)
 
@@ -33,19 +33,6 @@ def _make_other_store(slug="other-csv"):
     db.session.add(s)
     db.session.commit()
     return s.id
-
-
-def _make_owner(store_ids, username="csv-owner@x.com"):
-    from api.Modules.Tenancy.Models import StoreOwnerLink, User
-    u = User(store_id=None, username=username, full_name="Owner",
-             email=username, role="owner")
-    u.set_password("ownerpass123")
-    db.session.add(u)
-    db.session.commit()
-    for sid in store_ids:
-        db.session.add(StoreOwnerLink(owner_id=u.id, store_id=sid))
-    db.session.commit()
-    return username
 
 
 def _add_transfer(store_id, *, send_amount, fee, federal_tax,
@@ -206,47 +193,53 @@ def test_superadmin_can_export_any_store(client, test_store_id):
     assert "SAView" in resp.text
 
 
-# ── owner umbrella ──────────────────────────────────────────
+# ── store scope ─────────────────────────────────────────────
 
 
-def test_owner_empty_store_ids_resolves_to_umbrella(client, test_store_id):
+def test_superadmin_reads_several_named_stores(client, test_store_id):
+    """Multi-store CSV is the platform's view: the superadmin names
+    the stores (an empty list is refused, there is no umbrella)."""
     with db_session():
         other = _make_other_store()
-        username = _make_owner([test_store_id, other])
         _add_transfer(test_store_id, send_amount=100.0, fee=1.0,
                       federal_tax=1.0, sender="HomeSend")
         _add_transfer(other, send_amount=200.0, fee=2.0, federal_tax=2.0,
                       sender="SiblingSend")
-    h = _h(login_owner(client, username))
+    h = _h(login_superadmin(client))
     resp = client.get(
-        "/api/v2/reports/transfers.csv?from=2026-08-01&to=2026-08-31",
+        f"/api/v2/reports/transfers.csv?store_ids={test_store_id},{other}"
+        "&from=2026-08-01&to=2026-08-31",
         headers=h,
     )
     assert resp.status_code == 200, resp.text
     assert "HomeSend" in resp.text and "SiblingSend" in resp.text
+    empty = client.get(
+        "/api/v2/reports/transfers.csv?from=2026-08-01&to=2026-08-31",
+        headers=h,
+    )
+    assert empty.status_code == 422
 
 
-def test_owner_outside_umbrella_is_403_and_partial_is_narrowed(
-    client, test_store_id,
-):
+def test_admin_outside_their_store_is_403_even_mixed(client, test_store_id):
+    """An admin reads the store on their token only: another store,
+    alone or mixed with their own, is refused (no owner umbrella any
+    more to narrow a mixed list into)."""
     with db_session():
-        mine = _make_other_store("mine-csv")
         stranger = _make_other_store("stranger-csv")
-        username = _make_owner([mine])
         _add_transfer(stranger, send_amount=300.0, fee=3.0,
                       federal_tax=3.0, sender="Stranger")
-    h = _h(login_owner(client, username))
+    h = _h(login_admin(client, test_store_id))
     denied = client.get(
         f"/api/v2/reports/transfers.csv?store_ids={stranger}"
         "&from=2026-08-01&to=2026-08-31", headers=h,
     )
     assert denied.status_code == 403
-    narrowed = client.get(
-        f"/api/v2/reports/transfers.csv?store_ids={mine},{stranger}"
+    mixed = client.get(
+        f"/api/v2/reports/transfers.csv?store_ids={test_store_id},{stranger}"
         "&from=2026-08-01&to=2026-08-31", headers=h,
     )
-    assert narrowed.status_code == 200
-    assert "Stranger" not in narrowed.text
+    assert mixed.status_code == 403
+    assert "Stranger" not in mixed.text
 
 
 # ── threshold parsing (high-value-transfers) ────────────────

@@ -21,10 +21,10 @@ const ANA = {
     has_custom_permissions: false, store_role_name: "Shift lead", can_manage: true,
   },
 };
-const OWNER_ROW = {
+const LOCKED_ROW = {
   id: 2, name: "Olga Ortiz", is_active: true, hourly_rate: 0, hired_on: null,
   login: {
-    user_id: 11, username: "olga", role: "owner", is_active: true,
+    user_id: 11, username: "olga", role: "admin", is_active: true,
     has_custom_permissions: false, store_role_name: null, can_manage: false,
   },
 };
@@ -36,7 +36,7 @@ const LOGIN_ONLY = { user_id: 12, username: "carla", full_name: "Carla", role: "
 function routes(extra: Record<string, MockHandler> = {}) {
   return {
     "GET /api/v2/admin/employees": {
-      body: { rows: [ANA, OWNER_ROW, GONE], login_only: [LOGIN_ONLY] },
+      body: { rows: [ANA, LOCKED_ROW, GONE], login_only: [LOGIN_ONLY] },
     },
     ...extra,
   };
@@ -62,7 +62,7 @@ describe("Employees hub", () => {
     mockFetch(routes());
     renderRoute(<Employees />, { path: "/employees" });
     await screen.findByText("Ana");
-    expect(screen.getByRole("link", { name: /Add employee/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+ Add employee" })).toBeInTheDocument();
     expect(within(row("Ana")).getByRole("button", { name: "Deactivate" })).toBeInTheDocument();
     expect(within(row("Ana")).getByRole("button", { name: "Manage access" })).toBeInTheDocument();
     expect(within(row("Gus")).getByRole("button", { name: "Reactivate" })).toBeInTheDocument();
@@ -70,7 +70,7 @@ describe("Employees hub", () => {
       .toBeInTheDocument();
   });
 
-  it("hides access and deactivate on a login that outranks the viewer", async () => {
+  it("hides access and deactivate on a login the viewer may not manage", async () => {
     mockFetch(routes());
     renderRoute(<Employees />, { path: "/employees" });
     await screen.findByText("Olga Ortiz");
@@ -89,12 +89,37 @@ describe("Employees hub", () => {
     expect(await screen.findByText("Navigated to /employees/1/edit")).toBeInTheDocument();
   });
 
+  it("Add employee opens the popup on this page", async () => {
+    mockFetch(routes());
+    renderRoute(<Employees />, { path: "/employees" });
+    await screen.findByText("Ana");
+    await userEvent.click(screen.getByRole("button", { name: "+ Add employee" }));
+    expect(screen.getByRole("dialog", { name: "Add employee" })).toBeInTheDocument();
+    expect(screen.queryByText(/Navigated to/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("an old /employees/new link arrives with ?add=1 and opens the popup", async () => {
+    mockFetch(routes());
+    renderRoute(<Employees />, { path: "/employees", at: "/employees?add=1" });
+    expect(await screen.findByRole("dialog", { name: "Add employee" })).toBeInTheDocument();
+  });
+
+  it("?add=1 opens nothing for someone who may not add", async () => {
+    signInAs({ without: ["users.create"] });
+    mockFetch(routes());
+    renderRoute(<Employees />, { path: "/employees", at: "/employees?add=1" });
+    await screen.findByText("Ana");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("hides every write control from a read-only viewer", async () => {
     signInAs({ without: ["users.create", "users.update", "users.delete"] });
     mockFetch(routes());
     renderRoute(<Employees />, { path: "/employees" });
     await screen.findByText("Ana");
-    expect(screen.queryByRole("link", { name: /Add employee/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Add employee" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Open / })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Deactivate" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create employee record" })).not.toBeInTheDocument();
@@ -218,7 +243,7 @@ describe("Employees CSV export", () => {
     const lines = (await saved[0].text()).replace(/^\uFEFF/, "").split("\r\n");
     expect(lines.slice(0, 4)).toEqual([
       "Name,Login,Hourly rate,Hired,Status,Account type",
-      "Olga Ortiz,olga,,,Active,Owner",
+      "Olga Ortiz,olga,,,Active,Admin",
       "Gus,,,,Inactive,",
       "Ana,ana,15.00,2026-01-05,Active,Employee",
     ]);
@@ -247,7 +272,7 @@ describe("Employees hub in Spanish", () => {
     expect(within(row("Ana")).getByText("Empleado")).toBeInTheDocument();
     expect(within(row("Gus")).getByText("Sin acceso")).toBeInTheDocument();
     expect(within(row("Gus")).getByText("Inactivo")).toBeInTheDocument();
-    expect(within(row("Olga Ortiz")).getByText("Dueño")).toBeInTheDocument();
+    expect(within(row("Olga Ortiz")).getByText("Administrador")).toBeInTheDocument();
     expect(screen.getByText("Accesos sin ficha de empleado")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["employee.", "common.", "role."])).toEqual([]);
 

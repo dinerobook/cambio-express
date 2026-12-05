@@ -102,6 +102,10 @@ STORE_OWNED_MODELS: list[str] = [
     # Bell dismissals: user_id is not a FK, so order only matters
     # for the store FK.
     "BellDismissal",
+    # Store members: the people from other stores who work here.
+    # Before User (user_id FK); a doomed user's member rows at OTHER
+    # stores go in the user-scoped pre-walk.
+    "StoreMember",
     "User",
     # Named access roles (R-3). AFTER User: user.store_role_id FKs
     # store_role, so the referencing rows must be gone first.
@@ -147,8 +151,8 @@ def _store_owned_models() -> list[tuple[type, str]]:
         CheckPicture, CtrReport,
     )
     from api.Modules.Tenancy.Models import (
-        StoreEmployee, StoreOwnerLink, StoreRole, StoreRolePermission,
-        User,
+        StoreEmployee, StoreMember, StoreOwnerLink, StoreRole,
+        StoreRolePermission, User,
     )
     from api.Modules.TimeClock.Models import (
         StoreEmployeePasskey, TimeClockEntry, TimeClockShift,
@@ -296,6 +300,8 @@ def _store_owned_models() -> list[tuple[type, str]]:
         # store-owned, so they survive).
         (AnnouncementStore, "store_id"),
         (BellDismissal, "store_id"),
+        # Store members — before User (user_id FK).
+        (StoreMember, "store_id"),
         (User, "store_id"),
         # Named access roles — AFTER User (user.store_role_id FKs
         # store_role); permission rows FK the role, so they go first.
@@ -345,7 +351,7 @@ def _purge_user_scoped_rows(db: Session, store_id: int) -> None:
         LoginEvent, Passkey, PasswordResetToken, RecoveryCode, RefreshToken,
         TrustedBrowser,
     )
-    from api.Modules.Tenancy.Models import OwnerConnectCode, User
+    from api.Modules.Tenancy.Models import OwnerConnectCode, StoreMember, User
     from api.Modules.Webhooks.Models import EmailEvent
     # An owner connect code this store redeemed keeps its owner's
     # history; only the pointers at the doomed store / admin go.
@@ -373,6 +379,9 @@ def _purge_user_scoped_rows(db: Session, store_id: int) -> None:
     for model in (
         RecoveryCode, PasswordResetToken, RefreshToken, Passkey,
         LoginEvent, PushSubscription, TrustedBrowser,
+        # A doomed person's member rows at OTHER stores: they stop
+        # working there with the login.
+        StoreMember,
     ):
         # getattr keeps the loop generic without tripping mypy's
         # "type[Base] has no attribute user_id" on the union type.

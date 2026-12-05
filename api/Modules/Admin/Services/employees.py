@@ -11,8 +11,8 @@ Link invariants:
   * a User links to at most one StoreEmployee (DB-unique), and
     only within the same store — cross-store links are tenancy
     violations and raise;
-  * only store roles (admin / employee) are linkable — owners and
-    platform roles have no HR record at a store;
+  * only store roles (admin / employee) are linkable — platform
+    roles have no HR record at a store;
   * LINKING never mutates the User row (auth stays auth).
 
 Editing a linked employee's email or phone is the one exception,

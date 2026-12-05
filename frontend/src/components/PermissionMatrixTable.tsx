@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { actionsFor } from "../lib/permissions";
 import { STORE_MODULE_GROUPS } from "../lib/storeModules";
@@ -8,9 +8,8 @@ import styles from "./PermissionMatrixTable.module.css";
 
 // Single source of truth for permission-matrix labels — every
 // route that renders the resources × actions grid goes through
-// these (StorePermissions, OwnerStorePermissions,
-// SuperadminPermissions, SuperadminStoreDrill, AdminUserForm,
-// OwnerBulkPermissions, RoleEdit, RolesAccess). The tables hold
+// these (StorePermissions, SuperadminPermissions,
+// SuperadminStoreDrill, AdminUserForm, RoleEdit, RolesAccess). The tables hold
 // translator keys (UI-STANDARDS §10); screens show the words through
 // `resourceLabel()` / `actionLabel()` / `actionShort()`, and an
 // unknown resource or action shows as stored.
@@ -56,7 +55,6 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   sa_store_active: "perm.sa_store_active",
   sa_store_retention: "perm.sa_store_retention",
   sa_store_email: "perm.sa_store_email",
-  sa_owner_links: "perm.sa_owner_links",
   sa_store_permissions: "perm.sa_store_permissions",
   sa_setup_progress: "perm.sa_setup_progress",
   sa_users: "perm.sa_users",
@@ -130,7 +128,6 @@ export const RESOURCE_GROUPS: { title: MessageKey; resources: string[] }[] = [
       "sa_store_active",
       "sa_store_retention",
       "sa_store_email",
-      "sa_owner_links",
       "sa_store_permissions",
       "sa_feature_flags",
       "sa_setup_progress",
@@ -248,8 +245,8 @@ export function PermissionMatrixTable({
     header: ReactNode;
     render: (resource: string) => ReactNode;
   };
-  /** Insert a section header row before each RESOURCE_GROUPS
-   *  group (Money services, Books…). */
+  /** One card per RESOURCE_GROUPS part (MSB, Retail, Money, Store,
+   *  the platform's staff groups), each with its own header row. */
   grouped?: boolean;
   /** Leave a cell empty when this says no: a box the editor may not
    *  hand out (a staff user sees only the permissions they hold). */
@@ -257,59 +254,84 @@ export function PermissionMatrixTable({
 }) {
   useT(); // re-render on a language switch
   const context = ariaContext ? ` (${ariaContext})` : "";
-  const span = 1 + actions.length + (trailingColumn ? 1 : 0);
-  const sections = grouped
-    ? groupResources(resources)
-    : [{ key: "all", title: "", resources }];
+  const head = (
+    <thead>
+      <tr>
+        <th>{resourceHeader ?? t("perm.resource")}</th>
+        {actions.map((a) => <th key={a}>{labelAction(a)}</th>)}
+        {trailingColumn && <th>{trailingColumn.header}</th>}
+      </tr>
+    </thead>
+  );
+  const rows = (list: string[]) => list.map((resource) => (
+    <tr key={resource}>
+      <td>{labelResource(resource)}</td>
+      {actions.map((action) => (
+        <td key={action}>
+          {actionsFor(resource, actions).includes(action)
+            && (!available || available(resource, action)) && (
+            <div className={styles.checkCell}>
+              <Checkbox
+                checked={checked(resource, action)}
+                onChange={() => onToggle(resource, action)}
+                disabled={disabled}
+                aria-label={`${labelAction(action)} — ${labelResource(resource)}${context}`}
+              />
+            </div>
+          )}
+        </td>
+      ))}
+      {trailingColumn && (
+        <td>
+          <div className={styles.checkCell}>
+            {trailingColumn.render(resource)}
+          </div>
+        </td>
+      )}
+    </tr>
+  ));
+  if (!grouped) {
+    return (
+      <div className="ds-table-scroll">
+        <table className={styles.matrix}>
+          {head}
+          <tbody>{rows(resources)}</tbody>
+        </table>
+      </div>
+    );
+  }
+  // One card per part (MSB, Retail, Money, Store…; owner,
+  // 2026-12-04: "MSB ka card alag ho aur retail ka card alag"), each
+  // with its own header row and how many of its boxes are ticked.
   return (
-    <div className="ds-table-scroll">
-      <table className={styles.matrix}>
-        <thead>
-          <tr>
-            <th>{resourceHeader ?? t("perm.resource")}</th>
-            {actions.map((a) => <th key={a}>{labelAction(a)}</th>)}
-            {trailingColumn && <th>{trailingColumn.header}</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {sections.map((section) => (
-            <Fragment key={section.key}>
-              {section.title && (
-                <tr className={styles.groupRow}>
-                  <td colSpan={span}>{section.title}</td>
-                </tr>
-              )}
-              {section.resources.map((resource) => (
-                <tr key={resource}>
-                  <td>{labelResource(resource)}</td>
-                  {actions.map((action) => (
-                    <td key={action}>
-                      {actionsFor(resource, actions).includes(action)
-                        && (!available || available(resource, action)) && (
-                        <div className={styles.checkCell}>
-                          <Checkbox
-                            checked={checked(resource, action)}
-                            onChange={() => onToggle(resource, action)}
-                            disabled={disabled}
-                            aria-label={`${labelAction(action)} — ${labelResource(resource)}${context}`}
-                          />
-                        </div>
-                      )}
-                    </td>
-                  ))}
-                  {trailingColumn && (
-                    <td>
-                      <div className={styles.checkCell}>
-                        {trailingColumn.render(resource)}
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </Fragment>
-          ))}
-        </tbody>
-      </table>
+    <div className={styles.groups}>
+      {groupResources(resources).map((section) => {
+        const boxes = section.resources.flatMap((r) =>
+          actionsFor(r, actions)
+            .filter((a) => !available || available(r, a))
+            .map((a) => [r, a] as const));
+        const on = boxes.filter(([r, a]) => checked(r, a)).length;
+        return (
+          <section
+            key={section.key}
+            className={styles.group}
+            aria-label={section.title}
+          >
+            <header className={styles.groupHead}>
+              <h3 className={styles.groupTitle}>{section.title}</h3>
+              <span className={styles.groupCount}>
+                {t("perm.groupTicked", { on: String(on), total: String(boxes.length) })}
+              </span>
+            </header>
+            <div className="ds-table-scroll">
+              <table className={styles.matrix}>
+                {head}
+                <tbody>{rows(section.resources)}</tbody>
+              </table>
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }

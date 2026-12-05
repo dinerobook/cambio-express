@@ -1,4 +1,3 @@
-import { useLocation } from "react-router-dom";
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
 import { fmtMoney2, fmtNumber } from "../../lib/formatters";
@@ -7,14 +6,12 @@ import { maskPhone } from "../../lib/format";
 export default function TopSenders() {
   // Same shape as Top Customers but sorted by transfer count rather
   // than total sent. Shares the API endpoint with sort_by=count.
-  const isOwner = useLocation().pathname.startsWith("/owner/");
-  const baseRoute = isOwner ? "/owner/reports" : "/reports";
   return (
     <ReportDrilldown
       apiSlug="top-customers"
       title="reportName.top_senders"
       resultUnit="rep.unit.sender"
-      backTo={baseRoute}
+      backTo="/reports"
       csvUrl={`/api/v2/reports/top-senders.csv`}
       extraParams={{ sort_by: "count" }}
       kpis={[

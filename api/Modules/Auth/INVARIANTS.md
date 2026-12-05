@@ -47,6 +47,7 @@ columns; we treat the rest of the stack as untrusted input.
 | `auth_passkey` | `(user_id, credential_id, public_key, sign_count, aaguid, name)`. `credential_id` is unique across the table. |
 | `auth_password_reset_token` | `token_hash` = sha256(raw token), 1-hour expiry, single-use (`used_at` set after consumption). |
 | `auth_login_event` | Audit row per login attempt: timestamp, user_id (when known), username (raw input), succeeded, ip, user_agent. |
+| `tenancy_store_member` | A further store a person works in: `user_id`, `store_id`, `role` there (`admin` / `employee`), `added_by`. Their own store stays on `tenancy_user.store_id` (see "Store members"). |
 | `auth_trusted_browser` | A browser remembered on the 2FA step: `user_id`, `secret_hash` = sha256 of the cookie's secret, `stamp` (password + 2FA fingerprint), `expires_at` (30 days), `last_used_at`. |
 
 
@@ -63,9 +64,8 @@ of truth has two layers:
    still emitted in JWTs for backward compat):
 
    ```python
-   "superadmin": ["platform.admin", "store.admin", "store.employee", "owner.read"]
+   "superadmin": ["platform.admin", "store.admin", "store.employee"]
    "support":    ["platform.support"]
-   "owner":      ["owner.read", "owner.admin"]
    "admin":      ["store.admin", "store.employee"]
    "employee":   ["store.employee"]
    ```
@@ -73,7 +73,7 @@ of truth has two layers:
 2. **`casbin_rule` table** holds the live, editable policy
    rows — `(role, domain, resource, action)`. The domain is
    ``"global"`` for default rules and ``str(store_id)`` for
-   per-store overrides. Superadmin / admin / owner edit these
+   per-store overrides. Superadmin / admin edit these
    via the per-store-permissions UI; live enforcement reads them
    on every request (no JWT-staleness anymore).
 
@@ -120,9 +120,8 @@ Resolution order (R-1 added the per-USER layer on top):
    mentions: the unseeded database, and a resource added to the
    platform after the last global save.
 
-A principal with no store scope (an owner's umbrella token)
-resolves against the global rows, so a superadmin edit to the
-owner row applies to owners everywhere. `resolve_grants(role,
+A principal with no store scope resolves against the global
+rows. `resolve_grants(role,
 store_id, user_id)` is the ONE resolver; `check_permission` and
 `permissions_for` are thin wrappers over it.
 
@@ -145,8 +144,7 @@ purge drops a store's rows the same way, inside the purge
 transaction. `tests/Core/test_permissions_writer.py` pins it.
 
 **One route path.** Every matrix route (Admin `store-permissions`,
-Owners `store/{id}/permissions` and `bulk-permissions`, Superadmin
-`permissions` and `stores/{id}/permissions`) is typed by
+Superadmin `permissions` and `stores/{id}/permissions`) is typed by
 `api/Core/Permissions/matrix_update.py` and runs through
 `apply_matrix_update` / `apply_matrix_reset` on the request's own
 session: body shape is a 422 before the route runs, a role the
@@ -160,6 +158,22 @@ half-applied). Sessions end through ONE helper,
 no route writes `RefreshToken.revoked_at` itself. Impersonation
 tokens bake the person's own overlay (`user_id=`), the same as
 login. `tests/Core/test_matrix_update.py` pins all of it.
+
+**The Admin follows the store's modules** (owner, 2026-12-04: a store
+with MSB and no Retail gives its Admin the MSB permissions plus the
+ones of no module). `_resolve_grants("admin", store_id)` answers from
+`api/Core/Permissions/admin_modules.py`: every action of every area
+whose module (`RESOURCE_MODULE`) is on for the store, plus every area
+of no module (users, settings, reports, time clock, the Monthly P&L,
+locking days). Store and global rows for `admin` are ignored; the
+superadmin's store and platform grids show the Admin view only
+(editing or resetting it is a 403 from `matrix_update`), and the
+platform grid lists the Employee only. A store's switches are cached
+for `ADMIN_MODULES_CACHE_SECONDS` (2 s, 0 in the tests) and every
+path that changes them (`FeatureFlags` writes, the business type on
+the superadmin store edit) calls `forget_store_modules`. A per-user
+overlay on an Admin still applies. Tests:
+`tests/Core/test_admin_follows_modules.py`.
 
 **Seed once.** `api.Core.Boot.seed_new_resources` adds a later
 resource's default rows ONCE per database and records it in
@@ -184,12 +198,6 @@ Per-user overlay contract (R-1):
 - JWT baking passes `user_id` at login, refresh, and signup
   (`permissions_for(role, store_id=…, user_id=…)`), so a
   restricted user's `perms` claim never exceeds their overlay.
-- **Owner switch-store tokens deliberately skip the overlay**
-  (`permissions_for("admin", store_id=…)`, role-only): owners
-  entering their own store are never restricted. The rank rule
-  below is what keeps overlay rows off owner user ids: nobody
-  below owner rank may write one, and an owner may not write
-  their own.
 - Every overlay write (`PUT`/`DELETE /admin/users/{id}/
   permissions`) must: 404 opaquely cross-store, refuse
   self-edit, write an audit entry, and call
@@ -200,8 +208,7 @@ Per-user overlay contract (R-1):
   "Live principal" below), so the person is bounced to a fresh
   login that bakes the new perms. `GET /auth/session-status`
   still carries the principal's live `permissions` (same
-  resolution as `permissions_for`, owner switch-store context
-  stays role-only) and the shell adopts it on load
+  resolution as `permissions_for`) and the shell adopts it on load
   (`syncPermissions`), for changes that do not revoke (a
   store-role edit for a role the person is not in, say).
 - Dashboard summary blocks are permission-gated per resource
@@ -261,16 +268,24 @@ controller calls it through `_require_can_manage`,
 `_require_assignable_role` and `_require_within_ceiling`
 before it writes:
 
-- Ranks: `employee` < `admin` < `owner` < `superadmin`. An
-  owner's switch-store token (`role=admin` + `owner_id` naming
-  the subject) ranks as `owner`.
+- Ranks: `employee` < `admin` < `superadmin`. There is no owner
+  rank (no owner role, owner 2026-12-04): a store's Admins are
+  peers, the way a store's partners are.
 - You may manage people at or below your own rank, never above
   (`PATCH /admin/users/{id}` for role / password / active flag /
-  name, the overlay routes, saved-role assignment). An admin
-  therefore cannot touch the owner's row at the home store,
-  and an employee with the Team permission cannot touch admins.
-  Peer admins may still manage each other (a store runs on
-  that); tightening it is a product decision, not a bug.
+  name, the overlay routes, saved-role assignment). An employee
+  with the Team permission therefore cannot touch admins. Peer
+  admins may manage each other (a store runs on that).
+- **Every store keeps an Admin** (owner, 2026-12-04). The store side
+  can never change the role of, or switch off, the store's only
+  active Admin (own admin logins plus member Admins,
+  `members.store_admin_ids`): `PATCH /admin/users/{id}` answers 409
+  and the roster's `is_last_admin` hides those controls. Only the
+  superadmin can. Removing one of several Admins writes a "removed
+  Admin" line in the activity log.
+- **A saved role still given to someone is never deleted** (409
+  naming them, `RoleInUseError`); the page lists who has it instead
+  of offering Delete.
 - You may assign roles at or below your own rank only
   (`assignable_roles`), so an employee can never create or
   promote an admin.
@@ -294,7 +309,7 @@ before it writes:
   demotion / deactivation, no self overlay), not rank.
 - A matrix body is validated in full (every role editable, every
   value an object, within the ceiling) BEFORE the first Casbin
-  write, in the Admin and Owners controllers alike. A rejected
+  write. A rejected
   body persists nothing, audits nothing, signs nobody out.
 
 Tests: `tests/Modules/Admin/test_rank_rule.py`.
@@ -305,11 +320,11 @@ Tests: `tests/Modules/Admin/test_rank_rule.py`.
 `_require_live_principal` (one PK read plus one indexed read):
 
 - the user row must exist and be active;
-- the token's `role` must equal the row's role (an owner's
-  switch-store token is the one sanctioned mismatch);
+- the token's `role` must equal the row's role; a token for one of
+  the person's further stores must match their member row there
+  ("Store members");
 - the token's store must not be disabled (see "Disabled stores"
-  below — owner base tokens, the superadmin and impersonation
-  tokens are exempt);
+  below — the superadmin and impersonation tokens are exempt);
 - when the token carries `sid`, at least one refresh row of that
   session must be alive. A session with no rows at all is left
   alone (only the signing secret mints those).
@@ -358,7 +373,8 @@ never touched. Rules the flow keeps:
 superadmin or for staff (owner, 2026-12-02): the route takes no body,
 and nothing refuses writes on an impersonation token beyond what the
 person's own permissions refuse. `/auth/switch-store` on an
-impersonation token (an impersonated owner entering a store) carries
+impersonation token (an impersonated person entering another of
+their stores) carries
 `impersonated_by`, `impersonator_name` and `impersonator_role` onto
 the derived token and never outlives the impersonation token's `exp`.
 
@@ -377,7 +393,7 @@ store is closed to its own people; the one rule lives in
 - **Login** (`/auth/login`, `/auth/login-cross-store`, the TOTP /
   recovery / enroll-confirm finishers — all through
   `_issue_full_login` / `_maybe_pending_2fa`) refuses any
-  store-scoped user who is not `owner` / `superadmin` with
+  store-scoped user who is not the `superadmin` with
   `StoreDisabledError` → **403** `"This store has been disabled.
   Contact support."`. It fires only AFTER the password (and
   `is_active` on the user) checked out — a wrong password at a
@@ -390,12 +406,9 @@ store is closed to its own people; the one rule lives in
   whose `store_id` names a disabled store, and `/auth/refresh`
   refuses (401, cookies cleared) without revoking the refresh
   chain.
-- **Owners** keep their base `role=owner` token (umbrella view,
-  `/auth/my-stores` — which lists only active stores) even when
-  their home store is disabled. `/auth/switch-store` into a
-  disabled store is **403** with the same message; an owner's
-  switch-store token (`role=admin` + `owner_id`) for a store that
-  is then disabled 401s like any other store session.
+- `/auth/switch-store` into a disabled store is **403** with the
+  same message; a switched token for a store that is then disabled
+  401s like any other store session.
 - **Site-agent keys** (`POST /posimport/agent/upload`, the `pak_…`
   key) carry no JWT, so neither `_require_live_principal` nor the
   subscription gate sees them. The route asks
@@ -426,7 +439,7 @@ def needs_totp(user: User | None) -> bool:
 **Every login path consults this predicate.** Do NOT scatter
 role checks ("if user.role == 'superadmin' …") through the
 login routes — funnel everything through `needs_totp`. If you
-need to extend 2FA to another role (e.g. owner), change THIS
+need to extend 2FA to another role (e.g. admin), change THIS
 tuple and only this tuple.
 
 The current set is `("superadmin",)` — pinned by
@@ -502,8 +515,8 @@ there is no Casbin row and nothing baked in the token that matters.
 ## The `accountant` store role — fixed, view-only, two locks
 
 The store's bookkeeper or CPA (idea D1, 2026-11-04). A normal
-per-store `User` row with `role="accountant"`; several of an
-owner's stores = one login per store (owner "Add user to stores"),
+per-store `User` row with `role="accountant"`; several stores =
+one login per store (each store's admin adds it),
 the sign-in store picker chooses, and the in-app switch moves
 between them ("Linked accountant logins" below). No table, no new token kind.
 Pinned by `tests/Core/test_accountant_role.py` (grant, deny on
@@ -526,7 +539,7 @@ EVERY route, revoke, store isolation, rank rule) and
   added later is refused to accountants until someone lists it.
   Never widen the list to a write beyond their own account.
 - **Rank.** An accountant is managed at ADMIN rank
-  (`MANAGED_AT_RANK` in `ranks.py`): only an admin, an owner or the
+  (`MANAGED_AT_RANK` in `ranks.py`): only an admin or the
   superadmin adds, edits or removes one, so an employee with the
   Team permission cannot reset their password and use it. As an
   actor an accountant ranks below everyone and manages no one.
@@ -549,12 +562,13 @@ column, no new token kind: a link is a refresh row.
   `link_session`, from `_to_login_response`). An identifier match
   alone never links: a store admin can create an accountant login
   with anybody's e-mail, and must not reach another store with it.
-- **Accountant to accountant only.** Other roles link nothing and
-  keep the owner-only answer on `/auth/my-stores` and
-  `/auth/switch-store` (403).
+- **Accountant to accountant only.** Other roles link nothing. A
+  store admin or employee lists and enters only their own store and
+  the stores they are a member of ("Store members" below); anything
+  else is a 404.
 - **The switch** (`/auth/switch-store` on an accountant token, which
   needs `sid`) mints a token for the TARGET login itself (its own
-  id, role, store and fixed grants; `owner_id` null), sets the
+  id, role, store and fixed grants), sets the
   access cookie AND moves the refresh cookie onto that login's row,
   so a silent refresh keeps the chosen store. The target must be an
   active accountant login at an active store with a live row in
@@ -573,6 +587,58 @@ column, no new token kind: a link is a refresh row.
   sessions at every linked store (`sessions._revoke_linked_rows`),
   only once the caller has shown the session is theirs. A session
   id spans several users ONLY through this link.
+
+### Store members — one login, more than one store
+
+The owner (2026-12-04): a person who works at store A can work at
+store B too, with one login and a role at each. Code:
+`Services/members.py`, model `StoreMember` (`tenancy_store_member`);
+tests: `tests/Modules/Auth/test_store_members.py`.
+
+- **Own store unchanged.** A person's own store stays on
+  `User.store_id` with `User.role`. A one-store login has no member
+  row and signs in, refreshes and is checked exactly as before.
+- **Further stores are rows.** Each `(user_id, store_id)` row carries
+  the role the person has THERE: `admin` or `employee`. Only an
+  active store login whose own role is `admin` or `employee` can hold
+  one; accountants keep their linked logins, platform logins have
+  no store. Every former owner login is one too (see "No owner
+  role" below).
+- **Who adds one.** The superadmin, or staff with `sa_users` update,
+  on the store's page (`/superadmin/stores/{id}/members`, add /
+  change role / remove), audited. No approval for a superadmin add
+  (the owner's call). The person is named by username or email; an
+  email two logins share is refused until the username is typed.
+- **The switch.** `/auth/my-stores` lists the own store (`is_home`)
+  and every further store that is not disabled.
+  `/auth/switch-store` mints a token for the SAME user at the chosen
+  store with `role_at_store` (their role there), their permission
+  overlay in that store's domain and the staff limit
+  (`limit_store_permissions`); impersonation claims carry over and
+  never outlive the impersonation token. Every switch writes a
+  `member_switch_store` operator-audit row at the store entered. Any
+  store not on the person's list is the same opaque 404; a disabled
+  one is 403.
+- **Live.** `_require_live_principal` checks a token whose `store_id`
+  is not the person's own store against the member row: no row, or a
+  different role there, is a 401 on the next call. So removing a
+  person from a store, or changing their role there, ends that
+  store's session at once; their own store is untouched.
+- **Refresh** re-mints the own store; the SPA re-enters the store the
+  device remembered (`db.owner_active_store`, a key name kept so no
+  device forgets its store). The server persists no switch state.
+- **A closed own store is not a lock-out** (owner, 2026-12-04: a
+  store whose subscription ended is disabled and just drops off the
+  person's list). Sign-in and refresh land on `sign_in_store`: the own
+  store when open, else the first open member store with the role
+  held there; only with no open store left is the person refused
+  (`user_locked_out_by_store` asks the same helper).
+- **Not yet:** a store's own Team page does not list or manage its
+  members; the store's saved roles (`store_role_id`) are reserved for
+  a later part.
+- **Retention.** Purging a store drops its member rows, and a purged
+  store's own people stop working at other stores
+  (`_purge_user_scoped_rows`).
 
 ## The login flow — what's actually wired today
 
@@ -657,40 +723,34 @@ scoped page. Pinned by `test_login_cross_store_*` and
 `test_verify_password_cross_store_*` in `test_login_service.py`.
 
 
-### Owner store-switching (`/auth/switch-store`) — derived tokens
+### No owner role — every owner is an Admin
 
-The single-dashboard principle (owner directive, 2026-08-27): an
-owner ENTERS a store and sees exactly the same store view as the
-users they create. `/auth/switch-store` implements it by minting
-a **store-scoped admin token** for the selected store. Rules:
+The owner (2026-12-04): "mujhe owner over view chiya hi nahi … a to z",
+"jo Malik honga uska role admin honga owner word use nahi honga". There
+is no `owner` role, no Owner overview, no owner sign-up and no owner
+store switch. Code: `Services/owner_conversion.py`; tests:
+`tests/Modules/Auth/test_owner_conversion.py`.
 
-- The derived token is minted ONLY from an already-full access
-  token (`get_principal` refuses pending/`purpose` tokens) whose
-  subject is an **active `role=owner` user**; the target store
-  must be in the owner's umbrella (`StoreOwnerLink` rows ∪ the
-  owner's own home `store_id`) and active — a disabled store is
-  403 "This store has been disabled. Contact support.". This is NOT a
-  privilege escalation: the owner owns the store.
-- The derived token carries `role=admin`, `store_id=<target>`,
-  the admin permission set for that store, `sub=<owner user id>`
-  (audit rows attribute to the owner), and an **`owner_id` claim**
-  marking it owner-context — the SPA keeps offering the switcher,
-  and `/auth/switch-store` accepts re-switching from it.
-- `issue_access_token(extra=…)` merges auxiliary claims but can
-  NEVER override reserved claims (`sub`/`role`/`store_id`/
-  `perms`/`exp`/…) or set `purpose`.
-- Every switch writes an `owner_enter_store` operator-audit row
-  at the target store.
-- Refresh re-mints from the User row (base owner token) — the SPA
-  re-enters the remembered store after refresh; the server never
-  persists switch state.
-- **Post-login auto-enter (U-4a) is purely client-side.** After an
-  owner login the SPA calls `/auth/my-stores` and then the normal
-  `/auth/switch-store` (remembered store → `is_home` store → first
-  store) so the owner lands on the same store dashboard their team
-  sees. No new token path exists for this — `is_home` on the
-  my-stores row is data only, and an owner with zero active stores
-  simply stays on the base owner token (owner overview).
+- **Whoever signs a store up is its Admin** (`create_store_and_admin`),
+  and the superadmin's Add store makes an Admin too; no route writes
+  `role="owner"` or a new owner link.
+- **Live owners became Admins at boot** (`convert_owners_to_admins`,
+  called from `init_db`, a no-op once none is left): Admin of their
+  own store (`User.store_id`, else the lowest linked store) and an
+  Admin member of every other linked store; `module_access`,
+  `store_role_id` and any per-user overlay cleared; an owner linked to
+  nothing is switched off. One `convert_owner_to_admin` superadmin
+  audit row per login names what changed, so it can be undone by hand.
+- **A token minted before the change** for `role=owner` 401s on its
+  next call ("account type changed") and the silent refresh signs the
+  person in as Admin; an old switched token (`role=admin` plus an
+  `owner_id` claim) is checked like any store token and the claim is
+  ignored.
+- **The owner links stay** (`tenancy_store_owner_link`,
+  `tenancy_owner_connect_code`, `audit_owner_log`: no table is
+  dropped). They still decide which stores share customers and
+  check-cashing records (Customers invariant 5, CheckCashing
+  INVARIANTS); nothing creates a new one.
 
 
 ### New sign-in alert — every full sign-in, never in the way
@@ -922,7 +982,7 @@ because the rpId silently switched.
 
 Every auth endpoint (`/login*` including `/login/totp/enroll/*`,
 `/forgot-password`, `/reset-password`, `/change-password`,
-`/signup`, `/signup/owner`, `/passkeys/register/*`) is bucketed by
+`/signup`, `/passkeys/register/*`) is bucketed by
 slowapi. The shared
 singleton is `slow_limiter` in `api/Core/RateLimit.py`. See
 CLAUDE.md invariant #15 for storage backend + test-disable
@@ -984,18 +1044,26 @@ What needs a security discussion FIRST:
   `exclude_credentials` / `is_eligible`.
 - `test_password_reset_service.py` — token hashing, expiry,
   single-use.
+- `test_store_members.py` — one login, more than one store: the
+  superadmin member routes, the switch, the live member check,
+  retention.
+- `test_owner_conversion.py` — no owner role: owners became Admins
+  of each store they own, once; sign-up and Add store make Admins.
 - `test_principal_liveness.py` — the live-principal check in
   `get_principal`: deactivation, demotion, password reset and
   every session revoke refuse the old access token at once.
 - `test_disabled_store.py` — the superadmin "Disable store"
   switch: staff login refused (403) and restored on enable, live
-  tokens + refresh refused, owners still sign in but cannot
-  switch in, superadmin + impersonation unaffected, bulk path.
+  tokens + refresh refused, superadmin + impersonation unaffected,
+  bulk path.
 - `tests/Core/test_accountant_role.py` — the accountant role: the
   fixed grants, the route list walked over every route, revoke,
   store isolation, the rank rule.
-- `tests/Modules/Admin/test_rank_rule.py` — the rank rule: owner
-  rows out of an admin's reach, the Team permission is not a
+- `tests/Modules/Admin/test_last_admin.py` — every store keeps an
+  Admin (only the superadmin removes the last one), "removed Admin"
+  in the log, a closed own store signs in at an open member store.
+- `tests/Modules/Admin/test_rank_rule.py` — the rank rule: admin
+  rows out of an employee's reach, the Team permission is not a
   store takeover, rejected matrix bodies write nothing.
 - `tests/Core/test_matrix_update.py` — the one matrix-route path:
   non-editable roles refused on every route, empty / malformed /

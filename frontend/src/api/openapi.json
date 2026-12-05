@@ -7,18 +7,10 @@
           "deleted": {
             "title": "Deleted",
             "type": "string"
-          },
-          "detached": {
-            "items": {
-              "$ref": "#/components/schemas/AffectedMember"
-            },
-            "title": "Detached",
-            "type": "array"
           }
         },
         "required": [
-          "deleted",
-          "detached"
+          "deleted"
         ],
         "title": "AccessRoleDeleteResponse",
         "type": "object"
@@ -1051,6 +1043,11 @@
           },
           "is_active": {
             "title": "Is Active",
+            "type": "boolean"
+          },
+          "is_last_admin": {
+            "default": false,
+            "title": "Is Last Admin",
             "type": "boolean"
           },
           "module_access": {
@@ -15460,7 +15457,7 @@
       },
       "MyActivityRow": {
         "additionalProperties": false,
-        "description": "One row in the per-user activity feed.\n\nMirrors the admin audit-log row shape but adds `store_name`\nso multi-store cashiers (and owners) can tell which store an\naction was logged at. The `user_name`/`user_role` columns are\nomitted \u2014 every row in this feed is the same user, so they'd\nbe noise.",
+        "description": "One row in the per-user activity feed.\n\nMirrors the admin audit-log row shape but adds `store_name`\nso people who work at several stores can tell which store an\naction was logged at. The `user_name`/`user_role` columns are\nomitted \u2014 every row in this feed is the same user, so they'd\nbe noise.",
         "properties": {
           "action": {
             "title": "Action",
@@ -15812,7 +15809,7 @@
       },
       "NotificationsResponse": {
         "additionalProperties": false,
-        "description": "Per-user notification preferences.\n\nThree ``*_applies`` flags tell the SPA when a toggle is\ninteractive vs. greyed-out informational:\n\n  * ``trial_toggle_applies`` \u2014 True only for admins / owners\n    of a store currently in active / expiring-soon / grace\n    trial state.\n  * ``locked_day_digest_applies`` \u2014 True only for admins /\n    owners (employees don't receive the digest by design).\n  * ``daily_summary_applies`` \u2014 same as the locked-day digest:\n    admins / owners only.",
+        "description": "Per-user notification preferences.\n\nThree ``*_applies`` flags tell the SPA when a toggle is\ninteractive vs. greyed-out informational:\n\n  * ``trial_toggle_applies`` \u2014 True only for admins\n    of a store currently in active / expiring-soon / grace\n    trial state.\n  * ``locked_day_digest_applies`` \u2014 True only for admins\n    (employees don't receive the digest by design).\n  * ``daily_summary_applies`` \u2014 same as the locked-day digest:\n    admins only.",
         "properties": {
           "daily_summary_applies": {
             "title": "Daily Summary Applies",
@@ -16219,1817 +16216,6 @@
           "returns"
         ],
         "title": "OpenSettlementRow",
-        "type": "object"
-      },
-      "OwnerActivityListResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "page": {
-            "title": "Page",
-            "type": "integer"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/OwnerActivityRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          },
-          "total_pages": {
-            "title": "Total Pages",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "rows",
-          "total",
-          "page",
-          "total_pages"
-        ],
-        "title": "OwnerActivityListResponse",
-        "type": "object"
-      },
-      "OwnerActivityRow": {
-        "additionalProperties": false,
-        "properties": {
-          "action": {
-            "title": "Action",
-            "type": "string"
-          },
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
-          },
-          "store_id": {
-            "title": "Store Id",
-            "type": "integer"
-          },
-          "store_name": {
-            "title": "Store Name",
-            "type": "string"
-          },
-          "summary": {
-            "title": "Summary",
-            "type": "string"
-          },
-          "target_label": {
-            "title": "Target Label",
-            "type": "string"
-          },
-          "target_type": {
-            "title": "Target Type",
-            "type": "string"
-          },
-          "type": {
-            "title": "Type",
-            "type": "string"
-          },
-          "user_name": {
-            "title": "User Name",
-            "type": "string"
-          },
-          "user_role": {
-            "title": "User Role",
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "store_id",
-          "store_name",
-          "user_name",
-          "user_role",
-          "action",
-          "target_type",
-          "target_label",
-          "summary",
-          "created_at"
-        ],
-        "title": "OwnerActivityRow",
-        "type": "object"
-      },
-      "OwnerAddStoreRequest": {
-        "additionalProperties": false,
-        "description": "POST body for /auth/my-stores \u2014 an existing owner adds a new\nstore under their umbrella (U-5a, the switcher's \"+\" button).\nThe new store gets its own trial window; subscriptions stay\nper store.",
-        "properties": {
-          "address": {
-            "default": "",
-            "maxLength": 240,
-            "title": "Address",
-            "type": "string"
-          },
-          "business_type": {
-            "default": "cstore",
-            "pattern": "^(cstore|gas_station|grocery|msb_hybrid)$",
-            "title": "Business Type",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "phone": {
-            "default": "",
-            "maxLength": 40,
-            "title": "Phone",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "OwnerAddStoreRequest",
-        "type": "object"
-      },
-      "OwnerAgingBucket": {
-        "additionalProperties": false,
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "number"
-          },
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          }
-        },
-        "required": [
-          "label",
-          "amount",
-          "count"
-        ],
-        "title": "OwnerAgingBucket",
-        "type": "object"
-      },
-      "OwnerBillingResponse": {
-        "additionalProperties": false,
-        "description": "Subscription state for every store in the umbrella, stores\nneeding action first, then alphabetical.",
-        "properties": {
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/OwnerBillingRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          },
-          "totals": {
-            "$ref": "#/components/schemas/OwnerBillingTotals"
-          }
-        },
-        "required": [
-          "rows",
-          "totals"
-        ],
-        "title": "OwnerBillingResponse",
-        "type": "object"
-      },
-      "OwnerBillingRow": {
-        "additionalProperties": false,
-        "description": "One store's subscription state on the owner billing page.\n\n`monthly_cost` normalises yearly plans to a monthly figure so\nstores on different cadences can be summed. `attention` is a slug\n(\"\" | \"trial_ending\" | \"trial_expired\" | \"inactive\" |\n\"retention\") the SPA maps to wording + a pill tone.",
-        "properties": {
-          "addon_count": {
-            "title": "Addon Count",
-            "type": "integer"
-          },
-          "addon_monthly_cost": {
-            "title": "Addon Monthly Cost",
-            "type": "number"
-          },
-          "attention": {
-            "title": "Attention",
-            "type": "string"
-          },
-          "billing_cycle": {
-            "title": "Billing Cycle",
-            "type": "string"
-          },
-          "has_paid_plan": {
-            "title": "Has Paid Plan",
-            "type": "boolean"
-          },
-          "monthly_cost": {
-            "title": "Monthly Cost",
-            "type": "number"
-          },
-          "plan": {
-            "title": "Plan",
-            "type": "string"
-          },
-          "plan_label": {
-            "title": "Plan Label",
-            "type": "string"
-          },
-          "plan_price_label": {
-            "title": "Plan Price Label",
-            "type": "string"
-          },
-          "retention_days_left": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Retention Days Left"
-          },
-          "store_id": {
-            "title": "Store Id",
-            "type": "integer"
-          },
-          "store_name": {
-            "title": "Store Name",
-            "type": "string"
-          },
-          "store_slug": {
-            "title": "Store Slug",
-            "type": "string"
-          },
-          "trial_days_left": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trial Days Left"
-          },
-          "trial_ends_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trial Ends At"
-          },
-          "trial_status": {
-            "title": "Trial Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "store_id",
-          "store_name",
-          "store_slug",
-          "plan",
-          "plan_label",
-          "plan_price_label",
-          "billing_cycle",
-          "monthly_cost",
-          "trial_status",
-          "trial_days_left",
-          "trial_ends_at",
-          "retention_days_left",
-          "addon_count",
-          "addon_monthly_cost",
-          "has_paid_plan",
-          "attention"
-        ],
-        "title": "OwnerBillingRow",
-        "type": "object"
-      },
-      "OwnerBillingTotals": {
-        "additionalProperties": false,
-        "properties": {
-          "addon_monthly_cost": {
-            "title": "Addon Monthly Cost",
-            "type": "number"
-          },
-          "attention_count": {
-            "title": "Attention Count",
-            "type": "integer"
-          },
-          "inactive_stores": {
-            "title": "Inactive Stores",
-            "type": "integer"
-          },
-          "monthly_cost": {
-            "title": "Monthly Cost",
-            "type": "number"
-          },
-          "paid_stores": {
-            "title": "Paid Stores",
-            "type": "integer"
-          },
-          "stores": {
-            "title": "Stores",
-            "type": "integer"
-          },
-          "trial_stores": {
-            "title": "Trial Stores",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "stores",
-          "paid_stores",
-          "trial_stores",
-          "inactive_stores",
-          "monthly_cost",
-          "addon_monthly_cost",
-          "attention_count"
-        ],
-        "title": "OwnerBillingTotals",
-        "type": "object"
-      },
-      "OwnerBulkAddUserRequest": {
-        "additionalProperties": false,
-        "description": "POST body for ``/owner/bulk-add-user``. Creates the same\nlogin at every store in ``store_ids`` that's actually in the\nowner's umbrella. Stores outside the umbrella are reported as\n``rejected`` rather than 403'd so the operator sees the full\nresult table.\n\nThe person is identified by email and/or phone (L-2) \u2014 at\nleast one is required.",
-        "properties": {
-          "email": {
-            "anyOf": [
-              {
-                "maxLength": 255,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email"
-          },
-          "full_name": {
-            "default": "",
-            "maxLength": 120,
-            "title": "Full Name",
-            "type": "string"
-          },
-          "password": {
-            "maxLength": 200,
-            "minLength": 8,
-            "title": "Password",
-            "type": "string"
-          },
-          "phone": {
-            "anyOf": [
-              {
-                "maxLength": 40,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Phone"
-          },
-          "role": {
-            "default": "employee",
-            "enum": [
-              "employee",
-              "accountant"
-            ],
-            "title": "Role",
-            "type": "string"
-          },
-          "store_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "maxItems": 50,
-            "minItems": 1,
-            "title": "Store Ids",
-            "type": "array"
-          }
-        },
-        "required": [
-          "password",
-          "store_ids"
-        ],
-        "title": "OwnerBulkAddUserRequest",
-        "type": "object"
-      },
-      "OwnerBulkAddUserResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "created": {
-            "title": "Created",
-            "type": "integer"
-          },
-          "rejected": {
-            "title": "Rejected",
-            "type": "integer"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/OwnerBulkAddUserResultRow"
-            },
-            "title": "Results",
-            "type": "array"
-          },
-          "skipped": {
-            "title": "Skipped",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "created",
-          "skipped",
-          "rejected",
-          "results"
-        ],
-        "title": "OwnerBulkAddUserResponse",
-        "type": "object"
-      },
-      "OwnerBulkAddUserResultRow": {
-        "additionalProperties": false,
-        "description": "One row per requested store_id, ordered same as the\nrequest payload.",
-        "properties": {
-          "detail": {
-            "default": "",
-            "title": "Detail",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "created",
-              "skipped",
-              "rejected"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "store_id": {
-            "title": "Store Id",
-            "type": "integer"
-          },
-          "store_name": {
-            "default": "",
-            "title": "Store Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "store_id",
-          "status"
-        ],
-        "title": "OwnerBulkAddUserResultRow",
-        "type": "object"
-      },
-      "OwnerBulkPermissionsRequest": {
-        "additionalProperties": false,
-        "description": "Push one role matrix onto several stores of the umbrella.\n``matrix`` carries the template store's grid per role; only\nthe Employee row is an owner's to push.",
-        "properties": {
-          "matrix": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "additionalProperties": {
-                  "type": "boolean"
-                },
-                "type": "object"
-              },
-              "type": "object"
-            },
-            "minProperties": 1,
-            "title": "Matrix",
-            "type": "object"
-          },
-          "store_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "minItems": 1,
-            "title": "Store Ids",
-            "type": "array"
-          }
-        },
-        "required": [
-          "store_ids",
-          "matrix"
-        ],
-        "title": "OwnerBulkPermissionsRequest",
-        "type": "object"
-      },
-      "OwnerBulkPermissionsResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/OwnerBulkPermissionsResultRow"
-            },
-            "title": "Results",
-            "type": "array"
-          }
-        },
-        "required": [
-          "results"
-        ],
-        "title": "OwnerBulkPermissionsResponse",
-        "type": "object"
-      },
-      "OwnerBulkPermissionsResultRow": {
-        "additionalProperties": false,
-        "properties": {
-          "changes": {
-            "default": 0,
-            "title": "Changes",
-            "type": "integer"
-          },
-          "reason": {
-            "default": "",
-            "title": "Reason",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "applied",
-              "rejected"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "store_id": {
-            "title": "Store Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "store_id",
-          "status"
-        ],
-        "title": "OwnerBulkPermissionsResultRow",
-        "type": "object"
-      },
-      "OwnerCompanyBreakdown": {
-        "additionalProperties": false,
-        "properties": {
-          "company": {
-            "title": "Company",
-            "type": "string"
-          },
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "fees": {
-            "title": "Fees",
-            "type": "number"
-          },
-          "volume": {
-            "title": "Volume",
-            "type": "number"
-          }
-        },
-        "required": [
-          "company",
-          "count",
-          "volume",
-          "fees"
-        ],
-        "title": "OwnerCompanyBreakdown",
-        "type": "object"
-      },
-      "OwnerCompanyRow": {
-        "additionalProperties": false,
-        "properties": {
-          "company": {
-            "title": "Company",
-            "type": "string"
-          },
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "fees": {
-            "title": "Fees",
-            "type": "number"
-          },
-          "tax": {
-            "title": "Tax",
-            "type": "number"
-          },
-          "volume": {
-            "title": "Volume",
-            "type": "number"
-          }
-        },
-        "required": [
-          "company",
-          "count",
-          "volume",
-          "fees",
-          "tax"
-        ],
-        "title": "OwnerCompanyRow",
-        "type": "object"
-      },
-      "OwnerConnectCodeListResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/OwnerConnectCodeRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "rows",
-          "total"
-        ],
-        "title": "OwnerConnectCodeListResponse",
-        "type": "object"
-      },
-      "OwnerConnectCodeResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "$ref": "#/components/schemas/OwnerConnectCodeRow"
-          }
-        },
-        "required": [
-          "code"
-        ],
-        "title": "OwnerConnectCodeResponse",
-        "type": "object"
-      },
-      "OwnerConnectCodeRow": {
-        "additionalProperties": false,
-        "description": "One owner-generated connect code (the 8-char invite a store\nadmin redeems on /admin/settings to link their store).",
-        "properties": {
-          "code": {
-            "title": "Code",
-            "type": "string"
-          },
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
-          },
-          "expires_at": {
-            "title": "Expires At",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "is_expired": {
-            "title": "Is Expired",
-            "type": "boolean"
-          },
-          "is_redeemed": {
-            "title": "Is Redeemed",
-            "type": "boolean"
-          },
-          "is_revoked": {
-            "title": "Is Revoked",
-            "type": "boolean"
-          },
-          "revoked_at": {
-            "title": "Revoked At",
-            "type": "string"
-          },
-          "used_at": {
-            "title": "Used At",
-            "type": "string"
-          },
-          "used_by_store_name": {
-            "title": "Used By Store Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "code",
-          "created_at",
-          "expires_at",
-          "used_at",
-          "used_by_store_name",
-          "revoked_at",
-          "is_redeemed",
-          "is_revoked",
-          "is_expired"
-        ],
-        "title": "OwnerConnectCodeRow",
-        "type": "object"
-      },
-      "OwnerCrossStoreDefaultsRequest": {
-        "additionalProperties": false,
-        "description": "POST body for ``/owner/cross-store-defaults``. Every\nfield is optional \u2014 the operator picks which ones to push.\nValidation mirrors the per-store\n``Admin.Requests.store_info.StoreInfoUpdateRequest`` since\neach store's update goes through the same service guard.",
-        "properties": {
-          "address": {
-            "anyOf": [
-              {
-                "maxLength": 255,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Address"
-          },
-          "enforce_business_hours": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Enforce Business Hours"
-          },
-          "federal_tax_rate": {
-            "anyOf": [
-              {
-                "maximum": 1.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Federal Tax Rate"
-          },
-          "phone": {
-            "anyOf": [
-              {
-                "maxLength": 40,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Phone"
-          },
-          "store_hours": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/StoreHourEntry"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Store Hours"
-          },
-          "store_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "maxItems": 50,
-            "minItems": 1,
-            "title": "Store Ids",
-            "type": "array"
-          },
-          "timeclock_require_passkey": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Timeclock Require Passkey"
-          },
-          "timezone": {
-            "anyOf": [
-              {
-                "maxLength": 60,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Timezone"
-          }
-        },
-        "required": [
-          "store_ids"
-        ],
-        "title": "OwnerCrossStoreDefaultsRequest",
-        "type": "object"
-      },
-      "OwnerCrossStoreResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "rejected": {
-            "title": "Rejected",
-            "type": "integer"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/OwnerCrossStoreResultRow"
-            },
-            "title": "Results",
-            "type": "array"
-          },
-          "updated": {
-            "title": "Updated",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "updated",
-          "rejected",
-          "results"
-        ],
-        "title": "OwnerCrossStoreResponse",
-        "type": "object"
-      },
-      "OwnerCrossStoreResultRow": {
-        "additionalProperties": false,
-        "description": "One row per requested store_id, ordered same as the\nrequest payload.",
-        "properties": {
-          "detail": {
-            "default": "",
-            "title": "Detail",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "updated",
-              "rejected"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "store_id": {
-            "title": "Store Id",
-            "type": "integer"
-          },
-          "store_name": {
-            "default": "",
-            "title": "Store Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "store_id",
-          "status"
-        ],
-        "title": "OwnerCrossStoreResultRow",
-        "type": "object"
-      },
-      "OwnerDashboardResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "agg_over_short": {
-            "title": "Agg Over Short",
-            "type": "number"
-          },
-          "agg_over_short_delta": {
-            "title": "Agg Over Short Delta",
-            "type": "number"
-          },
-          "agg_transfers": {
-            "title": "Agg Transfers",
-            "type": "integer"
-          },
-          "agg_transfers_delta": {
-            "title": "Agg Transfers Delta",
-            "type": "integer"
-          },
-          "agg_volume": {
-            "title": "Agg Volume",
-            "type": "number"
-          },
-          "agg_volume_delta": {
-            "title": "Agg Volume Delta",
-            "type": "number"
-          },
-          "company_breakdown": {
-            "items": {
-              "$ref": "#/components/schemas/OwnerCompanyBreakdown"
-            },
-            "title": "Company Breakdown",
-            "type": "array"
-          },
-          "period": {
-            "title": "Period",
-            "type": "string"
-          },
-          "period_end": {
-            "title": "Period End",
-            "type": "string"
-          },
-          "period_start": {
-            "title": "Period Start",
-            "type": "string"
-          },
-          "prev_label": {
-            "title": "Prev Label",
-            "type": "string"
-          },
-          "rc_aging": {
-            "items": {
-              "$ref": "#/components/schemas/OwnerAgingBucket"
-            },
-            "title": "Rc Aging",
-            "type": "array"
-          },
-          "rc_labels": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Rc Labels",
-            "type": "array"
-          },
-          "rc_losses": {
-            "items": {
-              "type": "number"
-            },
-            "title": "Rc Losses",
-            "type": "array"
-          },
-          "rc_period": {
-            "$ref": "#/components/schemas/OwnerReturnCheckPeriod"
-          },
-          "rc_recoveries": {
-            "items": {
-              "type": "number"
-            },
-            "title": "Rc Recoveries",
-            "type": "array"
-          },
-          "series_count": {
-            "items": {
-              "type": "integer"
-            },
-            "title": "Series Count",
-            "type": "array"
-          },
-          "series_labels": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Series Labels",
-            "type": "array"
-          },
-          "series_volume": {
-            "items": {
-              "type": "number"
-            },
-            "title": "Series Volume",
-            "type": "array"
-          },
-          "store_comparison": {
-            "items": {
-              "$ref": "#/components/schemas/OwnerStoreVolume"
-            },
-            "title": "Store Comparison",
-            "type": "array"
-          },
-          "store_count": {
-            "title": "Store Count",
-            "type": "integer"
-          },
-          "stores": {
-            "items": {
-              "$ref": "#/components/schemas/OwnerStoreCard"
-            },
-            "title": "Stores",
-            "type": "array"
-          }
-        },
-        "required": [
-          "period",
-          "prev_label",
-          "period_start",
-          "period_end",
-          "store_count",
-          "stores",
-          "agg_transfers",
-          "agg_volume",
-          "agg_over_short",
-          "agg_transfers_delta",
-          "agg_volume_delta",
-          "agg_over_short_delta",
-          "series_labels",
-          "series_volume",
-          "series_count",
-          "company_breakdown",
-          "store_comparison",
-          "rc_period",
-          "rc_aging",
-          "rc_labels",
-          "rc_recoveries",
-          "rc_losses"
-        ],
-        "title": "OwnerDashboardResponse",
-        "type": "object"
-      },
-      "OwnerLocationsResponse": {
-        "additionalProperties": false,
-        "description": "Per-store rows for /api/v2/owner/locations.\n\n`total` is the unfiltered umbrella size (so the SPA can\ndistinguish \"owner has no stores connected yet\" from \"search\nreturned zero matches\").",
-        "properties": {
-          "matched": {
-            "title": "Matched",
-            "type": "integer"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/OwnerStoreRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "rows",
-          "total",
-          "matched"
-        ],
-        "title": "OwnerLocationsResponse",
-        "type": "object"
-      },
-      "OwnerPLRollupResponse": {
-        "additionalProperties": false,
-        "description": "Side-by-side monthly P&L for every store in the owner umbrella.\nSorted by net income desc \u2014 strongest performers first. `year` /\n`month` echo back so the SPA's pager knows what to navigate from.\n`year_choices` is the set of years with at least one P&L row across\nthe umbrella, used to render a year-dropdown without an extra\nrequest.",
-        "properties": {
-          "month": {
-            "title": "Month",
-            "type": "integer"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/OwnerPLRollupRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          },
-          "totals": {
-            "$ref": "#/components/schemas/OwnerPLRollupTotals"
-          },
-          "year": {
-            "title": "Year",
-            "type": "integer"
-          },
-          "year_choices": {
-            "items": {
-              "type": "integer"
-            },
-            "title": "Year Choices",
-            "type": "array"
-          }
-        },
-        "required": [
-          "year",
-          "month",
-          "rows",
-          "totals",
-          "year_choices"
-        ],
-        "title": "OwnerPLRollupResponse",
-        "type": "object"
-      },
-      "OwnerPLRollupRow": {
-        "additionalProperties": false,
-        "description": "One store's monthly P&L row for /owner/pl-rollup. `has_pl` is\nFalse when there's no MonthlyFinancial row for the (store, year,\nmonth) yet \u2014 UI can render a \"\u2014\" placeholder instead of $0.00.",
-        "properties": {
-          "expenses": {
-            "title": "Expenses",
-            "type": "number"
-          },
-          "has_pl": {
-            "title": "Has Pl",
-            "type": "boolean"
-          },
-          "net": {
-            "title": "Net",
-            "type": "number"
-          },
-          "over_short": {
-            "title": "Over Short",
-            "type": "number"
-          },
-          "purchases": {
-            "title": "Purchases",
-            "type": "number"
-          },
-          "revenue": {
-            "title": "Revenue",
-            "type": "number"
-          },
-          "store_id": {
-            "title": "Store Id",
-            "type": "integer"
-          },
-          "store_name": {
-            "title": "Store Name",
-            "type": "string"
-          },
-          "store_slug": {
-            "title": "Store Slug",
-            "type": "string"
-          }
-        },
-        "required": [
-          "store_id",
-          "store_name",
-          "store_slug",
-          "has_pl",
-          "revenue",
-          "purchases",
-          "expenses",
-          "over_short",
-          "net"
-        ],
-        "title": "OwnerPLRollupRow",
-        "type": "object"
-      },
-      "OwnerPLRollupTotals": {
-        "additionalProperties": false,
-        "properties": {
-          "expenses": {
-            "title": "Expenses",
-            "type": "number"
-          },
-          "net": {
-            "title": "Net",
-            "type": "number"
-          },
-          "over_short": {
-            "title": "Over Short",
-            "type": "number"
-          },
-          "purchases": {
-            "title": "Purchases",
-            "type": "number"
-          },
-          "revenue": {
-            "title": "Revenue",
-            "type": "number"
-          }
-        },
-        "required": [
-          "revenue",
-          "purchases",
-          "expenses",
-          "over_short",
-          "net"
-        ],
-        "title": "OwnerPLRollupTotals",
-        "type": "object"
-      },
-      "OwnerRecentTransfer": {
-        "additionalProperties": false,
-        "properties": {
-          "company": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Company"
-          },
-          "country": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Country"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "recipient_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recipient Name"
-          },
-          "send_amount": {
-            "title": "Send Amount",
-            "type": "number"
-          },
-          "send_date": {
-            "title": "Send Date",
-            "type": "string"
-          },
-          "sender_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sender Name"
-          },
-          "status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status"
-          }
-        },
-        "required": [
-          "id",
-          "send_date",
-          "sender_name",
-          "recipient_name",
-          "company",
-          "send_amount",
-          "country",
-          "status"
-        ],
-        "title": "OwnerRecentTransfer",
-        "type": "object"
-      },
-      "OwnerReturnCheckPeriod": {
-        "additionalProperties": false,
-        "properties": {
-          "fee_income": {
-            "title": "Fee Income",
-            "type": "number"
-          },
-          "fraud": {
-            "title": "Fraud",
-            "type": "number"
-          },
-          "losses": {
-            "title": "Losses",
-            "type": "number"
-          },
-          "net_gl": {
-            "title": "Net Gl",
-            "type": "number"
-          },
-          "pending": {
-            "title": "Pending",
-            "type": "number"
-          },
-          "pending_count": {
-            "title": "Pending Count",
-            "type": "integer"
-          },
-          "recoveries": {
-            "title": "Recoveries",
-            "type": "number"
-          }
-        },
-        "required": [
-          "recoveries",
-          "fee_income",
-          "losses",
-          "fraud",
-          "net_gl",
-          "pending",
-          "pending_count"
-        ],
-        "title": "OwnerReturnCheckPeriod",
-        "type": "object"
-      },
-      "OwnerSignupRequest": {
-        "additionalProperties": false,
-        "description": "POST body for /auth/signup/owner. Mirrors the legacy\n/signup/owner Jinja form. Returns a JWT on success so the SPA\ndrops the new owner straight onto /owner/dashboard.",
-        "properties": {
-          "email": {
-            "maxLength": 255,
-            "minLength": 3,
-            "title": "Email",
-            "type": "string"
-          },
-          "full_name": {
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Full Name",
-            "type": "string"
-          },
-          "password": {
-            "maxLength": 200,
-            "minLength": 8,
-            "title": "Password",
-            "type": "string"
-          }
-        },
-        "required": [
-          "full_name",
-          "email",
-          "password"
-        ],
-        "title": "OwnerSignupRequest",
-        "type": "object"
-      },
-      "OwnerSignupResponse": {
-        "additionalProperties": false,
-        "description": "Same shape as LoginResponse \u2014 the SPA reuses the standard\nauth handoff (set token, then navigate). `store_id` is always\nNone for owners (they manage many stores via invite codes).",
-        "properties": {
-          "access_token": {
-            "title": "Access Token",
-            "type": "string"
-          },
-          "expires_in": {
-            "default": 1800,
-            "title": "Expires In",
-            "type": "integer"
-          },
-          "full_name": {
-            "default": "",
-            "title": "Full Name",
-            "type": "string"
-          },
-          "permissions": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Permissions",
-            "type": "array"
-          },
-          "role": {
-            "title": "Role",
-            "type": "string"
-          },
-          "store_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Store Id"
-          },
-          "token_type": {
-            "default": "Bearer",
-            "title": "Token Type",
-            "type": "string"
-          },
-          "user_id": {
-            "title": "User Id",
-            "type": "integer"
-          },
-          "username": {
-            "title": "Username",
-            "type": "string"
-          }
-        },
-        "required": [
-          "access_token",
-          "user_id",
-          "username",
-          "role",
-          "store_id",
-          "permissions"
-        ],
-        "title": "OwnerSignupResponse",
-        "type": "object"
-      },
-      "OwnerStoreCard": {
-        "additionalProperties": false,
-        "properties": {
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "over_short": {
-            "title": "Over Short",
-            "type": "number"
-          },
-          "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slug"
-          },
-          "volume": {
-            "title": "Volume",
-            "type": "number"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "slug",
-          "count",
-          "volume",
-          "over_short"
-        ],
-        "title": "OwnerStoreCard",
-        "type": "object"
-      },
-      "OwnerStoreCompanyChip": {
-        "additionalProperties": false,
-        "properties": {
-          "company": {
-            "title": "Company",
-            "type": "string"
-          },
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "volume": {
-            "title": "Volume",
-            "type": "number"
-          }
-        },
-        "required": [
-          "company",
-          "count",
-          "volume"
-        ],
-        "title": "OwnerStoreCompanyChip",
-        "type": "object"
-      },
-      "OwnerStoreDetailResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "company_rows": {
-            "items": {
-              "$ref": "#/components/schemas/OwnerCompanyRow"
-            },
-            "title": "Company Rows",
-            "type": "array"
-          },
-          "daily_labels": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Daily Labels",
-            "type": "array"
-          },
-          "over_short_data": {
-            "items": {
-              "type": "number"
-            },
-            "title": "Over Short Data",
-            "type": "array"
-          },
-          "period": {
-            "title": "Period",
-            "type": "string"
-          },
-          "period_count": {
-            "title": "Period Count",
-            "type": "integer"
-          },
-          "period_end": {
-            "title": "Period End",
-            "type": "string"
-          },
-          "period_fees": {
-            "title": "Period Fees",
-            "type": "number"
-          },
-          "period_over_short": {
-            "title": "Period Over Short",
-            "type": "number"
-          },
-          "period_start": {
-            "title": "Period Start",
-            "type": "string"
-          },
-          "period_tax": {
-            "title": "Period Tax",
-            "type": "number"
-          },
-          "period_volume": {
-            "title": "Period Volume",
-            "type": "number"
-          },
-          "prev_count": {
-            "title": "Prev Count",
-            "type": "integer"
-          },
-          "prev_label": {
-            "title": "Prev Label",
-            "type": "string"
-          },
-          "prev_volume": {
-            "title": "Prev Volume",
-            "type": "number"
-          },
-          "receipts_data": {
-            "items": {
-              "type": "number"
-            },
-            "title": "Receipts Data",
-            "type": "array"
-          },
-          "recent_transfers": {
-            "items": {
-              "$ref": "#/components/schemas/OwnerRecentTransfer"
-            },
-            "title": "Recent Transfers",
-            "type": "array"
-          },
-          "store": {
-            "$ref": "#/components/schemas/OwnerStoreSummary"
-          }
-        },
-        "required": [
-          "store",
-          "period",
-          "prev_label",
-          "period_start",
-          "period_end",
-          "company_rows",
-          "period_count",
-          "period_volume",
-          "period_fees",
-          "period_tax",
-          "period_over_short",
-          "prev_count",
-          "prev_volume",
-          "daily_labels",
-          "over_short_data",
-          "receipts_data",
-          "recent_transfers"
-        ],
-        "title": "OwnerStoreDetailResponse",
-        "type": "object"
-      },
-      "OwnerStoreRow": {
-        "additionalProperties": false,
-        "description": "One store in the owner's umbrella, decorated with period-scoped\noperational stats (transfers / volume / over-short) and the\ncompany mix that drove that volume.",
-        "properties": {
-          "companies": {
-            "items": {
-              "$ref": "#/components/schemas/OwnerStoreCompanyChip"
-            },
-            "title": "Companies",
-            "type": "array"
-          },
-          "over_short": {
-            "title": "Over Short",
-            "type": "number"
-          },
-          "report_count": {
-            "title": "Report Count",
-            "type": "integer"
-          },
-          "store_id": {
-            "title": "Store Id",
-            "type": "integer"
-          },
-          "store_name": {
-            "title": "Store Name",
-            "type": "string"
-          },
-          "store_slug": {
-            "title": "Store Slug",
-            "type": "string"
-          },
-          "transfer_count": {
-            "title": "Transfer Count",
-            "type": "integer"
-          },
-          "volume": {
-            "title": "Volume",
-            "type": "number"
-          }
-        },
-        "required": [
-          "store_id",
-          "store_name",
-          "store_slug",
-          "transfer_count",
-          "volume",
-          "over_short",
-          "report_count",
-          "companies"
-        ],
-        "title": "OwnerStoreRow",
-        "type": "object"
-      },
-      "OwnerStoreSummary": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "plan": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Plan"
-          },
-          "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slug"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "slug",
-          "plan"
-        ],
-        "title": "OwnerStoreSummary",
-        "type": "object"
-      },
-      "OwnerStoreVolume": {
-        "additionalProperties": false,
-        "properties": {
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "volume": {
-            "title": "Volume",
-            "type": "number"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "count",
-          "volume"
-        ],
-        "title": "OwnerStoreVolume",
-        "type": "object"
-      },
-      "OwnerUnlinkRequest": {
-        "additionalProperties": false,
-        "description": "POST body for /owner/unlink/{store_id}. Empty schema today\n(the store_id is in the path), but `extra=\"forbid\"` keeps it\nexplicit + future-extensible.",
-        "properties": {},
-        "title": "OwnerUnlinkRequest",
-        "type": "object"
-      },
-      "OwnerUserListResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "page": {
-            "title": "Page",
-            "type": "integer"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/OwnerUserRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          },
-          "total_pages": {
-            "title": "Total Pages",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "rows",
-          "total",
-          "page",
-          "total_pages"
-        ],
-        "title": "OwnerUserListResponse",
-        "type": "object"
-      },
-      "OwnerUserRow": {
-        "additionalProperties": false,
-        "properties": {
-          "full_name": {
-            "title": "Full Name",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "is_active": {
-            "title": "Is Active",
-            "type": "boolean"
-          },
-          "role": {
-            "title": "Role",
-            "type": "string"
-          },
-          "store_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Store Id"
-          },
-          "store_name": {
-            "title": "Store Name",
-            "type": "string"
-          },
-          "username": {
-            "title": "Username",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "username",
-          "full_name",
-          "role",
-          "is_active",
-          "store_id",
-          "store_name"
-        ],
-        "title": "OwnerUserRow",
         "type": "object"
       },
       "PLAcceptRequest": {
@@ -20907,20 +19093,6 @@
           "code"
         ],
         "title": "RecoveryLoginRequest",
-        "type": "object"
-      },
-      "RedeemConnectCodeResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "owner_name": {
-            "title": "Owner Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "owner_name"
-        ],
-        "title": "RedeemConnectCodeResponse",
         "type": "object"
       },
       "ReferralCodeResponse": {
@@ -25831,8 +24003,7 @@
           "role": {
             "enum": [
               "admin",
-              "employee",
-              "owner"
+              "employee"
             ],
             "title": "Role",
             "type": "string"
@@ -26301,74 +24472,6 @@
         "title": "SuperadminMaintenanceRequest",
         "type": "object"
       },
-      "SuperadminOwnerLinkCreateRequest": {
-        "additionalProperties": false,
-        "description": "POST body for /superadmin/stores/{id}/owner-links \u2014 connect\nan existing owner login to a store on the customer's\ninstruction (concierge onboarding).",
-        "properties": {
-          "owner_username": {
-            "maxLength": 255,
-            "minLength": 1,
-            "title": "Owner Username",
-            "type": "string"
-          }
-        },
-        "required": [
-          "owner_username"
-        ],
-        "title": "SuperadminOwnerLinkCreateRequest",
-        "type": "object"
-      },
-      "SuperadminOwnerLinkListResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/SuperadminOwnerLinkRow"
-            },
-            "title": "Rows",
-            "type": "array"
-          }
-        },
-        "required": [
-          "rows"
-        ],
-        "title": "SuperadminOwnerLinkListResponse",
-        "type": "object"
-      },
-      "SuperadminOwnerLinkRow": {
-        "additionalProperties": false,
-        "properties": {
-          "full_name": {
-            "title": "Full Name",
-            "type": "string"
-          },
-          "is_active": {
-            "title": "Is Active",
-            "type": "boolean"
-          },
-          "linked_at": {
-            "title": "Linked At",
-            "type": "string"
-          },
-          "owner_id": {
-            "title": "Owner Id",
-            "type": "integer"
-          },
-          "username": {
-            "title": "Username",
-            "type": "string"
-          }
-        },
-        "required": [
-          "owner_id",
-          "username",
-          "full_name",
-          "is_active",
-          "linked_at"
-        ],
-        "title": "SuperadminOwnerLinkRow",
-        "type": "object"
-      },
       "SuperadminPlatformUser": {
         "additionalProperties": false,
         "properties": {
@@ -26718,7 +24821,7 @@
           },
           "initial_role": {
             "default": "admin",
-            "pattern": "^(admin|owner)$",
+            "pattern": "^admin$",
             "title": "Initial Role",
             "type": "string"
           },
@@ -27144,6 +25247,123 @@
         "title": "SuperadminStoreListResponse",
         "type": "object"
       },
+      "SuperadminStoreMemberCreateRequest": {
+        "additionalProperties": false,
+        "description": "POST body for /superadmin/stores/{id}/members: an existing\nstore login (username or email) starts working at this store\nwith ``role``. No approval: the superadmin adds directly.",
+        "properties": {
+          "identifier": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Identifier",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "employee"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "identifier",
+          "role"
+        ],
+        "title": "SuperadminStoreMemberCreateRequest",
+        "type": "object"
+      },
+      "SuperadminStoreMemberListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SuperadminStoreMemberRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "SuperadminStoreMemberListResponse",
+        "type": "object"
+      },
+      "SuperadminStoreMemberRow": {
+        "additionalProperties": false,
+        "description": "A person who works at this store besides their own store\n(``StoreMember``).",
+        "properties": {
+          "added_at": {
+            "title": "Added At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "home_store_id": {
+            "title": "Home Store Id",
+            "type": "integer"
+          },
+          "home_store_name": {
+            "title": "Home Store Name",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "full_name",
+          "email",
+          "role",
+          "is_active",
+          "home_store_id",
+          "home_store_name",
+          "added_at"
+        ],
+        "title": "SuperadminStoreMemberRow",
+        "type": "object"
+      },
+      "SuperadminStoreMemberUpdateRequest": {
+        "additionalProperties": false,
+        "description": "PATCH body for /superadmin/stores/{id}/members/{user_id}.",
+        "properties": {
+          "role": {
+            "enum": [
+              "admin",
+              "employee"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "SuperadminStoreMemberUpdateRequest",
+        "type": "object"
+      },
       "SuperadminStoreRow": {
         "additionalProperties": false,
         "description": "One store on the platform-wide stores list. Fields chosen to\ncover the legacy `/superadmin/stores` table view: identity,\nplan, trial state, retention timer, and Stripe linkage.",
@@ -27501,17 +25721,6 @@
           "full_name": {
             "title": "Full Name",
             "type": "string"
-          },
-          "owner_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Owner Id"
           },
           "permissions": {
             "items": {
@@ -30749,84 +28958,6 @@
         ]
       }
     },
-    "/admin/redeem-connect-code": {
-      "post": {
-        "description": "Store admin redeems an owner connect code to link this store\nto the owner's umbrella. Creates StoreOwnerLink + marks code used.",
-        "operationId": "redeem_connect_code_route_admin_redeem_connect_code_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RedeemConnectCodeResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Redeem Connect Code Route",
-        "tags": [
-          "admin"
-        ]
-      }
-    },
     "/admin/referrals": {
       "get": {
         "description": "Self-service referral payload for the principal's store.\nLazily mints a ReferralCode if missing (per CLAUDE.md\ninvariant #12 \u2014 paid plans only; trial \u2192 409). Powers\n/app/account/referrals.",
@@ -31034,7 +29165,7 @@
     },
     "/admin/roles/{role_id}": {
       "delete": {
-        "description": "Delete a role. Members KEEP their current access and simply\nstop being tracked \u2014 deleting a label must never change what\nanyone can do, in either direction.",
+        "description": "Delete a role nobody holds. A role still given to someone is\na 409 naming them (owner, 2026-12-04): give them another role\nfirst.",
         "operationId": "delete_role_route_admin_roles__role_id__delete",
         "parameters": [
           {
@@ -34091,7 +32222,7 @@
     },
     "/auth/activity": {
       "get": {
-        "description": "Cross-store activity feed for the current user. Returns\nevery `OperatorAuditLog` + `TransferAudit` row authored by\n`claims[\"sub\"]`, paginated 50/page newest-first. Available\nto every authed role (employee / admin / owner / superadmin)\n\u2014 a cashier sees their own transfers; an admin sees their\ntransfers + admin actions; an owner who's worked behind the\ncounter at multiple stores sees rows from every store with\n`store_name` attached for disambiguation.",
+        "description": "Cross-store activity feed for the current user. Returns\nevery `OperatorAuditLog` + `TransferAudit` row authored by\n`claims[\"sub\"]`, paginated 50/page newest-first. Available\nto every authed role (employee / admin / superadmin)\n\u2014 a cashier sees their own transfers; an admin sees their\ntransfers + admin actions; someone who works at several\nstores sees rows from every store with\n`store_name` attached for disambiguation.",
         "operationId": "get_my_activity_route_auth_activity_get",
         "parameters": [
           {
@@ -34758,7 +32889,7 @@
     },
     "/auth/my-stores": {
       "get": {
-        "description": "The stores this owner can switch into \u2014 feeds the Switch\nStore modal (name + address search happens client-side).\n\nAn accountant gets the stores their sign-in is linked to\n(``Services/linked_logins.py``), their current one included;\none row means there is nothing to switch to.",
+        "description": "The stores this login can switch into \u2014 feeds the Switch\nStore popup (name + address search happens client-side).\n\nAn accountant gets the stores their sign-in is linked to\n(``Services/linked_logins.py``); a store admin or employee their\nown store and the stores they are a member of. The current one is\nincluded; one row means there is nothing to switch to. Any other\nlogin (the platform's) has no stores to switch between: 403.",
         "operationId": "my_stores_route_auth_my_stores_get",
         "parameters": [
           {
@@ -34817,80 +32948,6 @@
           }
         },
         "summary": "My Stores Route",
-        "tags": [
-          "auth"
-        ]
-      },
-      "post": {
-        "description": "An existing owner adds a NEW store under their umbrella\n(U-5a \u2014 the Switch Store modal's \"+\" button). Creates the\nStore with the standard trial window + the StoreOwnerLink\nrow; no User row \u2014 the owner enters via /auth/switch-store\nand builds that store's team from inside it. Accepts base\nowner tokens AND owner-context store tokens (same rule as\nswitching).",
-        "operationId": "owner_add_store_route_auth_my_stores_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OwnerAddStoreRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SwitchableStoreRow"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Add Store Route",
         "tags": [
           "auth"
         ]
@@ -35672,7 +33729,7 @@
     },
     "/auth/referral/{code}": {
       "get": {
-        "description": "Resolve a referral code so the SPA's /signup page can show\nthe green '$X off your first paid month' banner. Returns 404\nwhen the code isn't recognised \u2014 matches the legacy Jinja\nbehaviour where an unknown code silently dropped without a\nbanner. The actual application-of-credit happens at signup\ntime inside `create_store_and_owner`.",
+        "description": "Resolve a referral code so the SPA's /signup page can show\nthe green '$X off your first paid month' banner. Returns 404\nwhen the code isn't recognised \u2014 matches the legacy Jinja\nbehaviour where an unknown code silently dropped without a\nbanner. The actual application-of-credit happens at signup\ntime inside `create_store_and_admin`.",
         "operationId": "referral_preview_route_auth_referral__code__get",
         "parameters": [
           {
@@ -35824,7 +33881,7 @@
     },
     "/auth/session-status": {
       "get": {
-        "description": "Store-gate status for the authed user's SPA shell (PR C).\n\nEvery authed role calls this on app load so the chrome can decide\nwhether to gate the user out of the app to a \"re-subscribe\" /\n\"suspended\" screen. Read-only \u2014 no login/token logic, no writes.\n\nReturns ``{gated, reason, plan, store_name}``:\n  * ``gated``  \u2014 True when the store is frozen or its subscription\n    has fully lapsed (see ``store_gate_status``).\n  * ``reason`` \u2014 \"frozen\" | \"subscription\" | \"\".\n  * ``plan``   \u2014 the store's plan slug (for the re-subscribe copy).\n  * ``store_name`` \u2014 shown on the gate screen.\n\nA superadmin (no ``store_id``) is never gated \u2014 they operate the\nplatform, not a store.\n\nAlso carries the store's ``business_type`` and the module flags\ncurrently ON (``features``) so the shell can decide which nav\nsections and routes to render \u2014 a convenience store doesn't see\nthe money-transfer ledger it never uses. Store-less principals\n(superadmin, owner) get every module.\n\n``features`` is further intersected with the user's per-user\n``module_access`` grants (U-3) \u2014 an admin/employee restricted\nto specific modules sees only those. Owners (including owners\nswitched into a store \u2014 sub resolves to the owner row) and\nsuperadmin are never restricted.\n\n``timezone`` is the IANA zone every date and time in the SPA\nrenders in, and the zone \"today\" is read in: the store's\n(Settings \u2192 General), else the person's own (store-less\nprincipals: superadmin, owner portfolio), else \"\" \u2014 the\ndevice's zone.\n\n``permissions`` is the principal's LIVE effective list \u2014 the\nsame resolution ``permissions_for`` bakes into a token at login,\nread from Casbin now. The SPA gates its nav and routes on the\n``perms`` claim cached at login, and an access token outlives a\npermission change by up to its TTL (the overlay write revokes\nthe refresh row, not the access token \u2014 ``get_principal`` is\ndeliberately DB-free). The API already enforces live, so this\nis how the chrome catches up on the next shell load instead of\nshowing a page the API will 403. Owner switch-store tokens keep\ntheir role-only resolution (see the Auth INVARIANTS).",
+        "description": "Store-gate status for the authed user's SPA shell (PR C).\n\nEvery authed role calls this on app load so the chrome can decide\nwhether to gate the user out of the app to a \"re-subscribe\" /\n\"suspended\" screen. Read-only \u2014 no login/token logic, no writes.\n\nReturns ``{gated, reason, plan, store_name}``:\n  * ``gated``  \u2014 True when the store is frozen or its subscription\n    has fully lapsed (see ``store_gate_status``).\n  * ``reason`` \u2014 \"frozen\" | \"subscription\" | \"\".\n  * ``plan``   \u2014 the store's plan slug (for the re-subscribe copy).\n  * ``store_name`` \u2014 shown on the gate screen.\n\nA superadmin (no ``store_id``) is never gated \u2014 they operate the\nplatform, not a store.\n\nAlso carries the store's ``business_type`` and the module flags\ncurrently ON (``features``) so the shell can decide which nav\nsections and routes to render \u2014 a convenience store doesn't see\nthe money-transfer ledger it never uses. Store-less principals\n(the platform's logins) get every module.\n\n``features`` is further intersected with the user's per-user\n``module_access`` grants (U-3) \u2014 an admin/employee restricted\nto specific modules sees only those. The superadmin is never\nrestricted.\n\n``timezone`` is the IANA zone every date and time in the SPA\nrenders in, and the zone \"today\" is read in: the store's\n(Settings \u2192 General), else the person's own (store-less\nprincipals: the platform's logins), else \"\" \u2014 the\ndevice's zone.\n\n``permissions`` is the principal's LIVE effective list \u2014 the\nsame resolution ``permissions_for`` bakes into a token at login,\nread from Casbin now. The SPA gates its nav and routes on the\n``perms`` claim cached at login, and an access token outlives a\npermission change by up to its TTL (the overlay write revokes\nthe refresh row, not the access token \u2014 ``get_principal`` is\ndeliberately DB-free). The API already enforces live, so this\nis how the chrome catches up on the next shell load instead of\nshowing a page the API will 403.",
         "operationId": "session_status_route_auth_session_status_get",
         "parameters": [
           {
@@ -36137,48 +34194,6 @@
         ]
       }
     },
-    "/auth/signup/owner": {
-      "post": {
-        "description": "Self-service signup for a multi-store owner. Creates a User\nwith `role=\"owner\"` and `store_id=None`. Owners then connect to\nindividual stores via invite codes from /owner/locations.\n\nMirrors the legacy /signup/owner Flask form's contract:\n  \u2022 full_name, email normalised (stripped, email lowered)\n  \u2022 email collision (any null-store user OR any per-store admin)\n    returns 409 with the same friendly message\n  \u2022 returns a JWT scoped to the owner so the SPA drops the user\n    straight onto /owner/dashboard\n\nHonors the SIGNUP_CLOSED env var: when \"1\" we 503 every\nrequest so an attacker hitting the API directly can't bypass\nthe legacy /signup/owner HTML guard.",
-        "operationId": "signup_owner_route_auth_signup_owner_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OwnerSignupRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OwnerSignupResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Signup Owner Route",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
     "/auth/store-by-slug/{slug}": {
       "get": {
         "description": "Public store lookup for the SPA's per-store login page.\nMirrors the legacy `/login/<slug>` route's \"store must exist\n+ be active\" guard \u2014 inactive / unknown slugs return 404 so\nthe SPA shows the same opaque-not-found shell.\n\nReturns just the public-safe fields (id, name, slug). No\nprivate detail (Stripe IDs, plan, retention dates) is exposed\nhere \u2014 that lives behind the JWT-protected /admin/store-info\nendpoint.",
@@ -36224,7 +34239,7 @@
     },
     "/auth/switch-store": {
       "post": {
-        "description": "Enter one of the owner's stores: issue a store-scoped admin\ntoken so the owner gets the exact store view their team sees.\n\nAn accountant switches to their own login at another store\ninstead (``_accountant_switch_store``).",
+        "description": "Enter another store. An accountant switches to their own login\nat that store (``_accountant_switch_store``); a store admin or\nemployee gets a token for the same login with the role they hold\nthere (``_member_switch_store``). Any other login: 403.",
         "operationId": "switch_store_route_auth_switch_store_post",
         "parameters": [
           {
@@ -49019,1489 +47034,6 @@
         ]
       }
     },
-    "/owner/activity": {
-      "get": {
-        "description": "Activity stream across all stores in the owner's umbrella.\nMerges OperatorAuditLog + TransferAudit, newest first, paged over\nevery row (``paginate_merged``).",
-        "operationId": "owner_activity_route_owner_activity_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "store_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 1,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Store Id"
-            }
-          },
-          {
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "default": "",
-              "maxLength": 100,
-              "title": "Q",
-              "type": "string"
-            }
-          },
-          {
-            "description": "1-based page number",
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "description": "1-based page number",
-              "minimum": 1,
-              "title": "Page",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Rows per page (1 to 200)",
-            "in": "query",
-            "name": "per_page",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "description": "Rows per page (1 to 200)",
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Per Page",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OwnerActivityListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Activity Route",
-        "tags": [
-          "owner"
-        ]
-      }
-    },
-    "/owner/billing": {
-      "get": {
-        "description": "Subscription state for every store in the owner's umbrella.\n\nRead-only by design: subscriptions are per-store, so acting on\none (subscribe, Stripe portal) happens inside that store where\nits Stripe customer lives. This page answers \"what am I paying\nacross all of them, and is anything about to lapse?\" without\nswitching into each store in turn.\n\nGated on `settings.read` \u2014 the same permission that guards a\nsingle store's subscription page.",
-        "operationId": "owner_billing_route_owner_billing_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OwnerBillingResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Billing Route",
-        "tags": [
-          "owner"
-        ]
-      }
-    },
-    "/owner/bulk-add-user": {
-      "post": {
-        "description": "Create the same login at every store in ``body.store_ids``\nthat's actually in the owner's umbrella. Per-store outcomes\n(created / skipped / rejected) come back in the response so\nthe SPA can show a result table; we don't 4xx the whole\nrequest just because one store collided.",
-        "operationId": "owner_bulk_add_user_route_owner_bulk_add_user_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OwnerBulkAddUserRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OwnerBulkAddUserResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Bulk Add User Route",
-        "tags": [
-          "owner"
-        ]
-      }
-    },
-    "/owner/bulk-permissions": {
-      "post": {
-        "description": "Push a template store's Employee matrix onto several stores\nat once. Every store named is written in ONE transaction, so a\npush lands everywhere or nowhere; a store outside the umbrella\nis reported as rejected and the rest still go through. A store\nwhose matrix already matches is left alone (no row, no audit\nentry) and reports ``changes: 0``.",
-        "operationId": "owner_bulk_permissions_route_owner_bulk_permissions_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OwnerBulkPermissionsRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OwnerBulkPermissionsResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Bulk Permissions Route",
-        "tags": [
-          "owner"
-        ]
-      }
-    },
-    "/owner/connect-codes": {
-      "get": {
-        "description": "Every code the owner has minted (active + redeemed +\nrevoked + expired). Newest first.",
-        "operationId": "owner_connect_codes_list_route_owner_connect_codes_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OwnerConnectCodeListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Connect Codes List Route",
-        "tags": [
-          "owner"
-        ]
-      },
-      "post": {
-        "description": "Mint a new 8-character connect code with a 7-day TTL.\nOwner shares the code with the store admin out of band; the\nstore admin redeems it on their settings page to link the\nstore to the owner's umbrella.",
-        "operationId": "owner_connect_codes_generate_route_owner_connect_codes_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OwnerConnectCodeResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Connect Codes Generate Route",
-        "tags": [
-          "owner"
-        ]
-      }
-    },
-    "/owner/connect-codes/{code_id}/revoke": {
-      "post": {
-        "description": "Revoke an unredeemed code so the recipient can't use it.\nAlready-redeemed codes can't be revoked \u2014 that disconnect\nflow is /owner/unlink/{store_id} instead.",
-        "operationId": "owner_connect_codes_revoke_route_owner_connect_codes__code_id__revoke_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "code_id",
-            "required": true,
-            "schema": {
-              "title": "Code Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OwnerConnectCodeResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Connect Codes Revoke Route",
-        "tags": [
-          "owner"
-        ]
-      }
-    },
-    "/owner/cross-store-defaults": {
-      "post": {
-        "description": "Push the picked field defaults (fed-tax-rate, timezone,\nbusiness hours, etc.) to every store in ``body.store_ids``\nthat's in the owner's umbrella. Per-store outcomes\n(updated / rejected) come back in the response so the SPA\ncan show a result table; one validation failure doesn't\nfail the whole batch. Stores outside the umbrella surface\nas ``rejected``.",
-        "operationId": "owner_cross_store_defaults_route_owner_cross_store_defaults_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OwnerCrossStoreDefaultsRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OwnerCrossStoreResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Cross Store Defaults Route",
-        "tags": [
-          "owner"
-        ]
-      }
-    },
-    "/owner/dashboard": {
-      "get": {
-        "description": "Owner dashboard payload \u2014 KPIs, multi-store rollup, daily\nseries, return-check aging. Delegates to the existing\n`dashboard_context` Service so the SPA + legacy template can\ndiverge later without forking aggregation logic.",
-        "operationId": "owner_dashboard_route_owner_dashboard_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "period",
-            "required": false,
-            "schema": {
-              "default": "month",
-              "title": "Period",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OwnerDashboardResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Dashboard Route",
-        "tags": [
-          "owner"
-        ]
-      }
-    },
-    "/owner/locations": {
-      "get": {
-        "operationId": "owner_locations_route_owner_locations_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "period",
-            "required": false,
-            "schema": {
-              "default": "month",
-              "pattern": "^(today|month|year)$",
-              "title": "Period",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Case-insensitive substring on store name",
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "default": "",
-              "description": "Case-insensitive substring on store name",
-              "title": "Q",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OwnerLocationsResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Locations Route",
-        "tags": [
-          "owner"
-        ]
-      }
-    },
-    "/owner/pl-rollup": {
-      "get": {
-        "description": "Side-by-side monthly P&L for every store in the owner umbrella.\nMirrors the legacy /owner/pl-rollup view \u2014 one row per store with\nrevenue / purchases / expenses / over-short / net-income, plus a\ntotals footer. Rows sort by net income desc.\n\n`year` / `month` default to the current month when omitted. The\nresponse echoes them back so the SPA's pager has the canonical\nserver-side values regardless of what the URL carried.\n\n`year_choices` lists every year with at least one P&L row across\nthe umbrella so the UI can render a year-dropdown without a\nsecond roundtrip.",
-        "operationId": "owner_pl_rollup_route_owner_pl_rollup_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "year",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maximum": 2100,
-                  "minimum": 2000,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Year"
-            }
-          },
-          {
-            "in": "query",
-            "name": "month",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maximum": 12,
-                  "minimum": 1,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Month"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OwnerPLRollupResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Pl Rollup Route",
-        "tags": [
-          "owner"
-        ]
-      }
-    },
-    "/owner/reports": {
-      "get": {
-        "description": "Owner-prefixed report-center index. Same `_REPORT_CATEGORIES`\nregistry the admin index uses, but with `endpoint_prefix='owner_'`\nso each report's drilldown URL points at the owner-mirror Flask\nroute (the registered owner-side report renderers).\n\nOwner role required \u2014 admin or employee callers fall back to\n/api/v2/reports.",
-        "operationId": "owner_reports_route_owner_reports_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReportListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Reports Route",
-        "tags": [
-          "owner"
-        ]
-      }
-    },
-    "/owner/store/{store_id}": {
-      "get": {
-        "description": "Drill-down view for a single store the owner is linked to.\nRead-only. Returns period KPIs, the company breakdown, the\n30-day over/short + receipts series, and recent activity.",
-        "operationId": "owner_store_detail_route_owner_store__store_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "store_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Store Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "period",
-            "required": false,
-            "schema": {
-              "default": "month",
-              "title": "Period",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OwnerStoreDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Store Detail Route",
-        "tags": [
-          "owner"
-        ]
-      }
-    },
-    "/owner/store/{store_id}/permissions": {
-      "get": {
-        "description": "Get the permission matrix for a specific store in the owner's\numbrella. Shows per-store overrides if any, else global defaults.",
-        "operationId": "owner_store_permissions_route_owner_store__store_id__permissions_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "store_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Store Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorePermissionMatrix"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Store Permissions Route",
-        "tags": [
-          "owner"
-        ]
-      },
-      "put": {
-        "description": "Replace the Employee matrix of one store in the owner's\numbrella. The Admin row is the platform's.",
-        "operationId": "owner_update_store_permissions_route_owner_store__store_id__permissions_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "store_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Store Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PermissionMatrixBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorePermissionMatrix"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Update Store Permissions Route",
-        "tags": [
-          "owner"
-        ]
-      }
-    },
-    "/owner/store/{store_id}/permissions/reset": {
-      "post": {
-        "description": "Reset a role's permissions to global defaults for a store\nin the owner's umbrella.",
-        "operationId": "owner_reset_store_permissions_route_owner_store__store_id__permissions_reset_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "store_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Store Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResetRoleBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorePermissionMatrix"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Reset Store Permissions Route",
-        "tags": [
-          "owner"
-        ]
-      }
-    },
-    "/owner/unlink/{store_id}": {
-      "post": {
-        "description": "Disconnect a store from the owner umbrella. Removes the\nStoreOwnerLink row; the store keeps all its data (transfers,\nP&L, etc.) but the owner can no longer see it.",
-        "operationId": "owner_unlink_store_route_owner_unlink__store_id__post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "store_id",
-            "required": true,
-            "schema": {
-              "title": "Store Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OwnerUnlinkRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Unlink Store Route",
-        "tags": [
-          "owner"
-        ]
-      }
-    },
-    "/owner/users": {
-      "get": {
-        "description": "List users across all stores in the owner's umbrella.\nOptional store_id filter narrows to one store.",
-        "operationId": "owner_users_route_owner_users_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "store_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 1,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Store Id"
-            }
-          },
-          {
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "default": "",
-              "maxLength": 100,
-              "title": "Q",
-              "type": "string"
-            }
-          },
-          {
-            "description": "1-based page number",
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "description": "1-based page number",
-              "minimum": 1,
-              "title": "Page",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Rows per page (1 to 200)",
-            "in": "query",
-            "name": "per_page",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "description": "Rows per page (1 to 200)",
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Per Page",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OwnerUserListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Owner Users Route",
-        "tags": [
-          "owner"
-        ]
-      }
-    },
     "/posimport/agent-keys": {
       "get": {
         "operationId": "list_agent_keys_route_posimport_agent_keys_get",
@@ -52408,7 +48940,7 @@
     },
     "/reports": {
       "get": {
-        "description": "Per-store report-center categories.\n\nTwo collections, kept fully separate (owner directive \u2014 MSB\nand back-office must not blur):\n  * ``msb`` (default) \u2014 the original money-services Report\n    Center (transfers, ACH, senders, P&L, logs & exports).\n  * ``store`` \u2014 the retail back-office center (day close,\n    lottery, price book, store accounting).\n\nAuth: any logged-in caller scoped to a store. Owners get the\nsame admin-side category list when viewing through their own\nstore; the owner-prefix variant lives at /owner/reports.",
+        "description": "Per-store report-center categories.\n\nTwo collections, kept fully separate (owner directive \u2014 MSB\nand back-office must not blur):\n  * ``msb`` (default) \u2014 the original money-services Report\n    Center (transfers, ACH, senders, P&L, logs & exports).\n  * ``store`` \u2014 the retail back-office center (day close,\n    lottery, price book, store accounting).\n\nAuth: any logged-in caller scoped to a store.",
         "operationId": "list_reports_route_reports_get",
         "parameters": [
           {
@@ -60428,10 +56960,10 @@
         ]
       }
     },
-    "/superadmin/stores/{store_id}/owner-links": {
+    "/superadmin/stores/{store_id}/members": {
       "get": {
-        "description": "Owners connected to this store (home-store links included).",
-        "operationId": "store_owner_links_route_superadmin_stores__store_id__owner_links_get",
+        "description": "People who work at this store besides their own store.",
+        "operationId": "store_members_route_superadmin_stores__store_id__members_get",
         "parameters": [
           {
             "in": "path",
@@ -60481,7 +57013,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SuperadminOwnerLinkListResponse"
+                  "$ref": "#/components/schemas/SuperadminStoreMemberListResponse"
                 }
               }
             },
@@ -60498,14 +57030,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Store Owner Links Route",
+        "summary": "Store Members Route",
         "tags": [
           "superadmin"
         ]
       },
       "post": {
-        "description": "Connect an existing owner login to this store. The target\nuser must be role=owner and active; duplicates return 409.",
-        "operationId": "store_owner_link_create_route_superadmin_stores__store_id__owner_links_post",
+        "description": "An existing store login starts working at this store too.\n\n``identifier`` is the person's username or email. Exactly one\nlogin must match: an email two logins share is a 409 that asks\nfor the username instead.",
+        "operationId": "store_member_create_route_superadmin_stores__store_id__members_post",
         "parameters": [
           {
             "in": "path",
@@ -60554,7 +57086,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SuperadminOwnerLinkCreateRequest"
+                "$ref": "#/components/schemas/SuperadminStoreMemberCreateRequest"
               }
             }
           },
@@ -60565,7 +57097,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SuperadminOwnerLinkListResponse"
+                  "$ref": "#/components/schemas/SuperadminStoreMemberListResponse"
                 }
               }
             },
@@ -60582,16 +57114,16 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Store Owner Link Create Route",
+        "summary": "Store Member Create Route",
         "tags": [
           "superadmin"
         ]
       }
     },
-    "/superadmin/stores/{store_id}/owner-links/{owner_id}": {
+    "/superadmin/stores/{store_id}/members/{user_id}": {
       "delete": {
-        "description": "Disconnect an owner from a store (on customer instruction).\nWon't remove an owner's link to their HOME store \u2014 that pairing\nis the account's anchor; deactivate the owner instead.",
-        "operationId": "store_owner_link_delete_route_superadmin_stores__store_id__owner_links__owner_id__delete",
+        "description": "The person stops working at this store. Their own store and\nlogin are untouched; a session here ends on its next call.",
+        "operationId": "store_member_delete_route_superadmin_stores__store_id__members__user_id__delete",
         "parameters": [
           {
             "in": "path",
@@ -60605,11 +57137,11 @@
           },
           {
             "in": "path",
-            "name": "owner_id",
+            "name": "user_id",
             "required": true,
             "schema": {
               "minimum": 1,
-              "title": "Owner Id",
+              "title": "User Id",
               "type": "integer"
             }
           },
@@ -60651,7 +57183,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SuperadminOwnerLinkListResponse"
+                  "$ref": "#/components/schemas/SuperadminStoreMemberListResponse"
                 }
               }
             },
@@ -60668,7 +57200,101 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Store Owner Link Delete Route",
+        "summary": "Store Member Delete Route",
+        "tags": [
+          "superadmin"
+        ]
+      },
+      "patch": {
+        "description": "Change the person's role at this store. Their session here\nends on its next call (the live principal re-checks the role).",
+        "operationId": "store_member_update_route_superadmin_stores__store_id__members__user_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Store Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuperadminStoreMemberUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuperadminStoreMemberListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Store Member Update Route",
         "tags": [
           "superadmin"
         ]
@@ -60676,7 +57302,7 @@
     },
     "/superadmin/stores/{store_id}/permissions": {
       "get": {
-        "description": "Permission matrix for a specific store. Superadmin can see\nand edit admin + employee roles.",
+        "description": "Permission matrix for a specific store. Superadmin sees\nadmin + employee and edits employee (the Admin follows modules).",
         "operationId": "superadmin_store_permissions_route_superadmin_stores__store_id__permissions_get",
         "parameters": [
           {
@@ -60750,7 +57376,7 @@
         ]
       },
       "put": {
-        "description": "Replace a store's matrix for the admin and/or employee role.",
+        "description": "Replace a store's Employee matrix. The Admin follows the\nstore's modules and is never edited (403).",
         "operationId": "superadmin_update_store_permissions_route_superadmin_stores__store_id__permissions_put",
         "parameters": [
           {
@@ -61215,7 +57841,7 @@
     },
     "/superadmin/users/{user_id}/change-role": {
       "post": {
-        "description": "Change a user's role. Valid roles: admin, employee, owner.\n\nEnds the person's sessions (their next call signs them out and\nthe new role applies at the next login, the same as the store-\nadmin path). Promoting to ``owner`` also links their home store\ninto the owner umbrella, the shape self-service signup and the\nstore-create route produce, so the store switcher works at\nonce.",
+        "description": "Change a user's role. Valid roles: admin, employee.\n\nEnds the person's sessions (their next call signs them out and\nthe new role applies at the next login, the same as the store-\nadmin path).",
         "operationId": "change_user_role_route_superadmin_users__user_id__change_role_post",
         "parameters": [
           {

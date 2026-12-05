@@ -30,7 +30,6 @@ const RENAMED_SECTIONS: Record<string, string> = {
   finance: "money",
   displays: "setup",
   platform: "setup",
-  owner: "stores",
 };
 
 export default function SectionHub() {

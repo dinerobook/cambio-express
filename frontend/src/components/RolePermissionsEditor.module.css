@@ -22,3 +22,11 @@
 .locked {
   color: var(--db-text-muted);
 }
+
+/* Why a role is view only, under its title (the Admin follows the
+ * store's modules). */
+.roleNote {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  color: var(--db-text-muted);
+}

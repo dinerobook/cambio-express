@@ -20,7 +20,6 @@ vi.mock("../api/account", () => ({
   changePassword: vi.fn(), deletePasskey: vi.fn(), registerPasskey: vi.fn(),
   updateProfile: vi.fn(), updateStoreInfo: vi.fn(),
 }));
-vi.mock("../api/owner", () => ({ redeemConnectCode: vi.fn() }));
 
 function signIn(role: string, permissions: string[]) {
   window.localStorage.setItem("db.identity", JSON.stringify({
@@ -43,7 +42,6 @@ describe("<Settings>: the person's own tabs", () => {
     for (const [role, perms] of [
       ["employee", ["transfers.read"]],
       ["admin", ["settings.read", "settings.update"]],
-      ["owner", ["settings.read", "settings.update"]],
       ["superadmin", []],
     ] as const) {
       signIn(role, [...perms]);
@@ -76,12 +74,6 @@ describe("<Settings>: the store's tabs follow route access", () => {
     signIn("admin", ["settings.read", "settings.update"]);
     renderAt("/settings/billing");
     expect(tabs()).toEqual(["General", "Money services", "Billing", "Referrals"]);
-  });
-
-  it("an owner pays per store, so no Billing at the umbrella level", () => {
-    signIn("owner", ["settings.read", "settings.update"]);
-    renderAt("/settings/general");
-    expect(tabs()).toEqual(["General"]);
   });
 });
 

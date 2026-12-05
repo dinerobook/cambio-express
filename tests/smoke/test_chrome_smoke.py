@@ -34,14 +34,6 @@ _ADMIN_SPA_ROUTES = [
 ]
 
 
-_OWNER_SPA_ROUTES = [
-    "/app/owner/dashboard",
-    "/app/owner/locations",
-    "/app/owner/pl-rollup",
-    "/app/owner/reports",
-]
-
-
 # ── Pages render with no uncaught JS errors ─────────────────────
 
 
@@ -51,15 +43,6 @@ def test_admin_page_loads_without_js_errors(admin_page, smoke_server, path):
     admin_page.wait_for_load_state("networkidle")
     assert not admin_page.js_errors, (
         f"page {path} threw JS errors: {admin_page.js_errors}"
-    )
-
-
-@pytest.mark.parametrize("path", _OWNER_SPA_ROUTES)
-def test_owner_page_loads_without_js_errors(owner_page, smoke_server, path):
-    owner_page.goto(smoke_server + path)
-    owner_page.wait_for_load_state("networkidle")
-    assert not owner_page.js_errors, (
-        f"page {path} threw JS errors: {owner_page.js_errors}"
     )
 
 
@@ -91,17 +74,6 @@ def test_admin_user_menu_dropdown_opens(admin_page, smoke_server):
     assert admin_page.get_by_role("menuitem", name="Notifications").first.is_visible()
     assert admin_page.get_by_role("menuitem", name="Sign out").first.is_visible()
     assert not admin_page.js_errors
-
-
-def test_owner_user_menu_dropdown_opens(owner_page, smoke_server):
-    """Owner-shell equivalent of the admin user-menu smoke."""
-    owner_page.goto(smoke_server + "/app/owner/dashboard")
-    owner_page.wait_for_load_state("networkidle")
-    _open_user_menu(owner_page)
-    assert owner_page.get_by_role("menuitem", name="Profile").first.is_visible()
-    assert owner_page.get_by_role("menuitem", name="Notifications").first.is_visible()
-    assert owner_page.get_by_role("menuitem", name="Sign out").first.is_visible()
-    assert not owner_page.js_errors
 
 
 # ── Critical entry-point: +New Transfer ─────────────────────────

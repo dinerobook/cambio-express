@@ -1,18 +1,15 @@
-import { useLocation } from "react-router-dom";
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
 import { fmtMoney2, fmtNumber } from "../../lib/formatters";
 
 export default function SalesByService() {
   // Flask slug: sales-by-service-type. API endpoint: sales-by-service.
-  const isOwner = useLocation().pathname.startsWith("/owner/");
-  const baseRoute = isOwner ? "/owner/reports" : "/reports";
   return (
     <ReportDrilldown
       apiSlug="sales-by-service"
       title="reportName.sales_by_service"
       resultUnit="rep.unit.service_type"
-      backTo={baseRoute}
+      backTo="/reports"
       csvUrl={`/api/v2/reports/sales-by-service-type.csv`}
       kpis={[
         { label: "rep.totalSent",     tone: "primary", value: t => fmtMoney2(Number(t.sent ?? 0)) },

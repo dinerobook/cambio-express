@@ -21,7 +21,7 @@ import pytest
 from fastapi.routing import APIRoute
 
 from tests._app import db, db_session
-from tests.conftest import login_admin, login_owner, login_superadmin
+from tests.conftest import login_admin, login_superadmin
 
 D = date(2026, 10, 1)
 
@@ -184,41 +184,48 @@ def test_own_store_still_reads_and_writes(client, test_store_id,
     assert r.get_json()["customer"]["id"] == cid
 
 
-def test_owner_reads_inside_umbrella_only(client, test_store_id,
-                                          test_admin_id):
-    from api.Modules.Tenancy.Models import StoreOwnerLink, User
+def test_a_member_of_two_stores_reads_only_the_store_on_the_token(
+    client, test_store_id, test_admin_id,
+):
+    """Working at a second store (a member row) does not widen the
+    token: the person reads the store their token is for, and switches
+    first to read the other one."""
+    from api.Modules.Tenancy.Models import StoreMember, User
 
     _seed_store_a(test_store_id, test_admin_id)
-    other_sid, _ = _other_store_admin(client)
+    other_sid, h_other = _other_store_admin(client)
     with db_session():
-        u = User(store_id=None, username="scope-owner@x.com",
-                 email="scope-owner@x.com", full_name="Owner",
-                 role="owner")
-        u.set_password("ownerpass123")
-        db.session.add(u)
-        db.session.flush()
-        db.session.add(StoreOwnerLink(owner_id=u.id, store_id=other_sid))
+        uid = db.session.query(User.id).filter_by(
+            username="admin-other@x.com").scalar()
+        db.session.add(StoreMember(user_id=uid, store_id=test_store_id,
+                                   role="admin"))
         db.session.commit()
-    h = _h(login_owner(client, "scope-owner@x.com"))
-    # Their own store answers.
+    # Signed in at their own store: the member store is still a 403.
     assert client.get(f"/api/v2/transfers?store_ids={other_sid}",
-                      headers=h).status_code == 200
-    # Someone else's store does not.
+                      headers=h_other).status_code == 200
     for url in (
         f"/api/v2/transfers?store_ids={test_store_id}",
         f"/api/v2/reports/top-customers?store_ids={test_store_id}",
         f"/api/v2/customers/search?store_id={test_store_id}&q=Maria",
         f"/api/v2/daily/{test_store_id}/{D.isoformat()}",
     ):
-        r = client.get(url, headers=h)
+        r = client.get(url, headers=h_other)
         assert r.status_code == 403, (url, r.status_code)
-    # A mixed list keeps only the owner's store.
     r = client.get(
         f"/api/v2/transfers?store_ids={test_store_id},{other_sid}",
-        headers=h,
+        headers=h_other,
     )
-    assert r.status_code == 200
-    assert r.get_json()["total"] == 0
+    assert r.status_code == 403
+    # Switched into the member store: now that one answers, and their
+    # own store is outside this token.
+    sw = client.post("/api/v2/auth/switch-store", headers=h_other,
+                     json={"store_id": test_store_id})
+    assert sw.status_code == 200, sw.text
+    h_there = _h(sw.get_json()["access_token"])
+    assert client.get(f"/api/v2/transfers?store_ids={test_store_id}",
+                      headers=h_there).status_code == 200
+    assert client.get(f"/api/v2/transfers?store_ids={other_sid}",
+                      headers=h_there).status_code == 403
 
 
 def test_superadmin_keeps_platform_reads(client, test_store_id,

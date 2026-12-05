@@ -11,7 +11,7 @@ import { resetFirstLanding } from "./workspace";
  *
  *  - `logout()` asks the server to revoke the refresh session and
  *    drop the cookies, and clears the identity hint, the PWA refresh
- *    fallback and an owner's remembered store on this device. Only
+ *    fallback and the remembered store on this device. Only
  *    clearing the identity hint left the refresh session alive: the
  *    next visit refreshed straight back in.
  *  - The React Query cache holds the last person's data (transfers,

@@ -185,25 +185,45 @@ def test_matrix_save_rolls_back_whole_when_the_audit_fails(
 def test_global_edit_signs_out_the_role_platform_wide(client, test_store_id):
     from api.Core.Permissions import reset_store_to_defaults
     sa = login_superadmin(client)
-    admin_tok = login_admin(client, test_store_id)
-    assert client.get("/api/v2/auth/me", headers=_h(admin_tok)).status_code == 200
+    _mk_user(test_store_id, "global.emp@test.com")
+    emp_tok = login_employee(client, test_store_id, "global.emp@test.com",
+                             password="pw12345678")
+    assert client.get("/api/v2/auth/me", headers=_h(emp_tok)).status_code == 200
     grid = client.get(
         "/api/v2/superadmin/permissions", headers=_h(sa),
-    ).json()["matrix"]["admin"]
+    ).json()["matrix"]["employee"]
     try:
         r = client.put(
             "/api/v2/superadmin/permissions", headers=_h(sa),
-            json={"matrix": {"admin": grid}},
+            json={"matrix": {"employee": grid}},
         )
         assert r.status_code == 200, r.text
-        assert client.get("/api/v2/auth/me", headers=_h(admin_tok)).status_code == 401
+        assert client.get("/api/v2/auth/me", headers=_h(emp_tok)).status_code == 401
     finally:
-        # Put the global admin row back exactly as it was.
+        # Put the global employee row back exactly as it was.
         client.put(
             "/api/v2/superadmin/permissions", headers=_h(sa),
-            json={"matrix": {"admin": grid}},
+            json={"matrix": {"employee": grid}},
         )
         reset_store_to_defaults(test_store_id, "employee")
+
+
+def test_global_admin_row_is_not_editable(client, test_store_id):
+    """The Admin follows each store's modules: there is no global Admin
+    row to edit, and trying signs nobody out."""
+    from api.Core.Permissions import RBAC_ACTIONS, RBAC_RESOURCES
+    sa = login_superadmin(client)
+    admin_tok = login_admin(client, test_store_id)
+    grid = {r: {a: False for a in RBAC_ACTIONS} for r in RBAC_RESOURCES}
+    r = client.put(
+        "/api/v2/superadmin/permissions", headers=_h(sa),
+        json={"matrix": {"admin": grid}},
+    )
+    assert r.status_code == 403, r.text
+    assert client.get("/api/v2/auth/me", headers=_h(admin_tok)).status_code == 200
+    assert "admin" not in client.get(
+        "/api/v2/superadmin/permissions", headers=_h(sa),
+    ).json()["matrix"]
 
 
 # ── Impersonation carries the person's own access ──

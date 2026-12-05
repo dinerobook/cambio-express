@@ -17,7 +17,7 @@ Resolution (``resolve_grants`` is the ONE entry point):
      mentions, i.e. before the first seed
 
 Superadmin bypasses all checks. A principal with no store scope
-(an owner's umbrella token) resolves against the global rows.
+resolves against the global rows.
 
 Writes: every writer replaces ONE subject's rows in ONE database
 transaction (``_replace_subject_rows``) and never goes through the
@@ -106,11 +106,6 @@ RBAC_DEFAULTS: dict[str, list[str]] = {
         # (check_cashing_manage).
         "check_cashing.create", "check_cashing.read", "check_cashing.update",
     ],
-    "owner": (
-        [f"{r}.read" for r in RBAC_RESOURCES if "read" in actions_for(r)]
-        + ["settings.create", "settings.update", "settings.delete",
-           "users.create"]
-    ),
 }
 
 # Built-in roles whose access is FIXED in code: no Casbin row, no
@@ -133,13 +128,12 @@ def is_fixed_role(role: str | None) -> bool:
 
 
 LEGACY_ROLE_PERMISSIONS: dict[str, list[str]] = {
-    "superadmin": ["platform.admin", "store.admin", "store.employee", "owner.read"],
+    "superadmin": ["platform.admin", "store.admin", "store.employee"],
     # Tickets-only platform role. Deliberately NOT in the
     # superadmin bypasses in check_permission / require_permission /
     # permissions_for — support's whole surface is the Support
     # module, gated by PLATFORM_STAFF_ROLES there.
     "support": ["platform.support"],
-    "owner": ["owner.read", "owner.admin"],
     "admin": ["store.admin", "store.employee"],
     "employee": ["store.employee"],
 }
@@ -329,6 +323,13 @@ def _resolve_grants(role: str, store_id: int) -> set[tuple[str, str]]:
     """
     if role in FIXED_ROLE_GRANTS:
         return set(FIXED_ROLE_GRANTS[role])
+    if role == "admin":
+        # The Admin follows the store's modules (owner, 2026-12-04):
+        # every area of a module the store has, plus the areas of no
+        # module. No store or global row changes it
+        # (``admin_modules``).
+        from api.Core.Permissions.admin_modules import admin_grants
+        return admin_grants(int(store_id), RBAC_RESOURCES)
     e = _get_enforcer()
     store_rules = e.get_filtered_policy(0, role, str(store_id))
     if not store_rules:
@@ -416,9 +417,7 @@ def resolve_grants(
     """THE resolver. Every permission question goes through here.
 
     * superadmin → everything;
-    * no store scope (an owner's umbrella token) → the global rows
-      for the role, so a superadmin edit to the owner row applies
-      to owners wherever they are;
+    * no store scope → the global rows for the role;
     * a store scope → the store overlay over the global rows, and
       the user's own overlay on top when ``user_id`` is given.
 
@@ -851,7 +850,10 @@ def get_permission_matrix(
     for role in visible_roles:
         dom = str(store_id)
         store_rules = e.get_filtered_policy(0, role, dom)
-        if store_rules:
+        if role == "admin":
+            # Follows the store's modules; never "customized".
+            granted = _resolve_grants(role, store_id)
+        elif store_rules:
             has_overrides.append(role)
             # Same per-resource overlay as _resolve_grants, so the
             # UI shows the grants that are actually enforced.
@@ -889,7 +891,9 @@ def get_global_matrix() -> dict:
                 res, act = perm.split(".", 1)
                 granted.add((role, res, act))
 
-    roles = ["admin", "employee", "owner"]
+    # The Admin follows each store's modules (``admin_modules``), so
+    # there is no platform-wide Admin row to edit: Employee only.
+    roles = ["employee"]
     matrix: dict[str, dict[str, dict[str, bool]]] = {}
     for role in roles:
         matrix[role] = {}

@@ -12,8 +12,16 @@ They now go through ``audit_operator`` like the rest of the app.
 import pytest
 
 from tests._app import db, db_session
+from tests._modules import turn_on_retail
 from tests.conftest import login_admin, login_superadmin
 from api.Core.Clock import utc_now
+
+
+@pytest.fixture(autouse=True)
+def _retail_on(test_store_id):
+    """The test store is msb_hybrid, whose Retail modules are off; the
+    Admin follows the store's modules, so turn them on here."""
+    turn_on_retail(test_store_id)
 
 
 def _h(token):

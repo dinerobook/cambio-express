@@ -7,9 +7,8 @@ person can read (or write) another tenant's rows by editing the URL.
 The rule follows the role on the token:
 
 * superadmin: any store (platform scope).
-* owner: only stores under their owner umbrella.
-* admin / employee (including an owner's switch-store token, which
-  is ``role=admin``): only the store on the token.
+* admin / employee / accountant: only the store on the token (a
+  person who works at several stores switches the token first).
 
 A store outside the caller's scope is a 403. ``tests/Core/
 test_store_scope_routes.py`` walks every route that takes a store id
@@ -29,30 +28,14 @@ def authorize_store_ids(
     """Resolve the final list of store_ids the caller is allowed to query.
 
     An empty request means "every store in scope": all stores for a
-    superadmin (the services read that as no filter), the umbrella
-    for an owner, the token's store for everyone else (an accountant
-    included: one sign-in per store, like an employee)."""
-    from api.Modules.Owners.Services import owner_store_ids
-    from api.Modules.Tenancy.Models import User
-
+    superadmin (the services read that as no filter), the token's
+    store for everyone else (an accountant included: one sign-in per
+    store, like an employee)."""
     role = claims.get("role")
-    user_id = claims.get("sub")
     store_id = claims.get("store_id")
 
     if role == "superadmin":
         return list(requested_store_ids)
-    if role == "owner":
-        u = db.get(User, int(user_id)) if user_id else None
-        allowed = set(owner_store_ids(db, u)) if u else set()
-        if not requested_store_ids:
-            return list(allowed)
-        scoped = [sid for sid in requested_store_ids if sid in allowed]
-        if not scoped:
-            raise HTTPException(
-                status_code=403,
-                detail="Requested store_ids fall outside your owner umbrella.",
-            )
-        return scoped
     if role in ("admin", "employee", "accountant"):
         if store_id is None:
             raise HTTPException(status_code=403, detail="No store on token.")

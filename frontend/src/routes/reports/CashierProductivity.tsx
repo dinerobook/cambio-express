@@ -1,18 +1,15 @@
-import { useLocation } from "react-router-dom";
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
 import { fmtMoney2, fmtNumber } from "../../lib/formatters";
 import { fontSize, tokens } from "../../components/ui";
 
 export default function CashierProductivity() {
-  const isOwner = useLocation().pathname.startsWith("/owner/");
-  const baseRoute = isOwner ? "/owner/reports" : "/reports";
   return (
     <ReportDrilldown
       apiSlug="cashier-productivity"
       title="reportName.cashier_productivity"
       resultUnit="rep.unit.cashier"
-      backTo={baseRoute}
+      backTo="/reports"
       csvUrl={`/api/v2/reports/cashier-productivity.csv`}
       kpis={[
         { label: "rep.totalSent",     tone: "primary", value: t => fmtMoney2(Number(t.sent ?? 0)) },

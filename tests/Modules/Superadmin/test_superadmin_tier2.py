@@ -245,9 +245,11 @@ class TestPermissions:
         assert "resources" in data
         assert "actions" in data
         assert "matrix" in data
-        assert "admin" in data["matrix"]
+        # The Admin follows each store's modules: no global row.
+        assert "admin" not in data["matrix"]
+        assert data["roles"] == ["employee"]
         assert "employee" in data["matrix"]
-        assert "owner" in data["matrix"]
+        assert "owner" not in data["matrix"]
 
     def test_update_permissions(self, client, sa_headers):
         cur = client.get(

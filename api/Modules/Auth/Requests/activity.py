@@ -10,7 +10,7 @@ class MyActivityRow(BaseModel):
     """One row in the per-user activity feed.
 
     Mirrors the admin audit-log row shape but adds `store_name`
-    so multi-store cashiers (and owners) can tell which store an
+    so people who work at several stores can tell which store an
     action was logged at. The `user_name`/`user_role` columns are
     omitted — every row in this feed is the same user, so they'd
     be noise."""

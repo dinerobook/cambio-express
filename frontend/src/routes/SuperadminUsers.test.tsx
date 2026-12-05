@@ -124,12 +124,12 @@ describe("SuperadminUsers", () => {
   it("passes the filters to the query and resets to page 1", async () => {
     renderPage("/superadmin/users?page=3");
     expect(useSuperadminUsers).toHaveBeenLastCalledWith(expect.objectContaining({ page: 3 }));
-    await userEvent.selectOptions(screen.getByDisplayValue("All roles"), "owner");
+    await userEvent.selectOptions(screen.getByDisplayValue("All roles"), "admin");
     await userEvent.selectOptions(screen.getByDisplayValue("All stores"), "4");
     expect(useSuperadminUsers).toHaveBeenLastCalledWith({
-      q: undefined, role: "owner", store_id: 4, page: 1, perPage: 50,
+      q: undefined, role: "admin", store_id: 4, page: 1, perPage: 50,
     });
-    expect(screen.getByTestId("search")).toHaveTextContent("role=owner");
+    expect(screen.getByTestId("search")).toHaveTextContent("role=admin");
     expect(screen.getByTestId("search")).toHaveTextContent("store_id=4");
   });
 
@@ -218,13 +218,16 @@ describe("SuperadminUsers", () => {
   });
 
   it("changes a role to the one picked", async () => {
-    fns.changeUserRole.mockResolvedValue({ ok: true, role: "owner" });
+    fns.changeUserRole.mockResolvedValue({ ok: true, role: "admin" });
     renderPage();
     const dialog = await pick("LUIS", "Change role");
-    await userEvent.selectOptions(within(dialog).getByRole("combobox"), "owner");
+    // There is no owner role any more (owner, 2026-12-04).
+    expect(within(dialog).getAllByRole("option").map((o) => (o as HTMLOptionElement).value))
+      .not.toContain("owner");
+    await userEvent.selectOptions(within(dialog).getByRole("combobox"), "admin");
     await userEvent.click(within(dialog).getByRole("button", { name: "Change role" }));
-    await waitFor(() => expect(fns.changeUserRole).toHaveBeenCalledWith(3, "owner"));
-    expect(await screen.findByText("Role changed to Owner.")).toBeInTheDocument();
+    await waitFor(() => expect(fns.changeUserRole).toHaveBeenCalledWith(3, "admin"));
+    expect(await screen.findByText("Role changed to Admin.")).toBeInTheDocument();
   });
 
   // A refused role change keeps the dialog open, so the refusal must show inside it.
@@ -268,7 +271,7 @@ describe("SuperadminUsers", () => {
     });
 
     it("words each confirm and the role change in Spanish", async () => {
-      fns.changeUserRole.mockResolvedValue({ ok: true, role: "owner" });
+      fns.changeUserRole.mockResolvedValue({ ok: true, role: "admin" });
       renderPage();
       let dialog = await pick("ANA", "Entrar como");
       expect(dialog).toHaveTextContent('¿Entrar como "ana"?');
@@ -276,10 +279,10 @@ describe("SuperadminUsers", () => {
       await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
       dialog = await pick("LUIS", "Cambiar el rol");
       expect(dialog).toHaveTextContent('Cambiar el rol de "luis" de Empleado a:');
-      await userEvent.selectOptions(within(dialog).getByRole("combobox"), "owner");
+      await userEvent.selectOptions(within(dialog).getByRole("combobox"), "admin");
       expect(englishLeftovers(dialog, ["saUsers.", "role."])).toEqual([]);
       await userEvent.click(within(dialog).getByRole("button", { name: "Cambiar el rol" }));
-      expect(await screen.findByText("Rol cambiado a Dueño.")).toBeInTheDocument();
+      expect(await screen.findByText("Rol cambiado a Administrador.")).toBeInTheDocument();
     });
 
     it("shows a single revoked session with the singular word", async () => {

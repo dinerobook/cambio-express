@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
 import { MoneyInput } from "../../components/ui";
@@ -9,8 +9,6 @@ import { useT } from "../../i18n";
 
 export default function HighValueTransfers() {
   const translate = useT();
-  const isOwner = useLocation().pathname.startsWith("/owner/");
-  const baseRoute = isOwner ? "/owner/reports" : "/reports";
   const [params, setParams] = useSearchParams();
   const [threshold, setThreshold] = useState(
     () => Number(params.get("threshold")) || 1000,
@@ -37,7 +35,7 @@ export default function HighValueTransfers() {
         apiSlug="high-value-transfers"
         title="reportName.high_value_transfers"
         resultUnit="rep.unit.transfer"
-        backTo={baseRoute}
+        backTo="/reports"
         csvUrl={`/api/v2/reports/high-value-transfers.csv`}
         extraParams={{ threshold: String(effective) }}
         kpis={[

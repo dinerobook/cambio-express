@@ -83,24 +83,27 @@ cascades through every per-store table (`_STORE_OWNED_MODELS` in
 `api/Modules/Billing/Services/retention.py`) before deleting the
 `Store` row. Add new per-store models to that list.
 
-**5. Customer upsert (owner umbrella scope)** —
+**5. Customer upsert (linked stores)** —
 `find_or_upsert_customer()` is the only path that creates or updates
 `Customer` rows from the transfer form. Lookup order:
 1. explicit `customer_id` (only reused if the target customer lives in
-   a sibling store — the current store's owner umbrella);
-2. `(phone_country, phone_number)` across **every store that shares an
-   owner with the current store** via `sibling_store_ids()` — so a
+   a sibling store — a store linked to the current one);
+2. `(phone_country, phone_number)` across **every store that shares a
+   link with the current store** via `sibling_store_ids()` — so a
    cashier at Store B finds the sender that Store A logged;
 3. else create a new record pinned to the current `store_id`.
 
 A Customer row always stays pinned to its home store; transfers at
 sibling stores point `customer_id` at it (no duplication). Newest
-values overwrite. Unrelated stores (no owner overlap) stay isolated.
+values overwrite. Unrelated stores (no shared link) stay isolated.
+The links are the rows of `tenancy_store_owner_link` (stores that
+shared an owner before the owner role was removed, 2026-12-04); they
+are kept for this and nothing creates new ones.
 
 **6. Feature flags** — `store_feature_enabled(store, key)` resolves
 per-store override → global default → **fail-open** (undeclared flag
 returns True). New optional features gate on `addon_<key>` (add-ons) or
-a descriptive key (`bank_sync`, `multi_store_owner`). Declare defaults
+a descriptive key (`bank_sync`). Declare defaults
 in `_DEFAULT_FEATURE_FLAGS`.
 A module still being built (check cashing, `check_desk`) is the
 exception to fail-open: it reads its flag through `opt_in_flag_enabled`
@@ -170,7 +173,7 @@ token.
 that reads `store_id` / `store_ids` from the URL or query string runs it
 through `api.Core.StoreScope` (`authorize_store_id` /
 `authorize_store_ids`) before touching data: admins and employees get
-only the store on their token, owners only their umbrella, superadmin
+only the store on their token, superadmin
 any; outside that is a 403. The token's OWN store is
 `resolve_store_scope(claims)` (`Auth/Services/principal.py`).
 `tests/Core/test_store_scope_routes.py` walks every such route.
@@ -203,7 +206,7 @@ Every domain owns four layers: `Models`, `Repositories`, `Services`,
 
 | Module | Owns |
 |---|---|
-| `Admin` | Store settings, employees, owner invites, tax export |
+| `Admin` | Store settings, employees, tax export |
 | `Announcements` | Global banner system + email broadcast |
 | `Audit` | Operator + superadmin audit logs, transfer audit |
 | `Auth` | Login (password + TOTP + passkey), JWT issuance, password reset, sessions, notification prefs |
@@ -217,13 +220,12 @@ Every domain owns four layers: `Models`, `Repositories`, `Services`,
 | `FeatureFlags` | A store's override of a module / add-on / flag, from the superadmin store page (defaults live in code, `DEFAULT_FEATURE_FLAGS`) |
 | `Monthly` | P&L with the bank-fed lines + the store's own names for its P&L lines |
 | `Notifications` | SMTP send, email templates, push, trial reminders, digests, sign-in alerts |
-| `Owners` | Multi-store owner umbrella + dashboard rollup |
 | `ReportImport` | Parse remittance-company daily close reports (Intermex first; deterministic text-layer parse, no OCR) + commit reviewed giros into the day's MT breakdown |
 | `Reports` | Per-store + platform reports, CSV exports (registry-driven) |
 | `ReturnChecks` | Returned-check tracking + payments |
 | `Superadmin` | `/superadmin/*` controls, anomalies, BI reports |
 | `Support` | In-app support tickets (admin → superadmin) |
-| `Tenancy` | `Store`, `User`, `StoreEmployee`, `StoreOwnerLink`, `OwnerConnectCode` |
+| `Tenancy` | `Store`, `User`, `StoreEmployee`, `StoreMember`; `StoreOwnerLink` / `OwnerConnectCode` kept for the store links only |
 | `TimeClock` | Shift clock-in / clock-out + admin payroll history |
 | `Transfers` | Transfer CRUD + cancellation flow |
 | `TVDisplay` | Rate-board add-on, public display, Fire TV pairing |

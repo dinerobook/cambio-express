@@ -1,17 +1,14 @@
-import { useLocation } from "react-router-dom";
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
 import { fmtMoney2, fmtNumber } from "../../lib/formatters";
 
 export default function ReturnedCheckStatus() {
-  const isOwner = useLocation().pathname.startsWith("/owner/");
-  const baseRoute = isOwner ? "/owner/reports" : "/reports";
   return (
     <ReportDrilldown
       apiSlug="returned-check-status"
       title="reportName.returned_checks_status"
       resultUnit="rep.unit.status"
-      backTo={baseRoute}
+      backTo="/reports"
       csvUrl={`/api/v2/reports/returned-check-status.csv`}
       kpis={[
         { label: "rep.totalBounces", tone: "primary",

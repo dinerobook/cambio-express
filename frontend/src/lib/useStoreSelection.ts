@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 
-/** The "apply to these stores" picker state behind every owner bulk
- *  action: a set of selected store ids, a per-store toggle, and a
+/** The "apply to these stores" picker state behind a bulk action on
+ *  stores: a set of selected store ids, a per-store toggle, and a
  *  Select all / Clear all switch over `allIds`.
  *
  *  `selected` keeps click order (the order the request sends).

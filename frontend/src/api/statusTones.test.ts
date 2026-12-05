@@ -50,7 +50,6 @@ describe("status tone maps", () => {
     expect(ROLE_TONES).toEqual({
       admin: "accent",
       employee: "neutral",
-      owner: "info",
       superadmin: "warning",
       support: "info",
       accountant: "info",

@@ -254,8 +254,10 @@ describe("StoreFormModal (add / edit store popup)", () => {
     expect(onClose).toHaveBeenCalled();
     expect(callsTo(calls, "POST /api/v2/superadmin/stores")[0].body).toMatchObject({
       name: "Cambio Tres", slug: "cambio-tres", plan: "trial",
-      admin_username: "admin", admin_password: "s3cret-pass!", initial_role: "admin",
+      admin_username: "admin", admin_password: "s3cret-pass!",
     });
+    // The first login of a new store is always its Admin: nothing to pick.
+    expect(callsTo(calls, "POST /api/v2/superadmin/stores")[0].body).not.toHaveProperty("initial_role");
   });
 
   it("puts a field-level 409 next to the field", async () => {

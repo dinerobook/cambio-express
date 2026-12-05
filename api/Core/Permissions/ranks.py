@@ -5,22 +5,21 @@ Every route that changes another person's standing at a store
 goes through here. The rule is deliberately small so a reviewer
 can hold all of it in their head:
 
-* Ranks: ``employee`` < ``admin`` < ``owner`` < ``superadmin``.
-  An owner's switch-store token (``role=admin`` plus an
-  ``owner_id`` claim naming the subject) counts as ``owner``.
+* Ranks: ``employee`` < ``admin`` < ``superadmin``. A store's
+  Admins are peers (a store can have several partners, the owner
+  2026-12-04); there is no owner rank any more.
 * You may manage people at or below your own rank, never above.
-  So an admin can manage admins and employees but not the owner
-  row at the home store; an employee who was given the Team
-  permission can manage other employees only.
+  So an admin can manage admins and employees; an employee who was
+  given the Team permission can manage other employees only.
 * You may assign roles at or below your own rank only.
 * An ``accountant`` (view-only bookkeeper, fixed access) is managed
-  at ADMIN rank: only an admin, an owner or the superadmin may add,
+  at ADMIN rank: only an admin or the superadmin may add,
   change or remove one. An employee with the Team permission could
   otherwise reset the accountant's password and sign in with it. As
   an actor, an accountant ranks below everyone and manages no one
   (it holds no Team permission either).
-* You may not grant access you do not hold yourself. Admins and
-  owners hold everything at their store, so this bites only on
+* You may not grant access you do not hold yourself. Admins hold
+  everything at their store, so this bites only on
   employee-rank actors: the grid they write for a colleague, a
   saved role they create, or a role matrix they edit must stay
   inside their own effective grants.
@@ -35,8 +34,7 @@ from typing import Any, Iterable, Mapping
 ROLE_RANK: dict[str, int] = {
     "employee": 0,
     "admin": 1,
-    "owner": 2,
-    "superadmin": 3,
+    "superadmin": 2,
 }
 
 # The rank a person must hold to manage (or assign) a role that is
@@ -46,8 +44,7 @@ MANAGED_AT_RANK: dict[str, int] = {
     "accountant": ROLE_RANK["admin"],
 }
 
-# Roles a store-level route may ever assign. Owner rows are made
-# by signup and superadmin tooling only.
+# Roles a store-level route may ever assign.
 ASSIGNABLE_ROLES: tuple[str, ...] = ("admin", "employee", "accountant")
 
 
@@ -67,14 +64,8 @@ def target_rank(role: str | None) -> int:
 
 
 def actor_rank_role(claims: Mapping[str, Any]) -> str:
-    """The role the actor ranks as. A switch-store token is the
-    owner acting inside one of their stores."""
-    role = str(claims.get("role") or "")
-    owner_id = claims.get("owner_id")
-    if role == "admin" and owner_id is not None:
-        if str(owner_id) == str(claims.get("sub")):
-            return "owner"
-    return role
+    """The role the actor ranks as: the token's role."""
+    return str(claims.get("role") or "")
 
 
 def can_manage(claims: Mapping[str, Any], target_role: str | None) -> bool:

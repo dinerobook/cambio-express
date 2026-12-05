@@ -312,7 +312,9 @@ export default function RoleEdit() {
 
       {draft && (
         <form onSubmit={onSubmit} className={styles.layout}>
-          <Card>
+          {/* No outer card: each part of the grid (MSB, Retail, Money,
+              Store) is its own card. */}
+          <div>
             <div className={styles.grid}>
               {error && <Alert tone="error">{error}</Alert>}
               {readOnly && (
@@ -333,7 +335,7 @@ export default function RoleEdit() {
                 grouped
               />
             </div>
-          </Card>
+          </div>
 
           <aside className={styles.side}>
             <Card>

@@ -23,7 +23,6 @@ const employee = {
   ],
 };
 const admin = { role: "admin", permissions: ["settings.read", "settings.update", "users.read", "time_clock.read"] };
-const owner = { role: "owner", permissions: ["settings.read", "settings.update", "time_clock.read"] };
 const superadmin = { role: "superadmin", permissions: [] };
 
 describe("normalisePath", () => {
@@ -48,13 +47,8 @@ describe("canAccessWith", () => {
   });
 
   it("role lists are exact — superadmin only where listed", () => {
-    expect(canAccessWith(superadmin, "/owner/locations")).toBe(true);
-    // The server refuses the superadmin on /owner/reports alone.
-    expect(canAccessWith(superadmin, "/owner/reports")).toBe(false);
-    expect(canAccessWith(owner, "/owner/reports")).toBe(true);
-    expect(canAccessWith(superadmin, "/owner/reports/fees-vs-tax")).toBe(true);
     expect(canAccessWith(superadmin, "/settings/billing")).toBe(false);
-    expect(canAccessWith(owner, "/settings/billing")).toBe(false);
+    expect(canAccessWith(superadmin, "/account/notifications")).toBe(false);
     expect(canAccessWith(admin, "/settings/billing")).toBe(true);
   });
 

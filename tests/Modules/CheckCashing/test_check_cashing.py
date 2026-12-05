@@ -242,8 +242,7 @@ class TestRights:
                      "check_cashing.update"):
             assert perm in RBAC_DEFAULTS["employee"]
         assert "check_cashing_manage.update" not in RBAC_DEFAULTS["employee"]
-        assert "check_cashing.read" in RBAC_DEFAULTS["owner"]
-        assert "check_cashing_manage.update" not in RBAC_DEFAULTS["owner"]
+        assert "owner" not in RBAC_DEFAULTS
         assert "check_cashing.delete" not in RBAC_DEFAULTS["admin"]
 
     def test_seeded_once_for_existing_databases(self):

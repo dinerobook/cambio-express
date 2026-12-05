@@ -128,20 +128,19 @@ def test_revoking_other_sessions_kills_their_access_tokens(
     assert client.get("/api/v2/admin/users", headers=_h(laptop)).status_code == 200
 
 
-def test_owner_switch_store_token_stays_valid(client, test_store_id):
-    """The one sanctioned role mismatch: an owner's switch-store
-    token says role=admin while the row says owner."""
-    _mk_user(None, "owner.live@test.com", role="owner")
-    base = _login(client, "owner.live@test.com", None)
-    from api.Modules.Tenancy.Models import StoreOwnerLink, User
-    with db_session():
-        owner = db.session.query(User).filter_by(username="owner.live@test.com").one()
-        db.session.add(StoreOwnerLink(owner_id=owner.id, store_id=test_store_id))
-        db.session.commit()
-    switched = client.post(
-        "/api/v2/auth/switch-store", headers=_h(base),
-        json={"store_id": test_store_id},
+def test_an_owner_id_claim_no_longer_excuses_a_role_mismatch(
+    client, test_store_id,
+):
+    """There is no owner role any more, so no sanctioned mismatch: a
+    token that says role=admin with an ``owner_id`` claim, for a row
+    that is an employee, is refused like any other changed role."""
+    from api.Modules.Auth.Services.jwt_issuer import (
+        JWTIssuer, issue_access_token,
     )
-    assert switched.status_code == 200, switched.text
-    tok = switched.get_json()["access_token"]
-    assert client.get("/api/v2/admin/users", headers=_h(tok)).status_code == 200
+    uid = _mk_user(test_store_id, "old.owner.claim@test.com", role="employee")
+    tok = issue_access_token(
+        JWTIssuer(sub=uid, role="admin", store_id=test_store_id,
+                  permissions=["store.admin"]),
+        extra={"owner_id": uid},
+    )
+    assert client.get("/api/v2/admin/users", headers=_h(tok)).status_code == 401

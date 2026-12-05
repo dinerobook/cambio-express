@@ -17,12 +17,12 @@ from api.Modules.ReturnChecks.Models import ReturnCheck
 from api.Modules.Tenancy.Models import Store, StoreEmployee, User
 from api.Modules.Transfers.Models import Transfer
 
-# Reports-internal constant: status values to exclude from owner
-# rollups. Canonical home is ``api.Modules.Owners.Services``;
+# Reports-internal constant: transfer statuses that never count as
+# volume. Canonical home is ``api.Modules.Transfers.Models``;
 # re-exported here under the legacy underscore name so existing
 # Reports consumers don't have to change their import.
-from api.Modules.Owners.Services import (
-    OWNER_TRANSFER_EXCLUDED as _OWNER_TRANSFER_EXCLUDED,
+from api.Modules.Transfers.Models import (
+    EXCLUDED_TRANSFER_STATUSES as _EXCLUDED_TRANSFER_STATUSES,
 )
 
 __all__ = [
@@ -35,5 +35,5 @@ __all__ = [
     "StoreEmployee",
     "Transfer",
     "User",
-    "_OWNER_TRANSFER_EXCLUDED",
+    "_EXCLUDED_TRANSFER_STATUSES",
 ]

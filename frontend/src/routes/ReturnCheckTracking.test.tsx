@@ -235,10 +235,17 @@ describe("One batch", () => {
     expect(screen.getByText("$325.00")).toBeInTheDocument();
     const row = screen.getByText("Ana Lopez").closest("tr")!;
     expect(within(row).getByText("Pending")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "+ Add check" }))
-      .toHaveAttribute("href", "/return-checks/new?batch=7");
+    expect(screen.getByRole("button", { name: "+ Add check" })).toBeInTheDocument();
     // A batch with checks cannot be deleted.
     expect(screen.queryByRole("button", { name: "Delete batch" })).not.toBeInTheDocument();
+  });
+
+  it("+ Add check opens the popup here, in this batch", async () => {
+    page();
+    await userEvent.click(screen.getByRole("button", { name: "+ Add check" }));
+    const dialog = screen.getByRole("dialog", { name: "New returned check" });
+    expect(within(dialog).getByLabelText(/^Batch \(optional\)/)).toHaveValue("7");
+    expect(within(dialog).queryByLabelText("Bounced on")).not.toBeInTheDocument();
   });
 
   it("saves new batch details", async () => {

@@ -14,9 +14,9 @@ import {
   actionLabel, actionShort, groupResources, resourceLabel,
 } from "../components/PermissionMatrixTable";
 import {
-  ButtonLink, Card, ConfirmDialog, DataTable, EmptyState, ErrorState,
-  Loading, PageHeader, PageShell, Pill, RowActions, Section, TabsBar,
-  TabsLink, Table, tdStyle, useToast,
+  Button, ButtonLink, Card, ConfirmDialog, DataTable, EmptyState, ErrorState,
+  Loading, Modal, ModalActions, PageHeader, PageShell, Pill, RowActions,
+  Section, TabsBar, TabsLink, Table, tdStyle, useToast,
 } from "../components/ui";
 import styles from "./RolesAccess.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -89,18 +89,21 @@ export default function RolesAccess({
       const res = await deleteAccessRole(role.id);
       void qc.invalidateQueries({ queryKey: ["admin", "roles"] });
       void qc.invalidateQueries({ queryKey: ["admin", "users"] });
-      toast({
-        message: res.detached.length
-          ? tn("roles.deletedKeep", res.detached.length, String, { name: res.deleted })
-          : t("roles.deleted", { name: res.deleted }),
-        tone: "success",
-      });
+      toast({ message: t("roles.deleted", { name: res.deleted }), tone: "success" });
     } catch (err) {
       toastApiError(err, t("roles.deleteFailed"));
     } finally {
       setBusy(false);
       setConfirmDelete(null);
     }
+  }
+
+  // The people who still have a saved role, by name.
+  function holdersOf(role: AccessRole | null): string[] {
+    if (role == null) return [];
+    return (users.data?.rows ?? [])
+      .filter((u) => u.store_role_id === role.id)
+      .map((u) => u.full_name || u.username);
   }
 
   const resources = saved.data?.resources ?? builtin.data?.resources ?? [];
@@ -272,15 +275,31 @@ export default function RolesAccess({
         />
       )}
 
+      {/* A role still given to someone cannot be deleted (owner,
+          2026-12-04): say who has it instead of offering Delete. */}
+      <Modal
+        open={confirmDelete != null && (confirmDelete.member_count ?? 0) > 0}
+        onClose={() => setConfirmDelete(null)}
+        title={t("roles.cannotDeleteTitle", { name: confirmDelete?.name ?? "" })}
+        actions={
+          <ModalActions>
+            <Button tone="secondary" onClick={() => setConfirmDelete(null)}>
+              {t("common.close")}
+            </Button>
+          </ModalActions>
+        }
+      >
+        <p>
+          {t("roles.stillGivenTo", {
+            names: holdersOf(confirmDelete).join(", ") || String(confirmDelete?.member_count ?? 0),
+          })}
+        </p>
+      </Modal>
       <ConfirmDialog
-        open={confirmDelete != null}
+        open={confirmDelete != null && (confirmDelete.member_count ?? 0) === 0}
         title={t("roles.deleteTitle", { name: confirmDelete?.name ?? "" })}
         confirmTone="danger"
-        message={
-          (confirmDelete?.member_count ?? 0) > 0
-            ? tn("roles.deleteMembers", confirmDelete?.member_count ?? 0)
-            : t("roles.deleteNobody")
-        }
+        message={t("roles.deleteNobody")}
         confirmLabel={t("roles.deleteRole")}
         busy={busy}
         onConfirm={() => { if (confirmDelete) void remove(confirmDelete); }}

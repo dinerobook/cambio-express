@@ -123,3 +123,11 @@
 .connectRow {
   margin-top: 0.75rem;
 }
+
+/* Store members: the role picker and Remove sit on one line. */
+.memberActions {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  flex-wrap: wrap;
+}

@@ -2,7 +2,7 @@
 "(via superadmin X)", not only the modules #969 moved.
 
 Transfers, Batches, ReturnChecks, TVDisplay, BankSync, Customers,
-Owners, the owner store switch and TimeClock used to call
+the store switch and TimeClock used to call
 ``record_operator_action`` with the plain claims or the loaded user
 row, so support's actions there read as the customer's own. They
 now go through ``api.Core.Audit.audit_operator`` (``actor=`` for
@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from tests._app import db, db_session
-from tests.conftest import login_admin, login_superadmin, owner_token_for
+from tests.conftest import login_admin, login_superadmin
 from tests.Modules.Transfers.test_transfers_controllers import _seed_transfer
 from api.Core.Clock import utc_now
 
@@ -135,55 +135,70 @@ def test_plain_write_has_no_superadmin_suffix(
     assert user_name == "admin@test.com"
 
 
-class TestOwnerRoutes:
-    """Owner routes already load the owner's User row and pass it as
-    ``actor``: the row keeps the owner's name and role, and an
-    impersonated owner session adds the superadmin mark."""
+class TestMemberSwitch:
+    """The store switch of a person who works at several stores loads
+    their User row and passes it as ``actor``: the row keeps their name
+    and role, and an impersonated session adds the superadmin mark."""
 
-    def _owner(self, store_ids, username):
-        token = owner_token_for(store_ids, username=username)
-        from api.Modules.Tenancy.Models import User
+    def _member(self, own_store_id, username):
+        from api.Modules.Tenancy.Models import Store, StoreMember, User
         with db_session():
-            oid = db.session.query(User.id).filter_by(
-                username=username).scalar()
-        return oid, token
+            other = Store(name=f"Imp {username}", slug=f"imp-{username[:12]}",
+                          is_active=True)
+            db.session.add(other)
+            db.session.flush()
+            u = User(username=username, email=username, full_name="Multi Store",
+                     role="employee", store_id=own_store_id, is_active=True)
+            u.set_password("memberpass123")
+            db.session.add(u)
+            db.session.flush()
+            db.session.add(StoreMember(user_id=u.id, store_id=other.id,
+                                       role="admin"))
+            db.session.commit()
+            return u.id, other.id
 
-    def test_owner_enter_store_plain(self, client, test_store_id):
-        oid, token = self._owner([test_store_id], "own-plain@x.com")
+    def _login(self, client, store_id, username):
+        return client.post("/api/v2/auth/login", json={
+            "username": username, "password": "memberpass123",
+            "store_id": store_id,
+        }).get_json()["access_token"]
+
+    def test_member_switch_plain(self, client, test_store_id):
+        uid, other = self._member(test_store_id, "mem-plain@x.com")
+        token = self._login(client, test_store_id, "mem-plain@x.com")
         resp = client.post("/api/v2/auth/switch-store", headers=_h(token),
-                           json={"store_id": test_store_id})
+                           json={"store_id": other})
         assert resp.status_code == 200, resp.text
-        user_id, user_name, role = _last_row(
-            test_store_id, "owner_enter_store")
-        assert (user_id, user_name, role) == (oid, "Umbrella Owner", "owner")
+        user_id, user_name, role = _last_row(other, "member_switch_store")
+        assert (user_id, user_name, role) == (uid, "Multi Store", "employee")
 
-    def test_owner_enter_store_impersonated(self, client, test_store_id):
-        oid, _ = self._owner([test_store_id], "own-imp@x.com")
-        token = _impersonate(client, oid)
+    def test_member_switch_impersonated(self, client, test_store_id):
+        uid, other = self._member(test_store_id, "mem-imp@x.com")
+        token = _impersonate(client, uid)
         resp = client.post("/api/v2/auth/switch-store", headers=_h(token),
-                           json={"store_id": test_store_id})
+                           json={"store_id": other})
         assert resp.status_code == 200, resp.text
-        user_id, user_name, role = _last_row(
-            test_store_id, "owner_enter_store")
-        assert user_id == oid and role == "owner"
-        assert user_name.startswith("Umbrella Owner (via superadmin")
+        user_id, user_name, role = _last_row(other, "member_switch_store")
+        assert user_id == uid
+        assert user_name.startswith("Multi Store (via superadmin")
 
-    def test_owner_cannot_enter_a_store_outside_the_umbrella(
+    def test_member_cannot_enter_a_store_they_do_not_work_at(
         self, client, test_store_id,
     ):
         from api.Modules.Tenancy.Models import Store
         with db_session():
-            other = Store(name="Imp Other", slug="imp-other",
-                          is_active=True)
-            db.session.add(other)
+            stranger = Store(name="Imp Stranger", slug="imp-stranger",
+                             is_active=True)
+            db.session.add(stranger)
             db.session.commit()
-            other_id = other.id
-        _, token = self._owner([test_store_id], "own-deny@x.com")
-        before = _count(other_id, "owner_enter_store")
+            stranger_id = stranger.id
+        self._member(test_store_id, "mem-deny@x.com")
+        token = self._login(client, test_store_id, "mem-deny@x.com")
+        before = _count(stranger_id, "member_switch_store")
         resp = client.post("/api/v2/auth/switch-store", headers=_h(token),
-                           json={"store_id": other_id})
+                           json={"store_id": stranger_id})
         assert resp.status_code == 404
-        assert _count(other_id, "owner_enter_store") == before
+        assert _count(stranger_id, "member_switch_store") == before
 
 
 class TestAuditOperatorActor:
@@ -192,14 +207,14 @@ class TestAuditOperatorActor:
         from api.Modules.Tenancy.Models import User
         with db_session():
             actor = User(id=987654, username="u@x.com", full_name="Full N",
-                         role="owner")
+                         role="admin")
             row = audit_operator(
                 db.session, {"sub": "1", "role": "admin"},
                 store_id=test_store_id, actor=actor,
                 action="probe", target_type="store",
             )
             assert (row.user_id, row.user_name, row.user_role) == (
-                987654, "Full N", "owner")
+                987654, "Full N", "admin")
             db.session.rollback()
 
     def test_actor_keeps_impersonation_mark(self, test_store_id):
@@ -207,7 +222,7 @@ class TestAuditOperatorActor:
         from api.Modules.Tenancy.Models import User
         with db_session():
             actor = User(id=987655, username="u2@x.com", full_name="",
-                         role="owner")
+                         role="admin")
             row = audit_operator(
                 db.session,
                 {"sub": "987655", "impersonated_by": 1,

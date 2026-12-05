@@ -16,6 +16,7 @@ import {
 import { PageCrumbs } from "../components/PageCrumbs";
 import { PartyNameInput } from "../components/PartyNameInput";
 import styles from "./ReturnCheckForm.module.css";
+import fieldStyles from "../components/ReturnCheckFields.module.css";
 import { tn, useT } from "../i18n";
 
 // New batch at /app/return-checks/batches/new: the checks the bank
@@ -101,7 +102,7 @@ export default function ReturnCheckBatchForm() {
       <form onSubmit={onSubmit} className="ds-form">
         <Card>
           <SectionTitle>{t("returnCheck.batchDetails")}</SectionTitle>
-          <div className={styles.fieldGrid}>
+          <div className={fieldStyles.fieldGrid}>
             <Field label={t("returnCheck.returnedOn")}>
               <DateInput required value={returnedOn} onChange={(e) => setReturnedOn(e.target.value)} />
             </Field>
@@ -122,7 +123,7 @@ export default function ReturnCheckBatchForm() {
               <legend className={styles.batchRowTitle}>
                 {t("returnCheck.checkN", { n: i + 1 })}
               </legend>
-              <div className={styles.fieldGrid}>
+              <div className={fieldStyles.fieldGrid}>
                 <Field label={t("returnCheck.customerName")}>
                   <PartyNameInput by="customer" required value={c.customer_name}
                     onChange={(v) => setCheck(i, "customer_name", v)} />

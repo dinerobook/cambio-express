@@ -51,18 +51,53 @@
   align-items: center;
 }
 
-/* Section header row (grouped grids) — a quiet label band, not a
- * data row, so it opts out of the row hover. */
-.matrix tr.groupRow td {
-  padding: 0.4rem 0.75rem;
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--db-text-muted);
-  background: var(--db-surface-2);
+/* Grouped grids: one card per part (MSB, Retail, Money, Store…). */
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
 }
 
-.matrix tr.groupRow:hover td {
+.group {
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius-lg);
+  background: var(--db-surface);
+  overflow: hidden;
+}
+
+.groupHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 1rem;
   background: var(--db-surface-2);
+  border-bottom: 1px solid var(--db-border);
+}
+
+.groupTitle {
+  margin: 0;
+  font-family: var(--db-font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.groupCount {
+  font-size: 0.8rem;
+  color: var(--db-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Every card's columns line up with the next card's: the area column
+ * takes a fixed share and the action columns split the rest. */
+.group .matrix {
+  table-layout: fixed;
+}
+
+.group .matrix th:first-child,
+.group .matrix td:first-child {
+  width: 40%;
+  overflow-wrap: anywhere;
 }

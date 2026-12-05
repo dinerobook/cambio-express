@@ -244,6 +244,10 @@ def test_employee_can_count_but_not_manage(client, test_store_id):
 
 
 def test_lottery_flag_follows_business_type(client, test_store_id):
+    # The folder turns Retail on with overrides; this test is about
+    # the business type's own bundle, so drop them.
+    from tests._modules import clear_store_modules
+    clear_store_modules(test_store_id)
     from api.Modules.Billing.Services.feature_flags import (
         store_feature_enabled,
     )

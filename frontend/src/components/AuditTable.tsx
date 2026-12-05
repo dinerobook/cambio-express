@@ -26,7 +26,7 @@ export type AuditTableRow =
  *  `who` picks the second column: `"actor"` (default) — who did it,
  *  for a feed about one store; `"store"` — where it happened, for a
  *  feed about one person across stores; `"both"` — store and actor,
- *  for an owner's feed across their stores.
+ *  for a feed across several stores.
  *
  *  Rows written while a superadmin was signed in as someone carry
  *  "(via superadmin …)" inside `user_name`; nothing to do here.

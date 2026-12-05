@@ -51,7 +51,7 @@ _NOT_CONFIGURED_MESSAGE = (
 )
 
 
-_BILLING_ROLES = ("admin", "owner", "superadmin")
+_BILLING_ROLES = ("admin", "superadmin")
 
 
 def _absolute_url(path: str) -> str:

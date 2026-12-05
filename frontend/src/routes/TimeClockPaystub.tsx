@@ -32,7 +32,6 @@ export default function TimeClockPaystub() {
   const t = useT();
 
   const canView = identity?.role === "admin"
-                  || identity?.role === "owner"
                   || identity?.role === "superadmin";
 
   const { data, isLoading, isError, error, refetch } = usePaystub(

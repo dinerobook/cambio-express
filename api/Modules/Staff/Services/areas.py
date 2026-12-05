@@ -32,7 +32,6 @@ STAFF_AREA_GROUPS: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ..
         ("sa_store_active", SWITCH),
         ("sa_store_retention", SWITCH),
         ("sa_store_email", SWITCH),
-        ("sa_owner_links", (READ, CREATE, DELETE)),
         ("sa_store_permissions", (READ, UPDATE)),
         # A store's module / add-on / flag switches on its page. The
         # Feature flags page (and with it view, create, delete) was

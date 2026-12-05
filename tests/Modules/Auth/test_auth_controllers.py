@@ -532,7 +532,7 @@ def test_password_and_signup_routes_are_rate_limited():
     mod = "api.Modules.Auth.Controllers"
     for fn in (
         "change_password_route", "reset_password_route",
-        "signup_route", "signup_owner_route",
+        "signup_route",
     ):
         assert f"{mod}.{fn}" in slow_limiter._route_limits, fn
 
@@ -865,9 +865,9 @@ def test_change_password_requires_jwt(api_client):
 
 
 def test_signup_creates_store_and_returns_token(client):
-    """Owner-first signup (U-4b): creates the (Store, OWNER User)
-    pair and returns an owner JWT with the new store as home. The
-    SPA then auto-enters the store via /auth/switch-store."""
+    """Signup creates the (Store, Admin User) pair and returns the
+    Admin's JWT for the new store: whoever signs a store up is its
+    Admin (no owner role, 2026-12-04)."""
     resp = client.post(
         "/api/v2/auth/signup",
         json={
@@ -880,7 +880,7 @@ def test_signup_creates_store_and_returns_token(client):
     assert resp.status_code == 201, resp.get_data(as_text=True)
     body = resp.get_json()
     assert body["access_token"]
-    assert body["role"] == "owner"
+    assert body["role"] == "admin"
     assert body["username"] == "owner@new-cambio.com"
     assert body["store_id"] is not None
     headers = {"Authorization": f"Bearer {body['access_token']}"}
@@ -890,20 +890,15 @@ def test_signup_creates_store_and_returns_token(client):
     assert me.status_code == 200
     assert me.get_json()["username"] == "owner@new-cambio.com"
 
-    # …and the auto-enter flow works right away: the new store is
-    # switchable (it's the owner's home store) and switching mints
-    # a store-scoped admin token.
+    # The token is the new store's Admin right away: no switch step.
+    assert "store.admin" in body["permissions"]
+    status = client.get("/api/v2/auth/session-status", headers=headers)
+    assert status.status_code == 200
     stores = client.get(
         "/api/v2/auth/my-stores", headers=headers,
     ).get_json()["stores"]
-    assert [s for s in stores if s["is_home"]], stores
-    switched = client.post(
-        "/api/v2/auth/switch-store", headers=headers,
-        json={"store_id": body["store_id"]},
-    )
-    assert switched.status_code == 200, switched.get_data(as_text=True)
-    assert switched.get_json()["role"] == "admin"
-    assert "store.admin" in switched.get_json()["permissions"]
+    assert [s["store_id"] for s in stores] == [body["store_id"]]
+    assert stores[0]["is_home"] is True
 
 
 def test_signup_rejects_duplicate_email(client, test_store_id):  # noqa: ARG001
@@ -986,102 +981,6 @@ def test_signup_rejects_extra_fields(client):
         },
     )
     assert resp.status_code == 422
-
-
-# ── POST /auth/signup/owner ────────────────────────────────
-
-
-def test_owner_signup_creates_owner_and_returns_token(client):
-    """Self-service owner signup creates a User with role='owner'
-    and store_id=None. Returns a JWT scoped to the owner so the
-    SPA drops them straight onto /owner/dashboard."""
-    resp = client.post(
-        "/api/v2/auth/signup/owner",
-        json={
-            "full_name": "Jane Owner",
-            "email":     "jane@owners.com",
-            "password":  "ownerpass123",
-        },
-    )
-    assert resp.status_code == 201, resp.get_data(as_text=True)
-    body = resp.get_json()
-    assert body["role"] == "owner"
-    assert body["store_id"] is None
-    assert body["username"] == "jane@owners.com"
-    assert body["full_name"] == "Jane Owner"
-    assert body["access_token"]
-
-
-def test_owner_signup_email_collision_with_existing_owner(client):
-    """A pre-existing User with store_id=None (another owner or
-    superadmin) blocks the signup with a 409."""
-    # Seed via the endpoint itself.
-    client.post("/api/v2/auth/signup/owner", json={
-        "full_name": "First Owner", "email": "shared@example.com",
-        "password": "ownerpass123",
-    })
-    resp = client.post("/api/v2/auth/signup/owner", json={
-        "full_name": "Second Owner", "email": "shared@example.com",
-        "password": "anotherpass123",
-    })
-    assert resp.status_code == 409
-    assert resp.get_json()["detail"]["field"] == "email"
-
-
-def test_owner_signup_email_collision_with_store_admin(client, test_store_id):  # noqa: ARG001
-    """An admin email already in use can't be reused as an owner —
-    the legacy /signup/owner check did this, and the FastAPI port
-    keeps the same predicate so login routing stays unambiguous."""
-    resp = client.post("/api/v2/auth/signup/owner", json={
-        "full_name": "Owner",
-        "email":     "admin@test.com",  # seeded admin from conftest
-        "password":  "ownerpass123",
-    })
-    assert resp.status_code == 409
-    assert resp.get_json()["detail"]["field"] == "email"
-
-
-def test_owner_signup_invalid_email_rejected(client):
-    resp = client.post("/api/v2/auth/signup/owner", json={
-        "full_name": "Owner", "email": "notanemail",
-        "password": "ownerpass123",
-    })
-    assert resp.status_code == 422
-    assert resp.get_json()["detail"]["field"] == "email"
-
-
-def test_owner_signup_short_password_rejected(client):
-    resp = client.post("/api/v2/auth/signup/owner", json={
-        "full_name": "Owner", "email": "owner@short.com",
-        "password": "tiny",  # < 8 chars → Pydantic 422
-    })
-    assert resp.status_code == 422
-
-
-def test_owner_signup_rejects_extra_fields(client):
-    resp = client.post("/api/v2/auth/signup/owner", json={
-        "full_name": "Owner", "email": "owner@extra.com",
-        "password": "ownerpass123",
-        "store_id":  42,  # extra=forbid
-    })
-    assert resp.status_code == 422
-
-
-def test_owner_signup_token_works_on_me_endpoint(client):
-    """The JWT issued at signup is immediately usable — covers the
-    end-to-end SPA flow."""
-    resp = client.post("/api/v2/auth/signup/owner", json={
-        "full_name": "Jane",
-        "email":     "jane@usable.com",
-        "password":  "ownerpass123",
-    })
-    token = resp.get_json()["access_token"]
-    me = client.get(
-        "/api/v2/auth/me",
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert me.status_code == 200
-    assert me.get_json()["role"] == "owner"
 
 
 # ── POST /auth/forgot-password ─ /auth/reset-password ──────

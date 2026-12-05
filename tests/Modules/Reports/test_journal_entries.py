@@ -12,7 +12,18 @@ The invariants under test:
 import csv
 import io
 
+import pytest
+
+from tests._modules import turn_on_retail
 from tests.conftest import login_admin
+
+
+@pytest.fixture(autouse=True)
+def _retail_on(test_store_id):
+    """The journal reads the store book's departments (Retail); the
+    msb_hybrid test store has Retail off and the Admin follows the
+    store's modules."""
+    turn_on_retail(test_store_id)
 
 
 def _headers(token):

@@ -33,7 +33,7 @@ import { navWord } from "../i18n/navWords";
 // /app/account/notifications — per-user boolean toggles.
 //
 // Trial-reminder toggle is interactive only when the user's role
-// + store make it relevant (admin/owner of an actively-trialing
+// + store make it relevant (admin of an actively-trialing
 // store). For everyone else (employees, paid stores, superadmin)
 // it renders disabled with an inline "not applicable" note —
 // matches the legacy Jinja behavior so users see the full
@@ -126,7 +126,7 @@ export default function AccountNotifications() {
   }
 
   const trialApplies = data.trial_toggle_applies;
-  const trialNotApplicableNote = data.role === "admin" || data.role === "owner"
+  const trialNotApplicableNote = data.role === "admin"
     ? t("notify.trialNaPaid")
     : t("notify.trialNaRole");
   const digestApplies = data.locked_day_digest_applies;

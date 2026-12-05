@@ -182,10 +182,3 @@
   grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
   gap: 0.6rem 1rem;
 }
-
-/* Owner access: the 8-letter connect code, spaced so it reads like
- * the code on the owner's screen. */
-.codeInput {
-  font-family: var(--db-font-mono);
-  letter-spacing: 0.15em;
-}

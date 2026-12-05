@@ -157,7 +157,7 @@ def _login_via_form(page, base_url, username, password, store_slug=None):
     page.fill("input[name='password']", password)
     page.click("button[type='submit']")
     # Wait for the post-login redirect to settle. The dashboard is
-    # the standard landing for an admin/owner; loading state covers
+    # the standard landing for an admin; loading state covers
     # both paths.
     page.wait_for_load_state("networkidle")
 
@@ -172,26 +172,3 @@ def admin_page(page, smoke_server):
     return page
 
 
-@pytest.fixture
-def owner_page(page, smoke_server):
-    """A `page` signed in as a freshly-created owner with one linked
-    store. Created on demand inside the smoke DB."""
-    from api.Modules.Tenancy.Models import Store, StoreOwnerLink, User
-    with db_session():
-        # Idempotent: reuse if a previous test already created this owner.
-        existing = db.session.query(User).filter_by(username="owner-smoke@x.com").first()
-        if existing:
-            oid = existing.id
-        else:
-            o = User(username="owner-smoke@x.com", role="owner",
-                     full_name="Smoke Owner", store_id=None)
-            o.set_password("smokepass123!")
-            db.session.add(o); db.session.commit()
-            oid = o.id
-            sa_store = db.session.query(Store).filter_by(slug="test-store").first()
-            db.session.add(StoreOwnerLink(owner_id=oid, store_id=sa_store.id))
-            db.session.commit()
-    _login_via_form(page, smoke_server,
-                     username="owner-smoke@x.com",
-                     password="smokepass123!")
-    return page

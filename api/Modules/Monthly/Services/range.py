@@ -170,6 +170,6 @@ def _cut_month(
 def _return_check_gl(db: Session, store_id: int, a: date, b: date) -> float:
     """The returned-check line for some days (expense convention, the
     same rule as the month's)."""
-    from api.Modules.Owners.Services.return_checks import period_aggregates
+    from api.Modules.ReturnChecks.Services.rollups import period_aggregates
 
     return round(-float(period_aggregates(db, [store_id], a, b)["net_gl"] or 0), 2)

@@ -108,8 +108,4 @@ class AccessRoleUpdateResponse(AccessRoleRow):
 
 class AccessRoleDeleteResponse(_Strict):
     deleted: str
-    detached: list[AffectedMember]
 
-
-class RedeemConnectCodeResponse(_Strict):
-    owner_name: str

@@ -13,13 +13,14 @@ import { callsTo, mockFetch } from "../test/fetchMock";
 import { englishLeftovers } from "../test/i18n";
 import { TEST_ADMIN } from "../test/setup";
 
-// The Switch Store popup, for owners and — since linked logins —
-// accountants (Auth INVARIANTS "Linked accountant logins"). The
-// server decides which stores a sign-in may switch to and refuses
-// the rest (tests/Modules/Auth/test_accountant_store_switch.py);
-// these pin the SPA side: an accountant sees the chip only with two
-// or more linked stores, gets no owner controls, lands on Reports,
-// and a refused switch leaves them where they were with the reason.
+// The Switch Store popup, for store members (Auth INVARIANTS "Store
+// members") and accountants ("Linked accountant logins"). The server
+// decides which stores a sign-in may switch to and refuses the rest
+// (tests/Modules/Auth/test_store_members.py,
+// test_accountant_store_switch.py); these pin the SPA side: the chip
+// shows only with two or more stores, nobody adds a store here, an
+// accountant lands on Reports, and a refused switch leaves them where
+// they were with the reason.
 
 vi.mock("../api/account", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/account")>();
@@ -54,7 +55,7 @@ const SWITCHED_TO_BETA = {
   role: "accountant", expires_in: 1800, user_id: 42,
   username: "cpa@x.example", full_name: "Pat Ledger",
   permissions: ["monthly.read", "reports.read"],
-  owner_id: null, refresh_jti: "beta-row",
+  refresh_jti: "beta-row",
 };
 
 function Where() {
@@ -153,16 +154,30 @@ describe("accountant store chip", () => {
     expect(screen.queryByTitle("Switch store")).not.toBeInTheDocument();
   });
 
-  it("never asks a store admin's session for stores", async () => {
-    // TEST_ADMIN is signed in by default: no owner, no accountant.
+  it("hides the chip from a store admin who works at one store", async () => {
+    // TEST_ADMIN is signed in by default: an admin, not an accountant.
+    // An admin may work at more than one store (Store members), so
+    // the shell asks; one store means nothing to switch to.
     const calls = mockFetch({
       "GET /api/v2/maintenance-status": { body: { enabled: false, message: "" } },
+      "GET /api/v2/auth/my-stores": { body: { stores: [ALPHA] } },
       "GET /api/v2/*": { body: {} },
     });
     renderShell();
     await screen.findByText("page");
-    expect(callsTo(calls, "GET /api/v2/auth/my-stores")).toHaveLength(0);
+    await waitFor(() =>
+      expect(callsTo(calls, "GET /api/v2/auth/my-stores")).toHaveLength(1));
     expect(screen.queryByTitle("Switch store")).not.toBeInTheDocument();
+  });
+
+  it("shows a store admin the chip once they work at two stores", async () => {
+    mockFetch({
+      "GET /api/v2/maintenance-status": { body: { enabled: false, message: "" } },
+      "GET /api/v2/auth/my-stores": { body: { stores: [ALPHA, BETA] } },
+      "GET /api/v2/*": { body: {} },
+    });
+    renderShell();
+    expect(await screen.findByTitle("Switch store")).toBeInTheDocument();
   });
 });
 
@@ -175,9 +190,8 @@ describe("accountant switch popup", () => {
     });
     const onClose = renderModal();
     await screen.findByText("Beta Books");
-    // No owner controls for an accountant.
-    expect(screen.queryByRole("button", { name: "Add a new store" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Owner overview/ })).not.toBeInTheDocument();
+    // Nobody adds a store from the popup.
+    expect(screen.queryByRole("button", { name: /add/i })).not.toBeInTheDocument();
     // The current store cannot be picked again.
     expect(screen.getByRole("button", { name: /^Alpha Books/ })).toBeDisabled();
 
@@ -188,10 +202,10 @@ describe("accountant switch popup", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/reports");
     // The identity is the store-B login now…
     expect(getCurrentIdentity()).toMatchObject({
-      user_id: 42, store_id: 2, role: "accountant", owner_id: null,
+      user_id: 42, store_id: 2, role: "accountant",
     });
     // …the PWA fallback follows the session's new refresh row, and
-    // nothing is remembered for an owner-style re-entry.
+    // nothing is remembered for a re-entry after refresh.
     expect(getRefreshFallback()).toBe("beta-row");
     expect(window.localStorage.getItem("db.owner_active_store")).toBeNull();
   });
@@ -237,33 +251,31 @@ describe("accountant switch popup", () => {
   });
 });
 
-describe("owner switch popup (unchanged)", () => {
-  const OWNER_IN_STORE = { ...TEST_ADMIN, user_id: 7, role: "admin", owner_id: 7 };
+describe("store member switch popup", () => {
+  const MEMBER = { ...TEST_ADMIN, user_id: 7, role: "admin", store_id: 1 };
 
-  it("keeps the owner controls and remembers the store for refresh", async () => {
-    setCurrentIdentity(OWNER_IN_STORE);
+  it("switches with no add-store control and remembers the store for refresh", async () => {
+    setCurrentIdentity(MEMBER);
     mockFetch({
       "GET /api/v2/auth/my-stores": { body: { stores: [
         { ...ALPHA, is_home: true }, BETA,
       ] } },
       "POST /api/v2/auth/switch-store": { body: {
-        ...SWITCHED_TO_BETA, role: "admin", user_id: 7, owner_id: 7,
-        refresh_jti: null,
+        ...SWITCHED_TO_BETA, role: "admin", user_id: 7, refresh_jti: null,
       } },
     });
     renderModal();
     await screen.findByText("Beta Books");
-    expect(screen.getByRole("button", { name: "Add a new store" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Owner overview/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /add/i })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^Beta Books/ }));
     await waitFor(() =>
       expect(screen.getByTestId("where")).toHaveTextContent("/dashboard"));
     expect(window.localStorage.getItem("db.owner_active_store")).toBe("2");
-    expect(getCurrentIdentity()).toMatchObject({ owner_id: 7, store_id: 2 });
+    expect(getCurrentIdentity()).toMatchObject({ user_id: 7, store_id: 2, role: "admin" });
   });
 
   it("lists the stores with a star and the current marker", async () => {
-    setCurrentIdentity(OWNER_IN_STORE);
+    setCurrentIdentity(MEMBER);
     mockFetch({
       "GET /api/v2/auth/my-stores": { body: { stores: [ALPHA, BETA] } },
     });
@@ -274,12 +286,12 @@ describe("owner switch popup (unchanged)", () => {
   });
 });
 
-describe("owner switch popup: search, favourites, add a store", () => {
-  const OWNER_IN_STORE = { ...TEST_ADMIN, user_id: 7, role: "admin", owner_id: 7 };
+describe("switch popup: search and favourites", () => {
+  const MEMBER = { ...TEST_ADMIN, user_id: 7, role: "admin", store_id: 1 };
   const SEARCH = "Search stores by name or address…";
 
   it("searches by name or address and says when nothing matches", async () => {
-    setCurrentIdentity(OWNER_IN_STORE);
+    setCurrentIdentity(MEMBER);
     mockFetch({ "GET /api/v2/auth/my-stores": { body: { stores: [ALPHA, BETA] } } });
     renderModal();
     await screen.findByText("Beta Books");
@@ -293,7 +305,7 @@ describe("owner switch popup: search, favourites, add a store", () => {
 
   it("the favourites tab is empty until a store is starred", async () => {
     window.localStorage.removeItem("db.store_favorites");
-    setCurrentIdentity(OWNER_IN_STORE);
+    setCurrentIdentity(MEMBER);
     mockFetch({ "GET /api/v2/auth/my-stores": { body: { stores: [ALPHA, BETA] } } });
     renderModal();
     await screen.findByText("Beta Books");
@@ -304,35 +316,5 @@ describe("owner switch popup: search, favourites, add a store", () => {
     expect(screen.getByRole("button", { name: "Unfavorite Beta Books" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "★ Favorites (1)" })).toBeInTheDocument();
     window.localStorage.removeItem("db.store_favorites");
-  });
-
-  it("adds a store with the picked business type", async () => {
-    setCurrentIdentity(OWNER_IN_STORE);
-    const calls = mockFetch({
-      "GET /api/v2/auth/my-stores": { body: { stores: [ALPHA, BETA] } },
-      "POST /api/v2/auth/my-stores": { body: { ...BETA, store_id: 3, name: "Gamma" } },
-    });
-    renderModal();
-    await screen.findByText("Beta Books");
-    await userEvent.click(screen.getByRole("button", { name: "Add a new store" }));
-    const create = screen.getByRole("button", { name: "Create & enter →" });
-    expect(create).toBeDisabled();
-    await userEvent.type(screen.getByLabelText("Store name"), "Gamma");
-    await userEvent.selectOptions(screen.getByRole("combobox"), "gas_station");
-    await userEvent.click(create);
-    await waitFor(() => expect(callsTo(calls, "POST /api/v2/auth/my-stores")).toHaveLength(1));
-    expect(callsTo(calls, "POST /api/v2/auth/my-stores")[0].body)
-      .toEqual({ name: "Gamma", business_type: "gas_station" });
-  });
-
-  it("the add-store form reads in Spanish", async () => {
-    setLanguage("es");
-    setCurrentIdentity(OWNER_IN_STORE);
-    mockFetch({ "GET /api/v2/auth/my-stores": { body: { stores: [ALPHA, BETA] } } });
-    renderModal();
-    await screen.findByText("Beta Books");
-    await userEvent.click(screen.getByRole("button", { name: "Agregar una tienda nueva" }));
-    expect(screen.getByRole("option", { name: "Gasolinera" })).toBeInTheDocument();
-    expect(englishLeftovers(document.body, ["switchStore."])).toEqual([]);
   });
 });

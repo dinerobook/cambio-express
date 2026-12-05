@@ -47,10 +47,10 @@ import { navWord } from "../i18n/navWords";
 type UserAction =
   | "toggle" | "reset2fa" | "resetpw" | "impersonate" | "revokesessions";
 
-const ROLES = ["admin", "employee", "owner", "superadmin", "staff", "support"];
+const ROLES = ["admin", "employee", "superadmin", "staff", "support"];
 
 // The roles a superadmin can move a store login between.
-const CHANGEABLE_ROLES = ["admin", "employee", "owner"];
+const CHANGEABLE_ROLES = ["admin", "employee"];
 
 const CONFIRM_TITLES: Record<UserAction, MessageKey> = {
   toggle: "saUsers.titleToggle",

@@ -8,8 +8,9 @@ The rule now (Auth INVARIANTS "Disabled stores"):
   403 — but only once the password checked out;
 * live tokens scoped to the store 401 on the next call, and
   ``/auth/refresh`` refuses;
-* owners still sign in; ``/auth/switch-store`` into the disabled
-  store is a 403, into an active one still works;
+* a person who works at several stores cannot ``/auth/switch-store``
+  into the disabled one (403, and it is left off their list); a
+  token already switched there 401s;
 * the superadmin and superadmin impersonation are unaffected;
 * re-enabling restores access with no other step;
 * a NULL ``is_active`` (nullable column, no server default) is active.
@@ -198,18 +199,19 @@ def test_bulk_disable_blocks_and_bulk_enable_restores(client):
     assert _login(client, "bulk.b@test.com", b).status_code == 200
 
 
-# ── Owners ──────────────────────────────────────────────────
+# ── People who work at several stores ───────────────────────
 
 
-def _mk_owner_with_stores():
-    from api.Modules.Tenancy.Models import StoreOwnerLink
-    home = _mk_store("dis-own-home")
-    other = _mk_store("dis-own-other")
-    oid = _mk_user(home, "dis.owner@test.com", role="owner")
+def _mk_member_with_stores():
+    from api.Modules.Tenancy.Models import StoreMember
+    home = _mk_store("dis-mem-home")
+    other = _mk_store("dis-mem-other")
+    uid = _mk_user(home, "dis.member@test.com", role="admin")
     with db_session():
-        db.session.add(StoreOwnerLink(owner_id=oid, store_id=other))
+        db.session.add(StoreMember(user_id=uid, store_id=other,
+                                   role="admin"))
         db.session.commit()
-    return oid, home, other
+    return uid, home, other
 
 
 def _switch(client, tok, store_id):
@@ -217,36 +219,36 @@ def _switch(client, tok, store_id):
                        json={"store_id": store_id})
 
 
-def test_owner_signs_in_but_cannot_switch_into_disabled_store(client):
-    _oid, home, other = _mk_owner_with_stores()
-    _set_active(home, False)
+def test_member_cannot_switch_into_a_disabled_store(client):
+    _uid, home, other = _mk_member_with_stores()
+    _set_active(other, False)
 
-    r = _cross(client, "dis.owner@test.com")
+    r = _login(client, "dis.member@test.com", home)
     assert r.status_code == 200, r.text
     tok = r.json()["access_token"]
-    # The umbrella view keeps working on the base owner token.
-    assert client.get("/api/v2/auth/my-stores", headers=_h(tok)).status_code == 200
+    listed = client.get("/api/v2/auth/my-stores", headers=_h(tok)).json()
+    assert [s["store_id"] for s in listed["stores"]] == [home]
 
-    r = _switch(client, tok, home)
+    r = _switch(client, tok, other)
     assert r.status_code == 403
     assert r.json()["detail"] == MSG
-    r = _switch(client, tok, other)
-    assert r.status_code == 200, r.text
 
-    _set_active(home, True)
-    assert _switch(client, tok, home).status_code == 200
+    _set_active(other, True)
+    assert _switch(client, tok, other).status_code == 200
 
 
-def test_owner_store_token_ends_when_that_store_is_disabled(client):
-    _oid, _home, other = _mk_owner_with_stores()
-    tok = _cross(client, "dis.owner@test.com").json()["access_token"]
+def test_member_store_token_ends_when_that_store_is_disabled(client):
+    _uid, home, other = _mk_member_with_stores()
+    tok = _login(client, "dis.member@test.com", home).json()["access_token"]
     store_tok = _switch(client, tok, other).json()["access_token"]
     h = _h(store_tok)
-    assert client.get("/api/v2/dayclose/departments", headers=h).status_code == 200
+    # A route of no module: the Admin there holds it whatever the
+    # store's modules (api/Core/Permissions/admin_modules.py).
+    assert client.get("/api/v2/admin/users", headers=h).status_code == 200
 
     _set_active(other, False)
-    assert client.get("/api/v2/dayclose/departments", headers=h).status_code == 401
-    # The owner's base token is untouched.
+    assert client.get("/api/v2/admin/users", headers=h).status_code == 401
+    # Their own store's token is untouched.
     assert client.get("/api/v2/auth/my-stores", headers=_h(tok)).status_code == 200
 
 

@@ -57,7 +57,6 @@ export function StoreFormModal({ storeId = null, onClose }: {
   // The first login, add only. The default name is written in the
   // reader's language: once saved it is the person's own name.
   const [adminName,     setAdminName]     = useState(() => t("saForm.defaultAdmin"));
-  const [initialRole,   setInitialRole]   = useState("admin");
   const [adminUsername, setAdminUsername] = useState("admin");
   const [adminPassword, setAdminPassword] = useState("");
 
@@ -154,7 +153,6 @@ export function StoreFormModal({ storeId = null, onClose }: {
           admin_username: adminUsername.trim() || "admin",
           admin_name: adminName.trim() || t("saForm.defaultAdmin"),
           admin_password: adminPassword,
-          initial_role: initialRole,
         };
         const saved = await createSuperadminStore(body);
         void queryClient.invalidateQueries({ queryKey: ["superadmin", "stores"] });
@@ -210,7 +208,7 @@ export function StoreFormModal({ storeId = null, onClose }: {
             <Input
               type="email" maxLength={120} value={email}
               onChange={(e) => { setEmail(e.target.value); clearFieldError("email"); }}
-              placeholder="owner@business.com" disabled={busy}
+              placeholder="store@business.com" disabled={busy}
             />
           </Field>
           <Field label={t("common.phone")} error={fieldErrors.phone} hint={t("saForm.phoneHint")}>
@@ -276,15 +274,6 @@ export function StoreFormModal({ storeId = null, onClose }: {
                   onChange={(e) => { setAdminUsername(e.target.value); clearFieldError("admin_username"); }}
                   disabled={busy}
                 />
-              </Field>
-              <Field
-                label={t("saForm.initialRole")}
-                hint={initialRole === "owner" ? t("saForm.ownerHint") : t("saForm.adminHint")}
-              >
-                <Select value={initialRole} onChange={(e) => setInitialRole(e.target.value)} disabled={busy}>
-                  <option value="admin">{t("saForm.roleAdmin")}</option>
-                  <option value="owner">{t("saForm.roleOwner")}</option>
-                </Select>
               </Field>
               <Field label={t("saForm.password")} required error={fieldErrors.admin_password} style={WIDE}>
                 <Input

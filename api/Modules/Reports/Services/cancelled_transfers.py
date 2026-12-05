@@ -1,7 +1,7 @@
 """Cancelled / rejected transfers list aggregator.
 
 Lists `Transfer` rows whose status is in
-`OWNER_TRANSFER_EXCLUDED` (currently Canceled / Rejected) over
+`EXCLUDED_TRANSFER_STATUSES` (currently Canceled / Rejected) over
 the period. Counter-part to the active-transfer reports — this
 is the operator-visibility view for sender disputes, OFAC-flagged
 sends, etc.
@@ -32,7 +32,7 @@ def cancelled_transfers(
         split without re-iterating the list.
     """
     from api.Modules.Transfers.Models import Transfer
-    from api.Modules.Owners.Services import OWNER_TRANSFER_EXCLUDED
+    from api.Modules.Transfers.Models import EXCLUDED_TRANSFER_STATUSES
 
     rows_q = (
         db.query(Transfer)
@@ -40,7 +40,7 @@ def cancelled_transfers(
               Transfer.store_id.in_(store_ids),
               Transfer.send_date >= d_from,
               Transfer.send_date <= d_to,
-              Transfer.status.in_(OWNER_TRANSFER_EXCLUDED),
+              Transfer.status.in_(EXCLUDED_TRANSFER_STATUSES),
           )
           .order_by(Transfer.send_date.desc(), Transfer.id.desc())
           .all()

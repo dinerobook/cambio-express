@@ -28,8 +28,7 @@ from api.Modules.Auth.Models import User
 from api.Modules.Auth.Services import resolve_superadmin_user
 from api.Modules.Auth.Services.principal import revoke_refresh_tokens
 from api.Modules.Staff.Services import (
-    limit_store_permissions, platform_user, require_may_delete,
-    require_platform,
+    limit_store_permissions, platform_user, require_platform,
 )
 from api.Core.Permissions.matrix_update import (
     GlobalPermissionMatrix, NamedStorePermissionMatrix,
@@ -73,9 +72,10 @@ from api.Modules.Superadmin.Requests import (
     SuperadminAnomalyRow,
     SuperadminAuditListResponse,
     SuperadminAuditRow,
-    SuperadminOwnerLinkCreateRequest,
-    SuperadminOwnerLinkListResponse,
-    SuperadminOwnerLinkRow,
+    SuperadminStoreMemberCreateRequest,
+    SuperadminStoreMemberListResponse,
+    SuperadminStoreMemberRow,
+    SuperadminStoreMemberUpdateRequest,
     SuperadminStoreCreateRequest,
     SuperadminStoreCreditRequest,
     SuperadminStoreCreditResponse,
@@ -107,7 +107,7 @@ def _gate(db: Session, claims: dict[str, Any], area: str, action: str) -> User:
     return require_platform(db, claims, area, action)
 
 
-_STORE_ROLES = ("admin", "employee", "owner", "accountant")
+_STORE_ROLES = ("admin", "employee", "accountant")
 
 
 def _require_store_login_for_staff(actor: User, target: User) -> None:
@@ -292,7 +292,7 @@ def update_permissions_route(
     sa = platform_user(db, claims)
     affected = apply_matrix_update(
         db, store_id=None, matrix=body.matrix,
-        editable_roles=("admin", "employee", "owner"),
+        editable_roles=("employee",),
     )
     _audit_and_commit(
         db, sa,
@@ -370,16 +370,13 @@ def change_user_role_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """Change a user's role. Valid roles: admin, employee, owner.
+    """Change a user's role. Valid roles: admin, employee.
 
     Ends the person's sessions (their next call signs them out and
     the new role applies at the next login, the same as the store-
-    admin path). Promoting to ``owner`` also links their home store
-    into the owner umbrella, the shape self-service signup and the
-    store-create route produce, so the store switcher works at
-    once."""
+    admin path)."""
     actor = _gate(db, claims, "sa_users", "update")
-    from api.Modules.Tenancy.Models import StoreOwnerLink, User
+    from api.Modules.Tenancy.Models import User
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
@@ -398,16 +395,6 @@ def change_user_role_route(
     sa = platform_user(db, claims)
     old_role = user.role
     user.role = new_role
-    linked = False
-    if new_role == "owner" and user.store_id is not None:
-        exists = (
-            db.query(StoreOwnerLink)
-              .filter_by(owner_id=user.id, store_id=user.store_id)
-              .first()
-        )
-        if exists is None:
-            db.add(StoreOwnerLink(owner_id=user.id, store_id=user.store_id))
-            linked = True
     revoked = revoke_refresh_tokens(db, user_id=user.id)
     _audit_and_commit(
         db, sa,
@@ -415,8 +402,7 @@ def change_user_role_route(
         target_id=str(user.id),
         details=(
             f"User {user.username}: {old_role} → {new_role}"
-            + (" (home store linked to the owner umbrella)" if linked else "")
-            + f"; {revoked} sessions ended"
+            f"; {revoked} sessions ended"
         ),
     )
     return {"ok": True, "role": new_role}
@@ -1222,13 +1208,6 @@ def create_store_route(
     )
     a.set_password(body.admin_password)
     db.add(a)
-    if body.initial_role == "owner":
-        # Concierge onboarding (U-5b): mirror self-service signup —
-        # the owner's home store also gets a StoreOwnerLink row so
-        # the umbrella + sibling-store logic see it.
-        from api.Modules.Tenancy.Models import StoreOwnerLink
-        db.flush()
-        db.add(StoreOwnerLink(owner_id=a.id, store_id=s.id))
     _audit_and_commit(
         db, user, "create_store",
         target_id=str(s.id),
@@ -1237,147 +1216,205 @@ def create_store_route(
     return SuperadminStoreDetailResponse(store=_adapt_detail(s))
 
 
-# ── Owner links (U-5b concierge onboarding) ─────────────────
+# ── Store members: a person from another store works here too ──
 #
-# "We the software company create the logins and connect the
-# stores to the owner login on the customer's instruction." The
-# invite-code dance stays for self-service; these routes let the
-# superadmin do the connection directly, audited.
+# One login, more than one store (owner, 2026-12-04). The person's
+# own store stays theirs; these rows are the further stores, each
+# with the role they have there (api/Modules/Auth/Services/members.py).
+# The superadmin adds directly, no approval (the owner's call).
 
 
-@router.get(
-    "/stores/{store_id}/owner-links",
-    response_model=SuperadminOwnerLinkListResponse,
-)
-def store_owner_links_route(
-    store_id: int = Path(..., ge=1),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> SuperadminOwnerLinkListResponse:
-    """Owners connected to this store (home-store links included)."""
-    _gate(db, claims, "sa_owner_links", "read")
-    from api.Modules.Tenancy.Models import Store, StoreOwnerLink
-    store = db.get(Store, store_id)
-    if store is None:
-        raise HTTPException(status_code=404, detail="Store not found")
+def _member_rows(
+    db: Session, store_id: int,
+) -> SuperadminStoreMemberListResponse:
+    from api.Modules.Tenancy.Models import Store, StoreMember
     rows = (
-        db.query(StoreOwnerLink, User)
-          .join(User, User.id == StoreOwnerLink.owner_id)
-          .filter(StoreOwnerLink.store_id == store_id)
-          .order_by(User.username)
+        db.query(StoreMember, User)
+          .join(User, User.id == StoreMember.user_id)
+          .filter(StoreMember.store_id == store_id)
+          .order_by(User.full_name, User.username)
           .all()
     )
-    return SuperadminOwnerLinkListResponse(rows=[
-        SuperadminOwnerLinkRow(
-            owner_id=u.id,
+    home_ids = {int(u.store_id) for _, u in rows if u.store_id is not None}
+    names = {
+        int(sid): str(name or "") for sid, name in
+        db.query(Store.id, Store.name).filter(Store.id.in_(home_ids)).all()
+    } if home_ids else {}
+    return SuperadminStoreMemberListResponse(rows=[
+        SuperadminStoreMemberRow(
+            user_id=int(u.id),
             username=u.username or "",
             full_name=u.full_name or "",
+            email=u.email or "",
+            role=str(m.role or ""),
             is_active=bool(u.is_active),
-            linked_at=link.linked_at.isoformat() if link.linked_at else "",
+            home_store_id=int(u.store_id or 0),
+            home_store_name=names.get(int(u.store_id or 0), ""),
+            added_at=m.created_at.isoformat() if m.created_at else "",
         )
-        for link, u in rows
+        for m, u in rows
     ])
 
 
-@router.post(
-    "/stores/{store_id}/owner-links",
-    response_model=SuperadminOwnerLinkListResponse, status_code=201,
-)
-def store_owner_link_create_route(
-    store_id: int = Path(..., ge=1),
-    body: SuperadminOwnerLinkCreateRequest = ...,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> SuperadminOwnerLinkListResponse:
-    """Connect an existing owner login to this store. The target
-    user must be role=owner and active; duplicates return 409."""
-    user = _gate(db, claims, "sa_owner_links", "create")
-    from api.Modules.Tenancy.Models import Store, StoreOwnerLink
+def _member_store(db: Session, store_id: int) -> Any:
+    from api.Modules.Tenancy.Models import Store
     store = db.get(Store, store_id)
     if store is None:
         raise HTTPException(status_code=404, detail="Store not found")
-    uname = body.owner_username.strip().lower()
-    owner = (
-        db.query(User)
-          .filter(User.username == uname, User.role == "owner")
-          .first()
+    return store
+
+
+def _member_or_404(db: Session, store_id: int, user_id: int) -> Any:
+    from api.Modules.Auth.Services.members import member_row
+    row = member_row(db, user_id, store_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Member not found")
+    return row
+
+
+@router.get(
+    "/stores/{store_id}/members",
+    response_model=SuperadminStoreMemberListResponse,
+)
+def store_members_route(
+    store_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> SuperadminStoreMemberListResponse:
+    """People who work at this store besides their own store."""
+    _gate(db, claims, "sa_users", "read")
+    _member_store(db, store_id)
+    return _member_rows(db, store_id)
+
+
+@router.post(
+    "/stores/{store_id}/members",
+    response_model=SuperadminStoreMemberListResponse, status_code=201,
+)
+def store_member_create_route(
+    store_id: int = Path(..., ge=1),
+    body: SuperadminStoreMemberCreateRequest = ...,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> SuperadminStoreMemberListResponse:
+    """An existing store login starts working at this store too.
+
+    ``identifier`` is the person's username or email. Exactly one
+    login must match: an email two logins share is a 409 that asks
+    for the username instead."""
+    from sqlalchemy import func as _func
+    from api.Modules.Auth.Services.members import (
+        MEMBER_ROLES, MemberError, add_member,
     )
-    if owner is None or not owner.is_active:
+    actor = _gate(db, claims, "sa_users", "update")
+    store = _member_store(db, store_id)
+    ident = body.identifier.strip().lower()
+    matches = (
+        db.query(User)
+          .filter(User.deleted_at.is_(None),
+                  User.store_id.isnot(None),
+                  User.role.in_(MEMBER_ROLES),
+                  (_func.lower(User.username) == ident)
+                  | (_func.lower(User.email) == ident))
+          .all()
+    )
+    if not matches:
         raise HTTPException(
             status_code=404,
             detail={
-                "field": "owner_username",
-                "message": "No active owner account with that username.",
+                "field": "identifier",
+                "message": "No store admin or employee login with that "
+                           "username or email.",
             },
         )
-    existing = (
-        db.query(StoreOwnerLink)
-          .filter_by(owner_id=owner.id, store_id=store_id)
-          .first()
-    )
-    if existing is not None:
+    if len(matches) > 1:
         raise HTTPException(
             status_code=409,
             detail={
-                "field": "owner_username",
-                "message": "That owner is already connected to this store.",
+                "field": "identifier",
+                "message": "More than one login uses that email. Type "
+                           "the username instead.",
             },
         )
-    db.add(StoreOwnerLink(
-        owner_id=owner.id, store_id=store_id, created_by=int(user.id),
-    ))
+    target = matches[0]
+    _require_store_login_for_staff(actor, target)
+    try:
+        add_member(db, target, store_id, body.role, added_by=int(actor.id))
+    except MemberError as e:
+        raise HTTPException(
+            status_code=e.status,
+            detail={"field": "identifier", "message": e.message},
+        )
     _audit_and_commit(
-        db, user, "link_owner",
+        db, actor, "add_store_member",
         target_id=str(store_id),
-        details=f"owner {owner.username} -> store {store.slug}",
+        details=f"user {target.username} -> store {store.slug} as {body.role}",
     )
-    return store_owner_links_route(store_id=store_id, db=db, claims=claims)
+    return _member_rows(db, store_id)
+
+
+@router.patch(
+    "/stores/{store_id}/members/{user_id}",
+    response_model=SuperadminStoreMemberListResponse,
+)
+def store_member_update_route(
+    store_id: int = Path(..., ge=1),
+    user_id: int = Path(..., ge=1),
+    body: SuperadminStoreMemberUpdateRequest = ...,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> SuperadminStoreMemberListResponse:
+    """Change the person's role at this store. Their session here
+    ends on its next call (the live principal re-checks the role)."""
+    from api.Modules.Auth.Services.members import set_member_role
+    actor = _gate(db, claims, "sa_users", "update")
+    store = _member_store(db, store_id)
+    row = _member_or_404(db, store_id, user_id)
+    target = db.get(User, user_id)
+    if target is not None:
+        _require_store_login_for_staff(actor, target)
+    old = str(row.role or "")
+    set_member_role(db, row, body.role)
+    _audit_and_commit(
+        db, actor, "change_store_member_role",
+        target_id=str(store_id),
+        details=(
+            f"user {target.username if target else user_id} at store "
+            f"{store.slug}: {old} -> {body.role}"
+        ),
+    )
+    return _member_rows(db, store_id)
 
 
 @router.delete(
-    "/stores/{store_id}/owner-links/{owner_id}",
-    response_model=SuperadminOwnerLinkListResponse,
+    "/stores/{store_id}/members/{user_id}",
+    response_model=SuperadminStoreMemberListResponse,
 )
-def store_owner_link_delete_route(
+def store_member_delete_route(
     store_id: int = Path(..., ge=1),
-    owner_id: int = Path(..., ge=1),
+    user_id: int = Path(..., ge=1),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
-) -> SuperadminOwnerLinkListResponse:
-    """Disconnect an owner from a store (on customer instruction).
-    Won't remove an owner's link to their HOME store — that pairing
-    is the account's anchor; deactivate the owner instead."""
-    user = _gate(db, claims, "sa_owner_links", "delete")
-    from api.Modules.Tenancy.Models import Store, StoreOwnerLink
-    store = db.get(Store, store_id)
-    if store is None:
-        raise HTTPException(status_code=404, detail="Store not found")
-    link = (
-        db.query(StoreOwnerLink)
-          .filter_by(owner_id=owner_id, store_id=store_id)
-          .first()
-    )
-    if link is None:
-        raise HTTPException(status_code=404, detail="Link not found")
-    target = db.get(User, owner_id)
-    if target is not None and target.store_id == store_id:
-        raise HTTPException(
-            status_code=422,
-            detail="This is the owner's home store — deactivate the "
-                   "owner account instead of unlinking it.",
-        )
-    # Delete reaches downward only (api/Modules/Staff).
-    require_may_delete(db, user, link.created_by)
-    db.delete(link)
+) -> SuperadminStoreMemberListResponse:
+    """The person stops working at this store. Their own store and
+    login are untouched; a session here ends on its next call."""
+    from api.Modules.Auth.Services.members import remove_member
+    actor = _gate(db, claims, "sa_users", "update")
+    store = _member_store(db, store_id)
+    row = _member_or_404(db, store_id, user_id)
+    target = db.get(User, user_id)
+    if target is not None:
+        _require_store_login_for_staff(actor, target)
+    remove_member(db, row)
     _audit_and_commit(
-        db, user, "unlink_owner",
+        db, actor, "remove_store_member",
         target_id=str(store_id),
         details=(
-            f"owner {(target.username if target else owner_id)} "
-            f"-x- store {store.slug}"
+            f"user {target.username if target else user_id} -x- store "
+            f"{store.slug}"
         ),
     )
-    return store_owner_links_route(store_id=store_id, db=db, claims=claims)
+    return _member_rows(db, store_id)
 
 
 @router.patch(
@@ -1473,6 +1510,11 @@ def update_store_route(
             details=",".join(changed),
         )
     db.commit()
+    if "business_type" in changed:
+        # The business type picks the default modules: the Admin
+        # follows at once.
+        from api.Core.Permissions.admin_modules import forget_store_modules
+        forget_store_modules(int(s.id))
     return SuperadminStoreDetailResponse(store=_adapt_detail(s))
 
 
@@ -2039,8 +2081,8 @@ def superadmin_store_permissions_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict:
-    """Permission matrix for a specific store. Superadmin can see
-    and edit admin + employee roles."""
+    """Permission matrix for a specific store. Superadmin sees
+    admin + employee and edits employee (the Admin follows modules)."""
     _gate(db, claims, "sa_store_permissions", "read")
     from api.Modules.Tenancy.Models import Store
     store = db.get(Store, store_id)
@@ -2048,8 +2090,9 @@ def superadmin_store_permissions_route(
         raise HTTPException(status_code=404, detail="Store not found")
 
     from api.Core.Permissions import get_permission_matrix
+    # The Admin follows the store's modules (shown, never edited).
     visible_roles = ["admin", "employee"]
-    editable_roles = ["admin", "employee"]
+    editable_roles = ["employee"]
     result = get_permission_matrix(store_id, visible_roles, editable_roles)
     result["store_name"] = store.name or ""
     return result
@@ -2065,7 +2108,8 @@ def superadmin_update_store_permissions_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict:
-    """Replace a store's matrix for the admin and/or employee role."""
+    """Replace a store's Employee matrix. The Admin follows the
+    store's modules and is never edited (403)."""
     _gate(db, claims, "sa_store_permissions", "update")
     from api.Modules.Tenancy.Models import Store
     store = db.get(Store, store_id)
@@ -2073,7 +2117,7 @@ def superadmin_update_store_permissions_route(
         raise HTTPException(status_code=404, detail="Store not found")
     affected = apply_matrix_update(
         db, store_id=store_id, matrix=body.matrix,
-        editable_roles=("admin", "employee"),
+        editable_roles=("employee",),
     )
     sa = platform_user(db, claims)
     _audit_and_commit(
@@ -2108,7 +2152,7 @@ def superadmin_reset_store_permissions_route(
         raise HTTPException(status_code=404, detail="Store not found")
     apply_matrix_reset(
         db, store_id=store_id, role=body.role,
-        editable_roles=("admin", "employee"),
+        editable_roles=("employee",),
     )
     sa = platform_user(db, claims)
     _audit_and_commit(

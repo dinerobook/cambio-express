@@ -16,8 +16,8 @@ import { RolePill } from "./RolePill";
 import styles from "./RolePermissionsEditor.module.css";
 
 /** What every role-matrix endpoint answers: the platform defaults
- *  (`/superadmin/permissions`) and one store's grid (owner and
- *  superadmin `…/store/{id}/permissions`). */
+ *  (`/superadmin/permissions`) and one store's grid
+ *  (`/superadmin/stores/{id}/permissions`). */
 export interface RoleMatrixResponse {
   roles: string[];
   resources: string[];
@@ -186,6 +186,9 @@ export function RolePermissionsEditor({
                 </Button>
               )}
             </div>
+            {role === "admin" && !editable && (
+              <p className={styles.roleNote}>{t("permEditor.adminFollows")}</p>
+            )}
             <PermissionMatrixTable
               grouped={show == null}
               resources={show ? draft.resources.filter(show) : draft.resources}

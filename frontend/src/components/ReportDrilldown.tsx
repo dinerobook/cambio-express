@@ -16,12 +16,12 @@ import {
   t, tn, useT, type MessageKey, type MessageVars, type PluralBase,
 } from "../i18n";
 
-// Every report drilldown — a store's, an owner's and the platform's BI
+// Every report drilldown — a store's and the platform's BI
 // reports — is ONE screen (UI-STANDARDS §7 "Report drilldowns"): the
 // title and trail, Print in the header, the KPI tiles, then the kit
 // <DataTable> whose tool row holds From / To, the row count and the
-// server's CSV. `ReportDrilldown` is that screen for the store and
-// owner report pages, which hand it keys (`rep.*`, `reportName.*`);
+// server's CSV. `ReportDrilldown` is that screen for the store
+// report pages, which hand it keys (`rep.*`, `reportName.*`);
 // `ReportDrilldownFrame` is the screen itself, which the platform BI
 // page fills from its own endpoint. Row values are the server's and
 // show as sent.
@@ -58,7 +58,7 @@ interface ReportDrilldownProps {
   // The period, store_ids and extraParams are added to it so the
   // file matches the view.
   csvUrl: string;
-  // Back link target — /app/reports or /app/owner/reports.
+  // Back link target — /app/reports.
   backTo: string;
   // Extra query params for the API (e.g. `{sort_by: "count"}`).
   // The CSV link receives them too so the export matches the view.

@@ -41,9 +41,6 @@ export interface SuperadminStoreCreateBody {
   admin_username?: string;
   admin_name?: string;
   admin_password: string;
-  // U-5b: "owner" makes the initial user a role=owner with this
-  // store as home (+ StoreOwnerLink) — concierge onboarding.
-  initial_role?: string;
 }
 
 // PATCH body — every field optional. Only keys present are applied.
@@ -482,37 +479,53 @@ export async function bulkStoreAction(
   );
 }
 
-// ── Owner links (U-5b concierge onboarding) ────────────────
+// ── Store members: a person from another store works here too ──
+// One login, more than one store (Auth INVARIANTS "Store members").
 
-export type SuperadminOwnerLinkRow = components["schemas"]["SuperadminOwnerLinkRow"];
+export type SuperadminStoreMemberRow = Schemas["SuperadminStoreMemberRow"];
+type SuperadminStoreMemberListResponse = Schemas["SuperadminStoreMemberListResponse"];
+export type StoreMemberRole = Schemas["SuperadminStoreMemberCreateRequest"]["role"];
 
-export type SuperadminOwnerLinkListResponse = components["schemas"]["SuperadminOwnerLinkListResponse"];
+function storeMembersKey(storeId: number | undefined) {
+  return ["superadmin", "store", storeId, "members"] as const;
+}
 
-export function useStoreOwnerLinks(storeId: number | undefined) {
-  return useQuery<SuperadminOwnerLinkListResponse>({
+export function useStoreMembers(storeId: number | undefined) {
+  return useQuery<SuperadminStoreMemberListResponse>({
     enabled: storeId != null,
-    queryKey: ["superadmin", "store", storeId, "owner-links"],
+    queryKey: storeMembersKey(storeId),
     queryFn: () =>
-      api<SuperadminOwnerLinkListResponse>(
-        `/api/v2/superadmin/stores/${storeId}/owner-links`,
+      api<SuperadminStoreMemberListResponse>(
+        `/api/v2/superadmin/stores/${storeId}/members`,
       ),
   });
 }
 
-export async function linkOwnerToStore(
-  storeId: number, ownerUsername: string,
-): Promise<SuperadminOwnerLinkListResponse> {
-  return api<SuperadminOwnerLinkListResponse>(
-    `/api/v2/superadmin/stores/${storeId}/owner-links`,
-    { method: "POST", json: { owner_username: ownerUsername } },
+export { storeMembersKey };
+
+export async function addStoreMember(
+  storeId: number, identifier: string, role: StoreMemberRole,
+): Promise<SuperadminStoreMemberListResponse> {
+  return api<SuperadminStoreMemberListResponse>(
+    `/api/v2/superadmin/stores/${storeId}/members`,
+    { method: "POST", json: { identifier, role } },
   );
 }
 
-export async function unlinkOwnerFromStore(
-  storeId: number, ownerId: number,
-): Promise<SuperadminOwnerLinkListResponse> {
-  return api<SuperadminOwnerLinkListResponse>(
-    `/api/v2/superadmin/stores/${storeId}/owner-links/${ownerId}`,
+export async function changeStoreMemberRole(
+  storeId: number, userId: number, role: StoreMemberRole,
+): Promise<SuperadminStoreMemberListResponse> {
+  return api<SuperadminStoreMemberListResponse>(
+    `/api/v2/superadmin/stores/${storeId}/members/${userId}`,
+    { method: "PATCH", json: { role } },
+  );
+}
+
+export async function removeStoreMember(
+  storeId: number, userId: number,
+): Promise<SuperadminStoreMemberListResponse> {
+  return api<SuperadminStoreMemberListResponse>(
+    `/api/v2/superadmin/stores/${storeId}/members/${userId}`,
     { method: "DELETE" },
   );
 }

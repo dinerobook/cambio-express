@@ -205,11 +205,11 @@ def _pending_check(store_id, bounced_on):
 
 
 def _aging(store_id):
-    from api.Modules.Owners.Services import return_check_aging_buckets
+    from api.Modules.ReturnChecks.Services.rollups import aging_buckets
     with db_session():
         return {
             b["label"]: b["count"]
-            for b in return_check_aging_buckets(db.session, [store_id])
+            for b in aging_buckets(db.session, [store_id])
         }
 
 
@@ -235,14 +235,14 @@ def test_owner_aging_default_without_a_zone_is_utc(test_store_id, nye):
 def test_owner_monthly_series_default_ends_in_the_stores_month(
     test_store_id, nye,
 ):
-    from api.Modules.Owners.Services import return_check_monthly_series
+    from api.Modules.ReturnChecks.Services.rollups import monthly_series
     _set_tz(test_store_id, "America/Chicago")
     with db_session():
-        labels, _, _ = return_check_monthly_series(db.session, [test_store_id])
+        labels, _, _ = monthly_series(db.session, [test_store_id])
     assert labels[-1] == "2026-12"
     _set_tz(test_store_id, "")
     with db_session():
-        labels, _, _ = return_check_monthly_series(db.session, [test_store_id])
+        labels, _, _ = monthly_series(db.session, [test_store_id])
     assert labels[-1] == "2027-01"
 
 

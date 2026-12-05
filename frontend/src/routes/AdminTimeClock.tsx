@@ -77,7 +77,6 @@ export default function AdminTimeClock() {
   );
 
   const canView = identity?.role === "admin"
-                  || identity?.role === "owner"
                   || identity?.role === "superadmin";
 
   function refresh() {

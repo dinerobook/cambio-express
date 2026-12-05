@@ -135,7 +135,7 @@ def test_auth_errors_are_opaque(test_store_id):
 
 def test_role_permissions_matrix_is_pinned():
     """Pin the exact permission lists per role. Accidentally
-    adding `platform.admin` to admin/employee/owner is a silent
+    adding `platform.admin` to admin/employee is a silent
     privilege escalation — pinning the per-role lists makes the
     diff obvious in the PR."""
     from api.Modules.Auth.Services.login import permissions_for
@@ -146,10 +146,10 @@ def test_role_permissions_matrix_is_pinned():
     assert "transfers.create" in sa_perms
     assert "transfers.read" in sa_perms
 
-    owner_perms = permissions_for("owner")
-    assert "owner.read" in owner_perms
-    assert "owner.admin" in owner_perms
-    assert "transfers.read" in owner_perms
+    # No owner role any more (2026-12-04): a stray "owner" row holds
+    # nothing, and the superadmin no longer carries an owner marker.
+    assert permissions_for("owner") == []
+    assert "owner.read" not in sa_perms
 
     admin_perms = permissions_for("admin")
     assert "store.admin" in admin_perms

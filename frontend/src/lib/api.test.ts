@@ -137,3 +137,48 @@ describe("api() on 401 — time-clock punches", () => {
     expect(assign).toHaveBeenCalledWith("/app/login?expired=1&next=%2Ftime-clock");
   });
 });
+
+describe("api() on 401 — a store member's further store", () => {
+  // Store members (Auth INVARIANTS): a refresh re-mints the person's
+  // own store, so the client goes back to the further store this
+  // device was in before it retries.
+  afterEach(() => {
+    window.localStorage.removeItem("db.owner_active_store");
+  });
+
+  it("re-enters the remembered store, then retries", async () => {
+    window.localStorage.setItem("db.owner_active_store", "2");
+    fetchMock
+      .mockResolvedValueOnce(json(401, { detail: "expired" }))
+      .mockResolvedValueOnce(json(200, REFRESHED))
+      .mockResolvedValueOnce(json(200, { ...REFRESHED, store_id: 2, role: "employee" }))
+      .mockResolvedValueOnce(json(200, { ok: true }));
+    await expect(api("/api/v2/transfers")).resolves.toEqual({ ok: true });
+    expect(calls()).toEqual([
+      "/api/v2/transfers", "/api/v2/auth/refresh",
+      "/api/v2/auth/switch-store", "/api/v2/transfers",
+    ]);
+    expect(getCurrentIdentity()).toMatchObject({ store_id: 2, role: "employee" });
+  });
+
+  it("stays put when the remembered store is the one refreshed into", async () => {
+    window.localStorage.setItem("db.owner_active_store", "1");
+    fetchMock
+      .mockResolvedValueOnce(json(401, { detail: "expired" }))
+      .mockResolvedValueOnce(json(200, REFRESHED))
+      .mockResolvedValueOnce(json(200, { ok: true }));
+    await expect(api("/api/v2/transfers")).resolves.toEqual({ ok: true });
+    expect(calls()).not.toContain("/api/v2/auth/switch-store");
+  });
+
+  it("forgets a store the person no longer works at", async () => {
+    window.localStorage.setItem("db.owner_active_store", "2");
+    fetchMock
+      .mockResolvedValueOnce(json(401, { detail: "expired" }))
+      .mockResolvedValueOnce(json(200, REFRESHED))
+      .mockResolvedValueOnce(json(404, { detail: "Store not found" }))
+      .mockResolvedValueOnce(json(200, { ok: true }));
+    await expect(api("/api/v2/transfers")).resolves.toEqual({ ok: true });
+    expect(window.localStorage.getItem("db.owner_active_store")).toBeNull();
+  });
+});

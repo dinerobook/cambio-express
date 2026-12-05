@@ -5,8 +5,7 @@
 // canvas — it can't read CSS variables at runtime).
 //
 // moneyChartOptions(label) — $-prefixed Y-axis ticks + tooltip
-// values. Use on revenue / volume / fees charts (OwnerDashboard,
-// OwnerStoreDetail volume, etc.).
+// values. Use on revenue / volume / fees charts.
 //
 // It returns a fresh object on every call so a per-route
 // override (`{ ...moneyChartOptions("Volume"), plugins: {...} }`)

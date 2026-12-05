@@ -20,6 +20,7 @@ from datetime import date
 import pytest
 
 from tests._app import db, db_session
+from tests._modules import turn_on_retail
 from tests.conftest import login_employee
 
 MSB_DAY = date.today().isoformat()
@@ -254,6 +255,9 @@ def test_store_admin_cannot_take_switch_from_admin_role(client, test_store_id):
 
 
 def test_store_book_lock_follows_the_same_switch(client, test_store_id):
+    # The store book is Retail (module_day_close), off on the msb_hybrid
+    # test store; the Admin follows the store's modules.
+    turn_on_retail(test_store_id)
     admin = _admin_token(client, test_store_id)
     _save_employee_role(client, admin, **EDIT_BOTH_BOOKS)
     _, username = _employee(test_store_id)

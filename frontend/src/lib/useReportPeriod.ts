@@ -11,7 +11,7 @@ export interface ReportPeriod {
   setTo: (next: string) => void;
 }
 
-/** The period every report drilldown shows (store, owner and platform
+/** The period every report drilldown shows (store and platform
  *  alike): `from` / `to` read from the URL, this month to today when
  *  absent, and written back to it (replace, not push) so a report's
  *  link opens on the same period. */

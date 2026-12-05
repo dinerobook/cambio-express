@@ -31,7 +31,6 @@ PUBLIC: dict[str, set[str]] = {
     "/auth/logout": {"POST"},
     "/auth/refresh": {"POST"},
     "/auth/signup": {"POST"},
-    "/auth/signup/owner": {"POST"},
     "/auth/forgot-password": {"POST"},
     "/auth/reset-password": {"POST"},
     "/auth/referral/{code}": {"GET"},

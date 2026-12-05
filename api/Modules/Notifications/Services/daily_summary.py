@@ -2,9 +2,9 @@
 
 Fired once a night by the ``send_daily_summaries`` cron (or
 manually via the CLI). One email per store, one recipient per
-opted-in admin / owner. Body carries the prior day's transfer
+opted-in admin. Body carries the prior day's transfer
 count + send-amount sum + receipts + disbursements + over/short
-so the owner sees the close-out numbers in their inbox by
+so the admin sees the close-out numbers in their inbox by
 morning without having to log in.
 
 Three halves:
@@ -76,10 +76,10 @@ def compute_daily_totals(
 
     Excludes Canceled / Rejected transfers from the count + volume
     (matches the rest of the platform's revenue queries — see
-    ``api.Modules.Owners.Services.OWNER_TRANSFER_EXCLUDED``).
+    ``api.Modules.Transfers.Models.EXCLUDED_TRANSFER_STATUSES``).
     """
     from api.Modules.DailyBook.Models import DailyReport
-    from api.Modules.Owners.Services import OWNER_TRANSFER_EXCLUDED
+    from api.Modules.Transfers.Models import EXCLUDED_TRANSFER_STATUSES
     from api.Modules.Transfers.Models import Transfer
 
     transfers = (
@@ -87,7 +87,7 @@ def compute_daily_totals(
           .filter(
               Transfer.store_id == store_id,
               Transfer.send_date == on_date,
-              Transfer.status.notin_(OWNER_TRANSFER_EXCLUDED),
+              Transfer.status.notin_(EXCLUDED_TRANSFER_STATUSES),
               Transfer.is_send,  # a payout is cash out, not volume
           )
           .all()
@@ -120,7 +120,7 @@ def compute_daily_totals(
 
 
 def eligible_recipients(db: Session, store: Any) -> list[Any]:
-    """Admins + linked owners with email set + the daily-summary
+    """The store's admins with email set + the daily-summary
     toggle on + no recent hard bounce.
 
     Mirrors the ``locked_day_digest.eligible_recipients`` query

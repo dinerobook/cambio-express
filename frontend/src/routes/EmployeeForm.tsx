@@ -3,29 +3,33 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  createEmployee, linkEmployeeLogin, unlinkEmployeeLogin,
-  updateEmployee, useEmployees,
-  type EmployeeCreateBody, type EmployeeUpdateBody,
+  linkEmployeeLogin, unlinkEmployeeLogin, updateEmployee, useEmployees,
+  type EmployeeUpdateBody,
 } from "../api/employees";
 import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { accountTypeLabel } from "../lib/permissions";
 import {
-  Alert, Button, ButtonLink, Card, Checkbox, ConfirmDialog, DateInput,
-  ErrorState, Field, FormActions, Input, Loading, MoneyInput,
-  PageHeader, PageShell, Pill, Section, Select, TabsBar, TabsButton,
-  useToast,
+  Alert, Button, ButtonLink, Card, ConfirmDialog, ErrorState, Field,
+  FormActions, Loading, PageHeader, PageShell, Pill, Section, Select,
+  TabsBar, TabsButton, useToast,
 } from "../components/ui";
+import {
+  EmployeePayrollFields, EmployeeProfileFields,
+} from "../components/EmployeeFields";
+import { BLANK_EMPLOYEE, type EmployeeDraft } from "../lib/employeeDraft";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
   resolveEmployeeTab, visibleEmployeeTabs, type EmployeeTabKey,
 } from "./employeeFormTabs";
 import styles from "./EmployeeForm.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { useT, type MessageKey } from "../i18n";
+import { useT } from "../i18n";
 
-// /app/employees/new + /app/employees/:id/edit — the person form
-// of the unified Employees hub (E-2). Split across tabs (E-3) so
+// /app/employees/:id/edit — the person's own page in the unified
+// Employees hub (E-2). Adding someone is the Add employee popup on the
+// list (EmployeeFormModal, owner 2026-12-04); both render the same
+// fields (components/EmployeeFields.tsx). Split across tabs (E-3) so
 // one person's record doesn't read as one endless form: Profile
 // (who they are), Payroll (what they cost), Login & access (how
 // they sign in). Editing credentials + role + custom access stays
@@ -41,38 +45,10 @@ import { useT, type MessageKey } from "../i18n";
 // The tab list + `?tab=` resolution rules live in
 // ./employeeFormTabs.ts so they can be unit-tested on their own.
 
-// `value` is stored; `label` is a translator key.
-const SCHEDULES: { value: string; label: MessageKey }[] = [
-  { value: "", label: "employee.scheduleNotSet" },
-  { value: "weekly", label: "employee.scheduleWeekly" },
-  { value: "biweekly", label: "employee.scheduleBiweekly" },
-  { value: "semimonthly", label: "employee.scheduleSemimonthly" },
-  { value: "monthly", label: "employee.scheduleMonthly" },
-];
-
-interface Draft {
-  name: string;
-  is_active: boolean;
-  hourly_rate: number;
-  hired_on: string;
-  date_of_birth: string;
-  email: string;
-  phone: string;
-  address_line1: string;
-  address_line2: string;
-  payroll_schedule: string;
-}
-
-const BLANK: Draft = {
-  name: "", is_active: true, hourly_rate: 0,
-  hired_on: "", date_of_birth: "", email: "", phone: "",
-  address_line1: "", address_line2: "", payroll_schedule: "",
-};
-
 export default function EmployeeForm() {
   const { id: idStr } = useParams();
-  const empId = idStr ? Number(idStr) : null;
-  const isEdit = empId != null;
+  // Edit only: Add is the popup on the list.
+  const empId = Number(idStr);
 
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -87,8 +63,8 @@ export default function EmployeeForm() {
   );
   const loginOnly = list.data?.login_only ?? [];
 
-  const [draft, setDraft] = useState<Draft>(BLANK);
-  const [baseline, setBaseline] = useState<Draft>(BLANK);
+  const [draft, setDraft] = useState<EmployeeDraft>(BLANK_EMPLOYEE);
+  const [baseline, setBaseline] = useState<EmployeeDraft>(BLANK_EMPLOYEE);
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [linkPick, setLinkPick] = useState<string>("");
@@ -96,7 +72,7 @@ export default function EmployeeForm() {
   const [nameError, setNameError] = useState<string | null>(null);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = resolveEmployeeTab(searchParams.get("tab"), isEdit);
+  const tab = resolveEmployeeTab(searchParams.get("tab"), true);
 
   function goTab(next: EmployeeTabKey) {
     const p = new URLSearchParams(searchParams);
@@ -106,8 +82,8 @@ export default function EmployeeForm() {
   }
 
   useEffect(() => {
-    if (!isEdit || !existing) return;
-    const hydrated: Draft = {
+    if (!existing) return;
+    const hydrated: EmployeeDraft = {
       name: existing.name,
       is_active: existing.is_active,
       hourly_rate: existing.hourly_rate,
@@ -122,14 +98,14 @@ export default function EmployeeForm() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate local editable draft + dirty baseline from the fetched employee row
     setDraft(hydrated);
     setBaseline(hydrated);
-  }, [isEdit, existing]);
+  }, [existing]);
 
   const isDirty = JSON.stringify(draft) !== JSON.stringify(baseline);
   const guard = useUnsavedGuard(isDirty && !busy, {
     message: t("employee.unsavedMessage"),
   });
 
-  function set<K extends keyof Draft>(key: K, value: Draft[K]) {
+  function set<K extends keyof EmployeeDraft>(key: K, value: EmployeeDraft[K]) {
     setDraft((d) => ({ ...d, [key]: value }));
   }
 
@@ -153,38 +129,22 @@ export default function EmployeeForm() {
     setBusy(true);
     setServerError(null);
     try {
-      if (isEdit) {
-        const body: EmployeeUpdateBody = {
-          name: draft.name,
-          is_active: draft.is_active,
-          hourly_rate: draft.hourly_rate,
-          email: draft.email,
-          phone: draft.phone,
-          address_line1: draft.address_line1,
-          address_line2: draft.address_line2,
-          payroll_schedule: draft.payroll_schedule,
-        };
-        if (draft.hired_on) body.hired_on = draft.hired_on;
-        else body.clear_hired_on = true;
-        if (draft.date_of_birth) body.date_of_birth = draft.date_of_birth;
-        else body.clear_date_of_birth = true;
-        await updateEmployee(empId, body);
-        toast({ message: t("employee.updated"), tone: "success" });
-      } else {
-        const body: EmployeeCreateBody = {
-          name: draft.name.trim(),
-          hourly_rate: draft.hourly_rate,
-          email: draft.email,
-          phone: draft.phone,
-          address_line1: draft.address_line1,
-          address_line2: draft.address_line2,
-          payroll_schedule: draft.payroll_schedule,
-        };
-        if (draft.hired_on) body.hired_on = draft.hired_on;
-        if (draft.date_of_birth) body.date_of_birth = draft.date_of_birth;
-        await createEmployee(body);
-        toast({ message: t("employee.created"), tone: "success" });
-      }
+      const body: EmployeeUpdateBody = {
+        name: draft.name,
+        is_active: draft.is_active,
+        hourly_rate: draft.hourly_rate,
+        email: draft.email,
+        phone: draft.phone,
+        address_line1: draft.address_line1,
+        address_line2: draft.address_line2,
+        payroll_schedule: draft.payroll_schedule,
+      };
+      if (draft.hired_on) body.hired_on = draft.hired_on;
+      else body.clear_hired_on = true;
+      if (draft.date_of_birth) body.date_of_birth = draft.date_of_birth;
+      else body.clear_date_of_birth = true;
+      await updateEmployee(empId, body);
+      toast({ message: t("employee.updated"), tone: "success" });
       refresh();
       guard.proceed(() => navigate("/employees"));
     } catch (err) {
@@ -197,7 +157,7 @@ export default function EmployeeForm() {
   }
 
   async function onLink() {
-    if (!isEdit || !linkPick) return;
+    if (!linkPick) return;
     setBusy(true);
     try {
       await linkEmployeeLogin(empId, Number(linkPick));
@@ -212,7 +172,6 @@ export default function EmployeeForm() {
   }
 
   async function onUnlink() {
-    if (!isEdit) return;
     setBusy(true);
     try {
       await unlinkEmployeeLogin(empId);
@@ -226,7 +185,7 @@ export default function EmployeeForm() {
     }
   }
 
-  if (isEdit && list.isLoading) {
+  if (list.isLoading) {
     return (
       <PageShell maxWidth="44rem">
         <PageHeader title={t("employee.editTitle")} />
@@ -234,7 +193,7 @@ export default function EmployeeForm() {
       </PageShell>
     );
   }
-  if (isEdit && (list.isError || (list.data && !existing))) {
+  if (list.isError || (list.data && !existing)) {
     return (
       <PageShell maxWidth="44rem">
         <PageHeader title={t("employee.editTitle")} />
@@ -248,13 +207,13 @@ export default function EmployeeForm() {
 
   return (
     <PageShell maxWidth="44rem">
-      <PageCrumbs current={isEdit ? t("employee.editTitle") : t("employee.addTitle")} />
-      <PageHeader title={isEdit ? t("employee.editTitle") : t("employee.addTitle")} />
+      <PageCrumbs current={t("employee.editTitle")} />
+      <PageHeader title={t("employee.editTitle")} />
 
       {serverError && <Alert tone="error">{serverError}</Alert>}
 
       <TabsBar>
-        {visibleEmployeeTabs(isEdit).map((tb) => (
+        {visibleEmployeeTabs(true).map((tb) => (
           <TabsButton
             key={tb.key}
             active={tab === tb.key}
@@ -268,106 +227,22 @@ export default function EmployeeForm() {
       <form onSubmit={onSubmit} className="ds-form">
         {tab === "profile" && (
           <Card>
-            <Section title={t("employee.basicInfo")}>
-              <Field label={t("employee.fullName")} error={nameError} required>
-                <Input
-                  type="text" maxLength={120}
-                  value={draft.name}
-                  onChange={(e) => {
-                    set("name", e.target.value);
-                    if (nameError) setNameError(null);
-                  }}
-                  disabled={busy}
-                />
-              </Field>
-              <Field label={t("employee.dob")}>
-                <DateInput
-                  value={draft.date_of_birth}
-                  onChange={(e) => set("date_of_birth", e.target.value)}
-                  disabled={busy}
-                />
-              </Field>
-              {isEdit && (
-                <Checkbox
-                  checked={draft.is_active}
-                  onChange={(v) => set("is_active", v)}
-                  disabled={busy}
-                >
-                  {t("employee.isActive")}
-                </Checkbox>
-              )}
-            </Section>
-
-            <Section title={t("employee.contact")}>
-              <Field label={t("common.email")}>
-                <Input
-                  type="email" maxLength={255}
-                  value={draft.email}
-                  onChange={(e) => set("email", e.target.value)}
-                  disabled={busy}
-                />
-              </Field>
-              <Field label={t("common.phone")}>
-                <Input
-                  type="tel" maxLength={40}
-                  value={draft.phone}
-                  onChange={(e) => set("phone", e.target.value)}
-                  disabled={busy}
-                />
-              </Field>
-              <Field label={t("employee.address1")}>
-                <Input
-                  type="text" maxLength={255}
-                  value={draft.address_line1}
-                  onChange={(e) => set("address_line1", e.target.value)}
-                  disabled={busy}
-                />
-              </Field>
-              <Field label={t("employee.address2")}>
-                <Input
-                  type="text" maxLength={255}
-                  value={draft.address_line2}
-                  onChange={(e) => set("address_line2", e.target.value)}
-                  disabled={busy}
-                />
-              </Field>
-            </Section>
+            <EmployeeProfileFields
+              draft={draft} set={set} busy={busy}
+              nameError={nameError}
+              onNameEdit={() => { if (nameError) setNameError(null); }}
+              showActive
+            />
           </Card>
         )}
 
         {tab === "payroll" && (
           <Card>
-            <Section title={t("employee.tabPayroll")}>
-              <MoneyInput
-                label={t("employee.hourlyRate")}
-                hint={t("employee.hourlyRateHint")}
-                value={draft.hourly_rate}
-                onChange={(next) => set("hourly_rate", next)}
-                disabled={busy}
-              />
-              <Field label={t("employee.hiredOn")}>
-                <DateInput
-                  value={draft.hired_on}
-                  onChange={(e) => set("hired_on", e.target.value)}
-                  disabled={busy}
-                />
-              </Field>
-              <Field label={t("employee.payrollSchedule")}>
-                <Select
-                  value={draft.payroll_schedule}
-                  onChange={(e) => set("payroll_schedule", e.target.value)}
-                  disabled={busy}
-                >
-                  {SCHEDULES.map((s) => (
-                    <option key={s.value} value={s.value}>{t(s.label)}</option>
-                  ))}
-                </Select>
-              </Field>
-            </Section>
+            <EmployeePayrollFields draft={draft} set={set} busy={busy} />
           </Card>
         )}
 
-        {tab === "login" && isEdit && (
+        {tab === "login" && (
           <Card>
             <Section title={t("employee.login")}>
               {existing?.login ? (
@@ -464,7 +339,7 @@ export default function EmployeeForm() {
             {t("common.cancel")}
           </Button>
           <Button type="submit" busy={busy} disabled={busy}>
-            {busy ? t("common.saving") : (isEdit ? t("common.saveChanges") : t("employee.create"))}
+            {busy ? t("common.saving") : t("common.saveChanges")}
           </Button>
         </FormActions>
       </form>

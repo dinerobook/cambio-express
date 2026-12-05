@@ -22,7 +22,6 @@ vi.mock("../api/account", async (importOriginal) => ({
   useStoreInfo: () => useStoreInfo(),
   updateStoreInfo: (...a: unknown[]) => updateStoreInfo(...a),
 }));
-vi.mock("../api/owner", () => ({ redeemConnectCode: vi.fn() }));
 
 function store(timezone: string) {
   return {
@@ -157,6 +156,6 @@ describe("Settings → General in Spanish", () => {
     expect(screen.getByText("Horario de atención")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Detectar por la dirección" })).toBeInTheDocument();
     expect(screen.getByText(/plan básico/)).toBeInTheDocument();
-    expect(englishLeftovers(document.body, ["store.", "ownerAccess."])).toEqual([]);
+    expect(englishLeftovers(document.body, ["store."])).toEqual([]);
   });
 });

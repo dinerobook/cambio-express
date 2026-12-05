@@ -1,18 +1,15 @@
-import { useLocation } from "react-router-dom";
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
 import { fmtMoney2, fmtNumber } from "../../lib/formatters";
 import { formatDateCompact } from "../../lib/datetime";
 
 export default function CheckDeposits() {
-  const isOwner = useLocation().pathname.startsWith("/owner/");
-  const baseRoute = isOwner ? "/owner/reports" : "/reports";
   return (
     <ReportDrilldown
       apiSlug="check-deposits"
       title="reportName.check_deposits"
       resultUnit="rep.unit.day"
-      backTo={baseRoute}
+      backTo="/reports"
       csvUrl={`/api/v2/reports/check-deposits.csv`}
       kpis={[
         { label: "rep.totalAmount", tone: "primary",

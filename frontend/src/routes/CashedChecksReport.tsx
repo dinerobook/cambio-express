@@ -16,8 +16,8 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import styles from "./CheckCashing.module.css";
 
-// Back office → Reports → Check cashing report (/app/reports/check-cashing,
-// owners: /app/owner/reports/check-cashing). What the check cashing
+// Back office → Reports → Check cashing report (/app/reports/check-cashing).
+// What the check cashing
 // counter did over a period, view only, on any device — a phone
 // included (owner, 2026-11-11): no activated computer needed, no ID
 // numbers or pictures. Totals, each store, each day, the busiest
