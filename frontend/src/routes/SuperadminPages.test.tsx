@@ -6,9 +6,6 @@ import Dashboard from "./Dashboard";
 import SuperadminAuditLog from "./SuperadminAuditLog";
 import SuperadminBilling from "./SuperadminBilling";
 import SuperadminDashboard from "./SuperadminDashboard";
-import SuperadminEmailLog from "./SuperadminEmailLog";
-import SuperadminHealth from "./SuperadminHealth";
-import SuperadminReports from "./SuperadminReports";
 import { StoreFormModal } from "../components/StoreFormModal";
 import { callsTo, mockFetch, type MockHandler } from "../test/fetchMock";
 import { renderRoute, signInAs } from "../test/renderRoute";
@@ -222,130 +219,6 @@ describe("Dashboard as superadmin", () => {
   });
 });
 
-describe("SuperadminEmailLog", () => {
-  const LOG = {
-    rows: [{ id: 1, to_addr: "ana@x.test", event_type: "email.bounced", bounce_type: "hard",
-      message_id: "msg_0123456789abcdefXYZ", created_at: "2026-10-09T15:00:00" }],
-    total: 1, page: 1, total_pages: 1,
-    suppressed: [{ user_id: 5, username: "ana", email: "ana@x.test", bounced_at: "2026-10-09" }],
-  };
-
-  it("lists events and suppressed addresses, and filters by event type", async () => {
-    const calls = mockFetch({ "GET /api/v2/superadmin/email-log": { body: LOG } });
-    renderRoute(<SuperadminEmailLog />);
-    expect(await screen.findByRole("cell", { name: "Bounced" })).toBeInTheDocument();
-    expect(screen.getByText("Suppressed addresses (1)")).toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByRole("combobox"), "email.bounced");
-    await vi.waitFor(() => expect(
-      calls.some((c) => c.url.searchParams.get("event_type") === "email.bounced"),
-    ).toBe(true));
-  });
-
-  it("searches as you type, debounced, with a 2-char minimum", async () => {
-    const calls = mockFetch({ "GET /api/v2/superadmin/email-log": { body: LOG } });
-    renderRoute(<SuperadminEmailLog />);
-    await screen.findByRole("cell", { name: "Bounced" });
-    const box = screen.getByPlaceholderText("Search email address…");
-    await userEvent.type(box, "a");
-    await new Promise((r) => setTimeout(r, 450));
-    expect(calls.some((c) => c.url.searchParams.has("q"))).toBe(false);
-    await userEvent.type(box, "na");
-    await vi.waitFor(() => expect(
-      calls.some((c) => c.url.searchParams.get("q") === "ana"),
-    ).toBe(true), { timeout: 2000 });
-    // The keystroke in between never became its own request.
-    expect(calls.some((c) => c.url.searchParams.get("q") === "an")).toBe(false);
-  });
-
-  it("restores the search and event filter from the URL", async () => {
-    const calls = mockFetch({ "GET /api/v2/superadmin/email-log": { body: LOG } });
-    renderRoute(<SuperadminEmailLog />, { at: "/?q=ana&event_type=email.bounced" });
-    await screen.findByRole("cell", { name: "Bounced" });
-    expect(calls[0].url.searchParams.get("q")).toBe("ana");
-    expect(calls[0].url.searchParams.get("event_type")).toBe("email.bounced");
-    expect(screen.getByPlaceholderText("Search email address…")).toHaveValue("ana");
-    expect(screen.getByRole("combobox")).toHaveValue("email.bounced");
-  });
-
-  it("shows the empty state", async () => {
-    mockFetch({ "GET /api/v2/superadmin/email-log": { body: { ...LOG, rows: [], suppressed: [] } } });
-    renderRoute(<SuperadminEmailLog />);
-    expect(await screen.findByText("No email events match the filters.")).toBeInTheDocument();
-  });
-
-  it("offers a retry on a failed load", async () => {
-    const { state, handler } = failThenServe(LOG);
-    mockFetch({ "GET /api/v2/superadmin/email-log": handler });
-    renderRoute(<SuperadminEmailLog />);
-    expect(await screen.findByText("Database unavailable.")).toBeInTheDocument();
-    state.fail = false;
-    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByRole("cell", { name: "Bounced" })).toBeInTheDocument();
-  });
-});
-
-describe("SuperadminHealth", () => {
-  const HEALTH = {
-    db: { ok: true, error: "", total_users: 10, total_stores: 4, total_transfers: 99 },
-    stripe: { ok: false, error: "No key", env: { STRIPE_SECRET_KEY: false } },
-    email: { configured: true, status: "ok" },
-    queue: { enabled: false, redis_configured: false },
-    rate_limiting: { enabled: true },
-    env: { python_version: "3.12", platform: "linux", server_time: "2026-10-13T12:00:00.000",
-      database_url_set: true, secret_key_set: true, sentry_dsn_set: false, webauthn_rp_id: "dinerobook.com" },
-  };
-
-  it("renders each subsystem's status", async () => {
-    mockFetch({ "GET /api/v2/superadmin/system-health": { body: HEALTH } });
-    renderRoute(<SuperadminHealth />);
-    expect(await screen.findByText("Connected")).toBeInTheDocument();
-    expect(screen.getByText("Not connected")).toBeInTheDocument();
-    expect(screen.getByText("Sync mode")).toBeInTheDocument();
-    expect(screen.getByText("dinerobook.com")).toBeInTheDocument();
-  });
-
-  it("offers a retry on a failed load", async () => {
-    const { state, handler } = failThenServe(HEALTH);
-    mockFetch({ "GET /api/v2/superadmin/system-health": handler });
-    renderRoute(<SuperadminHealth />);
-    expect(await screen.findByText("Database unavailable.")).toBeInTheDocument();
-    state.fail = false;
-    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("Connected")).toBeInTheDocument();
-  });
-});
-
-describe("SuperadminReports", () => {
-  const LIST = {
-    categories: [{ key: "platform", label: "Platform", icon: "", reports: [
-      { key: "active_stores_by_plan", label: "Active stores by plan", description: "Headcount by plan", url: "/superadmin/reports/active-stores-by-plan", status: "ready" },
-    ] }],
-  };
-
-  it("lists the platform reports", async () => {
-    mockFetch({ "GET /api/v2/superadmin/reports": { body: LIST } });
-    renderRoute(<SuperadminReports />);
-    expect(await screen.findByText("Active stores by plan")).toBeInTheDocument();
-  });
-
-  it("says scope is required on a 403, with no retry", async () => {
-    mockFetch({ "GET /api/v2/superadmin/reports": { status: 403, body: { detail: "no" } } });
-    renderRoute(<SuperadminReports />);
-    expect(await screen.findByText("Superadmin scope required.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
-  });
-
-  it("offers a retry on any other failure", async () => {
-    const { state, handler } = failThenServe(LIST);
-    mockFetch({ "GET /api/v2/superadmin/reports": handler });
-    renderRoute(<SuperadminReports />);
-    expect(await screen.findByText(/Couldn't load the report list/)).toBeInTheDocument();
-    state.fail = false;
-    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("Active stores by plan")).toBeInTheDocument();
-  });
-});
-
 describe("StoreFormModal (add / edit store popup)", () => {
   function renderAdd(onClose = vi.fn()) {
     renderRoute(<StoreFormModal onClose={onClose} />, { path: "/superadmin/stores" });
@@ -485,53 +358,6 @@ describe("platform pages in Spanish", () => {
     expect(screen.getByPlaceholderText("Filtrar por acción…")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saAudit.", "sa."])).toEqual([]);
   });
-
-  it("reads the email log in Spanish; an unknown event shows as sent", async () => {
-    mockFetch({ "GET /api/v2/superadmin/email-log": { body: {
-      rows: [
-        { id: 1, to_addr: "ana@x.test", event_type: "email.bounced", bounce_type: "hard",
-          message_id: "msg_0123456789abcdefXYZ", created_at: "2026-10-09T15:00:00" },
-        { id: 2, to_addr: "bo@x.test", event_type: "email.deferred", bounce_type: "",
-          message_id: "", created_at: "2026-10-09T15:00:00" },
-      ],
-      total: 2, page: 1, total_pages: 1,
-      suppressed: [{ user_id: 5, username: "ana", email: "ana@x.test", bounced_at: "2026-10-09" }],
-    } } });
-    renderRoute(<SuperadminEmailLog />);
-    expect(await screen.findByRole("cell", { name: "Rebotado" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "deferred" })).toBeInTheDocument();
-    expect(screen.getByText("2 eventos")).toBeInTheDocument();
-    expect(screen.getByText("Direcciones bloqueadas (1)")).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "Destinatario" })).toBeInTheDocument();
-    expect(englishLeftovers(document.body, ["saEmail."])).toEqual([]);
-  });
-
-  it("reads system health in Spanish, setting names kept", async () => {
-    mockFetch({ "GET /api/v2/superadmin/system-health": { body: {
-      db: { ok: true, error: "", total_users: 10, total_stores: 4, total_transfers: 99 },
-      stripe: { ok: true, error: "", account_id: "acct_1", mode: "live", key_pair_match: false,
-        fc_ok: true, env: { STRIPE_SECRET_KEY: true }, price_ok: { basic: true } },
-      email: { configured: false, status: "" },
-      queue: { enabled: true, redis_configured: true },
-      rate_limiting: { enabled: false },
-      env: { python_version: "3.12", platform: "linux", server_time: "2026-10-13T12:00:00.000",
-        database_url_set: true, secret_key_set: false, sentry_dsn_set: false, webauthn_rp_id: "dinerobook.com" },
-    } } });
-    renderRoute(<SuperadminHealth />);
-    expect(await screen.findByText("Base de datos")).toBeInTheDocument();
-    expect(screen.getByText("NO COINCIDEN")).toBeInTheDocument();
-    expect(screen.getByText("Precio: basic")).toBeInTheDocument();
-    expect(screen.getByText("Activada (Redis)")).toBeInTheDocument();
-    expect(screen.getByText("SECRET_KEY")).toBeInTheDocument();
-    expect(englishLeftovers(document.body, ["saHealth."])).toEqual([]);
-  });
-
-  it("reads the platform reports errors in Spanish", async () => {
-    mockFetch({ "GET /api/v2/superadmin/reports": { status: 403, body: { detail: "no" } } });
-    renderRoute(<SuperadminReports />);
-    expect(await screen.findByText("Se requiere acceso de superusuario.")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Reportes de la plataforma" })).toBeInTheDocument();
-  });
 });
 
 describe("platform pages in Spanish, part 2", () => {
@@ -588,18 +414,5 @@ describe("platform pages in Spanish, part 2", () => {
     expect(callsTo(calls, "POST /api/v2/superadmin/stores")[0].body).toMatchObject({
       admin_name: "Administrador de la tienda",
     });
-  });
-
-  it("reads the platform report list in Spanish", async () => {
-    mockFetch({ "GET /api/v2/superadmin/reports": { body: { categories: [
-      { key: "platform_health", label: "Platform health", icon: "", reports: [
-        { key: "dau_mau", label: "Daily / monthly actives", description: "DAU + MAU per day from the LoginEvent feed, plus stickiness.",
-          url: "/superadmin/reports/dau-mau", status: "ready" },
-      ] },
-    ] } } });
-    renderRoute(<SuperadminReports />);
-    expect(await screen.findByText("Activos diarios / mensuales")).toBeInTheDocument();
-    expect(screen.getByText("Estado de la plataforma")).toBeInTheDocument();
-    expect(englishLeftovers(document.body, ["reportCat.", "reportName.", "reportDesc."])).toEqual([]);
   });
 });

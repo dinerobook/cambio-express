@@ -3,75 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import type { components } from "./openapi";
 
-// ── Feature Flags ───────────────────────────────────────────
+// ── A store's override (the store page's module switches) ──
 
-export type FeatureFlagRow = components["schemas"]["FeatureFlagRow"];
-
-interface FeatureFlagListResponse {
-  rows: FeatureFlagRow[];
-  total: number;
-}
-
-interface FeatureFlagResponse {
-  flag: FeatureFlagRow;
-}
-
-export function useFeatureFlags() {
-  return useQuery<FeatureFlagListResponse>({
-    queryKey: ["feature-flags"],
-    queryFn: () => api<FeatureFlagListResponse>("/api/v2/feature-flags"),
-  });
-}
-
-export async function createFeatureFlag(body: {
-  key: string;
-  label?: string;
-  description?: string;
-  enabled_by_default?: boolean;
-}): Promise<FeatureFlagResponse> {
-  return api<FeatureFlagResponse>("/api/v2/feature-flags", {
-    method: "POST",
-    json: body,
-  });
-}
-
-export async function toggleFeatureFlag(
-  key: string,
-  enabled_by_default: boolean,
-): Promise<FeatureFlagResponse> {
-  return api<FeatureFlagResponse>(`/api/v2/feature-flags/${key}/toggle`, {
-    method: "POST",
-    json: { enabled_by_default },
-  });
-}
-
-export async function deleteFeatureFlag(key: string): Promise<void> {
-  await api(`/api/v2/feature-flags/${key}`, { method: "DELETE" });
-}
-
-// ── Store Overrides ─────────────────────────────────────────
-
-export type StoreOverrideRow = components["schemas"]["StoreOverrideRow"];
-
-interface StoreOverrideListResponse {
-  rows: StoreOverrideRow[];
-  total: number;
-}
-
-interface StoreOverrideResponse {
-  override: StoreOverrideRow;
-}
-
-export function useStoreOverrides(flagKey: string) {
-  return useQuery<StoreOverrideListResponse>({
-    enabled: !!flagKey,
-    queryKey: ["feature-flag-overrides", flagKey],
-    queryFn: () =>
-      api<StoreOverrideListResponse>(
-        `/api/v2/feature-flags/${flagKey}/overrides`,
-      ),
-  });
-}
+type StoreOverrideResponse = components["schemas"]["StoreOverrideResponse"];
 
 export async function setStoreOverride(
   key: string,

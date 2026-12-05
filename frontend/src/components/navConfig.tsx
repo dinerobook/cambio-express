@@ -314,10 +314,7 @@ export const NAV: NavGroup[] = [
     roles: ["superadmin", "staff"],
     icon: iconReports(),
     items: [
-      { to: "/superadmin/reports",       label: "Platform reports", icon: iconReports(), desc: "Platform BI and drilldowns." },
       { to: "/superadmin/audit-log",     label: "Audit log",     icon: iconAudit(),     desc: "Who did what on the platform." },
-      { to: "/superadmin/email-log",     label: "Email log",     icon: iconBell(),      desc: "Outbound email delivery." },
-      { to: "/superadmin/health",        label: "System health", icon: iconHealth(),    desc: "Database, Stripe, email and server checks." },
     ],
   },
   {
@@ -368,8 +365,6 @@ export const NAV: NavGroup[] = [
         desc: "In-store rate board and pairing.",
       },
       { to: "/superadmin/announcements",        label: "Announcements",  roles: ["superadmin", "staff"], icon: iconBanner(),      desc: "Banners and emails to stores." },
-      { to: "/superadmin/feature-flags",        label: "Feature flags",  roles: ["superadmin", "staff"], icon: iconToggle(),      desc: "Modules on or off, for all or one store." },
-      { to: "/superadmin/bank-rule-templates",  label: "Rule templates", roles: ["superadmin", "staff"], icon: iconRules(),       desc: "Bank rules every store can use." },
       { to: "/superadmin/maintenance",          label: "Maintenance",    roles: ["superadmin", "staff"], icon: iconMaintenance(), desc: "Maintenance mode and its message." },
     ],
   },
@@ -377,21 +372,9 @@ export const NAV: NavGroup[] = [
     title: "Account",
     icon: iconSettings(),
     items: [
-      // Single "Settings" entry that lands on /settings (which
-      // redirects to /settings/profile, the first tab).  Visible
-      // to every authed role — employees + admins all
-      // have a Profile tab.  Used to be two items here (admin-only
-      // "Settings" → /settings, everyone "Profile" → /settings/profile);
-      // collapsed into one when Profile became a Settings tab.
-      // The person's own settings (Profile, Security). The store's
-      // settings are Setup → Store settings (owner, 2026-12-03:
-      // Account is the person's own pages only).
-      {
-        to: "/settings/profile", label: "Settings",
-        also: ["/settings/security"],
-        icon: iconSettings(),
-        desc: "Your profile, language, theme and password.",
-      },
+      // The person's own Settings (Profile, Security) open from the
+      // top-right user menu, not from here (owner, 2026-12-04). The
+      // store's settings are Setup → Store settings.
       {
         to: "/account/notifications", label: "Notifications",
         icon: iconBell(),
@@ -845,15 +828,6 @@ function iconShield() {
       stroke="currentColor" strokeWidth="2" strokeLinecap="round"
       strokeLinejoin="round">
       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-    </svg>
-  );
-}
-function iconHealth() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
-      <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
     </svg>
   );
 }

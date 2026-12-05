@@ -152,7 +152,7 @@ DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
      "inventory and the day's over / short in gallons.", False),
     # Module flags. The business-type bundle decides these per
     # store (``_BUSINESS_TYPE_MODULE_DEFAULTS``); the rows exist so
-    # the superadmin Feature-flags page can set a PER-STORE override
+    # the superadmin store page can set a PER-STORE override
     # — ``PUT /feature-flags/{key}/stores/{id}`` 404s on a key with
     # no row, which left a c-store with no way to turn money
     # services back on. ``enabled_by_default`` only reaches a store
@@ -309,7 +309,8 @@ def drop_legacy_tables(
 def seed_feature_flags(session: Session) -> None:
     """Insert the ``FeatureFlag`` rows for any keys not already
     present. Idempotent — re-running only inserts entries with
-    new keys, so superadmin edits are preserved across deploys."""
+    new keys, so a default changed in the database is kept across
+    deploys."""
     from api.Modules.Billing.Models import FeatureFlag
 
     for key, label, description, enabled in DEFAULT_FEATURE_FLAGS:

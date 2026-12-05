@@ -1,8 +1,8 @@
 """CSV export dispatcher — scope authorization, input parsing, rows.
 
 Covers `api/Modules/Reports/Controllers/csv_export.py`: the store-scope
-`/api/v2/reports/{slug}.csv` route and the platform-scope
-`/api/v2/superadmin/reports/{slug}.csv` route. Per-report row math is
+`/api/v2/reports/{slug}.csv` route (the platform-scope reports and
+their CSVs were removed, 2026-12-04). Per-report row math is
 covered by the service tests; this file pins the access rules
 (grant / deny / cross-store), the 404 / 422 paths and the transfers
 dump's money identity (invariant #9).
@@ -268,28 +268,3 @@ def test_high_value_threshold_parsing(
     assert resp.status_code == 200, resp.text
     assert ("Big" in resp.text) is expect_big
     assert ("Small" in resp.text) is expect_small
-
-
-# ── superadmin platform-scope route ─────────────────────────
-
-
-def test_superadmin_csv_denied_to_store_admin(client, test_store_id):
-    h = _h(login_admin(client, test_store_id))
-    resp = client.get(
-        "/api/v2/superadmin/reports/active-stores-by-plan.csv", headers=h,
-    )
-    assert resp.status_code == 403
-
-
-def test_superadmin_csv_unknown_slug_404_and_known_ok(client):
-    h = _h(login_superadmin(client))
-    assert client.get(
-        "/api/v2/superadmin/reports/nope.csv", headers=h,
-    ).status_code == 404
-    resp = client.get(
-        "/api/v2/superadmin/reports/active-stores-by-plan.csv", headers=h,
-    )
-    assert resp.status_code == 200
-    rows = _rows(resp.text)
-    assert rows[0] == ["Plan", "Stores"]
-    assert any(r and r[0] == "TOTAL" for r in rows)

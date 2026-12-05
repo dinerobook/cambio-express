@@ -4,8 +4,9 @@ Two data tables + two pure helpers:
 
   - :data:`REPORT_CATEGORIES` — admin / owner Report Center
     (``/app/reports`` + ``/app/owner/reports``).
-  - :data:`SUPERADMIN_REPORT_CATEGORIES` — superadmin BI surface
-    (``/app/superadmin/reports``).
+  - :data:`STORE_REPORT_CATEGORIES` — the store (Retail) Report
+    Center. (The superadmin's platform reports were removed,
+    2026-12-04.)
   - :func:`url_from_endpoint(name)` — derives the public SPA URL
     from the report's slug-style endpoint name (e.g.
     ``report_sales_by_company`` → ``/reports/sales-by-company``).
@@ -217,125 +218,6 @@ STORE_REPORT_CATEGORIES: list[dict[str, Any]] = [
 ]
 
 
-SUPERADMIN_REPORT_CATEGORIES: list[dict[str, Any]] = [
-    {
-        "key":   "platform_health",
-        "label": "Platform health",
-        "icon":  '<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
-        "reports": [
-            {"key": "dau_mau",
-             "label": "Daily / monthly actives",
-             "description": "DAU + MAU per day from the LoginEvent feed, plus stickiness.",
-             "endpoint": "superadmin_report_dau_mau"},
-            {"key": "active_stores_by_plan",
-             "label": "Active stores by plan",
-             "description": "Headcount across trial / basic / pro / inactive.",
-             "endpoint": "superadmin_report_active_stores_by_plan"},
-            {"key": "login_activity",
-             "label": "Login activity",
-             "description": "Per-role sign-in counts in the period.",
-             "endpoint": "superadmin_report_login_activity"},
-        ],
-    },
-    {
-        "key":   "revenue",
-        "label": "Revenue",
-        "icon":  '<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
-        "reports": [
-            {"key": "refunds",
-             "label": "Refunds",
-             "description": "Stripe refunds in the period grouped by reason.",
-             "endpoint": "superadmin_report_refunds"},
-        ],
-    },
-    {
-        "key":   "stripe",
-        "label": "Stripe",
-        "icon":  '<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
-        "reports": [
-            {"key": "webhook_health",
-             "label": "Webhook health",
-             "description": "Inbound Stripe webhook deliveries by status.",
-             "endpoint": "superadmin_report_webhook_health"},
-            {"key": "failed_payments",
-             "label": "Failed payments",
-             "description": "Recent failed charges grouped by reason.",
-             "endpoint": "superadmin_report_failed_payments"},
-            {"key": "payouts",
-             "label": "Payouts",
-             "description": "Stripe payouts to the platform bank account.",
-             "endpoint": "superadmin_report_payouts"},
-        ],
-    },
-    {
-        "key":   "trial",
-        "label": "Trial funnel",
-        "icon":  '<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
-        "reports": [
-            {"key": "conversion_rate",
-             "label": "Conversion rate",
-             "description": "Trial → paid percentage for cohorts that signed up in the period.",
-             "endpoint": "superadmin_report_conversion_rate"},
-            {"key": "time_to_convert",
-             "label": "Time to convert",
-             "description": "Per-store days from signup to today (paid stores only).",
-             "endpoint": "superadmin_report_time_to_convert"},
-            {"key": "trial_expiry_timing",
-             "label": "Trial expiry timing",
-             "description": "Where in their trial window each store sits at end of period.",
-             "endpoint": "superadmin_report_trial_expiry_timing"},
-        ],
-    },
-    {
-        "key":   "feature_adoption",
-        "label": "Feature adoption",
-        "icon":  '<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
-        "reports": [
-            {"key": "bank_sync_adoption",
-             "label": "Bank sync adoption",
-             "description": "Stores that have connected at least one account, by plan.",
-             "endpoint": "superadmin_report_bank_sync_adoption"},
-            {"key": "tv_display_adoption",
-             "label": "TV display add-on",
-             "description": "Active TV-display installations by store.",
-             "endpoint": "superadmin_report_tv_display_adoption"},
-            {"key": "passkey_adoption",
-             "label": "Passkey adoption",
-             "description": "Users with at least one registered passkey, by role.",
-             "endpoint": "superadmin_report_passkey_adoption"},
-        ],
-    },
-    {
-        "key":   "support",
-        "label": "Support / audit",
-        "icon":  '<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg>',
-        "reports": [
-            {"key": "audit_log",
-             # The sidebar's own name for the page (one name per page).
-             "label": "Audit log",
-             "description": "Every superadmin mutation, with target and actor.",
-             # SPA route WITHOUT the /app basename — the Report Center
-             # renders report links via react-router `to`, which adds
-             # the /app basename itself. (A literal `/app/...` here
-             # would double to `/app/app/...`.)
-             "url": "/superadmin/audit-log"},
-            {"key": "password_resets",
-             "label": "Password resets",
-             "description": "Reset-token activity in the period (used / expired / open).",
-             "endpoint": "superadmin_report_password_resets"},
-            {"key": "suspended_stores",
-             "label": "Suspended / inactive stores",
-             "description": "Stores currently suspended (is_active=False) or marked inactive.",
-             "endpoint": "superadmin_report_suspended_stores"},
-            {"key": "retention_queue",
-             "label": "Retention queue",
-             "description": "Stores in the 180-day data-retention delete window.",
-             "endpoint": "superadmin_report_retention_queue"},
-        ],
-    },
-]
-
-
 # ── Admin-store-only Report Center entries ──────────────────
 #
 # These surface pages that live OUTSIDE the /reports drilldown family
@@ -397,14 +279,10 @@ def url_from_endpoint(endpoint: str) -> str | None:
     """Convention-based reverse of the report-route endpoint names.
 
       ``report_<slug_underscored>``            → ``/reports/<slug>``
-      ``superadmin_report_<slug_underscored>`` → ``/superadmin/reports/<slug>``
 
     Returns None for names that don't match the convention so the
     Report Center can flag those as ``coming_soon``.
     """
-    if endpoint.startswith("superadmin_report_"):
-        slug = endpoint[len("superadmin_report_"):].replace("_", "-")
-        return f"/superadmin/reports/{slug}"
     if endpoint.startswith("report_"):
         slug = endpoint[len("report_"):].replace("_", "-")
         return f"/reports/{slug}"
@@ -441,7 +319,6 @@ def resolved_categories(registry: list[dict[str, Any]]) -> list[dict[str, Any]]:
 __all__ = [
     "REPORT_CATEGORIES",
     "STORE_REPORT_CATEGORIES",
-    "SUPERADMIN_REPORT_CATEGORIES",
     "resolved_categories",
     "url_from_endpoint",
 ]

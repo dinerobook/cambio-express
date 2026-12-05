@@ -1,7 +1,7 @@
 """PR 107 — LoginEvent (at, user_id) covering composite for DAU/MAU.
 
-The DAU/MAU aggregator (`api/Modules/Superadmin/Services/reports.py`)
-runs three flavors of the same shape:
+The DAU/MAU aggregator (a platform report, removed 2026-12-04) ran
+three flavors of the same shape:
 
   SELECT date(at), count(distinct user_id)
     FROM login_event
@@ -18,7 +18,8 @@ With the standalone `at` index alone, the planner does a range
 scan and then a heap fetch for `user_id` on every matched row.
 A `(at, user_id)` composite covers the lookup — no heap fetch.
 
-This test pins the composite without removing the standalone
+The index stays in the schema (dropping one is its own migration);
+this test pins the composite without removing the standalone
 `at` / `user_id` indexes that already exist on the model.
 """
 from sqlalchemy import inspect

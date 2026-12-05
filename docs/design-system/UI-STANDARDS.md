@@ -485,7 +485,7 @@ Known shared components, and what they own:
 | `MonthCalendar` + `MonthCalendarLegend` | a month grid, cell states, money/variance containment |
 | `PeriodStepper` (+ `shiftMonth` / `addDaysIso` / `mondayOfIso` / `monthRangeIso` / `formatWeekRange` in `lib/datetime`) | a ← / label / → day, week or month bar, its "Previous month" labels, "Today" button, ← / → key handling, or your own month/week arithmetic |
 | `useStoreSelection` | a hand-rolled "Select all / N of M selected" store picker |
-| `ReportCenterPage` (`components/ReportCenter.tsx`) | a reports landing page with its own list fetch, scope message and load-error card — Reports and Platform reports are one page with two lists |
+| `ReportCenterPage` (`components/ReportCenter.tsx`) | a reports landing page with its own list fetch, scope message and load-error card — Reports is one page |
 | `AuditFilterFields` (`components/AuditFilterFields.tsx`) | your own Target / Action selects above an `AuditTable` |
 | `DeskNoStore` (`components/DeskPage.tsx`) | a check cashing page's own "sign in to a store" frame |
 | `CheckPartyList` (`components/CheckPartyList.tsx`) | a check cashing customer / company list page with its own status tabs, search and CSV wiring |
@@ -875,9 +875,9 @@ This is enforced by the kit, not by per-page checks:
   | The work | **MSB**, **Retail** | **Customers**: Stores, Tickets |
   | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | Users, Staff, Default permissions |
   | **Money** | Bank accounts, Bank transactions, Bank rules | Billing |
-  | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | Platform reports, Audit log, Email log, System health |
-  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | Announcements, Feature flags, Rule templates, Maintenance |
-  | **Account** | Settings (Profile, Security), Notifications, My activity, Devices | the same |
+  | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | Audit log |
+  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | Announcements, Maintenance |
+  | **Account** | Notifications, My activity, Devices | Devices |
 
   There is no owner column: no owner role, no Owner overview (owner,
   2026-12-04, "a to z"). Whoever owns a store is its Admin.
@@ -888,6 +888,9 @@ This is enforced by the kit, not by per-page checks:
     permissions page. Never a role grid under Setup or the work.
   - **Setup** is how the business is set up; **Account** is the
     person's own pages only. A store setting never goes in Account.
+  - The person's own **Settings** (Profile, Security) open from the
+    top-right user menu ("Settings", `UserMenu.tsx`) and nowhere in
+    the sidebar (owner, 2026-12-04): one way in, for every role.
   - A new page joins the group its job belongs to, in the one order
     above. A group that exists for one role only (the work groups)
     names its roles; a shared group names the roles on each item.

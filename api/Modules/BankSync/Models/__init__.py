@@ -7,8 +7,8 @@ Three classes that back the Stripe Financial Connections integration:
 * ``BankTransaction``   — cached transactions pulled from Stripe;
                           idempotent on ``stripe_transaction_id``.
 * ``BankRule``          — operator-managed auto-categorization rule.
-* ``BankRuleTemplate``  — a platform-wide rule the superadmin writes
-                          and every store can copy into its own rules.
+* ``BankRuleTemplate``  — the table of the removed platform rule
+                          templates (kept, read by nothing).
 * ``BankDailyMatch``    — "this bank transaction IS that daily book
                           entry" (or, rejected: "is not"), so a late
                           bank row never books the money twice.
@@ -186,9 +186,17 @@ class BankRule(Base):
 
 
 class BankRuleTemplate(Base):
-    """A rule the superadmin writes once for every store — "Intermex
-    commission deposit", "Remote deposit fee" — and a store copies
-    into its own ``BankRule`` list from the rules page.
+    """REMOVED FEATURE — no route, page or service reads or writes
+    this since 2026-12-04 (owner: a store's rules are made by signing
+    in as the store, every store's differ). The table stays because
+    dropping a table from the running database needs its own
+    migration and loses the rows; the model stays so the schema and
+    the models agree. Staff ``_hand_over`` still moves its
+    ``created_by``. Drop both together in a later migration.
+
+    What it was: a rule the superadmin wrote once for every store —
+    "Intermex commission deposit", "Remote deposit fee" — that a store
+    copied into its own ``BankRule`` list from the rules page.
 
     Platform-wide (no ``store_id``) and never applied by itself: a
     template only becomes automation when a store uses it, which

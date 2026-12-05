@@ -50,8 +50,8 @@ const SAME_IN_BOTH: MessageKey[] = [
   // An industry code name and a bare "18+" age.
   "dept.colNacs", "dept.agePlus",
   "settings.tabGeneral", "store.planPro", "notify.colControl",
-  "common.no", "saHealth.error", "plan.basic", "plan.pro", "saStores.colPlan",
-  "saAnn.lvl.error", "reportCat.stripe", "perm.groupMsb",
+  "common.no", "plan.basic", "plan.pro", "saStores.colPlan",
+  "saAnn.lvl.error", "perm.groupMsb",
   "saUsers.col2fa", "checkCashing.statusNormal", "checkCashing.idMatricula",
   // FinCEN's own abbreviations, the same on the Spanish screen.
   "checkCashing.ctrKindCtr", "checkCashing.ctrKindGto", "checkCashing.ctrTitleShort",

@@ -7,7 +7,6 @@ import {
   updateRule,
   useBankAccounts,
   useBankCategories,
-  type BankCategoryGroup,
   type BankRuleResponse,
 } from "../api/bankSync";
 import { ApiError } from "../lib/api";
@@ -22,25 +21,14 @@ import {
 import styles from "./BankRuleForm.module.css";
 import { useT } from "../i18n";
 
-// One rule form, three entry points: the rules page (create / edit,
-// or "Use" on a template), the "Make a rule" modal on the bank
-// transactions page, which opens it prefilled from the row the
-// operator is looking at, and the superadmin's rule templates page
-// (`template` set). The layout reads as the sentence the rule is —
-// IF these conditions THEN this category — the way Monarch's rules
-// page does.
-
-/** Template mode: the superadmin writes a rule for every store. No
- *  account (that is per-store), a required name, "Enabled" means
- *  "shown to stores", and saving goes through `submit`. */
-export interface BankRuleTemplateMode {
-  /** The categories every store has (useTemplateCategories). */
-  groups: BankCategoryGroup[] | undefined;
-  submit: (values: BankRuleFormValues) => Promise<void>;
-}
+// One rule form, two entry points: the rules page (create / edit)
+// and the "Make a rule" modal on the bank transactions page, which
+// opens it prefilled from the row the operator is looking at. The
+// layout reads as the sentence the rule is — IF these conditions
+// THEN this category — the way Monarch's rules page does.
 
 export function BankRuleForm({
-  initial, editingId = null, onSaved, onCancel, template,
+  initial, editingId = null, onSaved, onCancel,
 }: {
   /** Prefill. Partial so the modal can pass just the suggestion. */
   initial?: Partial<BankRuleFormValues>;
@@ -48,13 +36,10 @@ export function BankRuleForm({
   editingId?: number | null;
   onSaved?: (resp: BankRuleResponse, mode: "create" | "edit") => void;
   onCancel?: () => void;
-  template?: BankRuleTemplateMode;
 }) {
-  // The store's categories and accounts, never fetched in template
-  // mode (the superadmin has no store).
-  const storeCategories = useBankCategories(!template);
-  const accounts = useBankAccounts(!template);
-  const groups = template ? template.groups : storeCategories.data?.groups;
+  const storeCategories = useBankCategories();
+  const accounts = useBankAccounts();
+  const groups = storeCategories.data?.groups;
   const t = useT();
   const [form, setForm] = useState<BankRuleFormValues>({ ...EMPTY_RULE_FORM, ...initial });
   const [busy, setBusy] = useState(false);
@@ -74,15 +59,11 @@ export function BankRuleForm({
     setError(null);
     setFieldError(null);
     try {
-      if (template) {
-        await template.submit(form);
-      } else {
-        const body = bodyFromFormValues(form);
-        const resp = isEdit
-          ? await updateRule(editingId, body)
-          : await createRule(body);
-        onSaved?.(resp, isEdit ? "edit" : "create");
-      }
+      const body = bodyFromFormValues(form);
+      const resp = isEdit
+        ? await updateRule(editingId, body)
+        : await createRule(body);
+      onSaved?.(resp, isEdit ? "edit" : "create");
     } catch (err) {
       if (err instanceof ApiError) {
         const detail = (err.body as { detail?: unknown } | null)?.detail;
@@ -152,19 +133,17 @@ export function BankRuleForm({
             error={errFor("amount_max_cents")}
             fullWidth
           />
-          {!template && (
-            <Field label={t("ruleForm.account")} error={errFor("account_filter_id")}>
-              <Select
-                value={form.account_filter_id}
-                onChange={(e) => patch({ account_filter_id: e.target.value })}
-              >
-                <option value="">{t("ruleForm.anyAccount")}</option>
-                {(accounts.data?.rows ?? []).map((a) => (
-                  <option key={a.id} value={a.id}>{a.label}</option>
-                ))}
-              </Select>
-            </Field>
-          )}
+          <Field label={t("ruleForm.account")} error={errFor("account_filter_id")}>
+            <Select
+              value={form.account_filter_id}
+              onChange={(e) => patch({ account_filter_id: e.target.value })}
+            >
+              <option value="">{t("ruleForm.anyAccount")}</option>
+              {(accounts.data?.rows ?? []).map((a) => (
+                <option key={a.id} value={a.id}>{a.label}</option>
+              ))}
+            </Select>
+          </Field>
         </div>
       </fieldset>
 
@@ -181,24 +160,13 @@ export function BankRuleForm({
               <BankCategoryOptions groups={groups} />
             </Select>
           </Field>
-          {template ? (
-            <Field label={t("ruleForm.templateName")} error={errFor("name")}>
-              <Input
-                required
-                value={form.description}
-                onChange={(e) => patch({ description: e.target.value })}
-                placeholder={t("ruleForm.templateNamePh")}
-              />
-            </Field>
-          ) : (
-            <Field label={t("ruleForm.ruleName")}>
-              <Input
-                value={form.description}
-                onChange={(e) => patch({ description: e.target.value })}
-                placeholder={t("ruleForm.ruleNamePh")}
-              />
-            </Field>
-          )}
+          <Field label={t("ruleForm.ruleName")}>
+            <Input
+              value={form.description}
+              onChange={(e) => patch({ description: e.target.value })}
+              placeholder={t("ruleForm.ruleNamePh")}
+            />
+          </Field>
         </div>
         {booksLine && (
           <>
@@ -231,9 +199,9 @@ export function BankRuleForm({
 
       <div className={styles.options}>
         <Checkbox checked={form.enabled} onChange={(v) => patch({ enabled: v })}>
-          {template ? t("ruleForm.showToStores") : t("ruleForm.enabled")}
+          {t("ruleForm.enabled")}
         </Checkbox>
-        {!isEdit && !template && (
+        {!isEdit && (
           <Checkbox
             checked={form.apply_to_existing}
             onChange={(v) => patch({ apply_to_existing: v })}
@@ -244,7 +212,7 @@ export function BankRuleForm({
       </div>
 
       {/* The form only ever renders inside a <Modal> (Bank rules, the
-          transactions page's "Make a rule", rule templates), so its
+          transactions page's "Make a rule"), so its
           buttons are the popup's row — pinned to the bottom of the
           card — not a page save bar that scrolled away under the long
           IF / THEN form. */}
@@ -254,20 +222,14 @@ export function BankRuleForm({
             {t("ruleForm.cancel")}
           </Button>
         )}
-        {template ? (
-          <Button type="submit" busy={busy} disabled={busy}>
-            {isEdit ? t("ruleForm.saveTemplate") : t("ruleForm.createTemplate")}
-          </Button>
-        ) : (
-          <Button
-            type="submit" busy={busy} disabled={busy}
-            perm={isEdit ? "bank_sync.update" : "bank_sync.create"}
-          >
-            {isEdit
-              ? (busy ? t("ruleForm.saving") : t("ruleForm.saveRule"))
-              : (busy ? t("ruleForm.creating") : t("ruleForm.createRule"))}
-          </Button>
-        )}
+        <Button
+          type="submit" busy={busy} disabled={busy}
+          perm={isEdit ? "bank_sync.update" : "bank_sync.create"}
+        >
+          {isEdit
+            ? (busy ? t("ruleForm.saving") : t("ruleForm.saveRule"))
+            : (busy ? t("ruleForm.creating") : t("ruleForm.createRule"))}
+        </Button>
       </ModalActions>
     </form>
   );

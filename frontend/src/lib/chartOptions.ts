@@ -4,15 +4,10 @@
 // `var(--db-*)` hex values inline because chart.js renders to
 // canvas — it can't read CSS variables at runtime).
 //
-// Two presets:
-//   moneyChartOptions(label)  — $-prefixed Y-axis ticks + tooltip
-//                                values. Use on revenue / volume /
-//                                fees charts.
-//   countChartOptions(label)  — plain integer-formatted ticks.
-//                                Use on transfer-count charts,
-//                                signup funnels, DAU/MAU, etc.
+// moneyChartOptions(label) — $-prefixed Y-axis ticks + tooltip
+// values. Use on revenue / volume / fees charts.
 //
-// Both presets return a fresh object on every call so a per-route
+// It returns a fresh object on every call so a per-route
 // override (`{ ...moneyChartOptions("Volume"), plugins: {...} }`)
 // doesn't mutate other charts.
 
@@ -53,7 +48,7 @@ function _tokens() {
 
 
 /** Resolved theme tokens for inline chart options that can't use
- *  ``moneyChartOptions`` / ``countChartOptions`` directly (e.g.
+ *  ``moneyChartOptions`` directly (e.g.
  *  dual-axis charts). Returns the same palette ``baseOptions``
  *  uses so routes mixing the two stay visually consistent. */
 export function chartTokens() {
@@ -107,8 +102,8 @@ export function seriesFill(
 }
 
 
-// Shared base — extracted so the two presets only differ in their
-// tick formatter + the tooltip label.
+// Shared base: the tick formatter + the tooltip label are the
+// preset's.
 function baseOptions<T extends ChartType = "line">(
   label: string,
   format: (v: number) => string,
@@ -184,14 +179,3 @@ export function moneyChartOptions<T extends ChartType = "line">(
   );
 }
 
-
-/** Chart options preset for count series. Y-axis ticks + tooltip
- *  values are comma-grouped integers (`12,345`). */
-export function countChartOptions<T extends ChartType = "line">(
-  label: string,
-): ChartOptions<T> {
-  return baseOptions<T>(
-    label,
-    (v) => v.toLocaleString(undefined, { maximumFractionDigits: 0 }),
-  );
-}

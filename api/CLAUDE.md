@@ -217,7 +217,7 @@ Every domain owns four layers: `Models`, `Repositories`, `Services`,
 | `DailyBook` | Daily report, line items, drops, deposits |
 | `Developer` | The store's Developer tab: its register's import files and raw XML, GET only, for an active superadmin on an impersonation token |
 | `Dashboard` | Per-role landing data |
-| `FeatureFlags` | Per-store overrides + global defaults |
+| `FeatureFlags` | A store's override of a module / add-on / flag, from the superadmin store page (defaults live in code, `DEFAULT_FEATURE_FLAGS`) |
 | `Monthly` | P&L with the bank-fed lines + the store's own names for its P&L lines |
 | `Notifications` | SMTP send, email templates, push, trial reminders, digests, sign-in alerts |
 | `ReportImport` | Parse remittance-company daily close reports (Intermex first; deterministic text-layer parse, no OCR) + commit reviewed giros into the day's MT breakdown |

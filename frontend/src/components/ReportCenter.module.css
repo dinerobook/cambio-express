@@ -1,5 +1,5 @@
-/* ReportCenter — shared accordion used by /app/reports,
- * /app/owner/reports, and /app/superadmin/reports.
+/* ReportCenter — shared accordion used by /app/reports and
+ * /app/owner/reports.
  * Restyled to match the kit's Card + Section vocabulary. */
 
 .searchBox {

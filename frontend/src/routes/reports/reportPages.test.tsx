@@ -16,7 +16,7 @@ import { englishLeftovers } from "../../test/i18n";
 // automatically through the glob.
 
 const modules = import.meta.glob<{ default: ComponentType }>(
-  ["./*.tsx", "!./*.test.tsx", "!./SuperadminBIDrilldown.tsx"],
+  ["./*.tsx", "!./*.test.tsx"],
   { eager: true },
 );
 const PAGES = Object.entries(modules).map(([file, mod]) => ({
