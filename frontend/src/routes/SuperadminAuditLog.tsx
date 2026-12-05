@@ -15,8 +15,7 @@ import { tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
 // Platform-wide superadmin audit log at /app/superadmin/audit-log.
-// Mirrors the legacy /superadmin/reports/audit-log report —
-// every superadmin mutation with actor + target + details.
+// Every superadmin mutation with actor + target + details.
 //
 // Action filter is a server-side substring match (case-insensitive)
 // so an operator can drill into "trial" or "comp_plan" without

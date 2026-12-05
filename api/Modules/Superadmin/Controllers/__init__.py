@@ -42,16 +42,13 @@ from api.Modules.Superadmin.Requests.responses import (
     SuperadminChangeRoleResponse,
     SuperadminClearRetentionResponse,
     SuperadminDashboardResponse,
-    SuperadminEmailLogResponse,
     SuperadminImpersonateResponse,
     SuperadminPlatformUserResponse,
-    SuperadminReportDrilldownResponse,
     SuperadminRetentionDryRunResponse,
     SuperadminRevokeSessionsResponse,
     SuperadminSetupProgressResponse,
     SuperadminStoreDrillResponse,
     SuperadminStoreEmailResponse,
-    SuperadminSystemHealthResponse,
     SuperadminTempPasswordResponse,
     SuperadminToggleActiveResponse,
     SuperadminUserListResponse,
@@ -76,9 +73,6 @@ from api.Modules.Superadmin.Requests import (
     SuperadminAnomalyRow,
     SuperadminAuditListResponse,
     SuperadminAuditRow,
-    SuperadminReportCategory,
-    SuperadminReportListResponse,
-    SuperadminReportRow,
     SuperadminOwnerLinkCreateRequest,
     SuperadminOwnerLinkListResponse,
     SuperadminOwnerLinkRow,
@@ -105,16 +99,6 @@ from api.Modules.Superadmin.Services.comp import (
 
 
 router = APIRouter()
-
-
-# CSV exports register first so `/reports/{slug}.csv` matches before
-# the JSON drilldown's open-ended `/reports/{slug}` catch-all
-# (Starlette picks the first declared route that matches).
-from api.Modules.Reports.Controllers.csv_export import (  # noqa: E402
-    register_superadmin as _register_superadmin_csv,
-)
-
-_register_superadmin_csv(router)
 
 
 def _gate(db: Session, claims: dict[str, Any], area: str, action: str) -> User:
@@ -855,55 +839,6 @@ def billing_overview_route(
     }
 
 
-# ── Email log ──────────────────────────────────────────────
-
-
-@router.get(
-    "/email-log", response_model=None,
-    responses={200: {"model": SuperadminEmailLogResponse}},
-)
-def email_log_route(
-    q: str | None = Query(None),
-    event_type: str | None = Query(None),
-    pagination: PaginationParams = Depends(pagination_dep),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict[str, Any]:
-    """Paginated email event log with search + type filter."""
-    _gate(db, claims, "sa_email_log", "read")
-    from api.Modules.Tenancy.Models import User
-    from api.Modules.Superadmin.Repositories import email_events_query
-
-    query = email_events_query(db, search=q, event_type=event_type)
-
-    # Suppressed addresses
-    suppressed = (
-        db.query(User.id, User.username, User.email, User.email_bounced_at)
-        .filter(User.email_bounced_at.isnot(None))
-        .all()
-    )
-    suppressed_rows = [
-        {"user_id": u.id, "username": u.username, "email": u.email,
-         "bounced_at": _iso(u.email_bounced_at)}
-        for u in suppressed
-    ]
-
-    def _row(e: Any) -> dict[str, Any]:
-        return {
-            "id": e.id,
-            "to_addr": e.to_addr or "",
-            "event_type": e.event_type or "",
-            "bounce_type": e.bounce_type or "",
-            "message_id": e.message_id or "",
-            "created_at": _iso(e.created_at),
-        }
-
-    return paginate(
-        query, pagination, adapter=_row,
-        extras={"suppressed": suppressed_rows},
-    )
-
-
 # ── Store deep-drill ───────────────────────────────────────
 
 
@@ -1106,11 +1041,10 @@ def store_features_route(
     ``module_*``, global default otherwise), the per-store override
     if any, and the effective value its users see right now.
 
-    Read-only. Changes go through the existing
-    ``PUT`` / ``DELETE /feature-flags/{key}/stores/{store_id}``, so
-    the store page and the Feature-flags page stay one mechanism.
+    Read-only. Changes go through
+    ``PUT`` / ``DELETE /feature-flags/{key}/stores/{store_id}``.
     Rows come from the flag registry (``DEFAULT_FEATURE_FLAGS``)
-    plus any flag a superadmin added; modules first."""
+    plus any other flag row in the database; modules first."""
     _gate(db, claims, "sa_stores", "read")
     from api.Core.Bootstrap import DEFAULT_FEATURE_FLAGS
     from api.Modules.Billing.Models import FeatureFlag, StoreFeatureOverride
@@ -1166,95 +1100,6 @@ def store_features_route(
         business_type=store.business_type or "msb_hybrid",
         rows=rows,
     )
-
-
-@router.get(
-    "/system-health", response_model=None,
-    responses={200: {"model": SuperadminSystemHealthResponse}},
-)
-def system_health_route(
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict[str, Any]:
-    """Platform health dashboard — DB, Stripe, SMTP, queue status."""
-    _gate(db, claims, "sa_health", "read")
-    import os
-    import platform
-
-    from api.Modules.Transfers.Models import Transfer
-
-    # DB stats
-    from api.Modules.Superadmin.Repositories import count_all_stores, count_all_users
-    total_users = count_all_users(db)
-    total_stores = count_all_stores(db)
-    total_transfers = db.query(Transfer).count()
-    db_ok = True
-    db_error = ""
-
-    # Stripe health (wrapped — may hit the network)
-    stripe_health: dict[str, Any] = {}
-    try:
-        from api.Modules.Billing.Services.health import check_stripe_integration
-        stripe_health = check_stripe_integration()
-    except Exception as e:
-        stripe_health = {"ok": False, "error": str(e)[:200]}
-
-    # SMTP / email health
-    email_health: dict[str, Any] = {}
-    try:
-        from api.Modules.Notifications.Services.smtp import health_check
-        raw = health_check(db)
-        email_health = {
-            "configured": raw.get("configured", False),
-            "status": raw.get("status", "unknown"),
-            "error": raw.get("error", ""),
-            "recent_events": raw.get("recent_events", {}),
-            "suppressed_count": raw.get("suppressed_count", 0),
-            "last_event_at": (
-                raw["last_event_at"].isoformat()
-                if raw.get("last_event_at") else None
-            ),
-        }
-    except Exception as e:
-        email_health = {"configured": False, "error": str(e)[:200]}
-
-    # Job queue
-    queue_enabled = os.environ.get("JOB_QUEUE_ENABLED") == "1"
-    redis_url = bool(os.environ.get("REDIS_URL"))
-
-    # Rate limiting
-    rate_limit_enabled = os.environ.get("RATELIMIT_ENABLED", "1") != "0"
-
-    # Environment
-    env_info = {
-        "python_version": platform.python_version(),
-        "platform": platform.platform(),
-        "server_time": utc_now().isoformat(),
-        "database_url_set": bool(os.environ.get("DATABASE_URL")),
-        "secret_key_set": bool(os.environ.get("SECRET_KEY") or os.environ.get("AUTH_JWT_SECRET")),
-        "sentry_dsn_set": bool(os.environ.get("SENTRY_DSN")),
-        "webauthn_rp_id": os.environ.get("WEBAUTHN_RP_ID", "(auto)"),
-    }
-
-    return {
-        "db": {
-            "ok": db_ok,
-            "error": db_error,
-            "total_users": total_users,
-            "total_stores": total_stores,
-            "total_transfers": total_transfers,
-        },
-        "stripe": stripe_health,
-        "email": email_health,
-        "queue": {
-            "enabled": queue_enabled,
-            "redis_configured": redis_url,
-        },
-        "rate_limiting": {
-            "enabled": rate_limit_enabled,
-        },
-        "env": env_info,
-    }
 
 
 @router.get("/stores", response_model=SuperadminStoreListResponse)
@@ -2067,9 +1912,8 @@ def list_audit_route(
     """Paginated platform-wide audit log. Newest entries first.
     `action` is a case-insensitive substring filter so the
     superadmin can drill into a specific event type (e.g. "trial",
-    "comp_plan", "feature_toggle"). The legacy report at
-    `/superadmin/reports/audit-log` covers the same data; this
-    endpoint feeds the SPA equivalent."""
+    "comp_plan", "feature_toggle"). The superadmin's only report
+    (Reports → Audit log)."""
     _gate(db, claims, "sa_audit_log", "read")
     from api.Modules.Superadmin.Repositories import superadmin_audit_query
     q = superadmin_audit_query(db, action=action)
@@ -2210,137 +2054,6 @@ def toggle_discount_route(
     )
     db.commit()
     return DiscountCodeResponse(discount=_adapt_discount(d))
-
-
-# ── Report center index ─────────────────────────────────────
-
-
-@router.get("/reports", response_model=SuperadminReportListResponse)
-def list_reports_route(
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> SuperadminReportListResponse:
-    """Platform-wide report-center categories (Platform Health,
-    Revenue, Stripe, Trial Funnel, Feature Adoption, Support / Audit).
-    Each report carries a Flask drilldown URL — the individual
-    report templates haven't migrated yet, so the SPA links straight
-    back into the legacy render path on click. As each report
-    migrates, its URL will start pointing at /app/superadmin/reports/<slug>.
-
-    The same registry that backs the legacy Jinja page is reused
-    here (canonical home: ``api.Modules.Reports.Services.categories``)
-    so categories never drift between the two surfaces."""
-    _gate(db, claims, "sa_reports", "read")
-    from api.Modules.Reports.Services.categories import (
-        SUPERADMIN_REPORT_CATEGORIES, resolved_categories,
-    )
-    # Pure resolver — no Flask request context needed (every
-    # superadmin drilldown is SPA-served, so the legacy ``url_for``
-    # path always raised + fell through to the convention helper).
-    resolved = resolved_categories(SUPERADMIN_REPORT_CATEGORIES)
-    out: list[SuperadminReportCategory] = []
-    for cat in resolved:
-        out.append(SuperadminReportCategory(
-            key=cat["key"],
-            label=cat["label"],
-            icon=cat["icon"],
-            reports=[
-                SuperadminReportRow(
-                    key=r["key"],
-                    label=r["label"],
-                    description=r["description"],
-                    url=r.get("url"),
-                    status=r["status"],
-                )
-                for r in cat["reports"]
-            ],
-        ))
-    return SuperadminReportListResponse(categories=out)
-
-
-# ── Generic BI-drilldown endpoint ───────────────────────────
-#
-# The legacy Jinja superadmin drilldowns each had their own
-# _make_superadmin_report_routes(...) registration with custom
-# KPI lambdas + per-template renderers. To migrate the SPA in
-# one shot, this single endpoint dispatches by slug into the
-# matching Service function. The SPA's <SuperadminBIDrilldown>
-# renders the result generically — KPIs are derived from the
-# `totals` dict keys; columns from the first row's keys.
-
-_SA_SERVICE_DISPATCH = {
-    "active-stores-by-plan":    "active_stores_by_plan",
-    "login-activity":           "login_activity",
-    "conversion-rate":          "conversion_rate",
-    "time-to-convert":          "time_to_convert",
-    "trial-expiry-timing":      "trial_expiry_timing",
-    "bank-sync-adoption":       "bank_sync_adoption",
-    "tv-display-adoption":      "tv_display_adoption",
-    "owner-adoption":           "owner_adoption",
-    "passkey-adoption":         "passkey_adoption",
-    "password-resets":          "password_resets",
-    "suspended-stores":         "suspended_stores",
-    "retention-queue":          "retention_queue",
-    "refunds":                  "refunds",
-    "failed-payments":          "failed_payments",
-    "payouts":                  "payouts",
-    "dau-mau":                  "dau_mau",
-    "webhook-health":           "webhook_health",
-}
-
-
-@router.get(
-    "/reports/{slug}", response_model=None,
-    responses={200: {"model": SuperadminReportDrilldownResponse}},
-)
-def superadmin_report_drilldown_route(
-    slug: str,
-    from_: str | None = Query(None, alias="from"),
-    to: str | None = Query(None),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-):
-    """Generic drilldown for all superadmin BI reports. Dispatches by
-    slug into the matching Service function in
-    api.Modules.Superadmin.Services.
-
-    Returns `{rows, totals}` (or `{rows, totals, ...extras}` when the
-    service includes extras). The SPA renders KPIs from the totals
-    keys and columns from the first row's keys — no per-slug config
-    duplication.
-
-    Unknown slugs return 404 so a typo doesn't fall back to a
-    silently-empty page."""
-    _gate(db, claims, "sa_reports", "read")
-    fn_name = _SA_SERVICE_DISPATCH.get(slug)
-    if fn_name is None:
-        raise HTTPException(status_code=404, detail=f"Unknown report '{slug}'.")
-    from datetime import date as _date
-    from api.Core.Clock import resolve_period
-    d_from, d_to = resolve_period(from_, to, today=_date.today())
-
-    import api.Modules.Superadmin.Services as svc
-    service = getattr(svc, fn_name, None)
-    if service is None:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Service '{fn_name}' is registered but not exported.",
-        )
-    result = service(db, d_from, d_to)
-    # Most services return `(rows, totals)`; a few return three-tuples
-    # for extras (e.g. dau-mau ships a series alongside totals).
-    if isinstance(result, tuple):
-        rows = result[0]
-        totals = result[1] if len(result) > 1 else {}
-        extras = result[2] if len(result) > 2 else {}
-    else:
-        # Defensive — if a future service returns a dict envelope,
-        # forward it verbatim.
-        return result
-    payload = {"rows": rows, "totals": totals}
-    if isinstance(extras, dict):
-        payload.update(extras)
-    return payload
 
 
 # ── Per-store permission overrides (from store drill) ──────

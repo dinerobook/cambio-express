@@ -415,7 +415,7 @@ function ActionsCell({ row, onChanged }: { row: AnnouncementRow; onChanged: () =
         title={row.message}
         actions={[
           {
-            label: row.is_active ? t("saFlags.disable") : t("saFlags.enable"),
+            label: row.is_active ? t("saAnn.disable") : t("saAnn.enable"),
             perm: "sa_announcements.update",
             onClick: () => { void onToggle(); },
             disabled: busy,

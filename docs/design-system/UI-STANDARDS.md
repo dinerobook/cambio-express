@@ -468,7 +468,7 @@ Known shared components, and what they own:
 | `MonthCalendar` + `MonthCalendarLegend` | a month grid, cell states, money/variance containment |
 | `PeriodStepper` (+ `shiftMonth` / `addDaysIso` / `mondayOfIso` / `monthRangeIso` / `formatWeekRange` in `lib/datetime`) | a ← / label / → day, week or month bar, its "Previous month" labels, "Today" button, ← / → key handling, or your own month/week arithmetic |
 | `BulkResultsCard` + `useStoreSelection` + `StoreChecklist` (owner bulk actions) | a per-store Store / Status / Notes results table with its own status → pill map, or a hand-rolled "Select all / N of M selected" store picker |
-| `ReportCenterPage` (`components/ReportCenter.tsx`) | a reports landing page with its own list fetch, scope message and load-error card — Reports, owner Reports and Platform reports are one page with three lists |
+| `ReportCenterPage` (`components/ReportCenter.tsx`) | a reports landing page with its own list fetch, scope message and load-error card — Reports and owner Reports are one page with two lists |
 | `AuditFilterFields` (`components/AuditFilterFields.tsx`) | your own Target / Action selects above an `AuditTable` |
 | `DeskNoStore` (`components/DeskPage.tsx`) | a check cashing page's own "sign in to a store" frame |
 | `CheckPartyList` (`components/CheckPartyList.tsx`) | a check cashing customer / company list page with its own status tabs, search and CSV wiring |
@@ -857,9 +857,9 @@ This is enforced by the kit, not by per-page checks:
   | The work | **MSB**, **Retail** | **Stores**: All stores, Connect a store | **Customers**: Stores, Tickets |
   | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | Users, Add user to stores, Store roles | Users, Staff, Default permissions |
   | **Money** | Bank accounts, Bank transactions, Bank rules | Billing | Billing |
-  | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | P&L rollup, Cross-store reports, Check cashing report, Activity stream | Platform reports, Audit log, Email log, System health |
-  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | Cross-store defaults, Owner settings | Announcements, Feature flags, Rule templates, Maintenance |
-  | **Account** | Settings (Profile, Security), Notifications, My activity, Devices | the same | the same |
+  | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | P&L rollup, Cross-store reports, Check cashing report, Activity stream | Audit log |
+  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | Cross-store defaults, Owner settings | Announcements, Maintenance |
+  | **Account** | Notifications, My activity, Devices | the same | Devices |
 
   The rules behind it:
   - **People** is where whoever signs in, and what each may do,
@@ -867,6 +867,9 @@ This is enforced by the kit, not by per-page checks:
     permissions page. Never a role grid under Setup or the work.
   - **Setup** is how the business is set up; **Account** is the
     person's own pages only. A store setting never goes in Account.
+  - The person's own **Settings** (Profile, Security) open from the
+    top-right user menu ("Settings", `UserMenu.tsx`) and nowhere in
+    the sidebar (owner, 2026-12-04): one way in, for every role.
   - A new page joins the group its job belongs to, in the one order
     above. A group that exists for one role only (the work groups)
     names its roles; a shared group names the roles on each item.

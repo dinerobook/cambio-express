@@ -8,22 +8,18 @@ import {
   toggleRule,
   useBankCategories,
   useBankRules,
-  useRuleTemplates,
   type BankRuleRow,
-  type BankRuleTemplateRow,
 } from "../api/bankSync";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { canDo } from "../lib/access";
 import { BankRuleForm } from "../components/BankRuleForm";
 import { BankRuleSentence } from "../components/BankRuleSentence";
-import { BankRuleTemplateList } from "../components/BankRuleTemplateList";
 import {
-  describeAppliedRule, formValuesFromRule, formValuesFromTemplate,
-  ruleSentence,
+  describeAppliedRule, formValuesFromRule, ruleSentence,
 } from "../lib/bankRules";
 import {
   Button, ButtonLink, Card, ConfirmDialog, DataTable, IconButton, Input,
-  Modal, PageHeader, PageShell, RowActions, useToast, SectionTitle,
+  Modal, PageHeader, PageShell, RowActions, useToast,
   type DataColumn,
 } from "../components/ui";
 import styles from "./BankRules.module.css";
@@ -38,14 +34,12 @@ import { fmtNumber } from "../lib/formatters";
 // evaluation order (first match wins), and the operator moves a
 // rule up or down to change it. Create / edit happen in a modal
 // built on the shared BankRuleForm, the same form the bank
-// transactions page opens from a row. Below the list, the rule
-// templates the platform ships ("Intermex commission deposit"…):
-// "Use" opens the same form prefilled, so the store saves its own
-// copy and can add its account first.
+// transactions page opens from a row. (The platform rule templates
+// listed under it were removed, 2026-12-04: a store's rules are its
+// own, made by the store or by the superadmin signed in as it.)
 
 export default function BankRules() {
   const rules = useBankRules();
-  const templates = useRuleTemplates();
   const categories = useBankCategories();
   const toast = useToast();
   const toastApiError = useApiErrorToast();
@@ -54,14 +48,13 @@ export default function BankRules() {
 
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<
-    BankRuleRow | "new" | { template: BankRuleTemplateRow } | null
+    BankRuleRow | "new" | null
   >(null);
   const [pendingDelete, setPendingDelete] = useState<BankRuleRow | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
 
   const rows = rules.data?.rows ?? [];
-  const templateRows = templates.data?.rows ?? [];
   const shown = q.trim()
     ? rows.filter((r) => ruleSentence(r, labels).toLowerCase().includes(q.trim().toLowerCase()))
     : rows;
@@ -259,50 +252,19 @@ export default function BankRules() {
         />
       </Card>
 
-      {templateRows.length > 0 && (
-        <Card>
-          <div className={styles.toolbar}>
-            <SectionTitle>{t("rules.templates")}</SectionTitle>
-            <span className={styles.hint}>{t("rules.templatesHint")}</span>
-          </div>
-          <BankRuleTemplateList
-            rows={templateRows}
-            emptyTitle={t("rules.templates")}
-            action={(tpl) => (
-              <Button
-                size="sm" tone="secondary" perm="bank_sync.create"
-                onClick={() => setEditing({ template: tpl })}
-                aria-label={t("rules.useAria", { name: tpl.name })}
-              >
-                {t("rules.use")}
-              </Button>
-            )}
-          />
-        </Card>
-      )}
-
       <Modal
         open={editing != null}
         onClose={() => setEditing(null)}
         title={
-          editing === "new" ? t("rules.newTitle")
-            : editing != null && "template" in editing ? t("rules.fromTemplate")
-              : t("rules.editTitle")
+          editing === "new" ? t("rules.newTitle") : t("rules.editTitle")
         }
         size="lg"
       >
         {editing != null && (
           <BankRuleForm
-            key={
-              editing === "new" ? "new"
-                : "template" in editing ? `t${editing.template.id}` : editing.id
-            }
-            editingId={editing === "new" || "template" in editing ? null : editing.id}
-            initial={
-              editing === "new" ? undefined
-                : "template" in editing ? formValuesFromTemplate(editing.template)
-                  : formValuesFromRule(editing)
-            }
+            key={editing === "new" ? "new" : editing.id}
+            editingId={editing === "new" ? null : editing.id}
+            initial={editing === "new" ? undefined : formValuesFromRule(editing)}
             onCancel={() => setEditing(null)}
             onSaved={async (resp, mode) => {
               setEditing(null);

@@ -122,7 +122,8 @@ describe("accountant sidebar", () => {
     const reports = groups[1].items.map((i) => i.to);
     expect(reports).toEqual(["/monthly", "/admin/data-export"]);
     const account = groups[2].items.map((i) => i.to);
-    expect(account).toEqual(["/settings/profile", "/account/activity", "/account/sessions"]);
+    // Settings opens from the user menu, not the sidebar (2026-12-04).
+    expect(account).toEqual(["/account/activity", "/account/sessions"]);
     expect(canAccessWith(accountant, SUPPORT_LINK.to)).toBe(false);
   });
 

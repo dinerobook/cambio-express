@@ -136,37 +136,39 @@ def test_refused_write_records_nothing(client, test_store_id):
 
 
 class TestSuperadminAuditHelpers:
-    """FeatureFlags + Announcements now write through
+    """A store's feature override + Announcements write through
     ``audit_superadmin``: same row shape as before."""
 
-    def test_feature_flag_create_is_audited(self, client):
+    def test_feature_override_is_audited(self, client, test_store_id):
         from api.Modules.Audit.Models import SuperadminAuditLog
+        from api.Modules.Billing.Models import FeatureFlag
+        with db_session():
+            db.session.add(FeatureFlag(key="bank_sync", label="Bank sync"))
+            db.session.commit()
         sa = login_superadmin(client)
-        resp = client.post(
-            "/api/v2/feature-flags", headers=_h(sa),
-            json={"key": "audit_probe_flag", "label": "Probe",
-                  "enabled_by_default": True},
+        resp = client.put(
+            f"/api/v2/feature-flags/bank_sync/stores/{test_store_id}",
+            headers=_h(sa), json={"enabled": True},
         )
-        assert resp.status_code in (200, 201), resp.text
+        assert resp.status_code == 200, resp.text
         with db_session():
             row = (
                 db.session.query(SuperadminAuditLog)
-                  .filter_by(action="create_feature_flag")
+                  .filter_by(action="set_feature_override")
                   .order_by(SuperadminAuditLog.id.desc()).first()
             )
             assert row is not None
             assert row.target_type == "feature_flag"
-            assert row.target_id == "audit_probe_flag"
+            assert row.target_id == f"bank_sync:{test_store_id}"
             assert row.admin_name
 
-    def test_feature_flag_create_refused_for_store_admin(
+    def test_feature_override_refused_for_store_admin(
         self, client, test_store_id,
     ):
-        resp = client.post(
-            "/api/v2/feature-flags",
+        resp = client.put(
+            f"/api/v2/feature-flags/bank_sync/stores/{test_store_id}",
             headers=_h(login_admin(client, test_store_id)),
-            json={"key": "audit_probe_denied", "label": "No",
-                  "enabled_by_default": True},
+            json={"enabled": True},
         )
         assert resp.status_code == 403
 

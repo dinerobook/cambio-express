@@ -75,6 +75,3 @@ def get_store_by_slug(
     )
 
 
-def count_all_stores(db: Session) -> int:
-    """Total store count for the dashboard's ``total_stores`` KPI."""
-    return db.query(Store).count()
