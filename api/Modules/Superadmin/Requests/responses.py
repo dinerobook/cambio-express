@@ -54,19 +54,6 @@ class SuperadminChangeRoleResponse(_Strict):
     role: str
 
 
-class SuperadminPlatformUser(_Strict):
-    id: int
-    username: str
-    full_name: str
-    email: str
-    role: str
-
-
-class SuperadminPlatformUserResponse(_Strict):
-    ok: bool
-    user: SuperadminPlatformUser
-
-
 class SuperadminToggleActiveResponse(_Strict):
     ok: bool
     is_active: bool

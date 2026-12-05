@@ -12,7 +12,7 @@ import {
   Select, Switch, useToast,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { StaffTabs } from "../components/StaffTabs";
+import { UsersTabs } from "../components/UsersTabs";
 import { canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
 import { formatTimestamp } from "../lib/datetime";
@@ -20,7 +20,9 @@ import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 import styles from "./SuperadminStaff.module.css";
 
-// /app/superadmin/staff — the people who work for the superadmin.
+// /app/superadmin/staff — the Users page's Team tab: the people who
+// work for the superadmin (owner, 2026-12-05: Users and Staff are one
+// page, UsersTabs).
 //
 // A staff login signs in with a password (no 2FA), has no store,
 // and does only what its staff role allows. The superadmin sees
@@ -57,11 +59,11 @@ export default function SuperadminStaff() {
     <>
       <PageCrumbs />
       <PageHeader
-        title={navWord("Staff")}
+        title={navWord("Users")}
         subtitle={t("staff.subtitle")}
         actions={addButton}
       />
-      <StaffTabs />
+      <UsersTabs />
     </>
   );
 

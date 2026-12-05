@@ -3,7 +3,12 @@
 > Loaded automatically when Claude reads a file in this folder. The
 > SPA side is `frontend/src/routes/SuperadminStaff.tsx`,
 > `SuperadminStaffRoles.tsx`, `SuperadminStaffRoleEdit.tsx` and
-> `frontend/src/api/staff.ts`. This is an auth change: read
+> `frontend/src/api/staff.ts`. Staff and their roles are two tabs of
+> the superadmin's ONE Users page (owner, 2026-12-05): Stores
+> (`/superadmin/users`, store logins only), Team (`/superadmin/staff`)
+> and Team roles (`/superadmin/staff/roles`), one tab bar
+> (`components/UsersTabs.tsx`), one sidebar item. Never a second page
+> or sidebar item for the team. This is an auth change: read
 > `api/Modules/Auth/INVARIANTS.md` before touching it, and give a PR
 > here an explicit auth review header.
 
@@ -54,9 +59,9 @@ permissions.
     superadmin's.
   - Without Delete, a staff user deletes nothing.
   - Edit reaches every item, except logins.
-  - On the Staff page a staff user sees and manages only the staff
+  - On the Team tab a staff user sees and manages only the staff
     below them.
-  - On the Users page a staff user sees store logins only.
+  - The Stores tab lists store logins only, for everyone.
 - **Nobody deletes themselves.** Deleting a staff login deletes the
   staff below it, down the chain. Each is marked `deleted_at`, signed
   out, and has its username and email freed; the row stays so the
@@ -64,7 +69,7 @@ permissions.
   them. Stores and their data are never touched.
 - **A role in use is never deleted.**
 - **Staff sign in with a password only** (no 2FA, owner's call),
-  and their sign-in hard-expires after 7 days, like support
+  and their sign-in hard-expires after 7 days
   (`refresh_ttl_for_role`). Invariant 13 still covers the superadmin.
 - **A staff email is never another login's** (`_assert_free_login`).
   A staff person who owns a store signs in there with a different
@@ -94,13 +99,12 @@ permissions.
   - The ceiling covers both tabs. A PUT without `store_grants` keeps
     the Store tab as it is.
   - The superadmin's own sign-in has no Store limit.
-- The tickets-only `support` login is unchanged. Its session carries
-  `sa_tickets.read` / `.update` so the SPA opens its page through the
-  same check.
+- **No support role.** The old tickets-only `support` logins become
+  staff at boot with a role holding Tickets view and reply
+  (`Services/support_conversion.py`, Auth INVARIANTS). Ticket emails
+  go to every staff login whose role shows Tickets.
 
 ## Not built yet
 - Refusing a staff email on the store side (sign-up, adding an
   employee, an owner invite).
-- Turning today's support logins into staff with a "Support" role.
-- Ticket notifications to staff who hold Tickets.
 - Giving a staff user only some stores.

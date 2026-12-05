@@ -11,13 +11,12 @@ type Schemas = components["schemas"];
  *  screen. admin is the store's live operator (accent), employee is
  *  the plain default (neutral).
  *  The platform roles are not failures, so neither is red:
- *  superadmin is the login to handle with care (warning) and support
- *  is a secondary, tickets-only identity (info). Unknown → neutral. */
+ *  superadmin is the login to handle with care (warning). Unknown →
+ *  neutral. */
 export const ROLE_TONES: Record<string, PillTone> = {
   admin:      "accent",
   employee:   "neutral",
   superadmin: "warning",
-  support:    "info",
   // The view-only bookkeeper: a secondary identity.
   accountant: "info",
 };
@@ -32,7 +31,6 @@ export const ROLE_LABELS: Record<string, MessageKey> = {
   admin:      "role.admin",
   employee:   "role.employee",
   superadmin: "role.superadmin",
-  support:    "role.support",
   staff:      "role.staff",
   accountant: "role.accountant",
 };

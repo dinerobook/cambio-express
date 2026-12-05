@@ -51,7 +51,6 @@ describe("status tone maps", () => {
       admin: "accent",
       employee: "neutral",
       superadmin: "warning",
-      support: "info",
       accountant: "info",
     });
     expect(Object.values(ROLE_TONES)).not.toContain("negative");

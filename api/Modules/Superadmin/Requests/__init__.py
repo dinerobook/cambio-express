@@ -33,18 +33,6 @@ from api.Modules.Superadmin.Requests.stores import (
 )
 
 
-class PlatformUserCreateRequest(BaseModel):
-    """POST /superadmin/platform-users — create a store-less
-    platform login. v1 mints only the tickets-only ``support``
-    role; the role is fixed server-side, not caller-supplied."""
-    model_config = ConfigDict(extra="forbid")
-
-    username: str = Field(..., min_length=3, max_length=80)
-    full_name: str = Field("", max_length=120)
-    email: str = Field("", max_length=255)
-    password: str = Field(..., min_length=8, max_length=200)
-
-
 class SuperadminStoreRow(BaseModel):
     """One store on the platform-wide stores list. Fields chosen to
     cover the legacy `/superadmin/stores` table view: identity,

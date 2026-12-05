@@ -46,7 +46,7 @@ export function useDashboardSummary() {
   const identity = getCurrentIdentity();
   const enabled =
     identity != null
-    && !["support", "superadmin", "staff"].includes(identity.role);
+    && !["superadmin", "staff"].includes(identity.role);
   return useQuery<DashboardSummary>({
     enabled,
     queryKey: ["dashboard", "summary"],

@@ -639,8 +639,7 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       `/superadmin` route asks its permission (`api/Modules/Staff`).
 - [ ] Platform staff, not built yet: refuse a staff login's email on
       the store side too (sign-up, adding an employee, an owner
-      invite); turn today's support logins into staff with a
-      "Support" role; ticket emails to staff who hold Tickets; giving
+      invite); giving
       a staff user only some stores; the store side's own roles
       discussion (owner, next).
 - [ ] Before switching `register_day_book` on beyond the first store:

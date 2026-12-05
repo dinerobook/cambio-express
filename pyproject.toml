@@ -98,6 +98,7 @@ files = [
     "api/Modules/Auth/Services/jwt_issuer.py",
     "api/Modules/Auth/Services/members.py",
     "api/Modules/Auth/Services/owner_conversion.py",
+    "api/Modules/Staff/Services/support_conversion.py",
     "api/Core/Permissions/admin_modules.py",
     "api/Modules/Auth/Services/notifications.py",
     "api/Modules/Auth/Services/passkey.py",

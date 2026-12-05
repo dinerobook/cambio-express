@@ -82,7 +82,7 @@ describe("canAccessWith", () => {
   });
 
   it("more specific patterns win over splats", () => {
-    expect(findAccess("/superadmin/tickets")?.roles).toContain("support");
+    expect(findAccess("/superadmin/tickets")?.roles).toContain("staff");
     expect(findAccess("/superadmin/stores")?.perm).toBe("sa_stores.read");
     expect(findAccess("/superadmin/not-a-page")?.roles).toEqual(["superadmin"]);
   });

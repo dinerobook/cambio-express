@@ -75,9 +75,9 @@ describe("SuperadminStaff", () => {
   it("adds a staff login, checking each field before sending", async () => {
     createStaff.mockResolvedValue({ staff: [ALI] });
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Add staff" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add team member" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: "Add staff" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add team member" }));
     expect(dialog.getByText("Use at least 3 characters.")).toBeInTheDocument();
     expect(dialog.getByText("Pick a role.")).toBeInTheDocument();
     expect(createStaff).not.toHaveBeenCalled();
@@ -87,7 +87,7 @@ describe("SuperadminStaff", () => {
     await userEvent.type(dialog.getByLabelText(/^Email/), "sara@staff.test");
     await userEvent.selectOptions(dialog.getByLabelText(/^Role/), "2");
     await userEvent.type(dialog.getByLabelText(/^Password/), "longenough1");
-    await userEvent.click(dialog.getByRole("button", { name: "Add staff" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add team member" }));
     await waitFor(() => expect(createStaff).toHaveBeenCalledWith({
       username: "sara", full_name: "Sara Ahmed", email: "sara@staff.test",
       password: "longenough1", role_id: 2,
@@ -99,7 +99,7 @@ describe("SuperadminStaff", () => {
     signInAs({ role: "staff", store_id: null, permissions: ["sa_staff.read", "sa_staff.create", "sa_tickets.read"] });
     fetchAreas.mockResolvedValue({ groups: [], mine: ["sa_staff.read", "sa_staff.create", "sa_tickets.read"], is_superadmin: false });
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Add staff" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add team member" }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByRole("option", { name: "Support" })).not.toBeDisabled();
     expect(dialog.getByRole("option", { name: "Billing (has permissions you don't have)" })).toBeDisabled();
@@ -116,7 +116,7 @@ describe("SuperadminStaff", () => {
     const row = within((await screen.findByText("Ali Khan")).closest("tr") as HTMLElement);
     await userEvent.click(row.getByRole("button", { name: "Delete" }));
     const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByText(/the staff they added are deleted too/)).toBeInTheDocument();
+    expect(dialog.getByText(/the team members they added are deleted too/)).toBeInTheDocument();
     expect(dialog.getByText(/Stores and their data stay as they are/)).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(deleteStaff).toHaveBeenCalledWith(10));
