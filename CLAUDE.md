@@ -185,10 +185,14 @@ is in the file named after the arrow.
     plus its `BELL_ITEMS` row, never a new top-bar banner; items are
     worked out live, only dismissals (one store day) are stored.
     → `api/Modules/Notifications/CLAUDE.md`, UI-STANDARDS §11
-25. **A short form is a popup, not a page** — Add / Edit of a simple
-    thing (about ten fields, no line items, uploads or running money
-    math) is a `<Modal>` on the page that lists it, never a `/new` or
-    `/:id/edit` route. → UI-STANDARDS §2 "Popup or page"
+25. **Add opens a popup, not a page** — in every portal, Add is a
+    `<Modal>` on the page that lists the thing; only forms with line
+    items, running money entry, a whole permission grid or a desk-app
+    screen keep a `/new` page (the table in UI-STANDARDS; the guard in
+    `consistencyGuards.test.ts`). An old `/new` link redirects with
+    `?add=1`. Editing stays on the record's page when it has tabs or
+    history, with the same fields component. → UI-STANDARDS §2
+    "Popup or page"
 
 Money modules carry an `INVARIANTS.md` (Auth, BankSync, CheckCashing,
 DailyBook, Monthly, Transfers). It loads with that module's `CLAUDE.md`; the SPA

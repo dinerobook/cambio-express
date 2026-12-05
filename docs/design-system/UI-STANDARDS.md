@@ -92,45 +92,62 @@ draws the rest, the same on every screen:
 | The round help button (bottom-right) | nothing the person needs sits under it: `PageShell` leaves 5.5rem at the bottom of every page and a pinned `<FormActions>` bar keeps its right end clear |
 | Form has edits that are not saved | the unsaved-changes guard — see "Unsaved changes" below |
 
-### Popup or page — a short form never gets a page of its own
+### Popup or page — Add opens a popup
 
 Owner's standard (2026-12-03, from "Add new store" opening
-`/superadmin/stores/new`): adding or editing a simple thing happens
-in a `<Modal>` on the page that lists it (or on the thing's own page,
-for Edit). Clicking Add never takes the person somewhere else, and
-Cancel never has to find the way back.
+`/superadmin/stores/new`; made app-wide 2026-12-04 after "Add
+employee" still opened `/app/employees/new`: "Don't just fix the Add
+Employee button in isolation"): **Add always opens a popup on the
+page that lists the thing**, in every portal. Clicking Add never takes
+the person somewhere else, and Cancel never has to find the way back.
 
-A **popup** when the form is short: about ten fields or fewer, in one
-or two sections, with no line items, no file uploads and no running
-money math. Examples: add / edit store (`StoreFormModal`), staff
-logins (`SuperadminStaff`), departments, bank rules, price book items,
-fuel grades, payroll entries.
+The only Adds that keep a page are forms that need the room:
 
-A **page** only when the form needs the room or the address:
+| Add | Why it is a page |
+|---|---|
+| Transfer (`/transfers/new`, and its edit) | running money entry with the customer lookup |
+| ACH batch (`/batches/new`) | the batch picks its transfers from a list |
+| Purchase invoice (`/purchase-invoices/new`) | line items |
+| Returned-check batch (`/return-checks/batches/new`) | one row per check the bank sent back |
+| Role and staff role (`/team/roles/new`, `/superadmin/staff/roles/new`) | a whole permission grid, one card per part |
+| Login (`/admin/users/new`) | the custom-access permission grid |
+| Check cashing customer / company (`/check-cashing/*/new`) | desk-app screens (`DeskPage`) |
+| Daily book, monthly P&L (`/daily/edit`, `/monthly/edit`) | money entry the person works through |
 
-- line items or a growing table: purchase invoices, a return-check
-  batch;
-- money entry the person works through: transfers, the daily book,
-  the monthly P&L;
-- the record's own page, with history and actions around the form:
-  a returned check, a check customer;
-- tabs or a whole permission grid: an employee, a role;
-- a desk-app screen (`DeskPage`).
+Everything else is a popup: add / edit store (`StoreFormModal`), add
+employee (`EmployeeFormModal`), add returned check
+(`ReturnCheckFormModal`, on the list and on a batch's page with the
+batch preset), staff logins, departments, bank rules, price book items,
+fuel grades, payroll entries, announcements, tickets.
+
+**Editing stays on the record's own page** when that page carries
+more than the form — tabs, history, actions around it: an employee
+(Profile, Payroll, Login), a returned check (status, paybacks), a
+transfer. The popup and that page render the SAME fields component
+(`EmployeeFields`, `ReturnCheckFields`), so they never drift apart.
 
 How the popup is built:
 
-- the form is ONE component that both adds and edits (`storeId`
-  null = add);
+- the form is ONE component (adds, and edits too when editing is
+  equally short: `storeId` null = add);
 - the page mounts it only while open, so each open starts fresh;
-- `<Modal size="md|lg">` with a `<form>` body and `<ModalActions>`
-  as its last child;
+- `<Modal size="md|lg">` (`lg` past about eight fields) with a
+  `<form className="ds-form">` body, fields in `Section`s, and
+  `<ModalActions>` (Cancel, then the primary) as its last child;
+- the Add button sits in the page header with the same `perm` the old
+  link had, so someone who may not add never sees it;
 - on success: toast, refresh the queries the change touches, close.
   After Add it may open the new thing's page;
 - no unsaved guard: closing a popup is explicit.
 
-Never a `/new` or `/:id/edit` route for a form that fits these
-rules. A form that grows past them becomes a page in the same PR
-that grows it, with the reason in the PR.
+An Add popup never has a route of its own. An old `/new` address
+redirects to the list with the popup open (`NavigateToAdd` →
+`?add=1`, read by `useAddPopup`, which also drops it on close and
+never opens for someone without the right). A form that grows past the
+popup becomes a page in the same PR that grows it, with the reason in
+the PR and a line in the table above;
+`src/lib/consistencyGuards.test.ts` fails on any other `/new` page
+route.
 
 ### Unsaved changes — one guard on every form
 

@@ -120,14 +120,27 @@ describe("ReturnChecks list", () => {
       expect(screen.getByRole("tab", { name })).toBeInTheDocument();
     }
     expect(screen.getByRole("link", { name: "+ New batch" })).toHaveAttribute("href", "/return-checks/batches/new");
-    expect(screen.getByRole("link", { name: "+ New return check" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+ New return check" })).toBeInTheDocument();
+  });
+
+  it("an old /return-checks/new link arrives with ?add=1 and opens it", () => {
+    renderPage("/return-checks?add=1");
+    expect(screen.getByRole("dialog", { name: "New returned check" })).toBeInTheDocument();
+  });
+
+  it("+ New return check opens the popup on this page", async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "+ New return check" }));
+    expect(screen.getByRole("dialog", { name: "New returned check" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("hides the add buttons from a reader who cannot create", () => {
     setCurrentIdentity({ ...TEST_ADMIN, role: "employee", permissions: ["return_checks.read"] });
     renderPage();
     expect(screen.queryByRole("link", { name: "+ New batch" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "+ New return check" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ New return check" })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "By company" })).toBeInTheDocument();
   });
 

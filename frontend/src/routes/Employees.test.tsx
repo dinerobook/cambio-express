@@ -62,7 +62,7 @@ describe("Employees hub", () => {
     mockFetch(routes());
     renderRoute(<Employees />, { path: "/employees" });
     await screen.findByText("Ana");
-    expect(screen.getByRole("link", { name: /Add employee/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+ Add employee" })).toBeInTheDocument();
     expect(within(row("Ana")).getByRole("button", { name: "Deactivate" })).toBeInTheDocument();
     expect(within(row("Ana")).getByRole("button", { name: "Manage access" })).toBeInTheDocument();
     expect(within(row("Gus")).getByRole("button", { name: "Reactivate" })).toBeInTheDocument();
@@ -89,12 +89,37 @@ describe("Employees hub", () => {
     expect(await screen.findByText("Navigated to /employees/1/edit")).toBeInTheDocument();
   });
 
+  it("Add employee opens the popup on this page", async () => {
+    mockFetch(routes());
+    renderRoute(<Employees />, { path: "/employees" });
+    await screen.findByText("Ana");
+    await userEvent.click(screen.getByRole("button", { name: "+ Add employee" }));
+    expect(screen.getByRole("dialog", { name: "Add employee" })).toBeInTheDocument();
+    expect(screen.queryByText(/Navigated to/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("an old /employees/new link arrives with ?add=1 and opens the popup", async () => {
+    mockFetch(routes());
+    renderRoute(<Employees />, { path: "/employees", at: "/employees?add=1" });
+    expect(await screen.findByRole("dialog", { name: "Add employee" })).toBeInTheDocument();
+  });
+
+  it("?add=1 opens nothing for someone who may not add", async () => {
+    signInAs({ without: ["users.create"] });
+    mockFetch(routes());
+    renderRoute(<Employees />, { path: "/employees", at: "/employees?add=1" });
+    await screen.findByText("Ana");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("hides every write control from a read-only viewer", async () => {
     signInAs({ without: ["users.create", "users.update", "users.delete"] });
     mockFetch(routes());
     renderRoute(<Employees />, { path: "/employees" });
     await screen.findByText("Ana");
-    expect(screen.queryByRole("link", { name: /Add employee/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Add employee" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Open / })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Deactivate" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create employee record" })).not.toBeInTheDocument();

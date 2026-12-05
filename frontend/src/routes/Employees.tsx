@@ -14,11 +14,13 @@ import { csvMoney } from "../lib/csv";
 import { fmtMoney2 } from "../lib/formatters";
 import { pageOf, sortRows } from "../lib/pagination";
 import { accountTypeLabel } from "../lib/permissions";
+import { useAddPopup } from "../lib/useAddPopup";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  ButtonLink, Card, ConfirmDialog, DataTable, PageHeader,
+  Button, Card, ConfirmDialog, DataTable, PageHeader,
   PageShell, Pill, RowActions, Section, useToast, type DataColumn,
 } from "../components/ui";
+import { EmployeeFormModal } from "../components/EmployeeFormModal";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { useT, type Translate } from "../i18n";
 import { navWord } from "../i18n/navWords";
@@ -85,6 +87,9 @@ export default function Employees() {
   const t = useT();
   const [confirmRow, setConfirmRow] = useState<EmployeeRow | null>(null);
   const [busy, setBusy] = useState(false);
+  // Add employee is a popup (owner, 2026-12-04); an old
+  // /employees/new link lands here with ?add=1 and opens it.
+  const add = useAddPopup("users.create");
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: ["employees"] });
@@ -207,11 +212,16 @@ export default function Employees() {
         title={navWord("Employees")}
         subtitle={t("employee.subtitle")}
         actions={(
-          <ButtonLink to="/employees/new" tone="primary" size="sm">
+          <Button
+            tone="primary" size="sm" perm="users.create"
+            onClick={add.show}
+          >
             {t("employee.add")}
-          </ButtonLink>
+          </Button>
         )}
       />
+
+      {add.open && <EmployeeFormModal onClose={add.close} />}
 
       <Card>
         <DataTable

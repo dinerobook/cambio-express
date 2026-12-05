@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
@@ -7,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import AdminAuditLog from "./AdminAuditLog";
 import AdminDataExport from "./AdminDataExport";
 import AdminUserForm from "./AdminUserForm";
-import EmployeeForm from "./EmployeeForm";
+import Employees from "./Employees";
 import { ToastProvider } from "../components/ui";
 import { setCurrentIdentity } from "../lib/auth";
 import { TEST_ADMIN } from "../test/setup";
@@ -103,11 +104,12 @@ describe("pages open to a custom role holding the right", () => {
     expect(screen.getByRole("heading", { name: "Data export" })).toBeInTheDocument();
   });
 
-  it("Add employee with users.create", () => {
+  it("Add employee with users.create (the popup on the list)", async () => {
     customRole(["users.read", "users.create"]);
-    wrap(<EmployeeForm />);
+    wrap(<Employees />);
     expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Add employee" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "+ Add employee" }));
+    expect(screen.getByRole("dialog", { name: "Add employee" })).toBeInTheDocument();
   });
 
   it("Add login with users.create", () => {

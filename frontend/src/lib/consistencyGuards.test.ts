@@ -441,3 +441,36 @@ describe("nothing overflows its box: pills and tables", () => {
     expect(bad).toEqual([]);
   });
 });
+
+// ── Add opens a popup (UI-STANDARDS "Popup or page") ─────────────
+//
+// Owner, 2026-12-04: clicking Add opens a popup on the page you are
+// on, never a page of its own. Only these forms keep a /new page, each
+// for the reason UI-STANDARDS names (line items, running money entry,
+// a whole permission grid, or a desk-app screen). An old /new address
+// whose form became a popup is a redirect (<Navigate…>), which this
+// check skips. A new short Add form gets a popup, not a line here.
+const PAGE_KEPT_ADD_FORMS = new Set([
+  "transfers/new",                 // money entry: the transfer form
+  "batches/new",                   // an ACH batch picks its transfers
+  "purchase-invoices/new",         // line items
+  "return-checks/batches/new",     // one row per check the bank sent back
+  "check-cashing/customers/new",   // desk app (DeskPage)
+  "check-cashing/companies/new",   // desk app (DeskPage)
+  "admin/users/new",               // the login with its custom-access grid
+]);
+
+describe("Add opens a popup, not a page", () => {
+  it("every /new page route is one of the page-kept forms", () => {
+    const pages: string[] = [];
+    for (const line of appSource.split("\n")) {
+      const m = line.match(/<Route path="([^"]*\/new|new)"/);
+      if (!m) continue;
+      // A redirect (an old address that now opens a popup) is fine.
+      if (/element=\{<Navigate/.test(line)) continue;
+      pages.push(m[1]);
+    }
+    expect(pages.length).toBeGreaterThan(0);
+    expect(pages.filter((p) => !PAGE_KEPT_ADD_FORMS.has(p))).toEqual([]);
+  });
+});

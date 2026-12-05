@@ -4,6 +4,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import AppShell from "./components/AppShell";
 import RequireAuth from "./components/RequireAuth";
 import Gate from "./components/Gate";
+import { NavigateToAdd } from "./components/NavigateToAdd";
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary";
 import { UnsavedChangesHost } from "./components/UnsavedChangesHost";
 import { Loading, ToastProvider } from "./components/ui";
@@ -312,7 +313,8 @@ export default function App() {
           <Route path="purchase-invoices/new"  element={<Gate><PurchaseInvoiceForm /></Gate>} />
           <Route path="purchase-invoices/:id"  element={<Gate><PurchaseInvoiceForm /></Gate>} />
           <Route path="return-checks"          element={<Gate><ReturnChecks /></Gate>} />
-          <Route path="return-checks/new"      element={<Gate><ReturnCheckForm /></Gate>} />
+          {/* Adding a check is a popup on the list or a batch's page. */}
+          <Route path="return-checks/new"      element={<NavigateToAdd to="/return-checks" batchBase="/return-checks/batches" />} />
           <Route path="return-checks/:id/edit" element={<Gate><ReturnCheckForm /></Gate>} />
           <Route path="return-checks/batches"     element={<Gate><ReturnCheckBatches /></Gate>} />
           <Route path="return-checks/batches/new" element={<Gate><ReturnCheckBatchForm /></Gate>} />
@@ -378,7 +380,8 @@ export default function App() {
               place. /admin/users/* survives only as the login
               (credentials + role + custom access) form. */}
           <Route path="employees"               element={<Gate><Employees /></Gate>} />
-          <Route path="employees/new"           element={<Gate><EmployeeForm /></Gate>} />
+          {/* Adding someone is the popup on the list. */}
+          <Route path="employees/new"           element={<NavigateToAdd to="/employees" />} />
           <Route path="employees/:id/edit"      element={<Gate><EmployeeForm /></Gate>} />
           <Route path="admin/users"             element={<Navigate to="/employees" replace />} />
           <Route path="admin/users/new"         element={<Gate><AdminUserForm /></Gate>} />

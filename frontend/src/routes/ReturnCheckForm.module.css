@@ -6,11 +6,7 @@
  * layout. See CLAUDE.md → "Inline styles vs CSS Modules".
  */
 
-.fieldGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
-  gap: 0.75rem;
-}
+/* The detail fields' grid lives with them: components/ReturnCheckFields.module.css. */
 
 .statusLine {
   margin: 0.35rem 0 0.75rem;

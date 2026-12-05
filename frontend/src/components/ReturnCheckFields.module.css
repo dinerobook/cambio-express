@@ -1,0 +1,9 @@
+/* A returned check's detail fields (ReturnCheckFields.tsx), on the
+ * Add popup and the check's own page; the batch pages lay their
+ * fields out on the same grid. */
+
+.fieldGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: 0.75rem;
+}

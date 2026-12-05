@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ReturnCheckForm from "./ReturnCheckForm";
+import { ReturnCheckFormModal } from "../components/ReturnCheckFormModal";
 import { RETURN_CHECK_STATUS_TONES, type ReturnCheckRow } from "../api/returnChecks";
 import { Pill, ToastProvider, type PillTone } from "../components/ui";
 import { ApiError } from "../lib/api";
@@ -12,11 +13,13 @@ import { setCurrentIdentity } from "../lib/auth";
 import { todayIso } from "../lib/datetime";
 import { TEST_ADMIN } from "../test/setup";
 
-// Returned-check form. New: the body that reaches the API (amounts
-// as numbers, date as YYYY-MM-DD). Edit: recovery payments (record
-// / remove) and the write-off transitions (loss / fraud / reopen),
-// every one of which asks first. Status uses the shared tone map and
-// Remove needs return_checks.delete.
+// Returned checks. Add is a popup (ReturnCheckFormModal, owner
+// 2026-12-04): the body that reaches the API (amounts as numbers, date
+// as YYYY-MM-DD), the batch preset. The check's own page (edit):
+// recovery payments (record / remove) and the write-off transitions
+// (loss / fraud / reopen), every one of which asks first. Status uses
+// the shared tone map and Remove needs return_checks.delete. Both use
+// the same fields (ReturnCheckFields).
 
 const createReturnCheck = vi.fn();
 const updateReturnCheck = vi.fn();
@@ -95,12 +98,23 @@ function renderForm(path: string) {
       <ToastProvider>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
-            <Route path="/return-checks/new" element={<ReturnCheckForm />} />
             <Route path="/return-checks/:id/edit" element={<ReturnCheckForm />} />
             <Route path="/return-checks" element={<div>checks list</div>} />
             <Route path="/return-checks/batches/:id" element={<div>batch page</div>} />
           </Routes>
         </MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+}
+
+const onClose = vi.fn();
+
+function renderAdd(batchId: number | null = null) {
+  return render(
+    <QueryClientProvider client={qc}>
+      <ToastProvider>
+        <ReturnCheckFormModal batchId={batchId} onClose={onClose} />
       </ToastProvider>
     </QueryClientProvider>,
   );
@@ -121,7 +135,7 @@ beforeEach(() => {
     reopenReturnCheck, createReturnCheckPayment, deleteReturnCheckPayment,
     deleteReturnCheck,
     useReturnCheck, useReturnCheckPayments, useReturnCheckBatches,
-    useReturnCheckBatch, refetch,
+    useReturnCheckBatch, refetch, onClose,
   ]) {
     f.mockReset();
   }
@@ -134,9 +148,10 @@ beforeEach(() => {
   refetch.mockResolvedValue({});
 });
 
-describe("ReturnCheckForm create", () => {
+describe("Add returned check popup", () => {
   it("keeps Create disabled until customer and company are filled", async () => {
-    renderForm("/return-checks/new");
+    renderAdd();
+    expect(screen.getByRole("dialog", { name: "New returned check" })).toBeInTheDocument();
     const submit = screen.getByRole("button", { name: "Create return check" });
     expect(submit).toBeDisabled();
     await userEvent.type(screen.getByLabelText("Customer name"), "Ana");
@@ -145,9 +160,9 @@ describe("ReturnCheckForm create", () => {
     expect(submit).toBeEnabled();
   });
 
-  it("sends numeric amounts and the bounce date", async () => {
+  it("sends numeric amounts and the bounce date, then closes", async () => {
     createReturnCheck.mockResolvedValue({});
-    renderForm("/return-checks/new");
+    renderAdd();
     await userEvent.type(screen.getByLabelText("Customer name"), "Ana Ruiz");
     await userEvent.type(screen.getByLabelText("Company name"), "Ruiz Foods");
     await userEvent.type(screen.getByLabelText("Check number"), "1042");
@@ -169,45 +184,45 @@ describe("ReturnCheckForm create", () => {
       routing_number: "",
       account_number: "",
     });
-    expect(await screen.findByText("checks list")).toBeInTheDocument();
-    expect(screen.getByText("Return check recorded.")).toBeInTheDocument();
-    // The list it lands on refetches instead of showing the old rows.
+    expect(await screen.findByText("Return check recorded.")).toBeInTheDocument();
+    expect(onClose).toHaveBeenCalled();
+    // The list behind the popup refetches instead of showing old rows.
     expect(listInvalidated()).toBe(true);
   });
 
-  it("shows the server error and stays put when create fails", async () => {
+  it("shows the server error and stays open when create fails", async () => {
     createReturnCheck.mockRejectedValue(
       new ApiError(422, "Amount must be positive.", { detail: { field: "amount" } }),
     );
-    renderForm("/return-checks/new");
+    renderAdd();
     await userEvent.type(screen.getByLabelText("Customer name"), "Ana");
     await userEvent.type(screen.getByLabelText("Company name"), "Ruiz Foods");
     await userEvent.click(screen.getByRole("button", { name: "Create return check" }));
     expect(await screen.findByText("Amount must be positive.")).toBeInTheDocument();
-    expect(screen.queryByText("checks list")).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
     expect(listInvalidated()).toBe(false);
   });
 
-  it("confirms before discarding a dirty form on Cancel", async () => {
-    renderForm("/return-checks/new");
+  it("Cancel closes without a call (closing a popup is explicit)", async () => {
+    renderAdd();
     await userEvent.type(screen.getByLabelText("Customer name"), "Ana");
-    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByText(/unsaved edits on this return check/)).toBeInTheDocument();
-    expect(screen.queryByText("checks list")).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalled();
+    expect(createReturnCheck).not.toHaveBeenCalled();
   });
 
-  it("has no status bar or payments on a new check", () => {
-    renderForm("/return-checks/new");
+  it("has no status bar, payments or Delete", () => {
+    renderAdd();
     expect(screen.queryByText("Recovery payments")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark loss" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete check" })).not.toBeInTheDocument();
   });
 });
 
-describe("ReturnCheckForm batch and routing", () => {
-  it("opened from a batch: no date field, saves into the batch on its day and goes back", async () => {
+describe("Add returned check: batch and routing", () => {
+  it("opened from a batch: no date field, saves into the batch on its day", async () => {
     createReturnCheck.mockResolvedValue({});
-    renderForm("/return-checks/new?batch=7");
+    renderAdd(7);
     expect(screen.getByLabelText(/^Batch \(optional\)/)).toHaveValue("7");
     expect(screen.queryByLabelText("Bounced on")).not.toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Customer name"), "Ana Ruiz");
@@ -219,11 +234,11 @@ describe("ReturnCheckForm batch and routing", () => {
     expect(createReturnCheck).toHaveBeenCalledWith(expect.objectContaining({
       batch_id: 7, bounced_on: "2026-11-10", routing_number: "021000021",
     }));
-    expect(await screen.findByText("batch page")).toBeInTheDocument();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it("picking no batch brings the date back; picking one hides it", async () => {
-    renderForm("/return-checks/new");
+    renderAdd();
     const picker = screen.getByLabelText(/^Batch \(optional\)/);
     expect(picker).toHaveValue("");
     expect(screen.getByLabelText("Bounced on")).toBeInTheDocument();
@@ -233,7 +248,9 @@ describe("ReturnCheckForm batch and routing", () => {
     await userEvent.selectOptions(picker, "");
     expect(screen.getByLabelText("Bounced on")).toBeInTheDocument();
   });
+});
 
+describe("ReturnCheckForm batch and routing", () => {
   it("edit shows the check's batch and routing / account and can take it out of the batch", async () => {
     setEdit({ batch_id: 7, batch_reference: "RTN-77", routing_number: "021000021", account_number: "555" });
     updateReturnCheck.mockResolvedValue({});
@@ -519,10 +536,5 @@ describe("ReturnCheckForm delete (a check entered by mistake)", () => {
     setEdit();
     renderForm("/return-checks/5/edit");
     expect(screen.queryByText("To delete this check, remove its payments first.")).not.toBeInTheDocument();
-  });
-
-  it("is not on a new check", () => {
-    renderForm("/return-checks/new");
-    expect(screen.queryByRole("button", { name: "Delete check" })).not.toBeInTheDocument();
   });
 });
