@@ -216,7 +216,7 @@ export const NAV: NavGroup[] = [
     // permissions open (lib/access.ts `sa_<area>.read`);
     // filterNavForRole drops the rest.
     title: "Customers",
-    roles: ["superadmin", "staff", "support"],
+    roles: ["superadmin", "staff"],
     icon: iconPlatform(),
     items: [
       { to: "/superadmin/stores",  label: "Stores",  alt: ["/superadmin/setup-progress"], icon: iconPlatform(), desc: "Every store, and which are stuck in setup." },
@@ -270,8 +270,10 @@ export const NAV: NavGroup[] = [
         icon: iconClock(),
         desc: "PINs employees use to punch.",
       },
-      { to: "/superadmin/users",       label: "Users",              roles: ["superadmin", "staff"], icon: iconCustomers(), desc: "Every login on the platform." },
-      { to: "/superadmin/staff",       label: "Staff",              roles: ["superadmin", "staff"], alt: ["/superadmin/staff/roles"], icon: iconShield(), desc: "Your team and what each may do." },
+      // One Users page (owner, 2026-12-05): store logins, the team and
+      // the team's roles are its tabs (UsersTabs). Someone who may not
+      // open the store logins lands on the first tab they may.
+      { to: "/superadmin/users",       label: "Users",              roles: ["superadmin", "staff"], alt: ["/superadmin/staff", "/superadmin/staff/roles"], also: ["/superadmin/staff"], icon: iconCustomers(), desc: "Store logins, your team and what each may do." },
       { to: "/superadmin/permissions", label: "Default permissions", roles: ["superadmin", "staff"], icon: iconShield(),   desc: "What each store role may do, for new stores." },
     ],
   },

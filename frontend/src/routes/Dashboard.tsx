@@ -91,11 +91,6 @@ export default function Dashboard() {
     return <Navigate to={homePathFor(identity)} replace />;
   }
 
-  if (identity?.role === "support") {
-    // Tickets-only platform role — the ticket queue IS its home.
-    return <Navigate to="/superadmin/tickets" replace />;
-  }
-
   const title = identity?.role === "employee" ? t("dash.myTitle") : t("dash.title");
 
   return (

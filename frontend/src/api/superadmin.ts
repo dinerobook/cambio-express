@@ -240,15 +240,6 @@ export function useSuperadminUsers(opts: SuperadminUsersQuery) {
   });
 }
 
-export async function createPlatformUser(body: {
-  username: string;
-  full_name: string;
-  email: string;
-  password: string;
-}) {
-  return api<Schemas["SuperadminPlatformUserResponse"]>("/api/v2/superadmin/platform-users", { method: "POST", json: body });
-}
-
 export async function changeUserRole(userId: number, role: string) {
   return api<Schemas["SuperadminChangeRoleResponse"]>(
     `/api/v2/superadmin/users/${userId}/change-role`,

@@ -1,18 +1,19 @@
-"""The tickets-only "support" platform role.
+"""The tickets-only team member: a staff login with the Support role.
 
-Covers the four pillars of the role:
+There is no "support" role any more (owner, 2026-12-05: one Users
+page, the team made in one place). Every old support login becomes
+staff with a staff role holding Tickets view and reply at boot
+(``api/Modules/Staff/Services/support_conversion.py``). Pinned here:
 
-  1. **Creation** — POST /superadmin/platform-users mints a
-     store-less support login. Superadmin only, audited,
-     globally-unique username.
-  2. **Login** — password only (no TOTP hop) and a HARD 7-day
-     refresh-chain lifetime (vs 14 days for everyone else).
-  3. **Scope** — full access to the Support module (tickets, staff
-     replies, superadmin audit sink), 403 everywhere else on the
-     platform surface.
-  4. **Claiming** — claim/release marks who's working a ticket so
-     the rest of the team sees it; support can't take over another
-     person's claim, superadmin can.
+  1. **Conversion** — role, grants, audit row, sessions ended, a
+     no-op once none is left, one shared role, a taken name.
+  2. **Login** — password only (no TOTP hop) and the 7-day refresh
+     chain, unchanged from the support role.
+  3. **Scope** — full access to tickets, 403 everywhere else on the
+     platform surface; the old create route is gone.
+  4. **Claiming** — the same claim / release rules.
+  5. **Ticket emails** — the superadmin and every staff login whose
+     role shows Tickets, nobody else.
 """
 import pytest
 
@@ -36,18 +37,33 @@ def admin_headers(client):
     return {"Authorization": f"Bearer {login_admin(client, store_id)}"}
 
 
-def _create_support_user(client, sa_headers, username="support-ana"):
-    resp = client.post(
-        "/api/v2/superadmin/platform-users", headers=sa_headers,
-        json={
-            "username": username,
-            "full_name": "Ana Support",
-            "email": f"{username}@example.com",
-            "password": SUPPORT_PASSWORD,
-        },
-    )
-    assert resp.status_code == 201, resp.get_json()
-    return resp.json()["user"]
+def _old_support_row(username="support-ana", full_name="Ana Support"):
+    """A login as the removed POST /superadmin/platform-users made it."""
+    with db_session():
+        from api.Modules.Tenancy.Models import User
+        user = User(
+            username=username, full_name=full_name,
+            email=f"{username}@example.com", role="support",
+            store_id=None, is_active=True,
+        )
+        user.set_password(SUPPORT_PASSWORD)
+        db.session.add(user)
+        db.session.commit()
+        return int(user.id)
+
+
+def _convert():
+    with db_session():
+        from api.Modules.Staff.Services.support_conversion import (
+            convert_support_to_staff,
+        )
+        return convert_support_to_staff(db.session)
+
+
+def _support_login(username="support-ana", full_name="Ana Support"):
+    uid = _old_support_row(username, full_name)
+    assert uid in _convert()
+    return uid
 
 
 def _login_support(client, username="support-ana"):
@@ -60,9 +76,9 @@ def _login_support(client, username="support-ana"):
     )
     assert resp.status_code == 200, resp.get_json()
     body = resp.json()
-    # Password-only: no TOTP hop for the support role.
+    # Password-only: no TOTP hop, as before.
     assert not body.get("requires_totp")
-    assert body["role"] == "support"
+    assert body["role"] == "staff"
     return body
 
 
@@ -74,75 +90,119 @@ def _make_ticket(client, headers, subject="Support-role test"):
     return resp.json()["ticket"]["id"]
 
 
-class TestCreation:
-    def test_superadmin_creates_support_login(self, client, sa_headers):
-        user = _create_support_user(client, sa_headers)
-        assert user["role"] == "support"
+class TestConversion:
+    def test_support_login_becomes_staff_with_tickets_role(self):
+        uid = _support_login()
         with db_session():
             from api.Modules.Audit.Models import SuperadminAuditLog
+            from api.Modules.Staff.Models import StaffRole
             from api.Modules.Tenancy.Models import User
-            row = db.session.get(User, user["id"])
+            row = db.session.get(User, uid)
+            assert row.role == "staff"
             assert row.store_id is None
-            assert row.role == "support"
+            assert row.is_active is True
+            assert row.check_password(SUPPORT_PASSWORD)
+            role = db.session.get(StaffRole, row.staff_role_id)
+            assert role.name == "Support"
+            assert {(g.area, g.action) for g in role.grants} == {
+                ("sa_tickets", "read"), ("sa_tickets", "update"),
+            }
             audit = (
                 db.session.query(SuperadminAuditLog)
-                .filter_by(
-                    action="create_platform_user",
-                    target_id=str(user["id"]),
-                )
+                .filter_by(action="convert_support_to_staff", target_id=str(uid))
                 .first()
             )
             assert audit is not None
+            assert "support -> staff" in audit.details
 
-    def test_store_admin_cannot_create(self, client, admin_headers):
-        resp = client.post(
-            "/api/v2/superadmin/platform-users", headers=admin_headers,
-            json={"username": "sneaky", "password": SUPPORT_PASSWORD},
-        )
-        assert resp.status_code == 403
+    def test_nothing_left_is_a_no_op(self):
+        _support_login()
+        assert _convert() == []
 
-    def test_username_collision_rejected(self, client, sa_headers):
-        _create_support_user(client, sa_headers, username="support-dup")
-        resp = client.post(
-            "/api/v2/superadmin/platform-users", headers=sa_headers,
-            json={"username": "support-dup", "password": SUPPORT_PASSWORD},
-        )
-        assert resp.status_code == 409
-
-    def test_collision_with_store_username_rejected(
-        self, client, sa_headers, admin_headers,
-    ):
-        """Cross-store login is first-match-by-username, so a support
-        login shadowing a store user's name must be refused."""
+    def test_logins_share_one_role(self):
+        a = _old_support_row("support-a")
+        b = _old_support_row("support-b")
+        assert set(_convert()) == {a, b}
         with db_session():
             from api.Modules.Tenancy.Models import User
-            existing = db.session.query(User).filter(
-                User.store_id.isnot(None),
-            ).first().username
+            assert (
+                db.session.get(User, a).staff_role_id
+                == db.session.get(User, b).staff_role_id
+            )
+
+    def test_an_existing_role_with_the_same_boxes_is_reused(self, client, sa_headers):
         resp = client.post(
-            "/api/v2/superadmin/platform-users", headers=sa_headers,
-            json={"username": existing, "password": SUPPORT_PASSWORD},
+            "/api/v2/superadmin/staff-roles", headers=sa_headers,
+            json={"name": "Help desk", "grants": [
+                "sa_tickets.read",
+                "sa_tickets.update",
+            ]},
         )
-        assert resp.status_code == 409
+        assert resp.status_code == 201, resp.text
+        role_id = resp.get_json()["role"]["id"]
+        uid = _support_login()
+        with db_session():
+            from api.Modules.Tenancy.Models import User
+            assert db.session.get(User, uid).staff_role_id == role_id
+
+    def test_a_taken_name_gets_another(self, client, sa_headers):
+        resp = client.post(
+            "/api/v2/superadmin/staff-roles", headers=sa_headers,
+            json={"name": "Support", "grants": [
+                "sa_stores.read",
+            ]},
+        )
+        assert resp.status_code == 201, resp.text
+        uid = _support_login()
+        with db_session():
+            from api.Modules.Staff.Models import StaffRole
+            from api.Modules.Tenancy.Models import User
+            role = db.session.get(StaffRole, db.session.get(User, uid).staff_role_id)
+            assert role.name == "Support tickets"
+
+    def test_open_sessions_end(self, client):
+        uid = _old_support_row()
+        client.post(
+            "/api/v2/auth/login",
+            json={"username": "support-ana", "password": SUPPORT_PASSWORD,
+                  "store_id": None},
+        )
+        _convert()
+        with db_session():
+            from api.Modules.Auth.Models import RefreshToken
+            live = (
+                db.session.query(RefreshToken)
+                .filter_by(user_id=uid, revoked_at=None)
+                .count()
+            )
+            assert live == 0
+
+    def test_the_team_tab_lists_the_converted_login(self, client, sa_headers):
+        _support_login()
+        staff = client.get("/api/v2/superadmin/staff", headers=sa_headers).get_json()["staff"]
+        row = next(s for s in staff if s["username"] == "support-ana")
+        assert row["role_name"] == "Support"
 
 
 class TestLoginAndExpiry:
-    def test_password_only_login(self, client, sa_headers):
-        _create_support_user(client, sa_headers)
+    def test_password_only_login_carries_tickets(self, client):
+        _support_login()
         body = _login_support(client)
-        assert "platform.support" in (body.get("permissions") or [])
+        perms = body.get("permissions") or []
+        assert "sa_tickets.read" in perms
+        assert "sa_tickets.update" in perms
 
-    def test_refresh_chain_is_seven_days(self, client, sa_headers):
-        """The support refresh row expires 7 days after login — and
-        reuse() never extends it, so that IS the absolute window."""
+    def test_refresh_chain_is_seven_days(self, client):
+        """The refresh row expires 7 days after login — and reuse()
+        never extends it, so that IS the absolute window."""
         from datetime import timedelta
-        user = _create_support_user(client, sa_headers, "support-ttl")
+        uid = _support_login("support-ttl")
         _login_support(client, "support-ttl")
         with db_session():
             from api.Modules.Auth.Models import RefreshToken
             row = (
                 db.session.query(RefreshToken)
-                .filter_by(user_id=user["id"])
+                .filter_by(user_id=uid)
                 .order_by(RefreshToken.id.desc())
                 .first()
             )
@@ -167,8 +227,8 @@ class TestLoginAndExpiry:
 
 class TestScope:
     @pytest.fixture
-    def support_headers(self, client, sa_headers):
-        _create_support_user(client, sa_headers, "support-scope")
+    def support_headers(self, client):
+        _support_login("support-scope")
         body = _login_support(client, "support-scope")
         return {"Authorization": f"Bearer {body['access_token']}"}
 
@@ -233,11 +293,13 @@ class TestScope:
             assert client.get(
                 path, headers=support_headers,
             ).status_code == 403, path
+
+    def test_the_old_create_route_is_gone(self, client, sa_headers):
         resp = client.post(
-            "/api/v2/superadmin/platform-users", headers=support_headers,
+            "/api/v2/superadmin/platform-users", headers=sa_headers,
             json={"username": "support-two", "password": SUPPORT_PASSWORD},
         )
-        assert resp.status_code == 403
+        assert resp.status_code in (404, 405)
 
     def test_support_cannot_create_tickets(self, client, support_headers):
         """No store scope → no ticket creation (support answers
@@ -253,14 +315,14 @@ class TestScope:
 
 class TestClaiming:
     @pytest.fixture
-    def support_headers(self, client, sa_headers):
-        _create_support_user(client, sa_headers, "support-claim")
+    def support_headers(self, client):
+        _support_login("support-claim")
         body = _login_support(client, "support-claim")
         return {"Authorization": f"Bearer {body['access_token']}"}
 
     @pytest.fixture
-    def support2_headers(self, client, sa_headers):
-        _create_support_user(client, sa_headers, "support-claim2")
+    def support2_headers(self, client):
+        _support_login("support-claim2", "Bo Support")
         body = _login_support(client, "support-claim2")
         return {"Authorization": f"Bearer {body['access_token']}"}
 
@@ -331,13 +393,59 @@ class TestClaiming:
 
 
 class TestNotificationRecipients:
-    def test_support_joins_platform_recipients(self, client, sa_headers):
-        _create_support_user(client, sa_headers, "support-notify")
+    def _names(self):
         with db_session():
             from api.Modules.Notifications.Services.ticket_updates import (
                 platform_recipients,
             )
-            names = {
-                u.username for u in platform_recipients(db.session)
-            }
-            assert "support-notify" in names
+            return {u.username for u in platform_recipients(db.session)}
+
+    def test_converted_support_joins_platform_recipients(self):
+        _support_login("support-notify")
+        with db_session():
+            from api.Modules.Tenancy.Models import User
+            sa = db.session.query(User).filter_by(role="superadmin").first()
+            sa.email = "owner@platform.test"
+            sa_name = sa.username
+            db.session.commit()
+        names = self._names()
+        assert "support-notify" in names
+        assert sa_name in names
+
+    def test_staff_without_tickets_hear_nothing(self, client, sa_headers):
+        resp = client.post(
+            "/api/v2/superadmin/staff-roles", headers=sa_headers,
+            json={"name": "Stores only", "grants": [
+                "sa_stores.read",
+            ]},
+        )
+        role_id = resp.get_json()["role"]["id"]
+        resp = client.post(
+            "/api/v2/superadmin/staff", headers=sa_headers,
+            json={"username": "stores-sam", "full_name": "Sam",
+                  "email": "sam@staff.test", "password": SUPPORT_PASSWORD,
+                  "role_id": role_id},
+        )
+        assert resp.status_code == 201, resp.text
+        assert "stores-sam" not in self._names()
+
+    def test_a_switched_off_login_hears_nothing(self):
+        uid = _support_login("support-off")
+        with db_session():
+            from api.Modules.Tenancy.Models import User
+            db.session.get(User, uid).is_active = False
+            db.session.commit()
+        assert "support-off" not in self._names()
+
+
+def test_the_users_list_holds_store_logins_only(client, sa_headers):
+    """The Users page's Stores tab: no superadmin, no staff row,
+    even for the superadmin (the team is on the Team tab)."""
+    _support_login("support-hidden")
+    resp = client.get(
+        "/api/v2/superadmin/users?per_page=200", headers=sa_headers,
+    )
+    assert resp.status_code == 200
+    roles = {r["role"] for r in resp.get_json()["rows"]}
+    assert roles <= {"admin", "employee", "accountant"}
+    assert roles

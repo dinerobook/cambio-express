@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   changeUserRole,
-  createPlatformUser,
   fetchSuperadminUsers,
   forcePasswordReset,
   resetUser2FA,
@@ -15,21 +14,16 @@ import {
 } from "../api/superadmin";
 import { RolePill } from "../components/RolePill";
 import { apiErrorMessage } from "../lib/api";
-import { getCurrentIdentity } from "../lib/auth";
 import { startImpersonation } from "../lib/impersonation";
 import { csvTimestamp, formatDate } from "../lib/datetime";
 import { roleLabel } from "../api/roles";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
   Alert,
-  Button,
   Card,
   ConfirmDialog,
   DataTable,
-  Field,
   Input,
-  Modal,
-  ModalActions,
   PageHeader,
   PageShell,
   Pill,
@@ -40,6 +34,7 @@ import {
 } from "../components/ui";
 import styles from "./SuperadminUsers.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { UsersTabs } from "../components/UsersTabs";
 import { fmtNumber } from "../lib/formatters";
 import { t as translate, tn, useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
@@ -47,7 +42,9 @@ import { navWord } from "../i18n/navWords";
 type UserAction =
   | "toggle" | "reset2fa" | "resetpw" | "impersonate" | "revokesessions";
 
-const ROLES = ["admin", "employee", "superadmin", "staff", "support"];
+// The Stores tab lists store logins only; the superadmin and the team
+// are on the Team tab (owner, 2026-12-05).
+const ROLES = ["admin", "employee", "accountant"];
 
 // The roles a superadmin can move a store login between.
 const CHANGEABLE_ROLES = ["admin", "employee"];
@@ -91,14 +88,10 @@ export default function SuperadminUsers() {
   const [confirmAction, setConfirmAction] = useState<{
     userId: number; username: string; action: UserAction;
   } | null>(null);
-  const [showAddSupport, setShowAddSupport] = useState(false);
   const [roleChange, setRoleChange] = useState<{
     userId: number; username: string; currentRole: string;
   } | null>(null);
   const [newRole, setNewRole] = useState("");
-  // Creating a support login stays the superadmin's alone (the
-  // server keeps that route superadmin-only).
-  const isSuperadmin = getCurrentIdentity()?.role === "superadmin";
 
   const listQuery = {
     q: q.length >= 2 ? q : undefined, role: role || undefined,
@@ -165,27 +158,10 @@ export default function SuperadminUsers() {
       <PageHeader
         title={navWord("Users")}
         subtitle={data ? tn("saUsers.users", data.total, fmtNumber) : "—"}
-        actions={isSuperadmin && (
-          <Button
-            tone="secondary"
-            onClick={() => setShowAddSupport(true)}
-          >
-            {t("saUsers.addSupport")}
-          </Button>
-        )}
       />
+      <UsersTabs />
 
       {error && <Alert tone="error">{error}</Alert>}
-
-      {isSuperadmin && showAddSupport && (
-        <AddSupportLoginModal
-          onClose={() => setShowAddSupport(false)}
-          onCreated={() => {
-            setShowAddSupport(false);
-            refresh();
-          }}
-        />
-      )}
 
       {tempPw && (
         <Alert tone="success">
@@ -427,92 +403,4 @@ function userColumns({ busyId, onAction, onChangeRole }: {
       )),
     },
   ];
-}
-
-
-/** Inline create form for a store-less "support" platform login —
- *  tickets-only role, password sign-in with a 7-day login window.
- *  The role is fixed server-side (POST /superadmin/platform-users
- *  only mints support). */
-// A popup the page header opens (UI-STANDARDS §2 "Popup or page").
-function AddSupportLoginModal({ onCreated, onClose }: { onCreated: () => void; onClose: () => void }) {
-  const t = useT();
-  const toast = useToast();
-  const [username, setUsername] = useState("");
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await createPlatformUser({
-        username: username.trim(),
-        full_name: fullName.trim(),
-        email: email.trim(),
-        password,
-      });
-      toast({
-        message: t("saUsers.supportCreated", { name: username.trim() }),
-        tone: "success",
-      });
-      onCreated();
-    } catch (err) {
-      setError(
-        apiErrorMessage(err, t("saUsers.createFailed")),
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Modal open onClose={onClose} title={t("saUsers.addSupport")} size="lg" disabled={busy}>
-      <form onSubmit={onSubmit} autoComplete="off" className="ds-form">
-        <p className={styles.addSupportLead}>
-          {t("saUsers.supportLead")}
-        </p>
-        {error && <Alert tone="error">{error}</Alert>}
-        <div className={styles.addSupportGrid}>
-          <Field label={t("saUsers.colUsername")}>
-            <Input
-              value={username} required minLength={3} maxLength={80}
-              onChange={(e) => setUsername(e.target.value)}
-            />
-          </Field>
-          <Field label={t("saUsers.fullName")}>
-            <Input
-              value={fullName} maxLength={120}
-              onChange={(e) => setFullName(e.target.value)}
-            />
-          </Field>
-          <Field label={t("common.email")} hint={t("saUsers.emailHint")}>
-            <Input
-              type="email" value={email} maxLength={255}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </Field>
-          <Field label={t("saUsers.password")} hint={t("saUsers.pwHint")}>
-            <Input
-              type="password" value={password} required
-              minLength={8} maxLength={200}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </Field>
-        </div>
-        <ModalActions>
-          <Button tone="secondary" type="button" onClick={onClose} disabled={busy}>
-            {t("common.cancel")}
-          </Button>
-          <Button type="submit" busy={busy} disabled={busy}>
-            {busy ? t("saForm.creating") : t("saUsers.createSupport")}
-          </Button>
-        </ModalActions>
-      </form>
-    </Modal>
-  );
 }

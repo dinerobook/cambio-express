@@ -26,7 +26,6 @@ const fns = {
   forcePasswordReset: vi.fn(),
   revokeUserSessions: vi.fn(),
   changeUserRole: vi.fn(),
-  createPlatformUser: vi.fn(),
 };
 const startImpersonation = vi.fn();
 const useSuperadminUsers = vi.fn();
@@ -49,7 +48,6 @@ vi.mock("../api/superadmin", async (importOriginal) => {
     forcePasswordReset: (...a: unknown[]) => fns.forcePasswordReset(...a),
     revokeUserSessions: (...a: unknown[]) => fns.revokeUserSessions(...a),
     changeUserRole: (...a: unknown[]) => fns.changeUserRole(...a),
-    createPlatformUser: (...a: unknown[]) => fns.createPlatformUser(...a),
   };
 });
 vi.mock("../lib/impersonation", async (importOriginal) => {
@@ -242,20 +240,22 @@ describe("SuperadminUsers", () => {
       .toBeInTheDocument();
   });
 
-  it("creates a support login and shows the refusal when it fails", async () => {
-    fns.createPlatformUser.mockRejectedValueOnce(new ApiError(409, "Username taken.", null));
-    fns.createPlatformUser.mockResolvedValueOnce({});
+  it("is the Stores tab of the one Users page, beside Team and Team roles", () => {
     renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "Add support login" }));
-    await userEvent.type(screen.getByLabelText("Username"), " helpdesk ");
-    await userEvent.type(screen.getByLabelText(/^Password/), "longpass1");
-    await userEvent.click(screen.getByRole("button", { name: "Create support login" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Username taken.");
-    await userEvent.click(screen.getByRole("button", { name: "Create support login" }));
-    await waitFor(() => expect(fns.createPlatformUser).toHaveBeenLastCalledWith({
-      username: "helpdesk", full_name: "", email: "", password: "longpass1",
-    }));
-    expect(await screen.findByText('Support login "helpdesk" created.')).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Users" })).toBeInTheDocument();
+    for (const [name, to] of [
+      ["Stores", "/superadmin/users"],
+      ["Team", "/superadmin/staff"],
+      ["Team roles", "/superadmin/staff/roles"],
+    ]) {
+      expect(screen.getByRole("tab", { name })).toHaveAttribute("href", to);
+    }
+    // Store logins only: the superadmin and the team are on Team.
+    const roles = [...(screen.getByDisplayValue("All roles") as HTMLSelectElement).options]
+      .map((o) => o.value);
+    expect(roles).toEqual(["", "admin", "employee", "accountant"]);
+    // No separate support login any more (owner, 2026-12-05).
+    expect(screen.queryByRole("button", { name: /support/i })).not.toBeInTheDocument();
   });
 
   describe("in Spanish", () => {
@@ -293,11 +293,12 @@ describe("SuperadminUsers", () => {
       expect(await screen.findByText("Se cerró 1 sesión activa.")).toBeInTheDocument();
     });
 
-    it("shows the support login form in Spanish", async () => {
+    it("names the tabs in Spanish", () => {
       renderPage();
-      await userEvent.click(screen.getByRole("button", { name: "Agregar acceso de soporte" }));
-      expect(screen.getByLabelText("Usuario")).toBeInTheDocument();
-      expect(englishLeftovers(document.body, ["saUsers."])).toEqual([]);
+      for (const name of ["Tiendas", "Equipo", "Roles del equipo"]) {
+        expect(screen.getByRole("tab", { name })).toBeInTheDocument();
+      }
+      expect(englishLeftovers(document.body, ["users.tab."])).toEqual([]);
     });
   });
 });
@@ -323,7 +324,12 @@ describe("SuperadminUsers as platform staff", () => {
     expect(within(row).queryByRole("button", { name: "Disable" })).not.toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Reset 2FA" })).not.toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Impersonate" })).not.toBeInTheDocument();
-    // Creating a support login stays the superadmin's.
-    expect(screen.queryByRole("button", { name: "Add support login" })).not.toBeInTheDocument();
+  });
+
+  it("shows only the tabs the staff role opens", () => {
+    renderPage();
+    expect(screen.getByRole("tab", { name: "Stores" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Team" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Team roles" })).not.toBeInTheDocument();
   });
 });

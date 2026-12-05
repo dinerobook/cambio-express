@@ -5,14 +5,13 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 
-# Platform-staff roles: full cross-store ticket access, "staff"
-# chat bubbles, and the superadmin audit sink. ``support`` is the
-# tickets-only platform role — it passes HERE and nowhere else
-# (never ``_require_superadmin`` / ``resolve_superadmin_user``,
-# never the Casbin superadmin bypass). Lives in Services so both
-# the Support Controllers and the Notifications recipient query
-# import one tuple instead of re-typing it.
-PLATFORM_STAFF_ROLES = ("superadmin", "support")
+# The role that always has full cross-store ticket access and the
+# "staff" chat side. A staff login has it when its staff role shows
+# Tickets (``sa_tickets``). The old tickets-only ``support`` role
+# became staff with a Support role (owner, 2026-12-05). Lives in
+# Services so both the Support Controllers and the Notifications
+# recipient query import one tuple instead of re-typing it.
+PLATFORM_STAFF_ROLES = ("superadmin",)
 
 
 def unread_message_counts(

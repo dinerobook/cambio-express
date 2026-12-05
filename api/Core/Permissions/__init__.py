@@ -129,11 +129,6 @@ def is_fixed_role(role: str | None) -> bool:
 
 LEGACY_ROLE_PERMISSIONS: dict[str, list[str]] = {
     "superadmin": ["platform.admin", "store.admin", "store.employee"],
-    # Tickets-only platform role. Deliberately NOT in the
-    # superadmin bypasses in check_permission / require_permission /
-    # permissions_for — support's whole surface is the Support
-    # module, gated by PLATFORM_STAFF_ROLES there.
-    "support": ["platform.support"],
     "admin": ["store.admin", "store.employee"],
     "employee": ["store.employee"],
 }
@@ -510,10 +505,6 @@ def permissions_for(
         # Platform staff: what their staff role allows, read live
         # (``sa_stores.read`` ...). No Casbin rows, no store.
         return legacy + _staff_permissions(user_id)
-    if role == "support":
-        # The tickets-only support login is staff with Tickets: the
-        # SPA opens its one page through the same staff permission.
-        return legacy + ["sa_tickets.read", "sa_tickets.update"]
     try:
         grants = resolve_grants(role, store_id, user_id)
     except Exception as exc:  # noqa: BLE001 — see _grants_on_fault
