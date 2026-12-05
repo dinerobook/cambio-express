@@ -42,11 +42,6 @@ def list_active_admins_for_store(
     )
 
 
-def count_all_users(db: Session) -> int:
-    """Total user count for dashboard KPIs."""
-    return db.query(User).count()
-
-
 def list_users_with_store_query(db: Session) -> Any:
     """Base Query for the cross-store user list — joins User to
     Store (outer, since superadmin/owners have no store_id) so

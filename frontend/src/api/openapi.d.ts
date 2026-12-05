@@ -2041,27 +2041,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/bank/rule-templates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Store Templates Route
-         * @description The templates this store can use: enabled ones whose category
-         *     it has, each labelled with the store's own name for it.
-         */
-        get: operations["list_store_templates_route_bank_rule_templates_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/bank/rules": {
         parameters: {
             query?: never;
@@ -3890,63 +3869,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/feature-flags": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Route */
-        get: operations["list_route_feature_flags_get"];
-        put?: never;
-        /** Create Route */
-        post: operations["create_route_feature_flags_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/feature-flags/{key}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete Route */
-        delete: operations["delete_route_feature_flags__key__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/feature-flags/{key}/overrides": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Overrides Route
-         * @description Every store-level override for a given flag, ordered by
-         *     store name. Useful for the superadmin to see which customers
-         *     have a non-default value at a glance.
-         */
-        get: operations["list_overrides_route_feature_flags__key__overrides_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/feature-flags/{key}/stores/{store_id}": {
         parameters: {
             query?: never;
@@ -3969,23 +3891,6 @@ export interface paths {
          *     DELETE is idempotent for existing overrides.
          */
         delete: operations["clear_override_route_feature_flags__key__stores__store_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/feature-flags/{key}/toggle": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Toggle Route */
-        post: operations["toggle_route_feature_flags__key__toggle_post"];
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6222,75 +6127,13 @@ export interface paths {
          * @description Paginated platform-wide audit log. Newest entries first.
          *     `action` is a case-insensitive substring filter so the
          *     superadmin can drill into a specific event type (e.g. "trial",
-         *     "comp_plan", "feature_toggle"). The legacy report at
-         *     `/superadmin/reports/audit-log` covers the same data; this
-         *     endpoint feeds the SPA equivalent.
+         *     "comp_plan", "feature_toggle"). The superadmin's only report
+         *     (Reports → Audit log).
          */
         get: operations["list_audit_route_superadmin_audit_log_get"];
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/bank-rule-templates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Templates Route */
-        get: operations["list_templates_route_superadmin_bank_rule_templates_get"];
-        put?: never;
-        /** Create Template Route */
-        post: operations["create_template_route_superadmin_bank_rule_templates_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/bank-rule-templates/categories": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Template Categories Route
-         * @description The categories a template may target — the ones every store
-         *     has (``template_category_groups``).
-         */
-        get: operations["template_categories_route_superadmin_bank_rule_templates_categories_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/bank-rule-templates/{template_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Update Template Route */
-        put: operations["update_template_route_superadmin_bank_rule_templates__template_id__put"];
-        post?: never;
-        /**
-         * Delete Template Route
-         * @description Deletes the template only. Rules stores already made from it
-         *     are their own rows and stay.
-         */
-        delete: operations["delete_template_route_superadmin_bank_rule_templates__template_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6402,26 +6245,6 @@ export interface paths {
          *     that try to apply them are rejected by `is_redeemable`.
          */
         post: operations["toggle_discount_route_superadmin_discounts__discount_id__toggle_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/email-log": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Email Log Route
-         * @description Paginated email event log with search + type filter.
-         */
-        get: operations["email_log_route_superadmin_email_log_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6567,82 +6390,6 @@ export interface paths {
          *     would shadow one of the two accounts.
          */
         post: operations["create_platform_user_route_superadmin_platform_users_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/reports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Reports Route
-         * @description Platform-wide report-center categories (Platform Health,
-         *     Revenue, Stripe, Trial Funnel, Feature Adoption, Support / Audit).
-         *     Each report carries a Flask drilldown URL — the individual
-         *     report templates haven't migrated yet, so the SPA links straight
-         *     back into the legacy render path on click. As each report
-         *     migrates, its URL will start pointing at /app/superadmin/reports/<slug>.
-         *
-         *     The same registry that backs the legacy Jinja page is reused
-         *     here (canonical home: ``api.Modules.Reports.Services.categories``)
-         *     so categories never drift between the two surfaces.
-         */
-        get: operations["list_reports_route_superadmin_reports_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/reports/{slug}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Superadmin Report Drilldown Route
-         * @description Generic drilldown for all superadmin BI reports. Dispatches by
-         *     slug into the matching Service function in
-         *     api.Modules.Superadmin.Services.
-         *
-         *     Returns `{rows, totals}` (or `{rows, totals, ...extras}` when the
-         *     service includes extras). The SPA renders KPIs from the totals
-         *     keys and columns from the first row's keys — no per-slug config
-         *     duplication.
-         *
-         *     Unknown slugs return 404 so a typo doesn't fall back to a
-         *     silently-empty page.
-         */
-        get: operations["superadmin_report_drilldown_route_superadmin_reports__slug__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/reports/{slug}.csv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Csv Export */
-        get: operations["csv_export_superadmin_reports__slug__csv_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7057,11 +6804,10 @@ export interface paths {
          *     ``module_*``, global default otherwise), the per-store override
          *     if any, and the effective value its users see right now.
          *
-         *     Read-only. Changes go through the existing
-         *     ``PUT`` / ``DELETE /feature-flags/{key}/stores/{store_id}``, so
-         *     the store page and the Feature-flags page stay one mechanism.
+         *     Read-only. Changes go through
+         *     ``PUT`` / ``DELETE /feature-flags/{key}/stores/{store_id}``.
          *     Rows come from the flag registry (``DEFAULT_FEATURE_FLAGS``)
-         *     plus any flag a superadmin added; modules first.
+         *     plus any other flag row in the database; modules first.
          */
         get: operations["store_features_route_superadmin_stores__store_id__features_get"];
         put?: never;
@@ -7230,26 +6976,6 @@ export interface paths {
          *     wasn't frozen).
          */
         post: operations["unfreeze_store_route_superadmin_stores__store_id__unfreeze_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/system-health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * System Health Route
-         * @description Platform health dashboard — DB, Stripe, SMTP, queue status.
-         */
-        get: operations["system_health_route_superadmin_system_health_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9264,124 +8990,6 @@ export interface components {
             post_date_offset_days: number;
             /** Priority */
             priority: number;
-            /**
-             * Sign Filter
-             * @default
-             */
-            sign_filter: string;
-            /** Target Kind */
-            target_kind: string;
-        };
-        /**
-         * BankRuleTemplateListResponse
-         * @description Templates by name. The store route lists only the enabled
-         *     ones whose category the store has.
-         */
-        BankRuleTemplateListResponse: {
-            /** Rows */
-            rows?: components["schemas"]["BankRuleTemplateRow"][];
-            /** Total */
-            total: number;
-        };
-        /** BankRuleTemplateResponse */
-        BankRuleTemplateResponse: {
-            template: components["schemas"]["BankRuleTemplateRow"];
-        };
-        /**
-         * BankRuleTemplateRow
-         * @description One rule template (BankRuleTemplate). ``target_label`` is the
-         *     category's name as the reader sees it: the store's own name for
-         *     a P&L line on the store route, the shipped name for the
-         *     superadmin.
-         */
-        BankRuleTemplateRow: {
-            /** Amount Max Cents */
-            amount_max_cents?: number | null;
-            /** Amount Min Cents */
-            amount_min_cents?: number | null;
-            /**
-             * Auto Post
-             * @default true
-             */
-            auto_post: boolean;
-            /**
-             * Desc Match Type
-             * @default
-             */
-            desc_match_type: string;
-            /**
-             * Desc Match Value
-             * @default
-             */
-            desc_match_value: string;
-            /** Enabled */
-            enabled: boolean;
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /**
-             * Post Date Offset Days
-             * @default 0
-             */
-            post_date_offset_days: number;
-            /**
-             * Sign Filter
-             * @default
-             */
-            sign_filter: string;
-            /** Target Kind */
-            target_kind: string;
-            /**
-             * Target Label
-             * @default
-             */
-            target_label: string;
-            /**
-             * Updated At
-             * @default
-             */
-            updated_at: string;
-        };
-        /**
-         * BankRuleTemplateWriteRequest
-         * @description Superadmin POST / PUT body for a rule template. Same condition
-         *     fields as ``BankRuleWriteRequest`` minus what is per-store (the
-         *     account, the priority, apply-to-existing); ``name`` is what
-         *     stores read in the list.
-         */
-        BankRuleTemplateWriteRequest: {
-            /** Amount Max Cents */
-            amount_max_cents?: number | null;
-            /** Amount Min Cents */
-            amount_min_cents?: number | null;
-            /**
-             * Auto Post
-             * @default true
-             */
-            auto_post: boolean;
-            /**
-             * Desc Match Type
-             * @default
-             */
-            desc_match_type: string;
-            /**
-             * Desc Match Value
-             * @default
-             */
-            desc_match_value: string;
-            /**
-             * Enabled
-             * @default true
-             */
-            enabled: boolean;
-            /** Name */
-            name: string;
-            /**
-             * Post Date Offset Days
-             * @default 0
-             */
-            post_date_offset_days: number;
             /**
              * Sign Filter
              * @default
@@ -12551,68 +12159,6 @@ export interface components {
             login_only: components["schemas"]["LoginOnlyRow"][];
             /** Rows */
             rows: components["schemas"]["EmployeeRecord"][];
-        };
-        /**
-         * FeatureFlagCreateRequest
-         * @description POST body for /feature-flags. Mirrors the legacy
-         *     /superadmin/features/new form. `key` is slug-style — lowercase
-         *     letters, digits, underscores; the convention is `addon_<thing>`
-         *     for paid add-ons or `<feature>` for general toggles.
-         */
-        FeatureFlagCreateRequest: {
-            /**
-             * Description
-             * @default
-             */
-            description: string;
-            /**
-             * Enabled By Default
-             * @default true
-             */
-            enabled_by_default: boolean;
-            /** Key */
-            key: string;
-            /**
-             * Label
-             * @default
-             */
-            label: string;
-        };
-        /** FeatureFlagListResponse */
-        FeatureFlagListResponse: {
-            /** Rows */
-            rows: components["schemas"]["FeatureFlagRow"][];
-            /** Total */
-            total: number;
-        };
-        /** FeatureFlagResponse */
-        FeatureFlagResponse: {
-            flag: components["schemas"]["FeatureFlagRow"];
-        };
-        /** FeatureFlagRow */
-        FeatureFlagRow: {
-            /** Created At */
-            created_at: string;
-            /** Description */
-            description: string;
-            /** Enabled By Default */
-            enabled_by_default: boolean;
-            /** Id */
-            id: number;
-            /** Key */
-            key: string;
-            /** Label */
-            label: string;
-        };
-        /**
-         * FeatureFlagToggleRequest
-         * @description POST body for /feature-flags/{key}/toggle. Explicit
-         *     `enabled_by_default` so callers don't accidentally flip the
-         *     wrong way on stale data.
-         */
-        FeatureFlagToggleRequest: {
-            /** Enabled By Default */
-            enabled_by_default: boolean;
         };
         /** FeesVsTaxResponse */
         FeesVsTaxResponse: {
@@ -15960,7 +15506,7 @@ export interface components {
              * Suggested Source
              * @enum {string}
              */
-            suggested_source: "history" | "template" | "";
+            suggested_source: "history" | "";
             /** Txn Id */
             txn_id: number | null;
         };
@@ -18770,13 +18316,6 @@ export interface components {
             /** Store Id */
             store_id: number;
         };
-        /** StoreOverrideListResponse */
-        StoreOverrideListResponse: {
-            /** Rows */
-            rows: components["schemas"]["StoreOverrideRow"][];
-            /** Total */
-            total: number;
-        };
         /**
          * StoreOverrideRequest
          * @description PUT body for /feature-flags/{key}/stores/{store_id}.
@@ -19136,19 +18675,6 @@ export interface components {
             /** Trial Count */
             trial_count: number;
         };
-        /** SuperadminDbHealth */
-        SuperadminDbHealth: {
-            /** Error */
-            error: string;
-            /** Ok */
-            ok: boolean;
-            /** Total Stores */
-            total_stores: number;
-            /** Total Transfers */
-            total_transfers: number;
-            /** Total Users */
-            total_users: number;
-        };
         /** SuperadminDrillStore */
         SuperadminDrillStore: {
             /** Address */
@@ -19210,71 +18736,6 @@ export interface components {
             role: string;
             /** Username */
             username: string;
-        };
-        /** SuperadminEmailEventRow */
-        SuperadminEmailEventRow: {
-            /** Bounce Type */
-            bounce_type: string;
-            /** Created At */
-            created_at: string;
-            /** Event Type */
-            event_type: string;
-            /** Id */
-            id: number;
-            /** Message Id */
-            message_id: string;
-            /** To Addr */
-            to_addr: string;
-        };
-        /** SuperadminEmailHealth */
-        SuperadminEmailHealth: {
-            /** Configured */
-            configured: boolean;
-            /**
-             * Error
-             * @default
-             */
-            error: string;
-            /** Last Event At */
-            last_event_at?: string | null;
-            /** Recent Events */
-            recent_events?: {
-                [key: string]: number;
-            } | null;
-            /** Status */
-            status?: string | null;
-            /** Suppressed Count */
-            suppressed_count?: number | null;
-        };
-        /** SuperadminEmailLogResponse */
-        SuperadminEmailLogResponse: {
-            /** Page */
-            page: number;
-            /** Rows */
-            rows: components["schemas"]["SuperadminEmailEventRow"][];
-            /** Suppressed */
-            suppressed: components["schemas"]["SuperadminSuppressedAddress"][];
-            /** Total */
-            total: number;
-            /** Total Pages */
-            total_pages: number;
-        };
-        /** SuperadminEnvInfo */
-        SuperadminEnvInfo: {
-            /** Database Url Set */
-            database_url_set: boolean;
-            /** Platform */
-            platform: string;
-            /** Python Version */
-            python_version: string;
-            /** Secret Key Set */
-            secret_key_set: boolean;
-            /** Sentry Dsn Set */
-            sentry_dsn_set: boolean;
-            /** Server Time */
-            server_time: string;
-            /** Webauthn Rp Id */
-            webauthn_rp_id: string;
         };
         /**
          * SuperadminExtendTrialRequest
@@ -19389,80 +18850,6 @@ export interface components {
             /** Ok */
             ok: boolean;
             user: components["schemas"]["SuperadminPlatformUser"];
-        };
-        /** SuperadminQueueHealth */
-        SuperadminQueueHealth: {
-            /** Enabled */
-            enabled: boolean;
-            /** Redis Configured */
-            redis_configured: boolean;
-        };
-        /** SuperadminRateLimitHealth */
-        SuperadminRateLimitHealth: {
-            /** Enabled */
-            enabled: boolean;
-        };
-        /**
-         * SuperadminReportCategory
-         * @description Group of related reports — Platform Health / Revenue /
-         *     Stripe / Trial Funnel / Feature Adoption / Support. The
-         *     `icon` is an inline stroke SVG matching the rest of the
-         *     sidebar/nav iconography (CLAUDE.md design system).
-         */
-        SuperadminReportCategory: {
-            /** Icon */
-            icon: string;
-            /** Key */
-            key: string;
-            /** Label */
-            label: string;
-            /** Reports */
-            reports: components["schemas"]["SuperadminReportRow"][];
-        };
-        /**
-         * SuperadminReportDrilldownResponse
-         * @description ``GET /superadmin/reports/{slug}`` — generic across ~20
-         *     reports: the SPA builds its KPIs from ``totals`` and its columns
-         *     from the first row's keys. Some reports add extra top-level keys
-         *     (a series beside the totals), so extras pass.
-         */
-        SuperadminReportDrilldownResponse: {
-            /** Rows */
-            rows: {
-                [key: string]: unknown;
-            }[];
-            /** Totals */
-            totals: {
-                [key: string]: unknown;
-            };
-        } & {
-            [key: string]: unknown;
-        };
-        /** SuperadminReportListResponse */
-        SuperadminReportListResponse: {
-            /** Categories */
-            categories: components["schemas"]["SuperadminReportCategory"][];
-        };
-        /**
-         * SuperadminReportRow
-         * @description One report card on the report-center index. `url` is the
-         *     Flask drilldown path (still on Flask until each report
-         *     individually migrates); `status` is `ready` when an endpoint
-         *     backs the report or `coming_soon` when only a placeholder is
-         *     declared. The SPA renders the `View` button on `ready` rows
-         *     and a disabled `Coming soon` pill on the rest.
-         */
-        SuperadminReportRow: {
-            /** Description */
-            description: string;
-            /** Key */
-            key: string;
-            /** Label */
-            label: string;
-            /** Status */
-            status: string;
-            /** Url */
-            url: string | null;
         };
         /** SuperadminRetentionDryRunResponse */
         SuperadminRetentionDryRunResponse: {
@@ -19880,67 +19267,6 @@ export interface components {
             plan?: string | null;
             /** Slug */
             slug?: string | null;
-        };
-        /**
-         * SuperadminStripeHealth
-         * @description ``check_stripe_integration()``. Which keys appear depends on
-         *     how far the probe got (no key, Stripe down, fully checked), so
-         *     every field past ``ok`` is optional and extra keys pass.
-         */
-        SuperadminStripeHealth: {
-            /** Account Email */
-            account_email?: string | null;
-            /** Account Id */
-            account_id?: string | null;
-            /** Env */
-            env?: {
-                [key: string]: boolean;
-            } | null;
-            /**
-             * Error
-             * @default
-             */
-            error: string;
-            /** Fc Error */
-            fc_error?: string | null;
-            /** Fc Ok */
-            fc_ok?: boolean | null;
-            /** Key Pair Match */
-            key_pair_match?: boolean | null;
-            /** Mode */
-            mode?: string | null;
-            /** Ok */
-            ok: boolean;
-            /** Price Errors */
-            price_errors?: {
-                [key: string]: string;
-            } | null;
-            /** Price Ok */
-            price_ok?: {
-                [key: string]: boolean;
-            } | null;
-        } & {
-            [key: string]: unknown;
-        };
-        /** SuperadminSuppressedAddress */
-        SuperadminSuppressedAddress: {
-            /** Bounced At */
-            bounced_at: string;
-            /** Email */
-            email: string | null;
-            /** User Id */
-            user_id: number;
-            /** Username */
-            username: string;
-        };
-        /** SuperadminSystemHealthResponse */
-        SuperadminSystemHealthResponse: {
-            db: components["schemas"]["SuperadminDbHealth"];
-            email: components["schemas"]["SuperadminEmailHealth"];
-            env: components["schemas"]["SuperadminEnvInfo"];
-            queue: components["schemas"]["SuperadminQueueHealth"];
-            rate_limiting: components["schemas"]["SuperadminRateLimitHealth"];
-            stripe: components["schemas"]["SuperadminStripeHealth"];
         };
         /** SuperadminTempPasswordResponse */
         SuperadminTempPasswordResponse: {
@@ -24723,39 +24049,6 @@ export interface operations {
             };
         };
     };
-    list_store_templates_route_bank_rule_templates_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankRuleTemplateListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_rules_route_bank_rules_get: {
         parameters: {
             query?: {
@@ -28740,144 +28033,6 @@ export interface operations {
             };
         };
     };
-    list_route_feature_flags_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeatureFlagListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_route_feature_flags_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FeatureFlagCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeatureFlagResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_route_feature_flags__key__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                key: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_overrides_route_feature_flags__key__overrides_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                key: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StoreOverrideListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     upsert_override_route_feature_flags__key__stores__store_id__put: {
         parameters: {
             query?: never;
@@ -28940,45 +28095,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    toggle_route_feature_flags__key__toggle_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                key: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FeatureFlagToggleRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeatureFlagResponse"];
-                };
             };
             /** @description Validation Error */
             422: {
@@ -33772,181 +32888,6 @@ export interface operations {
             };
         };
     };
-    list_templates_route_superadmin_bank_rule_templates_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankRuleTemplateListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_template_route_superadmin_bank_rule_templates_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BankRuleTemplateWriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankRuleTemplateResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    template_categories_route_superadmin_bank_rule_templates_categories_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankCategoriesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_template_route_superadmin_bank_rule_templates__template_id__put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                template_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BankRuleTemplateWriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankRuleTemplateResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_template_route_superadmin_bank_rule_templates__template_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                template_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     billing_overview_route_superadmin_billing_overview_get: {
         parameters: {
             query?: never;
@@ -34109,46 +33050,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscountCodeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    email_log_route_superadmin_email_log_get: {
-        parameters: {
-            query?: {
-                q?: string | null;
-                event_type?: string | null;
-                /** @description 1-based page number */
-                page?: number;
-                /** @description Rows per page (1 to 200) */
-                per_page?: number;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminEmailLogResponse"];
                 };
             };
             /** @description Validation Error */
@@ -34395,113 +33296,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SuperadminPlatformUserResponse"];
                 };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_reports_route_superadmin_reports_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminReportListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_report_drilldown_route_superadmin_reports__slug__get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                slug: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminReportDrilldownResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    csv_export_superadmin_reports__slug__csv_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                slug: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -35713,39 +34507,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminStoreFreezeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    system_health_route_superadmin_system_health_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminSystemHealthResponse"];
                 };
             };
             /** @description Validation Error */

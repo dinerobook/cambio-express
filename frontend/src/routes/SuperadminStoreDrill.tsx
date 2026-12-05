@@ -659,8 +659,8 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 // Retail, Money, Store — lib/storeModules.ts, owner 2026-12-04),
 // each with that part's switches and its role permissions together.
 //
-// A switch sets a per-store override on the same endpoint the
-// Feature-flags page uses; "Reset" clears it so the store follows
+// A switch sets a per-store override (PUT /feature-flags/{key}/
+// stores/{id}); "Reset" clears it so the store follows
 // its business-type bundle (modules) or the global default again.
 // A module change reaches the store's users on their next shell
 // load (session-status carries the live module list). The
@@ -725,7 +725,7 @@ function StoreModulesSection({ storeId }: { storeId: number }) {
 
   const rows = (features.data?.rows ?? [])
     .filter((row) => storeModuleOf("features", row.key) === active.key);
-  // The override is the Feature-flags page's write: same right.
+  // "Turn a store's modules on or off" (sa_feature_flags.update).
   const canOverride = canDo("sa_feature_flags.update");
   return (
     <Section title={t("saDrill.modules")}>

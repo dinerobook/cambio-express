@@ -340,7 +340,7 @@ describe("Monthly P&L transactions tab", () => {
   it("offers no Accept to someone who cannot categorize", () => {
     withPermissions(["bank_sync.update", "monthly.update"]);
     usePLTransactions.mockReturnValue(listOf([
-      { ...ROWS[0], suggested_slug: "pl_accounting_charges", suggested_source: "template" },
+      { ...ROWS[0], suggested_slug: "pl_accounting_charges", suggested_source: "history" },
     ], undefined, 1));
     renderPage();
     expect(screen.queryByRole("button", { name: /Accept/ })).not.toBeInTheDocument();

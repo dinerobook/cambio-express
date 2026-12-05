@@ -17,7 +17,6 @@ from api.Modules.Notifications.Services.push import (
     vapid_public_key,
 )
 from api.Modules.Notifications.Services.smtp import (
-    health_check as smtp_health_check,
     send_email,
 )
 from api.Modules.Notifications.Services.locked_day_digest import (
@@ -54,7 +53,6 @@ __all__ = [
     "send_email",
     "send_missed_shift_digest",
     "send_push",
-    "smtp_health_check",
     "stores_due_for_reminder",
     "stores_with_activity",
     "user_wants_push",

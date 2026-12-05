@@ -247,7 +247,7 @@ describe("counts", () => {
     // plural; quantities that can be fractional are the exception.
     const allow = [
       "/formatters.ts", "/ItemMovement.tsx", "/StoreBookMonth.tsx",
-      "/TransactionDetail.tsx", "/SuperadminBIDrilldown.tsx",
+      "/TransactionDetail.tsx",
     ];
     expect(
       Object.entries(sources)

@@ -341,8 +341,14 @@ def _role_rows(role: StaffRole) -> set[tuple[str, str]]:
 
 
 def role_grants(role: StaffRole) -> set[tuple[str, str]]:
-    """The role's Platform tab."""
-    return {g for g in _role_rows(role) if not g[0].startswith(STORE_PREFIX)}
+    """The role's Platform tab. A stored box that is no longer a
+    permission (an area or action since removed, e.g. the Feature
+    flags page's view / create / delete) is left out, so the editor
+    never sends it back and a save is never refused for it."""
+    return {
+        g for g in _role_rows(role)
+        if not g[0].startswith(STORE_PREFIX) and is_grant(*g)
+    }
 
 
 def role_store_grants(role: StaffRole) -> set[tuple[str, str]]:

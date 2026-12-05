@@ -34,6 +34,11 @@ STAFF_AREA_GROUPS: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ..
         ("sa_store_email", SWITCH),
         ("sa_owner_links", (READ, CREATE, DELETE)),
         ("sa_store_permissions", (READ, UPDATE)),
+        # A store's module / add-on / flag switches on its page. The
+        # Feature flags page (and with it view, create, delete) was
+        # removed (owner, 2026-12-04); the key stays so roles that
+        # held the switch keep it.
+        ("sa_feature_flags", SWITCH),
         ("sa_setup_progress", (READ,)),
     )),
     ("people", (
@@ -47,20 +52,15 @@ STAFF_AREA_GROUPS: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ..
     )),
     ("platform", (
         ("sa_permissions", (READ, UPDATE)),
-        ("sa_feature_flags", PAGE),
         ("sa_discounts", (READ, UPDATE)),
         ("sa_announcements", PAGE),
         ("sa_announce_email", SWITCH),
         ("sa_maintenance", (READ, UPDATE)),
-        ("sa_bank_templates", PAGE),
     )),
     ("insight", (
         ("sa_billing", (READ,)),
-        ("sa_reports", (READ,)),
         ("sa_reports_export", SWITCH),
         ("sa_audit_log", (READ,)),
-        ("sa_email_log", (READ,)),
-        ("sa_health", (READ,)),
     )),
     ("tickets", (
         ("sa_tickets", (READ, UPDATE)),

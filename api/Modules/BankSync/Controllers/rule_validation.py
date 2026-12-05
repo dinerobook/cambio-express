@@ -1,9 +1,8 @@
-"""The condition checks a bank rule and a rule template share.
+"""The condition checks on a bank rule.
 
 Cross-field invariants Pydantic ``Field()`` cannot express. Raises
-422 with a ``field`` hint so the SPA can highlight the input. One
-copy, used by the store's rule routes and the superadmin's template
-routes, so a template a store copies can always be saved as a rule.
+422 with a ``field`` hint so the SPA can highlight the input. Used by
+the store's rule routes.
 """
 from typing import Protocol
 
