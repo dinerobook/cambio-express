@@ -6710,9 +6710,9 @@ export interface paths {
         /**
          * Store Drill Route
          * @description The platform's view of one store: its account (plan, trial,
-         *     freeze, comp), its logins and its last 30 days in numbers. The
-         *     store's own records (transfers, employees, activity) are read by
-         *     signing in as the store, not from here.
+         *     freeze, comp) and its logins. The store's own records and numbers
+         *     (transfers, volume, fees, employees, activity) are read by signing
+         *     in as the store, not from here (owner, 2026-12-04).
          */
         get: operations["store_drill_route_superadmin_stores__store_id__drill_get"];
         put?: never;
@@ -18675,15 +18675,6 @@ export interface components {
             /** Trial Count */
             trial_count: number;
         };
-        /** SuperadminDrillStats */
-        SuperadminDrillStats: {
-            /** Fees */
-            fees: number;
-            /** Transfer Count */
-            transfer_count: number;
-            /** Volume */
-            volume: number;
-        };
         /** SuperadminDrillStore */
         SuperadminDrillStore: {
             /** Address */
@@ -19097,7 +19088,6 @@ export interface components {
         };
         /** SuperadminStoreDrillResponse */
         SuperadminStoreDrillResponse: {
-            stats_30d: components["schemas"]["SuperadminDrillStats"];
             store: components["schemas"]["SuperadminDrillStore"];
             /** Team */
             team: components["schemas"]["SuperadminDrillTeamMember"][];

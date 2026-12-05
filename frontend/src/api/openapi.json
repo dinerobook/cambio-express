@@ -25997,30 +25997,6 @@
         "title": "SuperadminDashboardResponse",
         "type": "object"
       },
-      "SuperadminDrillStats": {
-        "additionalProperties": false,
-        "properties": {
-          "fees": {
-            "title": "Fees",
-            "type": "number"
-          },
-          "transfer_count": {
-            "title": "Transfer Count",
-            "type": "integer"
-          },
-          "volume": {
-            "title": "Volume",
-            "type": "number"
-          }
-        },
-        "required": [
-          "transfer_count",
-          "volume",
-          "fees"
-        ],
-        "title": "SuperadminDrillStats",
-        "type": "object"
-      },
       "SuperadminDrillStore": {
         "additionalProperties": false,
         "properties": {
@@ -26938,9 +26914,6 @@
       "SuperadminStoreDrillResponse": {
         "additionalProperties": false,
         "properties": {
-          "stats_30d": {
-            "$ref": "#/components/schemas/SuperadminDrillStats"
-          },
           "store": {
             "$ref": "#/components/schemas/SuperadminDrillStore"
           },
@@ -26954,8 +26927,7 @@
         },
         "required": [
           "store",
-          "team",
-          "stats_30d"
+          "team"
         ],
         "title": "SuperadminStoreDrillResponse",
         "type": "object"
@@ -59965,7 +59937,7 @@
     },
     "/superadmin/stores/{store_id}/drill": {
       "get": {
-        "description": "The platform's view of one store: its account (plan, trial,\nfreeze, comp), its logins and its last 30 days in numbers. The\nstore's own records (transfers, employees, activity) are read by\nsigning in as the store, not from here.",
+        "description": "The platform's view of one store: its account (plan, trial,\nfreeze, comp) and its logins. The store's own records and numbers\n(transfers, volume, fees, employees, activity) are read by signing\nin as the store, not from here (owner, 2026-12-04).",
         "operationId": "store_drill_route_superadmin_stores__store_id__drill_get",
         "parameters": [
           {

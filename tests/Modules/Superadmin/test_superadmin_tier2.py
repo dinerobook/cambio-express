@@ -47,13 +47,12 @@ class TestStoreDrill:
         data = resp.json()
         assert data["store"]["id"] == store_id
         assert "team" in data
-        # The store's own data (roster, transfers, activity) is read by
-        # signing in as the store, not from the platform page.
+        # The store's own data (roster, transfers, activity, its 30-day
+        # numbers) is read by signing in as the store, not from the
+        # platform page (owner, 2026-12-04).
         assert "roster" not in data
         assert "recent_transfers" not in data
-        assert "stats_30d" in data
-        assert "transfer_count" in data["stats_30d"]
-        assert "volume" in data["stats_30d"]
+        assert "stats_30d" not in data
 
     def test_404_for_missing_store(self, client, sa_headers):
         resp = client.get(

@@ -69,10 +69,11 @@ def test_billing_overview_every_list(client, h):
     assert data["recent_cancels"][0]["canceled_at"]
 
 
-def test_store_drill_with_transfer_stats(client, h):
+def test_store_drill_carries_no_store_numbers(client, h):
     sid = _stores()
     data = client.get(f"{SA}/stores/{sid}/drill", headers=h).json()
-    assert data["stats_30d"]["transfer_count"] == 1
+    assert data["store"]["id"] == sid
+    assert "stats_30d" not in data
 
 
 def test_retention_dry_run_lists_the_expired_store(client, h):
