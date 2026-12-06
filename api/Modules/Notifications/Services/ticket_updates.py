@@ -8,9 +8,8 @@ Two directions, mirroring who acted on the ticket:
     ``notify_ticket_updates_push`` preferences.
   - **Store side acted** (new ticket, user reply, reopen) →
     ``send_ticket_event_to_platform`` emails every active
-    platform recipient. Today that's superadmins only; the
-    planned "support" platform role widens the recipient query
-    here (single place to touch).
+    platform recipient: the superadmin and every staff login whose
+    staff role shows Tickets (``platform_recipients``).
 
 Both are worker entry-points for the D5 enqueue pattern
 (``api.Core.Jobs.enqueue``): top-level functions, primitive args
@@ -231,16 +230,34 @@ def send_ticket_update_to_user(
 
 def platform_recipients(db: Session) -> list[object]:
     """Active platform users who should hear about store-side ticket
-    activity: superadmins + the tickets-only "support" role
-    (the shared ``PLATFORM_STAFF_ROLES`` tuple)."""
+    activity: the superadmin and every staff login whose staff role
+    shows Tickets (``sa_tickets`` read). The old tickets-only
+    "support" logins are such staff since 2026-12-05."""
+    from sqlalchemy import and_, or_
+
+    from api.Modules.Staff.Models import StaffRoleGrant
     from api.Modules.Support.Services import PLATFORM_STAFF_ROLES
     from api.Modules.Tenancy.Models import User
 
+    ticket_roles = (
+        db.query(StaffRoleGrant.role_id)
+          .filter(
+              StaffRoleGrant.area == "sa_tickets",
+              StaffRoleGrant.action == "read",
+          )
+    )
     return (
         db.query(User)
           .filter(
               User.is_active == True,  # noqa: E712 — SQLAlchemy boolean
-              User.role.in_(PLATFORM_STAFF_ROLES),
+              User.deleted_at.is_(None),
+              or_(
+                  User.role.in_(PLATFORM_STAFF_ROLES),
+                  and_(
+                      User.role == "staff",
+                      User.staff_role_id.in_(ticket_roles),
+                  ),
+              ),
               User.email != "",
               User.notify_ticket_updates == True,  # noqa: E712
               User.email_bounced_at.is_(None),

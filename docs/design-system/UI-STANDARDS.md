@@ -709,7 +709,7 @@ needed if the kit had been checked first.
     width on the search box, or filters up in the page header. The
     page header keeps its actions on the title's row: the title
     takes the spare room and a long subtitle wraps inside it. A
-    page's own buttons ("Add support login", "+ New transfer") go in
+    page's own buttons ("Add team member", "+ New transfer") go in
     `PageHeader actions`, never in a row of their own under it.
   - **Import.** A file from another system (a Modisoft price book
     or department list) takes two steps: a **check** that writes
@@ -824,7 +824,8 @@ fails on each rule below.
   The trail replaces "← Back to …" links at the top of a page.
 - **One name per role.** A built-in role is named by `roleLabel()`
   (`api/roles.ts`) and shown as `<RolePill>` on every screen — "Admin", "Employee",
-  "Accountant", "Superadmin", "Support"; there is no owner role (a
+  "Accountant", "Superadmin", "Staff"; there is no support role (those
+  logins are staff, owner 2026-12-05) and no owner role (a
   store's owner is an Admin, owner 2026-12-04); never a page-local map. A store admin is
   "Admin", never "Super Admin" (owner, 2026-10-21) — "Superadmin" is
   only the platform role.

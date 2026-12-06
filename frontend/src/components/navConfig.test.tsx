@@ -112,29 +112,33 @@ describe("filterNavForRole → section-hub resolution", () => {
   });
 
   it("a page that is a tab of another stays reachable from the sidebar", () => {
-    // Staff roles is a tab of Staff: a staff role with only it gets the
-    // Staff item pointing at the tab, never no way in.
+    // Team and Team roles are tabs of Users: a staff role with only
+    // one of them gets the Users item pointing at that tab, never no
+    // way in.
     const people = filterNavForRole("staff", ["sa_staff_roles.read"])
       .find((g) => g.title === "People")!;
-    expect(people.items.map((i) => [i.label, i.to])).toEqual([["Staff", "/superadmin/staff/roles"]]);
+    expect(people.items.map((i) => [i.label, i.to])).toEqual([["Users", "/superadmin/staff/roles"]]);
+    const team = filterNavForRole("staff", ["sa_staff.read", "sa_staff_roles.read"])
+      .find((g) => g.title === "People")!;
+    expect(team.items.map((i) => [i.label, i.to])).toEqual([["Users", "/superadmin/staff"]]);
     const stores = filterNavForRole("staff", ["sa_setup_progress.read"])
       .find((g) => g.title === "Customers")!;
     expect(stores.items.map((i) => i.to)).toEqual(["/superadmin/setup-progress"]);
     // Someone who may open the page itself keeps the page.
-    const full = filterNavForRole("staff", ["sa_staff.read", "sa_staff_roles.read"])
+    const full = filterNavForRole("staff", ["sa_users.read", "sa_staff.read"])
       .find((g) => g.title === "People")!;
-    expect(full.items.find((i) => i.label === "Staff")!.to).toBe("/superadmin/staff");
+    expect(full.items.find((i) => i.label === "Users")!.to).toBe("/superadmin/users");
   });
 
   it("filing a ticket is a store person's; platform logins answer them", () => {
     for (const role of ["admin", "employee"]) {
       expect(canAccessWith({ role, permissions: [] }, SUPPORT_LINK.to)).toBe(true);
     }
-    for (const role of ["superadmin", "staff", "support"]) {
+    for (const role of ["superadmin", "staff"]) {
       expect(canAccessWith({ role, permissions: [] }, SUPPORT_LINK.to)).toBe(false);
     }
     // The rest of /account stays open to everyone.
-    expect(canAccessWith({ role: "support", permissions: [] }, "/account/sessions")).toBe(true);
+    expect(canAccessWith({ role: "staff", permissions: [] }, "/account/sessions")).toBe(true);
   });
 
   it("a platform login's Account holds only Devices; Settings is in the user menu", () => {
@@ -160,7 +164,7 @@ describe("filterNavForRole → section-hub resolution", () => {
     const people = (role: string, perms: string[] = []) => filterNavForRole(role, perms)
       .find((g) => g.title === "People")!.items.map((i) => i.label);
     expect(people("admin", ["users.read"])).toEqual(expect.arrayContaining(["Employees", "Roles & access"]));
-    expect(people("superadmin")).toEqual(["Users", "Staff", "Default permissions"]);
+    expect(people("superadmin")).toEqual(["Users", "Default permissions"]);
   });
 
   it("Dashboard is its own direct-link entry above MSB and Retail", () => {
@@ -366,6 +370,13 @@ describe("navTrail", () => {
   it("covers the pages under a sidebar route", () => {
     expect(navTrail("/employees/4/edit", admin).map((c) => c.label))
       .toEqual(["People", "Employees"]);
+  });
+
+  it("puts the Team and Team roles tabs under the one Users page", () => {
+    const sa = filterNavForRole("superadmin", []);
+    for (const path of ["/superadmin/staff", "/superadmin/staff/roles", "/superadmin/staff/roles/3"]) {
+      expect(navTrail(path, sa).map((c) => c.label)).toEqual(["People", "Users"]);
+    }
   });
 
   it("returns a direct-link section on its own", () => {

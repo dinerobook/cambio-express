@@ -5915,35 +5915,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/superadmin/platform-users": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create Platform User Route
-         * @description Create a store-less platform login with the tickets-only
-         *     ``support`` role. Superadmin only; the role is fixed server-
-         *     side. Support signs in with password only (no TOTP) but its
-         *     refresh chain hard-expires 7 days after login — see
-         *     ``refresh_ttl_for_role``.
-         *
-         *     Username must be unique across the WHOLE platform (not just
-         *     among platform users): the cross-store login lookup is
-         *     first-match-by-username, so a collision with any store user
-         *     would shadow one of the two accounts.
-         */
-        post: operations["create_platform_user_route_superadmin_platform_users_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/superadmin/retention-dry-run": {
         parameters: {
             query?: never;
@@ -6547,11 +6518,10 @@ export interface paths {
         };
         /**
          * List Users Route
-         * @description List all users across all stores with search + filters.
-         *
-         *     A deleted staff login never shows. A staff caller sees store
-         *     logins only: the superadmin, support and staff logins are not
-         *     theirs to touch (staff below them are on the Staff page).
+         * @description Every store login across all stores, with search + filters:
+         *     the Users page's Stores tab. The superadmin and staff logins are
+         *     on its Team tab (``/superadmin/staff``), for everyone (owner,
+         *     2026-12-05: one Users page).
          */
         get: operations["list_users_route_superadmin_users_get"];
         put?: never;
@@ -14617,28 +14587,6 @@ export interface components {
                 };
             };
         };
-        /**
-         * PlatformUserCreateRequest
-         * @description POST /superadmin/platform-users — create a store-less
-         *     platform login. v1 mints only the tickets-only ``support``
-         *     role; the role is fixed server-side, not caller-supplied.
-         */
-        PlatformUserCreateRequest: {
-            /**
-             * Email
-             * @default
-             */
-            email: string;
-            /**
-             * Full Name
-             * @default
-             */
-            full_name: string;
-            /** Password */
-            password: string;
-            /** Username */
-            username: string;
-        };
         /** PosCashierListResponse */
         PosCashierListResponse: {
             /** Rows */
@@ -17637,25 +17585,6 @@ export interface components {
              * @default
              */
             message: string;
-        };
-        /** SuperadminPlatformUser */
-        SuperadminPlatformUser: {
-            /** Email */
-            email: string;
-            /** Full Name */
-            full_name: string;
-            /** Id */
-            id: number;
-            /** Role */
-            role: string;
-            /** Username */
-            username: string;
-        };
-        /** SuperadminPlatformUserResponse */
-        SuperadminPlatformUserResponse: {
-            /** Ok */
-            ok: boolean;
-            user: components["schemas"]["SuperadminPlatformUser"];
         };
         /** SuperadminRetentionDryRunResponse */
         SuperadminRetentionDryRunResponse: {
@@ -31356,43 +31285,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GlobalPermissionMatrix"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_platform_user_route_superadmin_platform_users_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlatformUserCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminPlatformUserResponse"];
                 };
             };
             /** @description Validation Error */

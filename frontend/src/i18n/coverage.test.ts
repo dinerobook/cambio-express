@@ -150,7 +150,7 @@ export const COVERED_FILES = [
   "routes/SuperadminStaff.tsx",
   "routes/SuperadminStaffRoles.tsx",
   "routes/SuperadminStaffRoleEdit.tsx",
-  "components/StaffTabs.tsx",
+  "components/UsersTabs.tsx",
   "routes/FuelDay.tsx",
   "routes/FuelGrades.tsx",
   "components/FuelTabs.tsx",

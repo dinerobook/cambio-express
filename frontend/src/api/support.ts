@@ -121,12 +121,11 @@ export function useAllTickets(filters: AllTicketsFilters = {}) {
   const identity = getCurrentIdentity();
   const qs = allTicketsQueryString(filters);
   return useQuery<TicketListResponse>({
-    // The superadmin and a support login always; a platform staff
-    // login when its role shows Tickets.
+    // The superadmin always; a platform staff login when its role
+    // shows Tickets.
     enabled:
       identity != null &&
-      (["superadmin", "support"].includes(identity.role)
-        || canDo("sa_tickets.read")),
+      (identity.role === "superadmin" || canDo("sa_tickets.read")),
     queryKey: ["tickets", "all", qs],
     queryFn: () => api<TicketListResponse>(`/api/v2/tickets/all${qs}`),
     placeholderData: (prev) => prev,

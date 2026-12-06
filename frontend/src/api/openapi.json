@@ -17347,42 +17347,6 @@
         "title": "PermissionMatrixBody",
         "type": "object"
       },
-      "PlatformUserCreateRequest": {
-        "additionalProperties": false,
-        "description": "POST /superadmin/platform-users \u2014 create a store-less\nplatform login. v1 mints only the tickets-only ``support``\nrole; the role is fixed server-side, not caller-supplied.",
-        "properties": {
-          "email": {
-            "default": "",
-            "maxLength": 255,
-            "title": "Email",
-            "type": "string"
-          },
-          "full_name": {
-            "default": "",
-            "maxLength": 120,
-            "title": "Full Name",
-            "type": "string"
-          },
-          "password": {
-            "maxLength": 200,
-            "minLength": 8,
-            "title": "Password",
-            "type": "string"
-          },
-          "username": {
-            "maxLength": 80,
-            "minLength": 3,
-            "title": "Username",
-            "type": "string"
-          }
-        },
-        "required": [
-          "username",
-          "password"
-        ],
-        "title": "PlatformUserCreateRequest",
-        "type": "object"
-      },
       "PosCashierListResponse": {
         "additionalProperties": false,
         "properties": {
@@ -24470,58 +24434,6 @@
           }
         },
         "title": "SuperadminMaintenanceRequest",
-        "type": "object"
-      },
-      "SuperadminPlatformUser": {
-        "additionalProperties": false,
-        "properties": {
-          "email": {
-            "title": "Email",
-            "type": "string"
-          },
-          "full_name": {
-            "title": "Full Name",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "role": {
-            "title": "Role",
-            "type": "string"
-          },
-          "username": {
-            "title": "Username",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "username",
-          "full_name",
-          "email",
-          "role"
-        ],
-        "title": "SuperadminPlatformUser",
-        "type": "object"
-      },
-      "SuperadminPlatformUserResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "user": {
-            "$ref": "#/components/schemas/SuperadminPlatformUser"
-          }
-        },
-        "required": [
-          "ok",
-          "user"
-        ],
-        "title": "SuperadminPlatformUserResponse",
         "type": "object"
       },
       "SuperadminRetentionDryRunResponse": {
@@ -54867,82 +54779,6 @@
         ]
       }
     },
-    "/superadmin/platform-users": {
-      "post": {
-        "description": "Create a store-less platform login with the tickets-only\n``support`` role. Superadmin only; the role is fixed server-\nside. Support signs in with password only (no TOTP) but its\nrefresh chain hard-expires 7 days after login \u2014 see\n``refresh_ttl_for_role``.\n\nUsername must be unique across the WHOLE platform (not just\namong platform users): the cross-store login lookup is\nfirst-match-by-username, so a collision with any store user\nwould shadow one of the two accounts.",
-        "operationId": "create_platform_user_route_superadmin_platform_users_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PlatformUserCreateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuperadminPlatformUserResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Create Platform User Route",
-        "tags": [
-          "superadmin"
-        ]
-      }
-    },
     "/superadmin/retention-dry-run": {
       "get": {
         "description": "Preview what `purge_expired_stores` would delete on its\nnext run. Read-only, no audit (no mutation).\n\nUse cases:\n  * \"did the retention timer get re-stamped by a Stripe retry?\"\n    verification\n  * sanity check before re-enabling the daily purge cron after\n    a deploy\n  * answering \"if I run the cron now, how many stores die\"",
@@ -57700,7 +57536,7 @@
     },
     "/superadmin/users": {
       "get": {
-        "description": "List all users across all stores with search + filters.\n\nA deleted staff login never shows. A staff caller sees store\nlogins only: the superadmin, support and staff logins are not\ntheirs to touch (staff below them are on the Staff page).",
+        "description": "Every store login across all stores, with search + filters:\nthe Users page's Stores tab. The superadmin and staff logins are\non its Team tab (``/superadmin/staff``), for everyone (owner,\n2026-12-05: one Users page).",
         "operationId": "list_users_route_superadmin_users_get",
         "parameters": [
           {

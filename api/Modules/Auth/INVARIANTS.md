@@ -65,7 +65,6 @@ of truth has two layers:
 
    ```python
    "superadmin": ["platform.admin", "store.admin", "store.employee"]
-   "support":    ["platform.support"]
    "admin":      ["store.admin", "store.employee"]
    "employee":   ["store.employee"]
    ```
@@ -446,56 +445,47 @@ The current set is `("superadmin",)` — pinned by
 `test_totp_required_roles_is_superadmin_only` in
 `test_auth_invariants.py`.
 
-**The `support` platform role is deliberately NOT in this
-tuple** (product decision, Aug 2026): support logins are
-password-only, and the trade-off is a HARD 7-day login window —
-`refresh_ttl_for_role("support")` issues the refresh chain with
+**Platform staff are deliberately NOT in this tuple** (product
+decision, Aug 2026 for the old support role, kept for staff):
+staff logins are password-only, and the trade-off is a HARD 7-day
+login window — `refresh_ttl_for_role("staff")` issues the refresh
+chain with
 a 7-day TTL, and `reuse()` never extends `expires_at`, so the
 session dies 7 days after login no matter how active it is
 (everyone else gets the 14-day default). See
 `api/Modules/Auth/Services/refresh.py`.
 
 
-## The `support` platform role — tickets-only scope
+## No `support` role — those logins are staff
 
-A store-less (`store_id IS NULL`) platform login minted ONLY by
-`POST /superadmin/platform-users` (superadmin-gated, audited).
-Scope rules, all pinned by `tests/Modules/Support/
-test_support_role.py`:
-
-- Passes `PLATFORM_STAFF_ROLES` in the **Support module only**
-  (full cross-store ticket access, "staff" chat bubbles, the
-  superadmin audit sink for per-person attribution, ticket
-  claim/release).
-- **Never** passes `_require_superadmin` /
-  `resolve_superadmin_user`, and is **never** added to the
-  Casbin superadmin bypasses in `check_permission` /
-  `require_permission` / `permissions_for`.
-- Usernames are globally unique across the platform — the
-  cross-store login lookup is first-match-by-username, so a
-  collision would shadow an account.
-- `change-role` refuses support targets (a store role needs a
-  `store_id` the row doesn't have). Deactivate + recreate
-  instead.
-- Its session's permission list also carries `sa_tickets.read` /
-  `sa_tickets.update`, so the SPA opens the tickets page through the
-  same check platform staff use. No route gains anything from it.
+There was a tickets-only `support` platform role, made by
+`POST /superadmin/platform-users`. Since the owner's one-Users-page
+call (2026-12-05) it is gone: the route is removed, and every
+`role == "support"` login becomes staff at boot
+(`api/Modules/Staff/Services/support_conversion.py`), with a staff
+role holding exactly Tickets view and reply (`sa_tickets` read +
+update). Name, email, password and on / off are kept, open sessions
+end, and one superadmin audit row (`convert_support_to_staff`) per
+login says what changed. Ticket emails go to the superadmin and every
+staff login whose role shows Tickets (`platform_recipients`). Pinned
+by `tests/Modules/Support/test_support_role.py`.
 
 
 ## The `staff` platform role — what its staff role allows
 
-A store-less platform login made on Superadmin → Staff
+A store-less platform login made on Superadmin → Users → Team
 (`api/Modules/Staff/CLAUDE.md` holds the detail). It is the only
 role besides the superadmin that passes a `/superadmin` route, and
 only through `require_platform(db, claims, area, action)`. That gate
 reads its staff role's grants from the database on every call, so
 there is no Casbin row and nothing baked in the token that matters.
 
-- **Never a target.** Every user action on the Users page
-  (change-role, enable/disable, reset 2FA, password, end sessions,
-  impersonate) refuses a superadmin target. A staff caller acts on
-  store logins only. Staff logins are managed on the Staff page,
-  downward only (the staff the caller made, and those below).
+- **Never a target.** Every user action on the Users page's Stores
+  tab (change-role, enable/disable, reset 2FA, password, end
+  sessions, impersonate) refuses a superadmin target, and that tab
+  lists store logins only, for everyone. Staff logins are managed on
+  its Team tab, downward only (the staff the caller made, and those
+  below).
 - **Ceiling.** A staff user hands out only the grants they hold.
   Editing a role keeps the boxes they do not hold. Nobody edits
   their own role or deletes their own login.

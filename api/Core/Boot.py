@@ -216,3 +216,15 @@ def init_db(logger: Optional[logging.Logger] = None) -> None:
         except Exception as exc:
             session.rollback()
             log.warning("Owner to admin conversion skipped: %s", exc)
+
+        # No "support" role any more (owner, 2026-12-05): every
+        # support login becomes staff with a tickets-only Support
+        # role. A no-op once none is left.
+        try:
+            from api.Modules.Staff.Services.support_conversion import (
+                convert_support_to_staff,
+            )
+            convert_support_to_staff(session, log)
+        except Exception as exc:
+            session.rollback()
+            log.warning("Support to staff conversion skipped: %s", exc)

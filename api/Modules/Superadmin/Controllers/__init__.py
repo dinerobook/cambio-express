@@ -42,7 +42,6 @@ from api.Modules.Superadmin.Requests.responses import (
     SuperadminClearRetentionResponse,
     SuperadminDashboardResponse,
     SuperadminImpersonateResponse,
-    SuperadminPlatformUserResponse,
     SuperadminRetentionDryRunResponse,
     SuperadminRevokeSessionsResponse,
     SuperadminSetupProgressResponse,
@@ -54,7 +53,6 @@ from api.Modules.Superadmin.Requests.responses import (
 )
 from api.Modules.Superadmin.Requests import (
     DiscountCodeListResponse,
-    PlatformUserCreateRequest,
     SuperadminBulkActionRequest,
     SuperadminChangeRoleRequest,
     SuperadminCompPlanRequest,
@@ -111,9 +109,9 @@ _STORE_ROLES = ("admin", "employee", "accountant")
 
 
 def _require_store_login_for_staff(actor: User, target: User) -> None:
-    """A staff user acts on store logins only: never the superadmin,
-    a support login or another staff login (those are managed on the
-    Staff page, downward only). Shown as not found, the way a login
+    """A staff user acts on store logins only: never the superadmin
+    or another staff login (those are managed on the Users page's
+    Team tab, downward only). Shown as not found, the way a login
     outside one's reach does not exist for them."""
     if actor.role != "superadmin" and (target.role or "") not in _STORE_ROLES:
         raise HTTPException(status_code=404, detail="User not found")
@@ -318,17 +316,16 @@ def list_users_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """List all users across all stores with search + filters.
-
-    A deleted staff login never shows. A staff caller sees store
-    logins only: the superadmin, support and staff logins are not
-    theirs to touch (staff below them are on the Staff page)."""
-    actor = _gate(db, claims, "sa_users", "read")
+    """Every store login across all stores, with search + filters:
+    the Users page's Stores tab. The superadmin and staff logins are
+    on its Team tab (``/superadmin/staff``), for everyone (owner,
+    2026-12-05: one Users page)."""
+    _gate(db, claims, "sa_users", "read")
     from api.Modules.Superadmin.Repositories import list_users_with_store_query
     from api.Modules.Tenancy.Models import User
-    query = list_users_with_store_query(db).filter(User.deleted_at.is_(None))
-    if actor.role != "superadmin":
-        query = query.filter(User.role.in_(_STORE_ROLES))
+    query = list_users_with_store_query(db).filter(
+        User.deleted_at.is_(None), User.role.in_(_STORE_ROLES),
+    )
     if q:
         needle = f"%{q}%"
         query = query.filter(
@@ -383,11 +380,6 @@ def change_user_role_route(
     if user.role == "superadmin":
         raise HTTPException(status_code=403, detail="Cannot change superadmin role")
     _require_store_login_for_staff(actor, user)
-    if user.role == "support":
-        # Store-less platform login — converting it to a store role
-        # would leave store_id=NULL on a role that requires one.
-        # Deactivate + recreate instead.
-        raise HTTPException(status_code=403, detail="Cannot change support role")
     if user.role == "staff":
         # A staff login's role is a staff role, set on the Staff page.
         raise HTTPException(status_code=403, detail="Cannot change staff role")
@@ -406,62 +398,6 @@ def change_user_role_route(
         ),
     )
     return {"ok": True, "role": new_role}
-
-
-@router.post(
-    "/platform-users", status_code=201, response_model=None,
-    responses={201: {"model": SuperadminPlatformUserResponse}},
-)
-def create_platform_user_route(
-    body: PlatformUserCreateRequest,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict[str, Any]:
-    """Create a store-less platform login with the tickets-only
-    ``support`` role. Superadmin only; the role is fixed server-
-    side. Support signs in with password only (no TOTP) but its
-    refresh chain hard-expires 7 days after login — see
-    ``refresh_ttl_for_role``.
-
-    Username must be unique across the WHOLE platform (not just
-    among platform users): the cross-store login lookup is
-    first-match-by-username, so a collision with any store user
-    would shadow one of the two accounts."""
-    _require_superadmin(claims)
-    sa = resolve_superadmin_user(db, claims)
-    from api.Modules.Tenancy.Models import User
-    username = body.username.strip()
-    if db.query(User).filter(User.username == username).first() is not None:
-        raise HTTPException(
-            status_code=409, detail="Username is already taken.",
-        )
-    user = User(
-        username=username,
-        full_name=body.full_name.strip(),
-        email=body.email.strip(),
-        role="support",
-        store_id=None,
-        is_active=True,
-    )
-    user.set_password(body.password)
-    db.add(user)
-    db.flush()
-    _audit_and_commit(
-        db, sa,
-        "create_platform_user",
-        target_id=str(user.id),
-        details=f"Support login {user.username!r} created",
-    )
-    return {
-        "ok": True,
-        "user": {
-            "id": user.id,
-            "username": user.username,
-            "full_name": user.full_name or "",
-            "email": user.email or "",
-            "role": user.role,
-        },
-    }
 
 
 @router.post(

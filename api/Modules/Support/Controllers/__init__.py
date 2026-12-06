@@ -82,8 +82,7 @@ def _staff_grants(claims: dict[str, Any]) -> list[str]:
 
 
 def _is_platform_staff(claims: dict[str, Any]) -> bool:
-    """The superadmin, a support login, or a staff login whose role
-    shows Tickets."""
+    """The superadmin, or a staff login whose role shows Tickets."""
     if claims.get("role") in PLATFORM_STAFF_ROLES:
         return True
     return "sa_tickets.read" in _staff_grants(claims)

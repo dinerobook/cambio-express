@@ -49,7 +49,7 @@ const STORE_ROLES = ["admin", "employee"];
 /** Who works on the platform side: the superadmin, platform staff
  *  (a staff role says what each may do) and the tickets-only
  *  support login. */
-export const PLATFORM_ROLES = ["superadmin", "staff", "support"];
+export const PLATFORM_ROLES = ["superadmin", "staff"];
 
 /** The view-only bookkeeper role (fixed access: reports, monthly P&L
  *  and the tax pack). The server refuses every API route outside its
