@@ -32,6 +32,16 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   // switch, Admin by default.
   check_cashing: ["create", "read", "update"],
   check_cashing_manage: ["update"],
+  // Every store capability its own box (owner, 2026-12-02); the
+  // server's RBAC_RESOURCE_ACTIONS. Roles & access has all four.
+  departments: ["update"],
+  chart_of_accounts: ["update"],
+  fuel_setup: ["update"],
+  register_connection: ["update"],
+  tv_display: ["read", "update"],
+  payroll: ["update"],
+  billing: ["update"],
+  support_tickets: ["create", "read", "update"],
   // ── Platform staff areas (api/Modules/Staff/Services/areas.py
   // STAFF_AREAS; tests/Modules/Staff/test_staff_spa_mirror.py keeps
   // the two the same). A page with all four actions is not listed.

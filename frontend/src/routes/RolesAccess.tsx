@@ -78,7 +78,7 @@ export default function RolesAccess({
   const saved = useAccessRoles();
   // The built-in defaults sit behind settings.read; without it the
   // page still works for saved roles, it just can't show them.
-  const builtin = useBuiltinRoles(hasPermission("settings", "read"));
+  const builtin = useBuiltinRoles(hasPermission("roles", "read"));
   const users = useAdminUsers();
   const [confirmDelete, setConfirmDelete] = useState<AccessRole | null>(null);
   const [busy, setBusy] = useState(false);
@@ -134,7 +134,7 @@ export default function RolesAccess({
         title={navWord("Roles & access")}
         subtitle={t("roles.subtitle")}
         actions={
-          <ButtonLink tone="primary" to="/team/roles/new" perm="users.update">
+          <ButtonLink tone="primary" to="/team/roles/new" perm="roles.create">
             {t("roles.add")}
           </ButtonLink>
         }
@@ -181,12 +181,12 @@ export default function RolesAccess({
                       actions={[
                         {
                           label: t("roles.duplicate"),
-                          perm: "users.update",
+                          perm: "roles.create",
                           onClick: () => navigate(`/team/roles/new?copy=${row.id}`),
                         },
                         ...(row.kind === "custom" ? [{
                           label: t("roles.delete"),
-                          perm: "users.update",
+                          perm: "roles.delete",
                           tone: "danger" as const,
                           onClick: () => setConfirmDelete(row.role),
                         }] : []),
@@ -241,7 +241,7 @@ export default function RolesAccess({
                             actions={[
                               {
                                 label: t("roles.saveAsRole"),
-                                perm: "users.update",
+                                perm: "roles.create",
                                 tone: "primary",
                                 onClick: () => navigate(
                                   `/team/roles/new?from_user=${u.id}`,

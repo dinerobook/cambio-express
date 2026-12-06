@@ -39,7 +39,7 @@ afterEach(() => {
 const RESOURCES = [
   "transfers", "customers", "daily_book", "monthly", "batches",
   "bank_sync", "reports", "settings", "users", "time_clock",
-  "return_checks", "lottery", "day_close", "catalog",
+  "return_checks", "lottery", "day_close", "catalog", "roles",
 ];
 const ACTIONS = ["create", "read", "update", "delete"];
 export const TEST_ADMIN = {
@@ -51,6 +51,11 @@ export const TEST_ADMIN = {
     // RESOURCE_ACTIONS), so only its one action.
     "day_lock.update",
     "bank_dismiss.update",
+    // The single-switch store boxes (lib/permissions.ts).
+    "departments.update", "chart_of_accounts.update", "fuel_setup.update",
+    "register_connection.update", "payroll.update", "billing.update",
+    "tv_display.read", "tv_display.update",
+    "support_tickets.create", "support_tickets.read", "support_tickets.update",
   ],
 };
 

@@ -7,6 +7,7 @@ import {
   useMyTickets, type TicketRow,
 } from "../api/support";
 import { TicketThread } from "../components/TicketThread";
+import { canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
@@ -102,7 +103,10 @@ function SupportTicketsInner() {
         title={t("ticket.support")}
         subtitle={t("support.subtitle")}
         actions={
-          <Button size="sm" onClick={() => { setShowForm(true); setError(null); }}>
+          <Button
+            size="sm" perm="support_tickets.create"
+            onClick={() => { setShowForm(true); setError(null); }}
+          >
             {t("support.newTicket")}
           </Button>
         }
@@ -166,7 +170,12 @@ function SupportTicketsInner() {
             onRowClick={(row) => setOpenId((cur) => (cur === row.id ? null : row.id))}
             rowLabel={(row) => t("support.openTicket", { subject: row.subject })}
             expandedRow={(row) => (row.id === openId
-              ? <TicketThread ticket={row} viewerKind="user" />
+              ? (
+                <TicketThread
+                  ticket={row} viewerKind="user"
+                  readOnly={!canDo("support_tickets.create")}
+                />
+              )
               : null)}
             isLoading={tickets.isLoading}
             isError={tickets.isError}

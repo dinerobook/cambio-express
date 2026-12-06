@@ -311,7 +311,7 @@ function PublicUrlBar({
           </p>
           <Button
             tone="danger" size="sm"
-            perm="settings.update"
+            perm="tv_display.update"
             onClick={() => setConfirmingRegen(true)}
             busy={regenerating}
             disabled={regenerating}
@@ -423,7 +423,7 @@ function PairFireTV({
           />
           <Button
             type="submit"
-            perm="settings.update"
+            perm="tv_display.update"
             busy={claimPending}
             disabled={!codeValid || claimPending}
           >
@@ -451,7 +451,7 @@ function PairFireTV({
           </div>
           <Button
             tone="danger" size="sm"
-            perm="settings.update"
+            perm="tv_display.update"
             onClick={() => setPendingUnpair(activePairing.id)}
             busy={revokePending}
             disabled={revokePending}
@@ -582,7 +582,7 @@ function SettingsAndStatsGrid({
             </div>
             <FormActions guard={guard}>
               <Button
-                type="submit"
+                type="submit" perm="tv_display.update"
                 busy={savePending}
                 disabled={savePending}
               >
@@ -737,7 +737,7 @@ function CountrySections({
             {createError && <Alert tone="error">{createError}</Alert>}
             <div style={{ marginTop: 14, display: "flex", justifyContent: "flex-end" }}>
               <Button
-                type="submit"
+                type="submit" perm="tv_display.update"
                 busy={createPending}
                 disabled={createPending}
               >

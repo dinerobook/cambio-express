@@ -10,7 +10,7 @@ import { englishLeftovers } from "../test/i18n";
 
 // One role's page (Team → Roles & access → a role). A save here
 // changes what people can do right away, so pin who may save at all
-// (users.update for a saved role, settings.update for a built-in),
+// (roles.update for a saved role or a built-in),
 // creating a role (plain and from a person's custom access), and that
 // a refused save or a failed load is shown rather than swallowed.
 // The member-confirmation flow lives in RolesAccess.test.tsx.
@@ -89,8 +89,8 @@ describe("RoleEdit — saved role", () => {
     expect(screen.queryByText(/Navigated to/)).not.toBeInTheDocument();
   });
 
-  it("is read-only without users.update", async () => {
-    signInAs({ without: ["users.update"] });
+  it("is read-only without Roles & access Edit", async () => {
+    signInAs({ without: ["roles.update"] });
     mockFetch(routes());
     renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/2" });
     expect(await screen.findByLabelText("View — Monthly P&L (Closer)")).toBeDisabled();
@@ -160,7 +160,7 @@ describe("RoleEdit — new role", () => {
 });
 
 describe("RoleEdit — built-in roles", () => {
-  it("lets settings.update reset the Employee role to defaults", async () => {
+  it("lets roles.update reset the Employee role to defaults", async () => {
     const calls = mockFetch(routes({
       "POST /api/v2/admin/store-permissions/reset": { body: { ...BUILTIN, has_overrides: [] } },
     }));
@@ -180,8 +180,8 @@ describe("RoleEdit — built-in roles", () => {
     expect(await screen.findByText("Not allowed.")).toBeInTheDocument();
   });
 
-  it("is read-only, with no reset, without settings.update", async () => {
-    signInAs({ without: ["settings.update"] });
+  it("is read-only, with no reset, without Roles & access Edit", async () => {
+    signInAs({ without: ["roles.update"] });
     mockFetch(routes());
     renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/employee" });
     const box = await screen.findByLabelText("Edit — Money transfers (Employee)");
@@ -204,8 +204,8 @@ describe("RoleEdit — built-in roles", () => {
     expect(await screen.findByLabelText("Edit — Money transfers (Employee)")).toBeInTheDocument();
   });
 
-  it("says so, without a retry or a request, when the person can't read settings", async () => {
-    signInAs({ without: ["settings.read", "settings.update"] });
+  it("says so, without a retry or a request, when the person can't read roles", async () => {
+    signInAs({ without: ["roles.read", "roles.update"] });
     const calls = mockFetch(routes());
     renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/employee" });
     expect(await screen.findByText(/don't have access to the built-in roles/)).toBeInTheDocument();
@@ -214,7 +214,7 @@ describe("RoleEdit — built-in roles", () => {
   });
 
   it("does the same for a new role copied from a built-in one", async () => {
-    signInAs({ without: ["settings.read", "settings.update"] });
+    signInAs({ without: ["roles.read", "roles.update"] });
     mockFetch(routes());
     renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/new?copy=employee" });
     expect(await screen.findByText(/don't have access to the built-in roles/)).toBeInTheDocument();

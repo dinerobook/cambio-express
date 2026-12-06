@@ -216,9 +216,11 @@ def storebook_line_add_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> StoreBookAccountsResponse:
     """Add a line of the store's own to a column of its daily book."""
-    require_permission(claims, "day_close", "update")
     store_id = resolve_store_scope(claims)
+    # The page is not there without the register feed (404), and the
+    # Admin's Chart of accounts box follows that same switch.
     _require_register_feed(db, store_id)
+    require_permission(claims, "chart_of_accounts", "update")
     try:
         line = add_line(
             db, store_id, name=body.name, column=body.column,
@@ -243,9 +245,11 @@ def storebook_line_update_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> StoreBookAccountsResponse:
     """Rename the store's own line, or hide / show any line."""
-    require_permission(claims, "day_close", "update")
     store_id = resolve_store_scope(claims)
+    # The page is not there without the register feed (404), and the
+    # Admin's Chart of accounts box follows that same switch.
     _require_register_feed(db, store_id)
+    require_permission(claims, "chart_of_accounts", "update")
     try:
         changed = update_line(
             db, store_id, key, name=body.name, hidden=body.hidden,
@@ -272,9 +276,11 @@ def storebook_line_delete_route(
     """Delete a line of the store's own that nothing uses yet. A line
     with money, a register figure or a department on it is refused
     (409): hide it instead."""
-    require_permission(claims, "day_close", "update")
     store_id = resolve_store_scope(claims)
+    # The page is not there without the register feed (404), and the
+    # Admin's Chart of accounts box follows that same switch.
     _require_register_feed(db, store_id)
+    require_permission(claims, "chart_of_accounts", "update")
     try:
         name = delete_line(db, store_id, key)
     except LineNotFound as exc:
@@ -297,9 +303,11 @@ def storebook_accounts_route(
     """The chart of accounts: which daily book line each register
     department's sales go to. Setup, so it needs Edit on the daily
     book, and only a store with the register feed has it."""
-    require_permission(claims, "day_close", "update")
     store_id = resolve_store_scope(claims)
+    # The page is not there without the register feed (404), and the
+    # Admin's Chart of accounts box follows that same switch.
     _require_register_feed(db, store_id)
+    require_permission(claims, "chart_of_accounts", "update")
     return _accounts_payload(db, store_id)
 
 
@@ -312,9 +320,11 @@ def storebook_accounts_update_route(
     """Put departments on other lines (or back on their type's). All
     of it lands or none. Days already taken follow the next time they
     are opened; a locked day keeps its figures until it is unlocked."""
-    require_permission(claims, "day_close", "update")
     store_id = resolve_store_scope(claims)
+    # The page is not there without the register feed (404), and the
+    # Admin's Chart of accounts box follows that same switch.
     _require_register_feed(db, store_id)
+    require_permission(claims, "chart_of_accounts", "update")
     try:
         changed = save_changes(
             db, store_id, [c.model_dump() for c in body.departments],

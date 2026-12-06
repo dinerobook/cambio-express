@@ -118,10 +118,13 @@ describe("Payroll history on the store clock", () => {
       .toBeInTheDocument();
   });
 
-  it("shows nothing to an employee", () => {
-    setCurrentIdentity({ ...TEST_ADMIN, role: "employee" });
+  it("shows nothing to someone without the Payroll & shifts box", () => {
+    setCurrentIdentity({
+      ...TEST_ADMIN, role: "employee",
+      permissions: TEST_ADMIN.permissions.filter((p) => p !== "payroll.update"),
+    });
     renderPage();
-    expect(screen.getByText("Admins only.")).toBeInTheDocument();
+    expect(screen.getByText("This needs the Payroll & shifts permission.")).toBeInTheDocument();
     expect(screen.queryByText("Oct 9, 2026, 10:00 CDT")).not.toBeInTheDocument();
   });
 });

@@ -293,8 +293,8 @@ def _employee_with(client, store_id, username, matrix):
     return {"Authorization": f"Bearer {token}"}, uid
 
 
-def test_employee_without_settings_read_is_refused(client, test_store_id):
-    """The SPA hides TV display from anyone without settings.read; the
+def test_employee_without_tv_display_read_is_refused(client, test_store_id):
+    """The SPA hides TV display from anyone without TV display View; the
     API used to let every employee in regardless."""
     _enable_tv_addon(test_store_id)
     _, country_id = _seed_country(test_store_id)
@@ -305,13 +305,13 @@ def test_employee_without_settings_read_is_refused(client, test_store_id):
         assert client.get(path, headers=headers).status_code == 403
 
 
-def test_employee_with_settings_read_can_view_but_not_write(
+def test_employee_with_tv_display_read_can_view_but_not_write(
     client, test_store_id,
 ):
     _enable_tv_addon(test_store_id)
     _, country_id = _seed_country(test_store_id)
     headers, _ = _employee_with(client, test_store_id, "tv_reader@test.com",
-                                {"settings": {"read": True}})
+                                {"tv_display": {"read": True}})
     assert client.get(
         f"/api/v2/tv-display/countries/{country_id}", headers=headers,
     ).status_code == 200
@@ -334,20 +334,20 @@ def test_employee_with_settings_read_can_view_but_not_write(
         assert resp.status_code == 403, (verb, path, resp.status_code)
 
 
-def test_employee_settings_update_grant_and_revoke(client, test_store_id):
-    """Granting settings.update lets an employee save; taking it away
+def test_employee_tv_display_update_grant_and_revoke(client, test_store_id):
+    """Granting TV display Edit lets an employee save; taking it away
     refuses the very next call (live permission check)."""
     from api.Core.Permissions import set_user_permissions
     _enable_tv_addon(test_store_id)
     headers, uid = _employee_with(
         client, test_store_id, "tv_editor@test.com",
-        {"settings": {"read": True, "update": True}},
+        {"tv_display": {"read": True, "update": True}},
     )
     payload = {"title": "Rates", "subtitle": "", "orientation": "auto",
                "theme": "dark"}
     assert client.post("/api/v2/tv-display/settings", json=payload,
                        headers=headers).status_code == 204
-    set_user_permissions(test_store_id, uid, {"settings": {"read": True}})
+    set_user_permissions(test_store_id, uid, {"tv_display": {"read": True}})
     assert client.post("/api/v2/tv-display/settings", json=payload,
                        headers=headers).status_code == 403
 

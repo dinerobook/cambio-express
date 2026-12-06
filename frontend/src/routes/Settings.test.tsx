@@ -32,7 +32,7 @@ function tabs(): string[] {
 }
 
 function renderAt(path: string) {
-  render(<MemoryRouter initialEntries={[path]}><Settings /></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={[path]}><Settings /></MemoryRouter>);
 }
 
 describe("<Settings>: the person's own tabs", () => {
@@ -71,8 +71,20 @@ describe("<Settings>: the store's tabs follow route access", () => {
   });
 
   it("a store admin gets every store tab", () => {
-    signIn("admin", ["settings.read", "settings.update"]);
+    signIn("admin", ["settings.read", "settings.update", "billing.update"]);
     renderAt("/settings/billing");
+    expect(tabs()).toEqual(["General", "Money services", "Billing", "Referrals"]);
+  });
+
+  it("Billing and Referrals follow the Billing box, not the role", () => {
+    // Its own box (owner, 2026-12-02): an admin without it has none,
+    // an employee given it has both.
+    signIn("admin", ["settings.read", "settings.update"]);
+    const { unmount } = renderAt("/settings/general");
+    expect(tabs()).toEqual(["General", "Money services"]);
+    unmount();
+    signIn("employee", ["settings.read", "billing.update"]);
+    renderAt("/settings/general");
     expect(tabs()).toEqual(["General", "Money services", "Billing", "Referrals"]);
   });
 });
@@ -82,7 +94,7 @@ describe("<Settings> tabs in Spanish", () => {
 
   it("a store admin's store tabs read in Spanish", () => {
     setLanguage("es");
-    signIn("admin", ["settings.read", "settings.update"]);
+    signIn("admin", ["settings.read", "settings.update", "billing.update"]);
     renderAt("/settings/general");
     expect(screen.getByRole("heading", { name: "Configuración de la tienda" })).toBeInTheDocument();
     expect(tabs()).toEqual(["General", "Servicios de dinero", "Facturación", "Referidos"]);

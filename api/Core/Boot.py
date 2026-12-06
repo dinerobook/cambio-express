@@ -88,6 +88,9 @@ def warn_default_signing_secret(
 LATER_RESOURCES: tuple[str, ...] = (
     "lottery", "day_close", "catalog", "day_lock", "bank_dismiss",
     "check_cashing", "check_cashing_manage",
+    "departments", "chart_of_accounts", "fuel_setup",
+    "register_connection", "tv_display", "roles", "payroll",
+    "billing", "support_tickets",
 )
 
 _SEED_MARKER = "casbin_seeded:{resource}"
@@ -201,6 +204,12 @@ def init_db(logger: Optional[logging.Logger] = None) -> None:
         try:
             from api.Core.Permissions import seed_defaults as _seed_casbin
             _seed_casbin()
+            # Before the new resources' defaults: whoever held the old
+            # area keeps the same access through the new box.
+            from api.Core.Permissions.split_resources import (
+                split_store_boxes,
+            )
+            split_store_boxes(session, log)
             seed_new_resources(session, log)
         except Exception as exc:
             log.warning("Casbin seed skipped: %s", exc)

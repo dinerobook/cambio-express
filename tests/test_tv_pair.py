@@ -402,13 +402,13 @@ def test_legacy_public_url_still_works_for_tablets(client, test_store_id):
 
 # ── Employee access ────────────────────────────────────────────
 
-def test_employee_needs_settings_update_to_claim_a_code(
+def test_employee_needs_tv_display_update_to_claim_a_code(
     client, test_store_id,
 ):
     """Pairing a TV lives on the TV Display page, which the SPA only
-    shows to people holding settings rights; the API now agrees. An
+    shows to people holding the TV display box; the API agrees. An
     employee with the default rights is refused; once a store admin
-    grants settings.update the same employee can pair."""
+    grants TV display Edit the same employee can pair."""
     from api.Core.Permissions import set_store_permissions
     _activate_addon(client, test_store_id)
     from tests.conftest import make_employee_client
@@ -417,7 +417,7 @@ def test_employee_needs_settings_update_to_claim_a_code(
     assert _claim(client, body["code"], emp_jwt).status_code == 403
     set_store_permissions(
         test_store_id, "employee",
-        {"settings": {"read": True, "update": True}},
+        {"tv_display": {"read": True, "update": True}},
     )
     _ensure_display(client, test_store_id, emp_jwt)
     resp = _claim(client, body["code"], emp_jwt)

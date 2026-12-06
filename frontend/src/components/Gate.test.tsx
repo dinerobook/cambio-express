@@ -51,8 +51,8 @@ describe("Gate", () => {
     expect(screen.queryByText("Protected page")).not.toBeInTheDocument();
   });
 
-  it("applies the role list: an employee holding time_clock.read still can't open payroll", () => {
-    signInAs({ role: "employee" });
+  it("payroll needs its own box: time clock rights alone don't open it", () => {
+    signInAs({ role: "employee", without: ["payroll.update"] });
     renderGuard("gate", "/admin/timeclock");
     expect(screen.getByText("At /dashboard")).toBeInTheDocument();
   });

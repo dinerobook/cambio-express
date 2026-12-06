@@ -34,7 +34,7 @@ export default function FuelGrades() {
   const qc = useQueryClient();
   const toast = useToast();
   const { data, isLoading, isError, error, refetch, isFetching } = useFuelGrades();
-  const canEdit = canDo("day_close.update");
+  const canEdit = canDo("fuel_setup.update");
   const [editing, setEditing] = useState<FuelGrade | null>(null);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<FuelGrade | null>(null);
@@ -200,7 +200,7 @@ function gradeColumns(
           title={g.name}
           actions={[{
             label: t("fuel.grades.delete"),
-            perm: "day_close.update",
+            perm: "fuel_setup.update",
             tone: "danger",
             onClick: () => onDelete(g),
           }]}

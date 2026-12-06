@@ -164,7 +164,7 @@ def create_department_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> DepartmentResponse:
     sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
+    require_permission(claims, "departments", "update")
     try:
         dept = create_department(
             db, sid, name=body.name.strip(), sort_order=body.sort_order,
@@ -204,7 +204,7 @@ def update_department_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> DepartmentResponse:
     sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
+    require_permission(claims, "departments", "update")
     try:
         dept = update_department(
             db, sid, department_id,
@@ -268,7 +268,7 @@ def check_department_import_route(
     """Read a Modisoft departments export and plan every row against
     the store's departments. Writes nothing."""
     sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
+    require_permission(claims, "departments", "update")
     data = decode_base64(
         body.content_base64, detail="Could not read the uploaded file.",
     )
@@ -305,7 +305,7 @@ def import_departments_route(
     register number another department holds, a name taken) is a 409
     and nothing is saved."""
     sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
+    require_permission(claims, "departments", "update")
     try:
         result = apply_rows(db, sid, [r.model_dump() for r in body.rows])
     except DayCloseStateError as exc:

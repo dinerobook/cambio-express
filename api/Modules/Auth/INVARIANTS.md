@@ -257,6 +257,44 @@ resource does not have, so a switch never grows a phantom View row.
 A new resource also goes in `LATER_RESOURCES` (`api/Core/Boot.py`)
 so existing databases get its default rows once.
 
+**Every store capability is its own box** (owner, 2026-12-02; the
+nine confirmed 2026-12-04). Nothing a store does rides on a broader
+area or on the login's role:
+
+| Box | Actions | Gates | Came from |
+|---|---|---|---|
+| `departments` | update | add, edit, import departments | Day close Edit |
+| `chart_of_accounts` | update | Chart of accounts page and its lines | Day close Edit |
+| `fuel_setup` | update | fuel grades | Day close Edit |
+| `register_connection` | update | connect code, upload keys | Day close Edit |
+| `tv_display` | read, update | the TV display pages | Store settings |
+| `roles` | all four | saved roles, the built-in Employee row | Users (View → View, Edit → the rest) |
+| `payroll` | update | payroll history, edits, planned shifts, paystubs, passkeys | Time clock Edit |
+| `billing` | update | subscription, add-ons, referral code | role admin |
+| `support_tickets` | create, read, update | file / follow / reply (create, read), status (update) | everyone; status was role admin |
+
+- `split_resources.split_store_boxes` copied each old area's access
+  into its new box ONCE per database (marker
+  `casbin_split:store_boxes`), for every Casbin subject (global,
+  store rows, `user:<id>` rows), saved store role and staff role
+  Store tab. Where a row set mentions the old area without the
+  needed action, the new box is written `__none__`, never left
+  unmentioned, so a login whose own rows turned the old area off
+  does not pick the box up from the role below.
+- The store's saved-roles LIST stays readable with Users View too:
+  whoever gives people a role picks it there.
+- The built-in Employee row is edited only by a store Admin holding
+  `roles.update` (never the row a caller is in).
+- The Admin's Retail setup boxes follow their switch
+  (`admin_modules.RESOURCE_MODULE`): Departments and Register
+  connection with Day close, Chart of accounts with
+  `register_day_book`, Fuel setup with `fuel_book`. A route checks
+  its switch BEFORE the box, so a store without it answers 404 /
+  409 ("turn it on"), never a confusing 403.
+- There is no store-side "sign in as an employee", ever (owner,
+  2026-12-04); only the platform's Sign in as exists.
+- Pinned by `tests/Core/test_store_permission_boxes.py`.
+
 ### The rank rule — who may change whom
 
 `users.*` and `settings.update` are a privilege-escalation

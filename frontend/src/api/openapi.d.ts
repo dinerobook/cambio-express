@@ -6732,9 +6732,10 @@ export interface paths {
         get: operations["get_ticket_tickets__ticket_id__get"];
         /**
          * Update Ticket
-         * @description Update a ticket's status, priority, or admin reply.
-         *     Admin role required (store admin for own store, superadmin
-         *     for any).
+         * @description Update a ticket's status, priority, or admin reply. The
+         *     store side needs Support tickets Edit (the store admin's alone
+         *     before the box existed) and reaches its own store's tickets;
+         *     platform staff reach any.
          */
         put: operations["update_ticket_tickets__ticket_id__put"];
         post?: never;

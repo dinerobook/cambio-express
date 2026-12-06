@@ -40,10 +40,20 @@ RESOURCE_MODULE: dict[str, str] = {
     # Bank accounts.
     "bank_sync": "bank_sync",
     "bank_dismiss": "bank_sync",
+    # Retail setup.
+    "departments": "module_day_close",
+    "register_connection": "module_day_close",
+    "chart_of_accounts": "register_day_book",
+    "fuel_setup": "fuel_book",
+    # TV display belongs to no switch here: the add-on a store pays
+    # for is ``Store.addons``, which its routes check themselves
+    # (``addon_tv_display`` only shows the add-on for sale).
 }
 
-# Switches that are off until someone turns them on (never fail open).
-_OPT_IN = frozenset({"check_desk"})
+# Switches that are off until someone turns them on (never fail open):
+# the module still being built and the Retail pages a superadmin opens
+# per store (``OPT_IN_NAV_FLAG_KEYS``).
+_OPT_IN = frozenset({"check_desk", "register_day_book", "fuel_book"})
 
 # A store's open switches, kept as briefly as Casbin keeps its policy
 # copy (2 s), so a permission check does not read the flags on every

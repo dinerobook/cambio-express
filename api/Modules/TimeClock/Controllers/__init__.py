@@ -321,7 +321,7 @@ def admin_entries_route(
     Admin / owner only. The window is required to keep a
     runaway query from pulling the whole history.
     """
-    require_permission(claims, "time_clock", "update")
+    _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     if to <= from_:
         raise HTTPException(
@@ -408,7 +408,7 @@ def export_admin_entries_csv_route(
     """
     from api.Core.Csv import build_csv
 
-    _require_admin_role(claims)
+    _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     if to <= from_:
         raise HTTPException(
@@ -486,8 +486,11 @@ def export_admin_entries_csv_route(
 # ── Admin CRUD (back-fill / edit / delete) ──────────────────
 
 
-def _require_admin_role(claims: dict[str, Any]) -> None:
-    require_permission(claims, "time_clock", "update")
+def _require_payroll(claims: dict[str, Any]) -> None:
+    """Payroll & shifts (its own box, owner 2026-12-02): payroll
+    history, editing punches, planned shifts, paystubs and the time
+    clock's passkeys. Punching in and out stays on ``time_clock``."""
+    require_permission(claims, "payroll", "update")
 
 
 def _store_day_window(
@@ -542,7 +545,7 @@ def admin_create_route(
     """Admin back-fill: create a TimeClockEntry from scratch.
     Use case: cashier forgot to punch and the admin reconstructs
     the shift from memory / camera footage / a paper sign-in."""
-    _require_admin_role(claims)
+    _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     clock_in_at  = _parse_iso(body.clock_in_at, "clock_in_at")
     clock_out_at = (
@@ -588,7 +591,7 @@ def admin_update_route(
     """Admin edit: replace timestamps / notes on an existing
     entry. Hours are recomputed. Field-level diff lands in the
     audit summary."""
-    _require_admin_role(claims)
+    _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     patch: dict[str, Any] = {}
     set_fields = body.model_fields_set
@@ -647,7 +650,7 @@ def admin_delete_route(
     """Admin remove. Rare — typically only for entries that
     were back-filled in error. The audit chain still surfaces
     the deletion."""
-    _require_admin_role(claims)
+    _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     try:
         store_employee_id, audit_summary = admin_delete_entry(
@@ -678,7 +681,7 @@ def admin_entry_history_route(
 ) -> TimeClockHistoryResponse:
     """Per-entry audit chain — every clock-in, clock-out, and
     admin mutation that touched this row. Reverse-chronological."""
-    _require_admin_role(claims)
+    _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     # Verify the entry belongs to this store before exposing the
     # chain — keeps a cross-tenant probe from leaking history.
@@ -738,7 +741,7 @@ def admin_shifts_list_route(
     """Planned shifts with ``shift_date`` in ``[from, to)``.
     Half-open window matches the payroll history endpoint above
     so the SPA can share its biweekly-window picker."""
-    _require_admin_role(claims)
+    _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     if to <= from_:
         raise HTTPException(
@@ -765,7 +768,7 @@ def admin_shift_create_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> ShiftRow:
-    _require_admin_role(claims)
+    _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     try:
         shift = create_shift(
@@ -799,7 +802,7 @@ def admin_shift_update_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> ShiftRow:
-    _require_admin_role(claims)
+    _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     try:
         shift = update_shift(
@@ -833,7 +836,7 @@ def admin_shift_delete_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> None:
-    _require_admin_role(claims)
+    _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     shift = db.get(TimeClockShift, shift_id)
     try:
@@ -1115,7 +1118,7 @@ def admin_credentials_list_route(
     """List every active roster member at the store with a
     has_passkey flag. Powers the admin enrollment page so the
     operator sees who's pending vs registered."""
-    _require_admin_role(claims)
+    _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     from api.Modules.TimeClock.Repositories import list_active_employees
     from api.Modules.TimeClock.Services.passkey import list_passkeys_for_store
@@ -1160,7 +1163,7 @@ def admin_credentials_register_begin_route(
     OS-level prompt; the SPA passes ``options_json`` to
     ``navigator.credentials.create()`` and echoes
     ``register_token`` back on /register/finish."""
-    _require_admin_role(claims)
+    _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     from api.Modules.Tenancy.Models import StoreEmployee
     emp = db.get(StoreEmployee, store_employee_id)
@@ -1227,7 +1230,7 @@ def admin_credentials_register_finish_route(
     """Verify the authenticator's attestation + persist the new
     StoreEmployeePasskey row. Replaces any existing row for the
     same roster member (v1 caps at one passkey per cashier)."""
-    _require_admin_role(claims)
+    _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     from api.Modules.Tenancy.Models import StoreEmployee
     emp = db.get(StoreEmployee, store_employee_id)
@@ -1333,7 +1336,7 @@ def admin_credentials_delete_route(
 ) -> None:
     """Remove the roster member's passkey. Used when the
     cashier swaps devices or leaves."""
-    _require_admin_role(claims)
+    _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     from api.Modules.TimeClock.Services.passkey import passkey_for_employee
     pk = passkey_for_employee(db, store_id, store_employee_id)
@@ -1403,7 +1406,7 @@ def admin_paystub_route(
     sensitive enough that cashiers can't pull each other's
     summary.
     """
-    _require_admin_role(claims)
+    _require_payroll(claims)
     store_id = resolve_store_scope(claims)
     if to <= from_:
         raise HTTPException(

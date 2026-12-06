@@ -164,6 +164,8 @@ is in the file named after the arrow.
     every request. The view-only **Accountant** role has fixed grants
     and a route list checked in `get_principal`; a new route is
     refused to it until listed in `api/Core/Permissions/accountant.py`.
+    Every store capability is its own permission box, never a role
+    check or a broader area (Auth INVARIANTS).
     → `api/Modules/Auth/CLAUDE.md`
 19. **A store id from the client is a request, not a scope** — run it
     through `authorize_store_id(s)` (`api.Core.StoreScope`).

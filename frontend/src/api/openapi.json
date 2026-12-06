@@ -58547,7 +58547,7 @@
         ]
       },
       "put": {
-        "description": "Update a ticket's status, priority, or admin reply.\nAdmin role required (store admin for own store, superadmin\nfor any).",
+        "description": "Update a ticket's status, priority, or admin reply. The\nstore side needs Support tickets Edit (the store admin's alone\nbefore the box existed) and reaches its own store's tickets;\nplatform staff reach any.",
         "operationId": "update_ticket_tickets__ticket_id__put",
         "parameters": [
           {

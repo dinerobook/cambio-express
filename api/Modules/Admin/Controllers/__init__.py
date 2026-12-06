@@ -15,7 +15,7 @@ from api.Core.Database import get_db
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services import resolve_store_scope
 from api.Modules.Auth.Services.principal import (
-    require_permission, revoke_refresh_tokens,
+    has_permission, require_permission, revoke_refresh_tokens,
 )
 from api.Core.Permissions.matrix_update import (
     PermissionMatrixBody, ResetRoleBody, RoleMatrixBody,
@@ -158,11 +158,13 @@ def _to_row(s) -> StoreInfoRow:
 
 
 def _sees_referrals(claims: dict[str, Any]) -> bool:
-    """Referrals are the store admin's business. Employees can hold
-    ``settings.read`` for store info, so the permission alone is not
-    enough: they must never get the referral code or the $100 badge.
+    """The referral code and the $100 badge go with the Billing box
+    (they were the store admin's alone before it existed). Employees
+    can hold ``settings.read`` for store info, which is not enough.
     Mirrors ``/settings/referrals`` in ``frontend/src/lib/access.ts``."""
-    return claims.get("role") == "admin"
+    return claims.get("role") in ("admin", "employee") and has_permission(
+        claims, "billing", "update",
+    )
 
 
 @router.get("/store-info", response_model=StoreInfoResponse)
@@ -644,7 +646,7 @@ def subscription_summary_route(
     Mirrors the legacy /admin/subscription Jinja context so the
     SPA can render the page without a second round-trip.
     """
-    require_permission(claims, "settings", "read")
+    require_permission(claims, "billing", "update")
     sid = resolve_store_scope(claims)
     store = find_store(db, sid)
     if store is None:
@@ -758,7 +760,7 @@ def list_addons_route(
     its is_active flag. has_paid_plan tells the SPA whether the
     Toggle button should be enabled — add-ons require an active
     Basic or Pro subscription per the legacy contract."""
-    require_permission(claims, "settings", "read")
+    require_permission(claims, "billing", "update")
     sid = resolve_store_scope(claims)
     from api.Modules.Billing.Services import (
         ADDONS_CATALOG,
@@ -792,7 +794,7 @@ def toggle_addon_route(
     legacy /admin/subscription/addons/<key> form. Requires an
     active paid plan; coming-soon add-ons can be requested but
     not flipped on."""
-    require_permission(claims, "settings", "update")
+    require_permission(claims, "billing", "update")
     sid = resolve_store_scope(claims)
     from api.Modules.Billing.Services import (
         ADDONS_CATALOG,
@@ -1539,7 +1541,7 @@ def get_admin_referrals_route(
     Lazily mints a ReferralCode if missing (per CLAUDE.md
     invariant #12 — paid plans only; trial → 409). Powers
     /app/account/referrals."""
-    require_permission(claims, "settings", "read")
+    require_permission(claims, "billing", "update")
     store_id = resolve_store_scope(claims)
     if not _sees_referrals(claims):
         raise HTTPException(
@@ -1587,7 +1589,7 @@ def get_store_permissions_route(
 ) -> dict:
     """Get the effective permission matrix for this store.
     Shows per-store overrides if any, else global defaults."""
-    require_permission(claims, "settings", "read")
+    require_permission(claims, "roles", "read")
     sid = resolve_store_scope(claims)
     from api.Core.Permissions import get_permission_matrix
     return get_permission_matrix(
@@ -1607,7 +1609,7 @@ def update_store_permissions_route(
     """Replace the per-store matrix of one or more roles. A store
     admin (or the owner working in the store) edits the Employee
     row only; the Admin row is the platform's."""
-    require_permission(claims, "settings", "update")
+    require_permission(claims, "roles", "update")
     sid = resolve_store_scope(claims)
     affected = apply_matrix_update(
         db, store_id=sid, matrix=body.matrix,
@@ -1635,7 +1637,7 @@ def reset_store_permissions_route(
     claims: dict = Depends(get_principal),
 ) -> dict:
     """Reset a role's permissions to global defaults (delete all overrides)."""
-    require_permission(claims, "settings", "update")
+    require_permission(claims, "roles", "update")
     sid = resolve_store_scope(claims)
     apply_matrix_reset(
         db, store_id=sid, role=body.role,
@@ -1652,12 +1654,23 @@ def reset_store_permissions_route(
     return get_store_permissions_route(db=db, claims=claims)
 
 
+def _require_roles_list(claims: dict[str, Any]) -> None:
+    """The store's saved roles: Roles & access View, or Users View
+    (whoever gives people a role picks it from this list)."""
+    if has_permission(claims, "roles", "read"):
+        return
+    require_permission(claims, "users", "read")
+
+
 def _editable_roles_for(claims: dict) -> list[str]:
     """Which built-in roles the caller may edit at this store: the
-    Employee row, for a store admin. Superadmin edits a store
-    through ``/superadmin/stores/{id}/permissions``, never here, and
-    an employee-rank token has no Settings edit."""
-    return ["employee"] if claims.get("role") == "admin" else []
+    Employee row, for a store admin holding Roles & access Edit.
+    Superadmin edits a store through
+    ``/superadmin/stores/{id}/permissions``, never here, and an
+    employee never edits the built-in row they are in."""
+    if claims.get("role") != "admin":
+        return []
+    return ["employee"] if has_permission(claims, "roles", "update") else []
 
 
 # ── Named access roles (R-3) ────────────────────────────────
@@ -1702,7 +1715,7 @@ def list_roles_route(
     """The store's saved access roles, with how many people wear
     each — the count is what makes an edit's blast radius visible
     before you open it."""
-    require_permission(claims, "users", "read")
+    _require_roles_list(claims)
     store_id = resolve_store_scope(claims)
     from api.Core.Permissions import RBAC_ACTIONS, RBAC_RESOURCES
     from api.Modules.Admin.Services.roles import list_roles, member_counts
@@ -1729,7 +1742,7 @@ def role_members_route(
     """Who this edit would affect. The SPA names these people in
     the confirmation before a propagating save — "changes access
     for 6 people" with no names is not a confirmation."""
-    require_permission(claims, "users", "read")
+    _require_roles_list(claims)
     store_id = resolve_store_scope(claims)
     from api.Modules.Admin.Services.roles import (
         RoleNotFoundError, get_role, members,
@@ -1757,7 +1770,7 @@ def create_role_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict:
-    require_permission(claims, "users", "update")
+    require_permission(claims, "roles", "create")
     store_id = resolve_store_scope(claims)
     validate_role_matrix(body.matrix)
     _require_within_ceiling(claims, store_id, matrix=body.matrix)
@@ -1797,7 +1810,7 @@ def update_role_route(
     exists for. The response reports who was affected so the SPA
     can say so rather than claiming a quiet success.
     """
-    require_permission(claims, "users", "update")
+    require_permission(claims, "roles", "update")
     store_id = resolve_store_scope(claims)
     _require_can_manage_role_members(db, claims, store_id, role_id)
     if body.matrix is not None:
@@ -1849,7 +1862,7 @@ def delete_role_route(
     """Delete a role nobody holds. A role still given to someone is
     a 409 naming them (owner, 2026-12-04): give them another role
     first."""
-    require_permission(claims, "users", "update")
+    require_permission(claims, "roles", "delete")
     store_id = resolve_store_scope(claims)
     _require_can_manage_role_members(db, claims, store_id, role_id)
     from api.Modules.Admin.Services.roles import (

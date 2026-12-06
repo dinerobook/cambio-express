@@ -317,7 +317,7 @@ def list_agent_keys_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> AgentKeyListResponse:
     sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
+    require_permission(claims, "register_connection", "update")
     return AgentKeyListResponse(
         keys=[_key_row(c) for c in list_agent_keys(db, sid)],
     )
@@ -332,7 +332,7 @@ def issue_agent_key_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> AgentKeyIssueResponse:
     sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
+    require_permission(claims, "register_connection", "update")
     cred, raw = issue_agent_key(db, sid, label=body.label)
     audit_operator(
         db, claims, action="issue_pos_agent_key",
@@ -353,7 +353,7 @@ def revoke_agent_key_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> AgentKeyListResponse:
     sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
+    require_permission(claims, "register_connection", "update")
     try:
         cred = revoke_agent_key(db, sid, key_id)
     except PosImportError:
@@ -381,7 +381,7 @@ def issue_agent_pairing_route(
     without anyone typing a name or a password. A newer code ends an
     earlier unused one."""
     sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
+    require_permission(claims, "register_connection", "update")
     sub = claims.get("sub")
     row, code = issue_pairing_code(
         db, sid,

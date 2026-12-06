@@ -43,6 +43,16 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   check_cashing: "perm.resCheckCashing",
   // One switch: fees, block / trust and the module's settings.
   check_cashing_manage: "perm.resCheckCashingManage",
+  // Every store capability its own box (owner, 2026-12-02).
+  departments: "perm.resDepartments",
+  chart_of_accounts: "perm.resChartOfAccounts",
+  fuel_setup: "perm.resFuelSetup",
+  register_connection: "perm.resRegisterConnection",
+  tv_display: "perm.resTvDisplay",
+  roles: "perm.resRoles",
+  payroll: "perm.resPayroll",
+  billing: "perm.resBilling",
+  support_tickets: "perm.resSupportTickets",
   // Platform staff areas (api/Modules/Staff): every superadmin
   // feature, on the staff role editor only.
   sa_dashboard: "perm.sa_dashboard",

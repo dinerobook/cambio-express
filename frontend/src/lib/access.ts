@@ -89,7 +89,10 @@ const STAFF_HOMES = [
   "/superadmin/maintenance",
   "/superadmin/setup-progress",
 ];
-const STORE_MANAGERS = ["admin", "superadmin"];
+
+// A store's own logins: the pages that work on the store a person
+// signed in to (billing, payroll), never a platform login's.
+const STORE_LOGINS = ["admin", "employee"];
 
 export const ROUTE_ACCESS: RouteAccess[] = [
   // ── Landing + hubs ─────────────────────────────────────────
@@ -137,9 +140,9 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/store-book", perm: "day_close.read" },
   { path: "/store-book/day", perm: "day_close.read" },
   // Setup: who may edit the book may say where a department goes.
-  { path: "/account/chart-of-accounts", perm: "day_close.update" },
+  { path: "/account/chart-of-accounts", perm: "chart_of_accounts.update" },
   // Its old address, which only redirects to the one above.
-  { path: "/store-book/accounts", perm: "day_close.update" },
+  { path: "/store-book/accounts", perm: "chart_of_accounts.update" },
   // The fuel book sits beside the daily book: the same rights.
   { path: "/fuel", perm: "day_close.read" },
   { path: "/fuel/grades", perm: "day_close.read" },
@@ -181,19 +184,19 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   // credential surfaces are management-only even though they share
   // the time_clock.read right (employees hold it to punch).
   { path: "/timeclock", perm: "time_clock.read" },
-  { path: "/admin/timeclock", perm: "time_clock.read", roles: STORE_MANAGERS },
-  { path: "/admin/timeclock/*", perm: "time_clock.read", roles: STORE_MANAGERS },
+  { path: "/admin/timeclock", perm: "payroll.update", roles: STORE_LOGINS },
+  { path: "/admin/timeclock/*", perm: "payroll.update", roles: STORE_LOGINS },
   { path: "/employees", perm: "users.read" },
   { path: "/employees/:id/edit", perm: "users.update" },
   { path: "/admin/users/new", perm: "users.create" },
   { path: "/admin/users/:uid/edit", perm: "users.update" },
-  { path: "/team/roles", perm: "users.read" },
-  { path: "/team/roles/by-area", perm: "users.read" },
-  { path: "/team/roles/:roleId", perm: "users.read" },
+  { path: "/team/roles", perm: "roles.read" },
+  { path: "/team/roles/by-area", perm: "roles.read" },
+  { path: "/team/roles/:roleId", perm: "roles.read" },
 
   // ── Displays ───────────────────────────────────────────────
-  { path: "/tv-display", perm: "settings.read" },
-  { path: "/tv-display/*", perm: "settings.read" },
+  { path: "/tv-display", perm: "tv_display.read" },
+  { path: "/tv-display/*", perm: "tv_display.read" },
 
   // ── Settings + billing ─────────────────────────────────────
   // Profile and Security are personal — everyone has them. General
@@ -204,13 +207,13 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/settings/security", open: true },
   { path: "/settings/general", perm: "settings.read", roles: STORE_ROLES },
   { path: "/settings/money-services", perm: "settings.read", roles: ["admin", "employee"] },
-  { path: "/settings/billing", perm: "settings.update", roles: ["admin"] },
-  { path: "/settings/referrals", perm: "settings.read", roles: ["admin"] },
-  { path: "/subscribe", perm: "settings.update", roles: ["admin"] },
-  { path: "/subscribe/success", perm: "settings.update", roles: ["admin"] },
+  { path: "/settings/billing", perm: "billing.update", roles: STORE_LOGINS },
+  { path: "/settings/referrals", perm: "billing.update", roles: STORE_LOGINS },
+  { path: "/subscribe", perm: "billing.update", roles: STORE_LOGINS },
+  { path: "/subscribe/success", perm: "billing.update", roles: STORE_LOGINS },
   // Filing a ticket is a store person's; platform logins answer them
   // on Customers → Tickets, so the footer Support link hides for them.
-  { path: "/account/tickets", roles: ["admin", "employee"] },
+  { path: "/account/tickets", perm: "support_tickets.read", roles: ["admin", "employee"] },
   // My activity lists the person's own store work (transfers, daily
   // books, batches) and Notifications its store emails (trial, daily
   // summary, locked days). A platform login does none of it (owner,
@@ -323,6 +326,10 @@ export const RESOURCE_MODULE: Record<string, string> = {
   lottery:       "module_lottery",
   day_close:     "module_day_close",
   catalog:       "module_price_book",
+  departments:   "module_day_close",
+  register_connection: "module_day_close",
+  chart_of_accounts: "register_day_book",
+  fuel_setup:    "fuel_book",
 };
 
 /** Modules that are OFF for the store (`storeFeatures` is the ON

@@ -30,7 +30,7 @@ import { t, tn, useT, type MessageKey } from "../i18n";
 // mapping itself, so setting it here is what tells the import which
 // department a sale belongs to.
 
-const EDIT_PERM = "day_close.update";
+const EDIT_PERM = "departments.update";
 
 // Offered as a one-click prefill on the empty catalog — never
 // auto-seeded. The operator owns the catalog (HANDOFF.md §2 product

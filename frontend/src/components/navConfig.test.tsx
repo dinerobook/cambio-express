@@ -132,7 +132,11 @@ describe("filterNavForRole → section-hub resolution", () => {
 
   it("filing a ticket is a store person's; platform logins answer them", () => {
     for (const role of ["admin", "employee"]) {
-      expect(canAccessWith({ role, permissions: [] }, SUPPORT_LINK.to)).toBe(true);
+      expect(canAccessWith(
+        { role, permissions: ["support_tickets.read"] }, SUPPORT_LINK.to,
+      )).toBe(true);
+      // Support tickets is its own box (owner, 2026-12-02).
+      expect(canAccessWith({ role, permissions: [] }, SUPPORT_LINK.to)).toBe(false);
     }
     for (const role of ["superadmin", "staff"]) {
       expect(canAccessWith({ role, permissions: [] }, SUPPORT_LINK.to)).toBe(false);
@@ -163,7 +167,10 @@ describe("filterNavForRole → section-hub resolution", () => {
   it("People holds who signs in and their roles, for every role", () => {
     const people = (role: string, perms: string[] = []) => filterNavForRole(role, perms)
       .find((g) => g.title === "People")!.items.map((i) => i.label);
-    expect(people("admin", ["users.read"])).toEqual(expect.arrayContaining(["Employees", "Roles & access"]));
+    expect(people("admin", ["users.read", "roles.read"]))
+      .toEqual(expect.arrayContaining(["Employees", "Roles & access"]));
+    // Roles & access is its own box (owner, 2026-12-02).
+    expect(people("admin", ["users.read"])).not.toContain("Roles & access");
     expect(people("superadmin")).toEqual(["Users", "Default permissions"]);
   });
 
@@ -236,10 +243,11 @@ describe("filterNavForRole → section-hub resolution", () => {
   });
 
   it("Returned checks lives in MSB; TV display in Setup", () => {
-    // TV display's route needs settings.read; nav visibility comes
-    // from the route table, so the permission has to be held here.
+    // TV display's route needs its own box (tv_display.read); nav
+    // visibility comes from the route table, so it has to be held here.
     const groups = filterNavForRole(
-      "admin", ["return_checks.read", "settings.read"], ["module_check_cashing"],
+      "admin", ["return_checks.read", "settings.read", "tv_display.read"],
+      ["module_check_cashing"],
     );
     const ms = groups.find((g) => g.title === "MSB");
     expect(ms!.items.map((i) => i.label)).toContain("Returned checks");
@@ -398,7 +406,7 @@ describe("Chart of accounts in the sidebar", () => {
       .flatMap((g) => g.items.map((i) => i.label));
 
   it("shows only where the register feed is switched on", () => {
-    const perms = ["day_close.read", "day_close.update"];
+    const perms = ["day_close.read", "chart_of_accounts.update"];
     expect(labels(perms, ["module_day_close"]))
       .not.toContain("Chart of accounts");
     expect(labels(perms, ["module_day_close", "register_day_book"]))
@@ -407,7 +415,7 @@ describe("Chart of accounts in the sidebar", () => {
 
   it("sits in Setup beside Departments, not in Retail", () => {
     const groups = filterNavForRole(
-      "admin", ["day_close.read", "day_close.update"],
+      "admin", ["day_close.read", "chart_of_accounts.update"],
       ["module_day_close", "register_day_book"],
     );
     const setup = groups.find((g) => g.title === "Setup");

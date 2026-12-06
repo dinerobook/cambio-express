@@ -26,6 +26,7 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
     resources: [
       "transfers", "customers", "batches", "return_checks",
       "daily_book", "day_lock", "check_cashing", "check_cashing_manage",
+      "tv_display",
     ],
     features: [
       "module_money_services", "module_check_cashing", "check_desk",
@@ -35,7 +36,10 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
   {
     key: "retail",
     title: "perm.groupRetail",
-    resources: ["day_close", "lottery", "catalog"],
+    resources: [
+      "day_close", "lottery", "catalog", "departments",
+      "chart_of_accounts", "fuel_setup", "register_connection",
+    ],
     features: [
       "module_day_close", "module_lottery", "module_price_book",
       "register_day_book", "fuel_book",
@@ -50,7 +54,10 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
   {
     key: "store",
     title: "perm.groupStore",
-    resources: ["users", "time_clock", "settings", "reports"],
+    resources: [
+      "users", "roles", "time_clock", "payroll", "settings", "billing",
+      "support_tickets", "reports",
+    ],
     features: ["notification_bell"],
   },
 ];
