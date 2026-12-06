@@ -186,7 +186,7 @@ export default function TransferReceipt() {
           </div>
         </section>
 
-        <div style={{ overflowX: "auto" }}>
+        <div className="ds-table-scroll">
         <table className={styles.amounts}>
           <thead>
             <tr>

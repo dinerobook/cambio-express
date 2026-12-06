@@ -49,17 +49,6 @@
   color: var(--db-text-muted);
 }
 
-.monoMuted {
-  font-family: var(--db-font-mono);
-  font-size: 0.82rem;
-  color: var(--db-text-muted);
-}
-
-.mono {
-  font-family: var(--db-font-mono);
-  font-size: 0.85rem;
-}
-
 .actions {
   display: flex;
   gap: 0.5rem;
@@ -124,7 +113,7 @@
   cursor: not-allowed;
 }
 
-/* Activity section: the two filters + the event count. */
+/* Permissions section: the lead line above the grid. */
 .permIntro {
   font-size: 0.85rem;
   color: var(--db-text-muted);
@@ -133,4 +122,12 @@
 
 .connectRow {
   margin-top: 0.75rem;
+}
+
+/* Store members: the role picker and Remove sit on one line. */
+.memberActions {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  flex-wrap: wrap;
 }

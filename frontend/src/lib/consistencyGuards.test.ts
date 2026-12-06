@@ -110,7 +110,8 @@ describe("one name per page", () => {
 
   const cases = NAV.flatMap((g) => g.items).map((item) => {
     const path = item.to.split("?")[0];
-    const comp = routeComponent.get(path);
+    // A tab of a layout route (/settings/profile) is that layout's page.
+    const comp = routeComponent.get(path) ?? routeComponent.get(`/${path.split("/")[1]}`);
     const file = comp ? lazyImports.get(comp) : undefined;
     const src = file ? sources[`../${file}.tsx`] : undefined;
     const titles = src
@@ -246,7 +247,7 @@ describe("counts", () => {
     // plural; quantities that can be fractional are the exception.
     const allow = [
       "/formatters.ts", "/ItemMovement.tsx", "/StoreBookMonth.tsx",
-      "/TransactionDetail.tsx", "/SuperadminBIDrilldown.tsx",
+      "/TransactionDetail.tsx",
     ];
     expect(
       Object.entries(sources)
@@ -287,5 +288,189 @@ describe("phone top bar", () => {
     // Named through the translator (UI-STANDARDS §10).
     expect(shellSrc).toContain('aria-label={t("shell.referralLabel")}');
     expect(en["shell.referralLabel"]).toBe("Referrals: earn $100");
+  });
+});
+
+describe("nothing overflows its box: pills and tables", () => {
+  // Owner, 2026-12-01: on the phone dashboard the "320 bank
+  // transactions to reconcile" pill ran out of its tile, and the
+  // two-column "By period" table left half its card empty. Both
+  // came from shared code, so the guards sit on the shared code.
+  // UI-STANDARDS §3 "Pills" and §7 "Tables".
+  const css = import.meta.glob(["../**/*.css"], {
+    query: "?raw", import: "default", eager: true,
+  }) as Record<string, string>;
+  const uiCss = css["../components/ui/ui.css"];
+
+  it("draws every pill from one shared box that wraps inside its parent", () => {
+    const rule = uiCss.match(/\.ds-pill \{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toMatch(/width: fit-content;/);
+    expect(rule).toMatch(/max-width: 100%;/);
+    expect(rule).toMatch(/min-width: 0;/);
+    // `max-content` made a pill count its whole sentence as its
+    // smallest size, so a flex row could not shrink it.
+    expect(rule).not.toMatch(/max-content|nowrap/);
+    // `anywhere` let a table column shrink to one letter: "info"
+    // showed as "inf / o". A word stays whole unless it alone is wider
+    // than the box.
+    expect(rule).toMatch(/overflow-wrap: break-word;/);
+    expect(rule).not.toMatch(/anywhere/);
+    expect(sources["../components/ui/Pill.tsx"]).toContain('"ds-pill');
+    expect(sources["../components/ui/BreakdownPills.tsx"])
+      .toContain('className="ds-pill ds-breakdown__pill"');
+  });
+
+  it("never hand-rolls a rounded tag in a page's CSS (use <Pill>)", () => {
+    // Fully rounded boxes outside the kit that are NOT a status tag:
+    // buttons, a segmented switch, a removable chip, a count circle,
+    // dots, and the logged-out chrome (UI-STANDARDS §7a).
+    const allowed = new Set([
+      "LanguageSwitch.module.css .switch",
+      "LanguageSwitch.module.css .option",
+      "LoginShowcase.module.css .eyebrowDot",
+      "Landing.module.css .eyebrow",
+      "Landing.module.css .eyebrowDot",
+      "auth.module.css .statusPill",
+      "auth.module.css .badgePill",
+      "auth.module.css .pillDot",
+      "FuelGrades.module.css .seenCode",
+      "RegisterFigure.module.css .use",
+      "SettingsMoneyServices.module.css .countryChip",
+      "SupportTickets.module.css .unreadBadge",
+    ]);
+    const bad: string[] = [];
+    for (const [path, src] of Object.entries(css)) {
+      if (!path.endsWith(".module.css") || path.includes("/components/ui/")) continue;
+      for (const m of src.matchAll(/(\.[\w-]+)[^{}]*\{([^}]*)\}/g)) {
+        if (!/border-radius:\s*(999|9999)px/.test(m[2])) continue;
+        const key = `${path.split("/").pop()} ${m[1]}`;
+        if (!allowed.has(key)) bad.push(key);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("never turns tables into blocks app-wide", () => {
+    // `table { display: block }` on phones made a table's rows shrink
+    // to their content: the table no longer filled its card.
+    const bad = Object.entries(css)
+      .filter(([p]) => !p.endsWith(".module.css"))
+      .filter(([, src]) => /(^|[\s,}])table\s*\{[^}]*display:\s*block/m.test(src))
+      .map(([p]) => p);
+    expect(bad).toEqual([]);
+  });
+
+  it("keeps the shared table scroller and the kit table on it", () => {
+    expect(uiCss).toMatch(/\.ds-table-scroll \{[^}]*overflow-x: auto;/);
+    expect(sources["../components/ui/Table.tsx"]).toContain("ds-table-scroll");
+  });
+
+  it("puts every hand-built <table> in the shared scroller", () => {
+    const bad: string[] = [];
+    for (const [path, src] of Object.entries(sources)) {
+      if (path === "../components/ui/Table.tsx") continue;
+      for (const m of src.matchAll(/<table\b/g)) {
+        const before = src.slice(0, m.index);
+        const opener = before.slice(before.lastIndexOf("<div"));
+        if (!/^<div className="ds-table-scroll">/.test(opener)) {
+          bad.push(`${path}:${before.split("\n").length}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("caps every auto-fit grid's column at the width it has", () => {
+    // `repeat(auto-fit, minmax(360px, 1fr))` on a 360px phone made
+    // the dashboard's Recent transfers card wider than the screen.
+    // `minmax(min(360px, 100%), 1fr)` keeps one column that fits.
+    const re = /repeat\((?:auto-fit|auto-fill),\s*minmax\((?!min\()/;
+    const bad = [...Object.entries(css), ...Object.entries(sources)]
+      .filter(([, src]) => re.test(src))
+      .map(([p]) => p);
+    expect(bad).toEqual([]);
+  });
+
+  it("titles cards with the kit SectionTitle, never a page's own <h2> class", () => {
+    // Eleven pages styled their own card heading (four font sizes,
+    // two in capitals) until 2026-12-01. Left: the logged-out pages
+    // (own chrome, UI-STANDARDS §7a), the printed receipt, a plan
+    // tile's name, the daily book's panel label and the bell popover.
+    const allowed = new Set([
+      "../routes/Landing.tsx", "../routes/Login.tsx", "../routes/TwoFactor.tsx",
+      "../routes/TransferReceipt.tsx", "../routes/Subscribe.tsx",
+      "../routes/EditDailyBook.tsx", "../components/NotificationBell.tsx",
+      "../components/ui/Modal.tsx",
+    ]);
+    const bad = Object.entries(sources)
+      .filter(([p, src]) => !allowed.has(p) && /<h2 className=\{styles\./.test(src))
+      .map(([p]) => p);
+    expect(bad).toEqual([]);
+  });
+
+  it("sets mono and muted text with ds-mono / ds-muted, never a page's one-line class", () => {
+    const bad: string[] = [];
+    const oneLiners = [
+      /(\.[\w-]+)\s*\{\s*font-family:\s*var\(--db-font-mono\);\s*\}/g,
+      /(\.[\w-]+)\s*\{\s*color:\s*var\(--db-text-muted\);\s*\}/g,
+    ];
+    for (const [path, src] of Object.entries(css)) {
+      if (!path.endsWith(".module.css")) continue;
+      for (const re of oneLiners) {
+        for (const m of src.matchAll(re)) {
+          // A class other rules also style (`.stat dd.num`) is more
+          // than a font or a colour, so it may stay.
+          const uses = src.split(new RegExp(`\\${m[1]}\\b`)).length - 1;
+          const composed = new RegExp(`composes:[^;]*\\b${m[1].slice(1)}\\b`).test(src);
+          if (uses === 1 && !composed) bad.push(`${path} ${m[1]}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("never wraps the kit <Table> in a second scroller", () => {
+    const bad: string[] = [];
+    for (const [path, src] of Object.entries(sources)) {
+      for (const m of src.matchAll(/<div[^>]*>\s*<Table\b/g)) {
+        if (/overflowX|overflow-x|tableWrap|tableScroll|ds-table-scroll/i.test(m[0])) {
+          bad.push(`${path}: ${m[0].split("\n")[0]}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
+// ── Add opens a popup (UI-STANDARDS "Popup or page") ─────────────
+//
+// Owner, 2026-12-04: clicking Add opens a popup on the page you are
+// on, never a page of its own. Only these forms keep a /new page, each
+// for the reason UI-STANDARDS names (line items, running money entry,
+// a whole permission grid, or a desk-app screen). An old /new address
+// whose form became a popup is a redirect (<Navigate…>), which this
+// check skips. A new short Add form gets a popup, not a line here.
+const PAGE_KEPT_ADD_FORMS = new Set([
+  "transfers/new",                 // money entry: the transfer form
+  "batches/new",                   // an ACH batch picks its transfers
+  "purchase-invoices/new",         // line items
+  "return-checks/batches/new",     // one row per check the bank sent back
+  "check-cashing/customers/new",   // desk app (DeskPage)
+  "check-cashing/companies/new",   // desk app (DeskPage)
+  "admin/users/new",               // the login with its custom-access grid
+]);
+
+describe("Add opens a popup, not a page", () => {
+  it("every /new page route is one of the page-kept forms", () => {
+    const pages: string[] = [];
+    for (const line of appSource.split("\n")) {
+      const m = line.match(/<Route path="([^"]*\/new|new)"/);
+      if (!m) continue;
+      // A redirect (an old address that now opens a popup) is fine.
+      if (/element=\{<Navigate/.test(line)) continue;
+      pages.push(m[1]);
+    }
+    expect(pages.length).toBeGreaterThan(0);
+    expect(pages.filter((p) => !PAGE_KEPT_ADD_FORMS.has(p))).toEqual([]);
   });
 });

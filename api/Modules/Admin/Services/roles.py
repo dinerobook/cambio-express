@@ -42,6 +42,15 @@ class RoleError(Exception):
     """User-safe failure (duplicate name, unknown role…)."""
 
 
+class RoleInUseError(RoleError):
+    """A role still given to someone cannot be deleted (owner,
+    2026-12-04): give those people another role first."""
+
+    def __init__(self, holders: list[User]) -> None:
+        super().__init__("role in use")
+        self.holders = holders
+
+
 class RoleNotFoundError(RoleError):
     """No such role in this store."""
 
@@ -258,28 +267,26 @@ def detach_member(db: Session, user: User) -> None:
         db.flush()
 
 
-def delete_role(
-    db: Session, store_id: int, role_id: int,
-) -> tuple[str, list[User]]:
-    """Delete a role. Members keep their current access and simply
-    stop being tracked — deleting a label must not change what
-    anyone can do.
+def delete_role(db: Session, store_id: int, role_id: int) -> str:
+    """Delete a role nobody holds any more and return its name.
 
-    Returns the deleted name and the users that were detached.
-    """
+    A role still given to someone is refused (``RoleInUseError``
+    names them): the store first gives those people another role
+    (owner, 2026-12-04), so deleting never leaves anyone with an
+    access set nobody can see or edit."""
     role = get_role(db, store_id, role_id)
-    detached = members(db, store_id, role.id)
-    for user in detached:
-        user.store_role_id = None
+    holders = members(db, store_id, role.id)
+    if holders:
+        raise RoleInUseError(holders)
     name = role.name
-    db.flush()
     db.delete(role)
     db.flush()
-    return name, detached
+    return name
 
 
 __all__ = [
-    "MAX_NAME", "RoleError", "RoleNotFoundError", "apply_to_members",
+    "MAX_NAME", "RoleError", "RoleInUseError", "RoleNotFoundError",
+    "apply_to_members",
     "assign_role", "create_role", "delete_role", "detach_member",
     "get_role", "list_roles", "member_counts", "members", "role_matrix",
     "update_role",

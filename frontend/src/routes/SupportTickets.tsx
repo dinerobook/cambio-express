@@ -7,14 +7,14 @@ import {
   useMyTickets, type TicketRow,
 } from "../api/support";
 import { TicketThread } from "../components/TicketThread";
+import { canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  Alert, Button, Card, type DataColumn, DataTable, Field, FormActions,
-  Input, PageHeader, PageShell, Pill, Section, Select, Textarea, useToast,
+  Alert, Button, Card, type DataColumn, DataTable, Field, Input, Modal,
+  ModalActions, PageHeader, PageShell, Pill, Select, Textarea, useToast,
 } from "../components/ui";
-import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./SupportTickets.module.css";
 import { formatDateTime } from "../lib/datetime";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -74,12 +74,6 @@ function SupportTicketsInner() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // A typed ticket is the work to protect; the category alone is not.
-  const guard = useUnsavedGuard(
-    showForm && Boolean(subject.trim() || body.trim()) && !busy,
-    { message: t("support.unsaved") },
-  );
-
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!subject.trim() || !body.trim()) return;
@@ -109,18 +103,24 @@ function SupportTicketsInner() {
         title={t("ticket.support")}
         subtitle={t("support.subtitle")}
         actions={
-          <Button size="sm" onClick={() => setShowForm((v) => !v)}>
-            {showForm ? t("common.cancel") : t("support.newTicket")}
+          <Button
+            size="sm" perm="support_tickets.create"
+            onClick={() => { setShowForm(true); setError(null); }}
+          >
+            {t("support.newTicket")}
           </Button>
         }
       />
 
-      {error && <Alert tone="error">{error}</Alert>}
-
+      {/* A popup on this page (UI-STANDARDS §2 "Popup or page"). Closing
+          it keeps what was typed, so a slip of the mouse loses nothing. */}
       {showForm && (
-        <Card>
-          <Section title={t("support.formTitle")}>
-            <form onSubmit={onSubmit} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+        <Modal
+          open onClose={() => setShowForm(false)} title={t("support.formTitle")}
+          size="lg" disabled={busy}
+        >
+            <form onSubmit={onSubmit} className="ds-form">
+              {error && <Alert tone="error">{error}</Alert>}
               <div className={styles.formGrid}>
                 <Field label={t("support.colCategory")}>
                   <Select value={category} onChange={(e) => setCategory(e.target.value)}>
@@ -150,19 +150,19 @@ function SupportTicketsInner() {
                   required
                 />
               </Field>
-              <FormActions guard={guard}>
+              <ModalActions>
+                <Button tone="secondary" type="button" onClick={() => setShowForm(false)} disabled={busy}>
+                  {t("common.cancel")}
+                </Button>
                 <Button type="submit" busy={busy} disabled={busy || !subject.trim() || !body.trim()}>
                   {busy ? t("support.submitting") : t("support.submit")}
                 </Button>
-              </FormActions>
+              </ModalActions>
             </form>
-          </Section>
-        </Card>
+        </Modal>
       )}
 
-      {/* While the new-ticket form is open an empty list says nothing. */}
-      {!(showForm && tickets.data?.tickets.length === 0) && (
-        <Card>
+      <Card>
           <DataTable
             columns={columns()}
             rows={tickets.data?.tickets}
@@ -170,7 +170,12 @@ function SupportTicketsInner() {
             onRowClick={(row) => setOpenId((cur) => (cur === row.id ? null : row.id))}
             rowLabel={(row) => t("support.openTicket", { subject: row.subject })}
             expandedRow={(row) => (row.id === openId
-              ? <TicketThread ticket={row} viewerKind="user" />
+              ? (
+                <TicketThread
+                  ticket={row} viewerKind="user"
+                  readOnly={!canDo("support_tickets.create")}
+                />
+              )
               : null)}
             isLoading={tickets.isLoading}
             isError={tickets.isError}
@@ -187,8 +192,7 @@ function SupportTicketsInner() {
               perPage: filters.perPage, onPerPage: filters.setPerPage,
             }}
           />
-        </Card>
-      )}
+      </Card>
     </PageShell>
   );
 }

@@ -45,7 +45,7 @@ interface UseReportDrilldownOpts {
   // YYYY-MM-DD strings for the period filter.
   from: string;
   to: string;
-  // Comma-separated list of store IDs from JWT or owner scope.
+  // Comma-separated list of store IDs from the JWT.
   storeIds: number[];
   // Extra query string fragments (e.g. `sort_by=count`). Passed
   // through verbatim — caller does its own URL encoding.
@@ -78,11 +78,8 @@ export function useReportDrilldown(opts: UseReportDrilldownOpts) {
 }
 
 export function defaultStoreIds(): number[] {
-  // Drilldowns scope to the caller's own store (or umbrella for
-  // owners). Single-store path: read store_id off the JWT.
-  // Owner umbrella + multi-store rollup ship in a follow-up — for
-  // now, owner sessions fall back to their currently-pinned store
-  // (or an empty list, which leaves the query disabled).
+  // Drilldowns scope to the caller's own store: read store_id off
+  // the JWT (an empty list leaves the query disabled).
   const identity = getCurrentIdentity();
   if (identity?.store_id != null) return [identity.store_id];
   return [];

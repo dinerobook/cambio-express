@@ -53,23 +53,11 @@ def _register_routers(app: FastAPI) -> None:
     # bank-sync, bank-rules, and per-account UI all share this prefix).
     from api.Modules.BankSync.Controllers import router as banksync_router
     app.include_router(banksync_router, prefix="/bank", tags=["bank"])
-    # Rule templates: the store reads them under /bank, the
-    # superadmin writes them under /superadmin (so the platform
-    # route contracts cover them).
-    from api.Modules.BankSync.Controllers.templates import (
-        router as bank_templates_router,
-        superadmin_router as bank_templates_superadmin_router,
-    )
-    app.include_router(bank_templates_router, prefix="/bank", tags=["bank"])
     # Bank transactions matched to daily book entries.
     from api.Modules.BankSync.Controllers.matching import (
         router as bank_matching_router,
     )
     app.include_router(bank_matching_router, prefix="/bank", tags=["bank"])
-    app.include_router(
-        bank_templates_superadmin_router,
-        prefix="/superadmin/bank-rule-templates", tags=["superadmin"],
-    )
 
     from api.Modules.Auth.Controllers import router as auth_router
     app.include_router(auth_router, prefix="/auth", tags=["auth"])
@@ -166,9 +154,6 @@ def _register_routers(app: FastAPI) -> None:
         tags=["return-checks"],
     )
 
-    from api.Modules.Owners.Controllers import router as owners_router
-    app.include_router(owners_router, prefix="/owner", tags=["owner"])
-
     from api.Modules.Support.Controllers import router as support_router
     app.include_router(support_router, prefix="/tickets", tags=["support"])
 
@@ -185,6 +170,9 @@ def _register_routers(app: FastAPI) -> None:
     app.include_router(
         superadmin_router, prefix="/superadmin", tags=["superadmin"],
     )
+    # Platform staff: staff roles and staff logins (api/Modules/Staff).
+    from api.Modules.Staff.Controllers import router as staff_router
+    app.include_router(staff_router, prefix="/superadmin", tags=["superadmin"])
 
     from api.Modules.Billing.Controllers import router as billing_router
     app.include_router(billing_router, prefix="/billing", tags=["billing"])
@@ -288,10 +276,6 @@ def create_app() -> FastAPI:
     # operator can still see and export their own books.
     from api.Core.Subscription import SubscriptionGateMiddleware
     app.add_middleware(SubscriptionGateMiddleware)
-    # Read-only impersonation refuses every write on such a token,
-    # ahead of the subscription gate's write exemptions.
-    from api.Core.ReadOnlyImpersonation import ReadOnlyImpersonationMiddleware
-    app.add_middleware(ReadOnlyImpersonationMiddleware)
 
     # Rate limiting (BACKLOG D6). slowapi reads its storage backend
     # from RATELIMIT_STORAGE_URI (Redis in prod, in-memory in dev/CI).

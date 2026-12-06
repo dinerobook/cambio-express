@@ -7,11 +7,7 @@ SPA's generated types get the shape. The test suite's response
 contract (``tests/_response_contract.py``) checks every answer a test
 receives against these models — no missing key, no undocumented one.
 """
-from typing import Any
-
 from pydantic import BaseModel, ConfigDict
-
-from api.Modules.Admin.Requests.audit_log import AdminAuditRow
 
 
 class _Strict(BaseModel):
@@ -21,71 +17,12 @@ class _Strict(BaseModel):
 # ── Dashboard ────────────────────────────────────────────────────
 
 
-class SuperadminPlanCount(_Strict):
-    label: str
-    count: int
-
-
-class SuperadminCompanyVolume(_Strict):
-    company: str
-    count: int
-    total: float
-
-
-class SuperadminTopReferrer(_Strict):
-    store_name: str | None
-    slug: str | None
-    code: str
-    redeemed: int
-    reward_total_cents: int
-
-
-class SuperadminActivityRow(_Strict):
-    when: str
-    kind: str
-    store_name: str | None
-    detail: str
-    plan: str | None
-
-
-class SuperadminMrrTrend(_Strict):
-    labels: list[str]
-    values: list[int]
-
-
 class SuperadminDashboardResponse(_Strict):
     total_stores: int
     active_count: int
     trial_count: int
     paid_count: int
     inactive_count: int
-    estimated_mrr: int
-    new_stores_30d: int
-    new_stores_delta: int
-    churn_30d: int
-    churn_delta: int
-    basic_count: int
-    pro_count: int
-    basic_monthly: int
-    basic_yearly: int
-    pro_monthly: int
-    pro_yearly: int
-    basic_monthly_mrr: int
-    basic_yearly_mrr: int
-    pro_monthly_mrr: int
-    pro_yearly_mrr: int
-    signup_labels: list[str]
-    signup_direct: list[int]
-    signup_referral: list[int]
-    plan_dist: list[SuperadminPlanCount]
-    volume_by_company: list[SuperadminCompanyVolume]
-    total_volume_30d: float
-    total_transfers_30d: int
-    top_referrers: list[SuperadminTopReferrer]
-    direct_signups: int
-    referral_signups: int
-    activity: list[SuperadminActivityRow]
-    mrr_trend: SuperadminMrrTrend
 
 
 # ── Users ────────────────────────────────────────────────────────
@@ -117,19 +54,6 @@ class SuperadminChangeRoleResponse(_Strict):
     role: str
 
 
-class SuperadminPlatformUser(_Strict):
-    id: int
-    username: str
-    full_name: str
-    email: str
-    role: str
-
-
-class SuperadminPlatformUserResponse(_Strict):
-    ok: bool
-    user: SuperadminPlatformUser
-
-
 class SuperadminToggleActiveResponse(_Strict):
     ok: bool
     is_active: bool
@@ -158,7 +82,7 @@ class SuperadminImpersonateResponse(_Strict):
     user: SuperadminImpersonatedUser
 
 
-# ── Billing overview, email log ──────────────────────────────────
+# ── Billing overview ──────────────────────────────────
 
 
 class SuperadminBillingStoreRow(_Strict):
@@ -180,30 +104,6 @@ class SuperadminBillingOverviewResponse(_Strict):
     retention_queue: list[SuperadminBillingStoreRow]
     recent_cancels: list[SuperadminBillingStoreRow]
     webhook_stats: dict[str, int]
-
-
-class SuperadminEmailEventRow(_Strict):
-    id: int
-    to_addr: str
-    event_type: str
-    bounce_type: str
-    message_id: str
-    created_at: str
-
-
-class SuperadminSuppressedAddress(_Strict):
-    user_id: int
-    username: str
-    email: str | None
-    bounced_at: str
-
-
-class SuperadminEmailLogResponse(_Strict):
-    rows: list[SuperadminEmailEventRow]
-    total: int
-    page: int
-    total_pages: int
-    suppressed: list[SuperadminSuppressedAddress]
 
 
 # ── Setup progress per store ─────────────────────────────────────
@@ -276,113 +176,9 @@ class SuperadminDrillTeamMember(_Strict):
     last_login_at: str
 
 
-class SuperadminDrillRosterRow(_Strict):
-    id: int
-    name: str
-    is_active: bool
-
-
-class SuperadminDrillTransfer(_Strict):
-    id: int
-    send_date: str
-    sender_name: str
-    recipient_name: str
-    company: str
-    send_amount: float
-    fee: float
-    total_collected: float
-    status: str
-    created_at: str
-
-
-class SuperadminDrillStats(_Strict):
-    transfer_count: int
-    volume: float
-    fees: float
-
-
 class SuperadminStoreDrillResponse(_Strict):
     store: SuperadminDrillStore
     team: list[SuperadminDrillTeamMember]
-    roster: list[SuperadminDrillRosterRow]
-    recent_transfers: list[SuperadminDrillTransfer]
-    stats_30d: SuperadminDrillStats
-
-
-class SuperadminStoreAuditLogResponse(_Strict):
-    rows: list[AdminAuditRow]
-    total: int
-    page: int
-    per_page: int
-    total_pages: int
-
-
-# ── System health ────────────────────────────────────────────────
-
-
-class SuperadminDbHealth(_Strict):
-    ok: bool
-    error: str
-    total_users: int
-    total_stores: int
-    total_transfers: int
-
-
-class SuperadminStripeHealth(BaseModel):
-    """``check_stripe_integration()``. Which keys appear depends on
-    how far the probe got (no key, Stripe down, fully checked), so
-    every field past ``ok`` is optional and extra keys pass."""
-
-    model_config = ConfigDict(extra="allow")
-
-    ok: bool
-    error: str = ""
-    env: dict[str, bool] | None = None
-    price_ok: dict[str, bool] | None = None
-    price_errors: dict[str, str] | None = None
-    fc_ok: bool | None = None
-    fc_error: str | None = None
-    key_pair_match: bool | None = None
-    account_id: str | None = None
-    account_email: str | None = None
-    mode: str | None = None
-
-
-class SuperadminEmailHealth(_Strict):
-    configured: bool
-    error: str = ""
-    status: str | None = None
-    recent_events: dict[str, int] | None = None
-    suppressed_count: int | None = None
-    last_event_at: str | None = None
-
-
-class SuperadminQueueHealth(_Strict):
-    enabled: bool
-    redis_configured: bool
-
-
-class SuperadminRateLimitHealth(_Strict):
-    enabled: bool
-
-
-class SuperadminEnvInfo(_Strict):
-    python_version: str
-    platform: str
-    server_time: str
-    database_url_set: bool
-    secret_key_set: bool
-    sentry_dsn_set: bool
-    webauthn_rp_id: str
-
-
-class SuperadminSystemHealthResponse(_Strict):
-    db: SuperadminDbHealth
-    stripe: SuperadminStripeHealth
-    email: SuperadminEmailHealth
-    queue: SuperadminQueueHealth
-    rate_limiting: SuperadminRateLimitHealth
-    env: SuperadminEnvInfo
 
 
 # ── Store actions ────────────────────────────────────────────────
@@ -428,18 +224,3 @@ class SuperadminStoreEmailResponse(_Strict):
     ok: bool
     sent_to: list[str]
     total: int
-
-
-# ── BI report drilldown ──────────────────────────────────────────
-
-
-class SuperadminReportDrilldownResponse(BaseModel):
-    """``GET /superadmin/reports/{slug}`` — generic across ~20
-    reports: the SPA builds its KPIs from ``totals`` and its columns
-    from the first row's keys. Some reports add extra top-level keys
-    (a series beside the totals), so extras pass."""
-
-    model_config = ConfigDict(extra="allow")
-
-    rows: list[dict[str, Any]]
-    totals: dict[str, Any]

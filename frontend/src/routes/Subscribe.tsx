@@ -224,8 +224,8 @@ export default function Subscribe() {
                   )}
                 </div>
                 <p className={styles.tilePrice}>
-                  <span className={styles.mono}>{p.price}</span>{" "}
-                  <span className={styles.cadence}>{p.cadence}</span>
+                  <span className="ds-mono">{p.price}</span>{" "}
+                  <span className="ds-muted">{p.cadence}</span>
                 </p>
                 <p className={styles.tileBlurb}>{p.blurb}</p>
                 <Button

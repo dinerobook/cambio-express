@@ -38,7 +38,7 @@ def active_announcements(
     rows = (
         db.query(Announcement)
           .filter_by(is_active=True)
-          .order_by(Announcement.created_at.desc())
+          .order_by(Announcement.created_at.desc(), Announcement.id.desc())
           .all()
     )
     windowed = []

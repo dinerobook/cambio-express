@@ -1,8 +1,15 @@
+/* Settings → Billing: the tab's sections, stacked like a page's. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
 /* Page-specific styles for AdminSubscription.tsx. */
 
 .twoColGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 1.25rem;
   margin-bottom: 1.5rem;
 }
@@ -76,7 +83,7 @@
 
 .addonGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 1rem;
 }
 
@@ -155,11 +162,6 @@
   margin: 0;
   margin-bottom: 0.75rem;
   font-weight: 600;
-}
-
-.addonsHeading {
-  font-size: 1.1rem;
-  margin: 1.5rem 0 0.75rem;
 }
 
 .resubLink {

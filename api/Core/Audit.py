@@ -46,12 +46,10 @@ from sqlalchemy.orm import Session
 
 from api.Modules.Audit.Models import (
     OperatorAuditLog,
-    OwnerAuditLog,
     SuperadminAuditLog,
 )
 from api.Modules.Audit.Services.recorder import (
     record_operator_action,
-    record_owner_action,
     record_superadmin_action,
 )
 
@@ -86,7 +84,8 @@ def operator_display_name(
     by = str(claims.get("impersonator_name") or "").strip() or (
         f"#{claims.get('impersonated_by')}"
     )
-    suffix = f" (via superadmin {by})"
+    kind = "staff" if claims.get("impersonator_role") == "staff" else "superadmin"
+    suffix = f" (via {kind} {by})"
     room = max(0, _USER_NAME_MAX - len(suffix))
     return own[:room] + suffix
 
@@ -108,8 +107,7 @@ def audit_operator(
 
     Pulls ``user_id``, ``user_name``, ``user_role``, and
     ``store_id`` out of ``claims`` — falls through to the
-    explicit ``store_id`` kwarg when not in claims (owners who
-    operate cross-store).
+    explicit ``store_id`` kwarg when not in claims.
 
     ``actor`` is the acting ``User`` row when the route already
     loaded it (owner routes): its id, name and role go on the row,
@@ -165,30 +163,6 @@ def audit_superadmin(
         db,
         admin_id=user.id,
         admin_name=user.full_name or user.username or "",
-        action=action,
-        target_type=target_type,
-        target_id=target_id,
-        details=details,
-    )
-
-
-def audit_owner(
-    db: Session,
-    user: Any,
-    *,
-    action: str,
-    target_type: str = "",
-    target_id: str = "",
-    details: str = "",
-) -> OwnerAuditLog:
-    """Record an owner-umbrella action, sourcing identity from the
-    resolved ``User`` row (the owner principal already loaded for the
-    route's permission gate). Use for owner mutations that span the
-    umbrella rather than one store. Returns the unsaved row."""
-    return record_owner_action(
-        db,
-        owner_id=user.id,
-        owner_name=user.full_name or user.username or "",
         action=action,
         target_type=target_type,
         target_id=target_id,

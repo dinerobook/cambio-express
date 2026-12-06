@@ -9,7 +9,7 @@ import { useSignOut } from "./useSignOut";
 
 // Sign out ends the session on the server too (POST /auth/logout
 // revokes the refresh row), and leaves nothing of the last person on
-// the device: identity hint, PWA refresh fallback, an owner's
+// the device: identity hint, PWA refresh fallback, the
 // remembered store, the query cache. It lands on /login even when
 // the server can't be reached.
 

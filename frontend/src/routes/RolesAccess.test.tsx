@@ -75,6 +75,7 @@ const usersResponse = {
 
 const fetchRoleMembers = vi.fn();
 const updateAccessRole = vi.fn();
+const deleteAccessRole = vi.fn();
 const saveBuiltinRole = vi.fn();
 
 vi.mock("../api/roles", async (importOriginal) => ({
@@ -88,7 +89,7 @@ vi.mock("../api/roles", async (importOriginal) => ({
   fetchRoleMembers: (...args: unknown[]) => fetchRoleMembers(...args),
   updateAccessRole: (...args: unknown[]) => updateAccessRole(...args),
   createAccessRole: vi.fn(),
-  deleteAccessRole: vi.fn(),
+  deleteAccessRole: (...args: unknown[]) => deleteAccessRole(...args),
   assignAccessRole: vi.fn(),
   saveBuiltinRole: (...args: unknown[]) => saveBuiltinRole(...args),
   resetBuiltinRole: vi.fn(),
@@ -124,6 +125,7 @@ function renderAt(path: string) {
 }
 
 beforeEach(() => {
+  deleteAccessRole.mockReset();
   fetchRoleMembers.mockReset();
   updateAccessRole.mockReset();
   saveBuiltinRole.mockReset();
@@ -158,13 +160,15 @@ describe("Roles & access list", () => {
     expect(within(section).getByText("Save as role")).toBeInTheDocument();
   });
 
-  it("offers Edit on the Employee role but only View on Admin", () => {
+  it("opens every role from its row; a built-in role has no Delete", () => {
     renderAt("/team/roles");
+    // The row opens the role (UI-STANDARDS §7 "Opening a row"); the
+    // role's own page decides edit or view.
+    expect(screen.getByRole("button", { name: "Open Admin" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open Employee" })).toBeInTheDocument();
     const admin = screen.getByText("Admin").closest("tr")!;
-    expect(within(admin).getByText("View")).toBeInTheDocument();
     expect(within(admin).queryByText("Delete")).not.toBeInTheDocument();
-    const employee = screen.getByText("Employee").closest("tr")!;
-    expect(within(employee).getByText("Edit")).toBeInTheDocument();
+    expect(within(admin).getByText("Duplicate")).toBeInTheDocument();
   });
 
   it("draws every area against every role on the by-area tab", () => {
@@ -178,6 +182,32 @@ describe("Roles & access list", () => {
     expect(
       screen.getByLabelText("Admin, Money transfers, Delete: yes"),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Deleting a saved role", () => {
+  it("a role someone still has says who and offers no Delete", async () => {
+    // Owner, 2026-12-04: a role still given to someone is not deleted.
+    renderAt("/team/roles");
+    const lead = screen.getByText("Shift lead").closest("tr")!;
+    await userEvent.click(within(lead).getByText("Delete"));
+    expect(
+      await screen.findByText(/This role is still given to Ben\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete role" }))
+      .not.toBeInTheDocument();
+    expect(deleteAccessRole).not.toHaveBeenCalled();
+  });
+
+  it("an empty role asks, then deletes", async () => {
+    deleteAccessRole.mockResolvedValue({ deleted: "Nobody's role" });
+    renderAt("/team/roles");
+    const empty = screen.getByText("Nobody's role").closest("tr")!;
+    await userEvent.click(within(empty).getByText("Delete"));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Delete role" }),
+    );
+    await waitFor(() => expect(deleteAccessRole).toHaveBeenCalledWith(2));
   });
 });
 

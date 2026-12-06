@@ -14,6 +14,7 @@
 > | [`api/Modules/Notifications/`](api/Modules/Notifications/CLAUDE.md) | the top-bar bell: how items are built, how to add one |
 > | [`api/Modules/StoreBook/`](api/Modules/StoreBook/CLAUDE.md) | the store daily book: its lines, the register's day close on them (opt-in, never over a typed number), and the chart of accounts that says which line each register department goes to |
 > | [`api/Modules/Fuel/`](api/Modules/Fuel/CLAUDE.md) | the fuel book (opt-in `fuel_book`): gallons sold by grade from the register, deliveries and the closing stick typed, book inventory and over / short; a blend (Plus) has no tank; a day nobody stuck never opens the next at 0 |
+> | [`api/Modules/Staff/`](api/Modules/Staff/CLAUDE.md) | platform staff: the superadmin makes staff roles from every superadmin feature (`STAFF_AREAS`) and staff logins; every `/superadmin` route asks `require_platform(area, action)`, never `role == "superadmin"`; one untouchable superadmin, a staff user gives only what they hold, delete reaches downward only; a staff role has a Platform and a Store tab, and a staff user signed in as a store login gets only what that login may do AND the Store tab allows (`has_permission`); the team is the Team tab of the ONE superadmin Users page (Stores · Team · Team roles), and there is no support role (those logins are staff) |
 > | [`frontend/`](frontend/CLAUDE.md) | design system, UI standards, OpenAPI types, the SPA checks CI runs |
 > | [`alembic/`](alembic/CLAUDE.md) | migrations and table naming |
 > | [`desktop/windows/`](desktop/windows/README.md) | the Check Desk Windows app (check cashing window + Excella scanner) |
@@ -33,7 +34,8 @@ A multi-tenant bookkeeping SaaS for money-service businesses (MSBs —
 small shops that send remittances via Intermex / Maxi / Barri and keep
 a daily cash ledger + monthly P&L), pivoting toward a back office for
 convenience stores and gas stations. Each **Store** has admins +
-employees; multi-store **Owners** connect via invite codes; the
+employees (a store's owner is an Admin; there is no owner role); one
+login can work at several stores, with a role at each; the
 platform runs under one **Superadmin**.
 
 **It is live with paying customers. Every merge to `main` deploys
@@ -88,12 +90,18 @@ is in the file named after the arrow.
 
 1. **Design system is the source of truth** — dark by default, neon
    `#3fff00` the only accent, Space Grotesk + Inter + JetBrains Mono,
-   semantic `--db-*` tokens, reuse the kit before building.
+   semantic `--db-*` tokens, reuse the kit before building. Nothing
+   overflows its box: pills are the kit `<Pill>`, tables fill their
+   card inside `.ds-table-scroll`, auto-fit grids use
+   `minmax(min(X, 100%), 1fr)`.
    → `frontend/CLAUDE.md`, `docs/design-system/UI-STANDARDS.md`
 2. **Sidebar** is ONE table, `NAV` in
    `frontend/src/components/navConfig.tsx`; a new page joins exactly
    one group and gets its access row in `frontend/src/lib/access.ts`.
-   A store's work is grouped by business: MSB and Retail.
+   Every role gets one group order: Dashboard · the work · People ·
+   Money · Reports · Setup · Account, each person seeing only what
+   they may open. A store's work is grouped by business: MSB and
+   Retail.
    The Developer group shows only while a superadmin impersonates
    the store (read-only tools; the server refuses everyone else).
    A separate app (check cashing) has its own table (`CHECK_NAV`)
@@ -110,7 +118,7 @@ is in the file named after the arrow.
    so `purge_expired_stores()` cascades. → `api/CLAUDE.md`
 5. **Customer upsert** — `find_or_upsert_customer()` is the only path
    that creates or updates `Customer` rows from the transfer form,
-   scoped to the owner umbrella. → `api/CLAUDE.md`,
+   shared across linked stores (`sibling_store_ids`). → `api/CLAUDE.md`,
    `api/Modules/Transfers/INVARIANTS.md`
 6. **Feature flags** — `store_feature_enabled()` resolves per-store →
    global default → fail-open; declare defaults in
@@ -136,7 +144,8 @@ is in the file named after the arrow.
     (`api/Modules/Auth/Services/totp.py`) is the single role gate; a
     browser remembered on the 2FA step skips the code for 30 days,
     after the password, never instead of it; a passkey login (not
-    built yet) is the one future carve-out.
+    built yet) is the one future carve-out. `LOCAL_2FA_OFF=1` skips it
+    on a developer's computer only, never on a deployed server.
     → `api/Modules/Auth/CLAUDE.md`
 14. **Every paginated table live-searches** through
     `useUrlFilterState` (300 ms, 2-char minimum, filters in the URL)
@@ -155,6 +164,8 @@ is in the file named after the arrow.
     every request. The view-only **Accountant** role has fixed grants
     and a route list checked in `get_principal`; a new route is
     refused to it until listed in `api/Core/Permissions/accountant.py`.
+    Every store capability is its own permission box, never a role
+    check or a broader area (Auth INVARIANTS).
     → `api/Modules/Auth/CLAUDE.md`
 19. **A store id from the client is a request, not a scope** — run it
     through `authorize_store_id(s)` (`api.Core.StoreScope`).
@@ -176,6 +187,14 @@ is in the file named after the arrow.
     plus its `BELL_ITEMS` row, never a new top-bar banner; items are
     worked out live, only dismissals (one store day) are stored.
     → `api/Modules/Notifications/CLAUDE.md`, UI-STANDARDS §11
+25. **Add opens a popup, not a page** — in every portal, Add is a
+    `<Modal>` on the page that lists the thing; only forms with line
+    items, running money entry, a whole permission grid or a desk-app
+    screen keep a `/new` page (the table in UI-STANDARDS; the guard in
+    `consistencyGuards.test.ts`). An old `/new` link redirects with
+    `?add=1`. Editing stays on the record's page when it has tabs or
+    history, with the same fields component. → UI-STANDARDS §2
+    "Popup or page"
 
 Money modules carry an `INVARIANTS.md` (Auth, BankSync, CheckCashing,
 DailyBook, Monthly, Transfers). It loads with that module's `CLAUDE.md`; the SPA

@@ -39,6 +39,10 @@
 }
 
 .todo {
+  /* The link around the kit <Pill> may shrink, so the pill wraps
+     inside the tile on a phone instead of running past it. */
+  min-width: 0;
+  max-width: 100%;
   text-decoration: none;
 }
 

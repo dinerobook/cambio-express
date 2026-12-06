@@ -27,6 +27,9 @@ from api.Modules.Auth.Controllers import (
 from api.Modules.Auth.Models import User
 from api.Modules.Auth.Services import resolve_superadmin_user
 from api.Modules.Auth.Services.principal import revoke_refresh_tokens
+from api.Modules.Staff.Services import (
+    limit_store_permissions, platform_user, require_platform,
+)
 from api.Core.Permissions.matrix_update import (
     GlobalPermissionMatrix, NamedStorePermissionMatrix,
     PermissionMatrixBody, ResetRoleBody, apply_matrix_reset,
@@ -38,30 +41,23 @@ from api.Modules.Superadmin.Requests.responses import (
     SuperadminChangeRoleResponse,
     SuperadminClearRetentionResponse,
     SuperadminDashboardResponse,
-    SuperadminEmailLogResponse,
     SuperadminImpersonateResponse,
-    SuperadminPlatformUserResponse,
-    SuperadminReportDrilldownResponse,
     SuperadminRetentionDryRunResponse,
     SuperadminRevokeSessionsResponse,
     SuperadminSetupProgressResponse,
-    SuperadminStoreAuditLogResponse,
     SuperadminStoreDrillResponse,
     SuperadminStoreEmailResponse,
-    SuperadminSystemHealthResponse,
     SuperadminTempPasswordResponse,
     SuperadminToggleActiveResponse,
     SuperadminUserListResponse,
 )
 from api.Modules.Superadmin.Requests import (
     DiscountCodeListResponse,
-    PlatformUserCreateRequest,
     SuperadminBulkActionRequest,
     SuperadminChangeRoleRequest,
     SuperadminCompPlanRequest,
     SuperadminCompPlanResponse,
     SuperadminExtendTrialRequest,
-    SuperadminImpersonateRequest,
     SuperadminExtendTrialResponse,
     SuperadminMaintenanceRequest,
     SuperadminStoreEmailRequest,
@@ -74,12 +70,10 @@ from api.Modules.Superadmin.Requests import (
     SuperadminAnomalyRow,
     SuperadminAuditListResponse,
     SuperadminAuditRow,
-    SuperadminReportCategory,
-    SuperadminReportListResponse,
-    SuperadminReportRow,
-    SuperadminOwnerLinkCreateRequest,
-    SuperadminOwnerLinkListResponse,
-    SuperadminOwnerLinkRow,
+    SuperadminStoreMemberCreateRequest,
+    SuperadminStoreMemberListResponse,
+    SuperadminStoreMemberRow,
+    SuperadminStoreMemberUpdateRequest,
     SuperadminStoreCreateRequest,
     SuperadminStoreCreditRequest,
     SuperadminStoreCreditResponse,
@@ -105,14 +99,22 @@ from api.Modules.Superadmin.Services.comp import (
 router = APIRouter()
 
 
-# CSV exports register first so `/reports/{slug}.csv` matches before
-# the JSON drilldown's open-ended `/reports/{slug}` catch-all
-# (Starlette picks the first declared route that matches).
-from api.Modules.Reports.Controllers.csv_export import (  # noqa: E402
-    register_superadmin as _register_superadmin_csv,
-)
+def _gate(db: Session, claims: dict[str, Any], area: str, action: str) -> User:
+    """The superadmin, or a staff login whose role allows
+    ``area.action`` (api/Modules/Staff). Returns the caller's row."""
+    return require_platform(db, claims, area, action)
 
-_register_superadmin_csv(router)
+
+_STORE_ROLES = ("admin", "employee", "accountant")
+
+
+def _require_store_login_for_staff(actor: User, target: User) -> None:
+    """A staff user acts on store logins only: never the superadmin
+    or another staff login (those are managed on the Users page's
+    Team tab, downward only). Shown as not found, the way a login
+    outside one's reach does not exist for them."""
+    if actor.role != "superadmin" and (target.role or "") not in _STORE_ROLES:
+        raise HTTPException(status_code=404, detail="User not found")
 
 
 def _require_superadmin(claims: dict[str, Any]) -> None:
@@ -199,98 +201,13 @@ def dashboard_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """Platform-wide KPIs, signup trends, plan breakdown, transfer
-    volume, and recent activity for the superadmin dashboard."""
-    _require_superadmin(claims)
+    """The platform dashboard's store counts: every store, the ones not
+    disabled, and the stores on a trial, a paid plan or no plan."""
+    _gate(db, claims, "sa_dashboard", "read")
     from api.Modules.Superadmin.Services.dashboard import (
-        superadmin_dashboard_context,
+        superadmin_dashboard_counts,
     )
-    ctx = superadmin_dashboard_context(db)
-    activity = []
-    for a in ctx.get("activity", []):
-        activity.append({
-            "when": a["when"].isoformat() if a["when"] else "",
-            "kind": a["kind"],
-            "store_name": a["store_name"],
-            "detail": a["detail"],
-            "plan": a["plan"],
-        })
-    return {
-        "total_stores": ctx["total_stores"],
-        "active_count": ctx["active_count"],
-        "trial_count": ctx["trial_count"],
-        "paid_count": ctx["paid_count"],
-        "inactive_count": ctx["inactive_count"],
-        "estimated_mrr": ctx["estimated_mrr"],
-        "new_stores_30d": ctx["new_stores_30d"],
-        "new_stores_delta": ctx["new_stores_delta"],
-        "churn_30d": ctx["churn_30d"],
-        "churn_delta": ctx["churn_delta"],
-        "basic_count": ctx["basic_count"],
-        "pro_count": ctx["pro_count"],
-        "basic_monthly": ctx["basic_monthly"],
-        "basic_yearly": ctx["basic_yearly"],
-        "pro_monthly": ctx["pro_monthly"],
-        "pro_yearly": ctx["pro_yearly"],
-        "basic_monthly_mrr": ctx["basic_monthly_mrr"],
-        "basic_yearly_mrr": ctx["basic_yearly_mrr"],
-        "pro_monthly_mrr": ctx["pro_monthly_mrr"],
-        "pro_yearly_mrr": ctx["pro_yearly_mrr"],
-        "signup_labels": ctx["signup_labels"],
-        "signup_direct": ctx["signup_direct"],
-        "signup_referral": ctx["signup_referral"],
-        "plan_dist": ctx["plan_dist"],
-        "volume_by_company": ctx["volume_by_company"],
-        "total_volume_30d": ctx["total_volume_30d"],
-        "total_transfers_30d": ctx["total_transfers_30d"],
-        "top_referrers": ctx["top_referrers"],
-        "direct_signups": ctx["direct_signups"],
-        "referral_signups": ctx["referral_signups"],
-        "activity": activity,
-        "mrr_trend": _compute_mrr_trend(db),
-    }
-
-
-def _compute_mrr_trend(db: Session) -> dict[str, Any]:
-    """Approximate MRR for each of the last 12 months.
-
-    Uses current paid-store counts as of today — doesn't track
-    historical plan changes. Good enough for a trend chart until
-    we add a monthly MRR snapshot table."""
-    from datetime import date, timedelta
-    from api.Modules.Superadmin.Services.dashboard import compute_mrr
-    from api.Modules.Tenancy.Models import Store
-
-    today = date.today()
-    labels: list[str] = []
-    values: list[int] = []
-    for i in range(11, -1, -1):
-        d = today.replace(day=1) - timedelta(days=i * 30)
-        month_end = d.replace(day=28)
-        stores = (
-            db.query(Store.plan, Store.billing_cycle)
-            .filter(
-                Store.created_at <= month_end,
-                Store.plan.in_(["basic", "pro"]),
-            )
-            .all()
-        )
-        bm = by = pm = py_ = 0
-        for plan, cycle in stores:
-            if plan == "basic":
-                if cycle == "yearly":
-                    by += 1
-                else:
-                    bm += 1
-            elif plan == "pro":
-                if cycle == "yearly":
-                    py_ += 1
-                else:
-                    pm += 1
-        _, _, _, _, total = compute_mrr(bm, by, pm, py_)
-        labels.append(d.strftime("%b %Y"))
-        values.append(total)
-    return {"labels": labels, "values": values}
+    return superadmin_dashboard_counts(db)
 
 
 # ── Maintenance mode ───────────────────────────────────────
@@ -304,7 +221,7 @@ def get_maintenance_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_maintenance", "read")
     from api.Modules.Superadmin.Models import get_setting
     enabled = get_setting(db, "maintenance_mode", "false") == "true"
     message = get_setting(db, "maintenance_message", "")
@@ -320,9 +237,9 @@ def set_maintenance_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_maintenance", "update")
     from api.Modules.Superadmin.Models import set_setting
-    sa = resolve_superadmin_user(db, claims)
+    sa = platform_user(db, claims)
     enabled = body.enabled
     message = body.message
     set_setting(db, "maintenance_mode", "true" if enabled else "false")
@@ -351,7 +268,7 @@ def get_permissions_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
     """Return the full RBAC matrix for the editor."""
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_permissions", "read")
     from api.Core.Permissions import get_global_matrix
     return get_global_matrix()
 
@@ -369,11 +286,11 @@ def update_permissions_route(
     every store inherits unless it has its own row for the role.
     Every active login of an affected role, at every store, is
     signed out."""
-    _require_superadmin(claims)
-    sa = resolve_superadmin_user(db, claims)
+    _gate(db, claims, "sa_permissions", "update")
+    sa = platform_user(db, claims)
     affected = apply_matrix_update(
         db, store_id=None, matrix=body.matrix,
-        editable_roles=("admin", "employee", "owner"),
+        editable_roles=("employee",),
     )
     _audit_and_commit(
         db, sa,
@@ -399,11 +316,16 @@ def list_users_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """List all users across all stores with search + filters."""
-    _require_superadmin(claims)
+    """Every store login across all stores, with search + filters:
+    the Users page's Stores tab. The superadmin and staff logins are
+    on its Team tab (``/superadmin/staff``), for everyone (owner,
+    2026-12-05: one Users page)."""
+    _gate(db, claims, "sa_users", "read")
     from api.Modules.Superadmin.Repositories import list_users_with_store_query
     from api.Modules.Tenancy.Models import User
-    query = list_users_with_store_query(db)
+    query = list_users_with_store_query(db).filter(
+        User.deleted_at.is_(None), User.role.in_(_STORE_ROLES),
+    )
     if q:
         needle = f"%{q}%"
         query = query.filter(
@@ -445,40 +367,26 @@ def change_user_role_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """Change a user's role. Valid roles: admin, employee, owner.
+    """Change a user's role. Valid roles: admin, employee.
 
     Ends the person's sessions (their next call signs them out and
     the new role applies at the next login, the same as the store-
-    admin path). Promoting to ``owner`` also links their home store
-    into the owner umbrella, the shape self-service signup and the
-    store-create route produce, so the store switcher works at
-    once."""
-    _require_superadmin(claims)
-    from api.Modules.Tenancy.Models import StoreOwnerLink, User
+    admin path)."""
+    actor = _gate(db, claims, "sa_users", "update")
+    from api.Modules.Tenancy.Models import User
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
     if user.role == "superadmin":
         raise HTTPException(status_code=403, detail="Cannot change superadmin role")
-    if user.role == "support":
-        # Store-less platform login — converting it to a store role
-        # would leave store_id=NULL on a role that requires one.
-        # Deactivate + recreate instead.
-        raise HTTPException(status_code=403, detail="Cannot change support role")
+    _require_store_login_for_staff(actor, user)
+    if user.role == "staff":
+        # A staff login's role is a staff role, set on the Staff page.
+        raise HTTPException(status_code=403, detail="Cannot change staff role")
     new_role = body.role
-    sa = resolve_superadmin_user(db, claims)
+    sa = platform_user(db, claims)
     old_role = user.role
     user.role = new_role
-    linked = False
-    if new_role == "owner" and user.store_id is not None:
-        exists = (
-            db.query(StoreOwnerLink)
-              .filter_by(owner_id=user.id, store_id=user.store_id)
-              .first()
-        )
-        if exists is None:
-            db.add(StoreOwnerLink(owner_id=user.id, store_id=user.store_id))
-            linked = True
     revoked = revoke_refresh_tokens(db, user_id=user.id)
     _audit_and_commit(
         db, sa,
@@ -486,67 +394,10 @@ def change_user_role_route(
         target_id=str(user.id),
         details=(
             f"User {user.username}: {old_role} → {new_role}"
-            + (" (home store linked to the owner umbrella)" if linked else "")
-            + f"; {revoked} sessions ended"
+            f"; {revoked} sessions ended"
         ),
     )
     return {"ok": True, "role": new_role}
-
-
-@router.post(
-    "/platform-users", status_code=201, response_model=None,
-    responses={201: {"model": SuperadminPlatformUserResponse}},
-)
-def create_platform_user_route(
-    body: PlatformUserCreateRequest,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict[str, Any]:
-    """Create a store-less platform login with the tickets-only
-    ``support`` role. Superadmin only; the role is fixed server-
-    side. Support signs in with password only (no TOTP) but its
-    refresh chain hard-expires 7 days after login — see
-    ``refresh_ttl_for_role``.
-
-    Username must be unique across the WHOLE platform (not just
-    among platform users): the cross-store login lookup is
-    first-match-by-username, so a collision with any store user
-    would shadow one of the two accounts."""
-    _require_superadmin(claims)
-    sa = resolve_superadmin_user(db, claims)
-    from api.Modules.Tenancy.Models import User
-    username = body.username.strip()
-    if db.query(User).filter(User.username == username).first() is not None:
-        raise HTTPException(
-            status_code=409, detail="Username is already taken.",
-        )
-    user = User(
-        username=username,
-        full_name=body.full_name.strip(),
-        email=body.email.strip(),
-        role="support",
-        store_id=None,
-        is_active=True,
-    )
-    user.set_password(body.password)
-    db.add(user)
-    db.flush()
-    _audit_and_commit(
-        db, sa,
-        "create_platform_user",
-        target_id=str(user.id),
-        details=f"Support login {user.username!r} created",
-    )
-    return {
-        "ok": True,
-        "user": {
-            "id": user.id,
-            "username": user.username,
-            "full_name": user.full_name or "",
-            "email": user.email or "",
-            "role": user.role,
-        },
-    }
 
 
 @router.post(
@@ -559,14 +410,15 @@ def toggle_user_active_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
     """Enable / disable a user account."""
-    _require_superadmin(claims)
+    actor = _gate(db, claims, "sa_user_active", "update")
     from api.Modules.Tenancy.Models import User
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
     if user.role == "superadmin":
         raise HTTPException(status_code=403, detail="Cannot disable superadmin")
-    sa = resolve_superadmin_user(db, claims)
+    _require_store_login_for_staff(actor, user)
+    sa = platform_user(db, claims)
     user.is_active = not user.is_active
     # Disabling ends the sessions too: the live-principal check
     # already refuses the next call, and the refresh rows must not
@@ -594,14 +446,15 @@ def reset_2fa_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
     """Force-clear a user's TOTP enrollment so they can re-enroll."""
-    _require_superadmin(claims)
+    actor = _gate(db, claims, "sa_user_2fa", "update")
     from api.Modules.Tenancy.Models import User
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
     if user.role == "superadmin":
         raise HTTPException(status_code=403, detail="Cannot reset superadmin 2FA via API")
-    sa = resolve_superadmin_user(db, claims)
+    _require_store_login_for_staff(actor, user)
+    sa = platform_user(db, claims)
     user.totp_secret = None
     user.totp_enrolled_at = None
     _audit_and_commit(
@@ -623,7 +476,7 @@ def force_password_reset_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
     """Reset a user's password to a random temporary one and return it."""
-    _require_superadmin(claims)
+    actor = _gate(db, claims, "sa_user_password", "update")
     from api.Modules.Tenancy.Models import User
     import secrets
     user = db.get(User, user_id)
@@ -631,7 +484,8 @@ def force_password_reset_route(
         raise HTTPException(status_code=404, detail="User not found")
     if user.role == "superadmin":
         raise HTTPException(status_code=403, detail="Cannot reset superadmin password via API")
-    sa = resolve_superadmin_user(db, claims)
+    _require_store_login_for_staff(actor, user)
+    sa = platform_user(db, claims)
     temp_pw = secrets.token_urlsafe(12)
     user.set_password(temp_pw)
     # A reset password ends every session the old one opened — the
@@ -665,7 +519,7 @@ def revoke_user_sessions_route(
     role-wide revoke path on `PUT /superadmin/permissions`, which
     already exists.
     """
-    _require_superadmin(claims)
+    actor = _gate(db, claims, "sa_user_sessions", "update")
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
@@ -674,8 +528,9 @@ def revoke_user_sessions_route(
             status_code=403,
             detail="Cannot revoke superadmin sessions via API",
         )
+    _require_store_login_for_staff(actor, user)
     revoked = revoke_refresh_tokens(db, user_id=user.id)
-    sa = resolve_superadmin_user(db, claims)
+    sa = platform_user(db, claims)
     _audit_and_commit(
         db, sa, "revoke_user_sessions",
         target_id=str(user.id),
@@ -738,7 +593,6 @@ def stop_impersonation_route(
 )
 def impersonate_route(
     response: Response,
-    body: SuperadminImpersonateRequest | None = None,
     user_id: int = Path(..., ge=1),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
@@ -762,11 +616,10 @@ def impersonate_route(
     would 401 every call and the superadmin would only see a login
     bounce. Enable the login first, impersonate, disable again.
 
-    ``mode: read_only`` adds ``impersonation_mode = read_only`` and
-    ``api.Core.ReadOnlyImpersonation`` refuses every write on the
-    token — look, never touch."""
-    _require_superadmin(claims)
-    body = body or SuperadminImpersonateRequest()
+    There is one kind of session: the person's own (owner,
+    2026-12-02, no view-only sign-in). Platform staff need the one
+    switch ``sa_impersonate`` and sign in only as store logins."""
+    actor = _gate(db, claims, "sa_impersonate", "update")
     from api.Modules.Auth.Services.jwt_issuer import JWTIssuer, issue_access_token
     from api.Modules.Auth.Services.login import permissions_for
     from api.Modules.Tenancy.Models import User
@@ -775,6 +628,7 @@ def impersonate_route(
         raise HTTPException(status_code=404, detail="User not found")
     if user.role == "superadmin":
         raise HTTPException(status_code=403, detail="Cannot impersonate superadmin")
+    _require_store_login_for_staff(actor, user)
     if not user.is_active:
         raise HTTPException(
             status_code=409,
@@ -783,14 +637,20 @@ def impersonate_route(
                 "Enable it first, then sign in as them."
             ),
         )
-    sa = resolve_superadmin_user(db, claims)
+    sa = actor
+    # A staff user gets only what the login may do AND their role's
+    # Store tab allows; the server enforces it on every call
+    # (``has_permission``), this keeps the token's list the same.
     issuer = JWTIssuer(
         sub=user.id,
         role=user.role or "employee",
         store_id=user.store_id,
-        permissions=permissions_for(
-            user.role or "employee", db,
-            store_id=user.store_id, user_id=user.id,
+        permissions=limit_store_permissions(
+            {"impersonator_role": sa.role or "", "impersonated_by": sa.id},
+            permissions_for(
+                user.role or "employee", db,
+                store_id=user.store_id, user_id=user.id,
+            ),
         ),
         full_name=user.full_name or "",
         username=user.username,
@@ -798,9 +658,9 @@ def impersonate_route(
     extra: dict[str, Any] = {
         "impersonated_by": sa.id,
         "impersonator_name": sa.full_name or sa.username or "",
+        # "superadmin" or "staff": the audit suffix names which.
+        "impersonator_role": sa.role or "",
     }
-    if body.mode == "read_only":
-        extra["impersonation_mode"] = "read_only"
     token = issue_access_token(
         issuer, ttl_seconds=IMPERSONATION_TTL_SECONDS, extra=extra,
     )
@@ -810,7 +670,6 @@ def impersonate_route(
         target_id=str(user.id),
         details=(
             f"User {user.username} (role={user.role}, store_id={user.store_id})"
-            + (" read-only" if body.mode == "read_only" else "")
         ),
     )
     set_access_token_cookie(response, token)
@@ -842,7 +701,7 @@ def billing_overview_route(
 ) -> dict[str, Any]:
     """Billing health: trials expiring, grace, retention queue,
     recent cancellations, webhook events."""
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_billing", "read")
     from datetime import timedelta
     from api.Modules.Billing.Services.trial import get_trial_status
     from api.Modules.Superadmin.Repositories import list_all_stores
@@ -902,55 +761,6 @@ def billing_overview_route(
     }
 
 
-# ── Email log ──────────────────────────────────────────────
-
-
-@router.get(
-    "/email-log", response_model=None,
-    responses={200: {"model": SuperadminEmailLogResponse}},
-)
-def email_log_route(
-    q: str | None = Query(None),
-    event_type: str | None = Query(None),
-    pagination: PaginationParams = Depends(pagination_dep),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict[str, Any]:
-    """Paginated email event log with search + type filter."""
-    _require_superadmin(claims)
-    from api.Modules.Tenancy.Models import User
-    from api.Modules.Superadmin.Repositories import email_events_query
-
-    query = email_events_query(db, search=q, event_type=event_type)
-
-    # Suppressed addresses
-    suppressed = (
-        db.query(User.id, User.username, User.email, User.email_bounced_at)
-        .filter(User.email_bounced_at.isnot(None))
-        .all()
-    )
-    suppressed_rows = [
-        {"user_id": u.id, "username": u.username, "email": u.email,
-         "bounced_at": _iso(u.email_bounced_at)}
-        for u in suppressed
-    ]
-
-    def _row(e: Any) -> dict[str, Any]:
-        return {
-            "id": e.id,
-            "to_addr": e.to_addr or "",
-            "event_type": e.event_type or "",
-            "bounce_type": e.bounce_type or "",
-            "message_id": e.message_id or "",
-            "created_at": _iso(e.created_at),
-        }
-
-    return paginate(
-        query, pagination, adapter=_row,
-        extras={"suppressed": suppressed_rows},
-    )
-
-
 # ── Store deep-drill ───────────────────────────────────────
 
 
@@ -963,14 +773,13 @@ def store_drill_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """Read-only deep view of a store's data for support."""
-    _require_superadmin(claims)
-    from datetime import timedelta
+    """The platform's view of one store: its account (plan, trial,
+    freeze, comp) and its logins. The store's own records and numbers
+    (transfers, volume, fees, employees, activity) are read by signing
+    in as the store, not from here (owner, 2026-12-04)."""
+    _gate(db, claims, "sa_stores", "read")
     from api.Modules.Billing.Services.trial import get_trial_status
-    from api.Modules.Tenancy.Models import Store, StoreEmployee
-    from api.Modules.Owners.Services import OWNER_TRANSFER_EXCLUDED
-    from api.Modules.Transfers.Models import Transfer
-
+    from api.Modules.Tenancy.Models import Store
     store = db.get(Store, store_id)
     if store is None:
         raise HTTPException(status_code=404, detail="Store not found")
@@ -985,55 +794,6 @@ def store_drill_route(
          "last_login_at": _iso(u.last_login_at)}
         for u in users
     ]
-
-    # Employees (roster names)
-    employees = (
-        db.query(StoreEmployee)
-        .filter(StoreEmployee.store_id == store_id)
-        .order_by(StoreEmployee.name)
-        .all()
-    )
-    roster = [
-        {"id": e.id, "name": e.name or "", "is_active": bool(e.is_active)}
-        for e in employees
-    ]
-
-    # Recent transfers (last 20)
-    recent_transfers = (
-        db.query(Transfer)
-        .filter(Transfer.store_id == store_id)
-        .order_by(Transfer.created_at.desc())
-        .limit(20)
-        .all()
-    )
-    transfers = [
-        {"id": t.id, "send_date": t.send_date or "",
-         "sender_name": t.sender_name or "", "recipient_name": t.recipient_name or "",
-         "company": t.company or "", "send_amount": float(t.send_amount or 0),
-         "fee": float(t.fee or 0), "total_collected": float(t.total_collected or 0),
-         "status": t.status or "", "created_at": _iso(t.created_at)}
-        for t in recent_transfers
-    ]
-
-    # Transfer stats
-    now = utc_now()
-    stats_30d = (
-        db.query(
-            func.count(Transfer.id),
-            func.coalesce(func.sum(Transfer.send_amount_cents), 0) / 100.0,
-            func.coalesce(func.sum(Transfer.fee_cents), 0) / 100.0,
-        )
-        .filter(
-            Transfer.store_id == store_id,
-            Transfer.created_at >= now - timedelta(days=30),
-            Transfer.status.notin_(OWNER_TRANSFER_EXCLUDED),
-            Transfer.is_send,  # a payout is cash out, not volume
-        )
-        .first()
-    )
-    transfer_count_30d = stats_30d[0] if stats_30d else 0
-    volume_30d = float(stats_30d[1]) if stats_30d else 0.0
-    fees_30d = float(stats_30d[2]) if stats_30d else 0.0
 
     return {
         "store": {
@@ -1055,13 +815,6 @@ def store_drill_route(
             "comp_reason": store.comp_reason or "",
         },
         "team": team,
-        "roster": roster,
-        "recent_transfers": transfers,
-        "stats_30d": {
-            "transfer_count": transfer_count_30d,
-            "volume": volume_30d,
-            "fees": fees_30d,
-        },
     }
 
 
@@ -1088,14 +841,14 @@ def comp_plan_route(
     store untouched: 503 when Stripe is not configured but the store
     has a subscription, 502 when Stripe refuses. See
     ``Superadmin.Services.comp``."""
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_store_plan", "update")
     from api.Modules.Billing.Services.checkout import StripeServiceError
     from api.Modules.Billing.Services.config import StripeNotConfiguredError
     from api.Modules.Tenancy.Models import Store
     s = db.get(Store, store_id)
     if s is None:
         raise HTTPException(status_code=404, detail="Store not found")
-    sa = resolve_superadmin_user(db, claims)
+    sa = platform_user(db, claims)
     try:
         result = comp_store(s, plan=body.plan, reason=body.reason)
     except StripeNotConfiguredError:
@@ -1135,14 +888,14 @@ def end_comp_route(
     """Take the comp off: resume Stripe collection and put the plan
     back to what the subscription says, or, for a store that never
     paid, open a fresh trial window. 409 when not comped."""
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_store_plan", "update")
     from api.Modules.Billing.Services.checkout import StripeServiceError
     from api.Modules.Billing.Services.config import StripeNotConfiguredError
     from api.Modules.Tenancy.Models import Store
     s = db.get(Store, store_id)
     if s is None:
         raise HTTPException(status_code=404, detail="Store not found")
-    sa = resolve_superadmin_user(db, claims)
+    sa = platform_user(db, claims)
     try:
         result = end_comp(s)
     except NotCompedError:
@@ -1168,43 +921,6 @@ def end_comp_route(
 
 
 @router.get(
-    "/stores/{store_id}/audit-log", response_model=None,
-    responses={200: {"model": SuperadminStoreAuditLogResponse}},
-)
-def store_audit_log_route(
-    store_id: int = Path(..., ge=1),
-    target: str = Query("", max_length=40),
-    action: str = Query("", max_length=40),
-    page: int = Query(1, ge=1),
-    per_page: int = Query(50, ge=1, le=200),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict[str, Any]:
-    """The store's own activity: the same merged operator + transfer
-    feed its admin sees on /app/admin/audit-log
-    (``Admin.Services.audit_log.list_audit_rows``), read by the
-    superadmin from the store page. Rows written during an
-    impersonation carry "(via superadmin …)" in the actor name."""
-    _require_superadmin(claims)
-    from api.Modules.Admin.Services.audit_log import list_audit_rows
-    from api.Modules.Tenancy.Models import Store
-    if db.get(Store, store_id) is None:
-        raise HTTPException(status_code=404, detail="Store not found")
-    payload = list_audit_rows(
-        db, store_id=store_id,
-        target_filter=target.strip(), action_filter=action.strip(),
-        page=page, per_page=per_page,
-    )
-    return {
-        "rows": payload["rows"],
-        "total": payload["total"],
-        "page": payload["page"],
-        "per_page": payload["per_page"],
-        "total_pages": payload["total_pages"],
-    }
-
-
-@router.get(
     "/stores/{store_id}/features",
     response_model=SuperadminStoreFeatureListResponse,
 )
@@ -1218,12 +934,11 @@ def store_features_route(
     ``module_*``, global default otherwise), the per-store override
     if any, and the effective value its users see right now.
 
-    Read-only. Changes go through the existing
-    ``PUT`` / ``DELETE /feature-flags/{key}/stores/{store_id}``, so
-    the store page and the Feature-flags page stay one mechanism.
+    Read-only. Changes go through
+    ``PUT`` / ``DELETE /feature-flags/{key}/stores/{store_id}``.
     Rows come from the flag registry (``DEFAULT_FEATURE_FLAGS``)
-    plus any flag a superadmin added; modules first."""
-    _require_superadmin(claims)
+    plus any other flag row in the database; modules first."""
+    _gate(db, claims, "sa_stores", "read")
     from api.Core.Bootstrap import DEFAULT_FEATURE_FLAGS
     from api.Modules.Billing.Models import FeatureFlag, StoreFeatureOverride
     from api.Modules.Billing.Services.feature_flags import (
@@ -1280,95 +995,6 @@ def store_features_route(
     )
 
 
-@router.get(
-    "/system-health", response_model=None,
-    responses={200: {"model": SuperadminSystemHealthResponse}},
-)
-def system_health_route(
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict[str, Any]:
-    """Platform health dashboard — DB, Stripe, SMTP, queue status."""
-    _require_superadmin(claims)
-    import os
-    import platform
-
-    from api.Modules.Transfers.Models import Transfer
-
-    # DB stats
-    from api.Modules.Superadmin.Repositories import count_all_stores, count_all_users
-    total_users = count_all_users(db)
-    total_stores = count_all_stores(db)
-    total_transfers = db.query(Transfer).count()
-    db_ok = True
-    db_error = ""
-
-    # Stripe health (wrapped — may hit the network)
-    stripe_health: dict[str, Any] = {}
-    try:
-        from api.Modules.Billing.Services.health import check_stripe_integration
-        stripe_health = check_stripe_integration()
-    except Exception as e:
-        stripe_health = {"ok": False, "error": str(e)[:200]}
-
-    # SMTP / email health
-    email_health: dict[str, Any] = {}
-    try:
-        from api.Modules.Notifications.Services.smtp import health_check
-        raw = health_check(db)
-        email_health = {
-            "configured": raw.get("configured", False),
-            "status": raw.get("status", "unknown"),
-            "error": raw.get("error", ""),
-            "recent_events": raw.get("recent_events", {}),
-            "suppressed_count": raw.get("suppressed_count", 0),
-            "last_event_at": (
-                raw["last_event_at"].isoformat()
-                if raw.get("last_event_at") else None
-            ),
-        }
-    except Exception as e:
-        email_health = {"configured": False, "error": str(e)[:200]}
-
-    # Job queue
-    queue_enabled = os.environ.get("JOB_QUEUE_ENABLED") == "1"
-    redis_url = bool(os.environ.get("REDIS_URL"))
-
-    # Rate limiting
-    rate_limit_enabled = os.environ.get("RATELIMIT_ENABLED", "1") != "0"
-
-    # Environment
-    env_info = {
-        "python_version": platform.python_version(),
-        "platform": platform.platform(),
-        "server_time": utc_now().isoformat(),
-        "database_url_set": bool(os.environ.get("DATABASE_URL")),
-        "secret_key_set": bool(os.environ.get("SECRET_KEY") or os.environ.get("AUTH_JWT_SECRET")),
-        "sentry_dsn_set": bool(os.environ.get("SENTRY_DSN")),
-        "webauthn_rp_id": os.environ.get("WEBAUTHN_RP_ID", "(auto)"),
-    }
-
-    return {
-        "db": {
-            "ok": db_ok,
-            "error": db_error,
-            "total_users": total_users,
-            "total_stores": total_stores,
-            "total_transfers": total_transfers,
-        },
-        "stripe": stripe_health,
-        "email": email_health,
-        "queue": {
-            "enabled": queue_enabled,
-            "redis_configured": redis_url,
-        },
-        "rate_limiting": {
-            "enabled": rate_limit_enabled,
-        },
-        "env": env_info,
-    }
-
-
 @router.get("/stores", response_model=SuperadminStoreListResponse)
 def list_stores_route(
     q: str = Query("", max_length=200, description="Search name, slug or email."),
@@ -1382,7 +1008,7 @@ def list_stores_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> SuperadminStoreListResponse:
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_stores", "read")
     from api.Modules.Superadmin.Repositories import stores_query
     query = stores_query(db, q=q, sort=sort, direction=dir)
     if page is None:
@@ -1433,7 +1059,7 @@ def setup_progress_route(
     """Setup progress per store, newest store first: companies added,
     charge per money order set, bank connected, first day locked.
     Read-only. Its own route so the dashboard summary stays light."""
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_setup_progress", "read")
     from api.Modules.Superadmin.Repositories import stores_query
     from api.Modules.Superadmin.Services.setup_progress import (
         filter_setup_rows, setup_progress_rows,
@@ -1454,7 +1080,7 @@ def get_store_route(
     Read-only — feeds `/app/superadmin/stores/:id/edit`. Returns
     every field the edit form binds against (identity + plan +
     federal_tax_rate). 404 when the row doesn't exist."""
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_stores", "read")
     from api.Modules.Tenancy.Models import Store
     s = db.get(Store, store_id)
     if s is None:
@@ -1482,7 +1108,7 @@ def create_store_route(
     Slug normalization (lowercase + dashes) matches the legacy
     handler. Duplicate slugs return 409 with `field=slug` so the SPA
     can render the field-level error inline."""
-    user = resolve_superadmin_user(db, claims)
+    user = _gate(db, claims, "sa_stores", "create")
     from api.Modules.Tenancy.Models import Store
     slug = _normalize_slug(body.slug)
     if not slug:
@@ -1518,13 +1144,6 @@ def create_store_route(
     )
     a.set_password(body.admin_password)
     db.add(a)
-    if body.initial_role == "owner":
-        # Concierge onboarding (U-5b): mirror self-service signup —
-        # the owner's home store also gets a StoreOwnerLink row so
-        # the umbrella + sibling-store logic see it.
-        from api.Modules.Tenancy.Models import StoreOwnerLink
-        db.flush()
-        db.add(StoreOwnerLink(owner_id=a.id, store_id=s.id))
     _audit_and_commit(
         db, user, "create_store",
         target_id=str(s.id),
@@ -1533,143 +1152,205 @@ def create_store_route(
     return SuperadminStoreDetailResponse(store=_adapt_detail(s))
 
 
-# ── Owner links (U-5b concierge onboarding) ─────────────────
+# ── Store members: a person from another store works here too ──
 #
-# "We the software company create the logins and connect the
-# stores to the owner login on the customer's instruction." The
-# invite-code dance stays for self-service; these routes let the
-# superadmin do the connection directly, audited.
+# One login, more than one store (owner, 2026-12-04). The person's
+# own store stays theirs; these rows are the further stores, each
+# with the role they have there (api/Modules/Auth/Services/members.py).
+# The superadmin adds directly, no approval (the owner's call).
 
 
-@router.get(
-    "/stores/{store_id}/owner-links",
-    response_model=SuperadminOwnerLinkListResponse,
-)
-def store_owner_links_route(
-    store_id: int = Path(..., ge=1),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> SuperadminOwnerLinkListResponse:
-    """Owners connected to this store (home-store links included)."""
-    resolve_superadmin_user(db, claims)
-    from api.Modules.Tenancy.Models import Store, StoreOwnerLink
-    store = db.get(Store, store_id)
-    if store is None:
-        raise HTTPException(status_code=404, detail="Store not found")
+def _member_rows(
+    db: Session, store_id: int,
+) -> SuperadminStoreMemberListResponse:
+    from api.Modules.Tenancy.Models import Store, StoreMember
     rows = (
-        db.query(StoreOwnerLink, User)
-          .join(User, User.id == StoreOwnerLink.owner_id)
-          .filter(StoreOwnerLink.store_id == store_id)
-          .order_by(User.username)
+        db.query(StoreMember, User)
+          .join(User, User.id == StoreMember.user_id)
+          .filter(StoreMember.store_id == store_id)
+          .order_by(User.full_name, User.username)
           .all()
     )
-    return SuperadminOwnerLinkListResponse(rows=[
-        SuperadminOwnerLinkRow(
-            owner_id=u.id,
+    home_ids = {int(u.store_id) for _, u in rows if u.store_id is not None}
+    names = {
+        int(sid): str(name or "") for sid, name in
+        db.query(Store.id, Store.name).filter(Store.id.in_(home_ids)).all()
+    } if home_ids else {}
+    return SuperadminStoreMemberListResponse(rows=[
+        SuperadminStoreMemberRow(
+            user_id=int(u.id),
             username=u.username or "",
             full_name=u.full_name or "",
+            email=u.email or "",
+            role=str(m.role or ""),
             is_active=bool(u.is_active),
-            linked_at=link.linked_at.isoformat() if link.linked_at else "",
+            home_store_id=int(u.store_id or 0),
+            home_store_name=names.get(int(u.store_id or 0), ""),
+            added_at=m.created_at.isoformat() if m.created_at else "",
         )
-        for link, u in rows
+        for m, u in rows
     ])
 
 
-@router.post(
-    "/stores/{store_id}/owner-links",
-    response_model=SuperadminOwnerLinkListResponse, status_code=201,
-)
-def store_owner_link_create_route(
-    store_id: int = Path(..., ge=1),
-    body: SuperadminOwnerLinkCreateRequest = ...,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> SuperadminOwnerLinkListResponse:
-    """Connect an existing owner login to this store. The target
-    user must be role=owner and active; duplicates return 409."""
-    user = resolve_superadmin_user(db, claims)
-    from api.Modules.Tenancy.Models import Store, StoreOwnerLink
+def _member_store(db: Session, store_id: int) -> Any:
+    from api.Modules.Tenancy.Models import Store
     store = db.get(Store, store_id)
     if store is None:
         raise HTTPException(status_code=404, detail="Store not found")
-    uname = body.owner_username.strip().lower()
-    owner = (
-        db.query(User)
-          .filter(User.username == uname, User.role == "owner")
-          .first()
+    return store
+
+
+def _member_or_404(db: Session, store_id: int, user_id: int) -> Any:
+    from api.Modules.Auth.Services.members import member_row
+    row = member_row(db, user_id, store_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Member not found")
+    return row
+
+
+@router.get(
+    "/stores/{store_id}/members",
+    response_model=SuperadminStoreMemberListResponse,
+)
+def store_members_route(
+    store_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> SuperadminStoreMemberListResponse:
+    """People who work at this store besides their own store."""
+    _gate(db, claims, "sa_users", "read")
+    _member_store(db, store_id)
+    return _member_rows(db, store_id)
+
+
+@router.post(
+    "/stores/{store_id}/members",
+    response_model=SuperadminStoreMemberListResponse, status_code=201,
+)
+def store_member_create_route(
+    store_id: int = Path(..., ge=1),
+    body: SuperadminStoreMemberCreateRequest = ...,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> SuperadminStoreMemberListResponse:
+    """An existing store login starts working at this store too.
+
+    ``identifier`` is the person's username or email. Exactly one
+    login must match: an email two logins share is a 409 that asks
+    for the username instead."""
+    from sqlalchemy import func as _func
+    from api.Modules.Auth.Services.members import (
+        MEMBER_ROLES, MemberError, add_member,
     )
-    if owner is None or not owner.is_active:
+    actor = _gate(db, claims, "sa_users", "update")
+    store = _member_store(db, store_id)
+    ident = body.identifier.strip().lower()
+    matches = (
+        db.query(User)
+          .filter(User.deleted_at.is_(None),
+                  User.store_id.isnot(None),
+                  User.role.in_(MEMBER_ROLES),
+                  (_func.lower(User.username) == ident)
+                  | (_func.lower(User.email) == ident))
+          .all()
+    )
+    if not matches:
         raise HTTPException(
             status_code=404,
             detail={
-                "field": "owner_username",
-                "message": "No active owner account with that username.",
+                "field": "identifier",
+                "message": "No store admin or employee login with that "
+                           "username or email.",
             },
         )
-    existing = (
-        db.query(StoreOwnerLink)
-          .filter_by(owner_id=owner.id, store_id=store_id)
-          .first()
-    )
-    if existing is not None:
+    if len(matches) > 1:
         raise HTTPException(
             status_code=409,
             detail={
-                "field": "owner_username",
-                "message": "That owner is already connected to this store.",
+                "field": "identifier",
+                "message": "More than one login uses that email. Type "
+                           "the username instead.",
             },
         )
-    db.add(StoreOwnerLink(owner_id=owner.id, store_id=store_id))
+    target = matches[0]
+    _require_store_login_for_staff(actor, target)
+    try:
+        add_member(db, target, store_id, body.role, added_by=int(actor.id))
+    except MemberError as e:
+        raise HTTPException(
+            status_code=e.status,
+            detail={"field": "identifier", "message": e.message},
+        )
     _audit_and_commit(
-        db, user, "link_owner",
+        db, actor, "add_store_member",
         target_id=str(store_id),
-        details=f"owner {owner.username} -> store {store.slug}",
+        details=f"user {target.username} -> store {store.slug} as {body.role}",
     )
-    return store_owner_links_route(store_id=store_id, db=db, claims=claims)
+    return _member_rows(db, store_id)
+
+
+@router.patch(
+    "/stores/{store_id}/members/{user_id}",
+    response_model=SuperadminStoreMemberListResponse,
+)
+def store_member_update_route(
+    store_id: int = Path(..., ge=1),
+    user_id: int = Path(..., ge=1),
+    body: SuperadminStoreMemberUpdateRequest = ...,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> SuperadminStoreMemberListResponse:
+    """Change the person's role at this store. Their session here
+    ends on its next call (the live principal re-checks the role)."""
+    from api.Modules.Auth.Services.members import set_member_role
+    actor = _gate(db, claims, "sa_users", "update")
+    store = _member_store(db, store_id)
+    row = _member_or_404(db, store_id, user_id)
+    target = db.get(User, user_id)
+    if target is not None:
+        _require_store_login_for_staff(actor, target)
+    old = str(row.role or "")
+    set_member_role(db, row, body.role)
+    _audit_and_commit(
+        db, actor, "change_store_member_role",
+        target_id=str(store_id),
+        details=(
+            f"user {target.username if target else user_id} at store "
+            f"{store.slug}: {old} -> {body.role}"
+        ),
+    )
+    return _member_rows(db, store_id)
 
 
 @router.delete(
-    "/stores/{store_id}/owner-links/{owner_id}",
-    response_model=SuperadminOwnerLinkListResponse,
+    "/stores/{store_id}/members/{user_id}",
+    response_model=SuperadminStoreMemberListResponse,
 )
-def store_owner_link_delete_route(
+def store_member_delete_route(
     store_id: int = Path(..., ge=1),
-    owner_id: int = Path(..., ge=1),
+    user_id: int = Path(..., ge=1),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
-) -> SuperadminOwnerLinkListResponse:
-    """Disconnect an owner from a store (on customer instruction).
-    Won't remove an owner's link to their HOME store — that pairing
-    is the account's anchor; deactivate the owner instead."""
-    user = resolve_superadmin_user(db, claims)
-    from api.Modules.Tenancy.Models import Store, StoreOwnerLink
-    store = db.get(Store, store_id)
-    if store is None:
-        raise HTTPException(status_code=404, detail="Store not found")
-    link = (
-        db.query(StoreOwnerLink)
-          .filter_by(owner_id=owner_id, store_id=store_id)
-          .first()
-    )
-    if link is None:
-        raise HTTPException(status_code=404, detail="Link not found")
-    target = db.get(User, owner_id)
-    if target is not None and target.store_id == store_id:
-        raise HTTPException(
-            status_code=422,
-            detail="This is the owner's home store — deactivate the "
-                   "owner account instead of unlinking it.",
-        )
-    db.delete(link)
+) -> SuperadminStoreMemberListResponse:
+    """The person stops working at this store. Their own store and
+    login are untouched; a session here ends on its next call."""
+    from api.Modules.Auth.Services.members import remove_member
+    actor = _gate(db, claims, "sa_users", "update")
+    store = _member_store(db, store_id)
+    row = _member_or_404(db, store_id, user_id)
+    target = db.get(User, user_id)
+    if target is not None:
+        _require_store_login_for_staff(actor, target)
+    remove_member(db, row)
     _audit_and_commit(
-        db, user, "unlink_owner",
+        db, actor, "remove_store_member",
         target_id=str(store_id),
         details=(
-            f"owner {(target.username if target else owner_id)} "
-            f"-x- store {store.slug}"
+            f"user {target.username if target else user_id} -x- store "
+            f"{store.slug}"
         ),
     )
-    return store_owner_links_route(store_id=store_id, db=db, claims=claims)
+    return _member_rows(db, store_id)
 
 
 @router.patch(
@@ -1698,7 +1379,7 @@ def update_store_route(
     Those flows ship separately because they have their own audit
     actions + side effects (cancel-related state cleanup, retention
     timer reset, etc.)."""
-    user = resolve_superadmin_user(db, claims)
+    user = _gate(db, claims, "sa_stores", "update")
     from api.Modules.Tenancy.Models import Store
     s = db.get(Store, store_id)
     if s is None:
@@ -1765,6 +1446,11 @@ def update_store_route(
             details=",".join(changed),
         )
     db.commit()
+    if "business_type" in changed:
+        # The business type picks the default modules: the Admin
+        # follows at once.
+        from api.Core.Permissions.admin_modules import forget_store_modules
+        forget_store_modules(int(s.id))
     return SuperadminStoreDetailResponse(store=_adapt_detail(s))
 
 
@@ -1787,11 +1473,11 @@ def extend_trial_route(
     trial, retention timer cleared). 409 on a paid plan. The
     arithmetic is ``Superadmin.Services.trials.extend_store_trial``
     and is shared with the bulk action."""
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_store_trial", "update")
     from api.Modules.Billing.Services.trial import get_trial_status
     from api.Modules.Tenancy.Models import Store
     body = body or SuperadminExtendTrialRequest()
-    sa = resolve_superadmin_user(db, claims)
+    sa = platform_user(db, claims)
     s = db.get(Store, store_id)
     if s is None:
         raise HTTPException(status_code=404, detail="Store not found")
@@ -1829,9 +1515,9 @@ def toggle_store_active_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
     """Enable / disable a store."""
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_store_active", "update")
     from api.Modules.Tenancy.Models import Store
-    sa = resolve_superadmin_user(db, claims)
+    sa = platform_user(db, claims)
     s = db.get(Store, store_id)
     if s is None:
         raise HTTPException(status_code=404, detail="Store not found")
@@ -1864,7 +1550,7 @@ def retention_dry_run_route(
         a deploy
       * answering "if I run the cron now, how many stores die"
     """
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_billing", "read")
     from api.Modules.Billing.Services import retention_purge_dry_run
     return retention_purge_dry_run(db)
 
@@ -1887,7 +1573,7 @@ def clear_retention_route(
         whether to reactivate
       * forensic / support-investigation hold
     """
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_store_retention", "update")
     from api.Modules.Billing.Services import clear_cancellation_state
     from api.Modules.Tenancy.Models import Store
     s = db.get(Store, store_id)
@@ -1895,7 +1581,7 @@ def clear_retention_route(
         raise HTTPException(status_code=404, detail="Store not found")
     if s.data_retention_until is None and s.canceled_at is None:
         return {"ok": True, "already_clear": True}
-    sa = resolve_superadmin_user(db, claims)
+    sa = platform_user(db, claims)
     prior = (
         s.data_retention_until.isoformat()
         if s.data_retention_until else "(none)"
@@ -1922,8 +1608,8 @@ def bulk_action_route(
     enable, disable. ``extend_trial`` uses the same arithmetic as
     the single-store route; a paid store in the list is skipped
     and reported rather than failing the batch."""
-    _require_superadmin(claims)
-    sa = resolve_superadmin_user(db, claims)
+    _gate(db, claims, "sa_store_bulk", "update")
+    sa = platform_user(db, claims)
     store_ids = body.store_ids
     action = body.action
 
@@ -1990,7 +1676,7 @@ def credit_store_route(
     our side (a post-credit commit failure leaves the credit posted
     but that's inherent to any external side-effect — the exception
     surfaces it)."""
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_store_credit", "update")
     from api.Modules.Billing.Services import (
         InvalidCreditAmountError,
         NoBillingCustomerError,
@@ -2002,7 +1688,7 @@ def credit_store_route(
     s = db.get(Store, store_id)
     if s is None:
         raise HTTPException(status_code=404, detail="Store not found")
-    sa = resolve_superadmin_user(db, claims)
+    sa = platform_user(db, claims)
     try:
         txn_id = issue_store_credit(
             db, s, body.amount_cents,
@@ -2071,12 +1757,12 @@ def freeze_store_route(
 
     Idempotent-ish: re-freezing an already-frozen store just refreshes
     the reason (and re-stamps `frozen_at`). Records an audit row."""
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_store_freeze", "update")
     from api.Modules.Tenancy.Models import Store
     s = db.get(Store, store_id)
     if s is None:
         raise HTTPException(status_code=404, detail="Store not found")
-    sa = resolve_superadmin_user(db, claims)
+    sa = platform_user(db, claims)
     s.frozen_at = utc_now()
     s.frozen_reason = (body.reason or "").strip()[:200]
     _audit_and_commit(
@@ -2106,12 +1792,12 @@ def unfreeze_store_route(
     again. No-op-safe on an already-unfrozen store. Records an audit
     row (unfreeze is a state change worth trailing even when the store
     wasn't frozen)."""
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_store_freeze", "update")
     from api.Modules.Tenancy.Models import Store
     s = db.get(Store, store_id)
     if s is None:
         raise HTTPException(status_code=404, detail="Store not found")
-    sa = resolve_superadmin_user(db, claims)
+    sa = platform_user(db, claims)
     was_frozen = s.frozen_at is not None
     s.frozen_at = None
     s.frozen_reason = ""
@@ -2139,10 +1825,10 @@ def email_store_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
     """Send an email to a store's admin(s)."""
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_store_email", "update")
     from api.Modules.Notifications.Services.smtp import send_email
     from api.Modules.Tenancy.Models import Store
-    sa = resolve_superadmin_user(db, claims)
+    sa = platform_user(db, claims)
     store = db.get(Store, store_id)
     if store is None:
         raise HTTPException(status_code=404, detail="Store not found")
@@ -2175,10 +1861,9 @@ def list_audit_route(
     """Paginated platform-wide audit log. Newest entries first.
     `action` is a case-insensitive substring filter so the
     superadmin can drill into a specific event type (e.g. "trial",
-    "comp_plan", "feature_toggle"). The legacy report at
-    `/superadmin/reports/audit-log` covers the same data; this
-    endpoint feeds the SPA equivalent."""
-    _require_superadmin(claims)
+    "comp_plan", "feature_toggle"). The superadmin's only report
+    (Reports → Audit log)."""
+    _gate(db, claims, "sa_audit_log", "read")
     from api.Modules.Superadmin.Repositories import superadmin_audit_query
     q = superadmin_audit_query(db, action=action)
 
@@ -2216,7 +1901,7 @@ def list_anomalies_route(
     legacy /superadmin/controls overview already runs on every
     page load. Cheap to recompute on each call.
     """
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_dashboard", "read")
     from api.Modules.Superadmin.Services import compute_platform_anomalies
     raw = compute_platform_anomalies(db)
     rows = [
@@ -2275,7 +1960,7 @@ def list_discounts_route(
     legacy site for now (those need careful Stripe error handling).
     This endpoint only renders + toggles; it never makes Stripe
     API calls."""
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_discounts", "read")
     from api.Modules.Superadmin.Repositories import list_discount_codes
     rows = list_discount_codes(db)
     return DiscountCodeListResponse(
@@ -2297,7 +1982,7 @@ def toggle_discount_route(
     Inactive codes still exist in the DB + Stripe (so historical
     invoices keep their references) but new Checkout sessions
     that try to apply them are rejected by `is_redeemable`."""
-    user = resolve_superadmin_user(db, claims)
+    user = _gate(db, claims, "sa_discounts", "update")
     from api.Modules.Superadmin.Repositories import get_discount_code
     d = get_discount_code(db, discount_id)
     if d is None:
@@ -2320,140 +2005,6 @@ def toggle_discount_route(
     return DiscountCodeResponse(discount=_adapt_discount(d))
 
 
-# ── Report center index ─────────────────────────────────────
-
-
-@router.get("/reports", response_model=SuperadminReportListResponse)
-def list_reports_route(
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> SuperadminReportListResponse:
-    """Platform-wide report-center categories (Platform Health,
-    Revenue, Stripe, Trial Funnel, Feature Adoption, Support / Audit).
-    Each report carries a Flask drilldown URL — the individual
-    report templates haven't migrated yet, so the SPA links straight
-    back into the legacy render path on click. As each report
-    migrates, its URL will start pointing at /app/superadmin/reports/<slug>.
-
-    The same registry that backs the legacy Jinja page is reused
-    here (canonical home: ``api.Modules.Reports.Services.categories``)
-    so categories never drift between the two surfaces."""
-    _require_superadmin(claims)
-    from api.Modules.Reports.Services.categories import (
-        SUPERADMIN_REPORT_CATEGORIES, resolved_categories,
-    )
-    # Pure resolver — no Flask request context needed (every
-    # superadmin drilldown is SPA-served, so the legacy ``url_for``
-    # path always raised + fell through to the convention helper).
-    resolved = resolved_categories(SUPERADMIN_REPORT_CATEGORIES)
-    out: list[SuperadminReportCategory] = []
-    for cat in resolved:
-        out.append(SuperadminReportCategory(
-            key=cat["key"],
-            label=cat["label"],
-            icon=cat["icon"],
-            reports=[
-                SuperadminReportRow(
-                    key=r["key"],
-                    label=r["label"],
-                    description=r["description"],
-                    url=r.get("url"),
-                    status=r["status"],
-                )
-                for r in cat["reports"]
-            ],
-        ))
-    return SuperadminReportListResponse(categories=out)
-
-
-# ── Generic BI-drilldown endpoint ───────────────────────────
-#
-# The legacy Jinja superadmin drilldowns each had their own
-# _make_superadmin_report_routes(...) registration with custom
-# KPI lambdas + per-template renderers. To migrate the SPA in
-# one shot, this single endpoint dispatches by slug into the
-# matching Service function. The SPA's <SuperadminBIDrilldown>
-# renders the result generically — KPIs are derived from the
-# `totals` dict keys; columns from the first row's keys.
-
-_SA_SERVICE_DISPATCH = {
-    "active-stores-by-plan":    "active_stores_by_plan",
-    "signup-funnel":            "signup_funnel",
-    "login-activity":           "login_activity",
-    "mrr-arr":                  "mrr_arr",
-    "churn-cohort":             "churn_cohort",
-    "conversion-rate":          "conversion_rate",
-    "time-to-convert":          "time_to_convert",
-    "trial-expiry-timing":      "trial_expiry_timing",
-    "bank-sync-adoption":       "bank_sync_adoption",
-    "tv-display-adoption":      "tv_display_adoption",
-    "owner-adoption":           "owner_adoption",
-    "passkey-adoption":         "passkey_adoption",
-    "password-resets":          "password_resets",
-    "suspended-stores":         "suspended_stores",
-    "retention-queue":          "retention_queue",
-    "refunds":                  "refunds",
-    "failed-payments":          "failed_payments",
-    "payouts":                  "payouts",
-    "dau-mau":                  "dau_mau",
-    "webhook-health":           "webhook_health",
-}
-
-
-@router.get(
-    "/reports/{slug}", response_model=None,
-    responses={200: {"model": SuperadminReportDrilldownResponse}},
-)
-def superadmin_report_drilldown_route(
-    slug: str,
-    from_: str | None = Query(None, alias="from"),
-    to: str | None = Query(None),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-):
-    """Generic drilldown for all superadmin BI reports. Dispatches by
-    slug into the matching Service function in
-    api.Modules.Superadmin.Services.
-
-    Returns `{rows, totals}` (or `{rows, totals, ...extras}` when the
-    service includes extras). The SPA renders KPIs from the totals
-    keys and columns from the first row's keys — no per-slug config
-    duplication.
-
-    Unknown slugs return 404 so a typo doesn't fall back to a
-    silently-empty page."""
-    _require_superadmin(claims)
-    fn_name = _SA_SERVICE_DISPATCH.get(slug)
-    if fn_name is None:
-        raise HTTPException(status_code=404, detail=f"Unknown report '{slug}'.")
-    from datetime import date as _date
-    from api.Core.Clock import resolve_period
-    d_from, d_to = resolve_period(from_, to, today=_date.today())
-
-    import api.Modules.Superadmin.Services as svc
-    service = getattr(svc, fn_name, None)
-    if service is None:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Service '{fn_name}' is registered but not exported.",
-        )
-    result = service(db, d_from, d_to)
-    # Most services return `(rows, totals)`; a few return three-tuples
-    # for extras (e.g. dau-mau ships a series alongside totals).
-    if isinstance(result, tuple):
-        rows = result[0]
-        totals = result[1] if len(result) > 1 else {}
-        extras = result[2] if len(result) > 2 else {}
-    else:
-        # Defensive — if a future service returns a dict envelope,
-        # forward it verbatim.
-        return result
-    payload = {"rows": rows, "totals": totals}
-    if isinstance(extras, dict):
-        payload.update(extras)
-    return payload
-
-
 # ── Per-store permission overrides (from store drill) ──────
 
 
@@ -2466,17 +2017,18 @@ def superadmin_store_permissions_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict:
-    """Permission matrix for a specific store. Superadmin can see
-    and edit admin + employee roles."""
-    _require_superadmin(claims)
+    """Permission matrix for a specific store. Superadmin sees
+    admin + employee and edits employee (the Admin follows modules)."""
+    _gate(db, claims, "sa_store_permissions", "read")
     from api.Modules.Tenancy.Models import Store
     store = db.get(Store, store_id)
     if not store:
         raise HTTPException(status_code=404, detail="Store not found")
 
     from api.Core.Permissions import get_permission_matrix
+    # The Admin follows the store's modules (shown, never edited).
     visible_roles = ["admin", "employee"]
-    editable_roles = ["admin", "employee"]
+    editable_roles = ["employee"]
     result = get_permission_matrix(store_id, visible_roles, editable_roles)
     result["store_name"] = store.name or ""
     return result
@@ -2492,17 +2044,18 @@ def superadmin_update_store_permissions_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict:
-    """Replace a store's matrix for the admin and/or employee role."""
-    _require_superadmin(claims)
+    """Replace a store's Employee matrix. The Admin follows the
+    store's modules and is never edited (403)."""
+    _gate(db, claims, "sa_store_permissions", "update")
     from api.Modules.Tenancy.Models import Store
     store = db.get(Store, store_id)
     if not store:
         raise HTTPException(status_code=404, detail="Store not found")
     affected = apply_matrix_update(
         db, store_id=store_id, matrix=body.matrix,
-        editable_roles=("admin", "employee"),
+        editable_roles=("employee",),
     )
-    sa = resolve_superadmin_user(db, claims)
+    sa = platform_user(db, claims)
     _audit_and_commit(
         db, sa,
         "update_store_permissions",
@@ -2528,16 +2081,16 @@ def superadmin_reset_store_permissions_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict:
     """Reset a role's per-store overrides to global defaults."""
-    _require_superadmin(claims)
+    _gate(db, claims, "sa_store_permissions", "update")
     from api.Modules.Tenancy.Models import Store
     store = db.get(Store, store_id)
     if not store:
         raise HTTPException(status_code=404, detail="Store not found")
     apply_matrix_reset(
         db, store_id=store_id, role=body.role,
-        editable_roles=("admin", "employee"),
+        editable_roles=("employee",),
     )
-    sa = resolve_superadmin_user(db, claims)
+    sa = platform_user(db, claims)
     _audit_and_commit(
         db, sa,
         "reset_store_permissions",

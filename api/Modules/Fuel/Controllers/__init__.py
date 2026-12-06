@@ -37,14 +37,21 @@ from api.Modules.Fuel.Services import (
 router = APIRouter(prefix="/fuel", tags=["fuel"])
 
 
-def _store(db: Session, claims: dict[str, Any], action: str) -> int:
-    require_permission(claims, "day_close", action)
+def _store(
+    db: Session, claims: dict[str, Any], action: str,
+    resource: str = "day_close",
+) -> int:
+    """The caller's store, with the fuel book on. The daily entry is
+    Day close work; the grades are Fuel setup (their own box). The
+    switch is checked first: the page is not there without it (404),
+    and the Admin's Fuel setup box follows the same switch."""
     store_id = resolve_store_scope(claims)
     if not fuel_enabled(db, store_id):
         raise HTTPException(
             status_code=404,
             detail="The fuel book is not switched on for this store.",
         )
+    require_permission(claims, resource, action)
     return store_id
 
 
@@ -76,7 +83,7 @@ def fuel_grade_add_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelGradesResponse:
-    store_id = _store(db, claims, "update")
+    store_id = _store(db, claims, "update", "fuel_setup")
     try:
         grade = add_grade(
             db, store_id, code=body.code, name=body.name, kind=body.kind,
@@ -100,7 +107,7 @@ def fuel_grade_update_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelGradesResponse:
-    store_id = _store(db, claims, "update")
+    store_id = _store(db, claims, "update", "fuel_setup")
     try:
         changed = update_grade(
             db, store_id, grade_id,
@@ -128,7 +135,7 @@ def fuel_grade_delete_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> FuelGradesResponse:
-    store_id = _store(db, claims, "update")
+    store_id = _store(db, claims, "update", "fuel_setup")
     try:
         name = delete_grade(db, store_id, grade_id)
     except FuelError as exc:

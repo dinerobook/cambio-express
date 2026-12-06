@@ -3,7 +3,7 @@ import {
   useSuperadminAuditLog,
   type SuperadminAuditRow,
 } from "../api/superadmin";
-import { getCurrentIdentity } from "../lib/auth";
+import { canDo } from "../lib/access";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
   Card, Empty, Input, PageHeader, PageShell,
@@ -15,8 +15,7 @@ import { tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
 // Platform-wide superadmin audit log at /app/superadmin/audit-log.
-// Mirrors the legacy /superadmin/reports/audit-log report —
-// every superadmin mutation with actor + target + details.
+// Every superadmin mutation with actor + target + details.
 //
 // Action filter is a server-side substring match (case-insensitive)
 // so an operator can drill into "trial" or "comp_plan" without
@@ -25,7 +24,6 @@ import { navWord } from "../i18n/navWords";
 
 export default function SuperadminAuditLog() {
   const t = useT();
-  const identity = getCurrentIdentity();
   const filters = useUrlFilterState(
     { action: "" }, { pageSizeKey: "superadmin-audit-log" },
   );
@@ -35,7 +33,7 @@ export default function SuperadminAuditLog() {
     filters.page, action, filters.perPage,
   );
 
-  if (identity?.role !== "superadmin") {
+  if (!canDo("sa_audit_log.read")) {
     return (
       <PageShell>
         <PageHeader title={navWord("Audit log")} />
@@ -80,6 +78,8 @@ export default function SuperadminAuditLog() {
           }}
           exportCsv={{
             filename: "platform-audit-log",
+            // Platform data leaving the app: the platform export right.
+            perm: "sa_reports_export.update",
             fetchPage: (p, n) => fetchSuperadminAuditLog(p, action, n).then((r) => ({
               ...r, rows: r.rows.map(toAuditTableRow),
             })),

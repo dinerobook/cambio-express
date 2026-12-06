@@ -13,6 +13,9 @@ store, how owners link multiple stores together.
 * ``StoreEmployee``     — the per-store roster of employee NAMES
                           (separate from login accounts — all in-store
                           employees share one User login).
+* ``StoreMember``       — a further store a person works in, with
+                          their role there (their own store stays
+                          on ``User.store_id``).
 * ``StoreOwnerLink``    — many-to-many between umbrella owners and
                           the stores they oversee.
 * ``OwnerConnectCode``  — owner-minted invite code a store admin
@@ -258,6 +261,16 @@ class User(Base):
     login_phone      = Column(String(20), default="", index=True)
     timezone         = Column(String(60), default="")
     last_login_at    = Column(DateTime, nullable=True)
+    # Platform staff (role "staff", api/Modules/Staff): the staff role
+    # that says what this login may do, who made it (a user id: the
+    # superadmin or another staff user; deletes and the users list
+    # reach only downward from it), and when it was deleted (a staff
+    # login is never removed, so the audit log keeps its name).
+    # Not a foreign key (a plain ALTER on the busiest table, no batch
+    # rebuild); a staff role is never deleted while anyone has it.
+    staff_role_id    = Column(Integer, nullable=True, index=True)
+    created_by_id    = Column(Integer, nullable=True, index=True)
+    deleted_at       = Column(DateTime, nullable=True)
     # UI theme preference. Dark is the design-system default; users
     # who want light explicitly opt in via /account/profile. Stored
     # per-user (not per-device) so the preference follows the user
@@ -421,7 +434,53 @@ class StoreOwnerLink(Base):
     owner_id  = Column(Integer, ForeignKey("tenancy_user.id"), nullable=False)
     store_id  = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
     linked_at = Column(DateTime, default=utc_now)
+    # Who linked it from the superadmin's Stores page (NULL = the
+    # owner's own invite code, or the superadmin before this was
+    # recorded). Staff unlink only links they or their staff made.
+    created_by = Column(Integer, nullable=True)
     __table_args__ = (UniqueConstraint("owner_id", "store_id"),)
+
+
+class StoreMember(Base):
+    """A store a person works in BESIDES their own (owner,
+    2026-12-04: "store A mein jo user kaam karta hai woh store B
+    mein bhi kar sakta hai").
+
+    One person keeps one login. Their own store stays where it was,
+    on ``User.store_id`` with ``User.role`` — nothing about a
+    one-store login changed. Each further store is one row here
+    with the role the person has THERE, so the same person can be an
+    admin at one store and an employee at another. The sign-in moves
+    between them with ``/auth/switch-store``; the live principal
+    checks this row on every request, so removing it or changing its
+    role ends that store's session at once.
+
+    Only the superadmin adds a row for now (Superadmin → store page).
+    ``role`` is ``admin`` or ``employee``. ``store_role_id`` is
+    reserved for the store's saved roles (a later part) and stays
+    NULL until then. Rules and checks: ``Auth/Services/members.py``.
+    """
+
+    __tablename__ = "tenancy_store_member"
+    id       = Column(Integer, primary_key=True)
+    user_id  = Column(
+        Integer, ForeignKey("tenancy_user.id"), nullable=False, index=True,
+    )
+    store_id = Column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    role     = Column(String(20), nullable=False, default="employee")
+    store_role_id = Column(
+        Integer, ForeignKey("tenancy_store_role.id"), nullable=True,
+    )
+    # Who added the row (a user id; provenance only, not a FK).
+    added_by   = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=utc_now)
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id", "store_id", name="uq_tenancy_store_member_user_store",
+        ),
+    )
 
 
 class OwnerConnectCode(Base):
@@ -538,6 +597,7 @@ class StoreRolePermission(Base):
 
 
 __all__ = [
-    "OwnerConnectCode", "Store", "StoreEmployee", "StoreOwnerLink",
+    "OwnerConnectCode", "Store", "StoreEmployee", "StoreMember",
+    "StoreOwnerLink",
     "StoreRole", "StoreRolePermission", "User",
 ]

@@ -1,18 +1,15 @@
-import { useLocation } from "react-router-dom";
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
 import { fmtMoney2, fmtNumber } from "../../lib/formatters";
 import { formatDateCompact } from "../../lib/datetime";
 
 export default function CancelledTransfers() {
-  const isOwner = useLocation().pathname.startsWith("/owner/");
-  const baseRoute = isOwner ? "/owner/reports" : "/reports";
   return (
     <ReportDrilldown
       apiSlug="cancelled-transfers"
       title="reportName.cancelled_transfers"
       resultUnit="rep.unit.transfer"
-      backTo={baseRoute}
+      backTo="/reports"
       csvUrl={`/api/v2/reports/cancelled-transfers.csv`}
       kpis={[
         { label: "rep.total",        tone: "primary",

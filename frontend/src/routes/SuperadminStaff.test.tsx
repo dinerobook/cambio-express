@@ -1,0 +1,142 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import SuperadminStaff from "./SuperadminStaff";
+import { ToastProvider } from "../components/ui";
+import { setLanguage } from "../i18n";
+import { ApiError } from "../lib/api";
+import { englishLeftovers } from "../test/i18n";
+import { signInAs } from "../test/renderRoute";
+
+// Platform staff: the superadmin (or a staff user allowed to) adds
+// staff logins and gives each a role; a staff user gives only roles
+// inside their own permissions.
+
+const fetchList = vi.fn();
+const fetchRoles = vi.fn();
+const fetchAreas = vi.fn();
+const createStaff = vi.fn();
+const updateStaff = vi.fn();
+const deleteStaff = vi.fn();
+
+vi.mock("../api/staff", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/staff")>()),
+  useStaffList: () => useQuery({ queryKey: ["s", "list"], queryFn: () => fetchList(), retry: false }),
+  useStaffRoles: () => useQuery({ queryKey: ["s", "roles"], queryFn: () => fetchRoles(), retry: false }),
+  useStaffAreas: () => useQuery({ queryKey: ["s", "areas"], queryFn: () => fetchAreas(), retry: false }),
+  createStaff: (...a: unknown[]) => createStaff(...a),
+  updateStaff: (...a: unknown[]) => updateStaff(...a),
+  deleteStaff: (...a: unknown[]) => deleteStaff(...a),
+}));
+
+const SUPPORT = { id: 1, name: "Support", grants: ["sa_tickets.read"], store_grants: [], members: 1, created_by_name: "Owner", can_delete: false, is_mine: false };
+const BILLING = { id: 2, name: "Billing", grants: ["sa_billing.read"], store_grants: [], members: 0, created_by_name: "Owner", can_delete: true, is_mine: false };
+const ALI = {
+  id: 10, username: "ali", full_name: "Ali Khan", email: "ali@staff.test", is_active: true,
+  role_id: 1, role_name: "Support", created_by_name: "Owner", last_login_at: null, can_delete: true,
+};
+
+function renderPage() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <ToastProvider>
+        <MemoryRouter initialEntries={["/superadmin/staff"]}>
+          <SuperadminStaff />
+        </MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  signInAs({ role: "superadmin", store_id: null, permissions: [] });
+  fetchList.mockReset().mockResolvedValue({ staff: [ALI] });
+  fetchRoles.mockReset().mockResolvedValue({ roles: [SUPPORT, BILLING] });
+  fetchAreas.mockReset().mockResolvedValue({ groups: [], mine: [], is_superadmin: true });
+  createStaff.mockReset();
+  updateStaff.mockReset();
+  deleteStaff.mockReset();
+});
+afterEach(() => setLanguage("en"));
+
+describe("SuperadminStaff", () => {
+  it("lists each staff login with its role and who added it", async () => {
+    renderPage();
+    const row = within((await screen.findByText("Ali Khan")).closest("tr") as HTMLElement);
+    expect(row.getByText("Support")).toBeInTheDocument();
+    expect(row.getByText("Owner")).toBeInTheDocument(); // Made by
+    expect(row.getByText(/Never signed in/)).toBeInTheDocument();
+  });
+
+  it("adds a staff login, checking each field before sending", async () => {
+    createStaff.mockResolvedValue({ staff: [ALI] });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Add team member" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "Add team member" }));
+    expect(dialog.getByText("Use at least 3 characters.")).toBeInTheDocument();
+    expect(dialog.getByText("Pick a role.")).toBeInTheDocument();
+    expect(createStaff).not.toHaveBeenCalled();
+
+    await userEvent.type(dialog.getByLabelText(/^Full name/), "Sara Ahmed");
+    await userEvent.type(dialog.getByLabelText(/^Username/), "sara");
+    await userEvent.type(dialog.getByLabelText(/^Email/), "sara@staff.test");
+    await userEvent.selectOptions(dialog.getByLabelText(/^Role/), "2");
+    await userEvent.type(dialog.getByLabelText(/^Password/), "longenough1");
+    await userEvent.click(dialog.getByRole("button", { name: "Add team member" }));
+    await waitFor(() => expect(createStaff).toHaveBeenCalledWith({
+      username: "sara", full_name: "Sara Ahmed", email: "sara@staff.test",
+      password: "longenough1", role_id: 2,
+    }));
+    expect(await screen.findByText("Sara Ahmed can now sign in.")).toBeInTheDocument();
+  });
+
+  it("offers a staff user only roles inside their own permissions", async () => {
+    signInAs({ role: "staff", store_id: null, permissions: ["sa_staff.read", "sa_staff.create", "sa_tickets.read"] });
+    fetchAreas.mockResolvedValue({ groups: [], mine: ["sa_staff.read", "sa_staff.create", "sa_tickets.read"], is_superadmin: false });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Add team member" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByRole("option", { name: "Support" })).not.toBeDisabled();
+    expect(dialog.getByRole("option", { name: "Billing (has permissions you don't have)" })).toBeDisabled();
+    // No Edit or Delete without those permissions.
+    await userEvent.keyboard("{Escape}");
+    const row = within((await screen.findByText("Ali Khan")).closest("tr") as HTMLElement);
+    expect(screen.queryByRole("button", { name: "Open Ali Khan" })).not.toBeInTheDocument();
+    expect(row.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+
+  it("deletes after asking, and says what goes with it", async () => {
+    deleteStaff.mockResolvedValue({ staff: [] });
+    renderPage();
+    const row = within((await screen.findByText("Ali Khan")).closest("tr") as HTMLElement);
+    await userEvent.click(row.getByRole("button", { name: "Delete" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/the team members they added are deleted too/)).toBeInTheDocument();
+    expect(dialog.getByText(/Stores and their data stay as they are/)).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteStaff).toHaveBeenCalledWith(10));
+  });
+
+  it("shows the server's reason when a save is refused", async () => {
+    updateStaff.mockRejectedValue(new ApiError(409, "Another login already uses this email.", {}));
+    renderPage();
+    // The row opens the person (no Edit in its menu).
+    await userEvent.click(await screen.findByRole("button", { name: "Open Ali Khan" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByLabelText(/^Username/)).toBeDisabled();
+    await userEvent.click(dialog.getByRole("button", { name: "Save changes" }));
+    expect(await dialog.findByText("Another login already uses this email.")).toBeInTheDocument();
+  });
+
+  it("speaks Spanish", async () => {
+    setLanguage("es");
+    renderPage();
+    await screen.findByText("Ali Khan");
+    expect(englishLeftovers(document.body, ["staff."])).toEqual([]);
+  });
+});

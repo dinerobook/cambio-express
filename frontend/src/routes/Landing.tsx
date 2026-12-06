@@ -252,7 +252,7 @@ export default function Landing() {
             <ul className={styles.planFeats}>
               <li><span className={styles.ck}>✓</span>Everything in Basic</li>
               <li><span className={styles.ck}>✓</span>Live bank sync and auto-categorised charges</li>
-              <li><span className={styles.ck}>✓</span>Multi-store owner view and cross-store rollups</li>
+              <li><span className={styles.ck}>✓</span>Work at several stores with one sign-in</li>
               <li><span className={styles.ck}>✓</span>Rate board for the TV in your store</li>
               <li><span className={styles.ck}>✓</span>Priority support</li>
             </ul>

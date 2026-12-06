@@ -12,13 +12,13 @@ class NotificationsResponse(BaseModel):
     Three ``*_applies`` flags tell the SPA when a toggle is
     interactive vs. greyed-out informational:
 
-      * ``trial_toggle_applies`` — True only for admins / owners
+      * ``trial_toggle_applies`` — True only for admins
         of a store currently in active / expiring-soon / grace
         trial state.
-      * ``locked_day_digest_applies`` — True only for admins /
-        owners (employees don't receive the digest by design).
+      * ``locked_day_digest_applies`` — True only for admins
+        (employees don't receive the digest by design).
       * ``daily_summary_applies`` — same as the locked-day digest:
-        admins / owners only.
+        admins only.
     """
 
     model_config = ConfigDict(extra="forbid")

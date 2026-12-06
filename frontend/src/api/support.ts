@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "../lib/api";
-import { canAccess } from "../lib/access";
+import { canAccess, canDo } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
 import type { PillTone } from "../components/ui";
 import type { components } from "./openapi";
@@ -121,9 +121,11 @@ export function useAllTickets(filters: AllTicketsFilters = {}) {
   const identity = getCurrentIdentity();
   const qs = allTicketsQueryString(filters);
   return useQuery<TicketListResponse>({
+    // The superadmin always; a platform staff login when its role
+    // shows Tickets.
     enabled:
       identity != null &&
-      ["superadmin", "support"].includes(identity.role),
+      (identity.role === "superadmin" || canDo("sa_tickets.read")),
     queryKey: ["tickets", "all", qs],
     queryFn: () => api<TicketListResponse>(`/api/v2/tickets/all${qs}`),
     placeholderData: (prev) => prev,

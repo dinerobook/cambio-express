@@ -202,7 +202,7 @@ function DetailRow({
       : styles.rowValue;
   return (
     <div className={styles.row}>
-      <span className={styles.rowLabel}>{label}</span>
+      <span className="ds-muted">{label}</span>
       <span className={valueClass}>{value}</span>
     </div>
   );

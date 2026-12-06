@@ -1,7 +1,7 @@
 """Setup progress per store (superadmin, Platform → Setup progress).
 
 Grant: the superadmin reads every store's four setup steps. Deny: a
-stranger, a store admin, an employee and an owner all get turned
+stranger, a store admin and an employee all get turned
 away. Success / failure: each step flips on exactly the data it reads,
 steps that do not apply drop out of the count, and the open / done
 filter and the search narrow the list.
@@ -15,7 +15,7 @@ import pytest
 from api.Core.Clock import utc_now
 from tests._app import db, db_session
 from tests.conftest import (
-    login_admin, login_superadmin, make_employee_client, owner_token_for,
+    login_admin, login_superadmin, make_employee_client,
 )
 
 URL = "/api/v2/superadmin/setup-progress"
@@ -84,12 +84,6 @@ def test_store_admin_is_403(client, test_store_id):
 def test_employee_is_403(test_store_id):
     c, tok = make_employee_client(test_store_id)
     resp = c.get(URL, headers={"Authorization": f"Bearer {tok}"})
-    assert resp.status_code == 403
-
-
-def test_owner_is_403(client, test_store_id):
-    tok = owner_token_for([test_store_id])
-    resp = client.get(URL, headers={"Authorization": f"Bearer {tok}"})
     assert resp.status_code == 403
 
 

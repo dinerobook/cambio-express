@@ -32,23 +32,21 @@ export type AdminDashboard = Schemas["AdminDashboard"];
 export type EmployeeTodayRow = Schemas["EmployeeTodayRow"];
 export type EmployeeDashboard = Schemas["EmployeeDashboard"];
 
-/** The ten platform figures Platform → Controls shows. */
-export type SuperadminDashboard = Schemas["SuperadminDashboard"];
-
 export type DashboardSummary =
   | AdminDashboard
-  | EmployeeDashboard
-  | SuperadminDashboard;
+  | EmployeeDashboard;
 
 export function useDashboardSummary() {
-  // Owners have no store_id on their JWT — /api/v2/dashboard/summary
-  // 400s for them. The Dashboard route component <Navigate>s them
+  // Platform logins (superadmin, staff, support) have no
+  // store_id on their JWT — /api/v2/dashboard/summary 400s for them.
+  // The Dashboard route component <Navigate>s them
   // away, but the hook still mounts before that branch returns, so
   // we gate the fetch here too. Belt-and-suspenders against the
   // Rules of Hooks ordering.
   const identity = getCurrentIdentity();
   const enabled =
-    identity != null && !["owner", "support"].includes(identity.role);
+    identity != null
+    && !["superadmin", "staff"].includes(identity.role);
   return useQuery<DashboardSummary>({
     enabled,
     queryKey: ["dashboard", "summary"],

@@ -36,8 +36,10 @@ class TestCasbinPermissions:
         e.clear_policy()
         e.save_policy()
         e.load_policy()
-        perms = permissions_for("admin", store_id=1)
-        expected = RBAC_DEFAULTS.get("admin", [])
+        # Employee: the Admin follows the store's modules and never
+        # reads Casbin (api/Core/Permissions/admin_modules.py).
+        perms = permissions_for("employee", store_id=1)
+        expected = RBAC_DEFAULTS.get("employee", [])
         for p in expected:
             assert p in perms, f"Expected {p} in permissions"
         seed_defaults()
@@ -47,14 +49,14 @@ class TestCasbinPermissions:
             set_global_permissions, permissions_for, seed_defaults,
             _get_enforcer,
         )
-        set_global_permissions("admin", {
+        set_global_permissions("employee", {
             "reports": {"read": True, "create": False, "update": False, "delete": False},
         })
-        perms = permissions_for("admin", store_id=1)
+        perms = permissions_for("employee", store_id=1)
         assert "reports.read" in perms
         assert "transfers.read" not in perms
         e = _get_enforcer()
-        e.remove_filtered_policy(0, "admin", "global")
+        e.remove_filtered_policy(0, "employee", "global")
         e.save_policy()
         seed_defaults()
 
@@ -62,25 +64,25 @@ class TestCasbinPermissions:
         from api.Core.Permissions import (
             set_store_permissions, permissions_for, reset_store_to_defaults,
         )
-        set_store_permissions(997, "admin", {
+        set_store_permissions(997, "employee", {
             "reports": {"read": True, "create": False, "update": False, "delete": False},
         })
-        perms = permissions_for("admin", store_id=997)
+        perms = permissions_for("employee", store_id=997)
         assert "reports.read" in perms
         assert "transfers.read" not in perms
-        reset_store_to_defaults(997, "admin")
+        reset_store_to_defaults(997, "employee")
 
     def test_check_permission_live(self):
         from api.Core.Permissions import (
             check_permission, set_store_permissions, reset_store_to_defaults,
         )
-        assert check_permission("admin", 996, "transfers", "read") is True
-        set_store_permissions(996, "admin", {
+        assert check_permission("employee", 996, "transfers", "read") is True
+        set_store_permissions(996, "employee", {
             "reports": {"read": True, "create": False, "update": False, "delete": False},
         })
-        assert check_permission("admin", 996, "transfers", "read") is False
-        assert check_permission("admin", 996, "reports", "read") is True
-        reset_store_to_defaults(996, "admin")
+        assert check_permission("employee", 996, "transfers", "read") is False
+        assert check_permission("employee", 996, "reports", "read") is True
+        reset_store_to_defaults(996, "employee")
 
     def test_reset_falls_back_to_global(self):
         from api.Core.Permissions import (
@@ -105,12 +107,12 @@ class TestCasbinPermissions:
         assert check_permission("employee", 993, "transfers", "read") is True
         reset_store_to_defaults(994, "employee")
 
-    def test_owner_role_permissions(self):
-        from api.Core.Permissions import permissions_for
-        perms = permissions_for("owner", store_id=1)
-        assert "transfers.read" in perms
-        assert "settings.update" in perms
-        assert "transfers.create" not in perms
+    def test_there_is_no_owner_role(self):
+        """No owner role any more (2026-12-04): a stray "owner" row
+        resolves to nothing, like any unknown role."""
+        from api.Core.Permissions import RBAC_DEFAULTS, permissions_for
+        assert "owner" not in RBAC_DEFAULTS
+        assert permissions_for("owner", store_id=1) == []
 
     def test_employee_role_default_permissions(self):
         from api.Core.Permissions import permissions_for
@@ -131,9 +133,10 @@ class TestCasbinPermissions:
     def test_global_matrix_builder(self):
         from api.Core.Permissions import get_global_matrix
         result = get_global_matrix()
-        assert "admin" in result["matrix"]
+        # The Admin follows each store's modules: no global row.
+        assert "admin" not in result["matrix"]
         assert "employee" in result["matrix"]
-        assert "owner" in result["matrix"]
+        assert "owner" not in result["matrix"]
 
     def test_all_permissions_off_persists(self):
         """Setting ALL permissions off should result in zero access,
@@ -176,9 +179,9 @@ class TestCasbinPermissions:
         reset_store_to_defaults(990, "employee")
 
     def test_permission_check_with_none_store_id(self):
-        """Roles with no store scope (owners) use RBAC_DEFAULTS."""
+        """No store scope resolves against the global rows / defaults."""
         from api.Core.Permissions import check_permission
-        assert check_permission("owner", None, "transfers", "read") is True
+        assert check_permission("owner", None, "transfers", "read") is False
         assert check_permission("admin", None, "transfers", "create") is True
         assert check_permission("employee", None, "settings", "delete") is False
 
@@ -236,25 +239,25 @@ class TestGlobalPermissionUpdate:
         token = login_superadmin(client)
         cur = client.get(
             "/api/v2/superadmin/permissions", headers=_headers(token),
-        ).get_json()["matrix"]["admin"]
+        ).get_json()["matrix"]["employee"]
         # Taking View away takes every write with it (the grid is
         # saved coherent, the way the SPA's toggle keeps it).
         cur["transfers"] = {a: False for a in cur["transfers"]}
         resp = client.put(
             "/api/v2/superadmin/permissions",
-            json={"matrix": {"admin": cur}},
+            json={"matrix": {"employee": cur}},
             headers=_headers(token),
         )
         assert resp.status_code == 200
         matrix = resp.get_json()["matrix"]
-        assert matrix["admin"]["transfers"]["read"] is False
+        assert matrix["employee"]["transfers"]["read"] is False
         cur["transfers"]["read"] = True
         resp2 = client.put(
             "/api/v2/superadmin/permissions",
-            json={"matrix": {"admin": cur}},
+            json={"matrix": {"employee": cur}},
             headers=_headers(token),
         )
-        assert resp2.get_json()["matrix"]["admin"]["transfers"]["read"] is True
+        assert resp2.get_json()["matrix"]["employee"]["transfers"]["read"] is True
 
 
 class TestPerStorePermissions:
@@ -384,39 +387,74 @@ class TestSuperadminPerStorePermissions:
             f"/api/v2/superadmin/stores/{test_store_id}/permissions",
             headers=_headers(token),
         )
-        current = resp_get.get_json()["matrix"]["admin"]
+        assert resp_get.get_json()["editable_roles"] == ["employee"]
+        current = resp_get.get_json()["matrix"]["employee"]
         current["transfers"]["create"] = False
         current["transfers"]["update"] = False
         current["transfers"]["delete"] = False
         resp = client.put(
             f"/api/v2/superadmin/stores/{test_store_id}/permissions",
-            json={"matrix": {"admin": current}},
+            json={"matrix": {"employee": current}},
             headers=_headers(token),
         )
         assert resp.status_code == 200
         m = resp.get_json()["matrix"]
-        assert m["admin"]["transfers"]["read"] is True
-        assert m["admin"]["transfers"]["create"] is False
+        assert m["employee"]["transfers"]["read"] is True
+        assert m["employee"]["transfers"]["create"] is False
 
-    def test_live_enforcement(self, client, test_store_id):
-        """Permission change via superadmin blocks admin immediately."""
-        sa_token = login_superadmin(client)
-        resp_get = client.get(
+    def test_the_admin_row_is_not_editable(self, client, test_store_id):
+        """The Admin follows the store's modules (owner, 2026-12-04):
+        a superadmin edit of the Admin row is refused, and the Admin
+        keeps every area of the store's modules."""
+        token = login_superadmin(client)
+        current = client.get(
             f"/api/v2/superadmin/stores/{test_store_id}/permissions",
-            headers=_headers(sa_token),
-        )
-        current = resp_get.get_json()["matrix"]["admin"]
+            headers=_headers(token),
+        ).get_json()["matrix"]["admin"]
         for a in ["create", "read", "update", "delete"]:
             current["transfers"][a] = False
-        client.put(
+        resp = client.put(
             f"/api/v2/superadmin/stores/{test_store_id}/permissions",
             json={"matrix": {"admin": current}},
-            headers=_headers(sa_token),
+            headers=_headers(token),
         )
+        assert resp.status_code == 403
         admin_token = login_admin(client, test_store_id)
         resp = client.get(
             f"/api/v2/transfers?store_ids={test_store_id}",
             headers=_headers(admin_token),
+        )
+        assert resp.status_code == 200
+
+    def test_live_enforcement(self, client, test_store_id):
+        """Permission change via superadmin blocks an employee at once."""
+        from tests.conftest import login_employee
+        from api.Modules.Tenancy.Models import User
+        with db_session():
+            u = User(store_id=test_store_id, username="live.emp@test.com",
+                     role="employee", is_active=True)
+            u.set_password("pw12345678")
+            db.session.add(u)
+            db.session.commit()
+        sa_token = login_superadmin(client)
+        current = client.get(
+            f"/api/v2/superadmin/stores/{test_store_id}/permissions",
+            headers=_headers(sa_token),
+        ).get_json()["matrix"]["employee"]
+        for a in ["create", "read", "update", "delete"]:
+            current["transfers"][a] = False
+        resp = client.put(
+            f"/api/v2/superadmin/stores/{test_store_id}/permissions",
+            json={"matrix": {"employee": current}},
+            headers=_headers(sa_token),
+        )
+        assert resp.status_code == 200
+        emp_token = login_employee(
+            client, test_store_id, "live.emp@test.com", "pw12345678",
+        )
+        resp = client.get(
+            f"/api/v2/transfers?store_ids={test_store_id}",
+            headers=_headers(emp_token),
         )
         assert resp.status_code == 403
 
@@ -434,22 +472,24 @@ class TestOverlayHealsNewResources:
         # Simulate a pre-overlay save: raw rows only, no markers —
         # exactly what set_store_permissions wrote before catalog /
         # day_close / lottery existed.
+        # Employee: the Admin follows the store's modules and never
+        # reads these rows.
         e = _get_enforcer()
-        e.add_policy("admin", "986", "transfers", "read")
-        e.add_policy("admin", "986", "reports", "read")
+        e.add_policy("employee", "986", "transfers", "read")
+        e.add_policy("employee", "986", "reports", "read")
         e.save_policy()
         try:
-            perms = permissions_for("admin", store_id=986)
+            perms = permissions_for("employee", store_id=986)
             # Mentioned resources stay governed by the snapshot…
             assert "transfers.read" in perms
             assert "transfers.create" not in perms
             # …but resources the snapshot never mentioned fall back
             # to the role defaults instead of vanishing.
-            assert check_permission("admin", 986, "catalog", "read") is True
-            assert check_permission("admin", 986, "day_close", "read") is True
-            assert check_permission("admin", 986, "lottery", "read") is True
+            assert check_permission("employee", 986, "catalog", "read") is True
+            assert check_permission("employee", 986, "day_close", "read") is True
+            assert check_permission("employee", 986, "lottery", "read") is True
         finally:
-            reset_store_to_defaults(986, "admin")
+            reset_store_to_defaults(986, "employee")
 
     def test_new_save_freezes_current_resources_explicitly(self):
         from api.Core.Permissions import (
@@ -459,15 +499,15 @@ class TestOverlayHealsNewResources:
         # A modern save that grants only reports.read: every other
         # CURRENT resource is explicitly off (markers), so global
         # changes to them don't leak in…
-        set_store_permissions(985, "admin", {
+        set_store_permissions(985, "employee", {
             "reports": {"read": True},
         })
         try:
-            assert check_permission("admin", 985, "reports", "read") is True
-            assert check_permission("admin", 985, "catalog", "read") is False
-            assert check_permission("admin", 985, "transfers", "read") is False
+            assert check_permission("employee", 985, "reports", "read") is True
+            assert check_permission("employee", 985, "catalog", "read") is False
+            assert check_permission("employee", 985, "transfers", "read") is False
         finally:
-            reset_store_to_defaults(985, "admin")
+            reset_store_to_defaults(985, "employee")
 
     def test_legacy_all_off_sentinel_still_means_no_access(self):
         from api.Core.Permissions import (

@@ -16,8 +16,8 @@ import { RolePill } from "./RolePill";
 import styles from "./RolePermissionsEditor.module.css";
 
 /** What every role-matrix endpoint answers: the platform defaults
- *  (`/superadmin/permissions`) and one store's grid (owner and
- *  superadmin `…/store/{id}/permissions`). */
+ *  (`/superadmin/permissions`) and one store's grid
+ *  (`/superadmin/stores/{id}/permissions`). */
 export interface RoleMatrixResponse {
   roles: string[];
   resources: string[];
@@ -39,6 +39,7 @@ export interface RoleMatrixResponse {
  *  the rest alone) and the same confirmed reset. */
 export function RolePermissionsEditor({
   endpoint, queryKey, enabled = true, hideLockedRoles = false, intro,
+  readOnly = false, show,
 }: {
   /** GET loads the grid, PUT `{matrix}` saves it. */
   endpoint: string;
@@ -49,6 +50,14 @@ export function RolePermissionsEditor({
   hideLockedRoles?: boolean;
   /** Shown above the grids once they load. */
   intro?: ReactNode;
+  /** Show the grids without changing them: no boxes to click, no
+   *  Save, no reset (a staff login that may only view them). */
+  readOnly?: boolean;
+  /** Show only the areas this says yes to, as one section (the
+   *  superadmin store page shows one module's areas per tab). The
+   *  draft and Save still cover every area, so a change made under
+   *  one module survives a switch to another. */
+  show?: (resource: string) => boolean;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -86,7 +95,7 @@ export function RolePermissionsEditor({
   });
 
   const canEdit = (role: string) =>
-    !draft?.editable_roles || draft.editable_roles.includes(role);
+    !readOnly && (!draft?.editable_roles || draft.editable_roles.includes(role));
 
   function update(role: string, resource: string, fn: (row: Record<string, boolean>) => Record<string, boolean>) {
     if (!canEdit(role)) return;
@@ -146,7 +155,11 @@ export function RolePermissionsEditor({
   }
   if (!draft) return null;
 
-  const roles = hideLockedRoles ? draft.roles.filter(canEdit) : draft.roles;
+  // Roles the server says this caller may never change; a read-only
+  // view still shows the ones it could otherwise edit.
+  const roles = hideLockedRoles
+    ? draft.roles.filter((r) => !draft.editable_roles || draft.editable_roles.includes(r))
+    : draft.roles;
 
   return (
     <>
@@ -173,9 +186,12 @@ export function RolePermissionsEditor({
                 </Button>
               )}
             </div>
+            {role === "admin" && !editable && (
+              <p className={styles.roleNote}>{t("permEditor.adminFollows")}</p>
+            )}
             <PermissionMatrixTable
-              grouped
-              resources={draft.resources}
+              grouped={show == null}
+              resources={show ? draft.resources.filter(show) : draft.resources}
               actions={draft.actions}
               checked={(resource, action) => Boolean(draft.matrix[role]?.[resource]?.[action])}
               onToggle={(resource, action) =>
@@ -207,7 +223,7 @@ export function RolePermissionsEditor({
         );
       })}
 
-      <FormActions guard={guard}>
+      {!readOnly && <FormActions guard={guard}>
         <Button
           tone="secondary"
           onClick={() => { if (data) setDraft(structuredClone(data)); }}
@@ -218,7 +234,7 @@ export function RolePermissionsEditor({
         <Button onClick={() => { void save(); }} busy={busy} disabled={!isDirty || busy}>
           {t("permEditor.save")}
         </Button>
-      </FormActions>
+      </FormActions>}
 
       <ConfirmDialog
         open={resetting != null}

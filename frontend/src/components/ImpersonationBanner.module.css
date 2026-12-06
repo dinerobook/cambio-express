@@ -31,10 +31,6 @@
   font-weight: 600;
 }
 
-.muted {
-  color: var(--db-text-muted);
-}
-
 .spacer {
   flex: 1;
 }

@@ -171,7 +171,6 @@ function ItemsTab() {
         <RowActions
           title={i.name}
           actions={[
-            { label: t("common.edit"), tone: "primary", onClick: () => setEditing(i) },
             {
               label: i.is_active ? t("dept.deactivate") : t("dept.reactivate"),
               tone: i.is_active ? "warning" : "primary",
@@ -417,7 +416,7 @@ function SeedPreview({
               existing: preview.existing_count,
             })}
           </p>
-          <div style={{ overflowX: "auto", maxHeight: "18rem" }}>
+          <div style={{ maxHeight: "18rem", overflowY: "auto" }}>
             <Table>
               <thead>
                 <tr>
@@ -967,62 +966,60 @@ function VendorsTab() {
       )}
       {vendors.data && vendors.data.vendors.length > 0 && (
         <Card>
-          <div style={{ overflowX: "auto" }}>
-            <Table>
-              <thead>
-                <tr>
-                  {[...VENDOR_COLUMNS,
-                    ...(canManage ? ["common.actions" as const] : [])].map((h) => (
-                    <th key={h} style={thStyle}>{t(h)}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {vendors.data.vendors.map((v) => (
-                  <tr key={v.id}>
-                    <td style={tdStyle}>{v.name}</td>
-                    <td style={tdStyle}>{v.contact_name || "—"}</td>
-                    <td style={tdStyle}>{v.phone || "—"}</td>
-                    <td style={tdStyle}>
-                      {v.account_number
-                        ? (
-                          <span className={styles.posCode}>
-                            {v.account_number}
-                          </span>
-                        )
-                        : "—"}
-                    </td>
-                    <td style={tdStyle}>{v.item_count}</td>
-                    <td style={tdStyle}>
-                      <Pill tone={v.is_active ? "accent" : "neutral"}>
-                        {v.is_active ? t("dept.active") : t("dept.inactive")}
-                      </Pill>
-                    </td>
-                    {canManage && (
-                      <td style={tdStyle}>
-                        <RowActions
-                          title={v.name}
-                          actions={[
-                            {
-                              label: t("common.edit"),
-                              tone: "primary",
-                              onClick: () => setEditing(v),
-                            },
-                            {
-                              label: v.is_active
-                                ? t("dept.deactivate") : t("dept.reactivate"),
-                              tone: v.is_active ? "warning" : "primary",
-                              onClick: () => toggleActive(v),
-                            },
-                          ]}
-                        />
-                      </td>
-                    )}
-                  </tr>
+          <Table>
+            <thead>
+              <tr>
+                {[...VENDOR_COLUMNS,
+                  ...(canManage ? ["common.actions" as const] : [])].map((h) => (
+                  <th key={h} style={thStyle}>{t(h)}</th>
                 ))}
-              </tbody>
-            </Table>
-          </div>
+              </tr>
+            </thead>
+            <tbody>
+              {vendors.data.vendors.map((v) => (
+                <tr key={v.id}>
+                  <td style={tdStyle}>{v.name}</td>
+                  <td style={tdStyle}>{v.contact_name || "—"}</td>
+                  <td style={tdStyle}>{v.phone || "—"}</td>
+                  <td style={tdStyle}>
+                    {v.account_number
+                      ? (
+                        <span className={styles.posCode}>
+                          {v.account_number}
+                        </span>
+                      )
+                      : "—"}
+                  </td>
+                  <td style={tdStyle}>{v.item_count}</td>
+                  <td style={tdStyle}>
+                    <Pill tone={v.is_active ? "accent" : "neutral"}>
+                      {v.is_active ? t("dept.active") : t("dept.inactive")}
+                    </Pill>
+                  </td>
+                  {canManage && (
+                    <td style={tdStyle}>
+                      <RowActions
+                        title={v.name}
+                        actions={[
+                          {
+                            label: t("common.edit"),
+                            tone: "primary",
+                            onClick: () => setEditing(v),
+                          },
+                          {
+                            label: v.is_active
+                              ? t("dept.deactivate") : t("dept.reactivate"),
+                            tone: v.is_active ? "warning" : "primary",
+                            onClick: () => toggleActive(v),
+                          },
+                        ]}
+                      />
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </Table>
         </Card>
       )}
       <VendorModal

@@ -1,26 +1,30 @@
-import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useState, type ReactNode } from "react";
 
 import {
   defaultStoreIds, useReportDrilldown,
   type AggregatedRow, type AggregatedTotals,
 } from "../api/reportDrilldown";
 import { downloadCsv, apiErrorMessage } from "../lib/api";
+import { useReportPeriod, type ReportPeriod } from "../lib/useReportPeriod";
 import {
-  Button, DateInput, EmptyState, ErrorState, KpiCard,
-  KpiGrid, PageHeader, PageShell, TableSkeleton, tdStyle, thStyle,
+  Button, DataTable, DateInput, Field, KpiCard, KpiGrid, PageHeader,
+  PageShell, useToast, type DataColumn, type KpiTone,
 } from "./ui";
-import styles from "./ReportDrilldown.module.css";
-import { formatDate, monthStartIso, todayIso } from "../lib/datetime";
 import { PageCrumbs } from "./PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
 import {
   t, tn, useT, type MessageKey, type MessageVars, type PluralBase,
 } from "../i18n";
 
-// Every word a report page hands in is a key (`rep.*`,
-// `reportName.*`): this component says it in the person's language.
-// Row values are the server's and show as sent.
+// Every report drilldown — a store's and the platform's BI
+// reports — is ONE screen (UI-STANDARDS §7 "Report drilldowns"): the
+// title and trail, Print in the header, the KPI tiles, then the kit
+// <DataTable> whose tool row holds From / To, the row count and the
+// server's CSV. `ReportDrilldown` is that screen for the store
+// report pages, which hand it keys (`rep.*`, `reportName.*`);
+// `ReportDrilldownFrame` is the screen itself, which the platform BI
+// page fills from its own endpoint. Row values are the server's and
+// show as sent.
 
 export interface KpiSpec {
   label: MessageKey;
@@ -50,11 +54,11 @@ interface ReportDrilldownProps {
   kpis: KpiSpec[];
   // Column config for the row table.
   columns: ColumnSpec[];
-  // CSV export URL (Flask). Caller passes the resolved URL so each
-  // drilldown can point at /reports/<slug>.csv or
-  // /owner/reports/<slug>.csv.
+  // The server's CSV for this report (/api/v2/reports/<slug>.csv).
+  // The period, store_ids and extraParams are added to it so the
+  // file matches the view.
   csvUrl: string;
-  // Back link target — /app/reports or /app/owner/reports.
+  // Back link target — /app/reports.
   backTo: string;
   // Extra query params for the API (e.g. `{sort_by: "count"}`).
   // The CSV link receives them too so the export matches the view.
@@ -66,173 +70,190 @@ export function ReportDrilldown({
   extraParams,
 }: ReportDrilldownProps) {
   useT(); // re-render on a language switch
-  const [params, setParams] = useSearchParams();
-  const [from, setFrom] = useState(() => params.get("from") || monthStartIso());
-  const [to, setTo] = useState(() => params.get("to") || todayIso());
-
-  // Sync `from`/`to` back into the URL so the report is shareable.
-  useEffect(() => {
-    const next = new URLSearchParams(params);
-    next.set("from", from);
-    next.set("to", to);
-    setParams(next, { replace: true });
-  }, [from, to]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const period = useReportPeriod();
+  const { from, to } = period;
 
   const storeIds = defaultStoreIds();
   const { data, isLoading, isError, error, refetch } = useReportDrilldown({
     apiSlug, from, to, storeIds, extraParams,
   });
 
-  const rowCount = data?.rows.length ?? 0;
+  // The FastAPI CSV endpoint reads the same query params as the JSON
+  // drilldown.
+  const csvParams: Record<string, string> = { ...(extraParams ?? {}) };
+  if (storeIds.length > 0) csvParams.store_ids = storeIds.join(",");
 
-  // Append the period (+ store_ids + any extraParams) to the CSV
-  // URL so the download matches the visible filter. The FastAPI
-  // endpoint reads the same query params as the JSON drilldown.
-  const csvParams = new URLSearchParams({ from, to, ...(extraParams ?? {}) });
-  if (storeIds.length > 0) {
-    csvParams.set("store_ids", storeIds.join(","));
+  return (
+    <ReportDrilldownFrame<AggregatedRow>
+      title={t(title)}
+      crumbsUnder={backTo}
+      period={period}
+      resultUnit={resultUnit}
+      kpis={data ? kpis.map((k) => ({
+        key: k.label,
+        label: t(k.label, k.labelVars),
+        value: k.value(data.totals),
+        tone: k.tone,
+      })) : []}
+      columns={columns.map((c) => ({
+        key: c.label,
+        header: t(c.label),
+        align: c.align ?? (c.mono ? "right" : "left"),
+        mono: c.mono,
+        render: (r) => (typeof c.field === "function"
+          ? c.field(r)
+          : r[c.field]) as ReactNode,
+      }))}
+      rows={data?.rows}
+      isLoading={isLoading}
+      isError={isError}
+      error={error}
+      onRetry={() => { void refetch(); }}
+      emptyTitle={storeIds.length === 0 ? t("rep.signIn") : undefined}
+      csvUrl={csvUrl}
+      csvParams={csvParams}
+    />
+  );
+}
+
+/** A report column: a kit DataTable column, plus `mono` for figures,
+ *  dates and ids (drawn in the mono face). */
+export type ReportColumn<Row> = DataColumn<Row> & { mono?: boolean };
+
+/** One KPI tile, its label already in the person's language. */
+export interface ReportKpi {
+  key: string;
+  label: string;
+  value: ReactNode;
+  tone?: KpiTone;
+}
+
+interface ReportDrilldownFrameProps<Row> {
+  /** The page title, in the person's language. */
+  title: string;
+  /** The trail's parent (the report center the page opens from). */
+  crumbsUnder?: string;
+  period: ReportPeriod;
+  /** The row count's noun ("3 companies"), a `.one` / `.other` pair. */
+  resultUnit: PluralBase;
+  kpis: ReportKpi[];
+  columns: ReportColumn<Row>[];
+  /** Undefined until the report has loaded. */
+  rows: Row[] | undefined;
+  isLoading: boolean;
+  isError: boolean;
+  error: unknown;
+  onRetry: () => void;
+  /** What an empty table says (default "No data in this period."). */
+  emptyTitle?: string;
+  /** The server's CSV of the same report. From / To and `csvParams`
+   *  are added to it, so the file matches what is on screen. */
+  csvUrl: string;
+  csvParams?: Record<string, string>;
+  /** Right a person needs to see Export CSV (any, when unset). */
+  csvPerm?: string;
+  /** Header controls beside Print (the BI page's view switch). */
+  headerActions?: ReactNode;
+  /** Shown between the KPI tiles and the table (a chart). */
+  aboveTable?: ReactNode;
+  /** False draws only the tool row, without the table. */
+  showTable?: boolean;
+}
+
+/** The one report drilldown screen (see the top of this file). */
+export function ReportDrilldownFrame<Row>({
+  title, crumbsUnder, period, resultUnit, kpis, columns, rows,
+  isLoading, isError, error, onRetry, emptyTitle, csvUrl, csvParams,
+  csvPerm, headerActions, aboveTable, showTable = true,
+}: ReportDrilldownFrameProps<Row>) {
+  useT(); // re-render on a language switch
+  const toast = useToast();
+  const [exporting, setExporting] = useState(false);
+  const { from, to, setFrom, setTo } = period;
+
+  // The report CSV is the server's file (its own columns and
+  // formatting), so it downloads from the endpoint rather than through
+  // DataTable `exportCsv`, which writes the table's own columns.
+  const csvHref = `${csvUrl}?${new URLSearchParams({ from, to, ...(csvParams ?? {}) }).toString()}`;
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      await downloadCsv(csvHref, csvFilename(csvUrl, from, to));
+    } catch (err) {
+      toast({ tone: "error", message: apiErrorMessage(err, t("table.exportFailed")) });
+    } finally {
+      setExporting(false);
+    }
   }
-  const csvHref = `${csvUrl}?${csvParams.toString()}`;
+
+  const tools = (
+    <>
+      <Field label={t("rep.from")}>
+        <DateInput value={from} onChange={(e) => setFrom(e.target.value)} />
+      </Field>
+      <Field label={t("rep.to")}>
+        <DateInput value={to} onChange={(e) => setTo(e.target.value)} />
+      </Field>
+      {rows && (
+        <span className="ds-filter-bar__note">
+          {tn(resultUnit, rows.length, fmtNumber)}
+        </span>
+      )}
+      <div className="ds-filter-bar__end">
+        <Button
+          tone="secondary" perm={csvPerm} busy={exporting}
+          onClick={() => { void exportCsv(); }}
+        >
+          {t("rep.exportCsv")}
+        </Button>
+      </div>
+    </>
+  );
 
   return (
     <PageShell gap="1.25rem">
-      <PageCrumbs under={backTo} current={t(title)} />
-      <div>
-        <PageHeader
-          title={t(title)}
-          actions={(
-            <div className={styles.actionRow}>
-              <form
-                style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  // useEffect already syncs to URL — submitting is a noop.
-                }}
-              >
-                <label className={styles.inputLabel}>
-                  <span>{t("rep.from")}</span>
-                  <DateInput
-                    value={from}
-                    onChange={(e) => setFrom(e.target.value)}
-                    className={styles.dateInput}
-                  />
-                </label>
-                <label className={styles.inputLabel}>
-                  <span>{t("rep.to")}</span>
-                  <DateInput
-                    value={to}
-                    onChange={(e) => setTo(e.target.value)}
-                    className={styles.dateInput}
-                  />
-                </label>
-              </form>
-              <Button
-                tone="secondary" size="sm"
-                onClick={() => {
-                  void downloadCsv(csvHref, csvFilename(csvUrl, from, to));
-                }}
-              >
-                {t("rep.exportCsv")}
-              </Button>
-              <Button
-                tone="secondary" size="sm"
-                onClick={() => window.print()}
-              >
-                {t("rep.print")}
-              </Button>
-            </div>
-          )}
-        />
-      </div>
+      <PageCrumbs under={crumbsUnder} current={title} />
+      <PageHeader
+        title={title}
+        actions={(
+          <>
+            {headerActions}
+            <Button tone="secondary" size="sm" onClick={() => window.print()}>
+              {t("rep.print")}
+            </Button>
+          </>
+        )}
+      />
 
-      {storeIds.length === 0 && (
-        <p className={styles.muted}>
-          {t("rep.signIn")}
-        </p>
-      )}
-
-      {data && (
+      {kpis.length > 0 && (
         <KpiGrid minWidth="180px">
           {kpis.map((k) => (
-            <KpiCard
-              key={k.label}
-              label={t(k.label, k.labelVars)}
-              value={k.value(data.totals)}
-              tone={k.tone ?? "neutral"}
-            />
+            <KpiCard key={k.key} label={k.label} value={k.value} tone={k.tone ?? "neutral"} />
           ))}
         </KpiGrid>
       )}
 
-      <div className={styles.filterRow}>
-        <span className={styles.muted}>
-          {formatDate(from)} – {formatDate(to)}
-        </span>
-        {data && (
-          <span className={styles.muted}>
-            {tn(resultUnit, rowCount, fmtNumber)}
-          </span>
-        )}
-      </div>
+      {aboveTable}
 
-      {isLoading && <TableSkeleton rows={5} cols={columns.length || 4} />}
-      {isError && (
-        <ErrorState
-          message={t("rep.loadFailed", {
+      {showTable ? (
+        <DataTable<Row>
+          toolbar={tools}
+          columns={columns.map(({ mono, ...c }) => (mono
+            ? { ...c, render: (r: Row) => <span className="ds-mono">{c.render(r)}</span> }
+            : c))}
+          rows={rows}
+          rowKey={(_, i) => i}
+          isLoading={isLoading}
+          isError={isError}
+          error={error}
+          onRetry={onRetry}
+          errorMessage={t("rep.loadFailed", {
             error: apiErrorMessage(error, t("rep.unknownError")),
           })}
-          onRetry={() => { void refetch(); }}
+          emptyTitle={emptyTitle ?? t("rep.noData")}
         />
-      )}
-
-      {data && data.rows.length === 0 && (
-        <EmptyState title={t("rep.noData")} />
-      )}
-
-      {data && data.rows.length > 0 && (
-        <div className={styles.tableWrap}>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              {columns.map((c) => (
-                <th
-                  key={c.label}
-                  style={{
-                    ...thStyle,
-                    textAlign: c.align ?? (c.mono ? "right" : "left"),
-                  }}
-                >
-                  {t(c.label)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.rows.map((r, i) => (
-              <tr key={i}>
-                {columns.map((c) => {
-                  const value =
-                    typeof c.field === "function"
-                      ? c.field(r)
-                      : r[c.field];
-                  return (
-                    <td
-                      key={c.label}
-                      style={{
-                        ...tdStyle,
-                        textAlign: c.align ?? (c.mono ? "right" : "left"),
-                        fontFamily: c.mono ? "var(--db-font-mono)" : undefined,
-                      }}
-                    >
-                      {value as React.ReactNode}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
+      ) : (
+        <div className="ds-filter-bar">{tools}</div>
       )}
     </PageShell>
   );
@@ -247,4 +268,3 @@ function csvFilename(url: string, from: string, to: string): string {
   const slug = path.split("/").pop()?.replace(/\.csv$/, "") || "report";
   return `${slug}_${from}_${to}.csv`;
 }
-

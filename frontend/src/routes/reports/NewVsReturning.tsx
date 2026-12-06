@@ -1,17 +1,14 @@
-import { useLocation } from "react-router-dom";
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
 import { fmtMoney2, fmtNumber } from "../../lib/formatters";
 
 export default function NewVsReturning() {
-  const isOwner = useLocation().pathname.startsWith("/owner/");
-  const baseRoute = isOwner ? "/owner/reports" : "/reports";
   return (
     <ReportDrilldown
       apiSlug="new-vs-returning"
       title="reportName.new_vs_returning"
       resultUnit="rep.unit.bucket"
-      backTo={baseRoute}
+      backTo="/reports"
       csvUrl={`/api/v2/reports/new-vs-returning.csv`}
       kpis={[
         { label: "rep.totalSenders", tone: "primary",

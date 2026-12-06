@@ -7,9 +7,8 @@ Audit of 2026-10-08, findings 3, 5, 6, 8 and 9:
   two writers never leave a union behind;
 * the global layer stores "explicitly off" like the store layer
   does, so all-off is all-off and not "unseeded, use defaults";
-* a principal with no store scope (an owner's umbrella token)
-  resolves against the global rows, so superadmin edits to the
-  owner row apply to owners;
+* a principal with no store scope resolves against the global
+  rows, so superadmin edits to a role's global row apply to it;
 * a new resource's defaults are seeded once per database, and a
   superadmin's explicit off is never undone by a boot;
 * a saved role's propagation commits with the role rows or not at
@@ -60,7 +59,7 @@ def restore_global():
     by_role: dict = {}
     for role, res, act in before:
         by_role.setdefault(role, []).append((res, act))
-    P._replace_subject_rows("global", {r: by_role.get(r) for r in ("admin", "employee", "owner")})
+    P._replace_subject_rows("global", {r: by_role.get(r) for r in ("admin", "employee")})
 
 
 # ── Finding 5: global all-off means all off ──
@@ -71,11 +70,14 @@ def test_global_all_off_resolves_to_nothing(restore_global):
         check_permission, get_global_matrix, permissions_for,
         set_global_permissions,
     )
-    set_global_permissions("owner", _all_off())
-    assert check_permission("owner", None, "settings", "update") is False
-    assert check_permission("owner", 777, "settings", "update") is False
-    assert [p for p in permissions_for("owner") if "." in p and not p.startswith("owner.")] == []
-    shown = get_global_matrix()["matrix"]["owner"]
+    # Employee: the Admin follows each store's modules and has no
+    # global row any more (api/Core/Permissions/admin_modules.py).
+    assert check_permission("employee", None, "transfers", "read") is True
+    set_global_permissions("employee", _all_off())
+    assert check_permission("employee", None, "transfers", "read") is False
+    assert check_permission("employee", 777, "transfers", "read") is False
+    assert [p for p in permissions_for("employee") if "." in p and not p.startswith("store.")] == []
+    shown = get_global_matrix()["matrix"]["employee"]
     assert not any(v for row in shown.values() for v in row.values())
 
 
@@ -106,13 +108,13 @@ def test_storeless_principal_honours_global_rows(restore_global):
         check_permission, get_global_matrix, permissions_for,
         set_global_permissions,
     )
-    assert check_permission("owner", None, "settings", "update") is True
-    m = get_global_matrix()["matrix"]["owner"]
-    m["settings"] = {"create": False, "read": True, "update": False, "delete": False}
-    set_global_permissions("owner", m)
-    assert check_permission("owner", None, "settings", "update") is False
-    assert check_permission("owner", None, "settings", "read") is True
-    assert "settings.update" not in permissions_for("owner")
+    assert check_permission("employee", None, "transfers", "update") is True
+    m = get_global_matrix()["matrix"]["employee"]
+    m["transfers"] = {"create": False, "read": True, "update": False, "delete": False}
+    set_global_permissions("employee", m)
+    assert check_permission("employee", None, "transfers", "update") is False
+    assert check_permission("employee", None, "transfers", "read") is True
+    assert "transfers.update" not in permissions_for("employee")
 
 
 # ── Finding 3: seed once, never undo an explicit off ──
@@ -125,6 +127,9 @@ def test_boot_seeds_a_new_resource_once(restore_global):
         assert seed_new_resources(db.session) == [
             "lottery", "day_close", "catalog", "day_lock", "bank_dismiss",
             "check_cashing", "check_cashing_manage",
+            "departments", "chart_of_accounts", "fuel_setup",
+            "register_connection", "tv_display", "roles", "payroll",
+            "billing", "support_tickets",
         ]
     m = get_global_matrix()["matrix"]["employee"]
     m["lottery"] = {a: False for a in ("create", "read", "update", "delete")}
@@ -296,6 +301,12 @@ def test_role_update_that_fails_before_commit_changes_nobody(test_store_id):
     finally:
         with db_session():
             if role_id is not None:
+                # A role in use is never deleted: take the members out
+                # of it first.
+                from api.Modules.Tenancy.Models import User
+                for uid in (u1, u2):
+                    db.session.get(User, uid).store_role_id = None
+                db.session.flush()
                 delete_role(db.session, test_store_id, role_id)
                 db.session.commit()
         clear_user_permissions(test_store_id, u1)

@@ -177,8 +177,13 @@ Non-negotiables:
   the page keeps only its title, trail, where the values come from and
   the save call.
 - **The UI never leaves a user stuck.** Nothing overflows its box at any
-  window size; popups scroll; pickers are never cut off — a failure
-  there is a bug in the shared component. On desktop, navigation
+  window size (UI-STANDARDS §3 "Pills", §7: a pill is the kit `<Pill>`
+  whose `.ds-pill` box wraps inside its parent; a table fills its card
+  and scrolls in `.ds-table-scroll`, never a global `table { display:
+  block }`; an auto-fit grid column is `minmax(min(X, 100%), 1fr)` —
+  `src/lib/consistencyGuards.test.ts` checks all three); popups
+  scroll; pickers are never cut off — a failure there is a bug in the
+  shared component. On desktop, navigation
   controls must not move when buttons beside them appear or change. A
   field that does not apply disappears rather than showing $0.
 - **Emoji is retired from nav.** Use inline stroke SVGs matching the set
@@ -202,9 +207,13 @@ Non-negotiables:
     position.
 
 ## Sidebar (root invariant 2)
-The nav is ONE table, `NAV` in `src/components/navConfig.tsx` (store:
-Dashboard · MSB · Retail · Team · Finance · Displays · Owner · Account,
-plus the accountant's Reports; superadmin adds **Platform**). A store's
+The nav is ONE table, `NAV` in `src/components/navConfig.tsx`, with
+one group order for every role (UI-STANDARDS §8 "Every role's sidebar
+has one structure"): Dashboard · the work (MSB · Retail for a store,
+Customers for the platform) · People · Money ·
+Reports · Setup · Account. People holds every login and every roles
+page; Setup holds store and platform setup; Account is the person's
+own pages only. A store's
 work is grouped by business: MSB (money services) and Retail
 (convenience store / gas station), each with its own reports
 (UI-STANDARDS §8). A new page belongs to
@@ -235,9 +244,13 @@ Reports menu carries Monthly P&L and Data export (it has no
 dashboard). A page for accountants needs a line there AND on the
 server's list (`api/Core/Permissions/accountant.py`). Moving between
 stores is the ONE shared Switch Store popup (`SwitchStoreModal`) for
-owners and accountants alike; the accountant's chip shows only once
-their sign-in is linked to two or more stores, without the owner
-controls (Auth INVARIANTS "Linked accountant logins"). Never build a
+accountants and store members alike; the accountant's chip shows only
+once their sign-in is linked to two or more stores, and a store
+admin's or employee's once they work at two or more stores (Auth
+INVARIANTS "Store members"). There is no owner role and no owner
+page (owner, 2026-12-04).
+Such a person picks a store right after signing in unless the device
+remembers one. Never build a
 second store picker.
 
 ## Lists (root invariant 14)

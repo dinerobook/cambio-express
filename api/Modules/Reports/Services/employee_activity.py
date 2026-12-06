@@ -34,7 +34,7 @@ def employee_activity(
     """
     from api.Modules.Tenancy.Models import User
     from api.Modules.Transfers.Models import Transfer
-    from api.Modules.Owners.Services import OWNER_TRANSFER_EXCLUDED
+    from api.Modules.Transfers.Models import EXCLUDED_TRANSFER_STATUSES
 
     active_q = (
         db.query(
@@ -47,7 +47,7 @@ def employee_activity(
             Transfer.store_id.in_(store_ids),
             Transfer.send_date >= d_from,
             Transfer.send_date <= d_to,
-            Transfer.status.notin_(OWNER_TRANSFER_EXCLUDED),
+            Transfer.status.notin_(EXCLUDED_TRANSFER_STATUSES),
             Transfer.is_send,  # a payout is cash out, not volume
         )
         .group_by(Transfer.created_by)
@@ -62,7 +62,7 @@ def employee_activity(
             Transfer.store_id.in_(store_ids),
             Transfer.send_date >= d_from,
             Transfer.send_date <= d_to,
-            Transfer.status.in_(OWNER_TRANSFER_EXCLUDED),
+            Transfer.status.in_(EXCLUDED_TRANSFER_STATUSES),
         )
         .group_by(Transfer.created_by)
         .all()

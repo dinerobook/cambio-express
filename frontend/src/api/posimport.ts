@@ -87,8 +87,9 @@ export async function commitNaxml(
   });
 }
 
-export function useAgentKeys() {
+export function useAgentKeys(enabled = true) {
   return useQuery<AgentKeyListResponse>({
+    enabled,
     queryKey: ["posimport", "agent-keys"],
     queryFn: () => api<AgentKeyListResponse>("/api/v2/posimport/agent-keys"),
   });

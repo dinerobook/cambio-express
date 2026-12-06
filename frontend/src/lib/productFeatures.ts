@@ -82,7 +82,7 @@ export const PRODUCT_FEATURES: ProductFeature[] = [
     points: [
       "Time clock with PIN or passkey punch, shift schedule, hours for payroll",
       "Access roles per job — a cashier never sees the P&L",
-      "Owners see every store from one sign-in",
+      "One sign-in for every store you work at",
     ],
   },
 ];

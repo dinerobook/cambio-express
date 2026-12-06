@@ -58,7 +58,6 @@ describe("single-switch resources", () => {
 describe("accountTypeLabel", () => {
   it("names a store admin Admin, like every other screen", () => {
     expect(accountTypeLabel("admin")).toBe("Admin");
-    expect(accountTypeLabel("owner")).toBe("Owner");
     expect(accountTypeLabel("employee")).toBe("Employee");
     expect(accountTypeLabel(null)).toBe("Employee");
   });

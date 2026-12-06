@@ -6,18 +6,17 @@ from tests._app import db, db_session
 from api.Core.Clock import utc_now
 
 
-# ── create_store_and_owner ──────────────────────────────────
+# ── create_store_and_admin ──────────────────────────────────
 
 
-def test_signup_creates_store_and_owner():
-    """Owner-first signup (U-4b): the signer-up becomes a
-    role=owner user with the new store as their home store, plus a
-    StoreOwnerLink row so sibling/umbrella logic sees it."""
+def test_signup_creates_store_and_admin():
+    """The signer-up becomes the new store's Admin (no owner role,
+    2026-12-04), and no owner link is written."""
     from api.Modules.Tenancy.Models import Store, StoreOwnerLink, User
     from tests._app import db
-    from api.Modules.Auth.Services import create_store_and_owner
+    from api.Modules.Auth.Services import create_store_and_admin
     with db_session():
-        result = create_store_and_owner(
+        result = create_store_and_admin(
             db.session,
             store_name="Maria Cambio",
             email="maria@example.com",
@@ -26,19 +25,17 @@ def test_signup_creates_store_and_owner():
         )
         db.session.commit()
         s = db.session.get(Store, result.store.id)
-        u = db.session.get(User, result.owner.id)
-        link = (
-            db.session.query(StoreOwnerLink)
-              .filter_by(owner_id=u.id, store_id=s.id)
-              .first()
-        )
-        assert link is not None
+        u = db.session.get(User, result.admin.id)
+        assert db.session.query(StoreOwnerLink).filter_by(
+            owner_id=u.id,
+        ).count() == 0
     assert s.name == "Maria Cambio"
     assert s.slug == "maria-cambio"
     assert s.email == "maria@example.com"
     assert s.plan == "trial"
     assert u.username == "maria@example.com"
-    assert u.role == "owner"
+    assert u.role == "admin"
+    assert u.email == "maria@example.com"
     assert u.store_id == s.id
     assert u.check_password("topsecret123")
 
@@ -46,15 +43,15 @@ def test_signup_creates_store_and_owner():
 def test_signup_unique_slug_collision_appends_counter():
     """Two stores with the same name should get distinct slugs."""
     from tests._app import db
-    from api.Modules.Auth.Services import create_store_and_owner
+    from api.Modules.Auth.Services import create_store_and_admin
     with db_session():
-        first = create_store_and_owner(
+        first = create_store_and_admin(
             db.session,
             store_name="Cambio Express",
             email="first@example.com",
             password="pw1234567",
         )
-        second = create_store_and_owner(
+        second = create_store_and_admin(
             db.session,
             store_name="Cambio Express",
             email="second@example.com",
@@ -68,9 +65,9 @@ def test_signup_unique_slug_collision_appends_counter():
 def test_signup_sets_trial_window_defaults():
     """Default trial = 7 days; grace = 4 days after trial."""
     from tests._app import db
-    from api.Modules.Auth.Services import create_store_and_owner
+    from api.Modules.Auth.Services import create_store_and_admin
     with db_session():
-        result = create_store_and_owner(
+        result = create_store_and_admin(
             db.session,
             store_name="Trial Test",
             email="trial@example.com",
@@ -87,9 +84,9 @@ def test_signup_sets_trial_window_defaults():
 
 def test_signup_respects_custom_trial_window():
     from tests._app import db
-    from api.Modules.Auth.Services import create_store_and_owner
+    from api.Modules.Auth.Services import create_store_and_admin
     with db_session():
-        result = create_store_and_owner(
+        result = create_store_and_admin(
             db.session,
             store_name="Custom",
             email="custom@example.com",
@@ -104,9 +101,9 @@ def test_signup_respects_custom_trial_window():
 
 def test_signup_records_referral_when_passed():
     from tests._app import db
-    from api.Modules.Auth.Services import create_store_and_owner
+    from api.Modules.Auth.Services import create_store_and_admin
     with db_session():
-        result = create_store_and_owner(
+        result = create_store_and_admin(
             db.session,
             store_name="Referred",
             email="ref@example.com",
@@ -120,10 +117,10 @@ def test_signup_records_referral_when_passed():
 def test_signup_rejects_existing_email():
     from tests._app import db
     from api.Modules.Auth.Services import (
-        SignupConflictError, create_store_and_owner,
+        SignupConflictError, create_store_and_admin,
     )
     with db_session():
-        create_store_and_owner(
+        create_store_and_admin(
             db.session,
             store_name="First",
             email="dup@example.com",
@@ -131,7 +128,7 @@ def test_signup_rejects_existing_email():
         )
         db.session.commit()
         with pytest.raises(SignupConflictError):
-            create_store_and_owner(
+            create_store_and_admin(
                 db.session,
                 store_name="Second",
                 email="dup@example.com",
@@ -145,13 +142,13 @@ def test_signup_does_not_collide_with_superadmin_username():
     signups."""
     from api.Modules.Tenancy.Models import User
     from tests._app import db
-    from api.Modules.Auth.Services import create_store_and_owner
+    from api.Modules.Auth.Services import create_store_and_admin
     with db_session():
         # Per the conftest seed, "superadmin" exists with store_id=None.
         # If a real user wanted username="superadmin", the per-store
         # uniqueness rules don't conflict — but the more realistic case
         # is a different username. Use that.
-        result = create_store_and_owner(
+        result = create_store_and_admin(
             db.session,
             store_name="No Conflict",
             email="freshemail@example.com",
@@ -163,18 +160,18 @@ def test_signup_does_not_collide_with_superadmin_username():
             username="superadmin", store_id=None,
         ).first()
         assert sa is not None
-        assert result.owner.username == "freshemail@example.com"
+        assert result.admin.username == "freshemail@example.com"
 
 
-# ── _allocate_unique_slug indirectly via create_store_and_owner ─
+# ── _allocate_unique_slug indirectly via create_store_and_admin ─
 
 
 def test_signup_handles_special_chars_in_store_name():
     """slugify normalises Unicode + punctuation."""
     from tests._app import db
-    from api.Modules.Auth.Services import create_store_and_owner
+    from api.Modules.Auth.Services import create_store_and_admin
     with db_session():
-        result = create_store_and_owner(
+        result = create_store_and_admin(
             db.session,
             store_name="José's Cambio (#1) — Tucson!",
             email="jose@example.com",

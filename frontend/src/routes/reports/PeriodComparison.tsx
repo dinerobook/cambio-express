@@ -1,4 +1,3 @@
-import { useLocation } from "react-router-dom";
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
 import { fmtMoney2, fmtNumber } from "../../lib/formatters";
@@ -8,14 +7,12 @@ import { fmtMoney2, fmtNumber } from "../../lib/formatters";
 // metrics (income / net / transfers) but the page's value is the
 // row-by-row delta table.
 export default function PeriodComparison() {
-  const isOwner = useLocation().pathname.startsWith("/owner/");
-  const baseRoute = isOwner ? "/owner/reports" : "/reports";
   return (
     <ReportDrilldown
       apiSlug="period-comparison"
       title="reportName.period_comparison"
       resultUnit="rep.unit.metric"
-      backTo={baseRoute}
+      backTo="/reports"
       csvUrl={`/api/v2/reports/period-comparison.csv`}
       kpis={[
         { label: "rep.currentPeriod", tone: "primary",

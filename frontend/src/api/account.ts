@@ -64,21 +64,6 @@ export async function signup(body: SignupBody): Promise<SignupResponse> {
   );
 }
 
-export interface OwnerSignupBody {
-  full_name: string;
-  email: string;
-  password: string;
-}
-
-export async function signupOwner(
-  body: OwnerSignupBody,
-): Promise<SignupResponse> {
-  return api<SignupResponse>(
-    "/api/v2/auth/signup/owner",
-    { method: "POST", json: body },
-  );
-}
-
 export interface StoreLookup {
   store_id: number;
   name: string;
@@ -208,8 +193,8 @@ export function useProfile() {
  *  `features`: module flags ON for this store, gating nav + routes.
  *  `permissions`: the LIVE effective list the shell adopts over the
  *  one cached at login. `trial`: topbar countdown, null when paid.
- *  `impersonation`: set while a superadmin is signed in AS this
- *  person; `read_only` sessions have every write refused. */
+ *  `impersonation`: set while a superadmin (or staff) is signed in
+ *  AS this person. */
 export type SessionStatus = components["schemas"]["SessionStatusResponse"];
 
 export type TrialBanner = components["schemas"]["TrialBanner"];

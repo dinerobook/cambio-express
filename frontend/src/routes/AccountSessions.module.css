@@ -7,18 +7,6 @@
   font-size: 0.95rem;
 }
 
-.currentTag {
-  display: inline-block;
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
-  background: var(--db-neon-glow-15);
-  color: var(--db-accent);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
 .uaRaw {
   margin-top: 0.2rem;
   font-size: 0.78rem;

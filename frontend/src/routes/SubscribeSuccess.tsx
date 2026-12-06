@@ -41,7 +41,7 @@ export default function SubscribeSuccess() {
   if (!identity) {
     return (
       <main className={styles.page}>
-        <p className={styles.muted}>{t("subOk.signIn")}</p>
+        <p className="ds-muted">{t("subOk.signIn")}</p>
       </main>
     );
   }

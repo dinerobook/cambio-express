@@ -6,7 +6,7 @@ import { BrandLink } from "./BrandLink";
 import { LanguageSwitch } from "./LanguageSwitch";
 
 /** Shared chrome for every logged-out page (Login, TwoFactor,
- *  ForgotPassword, ResetPassword, Signup, SignupOwner, ...).
+ *  ForgotPassword, ResetPassword, Signup, ...).
  *  Renders the sticky nav + the backdrop + the card. Children are
  *  the inner card contents (status pill, heading, form, etc.).
  *

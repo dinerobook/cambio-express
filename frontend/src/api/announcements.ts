@@ -10,6 +10,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "../lib/api";
+import { canDo } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
 import type { components } from "./openapi";
 import type { PillTone } from "../components/ui";
@@ -36,7 +37,7 @@ export type ActiveAnnouncementsResponse =
 export function useAnnouncements() {
   const identity = getCurrentIdentity();
   return useQuery<AnnouncementListResponse>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_announcements.read"),
     queryKey: ["announcements", "list", identity?.user_id],
     queryFn: () =>
       api<AnnouncementListResponse>("/api/v2/announcements"),

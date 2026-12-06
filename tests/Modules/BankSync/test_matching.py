@@ -685,7 +685,7 @@ def test_employee_defaults_do_not_include_dismiss():
     from api.Core.Permissions import RBAC_DEFAULTS
     assert "bank_dismiss.update" in RBAC_DEFAULTS["admin"]
     assert "bank_dismiss.update" not in RBAC_DEFAULTS["employee"]
-    assert "bank_dismiss.update" not in RBAC_DEFAULTS["owner"]
+    assert "owner" not in RBAC_DEFAULTS
 
 
 def test_routes_refuse_with_the_switch_off(client, test_store_id, admin):

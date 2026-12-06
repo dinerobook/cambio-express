@@ -43,8 +43,7 @@ ACCOUNTANT_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("GET", "/auth/account/export"),
     # The in-app store switch: their own login at another store
     # their sign-in is linked to (Auth Services/linked_logins.py).
-    # The routes answer an accountant from its own branch; adding a
-    # store (POST /auth/my-stores) stays owner-only.
+    # The routes answer an accountant from its own branch.
     ("GET", "/auth/my-stores"),
     ("POST", "/auth/switch-store"),
     # Settings → Security: their own passkeys.

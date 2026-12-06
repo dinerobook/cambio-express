@@ -10,6 +10,13 @@ import styles from "./Table.module.css";
  *  is the standard ``<thead>…<tbody>…``; this just sets borders +
  *  fonts uniformly.
  *
+ *  It always fills its box: the table is 100% of the card and a
+ *  table too wide for a phone scrolls sideways inside the kit's
+ *  `.ds-table-scroll` wrapper, never past the card. A hand-built
+ *  `<table>` (a print sheet, a form grid) sits in a
+ *  `<div className="ds-table-scroll">` for the same reason —
+ *  UI-STANDARDS §7, guarded by consistencyGuards.test.ts.
+ *
  *  The wrapper applies a `tbody tr:hover` rule so rows respond
  *  visibly when the cursor passes over them — same vocabulary as
  *  the sidebar's hover rows (background tint only, no transform). */
@@ -20,7 +27,7 @@ export function Table({
   style?: CSSProperties;
 }) {
   return (
-    <div className={styles.wrap} style={{ overflowX: "auto" }}>
+    <div className={`ds-table-scroll ${styles.wrap}`}>
       <table
         style={{
           width: "100%",

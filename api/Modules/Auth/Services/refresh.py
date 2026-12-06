@@ -46,7 +46,7 @@ from api.Core.Clock import utc_now
 # stops working before the original user is likely to notice.
 DEFAULT_REFRESH_TOKEN_TTL_SECONDS = 14 * 24 * 60 * 60
 
-# The "support" platform role trades TOTP for a hard 7-day login
+# Platform staff trade TOTP for a hard 7-day login
 # window (product decision): password-only sign-in, but the refresh
 # chain dies 7 days after login no matter how active the session
 # is. ``reuse()`` never extends ``expires_at``, so the TTL passed
@@ -55,9 +55,11 @@ SUPPORT_REFRESH_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60
 
 
 def refresh_ttl_for_role(role: str | None) -> int:
-    """Per-role refresh-chain lifetime. Support gets the 7-day
-    absolute window; everyone else keeps the default."""
-    if role == "support":
+    """Per-role refresh-chain lifetime. Platform staff (password
+    only, no 2FA) get the 7-day absolute window; everyone else keeps
+    the default. The old ``support`` role became staff (2026-12-05,
+    ``Staff/Services/support_conversion.py``)."""
+    if role == "staff":
         return SUPPORT_REFRESH_TOKEN_TTL_SECONDS
     return DEFAULT_REFRESH_TOKEN_TTL_SECONDS
 

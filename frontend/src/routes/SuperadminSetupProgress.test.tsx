@@ -52,9 +52,11 @@ describe("SuperadminSetupProgress", () => {
     for (const text of ["Not added", "0 of 3 set", "Not connected", "Not yet", "0 of 4", "5 days ago"]) {
       expect(tr).toHaveTextContent(text);
     }
-    expect(within(tr).getByRole("link", { name: "View" }))
-      .toHaveAttribute("href", "/superadmin/stores/1/drill");
     expect(screen.getByText("1 store")).toBeInTheDocument();
+    // The row opens the store; there is no separate View column.
+    expect(within(tr).queryByRole("link", { name: "View" })).not.toBeInTheDocument();
+    await userEvent.click(tr);
+    expect(await screen.findByText("Navigated to /superadmin/stores/1/drill")).toBeInTheDocument();
   });
 
   it("shows a finished store's steps as done", async () => {
@@ -159,16 +161,18 @@ describe("SuperadminSetupProgress", () => {
     expect(callsTo(calls, URL)).toHaveLength(0);
   });
 
-  it("is reachable and in the sidebar for the superadmin only", () => {
+  it("is reachable as a tab of Stores for the superadmin only", () => {
     const to = "/superadmin/setup-progress";
     const all = ["superadmin.manage", "settings.manage", "dailybook.view"];
     expect(canAccessWith({ role: "superadmin", permissions: [] }, to)).toBe(true);
-    for (const role of ["admin", "employee", "owner", "support"]) {
+    for (const role of ["admin", "employee", "support"]) {
       expect(canAccessWith({ role, permissions: all }, to)).toBe(false);
     }
     const links = (role: string) => filterNavForRole(role, all)
       .flatMap((g) => g.items.map((i) => i.to));
-    expect(links("superadmin")).toContain(to);
+    // A tab of Stores (owner, 2026-12-01), not a sidebar item.
+    expect(links("superadmin")).toContain("/superadmin/stores");
+    expect(links("superadmin")).not.toContain(to);
     expect(links("support")).not.toContain(to);
     expect(links("admin")).not.toContain(to);
   });

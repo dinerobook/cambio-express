@@ -82,18 +82,6 @@
   list-style: none;
 }
 
-.registerItem {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.4rem;
-  padding: 0.15rem 0.55rem;
-  border: 1px solid var(--db-border);
-  border-radius: 999px;
-  background: var(--db-surface);
-  color: var(--db-text);
-  font-size: 0.78rem;
-}
-
 .registerAmount {
   font-family: var(--db-font-mono);
   color: var(--db-text-muted);

@@ -42,19 +42,19 @@ function batchColumns(t: Translate): DataColumn<BatchRow>[] {
     csv: (r) => r.company },
   {
     key: "ref", header: t("batch.reference"), sortKey: "batch_ref",
-    render: (r) => <span className={styles.mono}>{r.batch_ref}</span>,
+    render: (r) => <span className="ds-mono">{r.batch_ref}</span>,
     csv: (r) => r.batch_ref,
   },
   {
     key: "amount", header: t("batch.achAmount"), align: "right", sortKey: "ach_amount", sortFirst: "desc",
-    render: (r) => <span className={styles.mono}>{fmtMoney2(r.ach_amount)}</span>,
+    render: (r) => <span className="ds-mono">{fmtMoney2(r.ach_amount)}</span>,
     csv: (r) => csvMoney(r.ach_amount),
   },
   {
     key: "transfers", header: t("batch.transfers"),
     render: (r) => (
       <span>
-        <span className={styles.mono}>{fmtMoney2(r.transfers_total)}</span>
+        <span className="ds-mono">{fmtMoney2(r.transfers_total)}</span>
         <span className={styles.transferCount}>({fmtNumber(r.transfer_count)})</span>
         {r.card_credit > 0 && (
           <span className={styles.cardCredit}>

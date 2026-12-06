@@ -4,13 +4,13 @@ import {
   type ReferralRedemptionRow,
 } from "../api/admin";
 import { ApiError, apiErrorMessage } from "../lib/api";
-import { getCurrentIdentity } from "../lib/auth";
+import { canDo } from "../lib/access";
 import { fmtMoney, fmtMoney2, fmtNumber } from "../lib/formatters";
 import { tn, tNodes, useT, type Translate } from "../i18n";
 import { formatDate } from "../lib/datetime";
 import {
   ButtonLink, Card, CopyButton, CopyField, Empty, ErrorState, KpiCard, KpiGrid, Loading,
-  Pill, space, DataTable, type DataColumn,
+  Pill, space, DataTable, type DataColumn, SectionTitle,
 } from "../components/ui";
 import styles from "./AdminReferrals.module.css";
 
@@ -27,10 +27,9 @@ import styles from "./AdminReferrals.module.css";
 
 export default function AdminReferrals() {
   const t = useT();
-  const identity = getCurrentIdentity();
   const { data, isLoading, isError, error, refetch } = useReferralCode();
 
-  if (identity?.role !== "admin" && identity?.role !== "owner") {
+  if (!canDo("billing.update")) {
     return (
       <Empty>{t("referral.needAdmin")}</Empty>
     );
@@ -40,7 +39,7 @@ export default function AdminReferrals() {
   if (isError && error instanceof ApiError && error.status === 409) {
     return (
       <Card>
-          <h2 className={styles.cardTitle}>{t("referral.unlockTitle")}</h2>
+          <SectionTitle>{t("referral.unlockTitle")}</SectionTitle>
           <p className={styles.lead}>{t("referral.unlockLead")}</p>
           <ButtonLink to="/subscribe" tone="primary" style={{ marginTop: space.lg }}>
             {t("referral.seePlans")}

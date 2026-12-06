@@ -65,16 +65,9 @@ def stores_due_for_reminder(db: Session, now: datetime | None = None) -> list[An
 
 
 def eligible_recipients(db: Session, store: Any) -> list[Any]:
-    """Users who should get the reminder for this store: admins +
-    owners with `email` set and `notify_trial_reminders=True`.
-
-    Owners linked via `StoreOwnerLink` are picked up even though
-    their `User` row sits in a different store (the multi-store
-    owner pattern).
-
-    Deduplicated — the same user could be both admin of this
-    store and an owner-link target.
-    """
+    """Users who should get the reminder for this store: its admins
+    (``store_email_recipients``) with `email` set and
+    `notify_trial_reminders=True`."""
     return store_email_recipients(db, store, "notify_trial_reminders")
 
 

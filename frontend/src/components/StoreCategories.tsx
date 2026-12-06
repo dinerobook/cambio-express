@@ -10,7 +10,7 @@ import { fmtNumber } from "../lib/formatters";
 import {
   Alert, Button, Card, ConfirmDialog, Empty, ErrorState, Field, Input,
   Loading, Modal, ModalActions, Pill, RowActions, Select, Table,
-  tdStyle, tdStyleRight, thStyle, thStyleRight, useToast,
+  tdStyle, tdStyleRight, thStyle, thStyleRight, useToast, SectionTitle,
 } from "./ui";
 import { t, tn, useT } from "../i18n";
 import styles from "./StoreCategories.module.css";
@@ -77,7 +77,7 @@ export function StoreCategories() {
     <Card>
       <div className={styles.head}>
         <div>
-          <h2 className={styles.title}>{t("storeCat.title")}</h2>
+          <SectionTitle>{t("storeCat.title")}</SectionTitle>
           <p className={styles.intro}>{t("storeCat.intro")}</p>
         </div>
         <Button
@@ -93,47 +93,45 @@ export function StoreCategories() {
       {rows.length === 0 ? (
         <Empty>{t("storeCat.none")}</Empty>
       ) : (
-        <div className={styles.tableWrap}>
-          <Table>
-            <thead>
-              <tr>
-                <th style={thStyle}>{t("storeCat.colName")}</th>
-                <th style={thStyle}>{t("storeCat.colSection")}</th>
-                <th style={thStyleRight}>{t("storeCat.colUsed")}</th>
-                <th style={thStyle} aria-label={t("common.actions")} />
+        <Table>
+          <thead>
+            <tr>
+              <th style={thStyle}>{t("storeCat.colName")}</th>
+              <th style={thStyle}>{t("storeCat.colSection")}</th>
+              <th style={thStyleRight}>{t("storeCat.colUsed")}</th>
+              <th style={thStyle} aria-label={t("common.actions")} />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td style={tdStyle}>
+                  <span className={styles.name}>{r.name}</span>
+                  {r.archived && <Pill tone="neutral">{t("storeCat.archivedPill")}</Pill>}
+                </td>
+                <td style={tdStyle}>{t(r.section === "income" ? "storeCat.income" : "storeCat.expense")}</td>
+                <td style={tdStyleRight}>{tn("storeCat.rows", r.in_use, fmtNumber)}</td>
+                <td style={tdStyle}>
+                  <RowActions
+                    actions={[
+                      {
+                        label: t("storeCat.rename"), perm: "monthly.update",
+                        onClick: () => { setErr(null); setEditing(r); },
+                      },
+                      r.archived ? {
+                        label: t("storeCat.restore"), perm: "monthly.update",
+                        busy, onClick: () => onArchive(r, false),
+                      } : {
+                        label: t("storeCat.archive"), perm: "monthly.update",
+                        tone: "danger", onClick: () => setArchiving(r),
+                      },
+                    ]}
+                  />
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td style={tdStyle}>
-                    <span className={styles.name}>{r.name}</span>
-                    {r.archived && <Pill tone="neutral">{t("storeCat.archivedPill")}</Pill>}
-                  </td>
-                  <td style={tdStyle}>{t(r.section === "income" ? "storeCat.income" : "storeCat.expense")}</td>
-                  <td style={tdStyleRight}>{tn("storeCat.rows", r.in_use, fmtNumber)}</td>
-                  <td style={tdStyle}>
-                    <RowActions
-                      actions={[
-                        {
-                          label: t("storeCat.rename"), perm: "monthly.update",
-                          onClick: () => { setErr(null); setEditing(r); },
-                        },
-                        r.archived ? {
-                          label: t("storeCat.restore"), perm: "monthly.update",
-                          busy, onClick: () => onArchive(r, false),
-                        } : {
-                          label: t("storeCat.archive"), perm: "monthly.update",
-                          tone: "danger", onClick: () => setArchiving(r),
-                        },
-                      ]}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        </div>
+            ))}
+          </tbody>
+        </Table>
       )}
 
       {editing && (

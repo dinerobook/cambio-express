@@ -107,7 +107,7 @@ export function CashierNamesModal({
           <tbody>
             {rows.map((r) => (
               <tr key={r.cashier_id}>
-                <td className={styles.mono}>#{r.cashier_id}</td>
+                <td className="ds-mono">#{r.cashier_id}</td>
                 <td>
                   <Input
                     aria-label={t("posTx.nameFor", { id: r.cashier_id })}
@@ -117,7 +117,7 @@ export function CashierNamesModal({
                     onChange={(e) => setNames((n) => ({ ...n, [r.cashier_id]: e.target.value }))}
                   />
                 </td>
-                <td className={`${styles.num} ${styles.mono}`}>{fmtNumber(r.ticket_count)}</td>
+                <td className={`${styles.num} ds-mono`}>{fmtNumber(r.ticket_count)}</td>
                 <td>{r.last_seen ? formatDate(r.last_seen) : "—"}</td>
               </tr>
             ))}

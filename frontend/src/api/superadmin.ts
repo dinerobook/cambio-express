@@ -7,6 +7,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "../lib/api";
+import { canDo } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
 import type { PillTone } from "../components/ui";
 import type { components } from "./openapi";
@@ -40,9 +41,6 @@ export interface SuperadminStoreCreateBody {
   admin_username?: string;
   admin_name?: string;
   admin_password: string;
-  // U-5b: "owner" makes the initial user a role=owner with this
-  // store as home (+ StoreOwnerLink) — concierge onboarding.
-  initial_role?: string;
 }
 
 // PATCH body — every field optional. Only keys present are applied.
@@ -64,7 +62,7 @@ export type SuperadminStoreListResponse = components["schemas"]["SuperadminStore
 export function useSuperadminStores() {
   const identity = getCurrentIdentity();
   return useQuery<SuperadminStoreListResponse>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_stores.read"),
     queryKey: ["superadmin", "stores", identity?.user_id],
     queryFn: () =>
       api<SuperadminStoreListResponse>("/api/v2/superadmin/stores"),
@@ -94,7 +92,7 @@ export function useSuperadminStoresPage(opts: SuperadminStoresQuery) {
   const identity = getCurrentIdentity();
   const { q, sort = "", dir = "desc", page, perPage } = opts;
   return useQuery<SuperadminStoreListResponse>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_stores.read"),
     queryKey: ["superadmin", "stores", identity?.user_id, "page", q, sort, dir, page, perPage],
     queryFn: () => fetchSuperadminStoresPage(opts),
     placeholderData: (prev) => prev,
@@ -125,7 +123,7 @@ export function useSuperadminSetupProgress(opts: SuperadminSetupProgressQuery) {
   const identity = getCurrentIdentity();
   const { q, status, page, perPage } = opts;
   return useQuery<SuperadminSetupProgressResponse>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_setup_progress.read"),
     queryKey: ["superadmin", "setup-progress", identity?.user_id, q, status, page, perPage],
     queryFn: () => fetchSuperadminSetupProgress(opts),
     placeholderData: (prev) => prev,
@@ -143,7 +141,7 @@ export function useSuperadminStore(storeId: number | null | undefined) {
   const identity = getCurrentIdentity();
   return useQuery<SuperadminStoreDetailResponse>({
     enabled:
-      identity?.role === "superadmin" &&
+      canDo("sa_stores.read") &&
       storeId !== null && storeId !== undefined &&
       Number.isFinite(storeId),
     queryKey: ["superadmin", "store", storeId, identity?.user_id],
@@ -191,41 +189,20 @@ export function useSuperadminAuditLog(
 ) {
   const identity = getCurrentIdentity();
   return useQuery<SuperadminAuditListResponse>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_audit_log.read"),
     queryKey: ["superadmin", "audit-log", identity?.user_id, page, action, perPage],
     queryFn: () => fetchSuperadminAuditLog(page, action, perPage),
     placeholderData: (prev) => prev,
   });
 }
 
-// ── Report center ───────────────────────────────────────────
-
-export type SuperadminReportRow = components["schemas"]["SuperadminReportRow"];
-
-export type SuperadminReportCategory = components["schemas"]["SuperadminReportCategory"];
-
-export type SuperadminReportListResponse = components["schemas"]["SuperadminReportListResponse"];
-
-export function useSuperadminReports() {
-  const identity = getCurrentIdentity();
-  return useQuery<SuperadminReportListResponse>({
-    enabled: identity?.role === "superadmin",
-    queryKey: ["superadmin", "reports", identity?.user_id],
-    queryFn: () =>
-      api<SuperadminReportListResponse>("/api/v2/superadmin/reports"),
-  });
-}
-
 type Schemas = components["schemas"];
 
-export type VolumeByCompany = Schemas["SuperadminCompanyVolume"];
-export type ActivityEntry = Schemas["SuperadminActivityRow"];
 export type SuperadminDashboardData = Schemas["SuperadminDashboardResponse"];
 
 export function useSuperadminDashboard() {
-  const identity = getCurrentIdentity();
   return useQuery<SuperadminDashboardData>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_dashboard.read"),
     queryKey: ["superadmin", "dashboard"],
     queryFn: () =>
       api<SuperadminDashboardData>("/api/v2/superadmin/dashboard"),
@@ -255,22 +232,12 @@ export function fetchSuperadminUsers(
 }
 
 export function useSuperadminUsers(opts: SuperadminUsersQuery) {
-  const identity = getCurrentIdentity();
   return useQuery<SuperadminUserListResponse>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_users.read"),
     queryKey: ["superadmin", "users", opts.q, opts.role, opts.store_id, opts.page, opts.perPage],
     queryFn: () => fetchSuperadminUsers(opts),
     placeholderData: (prev) => prev,
   });
-}
-
-export async function createPlatformUser(body: {
-  username: string;
-  full_name: string;
-  email: string;
-  password: string;
-}) {
-  return api<Schemas["SuperadminPlatformUserResponse"]>("/api/v2/superadmin/platform-users", { method: "POST", json: body });
 }
 
 export async function changeUserRole(userId: number, role: string) {
@@ -308,17 +275,12 @@ export async function revokeUserSessions(userId: number) {
   );
 }
 
-/** "full" acts as the person (writes allowed, recorded "via
- *  superadmin"); "read_only" only looks — the server refuses every
- *  write on that session with 403 `read_only_impersonation`. */
-export type ImpersonationMode = "full" | "read_only";
-
-export async function impersonateUser(
-  userId: number, mode: ImpersonationMode = "full",
-) {
+/** Sign in as the person; every action is recorded "via
+ *  superadmin" (or "via staff"). There is no view-only session. */
+export async function impersonateUser(userId: number) {
   return api<Schemas["SuperadminImpersonateResponse"]>(
     `/api/v2/superadmin/impersonate/${userId}`,
-    { method: "POST", json: { mode } },
+    { method: "POST" },
   );
 }
 
@@ -391,35 +353,6 @@ export async function endComp(storeId: number) {
     `/api/v2/superadmin/stores/${storeId}/end-comp`,
     { method: "POST" },
   );
-}
-
-export type StoreAuditLogResponse = Schemas["SuperadminStoreAuditLogResponse"];
-
-/** The store's own activity feed (what its admin sees on
- *  /app/admin/audit-log), read from the superadmin store page. */
-export function useStoreAuditLog(
-  storeId: number | undefined,
-  opts: { page?: number; target?: string; action?: string; perPage?: number } = {},
-) {
-  const page = opts.page ?? 1;
-  const perPage = opts.perPage ?? 50;
-  const target = opts.target ?? "";
-  const action = opts.action ?? "";
-  return useQuery<StoreAuditLogResponse>({
-    enabled: storeId != null,
-    queryKey: ["superadmin", "store-audit-log", storeId, page, target, action, perPage],
-    queryFn: () => {
-      const p = new URLSearchParams();
-      p.set("page", String(page));
-      p.set("per_page", String(perPage));
-      if (target) p.set("target", target);
-      if (action) p.set("action", action);
-      return api<StoreAuditLogResponse>(
-        `/api/v2/superadmin/stores/${storeId}/audit-log?${p.toString()}`,
-      );
-    },
-    placeholderData: (prev) => prev,
-  });
 }
 
 export interface StoreFeatureRow {
@@ -537,37 +470,53 @@ export async function bulkStoreAction(
   );
 }
 
-// ── Owner links (U-5b concierge onboarding) ────────────────
+// ── Store members: a person from another store works here too ──
+// One login, more than one store (Auth INVARIANTS "Store members").
 
-export type SuperadminOwnerLinkRow = components["schemas"]["SuperadminOwnerLinkRow"];
+export type SuperadminStoreMemberRow = Schemas["SuperadminStoreMemberRow"];
+type SuperadminStoreMemberListResponse = Schemas["SuperadminStoreMemberListResponse"];
+export type StoreMemberRole = Schemas["SuperadminStoreMemberCreateRequest"]["role"];
 
-export type SuperadminOwnerLinkListResponse = components["schemas"]["SuperadminOwnerLinkListResponse"];
+function storeMembersKey(storeId: number | undefined) {
+  return ["superadmin", "store", storeId, "members"] as const;
+}
 
-export function useStoreOwnerLinks(storeId: number | undefined) {
-  return useQuery<SuperadminOwnerLinkListResponse>({
+export function useStoreMembers(storeId: number | undefined) {
+  return useQuery<SuperadminStoreMemberListResponse>({
     enabled: storeId != null,
-    queryKey: ["superadmin", "store", storeId, "owner-links"],
+    queryKey: storeMembersKey(storeId),
     queryFn: () =>
-      api<SuperadminOwnerLinkListResponse>(
-        `/api/v2/superadmin/stores/${storeId}/owner-links`,
+      api<SuperadminStoreMemberListResponse>(
+        `/api/v2/superadmin/stores/${storeId}/members`,
       ),
   });
 }
 
-export async function linkOwnerToStore(
-  storeId: number, ownerUsername: string,
-): Promise<SuperadminOwnerLinkListResponse> {
-  return api<SuperadminOwnerLinkListResponse>(
-    `/api/v2/superadmin/stores/${storeId}/owner-links`,
-    { method: "POST", json: { owner_username: ownerUsername } },
+export { storeMembersKey };
+
+export async function addStoreMember(
+  storeId: number, identifier: string, role: StoreMemberRole,
+): Promise<SuperadminStoreMemberListResponse> {
+  return api<SuperadminStoreMemberListResponse>(
+    `/api/v2/superadmin/stores/${storeId}/members`,
+    { method: "POST", json: { identifier, role } },
   );
 }
 
-export async function unlinkOwnerFromStore(
-  storeId: number, ownerId: number,
-): Promise<SuperadminOwnerLinkListResponse> {
-  return api<SuperadminOwnerLinkListResponse>(
-    `/api/v2/superadmin/stores/${storeId}/owner-links/${ownerId}`,
+export async function changeStoreMemberRole(
+  storeId: number, userId: number, role: StoreMemberRole,
+): Promise<SuperadminStoreMemberListResponse> {
+  return api<SuperadminStoreMemberListResponse>(
+    `/api/v2/superadmin/stores/${storeId}/members/${userId}`,
+    { method: "PATCH", json: { role } },
+  );
+}
+
+export async function removeStoreMember(
+  storeId: number, userId: number,
+): Promise<SuperadminStoreMemberListResponse> {
+  return api<SuperadminStoreMemberListResponse>(
+    `/api/v2/superadmin/stores/${storeId}/members/${userId}`,
     { method: "DELETE" },
   );
 }

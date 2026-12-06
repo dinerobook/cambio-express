@@ -70,6 +70,7 @@ MODULE_PREFIX: dict[str, str] = {
     "Billing": "billing_",
     "FeatureFlags": "billing_",
     "Superadmin": "platform_",
+    "Staff": "platform_",
     "Webhooks": "platform_",
     "Announcements": "platform_",
     "Support": "support_",

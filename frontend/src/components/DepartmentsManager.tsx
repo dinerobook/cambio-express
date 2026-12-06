@@ -30,7 +30,7 @@ import { t, tn, useT, type MessageKey } from "../i18n";
 // mapping itself, so setting it here is what tells the import which
 // department a sale belongs to.
 
-const EDIT_PERM = "day_close.update";
+const EDIT_PERM = "departments.update";
 
 // Offered as a one-click prefill on the empty catalog — never
 // auto-seeded. The operator owns the catalog (HANDOFF.md §2 product
@@ -154,7 +154,7 @@ export default function DepartmentsManager() {
       key: "pos", header: t("dept.colPos"), label: t("dept.colPos"), sortKey: "pos",
       render: (d) => (d.pos_codes.length
         ? <span className={styles.code}>{d.pos_codes.join(", ")}</span>
-        : <span className={styles.muted}>—</span>),
+        : <span className="ds-muted">—</span>),
     },
     {
       key: "name", header: t("dept.colDepartment"), label: t("dept.colDepartment"), sortKey: "name",
@@ -183,13 +183,13 @@ export default function DepartmentsManager() {
       key: "age", header: t("dept.colAge"), label: t("dept.colAge"),
       render: (d) => (d.min_age
         ? t("dept.agePlus", { age: String(d.min_age) })
-        : <span className={styles.muted}>—</span>),
+        : <span className="ds-muted">—</span>),
     },
     {
       key: "nacs", header: t("dept.colNacs"), label: t("dept.colNacs"),
       render: (d) => (d.nacs_code
         ? <span className={styles.code}>{d.nacs_code}</span>
-        : <span className={styles.muted}>—</span>),
+        : <span className="ds-muted">—</span>),
     },
     {
       key: "status", header: t("common.status"), label: t("common.status"),
@@ -200,17 +200,11 @@ export default function DepartmentsManager() {
       ),
     },
     {
-      key: "actions", header: t("common.actions"), label: t("common.actions"), align: "right",
+      key: "actions", header: "", label: "", align: "right",
       render: (d) => (
         <RowActions
           title={d.name}
           actions={[
-            {
-              label: t("common.edit"),
-              perm: EDIT_PERM,
-              tone: "primary",
-              onClick: () => setEditing(d),
-            },
             {
               label: d.is_active ? t("dept.deactivate") : t("dept.reactivate"),
               perm: EDIT_PERM,

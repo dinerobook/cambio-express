@@ -1,15 +1,19 @@
+import { useNavigate } from "react-router-dom";
+
 import {
   fetchSuperadminSetupProgress,
   useSuperadminSetupProgress,
   type SuperadminSetupProgressRow,
 } from "../api/superadmin";
+import { canAccess } from "../lib/access";
 import { csvDate, formatDate } from "../lib/datetime";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  ButtonLink, Card, DataTable, Input, PageHeader, PageShell, Pill,
+  Card, DataTable, Input, PageHeader, PageShell, Pill,
   Select, type DataColumn,
 } from "../components/ui";
 import styles from "./SuperadminSetupProgress.module.css";
+import { StoresTabs } from "../components/SuperadminTabs";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
 import { t as translate, tn, useT, type MessageKey } from "../i18n";
@@ -33,7 +37,7 @@ function Step({ done, children }: { done: boolean; children: string }) {
 
 function NotUsed() {
   const t = useT();
-  return <span className={styles.dash} title={t("saSetup.notApply")}>—</span>;
+  return <span className="ds-muted" title={t("saSetup.notApply")}>—</span>;
 }
 
 function chargesLabel(r: SuperadminSetupProgressRow): string {
@@ -126,19 +130,12 @@ function setupColumns(): DataColumn<SuperadminSetupProgressRow>[] {
     ),
     csv: progressLabel,
   },
-  {
-    key: "view", header: "", label: "", align: "right",
-    render: (r) => (
-      <ButtonLink to={`/superadmin/stores/${r.store_id}/drill`} tone="secondary" size="sm">
-        {t("common.view")}
-      </ButtonLink>
-    ),
-  },
   ];
 }
 
 export default function SuperadminSetupProgress() {
   const t = useT();
+  const navigate = useNavigate();
   const filters = useUrlFilterState({ q: "", status: "open" }, { pageSizeKey: "setup-progress" });
   const q = filters.params.q.trim();
   const status = STATUSES.some((s) => s.value === filters.params.status)
@@ -149,11 +146,12 @@ export default function SuperadminSetupProgress() {
 
   return (
     <PageShell gap="1.25rem">
-      <PageCrumbs />
+      <PageCrumbs under="/superadmin/stores" current={t("saTabs.setupProgress")} />
       <PageHeader
-        title={navWord("Setup progress")}
+        title={navWord("Stores")}
         subtitle={data ? tn("saSetup.stores", data.total, fmtNumber) : "—"}
       />
+      <StoresTabs />
 
       <Card>
         <DataTable
@@ -180,6 +178,11 @@ export default function SuperadminSetupProgress() {
           columns={setupColumns()}
           rows={data?.rows}
           rowKey={(r) => r.store_id}
+          // A row opens its store (UI-STANDARDS §7 "Opening a row"),
+          // for anyone the store's page lets in.
+          onRowClick={canAccess("/superadmin/stores/0/drill")
+            ? (r) => navigate(`/superadmin/stores/${r.store_id}/drill`) : undefined}
+          rowLabel={(r) => t("common.openNamed", { name: r.name })}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}
           emptyTitle={status === "open"
@@ -192,6 +195,8 @@ export default function SuperadminSetupProgress() {
           }}
           exportCsv={{
             filename: "setup-progress",
+            // Platform data leaving the app: the platform export right.
+            perm: "sa_reports_export.update",
             fetchPage: (page, perPage) => fetchSuperadminSetupProgress({ q, status, page, perPage }),
             extraColumns: [
               { header: t("saSetup.colSlug"), csv: (r) => r.slug },

@@ -3,11 +3,15 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import type { getCurrentIdentity } from "../lib/auth";
+import { canAccess } from "../lib/access";
 import { useT } from "../i18n";
+import { RolePill } from "./RolePill";
 import styles from "./UserMenu.module.css";
 
 // Topbar user menu — circular avatar button → fade-scale-in
-// dropdown with Profile / Notifications / Sign out. Mirrors the
+// dropdown with Settings / Notifications / Sign out. Settings (the
+// person's Profile and Security tabs) opens only from here (owner,
+// 2026-12-04: not in the sidebar's Account). Mirrors the
 // legacy Jinja `base.html` chrome (PR pre-SPA-migration) where
 // the avatar dropdown was the only entry point to the per-user
 // account screens.
@@ -56,7 +60,7 @@ export function UserMenu({
           <div className={styles.identityRow}>
             <div className={styles.username}>{username || "—"}</div>
             {role && (
-              <div className={styles.rolePill}>{role}</div>
+              <RolePill role={role} />
             )}
           </div>
           <DropdownMenu.Separator className={styles.divider} />
@@ -64,16 +68,20 @@ export function UserMenu({
             className={styles.item}
             onSelect={() => navigate("/settings/profile")}
           >
-            <ProfileIcon />
-            <span>{t("shell.profile")}</span>
+            <SettingsIcon />
+            <span>{t("shell.settings")}</span>
           </DropdownMenu.Item>
-          <DropdownMenu.Item
-            className={styles.item}
-            onSelect={() => navigate("/account/notifications")}
-          >
-            <BellIcon />
-            <span>{t("shell.notifications")}</span>
-          </DropdownMenu.Item>
+          {/* Only for someone who may open the page: a platform login has
+              no store emails to choose (no access, no control). */}
+          {canAccess("/account/notifications") && (
+            <DropdownMenu.Item
+              className={styles.item}
+              onSelect={() => navigate("/account/notifications")}
+            >
+              <BellIcon />
+              <span>{t("shell.notifications")}</span>
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Separator className={styles.divider} />
           <DropdownMenu.Item
             className={`${styles.item} ${styles.signOut}`}
@@ -88,13 +96,13 @@ export function UserMenu({
   );
 }
 
-function ProfileIcon() {
+function SettingsIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
          stroke="currentColor" strokeWidth="2" strokeLinecap="round"
          strokeLinejoin="round" aria-hidden>
-      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-      <circle cx="12" cy="7" r="4" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
     </svg>
   );
 }

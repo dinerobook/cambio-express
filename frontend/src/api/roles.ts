@@ -9,17 +9,15 @@ type Schemas = components["schemas"];
 
 /** UI-STANDARDS §3 role pills — one tone per built-in role on every
  *  screen. admin is the store's live operator (accent), employee is
- *  the plain default (neutral), owner is a secondary identity (info).
+ *  the plain default (neutral).
  *  The platform roles are not failures, so neither is red:
- *  superadmin is the login to handle with care (warning) and support
- *  is a secondary, tickets-only identity (info). Unknown → neutral. */
+ *  superadmin is the login to handle with care (warning). Unknown →
+ *  neutral. */
 export const ROLE_TONES: Record<string, PillTone> = {
   admin:      "accent",
   employee:   "neutral",
-  owner:      "info",
   superadmin: "warning",
-  support:    "info",
-  // The view-only bookkeeper: a secondary identity, like owner.
+  // The view-only bookkeeper: a secondary identity.
   accountant: "info",
 };
 
@@ -32,9 +30,8 @@ export function roleTone(role: string): PillTone {
 export const ROLE_LABELS: Record<string, MessageKey> = {
   admin:      "role.admin",
   employee:   "role.employee",
-  owner:      "role.owner",
   superadmin: "role.superadmin",
-  support:    "role.support",
+  staff:      "role.staff",
   accountant: "role.accountant",
 };
 

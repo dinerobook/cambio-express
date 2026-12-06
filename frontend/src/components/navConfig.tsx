@@ -12,10 +12,6 @@ import type { NavGroup, NavItem } from "./SlimSidebar";
 //   employee  — Dashboard + MSB + Retail + Time clock, as far as
 //               the store runs each business.
 //   admin     — the same + Team, Finance, Displays and Account.
-//   owner     — Owner Dashboard + Owner umbrella + Account. No
-//               Finance — those are per-store surfaces the owner
-//               reaches via the per-store drill-down inside the
-//               Owner section.
 //   superadmin — Platform + every other surface for support.
 //
 // A store's own work is split by business (owner, 2026-11-19): MSB
@@ -26,7 +22,7 @@ import type { NavGroup, NavItem } from "./SlimSidebar";
 // store has switched on, and vanishes when nothing in it is.
 //
 // The Dashboard target depends on role: store users land on
-// /dashboard, owners on /owner/dashboard, superadmin on
+// /dashboard, superadmin on
 // /superadmin/dashboard. Each variant is its own group with a
 // `roles` filter so the sidebar shows exactly one Dashboard per role.
 
@@ -39,16 +35,13 @@ export function sectionSlug(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-// The store's check cashing switch, and the flag an owner signed in
-// without a store gets once any of their stores has it on (the report
-// only: the desk needs a store). See "Workspaces" below.
+// The store's check cashing switch. See "Workspaces" below.
 export const CHECK_DESK_FLAG = "check_desk";
 // The register's day close on the daily book (opt-in per store): the
 // Chart of accounts page shows only where it is on.
 export const REGISTER_DAY_FLAG = "register_day_book";
 // The fuel book (opt-in per store while it is built).
 export const FUEL_FLAG = "fuel_book";
-export const OWNER_CHECK_REPORT_FLAG = "check_desk_report";
 // The check cashing app's home: every page under it is that app.
 export const CHECK_HOME = "/check-cashing";
 
@@ -65,10 +58,11 @@ export const NAV: NavGroup[] = [
     items: [],
   },
   {
+    // A direct link, like the store Dashboard.
     title: "Dashboard",
-    roles: ["owner"],
+    roles: ["superadmin", "staff"],
     icon: iconDashboard(),
-    to: "/owner/dashboard",
+    to: "/superadmin/dashboard",
     items: [],
   },
   {
@@ -166,16 +160,6 @@ export const NAV: NavGroup[] = [
         desc: "Sales, tenders, deposits, and the day's over/short.",
       },
       {
-        // Setup for the daily book's register feed: which line each
-        // register department's sales go to. Only where that feed is
-        // switched on, and only for someone who may edit the book.
-        to: "/store-book/accounts", label: "Chart of accounts",
-        roles: ["admin"],
-        flag: REGISTER_DAY_FLAG,
-        icon: iconAccounts(),
-        desc: "Which register figure fills which daily book line.",
-      },
-      {
         // Gallons by grade: sold (the register), delivered and the
         // closing stick (typed), the book inventory and over / short.
         to: "/fuel", label: "Fuel",
@@ -225,15 +209,43 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    // HR — anything that's about people / payroll / scheduling
-    // rather than money flow.  Time clock is visible to both
-    // admin AND employee (employees punch in here); the rest
-    // are admin-only management surfaces.  The group disappears
-    // entirely for owners / superadmins since `filterNavForRole`
-    // drops groups whose every item gets filtered out.
-    title: "Team",
+    // The platform's work: the stores it serves and what they ask.
+    // A page with parts of its own shows them as route tabs (Stores,
+    // Billing, Staff), never as a second sidebar item. Platform staff
+    // and the tickets-only support login see the items their
+    // permissions open (lib/access.ts `sa_<area>.read`);
+    // filterNavForRole drops the rest.
+    title: "Customers",
+    roles: ["superadmin", "staff"],
+    icon: iconPlatform(),
+    items: [
+      { to: "/superadmin/stores",  label: "Stores",  alt: ["/superadmin/setup-progress"], icon: iconPlatform(), desc: "Every store, and which are stuck in setup." },
+      { to: "/superadmin/tickets", label: "Tickets", icon: iconSupport(),  desc: "Support tickets from stores." },
+    ],
+  },
+  {
+    // People: who signs in and what each may do, the same group for
+    // every role (owner, 2026-12-03: People and permissions sat in a
+    // different place for each role). A store: its employees, their
+    // roles and the time clock. The platform: every login, its staff and
+    // the default store roles. Each item names the roles it is for;
+    // filterNavForRole drops the rest, and the group when nothing is
+    // left.
+    title: "People",
     icon: iconHR(),
     items: [
+      {
+        to: "/employees", label: "Employees",
+        roles: ["admin"],
+        icon: iconCustomers(),
+        desc: "Profile, payroll, and login for everyone here.",
+      },
+      {
+        to: "/team/roles", label: "Roles & access",
+        roles: ["admin"],
+        icon: iconShield(),
+        desc: "Roles, and what each one can do.",
+      },
       {
         to: "/timeclock", label: "Time clock",
         roles: ["admin", "employee"],
@@ -258,18 +270,22 @@ export const NAV: NavGroup[] = [
         icon: iconClock(),
         desc: "PINs employees use to punch.",
       },
-      {
-        to: "/employees", label: "Employees",
-        roles: ["admin"],
-        icon: iconCustomers(),
-        desc: "Profile, payroll, and login for everyone here.",
-      },
-      {
-        to: "/team/roles", label: "Roles & access",
-        roles: ["admin"],
-        icon: iconShield(),
-        desc: "Roles, and what each one can do.",
-      },
+      // One Users page (owner, 2026-12-05): store logins, the team and
+      // the team's roles are its tabs (UsersTabs). Someone who may not
+      // open the store logins lands on the first tab they may.
+      { to: "/superadmin/users",       label: "Users",              roles: ["superadmin", "staff"], alt: ["/superadmin/staff", "/superadmin/staff/roles"], also: ["/superadmin/staff"], icon: iconCustomers(), desc: "Store logins, your team and what each may do." },
+      { to: "/superadmin/permissions", label: "Default permissions", roles: ["superadmin", "staff"], icon: iconShield(),   desc: "What each store role may do, for new stores." },
+    ],
+  },
+  {
+    // Money: the bank and billing, for every role that has either.
+    title: "Money",
+    icon: iconBank(),
+    items: [
+      { to: "/bank",               label: "Bank accounts",     roles: ["admin"], icon: iconBank(),    desc: "Connect and reconcile accounts." },
+      { to: "/bank-transactions",  label: "Bank transactions", roles: ["admin"], icon: iconBank(),    desc: "Categorize imported transactions." },
+      { to: "/bank/rules",         label: "Bank rules",        roles: ["admin"], icon: iconRules(),   desc: "Auto-categorize and book transactions." },
+      { to: "/superadmin/billing", label: "Billing",           roles: ["superadmin", "staff"], alt: ["/superadmin/discounts"], icon: iconBank(), desc: "Subscriptions, trials, deletions and discounts." },
     ],
   },
   {
@@ -296,123 +312,71 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    title: "Finance",
-    roles: ["admin"],
-    icon: iconBank(),
+    title: "Reports",
+    roles: ["superadmin", "staff"],
+    icon: iconReports(),
     items: [
-      { to: "/bank",               label: "Bank accounts", icon: iconBank(),    desc: "Connect and reconcile accounts." },
-      { to: "/bank-transactions",  label: "Bank transactions", icon: iconBank(),    desc: "Categorize imported transactions." },
-      { to: "/bank/rules",         label: "Bank rules", icon: iconRules(),   desc: "Auto-categorize and book transactions." },
+      { to: "/superadmin/audit-log",     label: "Audit log",     icon: iconAudit(),     desc: "Who did what on the platform." },
     ],
   },
   {
-    // Displays — every customer-facing screen the store runs.
-    // TV display (rate board) today; Lottery and Restaurant
-    // displays join this group as they ship.
-    title: "Displays",
-    roles: ["admin"],
-    icon: iconDevice(),
+    // Setup: how the business is set up, apart from the person's own
+    // Account. A store's departments, chart of accounts and customer
+    // screens; the platform's settings
+    // for every store.
+    title: "Setup",
+    // Sliders, so it never looks like Account's gear beside it.
+    icon: iconToggle(),
     items: [
+      // The store's own settings: store info, money services, billing,
+      // referrals — the tabs of one page. Someone who may open only
+      // some of them lands on the first they may open (`alt`).
+      {
+        to: "/settings/general", label: "Store settings",
+        roles: ["admin", "employee"],
+        alt: ["/settings/money-services", "/settings/billing", "/settings/referrals"],
+        also: ["/settings/money-services", "/settings/billing", "/settings/referrals"],
+        icon: iconSettings(),
+        desc: "Store info, money services, billing and referrals.",
+      },
+      // The store's department setup. Store-scoped: access.ts gates it
+      // on day_close.read, so only people who can see retail books get
+      // the link, and only store people: superadmin passes every
+      // permission check but has no store.
+      {
+        to: "/account/departments", label: "Departments",
+        roles: ["admin", "employee"],
+        icon: iconPriceBook(),
+        desc: "Register numbers, types, tax and age limits.",
+      },
+      // Which line each register department's sales go to. Only where
+      // the register's day close is switched on, and only for someone
+      // who may edit the book.
+      {
+        to: "/account/chart-of-accounts", label: "Chart of accounts",
+        roles: ["admin"],
+        flag: REGISTER_DAY_FLAG,
+        icon: iconAccounts(),
+        desc: "Which register figure fills which daily book line.",
+      },
+      // The customer-facing screens the store runs: the TV rate board.
       {
         to: "/tv-display", label: "TV display",
+        roles: ["admin"],
         icon: iconDevice(),
         desc: "In-store rate board and pairing.",
       },
-    ],
-  },
-  {
-    title: "Owner",
-    roles: ["owner"],
-    icon: iconOwner(),
-    items: [
-      { to: "/owner/locations",             label: "Locations",             icon: iconOwner(),     desc: "Stores under your umbrella." },
-      { to: "/owner/connect",               label: "Connect a store",       icon: iconBanner(),    desc: "Link a store via invite code." },
-      { to: "/owner/users",                 label: "Team users",            icon: iconCustomers(), desc: "People across all locations." },
-      { to: "/owner/bulk-add-user",         label: "Add user to stores",         icon: iconOwner(),     desc: "Add one user to many stores." },
-      { to: "/owner/cross-store-defaults",  label: "Cross-store defaults",  icon: iconRollup(),    desc: "Shared settings for every store." },
-      { to: "/owner/activity",              label: "Activity stream",       icon: iconReports(),   desc: "Recent actions across stores." },
-      { to: "/owner/bulk-permissions",      label: "Bulk permissions",      icon: iconSettings(),  desc: "Set roles across all stores." },
-      { to: "/owner/billing",               label: "Billing",               icon: iconBilling(),   desc: "Plans and costs for every store." },
-      { to: "/owner/settings",              label: "Owner settings",        icon: iconSettings(),  desc: "Your owner account preferences." },
-    ],
-  },
-  {
-    // Owner Reports — the cross-store analytical surfaces lifted
-    // out of the Owner group so the sidebar tells the same
-    // "LOOK at what happened" vs "MOVE money / configure umbrella"
-    // story it does for admins.
-    title: "Reports",
-    roles: ["owner"],
-    icon: iconReports(),
-    items: [
-      { to: "/owner/pl-rollup",  label: "P&L rollup", icon: iconRollup(),  desc: "Combined P&L for all stores." },
-      { to: "/owner/reports", label: "Cross-store reports",    icon: iconReports(), desc: "Cross-store analytics." },
-      { to: "/owner/reports/check-cashing", label: "Check cashing report", flag: OWNER_CHECK_REPORT_FLAG, icon: iconCheckCashing(), desc: "Checks cashed, fees and bad checks." },
-    ],
-  },
-  {
-    // A direct link, like the store and owner Dashboards.
-    title: "Dashboard",
-    roles: ["superadmin"],
-    icon: iconDashboard(),
-    to: "/superadmin/dashboard",
-    items: [],
-  },
-  {
-    // Visible to the tickets-only "support" platform role too —
-    // per-item roles below keep everything except Tickets
-    // superadmin-only, and filterNavForRole drops the rest.
-    title: "Manage",
-    roles: ["superadmin", "support"],
-    icon: iconPlatform(),
-    items: [
-      { to: "/superadmin/stores",        label: "Stores",        icon: iconPlatform(),  desc: "Every store on the platform.",   roles: ["superadmin"] },
-      { to: "/superadmin/setup-progress", label: "Setup progress", icon: iconDaily(), desc: "Which new stores are stuck in setup.", roles: ["superadmin"] },
-      { to: "/superadmin/users",         label: "Users",         icon: iconCustomers(), desc: "All accounts across stores.",    roles: ["superadmin"] },
-      { to: "/superadmin/tickets",       label: "Tickets",       icon: iconSupport(),   desc: "Support tickets from stores.",   roles: ["superadmin", "support"] },
-      { to: "/superadmin/announcements", label: "Announcements", icon: iconBanner(),    desc: "Broadcast banners and emails.",  roles: ["superadmin"] },
-      { to: "/superadmin/billing",       label: "Billing",       icon: iconBank(),      desc: "Subscriptions and account credit.", roles: ["superadmin"] },
-    ],
-  },
-  {
-    title: "Reports",
-    roles: ["superadmin"],
-    icon: iconReports(),
-    items: [
-      { to: "/superadmin/reports",       label: "Platform reports",     icon: iconReports(), desc: "Platform BI and drilldowns." },
-      { to: "/superadmin/audit-log",     label: "Audit log",     icon: iconAudit(),   desc: "Superadmin action history." },
-      { to: "/superadmin/email-log",     label: "Email log",     icon: iconBell(),    desc: "Outbound email delivery." },
-    ],
-  },
-  {
-    title: "Platform",
-    roles: ["superadmin"],
-    icon: iconSettings(),
-    items: [
-      { to: "/superadmin/controls",      label: "Controls",      icon: iconSettings(),    desc: "Global platform switches." },
-      { to: "/superadmin/permissions",   label: "Permissions",   icon: iconShield(),      desc: "Default role permission matrix." },
-      { to: "/superadmin/feature-flags", label: "Feature flags", icon: iconToggle(),      desc: "Per-store and global toggles." },
-      { to: "/superadmin/discounts",     label: "Discounts",     icon: iconBadge(),       desc: "Promo codes and credits." },
-      { to: "/superadmin/bank-rule-templates", label: "Rule templates", icon: iconRules(), desc: "Bank rules every store can use." },
-      { to: "/superadmin/maintenance",   label: "Maintenance",   icon: iconMaintenance(), desc: "Maintenance mode and banners." },
-      { to: "/superadmin/health",        label: "Health",        icon: iconHealth(),      desc: "System status checks." },
+      { to: "/superadmin/announcements",        label: "Announcements",  roles: ["superadmin", "staff"], icon: iconBanner(),      desc: "Banners and emails to stores." },
+      { to: "/superadmin/maintenance",          label: "Maintenance",    roles: ["superadmin", "staff"], icon: iconMaintenance(), desc: "Maintenance mode and its message." },
     ],
   },
   {
     title: "Account",
     icon: iconSettings(),
     items: [
-      // Single "Settings" entry that lands on /settings (which
-      // redirects to /settings/profile, the first tab).  Visible
-      // to every authed role — owners + employees + admins all
-      // have a Profile tab.  Used to be two items here (admin-only
-      // "Settings" → /settings, everyone "Profile" → /settings/profile);
-      // collapsed into one when Profile became a Settings tab.
-      {
-        to: "/settings", label: "Settings",
-        icon: iconSettings(),
-        desc: "Profile, store info, and theme.",
-      },
+      // The person's own Settings (Profile, Security) open from the
+      // top-right user menu, not from here (owner, 2026-12-04). The
+      // store's settings are Setup → Store settings.
       {
         to: "/account/notifications", label: "Notifications",
         icon: iconBell(),
@@ -427,18 +391,6 @@ export const NAV: NavGroup[] = [
         to: "/account/sessions", label: "Devices",
         icon: iconDevice(),
         desc: "Signed-in devices and sessions.",
-      },
-      // The store's department setup (owner, 2026-11-19: "account ka
-      // tab … us k ander department"). Store-scoped: access.ts gates it
-      // on day_close.read, so only people who can see retail books get
-      // the link — and only store people: superadmin passes every
-      // permission check but has no store (owner, 2026-11-19: "super
-      // admin k account mein q banaya ha?").
-      {
-        to: "/account/departments", label: "Departments",
-        roles: ["admin", "employee"],
-        icon: iconPriceBook(),
-        desc: "Register numbers, types, tax and age limits.",
       },
     ],
   },
@@ -584,8 +536,16 @@ export function filterNavForRole(
   return (workspace === "checks" ? CHECK_NAV : NAV)
     .filter((g) => !g.roles || g.roles.includes(role))
     .filter((g) => !g.impersonation || impersonating)
-    .map((g) => ({ ...g, items: g.items.filter(visible) }))
+    // An item whose page is closed to this person but one of whose
+    // tabs is open points at that tab instead (`alt`).
+    .map((g) => ({ ...g, items: g.items.map((i) => toOpenTab(i, identity)).filter(visible) }))
     .filter((g) => g.items.length > 0 || linkVisible(g));
+}
+
+function toOpenTab(item: NavItem, identity: { role: string; permissions: string[] }): NavItem {
+  if (!item.alt || canAccessWith(identity, item.to)) return item;
+  const open = item.alt.find((p) => canAccessWith(identity, p));
+  return open ? { ...item, to: open } : item;
 }
 
 export interface NavCrumb {
@@ -611,9 +571,11 @@ export function navTrail(path: string, groups: NavGroup[]): NavCrumb[] {
       if (!best || len > best.len) best = { group, len };
     }
     for (const item of group.items) {
-      if (!covers(item.to)) continue;
-      const len = item.to.split("?")[0].length;
-      if (!best || len > best.len) best = { group, item, len };
+      for (const to of [item.to, ...(item.also ?? [])]) {
+        if (!covers(to)) continue;
+        const len = to.split("?")[0].length;
+        if (!best || len > best.len) best = { group, item, len };
+      }
     }
   }
   if (!best) return [];
@@ -755,17 +717,6 @@ function iconReturnChecks() {
     </svg>
   );
 }
-function iconOwner() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
-      <circle cx="9" cy="6" r="3" />
-      <path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2" />
-      <path d="M16 3l2 2 4-4" />
-    </svg>
-  );
-}
 function iconRollup() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
@@ -831,17 +782,6 @@ function iconDevice() {
     </svg>
   );
 }
-function iconBilling() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
-      <rect x="2" y="5" width="20" height="14" rx="2" />
-      <path d="M2 10h20" />
-      <path d="M6 15h4" />
-    </svg>
-  );
-}
 
 function iconCode() {
   return (
@@ -884,30 +824,12 @@ function iconToggle() {
     </svg>
   );
 }
-function iconBadge() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
-      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-    </svg>
-  );
-}
 function iconShield() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
       stroke="currentColor" strokeWidth="2" strokeLinecap="round"
       strokeLinejoin="round">
       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-    </svg>
-  );
-}
-function iconHealth() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round">
-      <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
     </svg>
   );
 }
@@ -1040,8 +962,8 @@ function iconCalendarStar() {
 }
 
 // Briefcase — universal HR / employer / payroll glyph.  Distinct
-// from iconOwner (single person with check) + iconCustomers
-// (two-person group) so the slim sidebar reads cleanly.
+// from iconCustomers (two-person group) so the slim sidebar reads
+// cleanly.
 function iconHR() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"

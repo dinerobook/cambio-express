@@ -12,13 +12,12 @@ import {
 } from "../api/announcements";
 import {
   Alert, Button, Card, Checkbox, ConfirmDialog, Empty, ErrorState, Field,
-  FormActions, Input, Loading, PageHeader, PageShell, Pill, SectionTitle,
-  Select, Textarea, DataTable, type DataColumn,
+  Input, Loading, Modal, ModalActions, PageHeader, PageShell, Pill, RowActions,
+  SectionTitle, Select, Textarea, DataTable, type DataColumn,
 } from "../components/ui";
-import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { useSuperadminStores } from "../api/superadmin";
 import { apiErrorMessage } from "../lib/api";
-import { getCurrentIdentity } from "../lib/auth";
+import { canDo } from "../lib/access";
 import {
   formatDate, formatDateTime, formatShortDate, parseTimestamp, zonedInputToUtcIso,
 } from "../lib/datetime";
@@ -29,8 +28,9 @@ import { planLabel } from "../api/billing";
 import { t as translate, tn, useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
-// Superadmin-only banner CRUD at /app/superadmin/announcements.
-// Mirrors the legacy /superadmin/controls?tab=announcements panel.
+// Banner CRUD at /app/superadmin/announcements (Platform →
+// Announcements), for the superadmin and staff with
+// `sa_announcements`.
 
 const LEVELS: Array<CreateAnnouncementBody["level"]> = [
   "info", "warning", "error", "success",
@@ -51,11 +51,11 @@ function levelLabel(level: string): string {
 
 export default function SuperadminAnnouncements() {
   const t = useT();
-  const identity = getCurrentIdentity();
   const qc = useQueryClient();
   const { data, isLoading, isError, error, refetch } = useAnnouncements();
+  const [creating, setCreating] = useState(false);
 
-  if (identity?.role !== "superadmin") {
+  if (!canDo("sa_announcements.read")) {
     return (
       <PageShell>
         <PageHeader title={navWord("Announcements")} />
@@ -76,11 +76,19 @@ export default function SuperadminAnnouncements() {
       <PageHeader
         title={navWord("Announcements")}
         subtitle={data ? t("saAnn.onFile", { count: fmtNumber(data.total) }) : "—"}
+        actions={(
+          <Button perm="sa_announcements.create" onClick={() => setCreating(true)}>
+            {t("saAnn.newBanner")}
+          </Button>
+        )}
       />
 
-      <CreateForm onCreated={refresh} />
-
-      <div className={styles.gap} />
+      {creating && (
+        <CreateForm
+          onCreated={() => { setCreating(false); refresh(); }}
+          onClose={() => setCreating(false)}
+        />
+      )}
 
       <Card>
         <SectionTitle>{t("saAnn.history")}</SectionTitle>
@@ -100,7 +108,8 @@ export default function SuperadminAnnouncements() {
   );
 }
 
-function CreateForm({ onCreated }: { onCreated: () => void }) {
+// A popup on the Announcements page (UI-STANDARDS §2 "Popup or page").
+function CreateForm({ onCreated, onClose }: { onCreated: () => void; onClose: () => void }) {
   const t = useT();
   const [message, setMessage] = useState("");
   const [level, setLevel] =
@@ -118,13 +127,6 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
   const [targetIds, setTargetIds] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const { dirty, markSaved } = useDirtyBaseline({
-    message, level, expiresDays, broadcast, scheduleLocal, targetMode,
-    targetIds: Array.from(targetIds),
-  });
-  const guard = useUnsavedGuard(dirty && !busy, {
-    message: t("saAnn.unsaved"),
-  });
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -150,11 +152,6 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
         start_at_iso: zonedInputToUtcIso(scheduleLocal),
         target_store_ids,
       });
-      setMessage(""); setExpiresDays("0"); setBroadcast(false);
-      setScheduleLocal("");
-      setTargetMode("all"); setTargetIds(new Set());
-      // The level is kept for the next banner; what is left is clean.
-      markSaved();
       onCreated();
     } catch (e) {
       setErr(apiErrorMessage(e, t("saAnn.postFailed")));
@@ -164,9 +161,8 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <Card>
-      <SectionTitle>{t("saAnn.newBanner")}</SectionTitle>
-      <form onSubmit={onSubmit} className={styles.form}>
+    <Modal open onClose={onClose} title={t("saAnn.newBanner")} size="lg" disabled={busy}>
+      <form onSubmit={onSubmit} className="ds-form">
         <Field label={t("saAnn.message")}>
           <Textarea
             value={message}
@@ -207,11 +203,13 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
               onChange={(e) => setScheduleLocal(e.target.value)}
             />
           </Field>
-          <Field label={t("saAnn.emailBlast")}>
-            <Checkbox checked={broadcast} onChange={setBroadcast}>
-              {t("saAnn.alsoEmail")}
-            </Checkbox>
-          </Field>
+          {canDo("sa_announce_email.update") && (
+            <Field label={t("saAnn.emailBlast")}>
+              <Checkbox checked={broadcast} onChange={setBroadcast}>
+                {t("saAnn.alsoEmail")}
+              </Checkbox>
+            </Field>
+          )}
         </div>
         <Field label={t("saAnn.audience")}>
           <div className={styles.targetModes}>
@@ -235,7 +233,10 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
           )}
         </Field>
         {err && <Alert tone="error">{err}</Alert>}
-        <FormActions guard={guard}>
+        <ModalActions>
+          <Button tone="secondary" type="button" onClick={onClose} disabled={busy}>
+            {t("common.cancel")}
+          </Button>
           <Button
             type="submit"
             tone="primary"
@@ -244,9 +245,9 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
           >
             {busy ? t("saAnn.posting") : t("saAnn.post")}
           </Button>
-        </FormActions>
+        </ModalActions>
       </form>
-    </Card>
+    </Modal>
   );
 }
 
@@ -351,11 +352,11 @@ function announcementColumns(onChanged: () => void): DataColumn<AnnouncementRow>
       key: "expires", header: t("saAnn.colExpires"),
       render: (r) => (r.expires_at
         ? <span className={styles.dateCell}>{formatDate(r.expires_at)}</span>
-        : <span className={styles.dash}>—</span>),
+        : <span className="ds-muted">—</span>),
     },
     { key: "broadcast", header: t("saAnn.colBroadcast"), render: (r) => <BroadcastCell row={r} /> },
     {
-      key: "actions", header: t("common.actions"), label: "",
+      key: "actions", header: "", label: "",
       render: (r) => <ActionsCell row={r} onChanged={onChanged} />,
     },
   ];
@@ -410,15 +411,23 @@ function ActionsCell({ row, onChanged }: { row: AnnouncementRow; onChanged: () =
 
   return (
     <>
-      <div className={styles.actionsRow}>
-        <Button tone="secondary" size="sm" busy={busy} onClick={onToggle}>
-          {row.is_active ? t("saFlags.disable") : t("saFlags.enable")}
-        </Button>
-        <Button tone="danger" size="sm" busy={busy}
-          onClick={() => setConfirmingDelete(true)}>
-          {t("common.delete")}
-        </Button>
-      </div>
+      <RowActions
+        title={row.message}
+        actions={[
+          {
+            label: row.is_active ? t("saAnn.disable") : t("saAnn.enable"),
+            perm: "sa_announcements.update",
+            onClick: () => { void onToggle(); },
+            disabled: busy,
+          },
+          {
+            label: t("common.delete"), tone: "danger",
+            perm: "sa_announcements.delete",
+            onClick: () => setConfirmingDelete(true),
+            disabled: busy,
+          },
+        ]}
+      />
       {err && <span className={styles.rowError}>{err}</span>}
       <ConfirmDialog
         open={confirmingDelete}
@@ -487,7 +496,7 @@ function AudienceCell({ row }: { row: AnnouncementRow }) {
 function BroadcastCell({ row }: { row: AnnouncementRow }) {
   const t = useT();
   if (!row.broadcast_requested) {
-    return <span className={styles.dash}>—</span>;
+    return <span className="ds-muted">—</span>;
   }
   if (!row.broadcast_sent_at) {
     return <Pill tone="warning">{t("saAnn.pending")}</Pill>;

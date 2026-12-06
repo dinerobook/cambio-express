@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import {
-  ROUTE_ACCESS, canAccessWith, findAccess, modulesOffForGrants,
+  ROUTE_ACCESS, canAccessWith, findAccess, homePathFor, modulesOffForGrants,
   normalisePath,
 } from "./access";
 import { CHECK_NAV, NAV } from "../components/navConfig";
@@ -22,8 +22,13 @@ const employee = {
     "lottery.read", "day_close.read", "catalog.read",
   ],
 };
-const admin = { role: "admin", permissions: ["settings.read", "settings.update", "users.read", "time_clock.read"] };
-const owner = { role: "owner", permissions: ["settings.read", "settings.update", "time_clock.read"] };
+const admin = {
+  role: "admin",
+  permissions: [
+    "settings.read", "settings.update", "users.read", "time_clock.read",
+    "billing.update", "payroll.update",
+  ],
+};
 const superadmin = { role: "superadmin", permissions: [] };
 
 describe("normalisePath", () => {
@@ -48,13 +53,8 @@ describe("canAccessWith", () => {
   });
 
   it("role lists are exact — superadmin only where listed", () => {
-    expect(canAccessWith(superadmin, "/owner/locations")).toBe(true);
-    // The server refuses the superadmin on /owner/reports alone.
-    expect(canAccessWith(superadmin, "/owner/reports")).toBe(false);
-    expect(canAccessWith(owner, "/owner/reports")).toBe(true);
-    expect(canAccessWith(superadmin, "/owner/reports/fees-vs-tax")).toBe(true);
     expect(canAccessWith(superadmin, "/settings/billing")).toBe(false);
-    expect(canAccessWith(owner, "/settings/billing")).toBe(false);
+    expect(canAccessWith(superadmin, "/account/notifications")).toBe(false);
     expect(canAccessWith(admin, "/settings/billing")).toBe(true);
   });
 
@@ -66,16 +66,22 @@ describe("canAccessWith", () => {
     expect(canAccessWith(employee, "/settings/security")).toBe(true);
   });
 
-  it("an employee cannot pay, so /subscribe is closed to them", () => {
+  it("paying is the Billing box: /subscribe is closed without it", () => {
     expect(canAccessWith(employee, "/subscribe")).toBe(false);
     expect(canAccessWith(admin, "/subscribe")).toBe(true);
+    // Its own box (owner, 2026-12-02): an employee given it may pay.
+    const payer = { ...employee, permissions: [...employee.permissions, "billing.update"] };
+    expect(canAccessWith(payer, "/subscribe")).toBe(true);
+    expect(canAccessWith(payer, "/settings/referrals")).toBe(true);
   });
 
-  it("payroll is management-only even though employees hold time_clock.read", () => {
+  it("payroll is the Payroll & shifts box, not time clock view", () => {
     expect(canAccessWith(employee, "/timeclock")).toBe(true);
     expect(canAccessWith(employee, "/admin/timeclock")).toBe(false);
     expect(canAccessWith(employee, "/admin/timeclock/schedule")).toBe(false);
     expect(canAccessWith(admin, "/admin/timeclock/schedule")).toBe(true);
+    const manager = { ...employee, permissions: [...employee.permissions, "payroll.update"] };
+    expect(canAccessWith(manager, "/admin/timeclock")).toBe(true);
   });
 
   it("unlisted targets are not gated (public pages, downloads)", () => {
@@ -88,8 +94,29 @@ describe("canAccessWith", () => {
   });
 
   it("more specific patterns win over splats", () => {
-    expect(findAccess("/superadmin/tickets")?.roles).toContain("support");
-    expect(findAccess("/superadmin/stores")?.roles).toEqual(["superadmin"]);
+    expect(findAccess("/superadmin/tickets")?.roles).toContain("staff");
+    expect(findAccess("/superadmin/stores")?.perm).toBe("sa_stores.read");
+    expect(findAccess("/superadmin/not-a-page")?.roles).toEqual(["superadmin"]);
+  });
+
+  it("opens a platform page to staff only when their role shows it", () => {
+    const staff = { role: "staff", permissions: ["sa_stores.read", "sa_tickets.read"] };
+    expect(canAccessWith(staff, "/superadmin/stores")).toBe(true);
+    expect(canAccessWith(staff, "/superadmin/staff")).toBe(false);
+    expect(canAccessWith(staff, "/superadmin/billing")).toBe(false);
+    expect(canAccessWith(staff, "/superadmin/tickets")).toBe(true);
+    // A page with no row of its own stays the superadmin's.
+    expect(canAccessWith(staff, "/superadmin/not-a-page")).toBe(false);
+    expect(canAccessWith({ role: "superadmin", permissions: [] }, "/superadmin/billing")).toBe(true);
+    // Store logins never reach the platform side, whatever they hold.
+    expect(canAccessWith({ role: "admin", permissions: ["sa_stores.read"] }, "/superadmin/stores")).toBe(false);
+  });
+
+  it("lands staff on the first page their role opens", () => {
+    expect(homePathFor({ role: "staff", permissions: ["sa_users.read"] })).toBe("/superadmin/users");
+    expect(homePathFor({ role: "staff", permissions: ["sa_dashboard.read", "sa_users.read"] }))
+      .toBe("/superadmin/dashboard");
+    expect(homePathFor({ role: "staff", permissions: [] })).toBe("/settings/profile");
   });
 });
 

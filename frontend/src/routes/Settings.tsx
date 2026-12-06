@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type FormEvent } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -15,7 +15,6 @@ import {
   type StoreHourEntry,
   SESSION_STATUS_KEY,
 } from "../api/account";
-import { redeemConnectCode } from "../api/owner";
 import { ApiError, apiErrorMessage, downloadFile } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { formatDate, formatTimestamp } from "../lib/datetime";
@@ -33,7 +32,7 @@ import { navWord } from "../i18n/navWords";
 import { roleLabel } from "../api/roles";
 import { weekdayNameLong } from "../lib/datetime";
 import {
-  Alert, Button, ButtonLink, Card, Checkbox, ConfirmDialog, Empty,
+  Alert, Button, Card, Checkbox, ConfirmDialog, Empty,
   ErrorState, Field, FormActions, InfoTip, Input, Loading, PageHeader,
   PageShell, SectionTitle, Select, space, Switch, TabsBar, TabsLink,
   useToast,
@@ -44,7 +43,7 @@ import { PageCrumbs } from "../components/PageCrumbs";
 // /app/settings — tabbed admin / account hub.  The route is a
 // LAYOUT route (this default export renders the page chrome +
 // `<Outlet />`); each tab is a child route mounted in App.tsx
-// (`SettingsGeneral`, `SettingsTeam`, `SettingsBilling`,
+// (`SettingsGeneral`, `SettingsTeam`, the billing tab (AdminSubscription),
 // `SettingsSecurity`).  Tab URLs are deep-linkable, browser back
 // works correctly, and each section's form-save logic stays
 // independent.
@@ -52,30 +51,45 @@ import { PageCrumbs } from "../components/PageCrumbs";
 // /app/settings (no sub-path) redirects to /app/settings/general
 // so existing inbound links keep working.
 
+// One page, two sets of tabs (owner, 2026-12-03): Account → Settings
+// is the person's own (Profile, Security); Setup → Store settings is
+// the store's (General, Money services, Billing, Referrals). The URL
+// decides which; the addresses did not move.
+const STORE_TABS = ["/settings/general", "/settings/money-services", "/settings/billing", "/settings/referrals"];
+
 export default function Settings() {
   const identity = getCurrentIdentity();
   const t = useT();
+  const { pathname } = useLocation();
+  const store = STORE_TABS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   // Which tabs show is NOT decided here. Each TabsLink hides itself
   // when the person cannot open its route (lib/access.ts), and the
   // route's <Gate> reads the same table — so a tab can never lead
   // to an empty page. An employee without settings rights sees
-  // Profile + Security; an owner sees no Billing (they pay per store
-  // from inside that store); superadmin sees no General (no store).
+  // Profile + Security; superadmin sees no General (no store).
   return (
     <PageShell maxWidth="60rem" gap="1rem">
 
       <PageCrumbs />
 
-      <PageHeader title={navWord("Settings")} subtitle={identity?.username || "—"} />
+      <PageHeader
+        title={store ? navWord("Store settings") : navWord("Settings")}
+        subtitle={store ? undefined : identity?.username || "—"}
+      />
 
-      <TabsBar>
-        <TabsLink to="/settings/profile">{t("settings.tabProfile")}</TabsLink>
-        <TabsLink to="/settings/general">{t("settings.tabGeneral")}</TabsLink>
-        <TabsLink to="/settings/money-services">{t("settings.tabMoneyServices")}</TabsLink>
-        <TabsLink to="/settings/billing">{navWord("Billing")}</TabsLink>
-        <TabsLink to="/settings/referrals">{t("settings.tabReferrals")}</TabsLink>
-        <TabsLink to="/settings/security">{t("settings.tabSecurity")}</TabsLink>
-      </TabsBar>
+      {store ? (
+        <TabsBar>
+          <TabsLink to="/settings/general">{t("settings.tabGeneral")}</TabsLink>
+          <TabsLink to="/settings/money-services">{t("settings.tabMoneyServices")}</TabsLink>
+          <TabsLink to="/settings/billing">{navWord("Billing")}</TabsLink>
+          <TabsLink to="/settings/referrals">{t("settings.tabReferrals")}</TabsLink>
+        </TabsBar>
+      ) : (
+        <TabsBar>
+          <TabsLink to="/settings/profile">{t("settings.tabProfile")}</TabsLink>
+          <TabsLink to="/settings/security">{t("settings.tabSecurity")}</TabsLink>
+        </TabsBar>
+      )}
 
       <Outlet />
     </PageShell>
@@ -95,13 +109,8 @@ export function SettingsGeneral() {
   return (
     <>
       <StoreInfoCard />
-      <OwnerAccessCard />
     </>
   );
-}
-
-export function SettingsBilling() {
-  return <SubscriptionCard />;
 }
 
 export function SettingsSecurity() {
@@ -162,7 +171,7 @@ function ProfileCard() {
 
   useEffect(() => {
     if (!data) return;
-    // Admin / owner accounts sign in with their email (it's stored as
+    // Admin accounts sign in with their email (it's stored as
     // the `username`), and the separate notices `email` is left blank
     // at signup. Surface the login email as the Email so the field
     // isn't confusingly empty; saving persists it so notices reach
@@ -246,7 +255,7 @@ function ProfileCard() {
     ? formatTimestamp(data.last_login_at)
     : "—";
 
-  // Email-login accounts (admin / owner) sign in with their email —
+  // Email-login accounts (admins) sign in with their email —
   // there's no separate username to show, so we hide that read-only
   // row and treat the Email field as the login/account email.
   const loginIsEmail = data.username.includes("@");
@@ -534,59 +543,6 @@ function PasskeysCard() {
   );
 }
 
-function SubscriptionCard() {
-  const identity = getCurrentIdentity();
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const t = useT();
-  const canManage =
-    identity?.role === "admin" ||
-    identity?.role === "owner" ||
-    identity?.role === "superadmin";
-  if (!canManage || identity?.store_id == null) return null;
-
-  async function openPortal() {
-    setErr(null);
-    setBusy(true);
-    try {
-      const { openBillingPortal } = await import("../api/billing");
-      const result = await openBillingPortal();
-      window.location.assign(result.url);
-    } catch (e) {
-      // 409 = no Stripe customer yet (trial store) — push to subscribe
-      if (e instanceof ApiError && e.status === 409) {
-        window.location.assign("/app/subscribe");
-        return;
-      }
-      setErr(apiErrorMessage(e, t("subscription.portalFailed")));
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card>
-      <SectionTitle>{t("subscription.title")}</SectionTitle>
-      <p className={styles.subscriptionInfo}>
-        {t("subscription.info")}
-      </p>
-      <div className={styles.actionsRow}>
-        <ButtonLink to="/subscribe" tone="primary">
-          {t("subscription.choose")}
-        </ButtonLink>
-        <Button
-          tone="secondary"
-          onClick={openPortal}
-          busy={busy}
-          disabled={busy}
-        >
-          {busy ? t("subscription.opening") : t("subscription.manage")}
-        </Button>
-      </div>
-      {err && <Alert tone="error">{err}</Alert>}
-    </Card>
-  );
-}
-
 function StoreInfoCard() {
   const queryClient = useQueryClient();
   const identity = getCurrentIdentity();
@@ -710,38 +666,6 @@ function StoreInfoCard() {
     } finally {
       setBusy(false);
     }
-  }
-
-  // Owners run the cross-store umbrella, not any single store —
-  // per-store fields (name, hours, tax rate, time-clock policy)
-  // live inside each connected store's own admin sign-in.  Give
-  // them an "Owner umbrella" panel here with shortcuts to the
-  // pages where umbrella-level settings actually exist, so the
-  // tab isn't a dead-end "you're in the wrong role" message.
-  if (identity?.role === "owner") {
-    return (
-      <Card>
-        <SectionTitle>{t("store.ownerTitle")}</SectionTitle>
-        <p className={styles.muted}>
-          {t("store.ownerBody")}
-        </p>
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: space.sm,
-            marginTop: space.md,
-          }}
-        >
-          <ButtonLink to="/owner/cross-store-defaults" tone="secondary">
-            {t("store.crossDefaults")}
-          </ButtonLink>
-          <ButtonLink to="/owner/locations" tone="secondary">
-            {t("store.locations")}
-          </ButtonLink>
-        </div>
-      </Card>
-    );
   }
 
   if (identity?.store_id == null) {
@@ -1022,11 +946,10 @@ function ChangePasswordCard() {
 
 // ── Store hours ───────────────────────────────────────────────
 
-// The same in every language: the IRS name for the number, its
-// shape, and the shape of a connect code.
+// The same in every language: the IRS name for the number and its
+// shape.
 const EIN = "EIN";
 const EIN_PATTERN = "XX-XXXXXXX";
-const CODE_SAMPLE = "ABCD1234";
 
 // A stored plan in the person's language; unknown shows as stored.
 const PLAN_KEYS: Record<string, MessageKey> = {
@@ -1102,58 +1025,3 @@ function StoreHoursEditor({
   );
 }
 
-
-function OwnerAccessCard() {
-  const toast = useToast();
-  const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [linked, setLinked] = useState<string | null>(null);
-  const t = useT();
-
-  async function handleRedeem(e: FormEvent) {
-    e.preventDefault();
-    if (!code.trim()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await redeemConnectCode(code.trim());
-      setLinked(result.owner_name);
-      setCode("");
-      toast({ message: t("ownerAccess.linkedToast", { name: result.owner_name }), tone: "success" });
-    } catch (err) {
-      setError(apiErrorMessage(err, t("ownerAccess.redeemFailed")));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card>
-      <SectionTitle>
-        {t("ownerAccess.title")}
-        <InfoTip text={t("ownerAccess.tip")} />
-      </SectionTitle>
-      {linked && (
-        <Alert tone="success">
-          {tNodes("ownerAccess.linked", { name: <strong>{linked}</strong> })}
-        </Alert>
-      )}
-      {error && <Alert tone="error">{error}</Alert>}
-      <form onSubmit={(e) => { void handleRedeem(e); }} className="ds-input-row ds-input-row--end">
-        <Field label={t("ownerAccess.code")}>
-          <Input
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder={CODE_SAMPLE}
-            maxLength={8}
-            className={styles.codeInput}
-          />
-        </Field>
-        <Button type="submit" busy={busy} disabled={!code.trim()}>
-          {t("ownerAccess.link")}
-        </Button>
-      </form>
-    </Card>
-  );
-}

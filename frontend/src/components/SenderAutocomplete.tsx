@@ -189,7 +189,7 @@ function Row({
     >
       <span className={styles.name}>{row.full_name}</span>
       <span className={styles.meta}>
-        <span className={styles.phone}>
+        <span className="ds-mono">
           {row.phone_country} {row.phone_number || "—"}
         </span>
         {row.home_store_name && (

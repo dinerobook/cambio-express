@@ -352,7 +352,7 @@ export function useChecks(query: CheckListQuery = {}) {
 }
 
 /** Totals for a period: the Checks page's summary and the back office
- *  report (any device; an owner may have no store). */
+ *  report (any device). */
 export function useCheckReport(query: { from?: string; to?: string; storeId?: string }) {
   const identity = getCurrentIdentity();
   const qs = new URLSearchParams();

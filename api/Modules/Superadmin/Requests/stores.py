@@ -105,39 +105,51 @@ class SuperadminStoreCreateRequest(BaseModel):
     admin_username: str = Field("admin",       min_length=1, max_length=80)
     admin_name:     str = Field("Store Admin", max_length=120)
     admin_password: str = Field(..., min_length=1, max_length=200)
-    # U-5b concierge onboarding: "owner" makes the initial user a
-    # role=owner with this store as their home (plus the
-    # StoreOwnerLink row) — the same shape self-service signup
-    # creates — so the customer gets store switching + user
-    # management from day one. "admin" keeps the legacy behavior.
-    initial_role: str = Field("admin", pattern="^(admin|owner)$")
+    # The first login of a new store is always its Admin (owner,
+    # 2026-12-04: no owner role). Kept, admin only, so a page that
+    # still sends it is not refused.
+    initial_role: str = Field("admin", pattern="^admin$")
 
     _v_email = field_validator("email")(_validate_optional_email)
 
 
-class SuperadminOwnerLinkRow(BaseModel):
+class SuperadminStoreMemberRow(BaseModel):
+    """A person who works at this store besides their own store
+    (``StoreMember``)."""
     model_config = ConfigDict(extra="forbid")
 
-    owner_id:  int
-    username:  str
-    full_name: str
-    is_active: bool
-    linked_at: str  # ISO; "" when unknown
+    user_id:         int
+    username:        str
+    full_name:       str
+    email:           str
+    role:            str  # their role at THIS store: admin | employee
+    is_active:       bool
+    home_store_id:   int
+    home_store_name: str
+    added_at:        str  # ISO; "" when unknown
 
 
-class SuperadminOwnerLinkListResponse(BaseModel):
+class SuperadminStoreMemberListResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    rows: list[SuperadminOwnerLinkRow]
+    rows: list[SuperadminStoreMemberRow]
 
 
-class SuperadminOwnerLinkCreateRequest(BaseModel):
-    """POST body for /superadmin/stores/{id}/owner-links — connect
-    an existing owner login to a store on the customer's
-    instruction (concierge onboarding)."""
+class SuperadminStoreMemberCreateRequest(BaseModel):
+    """POST body for /superadmin/stores/{id}/members: an existing
+    store login (username or email) starts working at this store
+    with ``role``. No approval: the superadmin adds directly."""
     model_config = ConfigDict(extra="forbid")
 
-    owner_username: str = Field(..., min_length=1, max_length=255)
+    identifier: str = Field(..., min_length=1, max_length=255)
+    role: Literal["admin", "employee"]
+
+
+class SuperadminStoreMemberUpdateRequest(BaseModel):
+    """PATCH body for /superadmin/stores/{id}/members/{user_id}."""
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["admin", "employee"]
 
 
 class SuperadminStoreUpdateRequest(BaseModel):
@@ -259,16 +271,7 @@ class SuperadminChangeRoleRequest(BaseModel):
     their own paths and never converted."""
     model_config = ConfigDict(extra="forbid")
 
-    role: Literal["admin", "employee", "owner"]
-
-
-class SuperadminImpersonateRequest(BaseModel):
-    """POST body for /superadmin/impersonate/{id}. ``read_only``
-    mints a token every write is refused on (see
-    ``api.Core.ReadOnlyImpersonation``)."""
-    model_config = ConfigDict(extra="forbid")
-
-    mode: Literal["full", "read_only"] = "full"
+    role: Literal["admin", "employee"]
 
 
 class SuperadminCompPlanRequest(BaseModel):
@@ -342,7 +345,6 @@ __all__ = [
     "SuperadminCompPlanRequest",
     "SuperadminCompPlanResponse",
     "SuperadminExtendTrialRequest",
-    "SuperadminImpersonateRequest",
     "SuperadminExtendTrialResponse",
     "SuperadminMaintenanceRequest",
     "SuperadminStoreCreateRequest",

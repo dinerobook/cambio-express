@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   changeUserRole,
-  createPlatformUser,
   fetchSuperadminUsers,
   forcePasswordReset,
   resetUser2FA,
@@ -21,11 +20,9 @@ import { roleLabel } from "../api/roles";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
   Alert,
-  Button,
   Card,
   ConfirmDialog,
   DataTable,
-  Field,
   Input,
   PageHeader,
   PageShell,
@@ -37,24 +34,26 @@ import {
 } from "../components/ui";
 import styles from "./SuperadminUsers.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { UsersTabs } from "../components/UsersTabs";
 import { fmtNumber } from "../lib/formatters";
 import { t as translate, tn, useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
 type UserAction =
-  | "toggle" | "reset2fa" | "resetpw" | "impersonate" | "view" | "revokesessions";
+  | "toggle" | "reset2fa" | "resetpw" | "impersonate" | "revokesessions";
 
-const ROLES = ["admin", "employee", "owner", "superadmin", "support"];
+// The Stores tab lists store logins only; the superadmin and the team
+// are on the Team tab (owner, 2026-12-05).
+const ROLES = ["admin", "employee", "accountant"];
 
 // The roles a superadmin can move a store login between.
-const CHANGEABLE_ROLES = ["admin", "employee", "owner"];
+const CHANGEABLE_ROLES = ["admin", "employee"];
 
 const CONFIRM_TITLES: Record<UserAction, MessageKey> = {
   toggle: "saUsers.titleToggle",
   reset2fa: "saUsers.titleReset2fa",
   resetpw: "saUsers.titleResetPw",
   revokesessions: "saUsers.titleRevoke",
-  view: "saUsers.titleView",
   impersonate: "saUsers.titleImpersonate",
 };
 
@@ -63,7 +62,6 @@ const CONFIRM_MESSAGES: Record<UserAction, MessageKey> = {
   reset2fa: "saUsers.confirmReset2fa",
   resetpw: "saUsers.confirmResetPw",
   impersonate: "saUsers.confirmImpersonate",
-  view: "saUsers.confirmView",
   revokesessions: "saUsers.confirmRevoke",
 };
 
@@ -90,7 +88,6 @@ export default function SuperadminUsers() {
   const [confirmAction, setConfirmAction] = useState<{
     userId: number; username: string; action: UserAction;
   } | null>(null);
-  const [showAddSupport, setShowAddSupport] = useState(false);
   const [roleChange, setRoleChange] = useState<{
     userId: number; username: string; currentRole: string;
   } | null>(null);
@@ -133,10 +130,7 @@ export default function SuperadminUsers() {
         toast({ message: t("saUsers.pwReset"), tone: "success" });
         refresh();
       } else if (action === "impersonate") {
-        await startImpersonation(userId, "full");
-        return;
-      } else if (action === "view") {
-        await startImpersonation(userId, "read_only");
+        await startImpersonation(userId);
         return;
       } else if (action === "revokesessions") {
         const res = await revokeUserSessions(userId);
@@ -164,26 +158,10 @@ export default function SuperadminUsers() {
       <PageHeader
         title={navWord("Users")}
         subtitle={data ? tn("saUsers.users", data.total, fmtNumber) : "—"}
-        actions={(
-          <Button
-            tone="secondary"
-            onClick={() => setShowAddSupport((v) => !v)}
-          >
-            {showAddSupport ? t("common.cancel") : t("saUsers.addSupport")}
-          </Button>
-        )}
       />
+      <UsersTabs />
 
       {error && <Alert tone="error">{error}</Alert>}
-
-      {showAddSupport && (
-        <AddSupportLoginCard
-          onCreated={() => {
-            setShowAddSupport(false);
-            refresh();
-          }}
-        />
-      )}
 
       {tempPw && (
         <Alert tone="success">
@@ -248,6 +226,8 @@ export default function SuperadminUsers() {
           }}
           exportCsv={{
             filename: "users",
+            // Platform data leaving the app: the platform export right.
+            perm: "sa_reports_export.update",
             fetchPage: (page, perPage) => fetchSuperadminUsers({ ...listQuery, page, perPage }),
             extraColumns: [
               { header: t("saUsers.colUsername"), csv: (u) => u.username },
@@ -265,7 +245,6 @@ export default function SuperadminUsers() {
           : ""}
         confirmLabel={
           confirmAction?.action === "impersonate" ? t("saUsers.signInAs")
-          : confirmAction?.action === "view" ? t("saUsers.viewReadOnly")
           : confirmAction?.action === "revokesessions" ? t("saUsers.titleRevoke")
           : t("common.confirm")
         }
@@ -379,7 +358,7 @@ function userColumns({ busyId, onAction, onChangeRole }: {
       csv: (u) => (u.last_login_at ? csvTimestamp(u.last_login_at) : t("saUsers.never")),
     },
     {
-      key: "actions", header: t("common.actions"), label: "", align: "right",
+      key: "actions", header: "", label: "", align: "right",
       render: (u) => (u.role === "superadmin" ? null : (
         <RowActions
           actions={[
@@ -387,122 +366,41 @@ function userColumns({ busyId, onAction, onChangeRole }: {
               label: t("saUsers.changeRole"),
               onClick: () => onChangeRole(u),
               disabled: busyId === u.id,
+              perm: "sa_users.update",
             },
             {
               label: u.is_active ? t("saUsers.disable") : t("saUsers.enable"),
               onClick: () => onAction(u, "toggle"),
               disabled: busyId === u.id,
+              perm: "sa_user_active.update",
             },
             {
               label: t("saUsers.titleResetPw"),
               onClick: () => onAction(u, "resetpw"),
               disabled: busyId === u.id,
+              perm: "sa_user_password.update",
             },
             ...(u.has_2fa ? [{
               label: t("saUsers.reset2fa"),
               onClick: () => onAction(u, "reset2fa"),
               disabled: busyId === u.id,
+              perm: "sa_user_2fa.update",
             }] : []),
-            {
-              label: t("saUsers.viewAs"),
-              onClick: () => onAction(u, "view"),
-              disabled: busyId === u.id,
-            },
             {
               label: t("saUsers.impersonate"),
               onClick: () => onAction(u, "impersonate"),
               disabled: busyId === u.id,
+              perm: "sa_impersonate.update",
             },
             {
               label: t("saUsers.titleRevoke"),
               onClick: () => onAction(u, "revokesessions"),
               disabled: busyId === u.id,
+              perm: "sa_user_sessions.update",
             },
           ]}
         />
       )),
     },
   ];
-}
-
-
-/** Inline create form for a store-less "support" platform login —
- *  tickets-only role, password sign-in with a 7-day login window.
- *  The role is fixed server-side (POST /superadmin/platform-users
- *  only mints support). */
-function AddSupportLoginCard({ onCreated }: { onCreated: () => void }) {
-  const t = useT();
-  const toast = useToast();
-  const [username, setUsername] = useState("");
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await createPlatformUser({
-        username: username.trim(),
-        full_name: fullName.trim(),
-        email: email.trim(),
-        password,
-      });
-      toast({
-        message: t("saUsers.supportCreated", { name: username.trim() }),
-        tone: "success",
-      });
-      onCreated();
-    } catch (err) {
-      setError(
-        apiErrorMessage(err, t("saUsers.createFailed")),
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card>
-      <form onSubmit={onSubmit} autoComplete="off">
-        <p className={styles.addSupportLead}>
-          {t("saUsers.supportLead")}
-        </p>
-        {error && <Alert tone="error">{error}</Alert>}
-        <div className={styles.addSupportGrid}>
-          <Field label={t("saUsers.colUsername")}>
-            <Input
-              value={username} required minLength={3} maxLength={80}
-              onChange={(e) => setUsername(e.target.value)}
-            />
-          </Field>
-          <Field label={t("saUsers.fullName")}>
-            <Input
-              value={fullName} maxLength={120}
-              onChange={(e) => setFullName(e.target.value)}
-            />
-          </Field>
-          <Field label={t("common.email")} hint={t("saUsers.emailHint")}>
-            <Input
-              type="email" value={email} maxLength={255}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </Field>
-          <Field label={t("saUsers.password")} hint={t("saUsers.pwHint")}>
-            <Input
-              type="password" value={password} required
-              minLength={8} maxLength={200}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </Field>
-        </div>
-        <Button type="submit" busy={busy} disabled={busy}>
-          {busy ? t("saForm.creating") : t("saUsers.createSupport")}
-        </Button>
-      </form>
-    </Card>
-  );
 }

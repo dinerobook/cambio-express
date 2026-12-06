@@ -343,23 +343,32 @@ def test_unassigning_keeps_the_users_access(client, test_store_id):
     assert _grants(uid, test_store_id) == before
 
 
-def test_deleting_a_role_keeps_member_access(client, test_store_id):
+def test_a_role_still_given_to_someone_is_not_deleted(client, test_store_id):
+    """The owner, 2026-12-04: a role still given to someone cannot be
+    deleted; the answer names who has it. Once they have another role
+    (or none), it deletes."""
     role = _create_role(
         client, test_store_id, "Shift lead", _matrix(transfers=["read"]),
     )
     uid = _mk_user(test_store_id, "Amber")
     _assign(client, test_store_id, uid, role["id"])
     before = _grants(uid, test_store_id)
+    h = _admin(client, test_store_id)
 
-    resp = client.delete(
-        f"/api/v2/admin/roles/{role['id']}",
-        headers=_admin(client, test_store_id),
-    )
-    assert resp.status_code == 200, resp.text
-    assert {m["name"] for m in resp.json()["detached"]} == {"Amber"}
+    resp = client.delete(f"/api/v2/admin/roles/{role['id']}", headers=h)
+    assert resp.status_code == 409, resp.text
+    assert "Amber" in resp.json()["detail"]
     assert _grants(uid, test_store_id) == before
     with db_session():
-        assert db.session.get(User, uid).store_role_id is None
+        assert db.session.get(User, uid).store_role_id == role["id"]
+        assert db.session.get(StoreRole, role["id"]) is not None
+
+    _assign(client, test_store_id, uid, None)
+    resp = client.delete(f"/api/v2/admin/roles/{role['id']}", headers=h)
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"deleted": "Shift lead"}
+    assert _grants(uid, test_store_id) == before
+    with db_session():
         assert db.session.get(StoreRole, role["id"]) is None
 
 

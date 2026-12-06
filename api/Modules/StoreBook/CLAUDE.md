@@ -63,7 +63,7 @@ before changing it; the short version:
   a box it filled itself, and otherwise only records the register's
   figure as the line's original (`retail_store_daily_entry_original`).
 - Each department goes where the chart of accounts says (below):
-  the store's own choice, else its TYPE (Account → Departments).
+  the store's own choice, else its TYPE (Setup → Departments).
   Never a department number. Taxable and non taxable come from the
   tax report for every department left as merchandise.
 - All or nothing: a department number that is not set up, a missing
@@ -78,7 +78,8 @@ before changing it; the short version:
 
 ## The chart of accounts
 `Services/accounts.py`, table `retail_store_book_account`, page
-`/store-book/accounts` (sidebar: Retail, only with `register_day_book`
+`/account/chart-of-accounts` (sidebar: Account, beside Departments since
+2026-12-01; the old `/store-book/accounts` redirects; only with `register_day_book`
 on and Edit on the daily book). The owner asked for it on 2026-11-28
 (Modisoft calls its own such page "COA"); its UI is ours, not a copy.
 

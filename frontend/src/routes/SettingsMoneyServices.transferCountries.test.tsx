@@ -21,7 +21,6 @@ vi.mock("../api/account", () => ({
   useStoreInfo: () => useStoreInfo(),
   updateStoreInfo: (...a: unknown[]) => updateStoreInfo(...a),
 }));
-vi.mock("../api/owner", () => ({ redeemConnectCode: vi.fn() }));
 
 function store(transfer_countries: string[]) {
   return {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -8,17 +9,19 @@ import {
   type SuperadminStoreRow,
 } from "../api/superadmin";
 import { billingCycleLabel, planLabel, planTone } from "../api/billing";
+import { canAccess, canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
-import { getCurrentIdentity } from "../lib/auth";
 import { csvDate, formatDate } from "../lib/datetime";
 import { useStoreSelection } from "../lib/useStoreSelection";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  Alert, Button, ButtonLink, Checkbox,
+  Alert, Button, Checkbox,
   Card, DataTable, Empty, Input, PageHeader, PageShell, Pill,
   Select, useToast, type CsvColumn, type DataColumn,
 } from "../components/ui";
 import styles from "./SuperadminStores.module.css";
+import { StoresTabs } from "../components/SuperadminTabs";
+import { StoreFormModal } from "../components/StoreFormModal";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
 import { t as translate, tn, useT } from "../i18n";
@@ -31,7 +34,9 @@ import { navWord } from "../i18n/navWords";
 
 export default function SuperadminStores() {
   const t = useT();
-  const identity = getCurrentIdentity();
+  // Ticking stores only feeds the bulk bar: without the bulk right
+  // there is no tick column and no bar.
+  const canBulk = canDo("sa_store_bulk.update");
   const filters = useUrlFilterState({ q: "" }, {
     pageSizeKey: "superadmin-stores",
     defaultSort: { key: "created", direction: "desc" },
@@ -47,6 +52,8 @@ export default function SuperadminStores() {
   });
   const qc = useQueryClient();
   const toast = useToast();
+  const [adding, setAdding] = useState(false);
+  const navigate = useNavigate();
   const [bulkAction, setBulkAction] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
@@ -60,6 +67,7 @@ export default function SuperadminStores() {
 
   // Built during render so the headers follow a language switch.
   const columns = storeColumns({
+    selectable: canBulk,
     isSelected: selection.isSelected,
     allSelected: selection.allSelected,
     onToggle: selection.toggle,
@@ -84,7 +92,7 @@ export default function SuperadminStores() {
     }
   }
 
-  if (identity?.role !== "superadmin") {
+  if (!canDo("sa_stores.read")) {
     return (
       <PageShell>
         <PageHeader title={navWord("Stores")} />
@@ -103,9 +111,16 @@ export default function SuperadminStores() {
         subtitle={data
           ? tn(q.length >= 2 ? "saStores.matches" : "saStores.stores", data.total, fmtNumber)
           : "—"}
+        actions={(
+          <Button tone="primary" perm="sa_stores.create" onClick={() => setAdding(true)}>
+            {t("saStores.newStore")}
+          </Button>
+        )}
       />
+      <StoresTabs />
+      {adding && <StoreFormModal onClose={() => setAdding(false)} />}
 
-      {selected.length > 0 && (
+      {canBulk && selected.length > 0 && (
         <div className={styles.bulkBar}>
           <span className={styles.bulkCount}>
             {tn("saStores.selected", selected.length, fmtNumber)}
@@ -146,6 +161,11 @@ export default function SuperadminStores() {
           columns={columns}
           rows={data?.rows}
           rowKey={(r) => r.store_id}
+          // A row opens its store (UI-STANDARDS §7 "Opening a row"),
+          // for anyone the store's page lets in.
+          onRowClick={canAccess("/superadmin/stores/0/drill")
+            ? (r) => navigate(`/superadmin/stores/${r.store_id}/drill`) : undefined}
+          rowLabel={(r) => t("common.openNamed", { name: r.name })}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}
           emptyTitle={t("saStores.empty")}
@@ -157,6 +177,8 @@ export default function SuperadminStores() {
           }}
           exportCsv={{
             filename: "stores",
+            // Platform data leaving the app: the platform export right.
+            perm: "sa_reports_export.update",
             fetchPage: (page, perPage) => fetchSuperadminStoresPage({ ...listQuery, page, perPage }),
             extraColumns: storeCsvExtras(),
           }}
@@ -166,14 +188,15 @@ export default function SuperadminStores() {
   );
 }
 
-function storeColumns({ isSelected, allSelected, onToggle, onToggleAll }: {
+function storeColumns({ selectable, isSelected, allSelected, onToggle, onToggleAll }: {
+  selectable: boolean;
   isSelected: (id: number) => boolean;
   allSelected: boolean;
   onToggle: (id: number) => void;
   onToggleAll: () => void;
 }): DataColumn<SuperadminStoreRow>[] {
   const t = translate;
-  return [
+  const selectColumn: DataColumn<SuperadminStoreRow>[] = selectable ? [
     {
       key: "select", label: "",
       header: (
@@ -190,6 +213,9 @@ function storeColumns({ isSelected, allSelected, onToggle, onToggleAll }: {
         />
       ),
     },
+  ] : [];
+  return [
+    ...selectColumn,
     {
       key: "store", header: t("saStores.colStore"), sortKey: "name",
       csv: (r) => r.name,
@@ -229,7 +255,7 @@ function storeColumns({ isSelected, allSelected, onToggle, onToggleAll }: {
           {r.stripe_customer_id.slice(0, 14)}…
         </span>
       ) : (
-        <span className={styles.dash}>—</span>
+        <span className="ds-muted">—</span>
       )),
       csv: (r) => r.stripe_customer_id,
     },
@@ -237,14 +263,6 @@ function storeColumns({ isSelected, allSelected, onToggle, onToggleAll }: {
       key: "created", header: t("saStores.colCreated"), sortKey: "created", sortFirst: "desc",
       render: (r) => <span className={styles.monoMuted}>{formatDate(r.created_at)}</span>,
       csv: (r) => csvDate(r.created_at),
-    },
-    {
-      key: "view", header: "", label: "", align: "right",
-      render: (r) => (
-        <ButtonLink to={`/superadmin/stores/${r.store_id}/drill`} tone="secondary" size="sm">
-          {t("common.view")}
-        </ButtonLink>
-      ),
     },
   ];
 }
@@ -287,5 +305,5 @@ function TrialCell({ row }: { row: SuperadminStoreRow }) {
       </span>
     );
   }
-  return <span className={styles.dash}>—</span>;
+  return <span className="ds-muted">—</span>;
 }

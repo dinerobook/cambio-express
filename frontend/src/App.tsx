@@ -4,6 +4,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import AppShell from "./components/AppShell";
 import RequireAuth from "./components/RequireAuth";
 import Gate from "./components/Gate";
+import { NavigateToAdd } from "./components/NavigateToAdd";
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary";
 import { UnsavedChangesHost } from "./components/UnsavedChangesHost";
 import { Loading, ToastProvider } from "./components/ui";
@@ -17,7 +18,7 @@ import NotFound from "./routes/NotFound";
 // so the first paint never blocks on a network round-trip. Everything
 // else is lazy — the bundle splits per-route via Vite's dynamic-import
 // handling. Chart.js (~190KB minified) only loads for routes that
-// render charts (owner dashboard + superadmin BI drilldowns).
+// render charts (superadmin BI drilldowns).
 
 const AccountActivity = lazy(() => import("./routes/AccountActivity"));
 const AccountNotifications = lazy(() => import("./routes/AccountNotifications"));
@@ -56,31 +57,11 @@ const Landing = lazy(() => import("./routes/Landing"));
 const LoginStore = lazy(() => import("./routes/LoginStore"));
 const Monthly = lazy(() => import("./routes/Monthly"));
 const NewTransfer = lazy(() => import("./routes/NewTransfer"));
-const OwnerBulkAddUser = lazy(() => import("./routes/OwnerBulkAddUser"));
-const OwnerCrossStoreDefaults = lazy(
-  () => import("./routes/OwnerCrossStoreDefaults"),
-);
-const OwnerUsers = lazy(() => import("./routes/OwnerUsers"));
-const OwnerStorePermissions = lazy(
-  () => import("./routes/OwnerStorePermissions"),
-);
-const OwnerSettings = lazy(() => import("./routes/OwnerSettings"));
-const OwnerActivity = lazy(() => import("./routes/OwnerActivity"));
-const OwnerBulkPermissions = lazy(
-  () => import("./routes/OwnerBulkPermissions"),
-);
-const OwnerConnect = lazy(() => import("./routes/OwnerConnect"));
-const OwnerDashboard = lazy(() => import("./routes/OwnerDashboard"));
-const OwnerLocations = lazy(() => import("./routes/OwnerLocations"));
-const OwnerPLRollup = lazy(() => import("./routes/OwnerPLRollup"));
-const OwnerBilling = lazy(() => import("./routes/OwnerBilling"));
 const StoreBookMonth = lazy(() => import("./routes/StoreBookMonth"));
 const StoreBookDay = lazy(() => import("./routes/StoreBookDay"));
 const StoreBookAccounts = lazy(() => import("./routes/StoreBookAccounts"));
 const FuelDay = lazy(() => import("./routes/FuelDay"));
 const FuelGrades = lazy(() => import("./routes/FuelGrades"));
-const OwnerReports = lazy(() => import("./routes/OwnerReports"));
-const OwnerStoreDetail = lazy(() => import("./routes/OwnerStoreDetail"));
 const Privacy = lazy(() => import("./routes/Privacy"));
 const Reports = lazy(() => import("./routes/Reports"));
 const ResetPassword = lazy(() => import("./routes/ResetPassword"));
@@ -122,11 +103,6 @@ const SettingsGeneral = lazy(
   ),
 );
 const SettingsMoneyServices = lazy(() => import("./routes/SettingsMoneyServices"));
-const SettingsBilling = lazy(
-  () => import("./routes/Settings").then(
-    (m) => ({ default: m.SettingsBilling }),
-  ),
-);
 const SettingsSecurity = lazy(
   () => import("./routes/Settings").then(
     (m) => ({ default: m.SettingsSecurity }),
@@ -134,24 +110,19 @@ const SettingsSecurity = lazy(
 );
 const SettingsReferrals = lazy(() => import("./routes/AdminReferrals"));
 const Signup = lazy(() => import("./routes/Signup"));
-const SignupOwner = lazy(() => import("./routes/SignupOwner"));
 const Subscribe = lazy(() => import("./routes/Subscribe"));
 const SubscribeSuccess = lazy(() => import("./routes/SubscribeSuccess"));
 const SuperadminAnnouncements = lazy(() => import("./routes/SuperadminAnnouncements"));
-const SuperadminBankRuleTemplates = lazy(() => import("./routes/SuperadminBankRuleTemplates"));
 const SuperadminAuditLog = lazy(() => import("./routes/SuperadminAuditLog"));
-const SuperadminControls = lazy(() => import("./routes/SuperadminControls"));
 const SuperadminDashboard = lazy(() => import("./routes/SuperadminDashboard"));
 const SuperadminDiscounts = lazy(() => import("./routes/SuperadminDiscounts"));
-const SuperadminFeatureFlags = lazy(() => import("./routes/SuperadminFeatureFlags"));
 const SuperadminBilling = lazy(() => import("./routes/SuperadminBilling"));
-const SuperadminEmailLog = lazy(() => import("./routes/SuperadminEmailLog"));
-const SuperadminHealth = lazy(() => import("./routes/SuperadminHealth"));
 const SuperadminMaintenance = lazy(() => import("./routes/SuperadminMaintenance"));
 const SuperadminStoreDrill = lazy(() => import("./routes/SuperadminStoreDrill"));
 const SuperadminPermissions = lazy(() => import("./routes/SuperadminPermissions"));
-const SuperadminReports = lazy(() => import("./routes/SuperadminReports"));
-const SuperadminStoreForm = lazy(() => import("./routes/SuperadminStoreForm"));
+const SuperadminStaff = lazy(() => import("./routes/SuperadminStaff"));
+const SuperadminStaffRoles = lazy(() => import("./routes/SuperadminStaffRoles"));
+const SuperadminStaffRoleEdit = lazy(() => import("./routes/SuperadminStaffRoleEdit"));
 const SuperadminStores = lazy(() => import("./routes/SuperadminStores"));
 const SuperadminSetupProgress = lazy(() => import("./routes/SuperadminSetupProgress"));
 const SuperadminUsers = lazy(() => import("./routes/SuperadminUsers"));
@@ -223,7 +194,6 @@ const ReturnedCheckStatus = lazy(() => import("./routes/reports/ReturnedCheckSta
 const SalesByCompany = lazy(() => import("./routes/reports/SalesByCompany"));
 const SalesByEmployee = lazy(() => import("./routes/reports/SalesByEmployee"));
 const SalesByService = lazy(() => import("./routes/reports/SalesByService"));
-const SuperadminBIDrilldown = lazy(() => import("./routes/reports/SuperadminBIDrilldown"));
 const TopCustomers = lazy(() => import("./routes/reports/TopCustomers"));
 const TopRecipients = lazy(() => import("./routes/reports/TopRecipients"));
 const TopSenders = lazy(() => import("./routes/reports/TopSenders"));
@@ -258,7 +228,8 @@ export default function App() {
         <Route path="login/2fa/recover"   element={<TwoFactorRecover />} />
         <Route path="login/:slug"         element={<LoginStore />} />
         <Route path="signup"           element={<Signup />} />
-        <Route path="signup/owner"     element={<SignupOwner />} />
+        {/* Owner sign-up is gone; every new store's first login is its Admin. */}
+        <Route path="signup/owner"     element={<Navigate to="/signup" replace />} />
         <Route path="forgot-password"  element={<ForgotPassword />} />
         <Route path="reset-password"   element={<ResetPassword />} />
         <Route path="privacy"          element={<Privacy />} />
@@ -303,30 +274,7 @@ export default function App() {
           <Route path="reports/employee-activity"           element={<Gate><EmployeeActivity /></Gate>} />
           <Route path="reports/period-pl"                   element={<Gate><PeriodPL /></Gate>} />
           <Route path="reports/check-cashing"               element={<Gate><CheckCashingReport /></Gate>} />
-          <Route path="owner/reports/check-cashing"         element={<Gate><CheckCashingReport /></Gate>} />
-          <Route path="superadmin/reports/:slug"            element={<Gate><SuperadminBIDrilldown /></Gate>} />
-          <Route path="owner/reports/sales-by-company"      element={<Gate><SalesByCompany /></Gate>} />
-          <Route path="owner/reports/sales-by-service-type" element={<Gate><SalesByService /></Gate>} />
-          <Route path="owner/reports/sales-by-employee"     element={<Gate><SalesByEmployee /></Gate>} />
-          <Route path="owner/reports/cashier-productivity"  element={<Gate><CashierProductivity /></Gate>} />
-          <Route path="owner/reports/top-customers"  element={<Gate><TopCustomers /></Gate>} />
-          <Route path="owner/reports/top-senders"    element={<Gate><TopSenders /></Gate>} />
-          <Route path="owner/reports/top-recipients"        element={<Gate><TopRecipients /></Gate>} />
-          <Route path="owner/reports/new-vs-returning"       element={<Gate><NewVsReturning /></Gate>} />
-          <Route path="owner/reports/by-destination-country" element={<Gate><ByDestinationCountry /></Gate>} />
-          <Route path="owner/reports/fees-vs-tax"            element={<Gate><FeesVsTax /></Gate>} />
-          <Route path="owner/reports/high-value-transfers"   element={<Gate><HighValueTransfers /></Gate>} />
-          <Route path="owner/reports/cancelled-transfers"    element={<Gate><CancelledTransfers /></Gate>} />
-          <Route path="owner/reports/ach-volume"             element={<Gate><AchVolume /></Gate>} />
-          <Route path="owner/reports/returned-check-status"       element={<Gate><ReturnedCheckStatus /></Gate>} />
-          <Route path="owner/reports/bank-transactions-breakdown" element={<Gate><BankTxnBreakdown /></Gate>} />
-          <Route path="owner/reports/daily-drops"                 element={<Gate><DailyDrops /></Gate>} />
-          <Route path="owner/reports/check-deposits"              element={<Gate><CheckDeposits /></Gate>} />
-          <Route path="owner/reports/bank-rule-audit"             element={<Gate><BankRuleAudit /></Gate>} />
-          <Route path="owner/reports/bank-charges-by-account"     element={<Gate><BankChargesByAccount /></Gate>} />
-          <Route path="owner/reports/period-comparison"           element={<Gate><PeriodComparison /></Gate>} />
-          <Route path="owner/reports/employee-activity"           element={<Gate><EmployeeActivity /></Gate>} />
-          <Route path="owner/reports/period-pl"                   element={<Gate><PeriodPL /></Gate>} />
+
           <Route path="batches"          element={<Gate><Batches /></Gate>} />
           <Route path="batches/new"      element={<Gate><BatchForm /></Gate>} />
           <Route path="batches/:id/edit" element={<Gate><BatchForm /></Gate>} />
@@ -339,7 +287,10 @@ export default function App() {
           <Route path="lottery"                element={<Gate><Lottery /></Gate>} />
           <Route path="store-book"             element={<Gate><StoreBookMonth /></Gate>} />
           <Route path="store-book/day"         element={<Gate><StoreBookDay /></Gate>} />
-          <Route path="store-book/accounts"    element={<Gate><StoreBookAccounts /></Gate>} />
+          {/* Moved to Account beside Departments (2026-12-01); old
+              links land on the new address, its tab kept. */}
+          <Route path="store-book/accounts"    element={<MovedTo pathname="/account/chart-of-accounts" />} />
+          <Route path="account/chart-of-accounts" element={<Gate><StoreBookAccounts /></Gate>} />
           <Route path="fuel"                   element={<Gate><FuelDay /></Gate>} />
           <Route path="fuel/grades"            element={<Gate><FuelGrades /></Gate>} />
           {/* The old Day close page: its job is the daily book's now.
@@ -356,7 +307,8 @@ export default function App() {
           <Route path="purchase-invoices/new"  element={<Gate><PurchaseInvoiceForm /></Gate>} />
           <Route path="purchase-invoices/:id"  element={<Gate><PurchaseInvoiceForm /></Gate>} />
           <Route path="return-checks"          element={<Gate><ReturnChecks /></Gate>} />
-          <Route path="return-checks/new"      element={<Gate><ReturnCheckForm /></Gate>} />
+          {/* Adding a check is a popup on the list or a batch's page. */}
+          <Route path="return-checks/new"      element={<NavigateToAdd to="/return-checks" batchBase="/return-checks/batches" />} />
           <Route path="return-checks/:id/edit" element={<Gate><ReturnCheckForm /></Gate>} />
           <Route path="return-checks/batches"     element={<Gate><ReturnCheckBatches /></Gate>} />
           <Route path="return-checks/batches/new" element={<Gate><ReturnCheckBatchForm /></Gate>} />
@@ -374,43 +326,31 @@ export default function App() {
           <Route path="check-cashing/bad-checks"    element={<Gate><BadChecks /></Gate>} />
           <Route path="check-cashing/compliance"    element={<Gate><CheckCompliance /></Gate>} />
           <Route path="check-cashing/settings"      element={<Gate><CheckCashingSettings /></Gate>} />
-          <Route path="owner/connect"        element={<Gate><OwnerConnect /></Gate>} />
-          <Route path="owner/dashboard"      element={<Gate><OwnerDashboard /></Gate>} />
-          <Route path="owner/locations"      element={<Gate><OwnerLocations /></Gate>} />
-          <Route path="owner/pl-rollup"      element={<Gate><OwnerPLRollup /></Gate>} />
-          <Route path="owner/billing"        element={<Gate><OwnerBilling /></Gate>} />
-          <Route path="owner/reports"        element={<Gate><OwnerReports /></Gate>} />
-          <Route path="owner/bulk-add-user"          element={<Gate><OwnerBulkAddUser /></Gate>} />
-          <Route path="owner/cross-store-defaults"   element={<Gate><OwnerCrossStoreDefaults /></Gate>} />
-          <Route path="owner/users"                  element={<Gate><OwnerUsers /></Gate>} />
-          <Route path="owner/settings"               element={<Gate><OwnerSettings /></Gate>} />
-          <Route path="owner/activity"               element={<Gate><OwnerActivity /></Gate>} />
-          <Route path="owner/bulk-permissions"        element={<Gate><OwnerBulkPermissions /></Gate>} />
-          <Route path="owner/store/:storeId/permissions" element={<Gate><OwnerStorePermissions /></Gate>} />
-          <Route path="owner/store/:storeId" element={<Gate><OwnerStoreDetail /></Gate>} />
+          {/* The owner overview is gone (owner, 2026-12-04: "owner over view
+              chiya hi nahi"); old /owner links land on the dashboard. */}
+          <Route path="owner/*"          element={<Navigate to="/dashboard" replace />} />
           <Route path="superadmin/dashboard"     element={<Gate><SuperadminDashboard /></Gate>} />
           <Route path="superadmin/billing"       element={<Gate><SuperadminBilling /></Gate>} />
-          <Route path="superadmin/email-log"     element={<Gate><SuperadminEmailLog /></Gate>} />
-          <Route path="superadmin/health"        element={<Gate><SuperadminHealth /></Gate>} />
           <Route path="superadmin/maintenance"   element={<Gate><SuperadminMaintenance /></Gate>} />
           <Route path="superadmin/stores/:id/drill" element={<Gate><SuperadminStoreDrill /></Gate>} />
           <Route path="superadmin/permissions"   element={<Gate><SuperadminPermissions /></Gate>} />
           <Route path="superadmin/stores"        element={<Gate><SuperadminStores /></Gate>} />
           <Route path="superadmin/setup-progress" element={<Gate><SuperadminSetupProgress /></Gate>} />
           <Route path="superadmin/users"         element={<Gate><SuperadminUsers /></Gate>} />
-          <Route path="superadmin/stores/new"    element={<Gate><SuperadminStoreForm /></Gate>} />
-          <Route path="superadmin/stores/:id/edit" element={<Gate><SuperadminStoreForm /></Gate>} />
+          <Route path="superadmin/staff"         element={<Gate><SuperadminStaff /></Gate>} />
+          <Route path="superadmin/staff/roles"   element={<Gate><SuperadminStaffRoles /></Gate>} />
+          <Route path="superadmin/staff/roles/:roleId" element={<Gate><SuperadminStaffRoleEdit /></Gate>} />
           <Route path="superadmin/audit-log"     element={<Gate><SuperadminAuditLog /></Gate>} />
           <Route path="superadmin/announcements" element={<Gate><SuperadminAnnouncements /></Gate>} />
           <Route path="superadmin/tickets"       element={<Gate><SuperadminTickets /></Gate>} />
-          <Route path="superadmin/controls"      element={<Gate><SuperadminControls /></Gate>} />
-          <Route path="superadmin/feature-flags" element={<Gate><SuperadminFeatureFlags /></Gate>} />
+          {/* Controls repeated the Dashboard's figures (owner, 2026-12-01:
+              no duplicate pages); old links land on the Dashboard. */}
+          <Route path="superadmin/controls"      element={<Navigate to="/superadmin/dashboard" replace />} />
           <Route path="superadmin/discounts"     element={<Gate><SuperadminDiscounts /></Gate>} />
-          <Route path="superadmin/bank-rule-templates" element={<Gate><SuperadminBankRuleTemplates /></Gate>} />
-          <Route path="superadmin/reports"       element={<Gate><SuperadminReports /></Gate>} />
           <Route path="subscribe"             element={<Gate><Subscribe /></Gate>} />
           <Route path="subscribe/success"     element={<Gate><SubscribeSuccess /></Gate>} />
-          <Route path="admin/subscription"    element={<Gate><AdminSubscription /></Gate>} />
+          {/* One billing page: Settings → Billing. Emails still link here. */}
+          <Route path="admin/subscription"    element={<Navigate to="/settings/billing" replace />} />
           <Route path="admin/data-export"     element={<Gate><AdminDataExport /></Gate>} />
           <Route path="admin/timeclock"               element={<Gate><AdminTimeClock /></Gate>} />
           <Route path="admin/timeclock/credentials"   element={<Gate><AdminTimeClockCredentials /></Gate>} />
@@ -429,7 +369,8 @@ export default function App() {
               place. /admin/users/* survives only as the login
               (credentials + role + custom access) form. */}
           <Route path="employees"               element={<Gate><Employees /></Gate>} />
-          <Route path="employees/new"           element={<Gate><EmployeeForm /></Gate>} />
+          {/* Adding someone is the popup on the list. */}
+          <Route path="employees/new"           element={<NavigateToAdd to="/employees" />} />
           <Route path="employees/:id/edit"      element={<Gate><EmployeeForm /></Gate>} />
           <Route path="admin/users"             element={<Navigate to="/employees" replace />} />
           <Route path="admin/users/new"         element={<Gate><AdminUserForm /></Gate>} />
@@ -470,7 +411,7 @@ export default function App() {
                 /admin/cashiers when HR became its own sidebar
                 section.  Keep a redirect for bookmarks. */}
             <Route path="team" element={<Navigate to="/employees" replace />} />
-            <Route path="billing" element={<Gate><SettingsBilling /></Gate>} />
+            <Route path="billing" element={<Gate><AdminSubscription /></Gate>} />
             <Route path="referrals" element={<Gate><SettingsReferrals /></Gate>} />
             <Route path="security" element={<Gate><SettingsSecurity /></Gate>} />
           </Route>
@@ -486,6 +427,13 @@ export default function App() {
     <UnsavedChangesHost />
     </RouteErrorBoundary>
   );
+}
+
+/** A page that moved: send its old address to the new one, keeping
+ *  the query (a tab such as `?tab=lines`). */
+function MovedTo({ pathname }: { pathname: string }) {
+  const { search } = useLocation();
+  return <Navigate to={{ pathname, search }} replace />;
 }
 
 // Layout route. Bounces unauthed users to /login (RequireAuth)

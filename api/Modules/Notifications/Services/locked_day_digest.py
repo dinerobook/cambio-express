@@ -3,7 +3,7 @@
 Fired when a daily book is locked via the React editor's
 "Lock day" button (or the legacy /daily/<date>/lock route, while
 that still serves). Sends a one-page summary to the store's admins
-+ linked owners so the owner sees the day's close-out without
+so they see the day's close-out without
 having to dig into the SPA.
 
 Two halves:
@@ -50,21 +50,15 @@ LOCKED_DAY_BODY = EN["locked.body"]
 
 
 def eligible_recipients(db: Session, store: Any) -> list[Any]:
-    """Users who should get the digest for this store: admins +
-    linked owners (via StoreOwnerLink) with `email` set and
-    `notify_locked_day_digest=True`.
-
-    Same dedup contract as `eligible_recipients` for trial
-    reminders — the multi-store owner pattern means an owner's
-    `User` row often sits in a different store, but
-    `StoreOwnerLink` carries them in here.
-    """
+    """Users who should get the digest for this store: its admins
+    (``store_email_recipients``) with `email` set and
+    `notify_locked_day_digest=True`."""
     return store_email_recipients(db, store, "notify_locked_day_digest")
 
 
 def run(session: Session, report: Any, base_url: str | None = None) -> int:
     """Mail the daily-book close-out summary to every eligible
-    recipient (admins + linked owners with the toggle on). Returns
+    recipient (admins with the toggle on). Returns
     the count of emails actually sent.
 
     Safe to call inside the lock route — failures during email

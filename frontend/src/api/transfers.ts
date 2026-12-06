@@ -34,9 +34,8 @@ interface RecentTransfersOptions {
 
 // Hook: most recent transfers for the signed-in user's store(s).
 // Reads `store_id` from the JWT claims so the SPA never has to
-// thread it through every component. Owners with multiple stores
-// will get a follow-up PR to switch between umbrellas; for now
-// the v1 dashboard scopes to the home store on the JWT.
+// thread it through every component; the dashboard scopes to the
+// store on the JWT.
 export function useRecentTransfers({ limit = 10 }: RecentTransfersOptions = {}) {
   const identity = getCurrentIdentity();
   const storeId = identity?.store_id;

@@ -135,18 +135,13 @@ export default function PurchaseInvoices() {
           title={inv.invoice_number}
           actions={[
             {
-              label: t("common.edit"),
-              tone: "primary",
-              onClick: () => navigate(`/purchase-invoices/${inv.id}`),
-            },
-            {
               label: inv.status === "paid" ? t("inv.reopen") : t("inv.markPaid"),
               tone: "primary",
               onClick: () => togglePaid(inv),
             },
             {
               label: t("inv.delete"),
-              tone: "warning",
+              tone: "danger",
               onClick: () => setPendingRemove(inv),
             },
           ]}

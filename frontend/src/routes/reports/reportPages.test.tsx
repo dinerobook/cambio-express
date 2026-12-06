@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mockFetch, type MockHandler } from "../../test/fetchMock";
 import { renderRoute, signInAs } from "../../test/renderRoute";
@@ -16,7 +16,7 @@ import { englishLeftovers } from "../../test/i18n";
 // automatically through the glob.
 
 const modules = import.meta.glob<{ default: ComponentType }>(
-  ["./*.tsx", "!./*.test.tsx", "!./SuperadminBIDrilldown.tsx"],
+  ["./*.tsx", "!./*.test.tsx"],
   { eager: true },
 );
 const PAGES = Object.entries(modules).map(([file, mod]) => ({
@@ -47,10 +47,17 @@ const TOTALS = {
   tax: 1.5, current_label: "Oct 2026", prior_label: "Sep 2026",
 };
 
+const downloadCsv = vi.fn();
+vi.mock("../../lib/api", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../lib/api")>();
+  return { ...real, downloadCsv: (...a: unknown[]) => downloadCsv(...a) };
+});
+
 function reports(handler: MockHandler) {
   return mockFetch({ "GET /api/v2/reports/*": handler });
 }
 
+beforeEach(() => { downloadCsv.mockReset().mockResolvedValue(undefined); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("report drill-down pages", () => {
@@ -69,6 +76,27 @@ describe("report drill-down pages", () => {
       expect(url.searchParams.get("from")).toBe("2026-10-01");
       expect(url.searchParams.get("to")).toBe("2026-10-13");
       expect(url.searchParams.get("store_ids")).toBe("1");
+    });
+
+    it("puts From / To, the count and the server's CSV in the table's tool row", async () => {
+      reports({ body: { rows: [ROW], totals: TOTALS } });
+      renderRoute(<Page />, { path: "/reports/x", at: "/reports/x?from=2026-10-01&to=2026-10-13" });
+      await screen.findByRole("table");
+      const exportBtn = screen.getByRole("button", { name: "Export CSV" });
+      const bar = exportBtn.closest(".ds-filter-bar") as HTMLElement;
+      expect(bar).not.toBeNull();
+      expect(within(bar).getByText("From")).toBeInTheDocument();
+      expect(within(bar).getByText("To")).toBeInTheDocument();
+      expect(within(bar).getByText(/^1 /)).toBeInTheDocument();
+      await userEvent.click(exportBtn);
+      await waitFor(() => expect(downloadCsv).toHaveBeenCalledTimes(1));
+      const [href, filename] = downloadCsv.mock.calls[0] as [string, string];
+      const url = new URL(href, "http://x");
+      expect(url.pathname).toMatch(/^\/api\/v2\/reports\/[a-z-]+\.csv$/);
+      expect(url.searchParams.get("from")).toBe("2026-10-01");
+      expect(url.searchParams.get("to")).toBe("2026-10-13");
+      expect(url.searchParams.get("store_ids")).toBe("1");
+      expect(filename).toMatch(/_2026-10-01_2026-10-13\.csv$/);
     });
 
     it("reads in Spanish: title, KPIs, columns, count and buttons", async () => {
@@ -111,10 +139,10 @@ describe("report drill-down pages", () => {
   });
 
   it("asks a person with no store to sign in to one, without fetching", async () => {
-    signInAs({ role: "owner", store_id: null });
+    signInAs({ role: "superadmin", store_id: null });
     const calls = reports({ body: { rows: [], totals: {} } });
     const Page = PAGES[0].Page;
-    renderRoute(<Page />, { path: "/owner/reports/x" });
+    renderRoute(<Page />, { path: "/reports/x" });
     expect(screen.getByText("Sign in to a store to see this report.")).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 20));
     expect(calls).toHaveLength(0);

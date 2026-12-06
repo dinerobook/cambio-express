@@ -64,11 +64,11 @@ describe("Time-clock credentials", () => {
     expect(await screen.findByText("No active roster members yet.")).toBeInTheDocument();
   });
 
-  it("shows nothing to an employee", () => {
-    signInAs({ role: "employee" });
+  it("shows nothing to someone without the Payroll & shifts box", () => {
+    signInAs({ role: "employee", without: ["payroll.update"] });
     mockFetch(routes());
     renderRoute(<AdminTimeClockCredentials />);
-    expect(screen.getByText("Admin or owner only.")).toBeInTheDocument();
+    expect(screen.getByText("This needs the Payroll & shifts permission.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Enroll/ })).not.toBeInTheDocument();
   });
 

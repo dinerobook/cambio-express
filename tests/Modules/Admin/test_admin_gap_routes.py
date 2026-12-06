@@ -1,16 +1,11 @@
-"""Admin controller routes that had no HTTP coverage: owner connect-code
-redemption, team/employee 404 + validation paths, matrix-mode store
+"""Admin controller routes that had no HTTP coverage: team/employee
+404 + validation paths, matrix-mode store
 permissions, coming-soon add-ons, and the paid-plan subscription
 summary."""
-from datetime import timedelta
-
 import pytest
 
-from api.Core.Clock import utc_now
 from api.Modules.Audit.Models import OperatorAuditLog
-from api.Modules.Tenancy.Models import (
-    OwnerConnectCode, Store, StoreEmployee, StoreOwnerLink, User,
-)
+from api.Modules.Tenancy.Models import Store, StoreEmployee
 from tests._app import db, db_session
 from tests.conftest import login_admin, make_employee_client
 
@@ -23,100 +18,6 @@ def _paid(store_id, plan="basic"):
     with db_session():
         db.session.get(Store, store_id).plan = plan
         db.session.commit()
-
-
-# ── POST /admin/redeem-connect-code ─────────────────────────────
-
-def _mk_owner(username="gap_owner"):
-    with db_session():
-        o = User(store_id=None, username=username, role="owner",
-                 full_name="Olivia Owner", is_active=True)
-        o.set_password("ownerpass123")
-        db.session.add(o)
-        db.session.commit()
-        return o.id
-
-
-def _mk_code(owner_id, code="ABCD1234", **over):
-    fields = dict(owner_id=owner_id, code=code,
-                  expires_at=utc_now() + timedelta(days=7))
-    fields.update(over)
-    with db_session():
-        db.session.add(OwnerConnectCode(**fields))
-        db.session.commit()
-
-
-def _redeem(client, token, code):
-    return client.post("/api/v2/admin/redeem-connect-code",
-                       headers=_h(token), json={"code": code})
-
-
-def test_redeem_connect_code_links_store_and_audits(client, test_store_id):
-    owner_id = _mk_owner()
-    _mk_code(owner_id)
-    token = login_admin(client, test_store_id)
-    # Lower-case + padding must still match (codes are upper-case).
-    resp = _redeem(client, token, "  abcd1234 ")
-    assert resp.status_code == 200
-    assert resp.get_json() == {"owner_name": "Olivia Owner"}
-    with db_session():
-        assert db.session.query(StoreOwnerLink).filter_by(
-            owner_id=owner_id, store_id=test_store_id).count() == 1
-        occ = db.session.query(OwnerConnectCode).filter_by(
-            code="ABCD1234").one()
-        assert occ.used_at is not None
-        assert occ.used_by_store_id == test_store_id
-        log = db.session.query(OperatorAuditLog).filter_by(
-            action="redeem_owner_connect_code", store_id=test_store_id).one()
-        assert "ABCD1234" in log.summary
-        # Attributed through audit_operator: the token's name, not
-        # the "full_name" claim no token carries.
-        assert log.user_name == "admin@test.com"
-        assert log.user_role == "admin"
-    # Single use: a second redemption is refused and adds no link.
-    again = _redeem(client, token, "ABCD1234")
-    assert again.status_code == 422
-    assert "already been redeemed" in again.get_json()["detail"]
-
-
-@pytest.mark.parametrize("code,over,status,fragment", [
-    ("", None, 422, "required"),
-    ("NOPE0000", None, 404, "not found"),
-    ("REVOKED1", {"revoked_at": utc_now()}, 422, "revoked"),
-    ("EXPIRED1", {"expires_at": utc_now() - timedelta(days=1)}, 422, "expired"),
-])
-def test_redeem_connect_code_rejections(client, test_store_id,
-                                        code, over, status, fragment):
-    owner_id = _mk_owner()
-    if over is not None:
-        _mk_code(owner_id, code=code, **over)
-    token = login_admin(client, test_store_id)
-    resp = _redeem(client, token, code)
-    assert resp.status_code == status
-    assert fragment in resp.get_json()["detail"].lower()
-    with db_session():
-        assert db.session.query(StoreOwnerLink).count() == 0
-
-
-def test_redeem_connect_code_409_when_already_linked(client, test_store_id):
-    owner_id = _mk_owner()
-    _mk_code(owner_id)
-    with db_session():
-        db.session.add(StoreOwnerLink(owner_id=owner_id, store_id=test_store_id))
-        db.session.commit()
-    token = login_admin(client, test_store_id)
-    assert _redeem(client, token, "ABCD1234").status_code == 409
-    with db_session():
-        assert db.session.query(OwnerConnectCode).one().used_at is None
-
-
-def test_redeem_connect_code_denied_for_employee(client, test_store_id):
-    owner_id = _mk_owner()
-    _mk_code(owner_id)
-    _, jwt = make_employee_client(test_store_id)
-    assert _redeem(client, jwt, "ABCD1234").status_code == 403
-    with db_session():
-        assert db.session.query(StoreOwnerLink).count() == 0
 
 
 # ── Employees hub: 404 / validation ─────────────────────────────

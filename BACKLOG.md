@@ -94,8 +94,9 @@ reports rendered ApexCharts inline.
 - [x] **B1. Time-series chart on superadmin reports.** Landed
       (PR #423) — `SuperadminBIDrilldown.tsx` auto-detects date-like
       keys and renders a chart.js Line chart above the table for
-      reports including `signup-funnel`, `dau-mau`, `mrr-arr`,
-      `churn-cohort`, `login-activity`, `webhook-health`.
+      reports including `dau-mau`, `login-activity`,
+      `webhook-health` (`signup-funnel`, `mrr-arr` and
+      `churn-cohort` were removed on 2026-12-04).
 - [x] **B2. Bar charts** for categorical breakdowns. Landed
       alongside B1 (PR #423) using the same auto-detection heuristic.
 - [x] **B3. Owner dashboard chart hover tooltips + axis formatting.**
@@ -633,6 +634,14 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       day, which needs the register's payment types named first); the
       fuel page's link to the daily book's fuel line; a low-tank alert
       (a bell item).
+- [x] Platform staff (owner, 2026-11-30): the superadmin makes staff
+      roles from every superadmin feature and staff logins; every
+      `/superadmin` route asks its permission (`api/Modules/Staff`).
+- [ ] Platform staff, not built yet: refuse a staff login's email on
+      the store side too (sign-up, adding an employee, an owner
+      invite); giving
+      a staff user only some stores; the store side's own roles
+      discussion (owner, next).
 - [ ] Before switching `register_day_book` on beyond the first store:
       check a second site against its current back office. Open
       points: payment types come as numbers (3 and 4 are taken as the
@@ -921,8 +930,8 @@ the owner's go-ahead):
       out during the Reports → FastAPI migration. The functions
       moved to ``api/Modules/Superadmin/Services/reports.py``
       and gained coverage in the matching test modules:
-      ``churn_cohort`` + ``trial_expiry_timing`` in
-      ``test_mrr_churn_service.py`` / ``test_conversion_service.py``;
+      ``trial_expiry_timing`` in ``test_conversion_service.py``
+      (``churn_cohort`` was removed on 2026-12-04);
       ``bank_sync_adoption`` + ``tv_display_adoption`` in
       ``test_adoption_service.py``; ``login_activity`` in
       ``test_reports_service.py``.

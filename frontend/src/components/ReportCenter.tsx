@@ -9,9 +9,8 @@ import styles from "./ReportCenter.module.css";
 import { t, useLanguage, type MessageKey } from "../i18n";
 import { en } from "../i18n/en";
 
-// Shared report-center used by /app/reports, /app/owner/reports,
-// and /app/superadmin/reports. Renders a search box in the
-// PageHeader actions slot + one card per category with report rows
+// Shared report-center used by /app/reports. Renders a search box in
+// the PageHeader actions slot + one card per category with report rows
 // inside.
 
 export interface ReportRow {
@@ -47,7 +46,7 @@ const reportDescription = (r: ReportRow) =>
 export default function ReportCenter({
   title, categories,
 }: {
-  /** The page's sidebar name ("MSB reports", "Platform reports"…). */
+  /** The page's sidebar name ("MSB reports", "Cross-store reports"…). */
   title: string;
   categories: ReportCategoryRow[];
 }) {
@@ -157,8 +156,8 @@ function ReportRowView({ report }: { report: ReportRow }) {
 
 /** A whole report-center page: trail, loading, the error (a 403 means
  *  the person is outside the list's scope and gets no retry), then the
- *  center. The store, owner and platform report pages were three hand
- *  copies of this; each now names only its title, its list and its two
+ *  center. The store and platform report pages were hand copies of
+ *  this; each now names only its title, its list and its two
  *  messages. */
 export function ReportCenterPage({
   title, list, scopeMessage, failedMessage,

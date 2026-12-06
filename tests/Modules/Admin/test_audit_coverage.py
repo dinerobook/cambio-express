@@ -1,5 +1,5 @@
 """Regression guard for CLAUDE.md invariant #7 — every mutating
-admin/owner endpoint records an `OperatorAuditLog` row.
+admin endpoint records an `OperatorAuditLog` row.
 
 This file was born from a real gap: `test_employee_action_audit.py`
 once covered roster mutations but got deleted somewhere along the
@@ -163,41 +163,3 @@ def test_toggle_addon_emits_enabled_then_disabled(client, test_store_id):
 
 # ── Owner: unlink store ─────────────────────────────────────
 
-
-def test_owner_unlink_store_emits_audit_row(client, test_store_id):
-    """Disconnecting a store from the owner umbrella materially
-    changes who can see it — the affected store's admin audit feed
-    should show that an owner unlinked them."""
-    from api.Modules.Tenancy.Models import StoreOwnerLink, User
-    # Seed an owner + a link to the test store.
-    with db_session():
-        owner = User(
-            store_id=None, username="audit_owner@test.com",
-            full_name="Audit Test Owner", role="owner",
-        )
-        owner.set_password("ownerpass123!")
-        db.session.add(owner); db.session.flush()
-        link = StoreOwnerLink(owner_id=owner.id, store_id=test_store_id)
-        db.session.add(link); db.session.commit()
-        owner_id = owner.id
-
-    login = client.post(
-        "/api/v2/auth/login",
-        json={
-            "username": "audit_owner@test.com",
-            "password": "ownerpass123!",
-        },
-    )
-    assert login.status_code == 200, login.get_data(as_text=True)
-    token = login.get_json()["access_token"]
-
-    resp = client.post(
-        f"/api/v2/owner/unlink/{test_store_id}",
-        json={},
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert resp.status_code == 204
-    row = _latest_audit_row(test_store_id, "owner_unlink_store")
-    assert row is not None
-    assert row.user_id == owner_id
-    assert row.target_type == "store_owner_link"

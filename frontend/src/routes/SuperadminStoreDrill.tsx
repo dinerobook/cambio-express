@@ -1,37 +1,37 @@
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, apiErrorMessage } from "../lib/api";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   compStore, creditStore, emailStore, endComp, extendTrial, freezeStore,
-  linkOwnerToStore, toggleStoreActive, unfreezeStore, unlinkOwnerFromStore,
-  useStoreAuditLog, useStoreFeatures, useStoreOwnerLinks,
-  type ImpersonationMode, type StoreFeatureRow,
+  toggleStoreActive, unfreezeStore, useStoreFeatures,
+  addStoreMember, changeStoreMemberRole, removeStoreMember, storeMembersKey,
+  useStoreMembers,
+  type StoreFeatureRow, type StoreMemberRole, type SuperadminStoreMemberRow,
 } from "../api/superadmin";
+import { roleLabel } from "../api/roles";
 import { billingCycleLabel, planLabel, planTone } from "../api/billing";
-import { statusLabel } from "../lib/transferKinds";
 import { RolePill } from "../components/RolePill";
 import { clearStoreOverride, setStoreOverride } from "../api/featureFlags";
-import { getCurrentIdentity } from "../lib/auth";
+import { canDo } from "../lib/access";
 import { startImpersonation } from "../lib/impersonation";
 import {
-  Alert, Button, ButtonLink, Card, ConfirmDialog, EmptyState, ErrorState,
+  Alert, Button, Card, ConfirmDialog, EmptyState, ErrorState,
   Field, Input, KpiCard, KpiGrid, Loading, Modal, MoneyInput,
-  PageHeader, PageShell, Pill, Section, Select,
-  Switch, Table, tdStyle, Textarea, thStyle, useToast,
+  PageHeader, PageShell, Pill, Section, SectionTitle, Select,
+  Switch, TabsBar, TabsButton, Textarea, useToast,
   ModalActions,
 } from "../components/ui";
-import { AuditTable } from "../components/AuditTable";
-import { useUrlFilterState } from "../lib/useUrlFilterState";
-import { AuditFilterFields } from "../components/AuditFilterFields";
 import { t as translate, tn, tNodes, useT, type MessageKey } from "../i18n";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { formatDate } from "../lib/datetime";
 import styles from "./SuperadminStoreDrill.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { StoreFormModal } from "../components/StoreFormModal";
 import { RolePermissionsEditor } from "../components/RolePermissionsEditor";
+import { STORE_MODULE_GROUPS, storeModuleOf, type StoreModuleKey } from "../lib/storeModules";
 import type { components } from "../api/openapi";
 
 type DrillData = components["schemas"]["SuperadminStoreDrillResponse"];
@@ -49,19 +49,9 @@ function trialStatusLabel(status: string): string {
     ? translate(TRIAL_STATUS_KEYS[status]) : status;
 }
 
-// A transfer's status pill colour. The stored values are "Sent" /
-// "Cancelled" (lib/transferKinds STATUSES); the older "Completed" /
-// "Canceled" spellings are kept so old rows colour the same.
-function transferTone(status: string): "success" | "negative" | "neutral" {
-  if (status === "Sent" || status === "Completed") return "success";
-  if (status === "Cancelled" || status === "Canceled") return "negative";
-  return "neutral";
-}
-
 function useStoreDrill(storeId: number | undefined) {
-  const identity = getCurrentIdentity();
   return useQuery<DrillData>({
-    enabled: identity?.role === "superadmin" && storeId != null,
+    enabled: canDo("sa_stores.read") && storeId != null,
     queryKey: ["superadmin", "store-drill", storeId],
     queryFn: () => api<DrillData>(`/api/v2/superadmin/stores/${storeId}/drill`),
   });
@@ -75,6 +65,7 @@ export default function SuperadminStoreDrill() {
   const t = useT();
   const toast = useToast();
   const toastApiError = useApiErrorToast();
+  const [editing, setEditing] = useState(false);
   const [showEmail, setShowEmail] = useState(false);
   const [emailSubject, setEmailSubject] = useState("");
   const [emailBody, setEmailBody] = useState("");
@@ -159,10 +150,10 @@ export default function SuperadminStoreDrill() {
     } finally { setActionBusy(false); }
   }
 
-  async function doImpersonate(userId: number, mode: ImpersonationMode) {
+  async function doImpersonate(userId: number) {
     setActionBusy(true);
     try {
-      await startImpersonation(userId, mode);
+      await startImpersonation(userId);
     } catch (e) {
       toastApiError(e, t("saDrill.impersonateFailed"));
       setActionBusy(false);
@@ -200,13 +191,13 @@ export default function SuperadminStoreDrill() {
             actions={(
               <div className={styles.actions}>
                 <Button
-                  tone="secondary" size="sm"
+                  tone="secondary" size="sm" perm="sa_store_email.update"
                   onClick={() => setShowEmail(true)}
                 >
                   {t("saDrill.emailAdmin")}
                 </Button>
                 <Button
-                  tone="secondary" size="sm"
+                  tone="secondary" size="sm" perm="sa_store_credit.update"
                   onClick={() => { setShowCredit(true); setCreditError(null); }}
                 >
                   {t("saDrill.credit")}
@@ -214,13 +205,14 @@ export default function SuperadminStoreDrill() {
                 {data.store.frozen ? (
                   <Button
                     tone="secondary" size="sm" busy={actionBusy}
+                    perm="sa_store_freeze.update"
                     onClick={() => { void doUnfreeze(data.store.id); }}
                   >
                     {t("saDrill.unfreeze")}
                   </Button>
                 ) : (
                   <Button
-                    tone="danger" size="sm"
+                    tone="danger" size="sm" perm="sa_store_freeze.update"
                     onClick={() => { setShowFreeze(true); setFreezeError(null); }}
                   >
                     {t("saDrill.freeze")}
@@ -230,19 +222,21 @@ export default function SuperadminStoreDrill() {
                   <Button
                     tone="secondary" size="sm"
                     busy={actionBusy} disabled={actionBusy}
+                    perm="sa_store_plan.update"
                     onClick={() => ask("end-comp")}
                   >
                     {t("saDrill.endComp")}
                   </Button>
                 ) : (
                   <Button
-                    tone="secondary" size="sm"
+                    tone="secondary" size="sm" perm="sa_store_plan.update"
                     onClick={() => { setShowComp(true); setCompError(null); }}
                   >
                     {t("saDrill.compPlan")}
                   </Button>
                 )}
-                {data.store.plan !== "basic" && data.store.plan !== "pro" && (
+                {data.store.plan !== "basic" && data.store.plan !== "pro"
+                  && canDo("sa_store_trial.update") && (
                   <span className={styles.trialControl}>
                     <Select
                       aria-label={t("saDrill.trialExtension")}
@@ -265,7 +259,7 @@ export default function SuperadminStoreDrill() {
                 )}
                 <Button
                   tone="secondary" size="sm"
-                  busy={actionBusy}
+                  busy={actionBusy} perm="sa_store_active.update"
                   onClick={async () => {
                     // Disabling locks every user out: confirm first.
                     // Enabling gives access back and runs at once.
@@ -281,15 +275,18 @@ export default function SuperadminStoreDrill() {
                 >
                   {data.store.is_active ? t("saDrill.disable") : t("saDrill.enable")}
                 </Button>
-                <ButtonLink
-                  to={`/superadmin/stores/${data.store.id}/edit`}
-                  tone="secondary" size="sm"
+                <Button
+                  tone="secondary" size="sm" perm="sa_stores.update"
+                  onClick={() => setEditing(true)}
                 >
                   {t("common.edit")}
-                </ButtonLink>
+                </Button>
               </div>
             )}
           />
+          {editing && (
+            <StoreFormModal storeId={data.store.id} onClose={() => setEditing(false)} />
+          )}
 
           {data.store.frozen && (
             <Alert tone="warning">
@@ -320,9 +317,6 @@ export default function SuperadminStoreDrill() {
               </Pill>
             } />
             <KpiCard label={t("common.status")} value={data.store.is_active ? t("common.active") : t("common.inactive")} tone={data.store.is_active ? "positive" : "muted"} />
-            <KpiCard label={t("saDrill.transfers30")} value={fmtNumber(data.stats_30d.transfer_count)} />
-            <KpiCard label={t("saDrill.volume30")} value={fmtMoney2(data.stats_30d.volume)} tone="positive" />
-            <KpiCard label={t("saDrill.fees30")} value={fmtMoney2(data.stats_30d.fees)} />
             <KpiCard label={t("saDrill.team")} value={data.team.length} />
           </KpiGrid>
 
@@ -364,22 +358,14 @@ export default function SuperadminStoreDrill() {
                         <RolePill role={u.role} />
                         {!u.is_active && <Pill tone="neutral">{t("common.inactive")}</Pill>}
                         {u.is_active && (
-                          <>
-                            <Button
-                              size="sm" tone="secondary"
-                              busy={actionBusy} disabled={actionBusy}
-                              onClick={() => { void doImpersonate(u.id, "read_only"); }}
-                            >
-                              {t("saDrill.viewAs")}
-                            </Button>
-                            <Button
-                              size="sm" tone="secondary"
-                              busy={actionBusy} disabled={actionBusy}
-                              onClick={() => { void doImpersonate(u.id, "full"); }}
-                            >
-                              {t("saDrill.signInAs")}
-                            </Button>
-                          </>
+                          <Button
+                            size="sm" tone="secondary"
+                            busy={actionBusy} disabled={actionBusy}
+                            perm="sa_impersonate.update"
+                            onClick={() => { void doImpersonate(u.id); }}
+                          >
+                            {t("saDrill.signInAs")}
+                          </Button>
                         )}
                       </div>
                     </div>
@@ -389,73 +375,9 @@ export default function SuperadminStoreDrill() {
             </Section>
           </div>
 
-          <StoreFeaturesSection storeId={storeId} />
+          <StoreModulesSection storeId={data.store.id} />
 
-          <OwnerLinksSection storeId={storeId} />
-
-          {data.roster.length > 0 && (
-            <Section title={t("saDrill.rosterN", { count: String(data.roster.length) })}>
-              <Card>
-                <KpiGrid minWidth="120px">
-                  {data.roster.map((e) => (
-                    <KpiCard
-                      key={e.id}
-                      label={e.is_active ? t("common.active") : t("common.inactive")}
-                      value={e.name}
-                      tone={e.is_active ? "neutral" : "muted"}
-                    />
-                  ))}
-                </KpiGrid>
-              </Card>
-            </Section>
-          )}
-
-          <Section title={t("saDrill.recentN", { count: String(data.recent_transfers.length) })}>
-            <Card>
-              {data.recent_transfers.length === 0 ? (
-                <EmptyState title={t("saDrill.noTransfers")} />
-              ) : (
-                <Table>
-                  <thead>
-                    <tr>
-                      <th style={thStyle}>{t("saDrill.colDate")}</th>
-                      <th style={thStyle}>{t("saDrill.colSender")}</th>
-                      <th style={thStyle}>{t("saDrill.colRecipient")}</th>
-                      <th style={thStyle}>{t("saDrill.colCompany")}</th>
-                      <th style={{ ...thStyle, textAlign: "right" }}>{t("saDrill.colAmount")}</th>
-                      <th style={thStyle}>{t("common.status")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.recent_transfers.map((tr) => (
-                      <tr key={tr.id}>
-                        <td style={tdStyle}>
-                          <span className={styles.monoMuted}>{formatDate(tr.send_date)}</span>
-                        </td>
-                        <td style={tdStyle}>{tr.sender_name || "—"}</td>
-                        <td style={tdStyle}>{tr.recipient_name || "—"}</td>
-                        <td style={tdStyle}>{tr.company || "—"}</td>
-                        <td style={{ ...tdStyle, textAlign: "right" }}>
-                          <span className={styles.mono}>{fmtMoney2(tr.send_amount)}</span>
-                        </td>
-                        <td style={tdStyle}>
-                          <Pill tone={transferTone(tr.status)}>
-                            {statusLabel(tr.status)}
-                          </Pill>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              )}
-            </Card>
-          </Section>
-
-          <StoreActivitySection storeId={data.store.id} />
-
-          <Section title={t("saDrill.permissions")}>
-            <StorePermissionsPanel storeId={data.store.id} />
-          </Section>
+          {canDo("sa_users.read") && <StoreMembersSection storeId={storeId} />}
         </>
       )}
 
@@ -735,46 +657,34 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-// One store's role grid, from the superadmin side: only the roles
-// the platform lets a store change are shown. The shared
-// RolePermissionsEditor owns the grid, save, reset and unsaved bar.
-function StorePermissionsPanel({ storeId }: { storeId: number }) {
-  const t = useT();
-  return (
-    <RolePermissionsEditor
-      endpoint={`/api/v2/superadmin/stores/${storeId}/permissions`}
-      queryKey={["superadmin", "store-permissions", storeId]}
-      hideLockedRoles
-      intro={
-        <p className={styles.permIntro}>
-          {t("saDrill.permIntro")}
-        </p>
-      }
-    />
-  );
-}
-
-
-// ── Owner links (U-5b concierge onboarding) ────────────────
+// Modules & permissions: one tab per part of a store's work (MSB,
+// Retail, Money, Store — lib/storeModules.ts, owner 2026-12-04),
+// each with that part's switches and its role permissions together.
 //
-// "We create the logins and connect the stores to the owner login
-// on the customer's instruction" — list the owners connected to
-// this store, connect an existing owner by username, disconnect
-// on request. Home-store links are protected server-side.
-
-// Modules, add-ons and platform flags as they apply to THIS store.
-// The switch sets a per-store override on the same endpoint the
-// Feature-flags page uses; "Reset" clears it so the store follows
+// A switch sets a per-store override (PUT /feature-flags/{key}/
+// stores/{id}); "Reset" clears it so the store follows
 // its business-type bundle (modules) or the global default again.
 // A module change reaches the store's users on their next shell
-// load (session-status carries the live module list).
+// load (session-status carries the live module list). The
+// permissions are this store's own grid; one editor holds every
+// tab, so a change survives a tab switch and Save sends it all.
 const FEATURE_KIND_LABEL: Record<StoreFeatureRow["kind"], MessageKey> = {
   module: "saDrill.kindModule", addon: "saDrill.kindAddon", flag: "saDrill.kindFlag",
 };
 
-function StoreFeaturesSection({ storeId }: { storeId: number | undefined }) {
+function StoreModulesSection({ storeId }: { storeId: number }) {
   const features = useStoreFeatures(storeId);
   const t = useT();
+  const [params, setParams] = useSearchParams();
+  const active = STORE_MODULE_GROUPS.find((g) => g.key === params.get("module"))
+    ?? STORE_MODULE_GROUPS[0];
+  function pick(key: StoreModuleKey) {
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("module", key);
+      return next;
+    }, { replace: true });
+  }
   const qc = useQueryClient();
   const toast = useToast();
   const toastApiError = useApiErrorToast();
@@ -787,7 +697,6 @@ function StoreFeaturesSection({ storeId }: { storeId: number | undefined }) {
   }
 
   async function setOverride(row: StoreFeatureRow, enabled: boolean) {
-    if (storeId == null) return;
     setBusyKey(row.key);
     try {
       await setStoreOverride(row.key, storeId, enabled);
@@ -804,7 +713,6 @@ function StoreFeaturesSection({ storeId }: { storeId: number | undefined }) {
   }
 
   async function reset(row: StoreFeatureRow) {
-    if (storeId == null) return;
     setBusyKey(row.key);
     try {
       await clearStoreOverride(row.key, storeId);
@@ -817,10 +725,21 @@ function StoreFeaturesSection({ storeId }: { storeId: number | undefined }) {
     }
   }
 
-  const rows = features.data?.rows ?? [];
+  const rows = (features.data?.rows ?? [])
+    .filter((row) => storeModuleOf("features", row.key) === active.key);
+  // "Turn a store's modules on or off" (sa_feature_flags.update).
+  const canOverride = canDo("sa_feature_flags.update");
   return (
     <Section title={t("saDrill.modules")}>
+      <TabsBar>
+        {STORE_MODULE_GROUPS.map((g) => (
+          <TabsButton key={g.key} active={g.key === active.key} onClick={() => pick(g.key)}>
+            {t(g.title)}
+          </TabsButton>
+        ))}
+      </TabsBar>
       <Card>
+        <SectionTitle>{t("saDrill.switches")}</SectionTitle>
         {features.isLoading && <Loading />}
         {features.isError && (
           <ErrorState
@@ -845,7 +764,7 @@ function StoreFeaturesSection({ storeId }: { storeId: number | undefined }) {
                 {row.override == null
                   ? t(row.default ? "saDrill.defaultOn" : "saDrill.defaultOff")
                   : t(row.default ? "saDrill.overriddenOn" : "saDrill.overriddenOff")}
-                {row.override != null && (
+                {row.override != null && canOverride && (
                   <>
                     {" · "}
                     <button
@@ -860,189 +779,232 @@ function StoreFeaturesSection({ storeId }: { storeId: number | undefined }) {
                 )}
               </div>
             </div>
-            <Switch
-              checked={row.effective}
-              disabled={busyKey === row.key}
-              aria-label={t("saDrill.forStore", { label: row.label })}
-              onChange={(next) => { void setOverride(row, next); }}
-            />
+            {canOverride && (
+              <Switch
+                checked={row.effective}
+                disabled={busyKey === row.key}
+                aria-label={t("saDrill.forStore", { label: row.label })}
+                onChange={(next) => { void setOverride(row, next); }}
+              />
+            )}
           </div>
         ))}
       </Card>
+      {canDo("sa_store_permissions.read") && (
+        <>
+          <SectionTitle>{t("saDrill.permissions")}</SectionTitle>
+          <RolePermissionsEditor
+            endpoint={`/api/v2/superadmin/stores/${storeId}/permissions`}
+            queryKey={["superadmin", "store-permissions", storeId]}
+            hideLockedRoles
+            readOnly={!canDo("sa_store_permissions.update")}
+            show={(resource) => storeModuleOf("resources", resource) === active.key}
+            intro={
+              <>
+                <p className={styles.permIntro}>{t("saDrill.permIntro")}</p>
+                {/* The Admin is not edited here: it follows the
+                    modules switched on above (owner, 2026-12-04). */}
+                <p className={styles.permIntro}>{t("permEditor.adminFollows")}</p>
+              </>
+            }
+          />
+        </>
+      )}
     </Section>
   );
 }
 
 
-function OwnerLinksSection({ storeId }: { storeId: number | undefined }) {
-  const links = useStoreOwnerLinks(storeId);
+// Store members (owner, 2026-12-04): one login, more than one store.
+// People whose own store is elsewhere and who also work here, with a
+// role at this store. The superadmin adds them directly by username
+// or email (no approval), changes the role here or removes them; their
+// own store is never touched (Auth INVARIANTS "Store members").
+
+function StoreMembersSection({ storeId }: { storeId: number | undefined }) {
+  const members = useStoreMembers(storeId);
   const t = useT();
   const qc = useQueryClient();
   const toast = useToast();
-  const [username, setUsername] = useState("");
+  const [identifier, setIdentifier] = useState("");
+  const [role, setRole] = useState<StoreMemberRole>("employee");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] =
+    useState<{ userId: number; name: string } | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const canEdit = canDo("sa_users.update");
+  const roleOptions: { value: StoreMemberRole; label: string }[] = [
+    { value: "employee", label: roleLabel("employee") },
+    { value: "admin", label: roleLabel("admin") },
+  ];
 
-  function refresh() {
-    void qc.invalidateQueries({
-      queryKey: ["superadmin", "store", storeId, "owner-links"],
-    });
+  function show(rows: SuperadminStoreMemberRow[]) {
+    qc.setQueryData(storeMembersKey(storeId), { rows });
   }
 
   async function add() {
-    if (storeId == null || !username.trim()) return;
+    if (storeId == null || !identifier.trim()) return;
     setBusy(true); setError(null);
     try {
-      await linkOwnerToStore(storeId, username.trim());
-      setUsername("");
-      refresh();
-      toast({ message: t("saDrill.ownerConnected"), tone: "success" });
+      const body = await addStoreMember(storeId, identifier.trim(), role);
+      show(body.rows);
+      const added = body.rows.find(
+        (r) => r.username.toLowerCase() === identifier.trim().toLowerCase()
+          || r.email.toLowerCase() === identifier.trim().toLowerCase(),
+      );
+      setIdentifier("");
+      toast({
+        message: t("saDrill.memberAdded", {
+          name: added?.full_name || added?.username || identifier.trim(),
+        }),
+        tone: "success",
+      });
     } catch (err) {
-      setError(apiErrorMessage(err, t("saDrill.connectFailed")));
+      setError(apiErrorMessage(err, t("saDrill.memberAddFailed")));
     } finally {
       setBusy(false);
     }
   }
 
-  // Disconnect asks first; a refusal shows inside the dialog.
-  const [disconnecting, setDisconnecting] =
-    useState<{ ownerId: number; name: string } | null>(null);
-  const [disconnectError, setDisconnectError] = useState<string | null>(null);
+  async function changeRole(userId: number, next: StoreMemberRole) {
+    if (storeId == null) return;
+    setBusy(true); setError(null);
+    try {
+      show((await changeStoreMemberRole(storeId, userId, next)).rows);
+      toast({ message: t("saDrill.memberRoleChanged"), tone: "success" });
+    } catch (err) {
+      setError(apiErrorMessage(err, t("saDrill.memberRoleFailed")));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function remove() {
-    if (storeId == null || disconnecting == null) return;
-    const { ownerId, name } = disconnecting;
-    setBusy(true); setDisconnectError(null);
+    if (storeId == null || removing == null) return;
+    setBusy(true); setRemoveError(null);
     try {
-      await unlinkOwnerFromStore(storeId, ownerId);
-      setDisconnecting(null);
-      refresh();
-      toast({ message: t("saDrill.disconnected", { name }), tone: "success" });
+      show((await removeStoreMember(storeId, removing.userId)).rows);
+      toast({
+        message: t("saDrill.memberRemoved", { name: removing.name }),
+        tone: "success",
+      });
+      setRemoving(null);
     } catch (err) {
-      setDisconnectError(apiErrorMessage(err, t("saDrill.disconnectFailed")));
+      setRemoveError(apiErrorMessage(err, t("saDrill.memberRemoveFailed")));
     } finally {
       setBusy(false);
     }
   }
 
-  const rows = links.data?.rows ?? [];
+  const rows = members.data?.rows ?? [];
   return (
-    <Section title={t("saDrill.ownersN", { count: String(rows.length) })}>
+    <Section title={t("saDrill.membersN", { count: fmtNumber(rows.length) })}>
       <Card>
+        <p className={styles.teamMeta}>{t("saDrill.membersHint")}</p>
         {error && <Alert tone="error">{error}</Alert>}
-        {links.isLoading && <Loading />}
-        {rows.length === 0 && !links.isLoading && (
-          <EmptyState
-            title={t("saDrill.noOwner")}
-            body={t("saDrill.noOwnerBody")}
+        {members.isLoading && <Loading />}
+        {members.isError && (
+          <ErrorState
+            message={apiErrorMessage(members.error, t("common.loadFailed"))}
+            onRetry={() => { void members.refetch(); }}
           />
         )}
-        {rows.map((r) => (
-          <div key={r.owner_id} className={styles.teamRow}>
-            <div>
-              <div className={styles.teamName}>{r.full_name || r.username}</div>
-              <div className={styles.teamMeta}>
-                {r.username}
-                {r.linked_at ? t("saDrill.linked", { date: formatDate(r.linked_at) }) : ""}
+        {rows.length === 0 && members.isSuccess && (
+          <EmptyState
+            title={t("saDrill.noMembers")}
+            body={canEdit ? t("saDrill.noMembersBody") : undefined}
+          />
+        )}
+        {rows.map((r) => {
+          const name = r.full_name || r.username;
+          return (
+            <div key={r.user_id} className={styles.teamRow}>
+              <div>
+                <div className={styles.teamName}>{name}</div>
+                <div className={styles.teamMeta}>
+                  {r.username}
+                  {" · "}
+                  {t("saDrill.memberFrom", { store: r.home_store_name })}
+                </div>
+              </div>
+              <div className={styles.memberActions}>
+                {!r.is_active && <Pill tone="neutral">{t("common.inactive")}</Pill>}
+                {canEdit ? (
+                  <Select
+                    aria-label={t("saDrill.memberRoleOf", { name })}
+                    value={r.role}
+                    disabled={busy}
+                    onChange={(e) => {
+                      void changeRole(r.user_id, e.target.value as StoreMemberRole);
+                    }}
+                  >
+                    {roleOptions.map((o) => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
+                    ))}
+                  </Select>
+                ) : (
+                  <RolePill role={r.role} />
+                )}
+                <Button
+                  size="sm" tone="danger" disabled={busy}
+                  perm="sa_users.update"
+                  onClick={() => {
+                    setRemoveError(null);
+                    setRemoving({ userId: r.user_id, name });
+                  }}
+                >
+                  {t("saDrill.memberRemove")}
+                </Button>
               </div>
             </div>
-            <div style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
-              {!r.is_active && <Pill tone="neutral">{t("common.inactive")}</Pill>}
-              <Button
-                size="sm" tone="danger" disabled={busy}
-                onClick={() => {
-                  setDisconnectError(null);
-                  setDisconnecting({ ownerId: r.owner_id, name: r.username });
-                }}
-              >
-                {t("saDrill.disconnect")}
-              </Button>
+          );
+        })}
+        {canEdit && (
+          <div className={`ds-input-row ds-input-row--end ${styles.connectRow}`}>
+            <div>
+              <Field label={t("saDrill.memberAddLabel")}>
+                <Input
+                  placeholder="name@example.com"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  disabled={busy}
+                />
+              </Field>
             </div>
+            <div>
+              <Field label={t("saDrill.memberRole")}>
+                <Select
+                  value={role}
+                  disabled={busy}
+                  onChange={(e) => setRole(e.target.value as StoreMemberRole)}
+                >
+                  {roleOptions.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+            <Button
+              tone="primary" disabled={busy || !identifier.trim()}
+              onClick={() => { void add(); }}
+            >
+              {t("saDrill.memberAdd")}
+            </Button>
           </div>
-        ))}
-        <div className={`ds-input-row ds-input-row--end ${styles.connectRow}`}>
-          <div>
-            <Field label={t("saDrill.connectLabel")}>
-              <Input
-                placeholder="owner@example.com"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                disabled={busy}
-              />
-            </Field>
-          </div>
-          <Button
-            tone="primary" disabled={busy || !username.trim()}
-            onClick={() => { void add(); }}
-          >
-            {t("saDrill.connect")}
-          </Button>
-        </div>
+        )}
       </Card>
       <ConfirmDialog
-        open={disconnecting != null}
-        title={t("saDrill.disconnectTitle", { name: disconnecting?.name ?? "" })}
-        message={t("saDrill.disconnectMsg")}
-        confirmLabel={t("saDrill.disconnect")}
+        open={removing != null}
+        title={t("saDrill.memberRemoveTitle", { name: removing?.name ?? "" })}
+        message={t("saDrill.memberRemoveMsg")}
+        confirmLabel={t("saDrill.memberRemove")}
         confirmTone="danger"
         busy={busy}
-        error={disconnectError}
+        error={removeError}
         onConfirm={() => { void remove(); }}
-        onCancel={() => setDisconnecting(null)}
+        onCancel={() => setRemoving(null)}
       />
-    </Section>
-  );
-}
-
-
-// ── Activity ──────────────────────────────────────────────────
-//
-// The store's own audit feed (what its admin sees on
-// /app/admin/audit-log), read here so a support question about
-// "who changed this" is answered from the store page. Rows written
-// during an impersonation carry "(via superadmin …)" in the actor.
-function StoreActivitySection({ storeId }: { storeId: number }) {
-  const t = useT();
-  // Filters and page in the URL, like every list: refresh and Back
-  // keep the superadmin where they were.
-  const filters = useUrlFilterState(
-    { activity_target: "", activity_action: "" },
-    { pageSizeKey: "store-activity" },
-  );
-  const target = filters.params.activity_target;
-  const action = filters.params.activity_action;
-  const log = useStoreAuditLog(storeId, {
-    page: filters.page, target, action, perPage: filters.perPage,
-  });
-
-  return (
-    <Section title={t("saDrill.activity")}>
-      <Card>
-        <div className="ds-filter-bar">
-          <AuditFilterFields
-            target={target} action={action}
-            onTarget={(v) => filters.setParam("activity_target", v)}
-            onAction={(v) => filters.setParam("activity_action", v)}
-            targetAria={t("saDrill.activityTarget")}
-            actionAria={t("saDrill.activityAction")}
-          />
-          <span className="ds-filter-bar__end">
-            {log.data ? tn("saEmail.events", log.data.total, fmtNumber) : ""}
-          </span>
-        </div>
-        <AuditTable
-          rows={log.data?.rows}
-          isLoading={log.isLoading} isError={log.isError} error={log.error}
-          onRetry={() => { void log.refetch(); }}
-          errorMessage={t("saDrill.activityFailed")}
-          emptyTitle={t("saDrill.noActivity")}
-          page={log.data && {
-            page: log.data.page, totalPages: log.data.total_pages, total: log.data.total,
-            onPage: filters.setPage,
-            perPage: filters.perPage, onPerPage: filters.setPerPage,
-          }}
-        />
-      </Card>
     </Section>
   );
 }

@@ -45,10 +45,10 @@ class PLTransactionRow(BaseModel):
     bank_date: date | None
     booked_on: date | None
     # What a row to review probably is (Services/suggestions.py):
-    # the store's own earlier tag for the same words, else a platform
-    # rule template. "" when nothing fits.
+    # the store's own earlier tag for the same words. "" when nothing
+    # fits.
     suggested_slug: str
-    suggested_source: Literal["history", "template", ""]
+    suggested_source: Literal["history", ""]
     # A cash / check expense or purchase entry (Services/
     # entry_categories.py): its id, and the expense line it was put
     # on ("" = its kind's own line). Null for every other row.

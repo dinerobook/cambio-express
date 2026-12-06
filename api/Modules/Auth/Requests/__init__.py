@@ -9,8 +9,6 @@ from api.Modules.Auth.Requests.login import (
     LoginCrossStoreRequest,
     LoginRequest,
     LoginResponse,
-    OwnerSignupRequest,
-    OwnerSignupResponse,
     RecoveryLoginRequest,
     ReferralPreviewResponse,
     ResetPasswordRequest,
@@ -40,7 +38,6 @@ from api.Modules.Auth.Requests.push import (
 )
 from api.Modules.Auth.Requests.switch_store import (
     MyStoresResponse,
-    OwnerAddStoreRequest,
     SwitchableStoreRow,
     SwitchStoreRequest,
     SwitchStoreResponse,
@@ -62,11 +59,8 @@ __all__ = [
     "MyActivityResponse",
     "MyActivityRow",
     "MyStoresResponse",
-    "OwnerAddStoreRequest",
     "NotificationsResponse",
     "NotificationsUpdateRequest",
-    "OwnerSignupRequest",
-    "OwnerSignupResponse",
     "ProfileResponse",
     "ProfileUpdateRequest",
     "SwitchableStoreRow",

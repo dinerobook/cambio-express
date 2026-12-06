@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import SuperadminUsers from "./SuperadminUsers";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
+import { setCurrentIdentity } from "../lib/auth";
+import { TEST_ADMIN } from "../test/setup";
 import type { SuperadminUserRow } from "../api/superadmin";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
@@ -24,7 +26,6 @@ const fns = {
   forcePasswordReset: vi.fn(),
   revokeUserSessions: vi.fn(),
   changeUserRole: vi.fn(),
-  createPlatformUser: vi.fn(),
 };
 const startImpersonation = vi.fn();
 const useSuperadminUsers = vi.fn();
@@ -47,7 +48,6 @@ vi.mock("../api/superadmin", async (importOriginal) => {
     forcePasswordReset: (...a: unknown[]) => fns.forcePasswordReset(...a),
     revokeUserSessions: (...a: unknown[]) => fns.revokeUserSessions(...a),
     changeUserRole: (...a: unknown[]) => fns.changeUserRole(...a),
-    createPlatformUser: (...a: unknown[]) => fns.createPlatformUser(...a),
   };
 });
 vi.mock("../lib/impersonation", async (importOriginal) => {
@@ -90,6 +90,7 @@ async function pick(rowName: string, action: string) {
 
 describe("SuperadminUsers", () => {
   beforeEach(() => {
+    setCurrentIdentity({ ...TEST_ADMIN, role: "superadmin", store_id: null, permissions: [] });
     Object.values(fns).forEach((f) => f.mockReset());
     startImpersonation.mockReset();
     useSuperadminUsers.mockReset();
@@ -121,12 +122,12 @@ describe("SuperadminUsers", () => {
   it("passes the filters to the query and resets to page 1", async () => {
     renderPage("/superadmin/users?page=3");
     expect(useSuperadminUsers).toHaveBeenLastCalledWith(expect.objectContaining({ page: 3 }));
-    await userEvent.selectOptions(screen.getByDisplayValue("All roles"), "owner");
+    await userEvent.selectOptions(screen.getByDisplayValue("All roles"), "admin");
     await userEvent.selectOptions(screen.getByDisplayValue("All stores"), "4");
     expect(useSuperadminUsers).toHaveBeenLastCalledWith({
-      q: undefined, role: "owner", store_id: 4, page: 1, perPage: 50,
+      q: undefined, role: "admin", store_id: 4, page: 1, perPage: 50,
     });
-    expect(screen.getByTestId("search")).toHaveTextContent("role=owner");
+    expect(screen.getByTestId("search")).toHaveTextContent("role=admin");
     expect(screen.getByTestId("search")).toHaveTextContent("store_id=4");
   });
 
@@ -195,12 +196,14 @@ describe("SuperadminUsers", () => {
     expect(fns.forcePasswordReset).toHaveBeenCalledWith(3);
   });
 
-  it("starts read-only impersonation from 'View as'", async () => {
+  it("signs in as the person from 'Impersonate' (no view-only option)", async () => {
     startImpersonation.mockResolvedValue(undefined);
     renderPage();
-    const dialog = await pick("ANA", "View as (read-only)");
-    await userEvent.click(within(dialog).getByRole("button", { name: "View read-only" }));
-    await waitFor(() => expect(startImpersonation).toHaveBeenCalledWith(1, "read_only"));
+    expect(within(rowOf("ANA")).queryByRole("button", { name: "View as (read-only)" }))
+      .not.toBeInTheDocument();
+    const dialog = await pick("ANA", "Impersonate");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Sign in as user" }));
+    await waitFor(() => expect(startImpersonation).toHaveBeenCalledWith(1));
   });
 
   it("shows a refused action on the page once the dialog closes", async () => {
@@ -213,13 +216,16 @@ describe("SuperadminUsers", () => {
   });
 
   it("changes a role to the one picked", async () => {
-    fns.changeUserRole.mockResolvedValue({ ok: true, role: "owner" });
+    fns.changeUserRole.mockResolvedValue({ ok: true, role: "admin" });
     renderPage();
     const dialog = await pick("LUIS", "Change role");
-    await userEvent.selectOptions(within(dialog).getByRole("combobox"), "owner");
+    // There is no owner role any more (owner, 2026-12-04).
+    expect(within(dialog).getAllByRole("option").map((o) => (o as HTMLOptionElement).value))
+      .not.toContain("owner");
+    await userEvent.selectOptions(within(dialog).getByRole("combobox"), "admin");
     await userEvent.click(within(dialog).getByRole("button", { name: "Change role" }));
-    await waitFor(() => expect(fns.changeUserRole).toHaveBeenCalledWith(3, "owner"));
-    expect(await screen.findByText("Role changed to Owner.")).toBeInTheDocument();
+    await waitFor(() => expect(fns.changeUserRole).toHaveBeenCalledWith(3, "admin"));
+    expect(await screen.findByText("Role changed to Admin.")).toBeInTheDocument();
   });
 
   // A refused role change keeps the dialog open, so the refusal must show inside it.
@@ -234,20 +240,22 @@ describe("SuperadminUsers", () => {
       .toBeInTheDocument();
   });
 
-  it("creates a support login and shows the refusal when it fails", async () => {
-    fns.createPlatformUser.mockRejectedValueOnce(new ApiError(409, "Username taken.", null));
-    fns.createPlatformUser.mockResolvedValueOnce({});
+  it("is the Stores tab of the one Users page, beside Team and Team roles", () => {
     renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "Add support login" }));
-    await userEvent.type(screen.getByLabelText("Username"), " helpdesk ");
-    await userEvent.type(screen.getByLabelText(/^Password/), "longpass1");
-    await userEvent.click(screen.getByRole("button", { name: "Create support login" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Username taken.");
-    await userEvent.click(screen.getByRole("button", { name: "Create support login" }));
-    await waitFor(() => expect(fns.createPlatformUser).toHaveBeenLastCalledWith({
-      username: "helpdesk", full_name: "", email: "", password: "longpass1",
-    }));
-    expect(await screen.findByText('Support login "helpdesk" created.')).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Users" })).toBeInTheDocument();
+    for (const [name, to] of [
+      ["Stores", "/superadmin/users"],
+      ["Team", "/superadmin/staff"],
+      ["Team roles", "/superadmin/staff/roles"],
+    ]) {
+      expect(screen.getByRole("tab", { name })).toHaveAttribute("href", to);
+    }
+    // Store logins only: the superadmin and the team are on Team.
+    const roles = [...(screen.getByDisplayValue("All roles") as HTMLSelectElement).options]
+      .map((o) => o.value);
+    expect(roles).toEqual(["", "admin", "employee", "accountant"]);
+    // No separate support login any more (owner, 2026-12-05).
+    expect(screen.queryByRole("button", { name: /support/i })).not.toBeInTheDocument();
   });
 
   describe("in Spanish", () => {
@@ -263,18 +271,18 @@ describe("SuperadminUsers", () => {
     });
 
     it("words each confirm and the role change in Spanish", async () => {
-      fns.changeUserRole.mockResolvedValue({ ok: true, role: "owner" });
+      fns.changeUserRole.mockResolvedValue({ ok: true, role: "admin" });
       renderPage();
-      let dialog = await pick("ANA", "Ver como (solo lectura)");
-      expect(dialog).toHaveTextContent('¿Ver la app como "ana"?');
+      let dialog = await pick("ANA", "Entrar como");
+      expect(dialog).toHaveTextContent('¿Entrar como "ana"?');
       expect(englishLeftovers(dialog, ["saUsers."])).toEqual([]);
       await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
       dialog = await pick("LUIS", "Cambiar el rol");
       expect(dialog).toHaveTextContent('Cambiar el rol de "luis" de Empleado a:');
-      await userEvent.selectOptions(within(dialog).getByRole("combobox"), "owner");
+      await userEvent.selectOptions(within(dialog).getByRole("combobox"), "admin");
       expect(englishLeftovers(dialog, ["saUsers.", "role."])).toEqual([]);
       await userEvent.click(within(dialog).getByRole("button", { name: "Cambiar el rol" }));
-      expect(await screen.findByText("Rol cambiado a Dueño.")).toBeInTheDocument();
+      expect(await screen.findByText("Rol cambiado a Administrador.")).toBeInTheDocument();
     });
 
     it("shows a single revoked session with the singular word", async () => {
@@ -285,11 +293,43 @@ describe("SuperadminUsers", () => {
       expect(await screen.findByText("Se cerró 1 sesión activa.")).toBeInTheDocument();
     });
 
-    it("shows the support login form in Spanish", async () => {
+    it("names the tabs in Spanish", () => {
       renderPage();
-      await userEvent.click(screen.getByRole("button", { name: "Agregar acceso de soporte" }));
-      expect(screen.getByLabelText("Usuario")).toBeInTheDocument();
-      expect(englishLeftovers(document.body, ["saUsers."])).toEqual([]);
+      for (const name of ["Tiendas", "Equipo", "Roles del equipo"]) {
+        expect(screen.getByRole("tab", { name })).toBeInTheDocument();
+      }
+      expect(englishLeftovers(document.body, ["users.tab."])).toEqual([]);
     });
+  });
+});
+
+describe("SuperadminUsers as platform staff", () => {
+  beforeEach(() => {
+    setCurrentIdentity({
+      ...TEST_ADMIN, role: "staff", store_id: null,
+      permissions: ["sa_users.read", "sa_user_password.update"],
+    });
+    useSuperadminUsers.mockReset();
+    state = {
+      data: { rows: [user(1, "ana", { has_2fa: true })], total: 1, page: 1, total_pages: 1 },
+      isLoading: false, isError: false,
+    };
+  });
+
+  it("offers only the actions the staff role grants", () => {
+    renderPage();
+    const row = rowOf("ANA");
+    expect(within(row).getByRole("button", { name: "Reset password" })).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Change role" })).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Disable" })).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Reset 2FA" })).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Impersonate" })).not.toBeInTheDocument();
+  });
+
+  it("shows only the tabs the staff role opens", () => {
+    renderPage();
+    expect(screen.getByRole("tab", { name: "Stores" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Team" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Team roles" })).not.toBeInTheDocument();
   });
 });

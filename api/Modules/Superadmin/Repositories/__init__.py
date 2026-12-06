@@ -16,7 +16,6 @@ from api.Modules.Superadmin.Repositories.discounts import (
     list_discount_codes,
 )
 from api.Modules.Superadmin.Repositories.stores import (
-    count_all_stores,
     get_store_by_slug,
     list_all_stores,
     list_all_stores_newest_first,
@@ -24,19 +23,12 @@ from api.Modules.Superadmin.Repositories.stores import (
     list_stores_by_ids,
 )
 from api.Modules.Superadmin.Repositories.users import (
-    count_all_users,
     list_active_admins_for_store,
     list_users_in_store,
     list_users_with_store_query,
 )
-from api.Modules.Superadmin.Repositories.webhooks import (
-    email_events_query,
-)
 
 __all__ = [
-    "count_all_stores",
-    "count_all_users",
-    "email_events_query",
     "get_discount_code",
     "get_store_by_slug",
     "list_active_admins_for_store",

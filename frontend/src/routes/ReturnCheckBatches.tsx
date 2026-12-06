@@ -28,7 +28,7 @@ function batchColumns(t: Translate): DataColumn<ReturnCheckBatchRow>[] {
     },
     {
       key: "reference", header: t("returnCheck.reference"), sortKey: "reference",
-      render: (r) => <span className={styles.mono}>{r.reference || "—"}</span>,
+      render: (r) => <span className="ds-mono">{r.reference || "—"}</span>,
       csv: (r) => r.reference,
     },
     {
@@ -38,17 +38,17 @@ function batchColumns(t: Translate): DataColumn<ReturnCheckBatchRow>[] {
     },
     {
       key: "checks", header: t("returnCheck.checks"), align: "right",
-      render: (r) => <span className={styles.mono}>{fmtNumber(r.check_count)}</span>,
+      render: (r) => <span className="ds-mono">{fmtNumber(r.check_count)}</span>,
       csv: (r) => r.check_count,
     },
     {
       key: "amount", header: t("dash.amount"), align: "right",
-      render: (r) => <span className={styles.mono}>{fmtMoney2(r.amount_total)}</span>,
+      render: (r) => <span className="ds-mono">{fmtMoney2(r.amount_total)}</span>,
       csv: (r) => csvMoney(r.amount_total),
     },
     {
       key: "recovered", header: t("returnCheck.statusRecovered"), align: "right",
-      render: (r) => <span className={styles.mono}>{fmtMoney2(r.recovered_total)}</span>,
+      render: (r) => <span className="ds-mono">{fmtMoney2(r.recovered_total)}</span>,
       csv: (r) => csvMoney(r.recovered_total),
     },
     {

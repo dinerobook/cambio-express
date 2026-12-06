@@ -32,6 +32,49 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   // switch, Admin by default.
   check_cashing: ["create", "read", "update"],
   check_cashing_manage: ["update"],
+  // Every store capability its own box (owner, 2026-12-02); the
+  // server's RBAC_RESOURCE_ACTIONS. Roles & access has all four.
+  departments: ["update"],
+  chart_of_accounts: ["update"],
+  fuel_setup: ["update"],
+  register_connection: ["update"],
+  tv_display: ["read", "update"],
+  payroll: ["update"],
+  billing: ["update"],
+  support_tickets: ["create", "read", "update"],
+  // ── Platform staff areas (api/Modules/Staff/Services/areas.py
+  // STAFF_AREAS; tests/Modules/Staff/test_staff_spa_mirror.py keeps
+  // the two the same). A page with all four actions is not listed.
+  sa_dashboard: ["read"],
+  sa_stores: ["read", "create", "update"],
+  sa_store_trial: ["update"],
+  sa_store_bulk: ["update"],
+  sa_store_plan: ["update"],
+  sa_store_credit: ["update"],
+  sa_store_freeze: ["update"],
+  sa_store_active: ["update"],
+  sa_store_retention: ["update"],
+  sa_store_email: ["update"],
+  sa_store_permissions: ["read", "update"],
+  sa_feature_flags: ["update"],
+  sa_setup_progress: ["read"],
+  sa_users: ["read", "update"],
+  sa_user_active: ["update"],
+  sa_user_2fa: ["update"],
+  sa_user_password: ["update"],
+  sa_user_sessions: ["update"],
+  sa_permissions: ["read", "update"],
+  sa_discounts: ["read", "update"],
+  sa_announce_email: ["update"],
+  sa_maintenance: ["read", "update"],
+  sa_billing: ["read"],
+  sa_reports_export: ["update"],
+  sa_audit_log: ["read"],
+  sa_tickets: ["read", "update"],
+  sa_ticket_takeover: ["update"],
+  sa_developer: ["read"],
+  // "Sign in as a store user": one switch, the grid's last box.
+  sa_impersonate: ["update"],
 };
 
 /** The actions `resource` has, in the order `actions` lists them. */
@@ -48,7 +91,8 @@ export function actionsFor(resource: string, actions: string[]): string[] {
  * the page's own list / calendar bounced to the dashboard. The
  * server applies the same rule (`_with_implied_read`), so the
  * boxes show what is enforced. A single-switch resource
- * (`RESOURCE_ACTIONS`) has no View, so nothing is implied there.
+ * (`RESOURCE_ACTIONS` without "read") has no View, so nothing is
+ * implied there.
  * Every matrix editor goes through this — never flip a cell by hand.
  */
 export function toggleMatrixCell(
@@ -59,7 +103,10 @@ export function toggleMatrixCell(
   const next = { ...(row ?? {}) };
   const on = !next[action];
   next[action] = on;
-  if (RESOURCE_ACTIONS[resource]) return next;
+  // A switch (no View of its own) implies nothing; an area that has
+  // View keeps the rule even when it lacks some writes.
+  const only = RESOURCE_ACTIONS[resource];
+  if (only && !only.includes("read")) return next;
   if (action === "read" && !on) {
     for (const a of Object.keys(next)) next[a] = false;
   } else if (action !== "read" && on) {
@@ -70,13 +117,11 @@ export function toggleMatrixCell(
 
 /** Human label for a login's account type, named by `roleLabel`
  *  like everywhere else (a store admin is "Admin" — owner,
- *  2026-10-21). "owner" is the signup account that owns the store;
- *  it is shown but never managed from the team pages (the rank
- *  rule). An accountant is the view-only bookkeeper. Anything else is
- *  an employee login. */
+ *  2026-10-21). An accountant is the view-only bookkeeper. Anything
+ *  else is an employee login. */
 export function accountTypeLabel(role: string | null | undefined): string {
   return roleLabel(
-    role === "owner" || role === "admin" || role === "accountant"
+    role === "admin" || role === "accountant"
       ? role : "employee",
   );
 }

@@ -1,17 +1,14 @@
-import { useLocation } from "react-router-dom";
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
 import { fmtMoney2, fmtNumber } from "../../lib/formatters";
 
 export default function AchVolume() {
-  const isOwner = useLocation().pathname.startsWith("/owner/");
-  const baseRoute = isOwner ? "/owner/reports" : "/reports";
   return (
     <ReportDrilldown
       apiSlug="ach-volume"
       title="reportName.ach_volume"
       resultUnit="rep.unit.company"
-      backTo={baseRoute}
+      backTo="/reports"
       csvUrl={`/api/v2/reports/ach-volume.csv`}
       kpis={[
         { label: "rep.totalAch",   tone: "primary",

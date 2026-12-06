@@ -83,7 +83,7 @@ describe("<SuperadminTickets> filters", () => {
     renderAt();
     expect(lastFilters()).toMatchObject({ q: "", status: "", category: "", store_id: "", page: 1 });
     expect(screen.getByText("Printer jams")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "La Tienda" })).toHaveAttribute("href", "/superadmin/stores/2");
+    expect(screen.getByRole("link", { name: "La Tienda" })).toHaveAttribute("href", "/superadmin/stores/2/drill");
   });
 
   it("the search box reaches the API after the debounce, not per keystroke", async () => {
@@ -152,10 +152,28 @@ describe("<SuperadminTickets> in Spanish", () => {
     expect(screen.getAllByText("Reporte de falla").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Tomar" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saTix.", "support."])).toEqual([]);
-    await userEvent.click(screen.getByRole("button", { name: "Abrir conversación" }));
+    await userEvent.click(screen.getByRole("button", { name: /Printer jams/ }));
     expect(screen.getByRole("button", { name: "Actualizar estado" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "P2 — Alta" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saTix.", "support."])).toEqual([]);
+  });
+
+  it("opens a ticket's conversation under its row, like the store's list", async () => {
+    useAllTickets.mockReturnValue({
+      data: {
+        tickets: [ticket(1, "Printer jams", "Cambio Express")],
+        total: 1, page: 1, per_page: 50, total_pages: 1,
+      },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    renderAt();
+    const row = screen.getByRole("button", { name: /Printer jams/ });
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(row);
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Update status" })).toBeInTheDocument();
+    await userEvent.click(row);
+    expect(screen.queryByRole("button", { name: "Update status" })).not.toBeInTheDocument();
   });
 
   it("shows a status or category it doesn't know as sent", () => {

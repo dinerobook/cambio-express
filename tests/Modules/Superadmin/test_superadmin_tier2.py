@@ -32,30 +32,6 @@ class TestBillingOverview:
         assert resp.status_code in (401, 403)
 
 
-class TestEmailLog:
-    def test_returns_email_log(self, client, sa_headers):
-        resp = client.get("/api/v2/superadmin/email-log", headers=sa_headers)
-        assert resp.status_code == 200
-        data = resp.json()
-        assert "rows" in data
-        assert "total" in data
-        assert "page" in data
-        assert "total_pages" in data
-        assert "suppressed" in data
-
-    def test_requires_superadmin(self, client):
-        resp = client.get("/api/v2/superadmin/email-log")
-        assert resp.status_code in (401, 403)
-
-    def test_pagination(self, client, sa_headers):
-        resp = client.get(
-            "/api/v2/superadmin/email-log?page=1&per_page=10",
-            headers=sa_headers,
-        )
-        assert resp.status_code == 200
-        assert resp.json()["page"] == 1
-
-
 class TestStoreDrill:
     def test_returns_store_data(self, client, sa_headers):
         with db_session():
@@ -71,11 +47,12 @@ class TestStoreDrill:
         data = resp.json()
         assert data["store"]["id"] == store_id
         assert "team" in data
-        assert "roster" in data
-        assert "recent_transfers" in data
-        assert "stats_30d" in data
-        assert "transfer_count" in data["stats_30d"]
-        assert "volume" in data["stats_30d"]
+        # The store's own data (roster, transfers, activity, its 30-day
+        # numbers) is read by signing in as the store, not from the
+        # platform page (owner, 2026-12-04).
+        assert "roster" not in data
+        assert "recent_transfers" not in data
+        assert "stats_30d" not in data
 
     def test_404_for_missing_store(self, client, sa_headers):
         resp = client.get(
@@ -268,9 +245,11 @@ class TestPermissions:
         assert "resources" in data
         assert "actions" in data
         assert "matrix" in data
-        assert "admin" in data["matrix"]
+        # The Admin follows each store's modules: no global row.
+        assert "admin" not in data["matrix"]
+        assert data["roles"] == ["employee"]
         assert "employee" in data["matrix"]
-        assert "owner" in data["matrix"]
+        assert "owner" not in data["matrix"]
 
     def test_update_permissions(self, client, sa_headers):
         cur = client.get(
@@ -300,33 +279,15 @@ class TestDashboard:
     def test_returns_dashboard_data(self, client, sa_headers):
         resp = client.get("/api/v2/superadmin/dashboard", headers=sa_headers)
         assert resp.status_code == 200
-        data = resp.json()
-        assert "total_stores" in data
-        assert "estimated_mrr" in data
-        assert "signup_labels" in data
-        assert "plan_dist" in data
-        assert "activity" in data
-        assert "mrr_trend" in data
+        # The five store counts and nothing else: revenue, signups,
+        # churn, volume and activity left the dashboard (2026-12-04).
+        assert set(resp.json()) == {
+            "total_stores", "active_count", "trial_count",
+            "paid_count", "inactive_count",
+        }
 
     def test_requires_superadmin(self, client):
         resp = client.get("/api/v2/superadmin/dashboard")
-        assert resp.status_code in (401, 403)
-
-
-class TestSystemHealth:
-    def test_returns_health_data(self, client, sa_headers):
-        resp = client.get("/api/v2/superadmin/system-health", headers=sa_headers)
-        assert resp.status_code == 200
-        data = resp.json()
-        assert "db" in data
-        assert "stripe" in data
-        assert "email" in data
-        assert "queue" in data
-        assert "env" in data
-        assert data["db"]["ok"] is True
-
-    def test_requires_superadmin(self, client):
-        resp = client.get("/api/v2/superadmin/system-health")
         assert resp.status_code in (401, 403)
 
 

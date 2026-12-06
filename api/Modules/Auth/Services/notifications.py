@@ -15,9 +15,9 @@ from api.Modules.Notifications.Services.new_sign_in import wants_new_sign_in
 
 def trial_toggle_applies(db: Session, user: User) -> bool:
     """True when this user's role + store make the Trial-ending
-    reminder relevant — admin / owner role on a store currently
+    reminder relevant — admin role on a store currently
     in trial (``active`` / ``expiring_soon`` / ``grace``)."""
-    if user.role not in ("admin", "owner"):
+    if user.role != "admin":
         return False
     if user.store_id is None:
         return False
@@ -30,18 +30,18 @@ def trial_toggle_applies(db: Session, user: User) -> bool:
 
 
 def locked_day_digest_applies(user: User) -> bool:
-    """True for admins / owners — employees never receive the
+    """True for admins — employees never receive the
     digest so showing them an interactive toggle would be
     misleading. Cross-checked against the eligibility filter in
     ``Notifications.Services.locked_day_digest.eligible_recipients``."""
-    return user.role in ("admin", "owner")
+    return bool(user.role == "admin")
 
 
 def daily_summary_applies(user: User) -> bool:
-    """Same gating as the locked-day digest — admins / owners only.
+    """Same gating as the locked-day digest — admins only.
     Cross-checked against
     ``Notifications.Services.daily_summary.eligible_recipients``."""
-    return user.role in ("admin", "owner")
+    return bool(user.role == "admin")
 
 
 def get_notifications_payload(db: Session, user: User) -> dict[str, Any]:
@@ -91,8 +91,8 @@ def get_notifications_payload(db: Session, user: User) -> dict[str, Any]:
         "notify_store_offline_push": bool(
             getattr(user, "notify_store_offline_push", False),
         ),
-        "high_variance_applies":     user.role in ("owner", "admin", "superadmin"),
-        "store_offline_applies":     user.role in ("owner", "admin", "superadmin"),
+        "high_variance_applies":     user.role in ("admin", "superadmin"),
+        "store_offline_applies":     user.role in ("admin", "superadmin"),
         "role":                      user.role or "",
     }
 

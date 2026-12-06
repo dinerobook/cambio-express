@@ -32,6 +32,7 @@ from api.Modules.Auth.Services.jwt_issuer import (
 )
 from api.Modules.Auth.Services.totp import (
     is_enrolled,
+    local_2fa_off,
     needs_totp,
 )
 from typing import Any
@@ -103,8 +104,8 @@ class StoreDisabledError(AuthenticationError):
 
 
 def _require_store_open(db: Session, user: User) -> None:
-    """Refuse a store-scoped login whose store is disabled. Owners
-    and the superadmin pass (see ``store_access``)."""
+    """Refuse a store-scoped login whose store is disabled. The
+    superadmin passes (see ``store_access``)."""
     from api.Modules.Auth.Services.store_access import (
         user_locked_out_by_store,
     )
@@ -142,13 +143,17 @@ class AmbiguousLoginError(Exception):
 
 def _issue_full_login(user: User, db: Session) -> LoginResult:
     _require_store_open(db, user)
+    # The own store, or an open store the person is a member of when
+    # their own store is disabled (``members.sign_in_store``).
+    from api.Modules.Auth.Services.members import sign_in_store
+    store_id, role = sign_in_store(db, user)
     perms = permissions_for(
-        user.role, db, store_id=user.store_id, user_id=user.id,
+        role, db, store_id=store_id, user_id=user.id,
     )
     issuer = JWTIssuer(
         sub=user.id,
-        role=user.role,
-        store_id=user.store_id,
+        role=role,
+        store_id=store_id,
         permissions=perms,
         full_name=user.full_name or "",
         username=user.username,
@@ -157,8 +162,8 @@ def _issue_full_login(user: User, db: Session) -> LoginResult:
     return LoginResult(
         access_token=token,
         user_id=user.id,
-        role=user.role,
-        store_id=user.store_id,
+        role=role,
+        store_id=store_id,
         username=user.username,
         full_name=user.full_name or "",
         permissions=perms,
@@ -168,7 +173,8 @@ def _issue_full_login(user: User, db: Session) -> LoginResult:
 def _maybe_pending_2fa(db: Session, user: User) -> LoginPendingResult | None:
     """If `user` is in a TOTP-required role, gate the login behind
     the 2FA hop. Returns a pending result, or None if no 2FA hop is
-    needed (caller mints a full access token).
+    needed (caller mints a full access token): the role needs no 2FA,
+    or `local_2fa_off()` (a developer's computer, never live).
 
     Two pending shapes:
     - `enroll_required=False` (already enrolled) — SPA goes to
@@ -177,6 +183,10 @@ def _maybe_pending_2fa(db: Session, user: User) -> LoginPendingResult | None:
       SPA goes to /app/login/2fa/enroll to mint a secret + scan QR.
     """
     if not needs_totp(user):
+        return None
+    if local_2fa_off():
+        # Local computer only (`LOCAL_2FA_OFF=1`, never on a deployed
+        # server): the password alone signs the superadmin in.
         return None
     _require_store_open(db, user)
     from api.Modules.Auth.Models import RecoveryCode

@@ -15,7 +15,7 @@ import { englishLeftovers } from "../test/i18n";
 // The personal account pages (and the store's referral page). Pinned
 // for each: the server's data renders, a failed load offers a retry,
 // the write succeeds with a toast or shows the server's refusal, and
-// the role gates (referrals: store admin/owner; tickets: superadmin
+// the role gates (referrals: store admin; tickets: superadmin
 // goes to the platform inbox).
 
 const push = vi.hoisted(() => ({
@@ -258,11 +258,11 @@ describe("AdminReferrals", () => {
     expect(screen.getByRole("link", { name: /See plans/ })).toBeInTheDocument();
   });
 
-  it("refuses an employee", () => {
-    signInAs({ role: "employee" });
+  it("refuses someone without the Billing box", () => {
+    signInAs({ role: "employee", without: ["billing.update"] });
     mockFetch({ "GET /api/v2/admin/referrals": { body: REF } });
     renderRoute(<AdminReferrals />);
-    expect(screen.getByText("You need a store-admin sign-in to manage referrals.")).toBeInTheDocument();
+    expect(screen.getByText("Referrals need the Billing permission.")).toBeInTheDocument();
   });
 
   it("offers a retry on any other failure", async () => {
@@ -397,8 +397,8 @@ describe("Account pages in Spanish", () => {
     expect(await screen.findByText("Active los referidos con un plan de pago")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver planes →" })).toBeInTheDocument();
     unmount();
-    signInAs({ role: "employee" });
+    signInAs({ role: "employee", without: ["billing.update"] });
     renderRoute(<AdminReferrals />);
-    expect(screen.getByText(/Necesita entrar como administrador/)).toBeInTheDocument();
+    expect(screen.getByText(/necesitan el permiso de facturación/)).toBeInTheDocument();
   });
 });

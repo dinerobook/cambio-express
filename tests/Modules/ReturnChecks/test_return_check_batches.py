@@ -441,7 +441,7 @@ def test_admin_deletes_a_mistaken_check_and_it_leaves_lists_and_tracking(client,
 
 
 def test_deleting_a_written_off_check_takes_it_out_of_that_months_pl(client, test_store_id):
-    from api.Modules.Owners.Services.return_checks import writeoff_total
+    from api.Modules.ReturnChecks.Services.rollups import writeoff_total
     nov = (date(2026, 11, 1), date(2026, 11, 30))
     with db_session():
         rid = _seed_rc(test_store_id, customer_name="Mistake", amount=700.0,

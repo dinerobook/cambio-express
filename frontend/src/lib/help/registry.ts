@@ -167,7 +167,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     title: "Anti-buddy-punching (passkey + geofence)",
     keywords: "buddy punch passkey webauthn geofence location anti-fraud",
     body:
-      "<p>Two opt-in gates on Settings → Time clock prevent "
+      "<p>Two opt-in gates on Store settings → General prevent "
       + "cashier A from punching for cashier B: the "
       + "<strong>passkey</strong> gate makes every punch require "
       + "a fresh Windows Hello / Touch ID prompt against the "
@@ -179,7 +179,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     title: "Enroll a cashier's passkey",
     keywords: "passkey enrollment register fingerprint face id",
     body:
-      "<p>Open Finance → Punch credentials, pick the cashier from "
+      "<p>Open People → Punch credentials, pick the cashier from "
       + "the dropdown, then click <strong>Register</strong>. The "
       + "browser will prompt for Touch ID / Windows Hello / a "
       + "security key. One passkey per cashier — re-register to "
@@ -196,7 +196,7 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     keywords: "customer sender add lookup phone search",
     body:
       "<p>On the New Transfer form, start typing the sender's name "
-      + "or phone. Matches across every store the owner runs "
+      + "or phone. Matches across the stores linked to yours "
       + "(\"sibling stores\"), so a repeat sender at Store A "
       + "auto-populates at Store B. New customers get created "
       + "automatically when the form is saved.</p>",
@@ -207,16 +207,14 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     keywords: "csv export download tax report transfer data",
     body:
       "<p>Go to Reports → pick the report you want, set the date "
-      + "range, then click <strong>Download CSV</strong>. The same "
-      + "endpoint works under <code>/owner/reports/*</code> for "
-      + "multi-store owners.</p>",
+      + "range, then click <strong>Download CSV</strong>.</p>",
     deepLink: { label: "Open reports", to: "/reports" },
   },
   {
     title: "Tax export (yearly)",
     keywords: "tax export 1099 year end statement irs annual",
     body:
-      "<p>Settings → Data export → pick a year. Generates a "
+      "<p>Reports → Data export → pick a year. Generates a "
       + "single zip per store with every transfer, daily book "
       + "line, and monthly P&L for the year. Useful for the "
       + "accountant at year-end.</p>",
@@ -301,11 +299,11 @@ export const HELP_REGISTRY: readonly HelpEntry[] = [
     title: "Upgrade my plan",
     keywords: "plan upgrade subscribe basic pro stripe billing",
     body:
-      "<p>Settings → Subscription → pick a plan and click "
+      "<p>Setup → Store settings → Billing → pick a plan and click "
       + "<strong>Subscribe</strong>. We use Stripe Checkout for "
       + "the hosted flow. Coupon / referral codes go in the "
       + "Stripe page if you have one.</p>",
-    deepLink: { label: "Open subscription", to: "/admin/subscription" },
+    deepLink: { label: "Open subscription", to: "/settings/billing" },
   },
   {
     title: "What happens when my trial ends?",

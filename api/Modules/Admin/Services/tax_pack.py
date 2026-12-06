@@ -181,7 +181,7 @@ def _customers_csv(db: Session, store_id: int, year: int) -> str:
     fees. Useful as a starting point for 1099-MISC reporting.
     Walk-in transfers (no Customer link) are bucketed as
     ``(walk-in)``. Canceled / Rejected transfers are excluded."""
-    from api.Modules.Owners.Services import OWNER_TRANSFER_EXCLUDED
+    from api.Modules.Transfers.Models import EXCLUDED_TRANSFER_STATUSES
     rows = (
         db.query(
             Transfer.customer_id,
@@ -194,7 +194,7 @@ def _customers_csv(db: Session, store_id: int, year: int) -> str:
             Transfer.store_id == store_id,
             Transfer.send_date >= date(year, 1, 1),
             Transfer.send_date <= date(year, 12, 31),
-            Transfer.status.notin_(OWNER_TRANSFER_EXCLUDED),
+            Transfer.status.notin_(EXCLUDED_TRANSFER_STATUSES),
             Transfer.is_send,  # a payout is cash out, not volume
         )
         .group_by(Transfer.customer_id, Transfer.sender_name)

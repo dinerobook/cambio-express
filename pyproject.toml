@@ -63,17 +63,11 @@ files = [
     # ── api/Modules/TimeClock ────────────────────────────────
     "api/Modules/TimeClock/Repositories/employees.py",
     "api/Modules/TimeClock/Repositories/history.py",
-    # ── api/Modules/Owners ───────────────────────────────────
-    "api/Modules/Owners/Repositories/connect_codes.py",
-    "api/Modules/Owners/Repositories/store_links.py",
-    "api/Modules/Owners/Repositories/stores.py",
-    "api/Modules/Owners/Repositories/users.py",
     # ── api/Modules/Superadmin ───────────────────────────────
     "api/Modules/Superadmin/Repositories/audit.py",
     "api/Modules/Superadmin/Repositories/discounts.py",
     "api/Modules/Superadmin/Repositories/stores.py",
     "api/Modules/Superadmin/Repositories/users.py",
-    "api/Modules/Superadmin/Repositories/webhooks.py",
     "api/Modules/Admin/Repositories/users.py",
     "api/Modules/Admin/Requests/addons.py",
     "api/Modules/Admin/Requests/audit_log.py",
@@ -102,6 +96,11 @@ files = [
     "api/Modules/Auth/Requests/sessions.py",
     "api/Modules/Auth/Services/identity.py",
     "api/Modules/Auth/Services/jwt_issuer.py",
+    "api/Modules/Auth/Services/members.py",
+    "api/Modules/Auth/Services/owner_conversion.py",
+    "api/Modules/Staff/Services/support_conversion.py",
+    "api/Core/Permissions/admin_modules.py",
+    "api/Core/Permissions/split_resources.py",
     "api/Modules/Auth/Services/notifications.py",
     "api/Modules/Auth/Services/passkey.py",
     "api/Modules/Auth/Services/password_change.py",
@@ -138,7 +137,6 @@ files = [
     "api/Modules/Billing/Services/addons_catalog.py",
     "api/Modules/Billing/Services/config.py",
     "api/Modules/Billing/Services/feature_flags.py",
-    "api/Modules/Billing/Services/health.py",
     "api/Modules/Billing/Services/plans.py",
     "api/Modules/Billing/Services/portal.py",
     "api/Modules/Billing/Services/retention.py",
@@ -203,10 +201,6 @@ files = [
     "api/Modules/Developer/Controllers/__init__.py",
     "api/Modules/Developer/Requests/__init__.py",
     "api/Modules/Developer/Services/__init__.py",
-    # ── api/Modules/Owners ───────────────────────────────────
-    "api/Modules/Owners/Services/bulk_users.py",
-    "api/Modules/Owners/Services/cross_store.py",
-    "api/Modules/Owners/Services/dashboard.py",
     # ── api/Modules/PosImport ────────────────────────────────
     # The movement-report parser (G-7). Its ingest sibling reads
     # Column-typed models (api/CLAUDE.md "Known traps") and stays out.
@@ -265,5 +259,10 @@ files = [
     "api/Modules/Transfers/Services/tax.py",
     "api/Modules/ReportImport/Services/intermex.py",
     "api/Modules/ReportImport/Services/commit.py",
+    # Platform staff (the Services module touches the Column-style User).
+    "api/Modules/Staff/Models/__init__.py",
+    "api/Modules/Staff/Services/areas.py",
+    "api/Modules/Staff/Requests/__init__.py",
+    "api/Modules/Staff/Controllers/__init__.py",
     "scripts/dump_schema_doc.py",
 ]

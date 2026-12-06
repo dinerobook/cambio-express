@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 
 import { canAccess } from "../../lib/access";
@@ -40,8 +40,33 @@ export function TabsBar({
    *  last tab ("Money orders") was reachable only by a 4px scrollbar. */
   wrap?: boolean;
 }) {
+  const ref = useRef<HTMLElement>(null);
+  // On a phone the strip scrolls sideways: bring the open tab into
+  // view, so Settings → Billing never opens with "Billing" off-screen
+  // and no sign of which tab this is (QA, 2026-12-03). Only the strip
+  // scrolls, never the page. Watches the tabs' own active marks, so it
+  // follows a route change and a state tab alike.
+  useLayoutEffect(() => {
+    const bar = ref.current;
+    if (!bar || wrap) return;
+    const reveal = () => {
+      const active = bar.querySelector<HTMLElement>('[aria-current="page"], [aria-selected="true"]');
+      if (!active) return;
+      const b = bar.getBoundingClientRect();
+      const a = active.getBoundingClientRect();
+      if (a.left < b.left) bar.scrollLeft -= b.left - a.left + 16;
+      else if (a.right > b.right) bar.scrollLeft += a.right - b.right + 16;
+    };
+    reveal();
+    const watch = new MutationObserver(reveal);
+    watch.observe(bar, {
+      subtree: true, childList: true,
+      attributes: true, attributeFilter: ["aria-current", "aria-selected"],
+    });
+    return () => watch.disconnect();
+  }, [wrap]);
   return (
-    <nav className={wrap ? `${styles.bar} ${styles.barWrap}` : styles.bar} role="tablist">
+    <nav ref={ref} className={wrap ? `${styles.bar} ${styles.barWrap}` : styles.bar} role="tablist">
       {children}
     </nav>
   );

@@ -88,6 +88,9 @@ def warn_default_signing_secret(
 LATER_RESOURCES: tuple[str, ...] = (
     "lottery", "day_close", "catalog", "day_lock", "bank_dismiss",
     "check_cashing", "check_cashing_manage",
+    "departments", "chart_of_accounts", "fuel_setup",
+    "register_connection", "tv_display", "roles", "payroll",
+    "billing", "support_tickets",
 )
 
 _SEED_MARKER = "casbin_seeded:{resource}"
@@ -201,6 +204,36 @@ def init_db(logger: Optional[logging.Logger] = None) -> None:
         try:
             from api.Core.Permissions import seed_defaults as _seed_casbin
             _seed_casbin()
+            # Before the new resources' defaults: whoever held the old
+            # area keeps the same access through the new box.
+            from api.Core.Permissions.split_resources import (
+                split_store_boxes,
+            )
+            split_store_boxes(session, log)
             seed_new_resources(session, log)
         except Exception as exc:
             log.warning("Casbin seed skipped: %s", exc)
+
+        # No "owner" role any more (owner, 2026-12-04): every owner
+        # login becomes an Admin of each store it owns. A no-op once
+        # none is left; after the Casbin seed, which it reads.
+        try:
+            from api.Modules.Auth.Services.owner_conversion import (
+                convert_owners_to_admins,
+            )
+            convert_owners_to_admins(session, log)
+        except Exception as exc:
+            session.rollback()
+            log.warning("Owner to admin conversion skipped: %s", exc)
+
+        # No "support" role any more (owner, 2026-12-05): every
+        # support login becomes staff with a tickets-only Support
+        # role. A no-op once none is left.
+        try:
+            from api.Modules.Staff.Services.support_conversion import (
+                convert_support_to_staff,
+            )
+            convert_support_to_staff(session, log)
+        except Exception as exc:
+            session.rollback()
+            log.warning("Support to staff conversion skipped: %s", exc)

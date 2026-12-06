@@ -30,18 +30,13 @@ def resolve_store_scope(claims: dict[str, Any]) -> int:
     """
     sid = claims.get("store_id")
     if sid is None:
-        role = claims.get("role", "")
-        if role == "owner":
-            detail = (
-                "This endpoint requires a store scope. "
-                "Use the /owner/* endpoints instead."
-            )
-        else:
-            detail = (
+        raise HTTPException(
+            status_code=403,
+            detail=(
                 "JWT does not carry a store scope. "
                 "Sign in to a specific store first."
-            )
-        raise HTTPException(status_code=403, detail=detail)
+            ),
+        )
     return int(sid)
 
 
@@ -85,10 +80,18 @@ def has_permission(claims: dict[str, Any], resource: str, action: str) -> bool:
         return True
     from api.Core.Permissions import check_permission
     sub = claims.get("sub")
-    return check_permission(
+    if not check_permission(
         claims.get("role", ""), claims.get("store_id"), resource, action,
         user_id=int(sub) if sub is not None else None,
-    )
+    ):
+        return False
+    # A staff user signed in as this login gets only what the login
+    # may do AND what their staff role's Store tab allows (owner,
+    # 2026-12-02: "common"), read live. The superadmin's sign-in has
+    # no such limit.
+    from api.Modules.Staff.Services import impersonation_store_limit
+    limit = impersonation_store_limit(claims)
+    return limit is None or (resource, action) in limit
 
 
 def require_permission(

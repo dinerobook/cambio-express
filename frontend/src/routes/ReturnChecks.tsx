@@ -9,7 +9,7 @@ import { getCurrentIdentity } from "../lib/auth";
 import { csvDate, formatDate } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  Button, ButtonLink, Card, DataTable, Empty, Field, Input, PageHeader,
+  Button, Card, DataTable, Empty, Field, Input, PageHeader,
   PageShell, Pill, Select, type CsvColumn, type DataColumn,
 } from "../components/ui";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
@@ -48,21 +48,21 @@ function returnCheckColumns(t: Translate): DataColumn<ReturnCheckRow>[] {
     render: (r) => r.company_name || "—", csv: (r) => r.company_name },
   {
     key: "check", header: t("returnCheck.checkNumberShort"), sortKey: "check",
-    render: (r) => <span className={styles.mono}>{r.check_number || "—"}</span>,
+    render: (r) => <span className="ds-mono">{r.check_number || "—"}</span>,
     csv: (r) => r.check_number,
   },
   { key: "bank", header: t("returnCheck.bank"), sortKey: "bank", render: (r) => r.payer_bank || "—",
     csv: (r) => r.payer_bank },
   {
     key: "amount", header: t("dash.amount"), align: "right", sortKey: "amount", sortFirst: "desc",
-    render: (r) => <span className={styles.mono}>{fmtMoney2(r.amount)}</span>,
+    render: (r) => <span className="ds-mono">{fmtMoney2(r.amount)}</span>,
     csv: (r) => csvMoney(r.amount),
   },
   {
     key: "recovered", header: t("returnCheck.statusRecovered"), align: "right",
     render: (r) => (
       <span>
-        <span className={r.recovered_total >= r.amount + r.return_check_fee ? styles.recoveredFull : styles.mono}>
+        <span className={r.recovered_total >= r.amount + r.return_check_fee ? styles.recoveredFull : "ds-mono"}>
           {fmtMoney2(r.recovered_total)}
         </span>
         {r.payment_count > 0 && (
@@ -74,16 +74,6 @@ function returnCheckColumns(t: Translate): DataColumn<ReturnCheckRow>[] {
   },
   { key: "status", header: t("transfer.status"), sortKey: "status", render: (r) => <ReturnCheckStatusPill status={r.status} />,
     csv: (r) => returnCheckStatusLabel(r.status) },
-  {
-    // The explicit, discoverable action; the whole row opens the
-    // same page for a cashier who taps any cell.
-    key: "edit", header: "", label: "", align: "right",
-    render: (r) => (
-      <ButtonLink to={`/return-checks/${r.id}/edit`} tone="secondary" size="sm">
-        {t("returnCheck.editOrPay")}
-      </ButtonLink>
-    ),
-  },
   ];
 }
 

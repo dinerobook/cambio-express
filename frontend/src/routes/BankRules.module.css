@@ -1,4 +1,4 @@
-/* Page-specific styles for BankRules.tsx — the sentence list. */
+/* Page-specific styles for BankRules.tsx — the rules table's cells. */
 
 .headerActions {
   display: flex;
@@ -7,47 +7,9 @@
   flex-wrap: wrap;
 }
 
-.toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.75rem;
-}
-
 .count {
   font-family: var(--db-font-display);
   font-weight: 600;
-}
-
-.search {
-  max-width: 18rem;
-}
-
-.list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
-
-.rule {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 0.75rem 1rem;
-  align-items: center;
-  padding: 0.75rem 0.9rem;
-  border: 1px solid var(--db-border);
-  border-radius: 0.75rem;
-  background: var(--db-surface);
-  transition: border-color 150ms ease, transform 150ms ease;
-}
-
-.rule:hover {
-  border-color: var(--db-border-strong);
 }
 
 .ruleDisabled {
@@ -87,34 +49,4 @@
 .name {
   color: var(--db-text);
   font-weight: 500;
-}
-
-.actions {
-  white-space: nowrap;
-}
-
-.templatesTitle {
-  margin: 0;
-  font-family: var(--db-font-display);
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-@media (max-width: 40rem) {
-  .rule {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  .actions {
-    grid-column: 1 / -1;
-    justify-self: end;
-  }
-  .search {
-    max-width: none;
-    width: 100%;
-  }
-}
-
-.hint {
-  font-size: 0.85rem;
-  color: var(--db-text-muted);
 }

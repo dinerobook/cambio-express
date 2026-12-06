@@ -1,7 +1,7 @@
 """Drilldown migration Batch 1 — sales-by-{company,service-type,employee}
 and cashier-productivity move to React.
 
-GET /reports/<slug> + GET /owner/reports/<slug> 301 to /app/*.
+GET /reports/<slug> 301 to /app/*.
 CSV exports (/reports/<slug>.csv) stay on Flask as direct
 downloads. The data envelope is fetched by the SPA from
 /api/v2/reports/<api-slug>.
@@ -56,34 +56,6 @@ def test_admin_drilldown_csv_routes_on_fastapi(client, test_store_id):
             f"slug={flask_slug} {resp.get_data(as_text=True)[:200]}"
         )
         assert resp.mimetype == "text/csv", f"slug={flask_slug}"
-
-
-def test_owner_drilldown_routes_redirect_to_spa(client):
-    """Owner-side mirror routes 301 the GET to /app/owner/reports/<slug>."""
-    from api.Modules.Tenancy.Models import Store, StoreOwnerLink, User
-    from tests._app import db
-    with db_session():
-        s = Store(name="Drilldown Owner Store",
-                  slug="drilldown-owner-store", plan="pro",
-                  billing_cycle="monthly")
-        db.session.add(s); db.session.commit()
-        sid = s.id
-        o = User(username="drilldown-owner@x.com",
-                 full_name="Drilldown Owner",
-                 role="owner", store_id=None)
-        o.set_password("ownerpass123")
-        db.session.add(o); db.session.commit()
-        oid = o.id
-        db.session.add(StoreOwnerLink(owner_id=oid, store_id=sid))
-        db.session.commit()
-    for flask_slug, _api_slug in _MIGRATED_BATCH:
-        resp = client.get(
-            f"/owner/reports/{flask_slug}", follow_redirects=False,
-        )
-        assert resp.status_code == 301, f"slug={flask_slug}"
-        assert resp.headers["Location"] == f"/app/owner/reports/{flask_slug}", (
-            f"slug={flask_slug}"
-        )
 
 
 def test_drilldown_redirect_preserves_period_query_string(

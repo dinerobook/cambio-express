@@ -15,7 +15,7 @@ from api.Core.Database import get_db
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services import resolve_store_scope
 from api.Modules.Auth.Services.principal import (
-    require_permission, revoke_refresh_tokens,
+    has_permission, require_permission, revoke_refresh_tokens,
 )
 from api.Core.Permissions.matrix_update import (
     PermissionMatrixBody, ResetRoleBody, RoleMatrixBody,
@@ -25,7 +25,7 @@ from api.Core.Permissions.matrix_update import (
 from api.Modules.Admin.Requests.responses import (
     AccessRoleDeleteResponse, AccessRoleListResponse,
     AccessRoleMembersResponse, AccessRoleRow, AccessRoleUpdateResponse,
-    RedeemConnectCodeResponse, SubscriptionSummaryResponse,
+    SubscriptionSummaryResponse,
     UserRoleAssignmentResponse,
 )
 from api.Modules.Admin.Requests.roles import (
@@ -158,12 +158,13 @@ def _to_row(s) -> StoreInfoRow:
 
 
 def _sees_referrals(claims: dict[str, Any]) -> bool:
-    """Referrals are the store admin's business (an owner signed
-    into a store carries role ``admin`` too). Employees can hold
-    ``settings.read`` for store info, so the permission alone is not
-    enough: they must never get the referral code or the $100 badge.
+    """The referral code and the $100 badge go with the Billing box
+    (they were the store admin's alone before it existed). Employees
+    can hold ``settings.read`` for store info, which is not enough.
     Mirrors ``/settings/referrals`` in ``frontend/src/lib/access.ts``."""
-    return claims.get("role") == "admin"
+    return claims.get("role") in ("admin", "employee") and has_permission(
+        claims, "billing", "update",
+    )
 
 
 @router.get("/store-info", response_model=StoreInfoResponse)
@@ -246,9 +247,8 @@ def update_store_info_route(
 
 
 def _require_can_manage(claims: dict[str, Any], user: User) -> None:
-    """403 when the target outranks the actor (an admin editing the
-    owner's row, an employee with the Team permission editing an
-    admin). Self-edits are governed by the self-edit guards."""
+    """403 when the target outranks the actor (an employee with the
+    Team permission editing an admin). Self-edits are governed by the self-edit guards."""
     from api.Core.Permissions.ranks import can_manage
     sub = claims.get("sub")
     if sub is not None and int(sub) == user.id:
@@ -646,7 +646,7 @@ def subscription_summary_route(
     Mirrors the legacy /admin/subscription Jinja context so the
     SPA can render the page without a second round-trip.
     """
-    require_permission(claims, "settings", "read")
+    require_permission(claims, "billing", "update")
     sid = resolve_store_scope(claims)
     store = find_store(db, sid)
     if store is None:
@@ -760,7 +760,7 @@ def list_addons_route(
     its is_active flag. has_paid_plan tells the SPA whether the
     Toggle button should be enabled — add-ons require an active
     Basic or Pro subscription per the legacy contract."""
-    require_permission(claims, "settings", "read")
+    require_permission(claims, "billing", "update")
     sid = resolve_store_scope(claims)
     from api.Modules.Billing.Services import (
         ADDONS_CATALOG,
@@ -794,7 +794,7 @@ def toggle_addon_route(
     legacy /admin/subscription/addons/<key> form. Requires an
     active paid plan; coming-soon add-ons can be requested but
     not flipped on."""
-    require_permission(claims, "settings", "update")
+    require_permission(claims, "billing", "update")
     sid = resolve_store_scope(claims)
     from api.Modules.Billing.Services import (
         ADDONS_CATALOG,
@@ -1025,7 +1025,18 @@ def export_admin_audit_log_csv_route(
 # ── Per-store user management ───────────────────────────────
 
 
-def _user_row(u, claims: dict[str, Any] | None = None) -> AdminUserRow:
+def _last_admin_id(db: Session, store_id: int) -> int | None:
+    """The id of the store's only active Admin, or None when it has
+    several (or none)."""
+    from api.Modules.Auth.Services.members import store_admin_ids
+    ids = store_admin_ids(db, store_id)
+    return next(iter(ids)) if len(ids) == 1 else None
+
+
+def _user_row(
+    u, claims: dict[str, Any] | None = None,
+    last_admin_id: int | None = None,
+) -> AdminUserRow:
     # module_access CSV → list: NULL = None (all store modules),
     # "" = [] (none of the optional modules) — see U-3 semantics
     # on the User model.
@@ -1050,6 +1061,7 @@ def _user_row(u, claims: dict[str, Any] | None = None) -> AdminUserRow:
         store_role_id=getattr(u, "store_role_id", None),
         store_role_name=_role_name_for(u),
         can_manage=_can_manage(claims, u) if claims else True,
+        is_last_admin=(last_admin_id is not None and u.id == last_admin_id),
     )
 
 
@@ -1134,7 +1146,10 @@ def list_users_route(
     rows = list_store_users(db, store_id)
     from api.Core.Permissions.ranks import assignable_roles
     return AdminUserListResponse(
-        rows=[_user_row(u, claims) for u in rows],
+        rows=[
+            _user_row(u, claims, _last_admin_id(db, store_id))
+            for u in rows
+        ],
         assignable_roles=assignable_roles(claims),
     )
 
@@ -1241,7 +1256,9 @@ def get_user_route(
     user = find_store_user(db, store_id, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
-    return AdminUserDetailResponse(user=_user_row(user, claims))
+    return AdminUserDetailResponse(
+        user=_user_row(user, claims, _last_admin_id(db, store_id)),
+    )
 
 
 @router.patch(
@@ -1267,6 +1284,7 @@ def update_user_route(
     fields = body.model_dump(exclude_unset=True)
     if fields.get("role") is not None:
         _require_assignable_role(claims, fields["role"])
+    _refuse_removing_last_admin(db, claims, store_id, user, fields)
     actor_id_raw = claims.get("sub")
     actor_id = int(actor_id_raw) if actor_id_raw is not None else None
     standing_before = (user.role, bool(user.is_active))
@@ -1316,6 +1334,16 @@ def update_user_route(
         f"updated user {user.username!r} "
         f"({', '.join(changed_keys) or 'no changes'})"
     )
+    if standing_before[0] == "admin" and (
+        user.role != "admin" or not user.is_active
+    ):
+        # Removing an Admin is its own line in the activity log
+        # (owner, 2026-12-04).
+        summary = (
+            f"removed Admin {user.username!r} "
+            + ("(login switched off)" if not user.is_active
+               else f"(now {user.role})")
+        )
     _audit_user_action(
         db, claims=claims, action="update",
         target_user=user, summary=summary,
@@ -1330,7 +1358,38 @@ def update_user_route(
     ):
         revoke_refresh_tokens(db, user_id=user.id)
     db.commit()
-    return _user_row(user, claims)
+    return _user_row(user, claims, _last_admin_id(db, store_id))
+
+
+LAST_ADMIN_MESSAGE = (
+    "This is the store's last Admin. Only the DineroBook platform "
+    "can remove them."
+)
+
+
+def _refuse_removing_last_admin(
+    db: Session, claims: dict[str, Any], store_id: int, user: Any,
+    fields: dict[str, Any],
+) -> None:
+    """A store always keeps at least one Admin; the store side can
+    never change the last one's role or switch their login off. Only
+    the superadmin can (owner, 2026-12-04). Editing yourself is the
+    self-edit guard's business (``SelfDemotionError``)."""
+    if (user.role or "") != "admin":
+        return
+    if str(claims.get("sub")) == str(user.id):
+        return
+    demoted = fields.get("role") not in (None, "admin")
+    switched_off = fields.get("is_active") is False
+    if not (demoted or switched_off):
+        return
+    from api.Modules.Auth.Services.members import is_last_admin
+    if is_last_admin(db, store_id, int(user.id)):
+        field = "role" if demoted else "is_active"
+        raise HTTPException(
+            status_code=409,
+            detail={"field_errors": {field: LAST_ADMIN_MESSAGE}},
+        )
 
 
 # ── Per-user permission overlays (R-1) ─────────────────────
@@ -1482,7 +1541,7 @@ def get_admin_referrals_route(
     Lazily mints a ReferralCode if missing (per CLAUDE.md
     invariant #12 — paid plans only; trial → 409). Powers
     /app/account/referrals."""
-    require_permission(claims, "settings", "read")
+    require_permission(claims, "billing", "update")
     store_id = resolve_store_scope(claims)
     if not _sees_referrals(claims):
         raise HTTPException(
@@ -1530,7 +1589,7 @@ def get_store_permissions_route(
 ) -> dict:
     """Get the effective permission matrix for this store.
     Shows per-store overrides if any, else global defaults."""
-    require_permission(claims, "settings", "read")
+    require_permission(claims, "roles", "read")
     sid = resolve_store_scope(claims)
     from api.Core.Permissions import get_permission_matrix
     return get_permission_matrix(
@@ -1550,7 +1609,7 @@ def update_store_permissions_route(
     """Replace the per-store matrix of one or more roles. A store
     admin (or the owner working in the store) edits the Employee
     row only; the Admin row is the platform's."""
-    require_permission(claims, "settings", "update")
+    require_permission(claims, "roles", "update")
     sid = resolve_store_scope(claims)
     affected = apply_matrix_update(
         db, store_id=sid, matrix=body.matrix,
@@ -1578,7 +1637,7 @@ def reset_store_permissions_route(
     claims: dict = Depends(get_principal),
 ) -> dict:
     """Reset a role's permissions to global defaults (delete all overrides)."""
-    require_permission(claims, "settings", "update")
+    require_permission(claims, "roles", "update")
     sid = resolve_store_scope(claims)
     apply_matrix_reset(
         db, store_id=sid, role=body.role,
@@ -1595,75 +1654,23 @@ def reset_store_permissions_route(
     return get_store_permissions_route(db=db, claims=claims)
 
 
+def _require_roles_list(claims: dict[str, Any]) -> None:
+    """The store's saved roles: Roles & access View, or Users View
+    (whoever gives people a role picks it from this list)."""
+    if has_permission(claims, "roles", "read"):
+        return
+    require_permission(claims, "users", "read")
+
+
 def _editable_roles_for(claims: dict) -> list[str]:
     """Which built-in roles the caller may edit at this store: the
-    Employee row, for a store admin or an owner working in the
-    store (whose token carries role ``admin``). Superadmin edits a
-    store through ``/superadmin/stores/{id}/permissions``, never
-    here, and an employee-rank token has no Settings edit."""
-    return ["employee"] if claims.get("role") in ("admin", "owner") else []
-
-
-# ── Connect-code redemption (store admin) ──────────────────
-
-
-@router.post(
-    "/redeem-connect-code", response_model=None,
-    responses={200: {"model": RedeemConnectCodeResponse}},
-)
-def redeem_connect_code_route(
-    body: dict,
-    db: Session = Depends(get_db),
-    claims: dict = Depends(get_principal),
-) -> dict:
-    """Store admin redeems an owner connect code to link this store
-    to the owner's umbrella. Creates StoreOwnerLink + marks code used."""
-    require_permission(claims, "settings", "update")
-    sid = resolve_store_scope(claims)
-    code_str = (body.get("code") or "").strip().upper()
-    if not code_str:
-        raise HTTPException(status_code=422, detail="Code is required")
-
-    from api.Modules.Tenancy.Models import StoreOwnerLink, User
-    from api.Modules.Owners.Repositories import connect_codes as connect_codes_repo
-    from api.Modules.Owners.Repositories import store_links as store_links_repo
-
-    occ = connect_codes_repo.find_by_code(db, code_str)
-    if occ is None:
-        raise HTTPException(status_code=404, detail="Code not found")
-    if occ.revoked_at is not None:
-        raise HTTPException(status_code=422, detail="Code has been revoked")
-    if occ.used_at is not None:
-        raise HTTPException(status_code=422, detail="Code has already been redeemed")
-    if occ.expires_at and occ.expires_at < utc_now():
-        raise HTTPException(status_code=422, detail="Code has expired")
-
-    existing = store_links_repo.find_link(db, occ.owner_id, sid)
-    if existing:
-        raise HTTPException(status_code=409, detail="Store is already linked to this owner")
-
-    sub = claims.get("sub")
-    link = StoreOwnerLink(owner_id=occ.owner_id, store_id=sid)
-    db.add(link)
-    occ.used_at = utc_now()
-    occ.used_by_user_id = int(sub) if sub else None
-    occ.used_by_store_id = sid
-
-    owner = db.get(User, occ.owner_id)
-    owner_name = (owner.full_name or owner.username or "") if owner else ""
-
-    from api.Core.Audit import audit_operator
-    audit_operator(
-        db, claims,
-        store_id=sid,
-        target_type="store_owner_link",
-        target_id=str(occ.owner_id),
-        target_label=owner_name[:160],
-        action="redeem_owner_connect_code",
-        summary=f"redeemed code {code_str} — linked to owner '{owner_name}'",
-    )
-    db.commit()
-    return {"owner_name": owner_name}
+    Employee row, for a store admin holding Roles & access Edit.
+    Superadmin edits a store through
+    ``/superadmin/stores/{id}/permissions``, never here, and an
+    employee never edits the built-in row they are in."""
+    if claims.get("role") != "admin":
+        return []
+    return ["employee"] if has_permission(claims, "roles", "update") else []
 
 
 # ── Named access roles (R-3) ────────────────────────────────
@@ -1708,7 +1715,7 @@ def list_roles_route(
     """The store's saved access roles, with how many people wear
     each — the count is what makes an edit's blast radius visible
     before you open it."""
-    require_permission(claims, "users", "read")
+    _require_roles_list(claims)
     store_id = resolve_store_scope(claims)
     from api.Core.Permissions import RBAC_ACTIONS, RBAC_RESOURCES
     from api.Modules.Admin.Services.roles import list_roles, member_counts
@@ -1735,7 +1742,7 @@ def role_members_route(
     """Who this edit would affect. The SPA names these people in
     the confirmation before a propagating save — "changes access
     for 6 people" with no names is not a confirmation."""
-    require_permission(claims, "users", "read")
+    _require_roles_list(claims)
     store_id = resolve_store_scope(claims)
     from api.Modules.Admin.Services.roles import (
         RoleNotFoundError, get_role, members,
@@ -1763,7 +1770,7 @@ def create_role_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict:
-    require_permission(claims, "users", "update")
+    require_permission(claims, "roles", "create")
     store_id = resolve_store_scope(claims)
     validate_role_matrix(body.matrix)
     _require_within_ceiling(claims, store_id, matrix=body.matrix)
@@ -1803,7 +1810,7 @@ def update_role_route(
     exists for. The response reports who was affected so the SPA
     can say so rather than claiming a quiet success.
     """
-    require_permission(claims, "users", "update")
+    require_permission(claims, "roles", "update")
     store_id = resolve_store_scope(claims)
     _require_can_manage_role_members(db, claims, store_id, role_id)
     if body.matrix is not None:
@@ -1852,35 +1859,36 @@ def delete_role_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict:
-    """Delete a role. Members KEEP their current access and simply
-    stop being tracked — deleting a label must never change what
-    anyone can do, in either direction."""
-    require_permission(claims, "users", "update")
+    """Delete a role nobody holds. A role still given to someone is
+    a 409 naming them (owner, 2026-12-04): give them another role
+    first."""
+    require_permission(claims, "roles", "delete")
     store_id = resolve_store_scope(claims)
     _require_can_manage_role_members(db, claims, store_id, role_id)
     from api.Modules.Admin.Services.roles import (
-        RoleNotFoundError, delete_role,
+        RoleInUseError, RoleNotFoundError, delete_role,
     )
     try:
-        name, detached = delete_role(db, store_id, role_id)
+        name = delete_role(db, store_id, role_id)
     except RoleNotFoundError:
         raise HTTPException(status_code=404, detail="Role not found")
+    except RoleInUseError as exc:
+        names = ", ".join(_member_label(u) for u in exc.holders)
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"This role is still given to {names}. "
+                "Give them another role first."
+            ),
+        )
     _audit_admin_action(
         db, claims=claims, action="delete_access_role",
         target_type="store_role", target_id=str(role_id),
         target_label=name[:160],
-        summary=(
-            f"deleted access role {name!r} — {len(detached)} member(s) "
-            "kept their access"
-        ),
+        summary=f"deleted access role {name!r}",
     )
     db.commit()
-    return {
-        "deleted": name,
-        "detached": [
-            {"id": u.id, "name": _member_label(u)} for u in detached
-        ],
-    }
+    return {"deleted": name}
 
 
 @router.put(

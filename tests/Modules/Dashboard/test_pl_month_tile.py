@@ -3,7 +3,7 @@
 Store Admins only: the figures leave the server for an Admin who can
 read the Monthly P&L and for nobody else. Not an employee (even one
 granted the P&L), not an Admin whose access takes the P&L away, not
-an owner or an accountant (they have no store dashboard at all). The
+an accountant (no store dashboard at all). The
 numbers are `summarize_monthly`'s, so the tile and /monthly agree, and
 `to_reconcile` is the Bank page's own To reconcile count.
 """
@@ -206,20 +206,6 @@ def test_accountant_gets_no_store_dashboard(client, test_store_id):
                           password="acctpass1234"))
     resp = client.get(SUMMARY, headers=h)
     assert resp.status_code in (403, 404)
-    assert "pl_month" not in resp.get_data(as_text=True)
-
-
-def test_owner_gets_no_store_dashboard(client):
-    from api.Modules.Tenancy.Models import User
-    from tests.conftest import login_owner
-    with db_session():
-        u = User(username="tile-owner", full_name="Owner",
-                 role="owner", store_id=None)
-        u.set_password("ownerpass123")
-        db.session.add(u)
-        db.session.commit()
-    resp = client.get(SUMMARY, headers=_h(login_owner(client, "tile-owner")))
-    assert resp.status_code in (400, 403)
     assert "pl_month" not in resp.get_data(as_text=True)
 
 

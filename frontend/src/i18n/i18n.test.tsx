@@ -42,15 +42,15 @@ const SAME_IN_BOTH: MessageKey[] = [
   // Placeholders and punctuation only.
   "range.label", "pl.rangeLeftOutLine",
   // A brand name, and words Spanish spells the same.
-  "daily.boostMobile", "pl.line.boost_mobile", "rep.total", "rep.totalAch", "ownerBill.colPlan", "intermex.colTotal",
+  "daily.boostMobile", "pl.line.boost_mobile", "rep.total", "rep.totalAch", "intermex.colTotal",
     "sbDay.gal", "fuel.total", "fuel.gal", "fuel.boxOf", "fuel.mixPart", "fuel.grades.namePlaceholder", "posTx.colTicket", "posTx.colTotal", "posTx.tickets", "posTx.ticketTitle", "posTx.cashierNamed", "posTx.galAt", "posTx.at", "posTx.subtotal", "posItems.gallons", "move.no", "inv.colTotal", "invForm.auto", "daily.total", "daily.totalCaps", "daily.totalLabel",
   "posImp.subtotal",
   "transfer.total", "returnCheck.methodZelle", "roles.tabRoles", "roles.no", "payroll.no",
   // An industry code name and a bare "18+" age.
   "dept.colNacs", "dept.agePlus",
   "settings.tabGeneral", "store.planPro", "notify.colControl",
-  "common.no", "saHealth.error", "plan.basic", "plan.pro", "saStores.colPlan",
-  "saAnn.lvl.error", "reportCat.stripe", "reportName.mrr_arr",
+  "common.no", "plan.basic", "plan.pro", "saStores.colPlan",
+  "saAnn.lvl.error", "perm.groupMsb",
   "saUsers.col2fa", "checkCashing.statusNormal", "checkCashing.idMatricula",
   // FinCEN's own abbreviations, the same on the Spanish screen.
   "checkCashing.ctrKindCtr", "checkCashing.ctrKindGto", "checkCashing.ctrTitleShort",
@@ -359,11 +359,11 @@ describe("markup inside a sentence and more stored values", () => {
 describe("roles, permission areas and shift statuses", () => {
   it("names roles in the language; Admin is never called super", () => {
     expect(roleLabel("admin")).toBe("Admin");
-    expect(roleLabel("owner")).toBe("Owner");
     act(() => setLanguage("es"));
     expect(roleLabel("admin")).toBe("Administrador");
     expect(roleLabel("employee")).toBe("Empleado");
-    expect(roleLabel("owner")).toBe("Dueño");
+    // The retired owner role has no name of its own any more.
+    expect(roleLabel("owner")).toBe("owner");
     expect(roleLabel("accountant")).toBe("Contador");
     // Unknown and inherited names show as stored.
     expect(roleLabel("cook")).toBe("cook");
@@ -382,7 +382,7 @@ describe("roles, permission areas and shift statuses", () => {
     const letters = ["create", "read", "update", "delete"].map(actionShort);
     expect(new Set(letters).size).toBe(4);
     expect(groupResources(["transfers", "mystery"])).toEqual([
-      { key: "perm.groupMoneyServices", title: "Servicios de dinero", resources: ["transfers"] },
+      { key: "perm.groupMsb", title: "MSB", resources: ["transfers"] },
       { key: "other", title: "Otros", resources: ["mystery"] },
     ]);
   });

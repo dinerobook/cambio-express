@@ -23,7 +23,7 @@ from typing import Any, Iterable
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
-from api.Modules.Reports.Models import Transfer, _OWNER_TRANSFER_EXCLUDED
+from api.Modules.Reports.Models import Transfer, _EXCLUDED_TRANSFER_STATUSES
 
 
 def period_filters(
@@ -44,7 +44,7 @@ def period_filters(
         Transfer.store_id.in_(list(store_ids)),
         Transfer.send_date >= d_from,
         Transfer.send_date <= d_to,
-        Transfer.status.notin_(_OWNER_TRANSFER_EXCLUDED),
+        Transfer.status.notin_(_EXCLUDED_TRANSFER_STATUSES),
         Transfer.is_send,  # a payout is cash out, not volume
     )
 

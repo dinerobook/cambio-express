@@ -56,8 +56,8 @@ def _auto_return_check_gl(
     db: Session, store_id: int, year: int, month: int,
 ) -> float:
     """Net Return Check (G/L) value for the monthly P&L."""
-    from api.Modules.Owners.Services import return_check_monthly_pl
-    return float(return_check_monthly_pl(db, store_id, year, month) or 0)
+    from api.Modules.ReturnChecks.Services.rollups import monthly_pl
+    return float(monthly_pl(db, store_id, year, month) or 0)
 
 
 def bank_fed_fields(

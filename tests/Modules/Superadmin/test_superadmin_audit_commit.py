@@ -205,19 +205,20 @@ class TestPlatformMutationsAudit:
         assert len(rows) == 1
 
     def test_update_permissions_persists_audit(self, client, sa_headers):
-        # Fetch the live matrix, flip one admin action, and PUT it back
-        # so `affected_roles` is non-empty (the session-revocation +
-        # audit both have to commit in one transaction).
+        # Fetch the live matrix, flip one employee action, and PUT it
+        # back so `affected_roles` is non-empty (the session-revocation +
+        # audit both have to commit in one transaction). The Admin has
+        # no global row: it follows each store's modules.
         got = client.get("/api/v2/superadmin/permissions", headers=sa_headers)
         assert got.status_code == 200
         matrix = got.json()["matrix"]
-        admin = matrix["admin"]
-        resource = next(iter(admin))
-        action = next(iter(admin[resource]))
-        admin[resource][action] = not admin[resource][action]
+        employee = matrix["employee"]
+        resource = next(iter(employee))
+        action = next(iter(employee[resource]))
+        employee[resource][action] = not employee[resource][action]
         resp = client.put(
             "/api/v2/superadmin/permissions",
-            headers=sa_headers, json={"matrix": {"admin": admin}},
+            headers=sa_headers, json={"matrix": {"employee": employee}},
         )
         assert resp.status_code == 200
         rows = _audit_rows("update_permissions", "role_permission")

@@ -59,10 +59,10 @@ export default function RoleEdit() {
   const fromUser = isNew ? Number(params.get("from_user")) || null : null;
 
   // A built-in role (or a new role copied from one) is read from the
-  // store-permissions route, which needs settings.read.
+  // store-permissions route, which needs Roles & access View.
   const needsBuiltin = builtinKey != null
     || isBuiltin(copyFrom);
-  const canReadBuiltin = hasPermission("settings", "read");
+  const canReadBuiltin = hasPermission("roles", "read");
 
   const saved = useAccessRoles();
   const builtin = useBuiltinRoles(canReadBuiltin);
@@ -82,16 +82,16 @@ export default function RoleEdit() {
   const fromUserRow = fromUser != null
     ? users.data?.rows.find((u) => u.id === fromUser) ?? null
     : null;
-  // A built-in row saves through the store-permissions route
-  // (Settings: edit); a saved role through the roles route (Team:
-  // edit). Someone who holds neither sees the grid, not a form the
-  // server would refuse.
+  // Roles & access is its own box (owner, 2026-12-02): Add makes a
+  // role, Edit changes one (a built-in row too, where the server
+  // lists it as editable). Someone without it sees the grid, not a
+  // form the server would refuse.
   const canEditBuiltin = builtinKey != null
     && (builtin.data?.editable_roles.includes(builtinKey) ?? false)
-    && hasPermission("settings", "update");
+    && hasPermission("roles", "update");
   const readOnly = builtinKey != null
     ? !canEditBuiltin
-    : !hasPermission("users", "update");
+    : !hasPermission("roles", savedId != null ? "update" : "create");
 
   /** Where this page's matrix starts — null until the data it
    *  needs has loaded. */
@@ -312,7 +312,9 @@ export default function RoleEdit() {
 
       {draft && (
         <form onSubmit={onSubmit} className={styles.layout}>
-          <Card>
+          {/* No outer card: each part of the grid (MSB, Retail, Money,
+              Store) is its own card. */}
+          <div>
             <div className={styles.grid}>
               {error && <Alert tone="error">{error}</Alert>}
               {readOnly && (
@@ -333,7 +335,7 @@ export default function RoleEdit() {
                 grouped
               />
             </div>
-          </Card>
+          </div>
 
           <aside className={styles.side}>
             <Card>

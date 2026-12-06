@@ -34,7 +34,7 @@ from api.Modules.Announcements.Requests import (
 from api.Modules.Announcements.Services import active_announcements
 from api.Core.Audit import audit_superadmin
 from api.Modules.Auth.Controllers import get_principal
-from api.Modules.Auth.Services import resolve_superadmin_user
+from api.Modules.Staff.Services import require_may_delete, require_platform
 from typing import Any
 from api.Core.Clock import utc_now
 
@@ -149,11 +149,11 @@ def list_route(
     """Every announcement, newest first. Includes inactive + expired
     rows so the superadmin has the full history; the SPA can dim
     the rows where `is_visible` is False."""
-    resolve_superadmin_user(db, claims)
+    require_platform(db, claims, "sa_announcements", "read")
     from api.Modules.Announcements.Models import Announcement
     rows = (
         db.query(Announcement)
-          .order_by(Announcement.created_at.desc())
+          .order_by(Announcement.created_at.desc(), Announcement.id.desc())
           .all()
     )
     targets = _targets_for(db, [a.id for a in rows])
@@ -191,7 +191,10 @@ def create_route(
     `starts_at` is still in the future, so a scheduled announcement
     silently waits until its time arrives. Empty / unparseable
     falls back to "start now"."""
-    user = resolve_superadmin_user(db, claims)
+    user = require_platform(db, claims, "sa_announcements", "create")
+    if body.broadcast:
+        # Emailing everyone is a power of its own.
+        require_platform(db, claims, "sa_announce_email", "update")
     from api.Modules.Announcements.Models import Announcement
     now = utc_now()
     starts_at = _parse_starts_at(body.start_at_iso, fallback=now)
@@ -310,7 +313,7 @@ def toggle_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> AnnouncementResponse:
-    user = resolve_superadmin_user(db, claims)
+    user = require_platform(db, claims, "sa_announcements", "update")
     from api.Modules.Announcements.Models import Announcement
     a = db.query(Announcement).filter(Announcement.id == ann_id).one_or_none()
     if a is None:
@@ -333,11 +336,13 @@ def delete_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> None:
-    user = resolve_superadmin_user(db, claims)
+    user = require_platform(db, claims, "sa_announcements", "delete")
     from api.Modules.Announcements.Models import Announcement
     a = db.query(Announcement).filter(Announcement.id == ann_id).one_or_none()
     if a is None:
         raise HTTPException(status_code=404, detail="Announcement not found")
+    # Delete reaches downward only (api/Modules/Staff).
+    require_may_delete(db, user, a.created_by)
     audit_superadmin(
         db, user, action="delete_announcement",
         target_type="announcement", target_id=str(a.id),

@@ -19,7 +19,6 @@ vi.mock("../api/account", () => ({
   changePassword: vi.fn(), deletePasskey: vi.fn(), registerPasskey: vi.fn(),
   updateProfile: vi.fn(), updateStoreInfo: vi.fn(),
 }));
-vi.mock("../api/owner", () => ({ redeemConnectCode: vi.fn() }));
 
 const fetchMock = vi.fn();
 const createObjectURL = vi.fn(() => "blob:x");

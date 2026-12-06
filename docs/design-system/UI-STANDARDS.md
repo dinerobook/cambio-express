@@ -73,7 +73,7 @@ draws the rest, the same on every screen:
 | Event | Pattern |
 |---|---|
 | Save/mutation succeeded, staying on page | `useToast()` `tone: "success"` |
-| Save succeeded, navigating away | toast FIRST, then navigate (see `SuperadminStoreForm`) |
+| Save succeeded, navigating away | toast FIRST, then navigate (see `StoreFormModal`: it closes, then opens the new store) |
 | Fetch failed (page/table data) | `<ErrorState message onRetry>` — always with retry; never `EmptyState` |
 | Mutation/form failed | `<Alert tone="error">` (root) + `<Field error>` (per-field) |
 | Data loading | list/table routes: `<TableStates>` (skeleton→error→empty); everything else: `<Loading />`. Never bare "Loading…" text, never an info Alert |
@@ -88,8 +88,66 @@ draws the rest, the same on every screen:
 | Where focus lands in a popup | on the first field — not on a label's (i) button (its tip then covered the box) and not on a date box (its calendar then covered the buttons). No field: the first button; only a date box: the card. The kit does this; never set focus by hand |
 | Every button row in a popup | is `<ModalActions>` — a form shown only in popups (`BankRuleForm`, the daily book's box editors) uses it too, never `<FormActions>` or a page-local save row, so Save stays pinned. Passing `<ModalActions>` to `actions=` draws one row, not a row in a row |
 | Tabs inside a popup or a box | `<TabsBar wrap>`: they wrap onto a second line instead of hiding the last tab behind a 4px scrollbar (daily book `BoxTabs`) |
+| A page's tab strip on a phone | scrolls sideways, and `<TabsBar>` scrolls the open tab into view, so Settings → Billing never opens with "Billing" off-screen (QA, 2026-12-03) |
 | The round help button (bottom-right) | nothing the person needs sits under it: `PageShell` leaves 5.5rem at the bottom of every page and a pinned `<FormActions>` bar keeps its right end clear |
 | Form has edits that are not saved | the unsaved-changes guard — see "Unsaved changes" below |
+
+### Popup or page — Add opens a popup
+
+Owner's standard (2026-12-03, from "Add new store" opening
+`/superadmin/stores/new`; made app-wide 2026-12-04 after "Add
+employee" still opened `/app/employees/new`: "Don't just fix the Add
+Employee button in isolation"): **Add always opens a popup on the
+page that lists the thing**, in every portal. Clicking Add never takes
+the person somewhere else, and Cancel never has to find the way back.
+
+The only Adds that keep a page are forms that need the room:
+
+| Add | Why it is a page |
+|---|---|
+| Transfer (`/transfers/new`, and its edit) | running money entry with the customer lookup |
+| ACH batch (`/batches/new`) | the batch picks its transfers from a list |
+| Purchase invoice (`/purchase-invoices/new`) | line items |
+| Returned-check batch (`/return-checks/batches/new`) | one row per check the bank sent back |
+| Role and staff role (`/team/roles/new`, `/superadmin/staff/roles/new`) | a whole permission grid, one card per part |
+| Login (`/admin/users/new`) | the custom-access permission grid |
+| Check cashing customer / company (`/check-cashing/*/new`) | desk-app screens (`DeskPage`) |
+| Daily book, monthly P&L (`/daily/edit`, `/monthly/edit`) | money entry the person works through |
+
+Everything else is a popup: add / edit store (`StoreFormModal`), add
+employee (`EmployeeFormModal`), add returned check
+(`ReturnCheckFormModal`, on the list and on a batch's page with the
+batch preset), staff logins, departments, bank rules, price book items,
+fuel grades, payroll entries, announcements, tickets.
+
+**Editing stays on the record's own page** when that page carries
+more than the form — tabs, history, actions around it: an employee
+(Profile, Payroll, Login), a returned check (status, paybacks), a
+transfer. The popup and that page render the SAME fields component
+(`EmployeeFields`, `ReturnCheckFields`), so they never drift apart.
+
+How the popup is built:
+
+- the form is ONE component (adds, and edits too when editing is
+  equally short: `storeId` null = add);
+- the page mounts it only while open, so each open starts fresh;
+- `<Modal size="md|lg">` (`lg` past about eight fields) with a
+  `<form className="ds-form">` body, fields in `Section`s, and
+  `<ModalActions>` (Cancel, then the primary) as its last child;
+- the Add button sits in the page header with the same `perm` the old
+  link had, so someone who may not add never sees it;
+- on success: toast, refresh the queries the change touches, close.
+  After Add it may open the new thing's page;
+- no unsaved guard: closing a popup is explicit.
+
+An Add popup never has a route of its own. An old `/new` address
+redirects to the list with the popup open (`NavigateToAdd` →
+`?add=1`, read by `useAddPopup`, which also drops it on close and
+never opens for someone without the right). A form that grows past the
+popup becomes a page in the same PR that grows it, with the reason in
+the PR and a line in the table above;
+`src/lib/consistencyGuards.test.ts` fails on any other `/new` page
+route.
 
 ### Unsaved changes — one guard on every form
 
@@ -170,12 +228,12 @@ same tone on every screen:
 | Inactive / off / disabled / archived — NOT red; red is for failures | `neutral` | `Inactive` |
 | Pending / expiring / needs attention | `warning` | — |
 | Failed / rejected / cancelled / destructive | `negative` | — |
-| Informational / secondary identity (owner role, info) | `info` | — |
+| Informational / secondary identity (accountant role, info) | `info` | — |
 
 - Boolean table cells: `Active` / `Inactive` (lifecycle) — never
   `Yes`/`No`, `Disabled`, `✓`, or `—` — except dense matrices, where
   `✓` / `—` is the standard pair.
-- Role pills: `admin → accent`, `employee → neutral`, `owner → info`,
+- Role pills: `admin → accent`, `employee → neutral`,
   `accountant → info` (a secondary, view-only identity);
   the platform roles `superadmin → warning`, `support → info` (never
   red — no role is a failure). One map: `ROLE_TONES` / `roleTone()`
@@ -186,6 +244,35 @@ same tone on every screen:
 - Tone maps shared by 2+ routes live in the API layer next to the
   type (see `TICKET_STATUS_TONES` in `api/support.ts`), not copied
   per route.
+
+### Pills — one box, wraps inside its parent
+
+Every status / tag pill is the kit `<Pill>` (or `<RolePill>` for a
+role, `<BreakdownPills>` for the parts of a figure). Its box is ONE CSS
+rule, `.ds-pill` in `components/ui/ui.css`, which both share:
+
+- `width: fit-content; max-width: 100%; min-width: 0` — it hugs its
+  text, and when its parent is narrower (a phone tile, a link inside a
+  flex row) the words **wrap inside the pill**. Never `max-content` or
+  `white-space: nowrap` on a pill: with them the pill counted its whole
+  sentence as its smallest size, so its flex parent could not shrink it
+  and "320 bank transactions to reconcile" ran out of the dashboard's
+  Monthly P&L tile on a phone (2026-12-01).
+- A word never breaks inside a pill: `overflow-wrap: break-word`,
+  never `anywhere`. With `anywhere` a table column could shrink to one
+  letter and "info" showed as "inf / o" (Announcements, QA
+  2026-12-03); now a column is at least its longest word, and only a
+  word longer than the whole box breaks.
+- Radius `0.75rem`: fully round on one line, a neat capsule on two.
+- A link or button wrapped around a pill gets `min-width: 0;
+  max-width: 100%` so it can shrink with it. `KpiCard` is `min-width:
+  0` itself, so a tile's value and pills wrap inside the tile.
+- Never a page-local rounded tag class (`.statusPill`, `.currentTag`,
+  `.chip`, `.statusBadge`, `.comingPill` were all removed onto
+  `<Pill>`). `lib/consistencyGuards.test.ts` fails on a new fully
+  rounded rule in a page's `.module.css`; the few left are listed there
+  with why (buttons, a removable chip, a count circle, dots, the
+  logged-out chrome's own `StatusPill`).
 
 ### Breakdown pills — the parts of a figure
 
@@ -397,8 +484,8 @@ Known shared components, and what they own:
 |---|---|
 | `MonthCalendar` + `MonthCalendarLegend` | a month grid, cell states, money/variance containment |
 | `PeriodStepper` (+ `shiftMonth` / `addDaysIso` / `mondayOfIso` / `monthRangeIso` / `formatWeekRange` in `lib/datetime`) | a ← / label / → day, week or month bar, its "Previous month" labels, "Today" button, ← / → key handling, or your own month/week arithmetic |
-| `BulkResultsCard` + `useStoreSelection` + `StoreChecklist` (owner bulk actions) | a per-store Store / Status / Notes results table with its own status → pill map, or a hand-rolled "Select all / N of M selected" store picker |
-| `ReportCenterPage` (`components/ReportCenter.tsx`) | a reports landing page with its own list fetch, scope message and load-error card — Reports, owner Reports and Platform reports are one page with three lists |
+| `useStoreSelection` | a hand-rolled "Select all / N of M selected" store picker |
+| `ReportCenterPage` (`components/ReportCenter.tsx`) | a reports landing page with its own list fetch, scope message and load-error card — Reports is one page |
 | `AuditFilterFields` (`components/AuditFilterFields.tsx`) | your own Target / Action selects above an `AuditTable` |
 | `DeskNoStore` (`components/DeskPage.tsx`) | a check cashing page's own "sign in to a store" frame |
 | `CheckPartyList` (`components/CheckPartyList.tsx`) | a check cashing customer / company list page with its own status tabs, search and CSV wiring |
@@ -412,9 +499,10 @@ Known shared components, and what they own:
 | `.ds-input-row` (kit class, `ui.css`; `--end` when the field has a label above it) | an inline `style={{ display: "flex" }}` row of a field and its button ("Detect from address", "Link store") — it never wrapped, so on a phone the button left the card |
 | `pageOf` / `sortRows` (`lib/pagination`) | slicing or sorting a whole list in the browser by hand |
 | `Table`, `TableStates` | small tables inside a form or box (receipt lines, the daily-book boxes) — not list pages |
-| `PermissionMatrixTable` | a per-route permission grid |
-| `RolePermissionsEditor` (`components/RolePermissionsEditor.tsx`) | a page that loads, edits, saves or resets a set of roles' grids — Platform → Permissions, an owner's store permissions and the superadmin store page all render it; give it the endpoint and it brings the grouped grid, the "All" column, "Customized" / "View only" labels, the unsaved-changes bar, a save of only the roles that changed, and the confirmed "Reset to defaults" |
-| `RolePill` (`components/RolePill.tsx`), `roleLabel` (`api/roles.ts`) | `<Pill tone={roleTone(r)}>{r}</Pill>` (it printed "owner" in lower case), a page-local `{ admin: "Admin", … }` map or an inline role-name ternary |
+| `PermissionMatrixTable` | a per-route permission grid. `grouped` draws one card per part of the store (MSB, Retail, Money, Store, then the platform staff groups), each with its own header row, its "N of M on" count and columns that line up card to card (owner, 2026-12-04); never section rows inside one long table |
+| `RolePermissionsEditor` (`components/RolePermissionsEditor.tsx`) | a page that loads, edits, saves or resets a set of roles' grids — Platform → Permissions, a store's Roles & access and the superadmin store page all render it; give it the endpoint and it brings the grouped grid, the "All" column, "Customized" / "View only" labels, the unsaved-changes bar, a save of only the roles that changed, and the confirmed "Reset to defaults" |
+| `STORE_MODULE_GROUPS` / `storeModuleOf` (`lib/storeModules.ts`) | a second list of which permission area or module belongs where. A store's work has four parts, the way its sidebar groups it: MSB, Retail, Money (bank and P&L, used by both) and Store (people, settings, reports). Every permission grid's sections and the superadmin store page's "Modules & permissions" tabs (each tab: that part's switches, then its permissions through `RolePermissionsEditor show=…`) read this one table; a new area or flag joins a part here, and one no part names shows under Store (owner, 2026-12-04) |
+| `RolePill` (`components/RolePill.tsx`), `roleLabel` (`api/roles.ts`) | `<Pill tone={roleTone(r)}>{r}</Pill>` (it printed "admin" in lower case), a page-local `{ admin: "Admin", … }` map or an inline role-name ternary |
 | `RowActions` | inline row buttons (it handles the mobile sheet) |
 | `TabsBar` / `TabsLink` / `TabsButton` | a hand-built tab strip |
 | `ConfirmDialog` | `window.confirm` |
@@ -428,7 +516,8 @@ Known shared components, and what they own:
 | `useApiErrorToast` | `toast({ message: err instanceof ApiError ? … , tone: "error" })` |
 | `*_STATUS_TONES` in `api/` (`BATCH_`, `TRANSFER_`, `RETURN_CHECK_`, `TICKET_`) | a per-route status → tone map |
 | `fmtMoney2` / `formatDate` / `formatTimestamp` | `toFixed(2)`, `.slice(0, 10)`, `toLocaleDateString()` |
-| `Modal`, `Tooltip`, `Switch`, `Checkbox`, `Pill` | hand-rolled equivalents |
+| `Modal`, `Tooltip`, `Switch`, `Checkbox`, `Pill` | hand-rolled equivalents (a page's own rounded `.statusPill` / `.chip` / `.tag` class) |
+| `.ds-table-scroll` (`ui.css`), kit `<Table>` | a page's `tableWrap` / `scroll` class, an inline `overflowX: "auto"` div, a global `table { display: block }` |
 | `KpiCard` / `KpiGrid` (`colorValue` to paint a signal figure in its tone) | a page-local stat tile, `StatRow`, or `.kpi*` / `.summaryTile` CSS |
 | `CopyField` / `CopyButton` | a read-only `<input>` + Copy button with its own `navigator.clipboard.writeText` (it owns the execCommand fallback, the "Copied" flash and the failure toast) |
 | `Barcode` (kit; encoder `lib/code128`) | a page-drawn barcode, or an image from a barcode service, for a code someone scans into another program (DineroBook Manager's connect code) — Code 128, dark on `--db-paper` in both themes, with its quiet zone |
@@ -473,10 +562,41 @@ needed if the kit had been checked first.
   no light value, or a stylesheet under `static/` that no page
   links.
 - Tables: kit `<Table>`; the permission matrix uses the shared
-  matrix component, not a per-route copy. A `<Table>` cell left bare
+  matrix component, not a per-route copy. **A table always fills its
+  card**: it stays a real table at `width: 100%` and, when it is wider
+  than a phone, scrolls sideways inside the ONE shared box,
+  `.ds-table-scroll` (`ui.css`). The kit `<Table>` brings it; a
+  hand-built `<table>` (a print sheet, a form grid) sits directly in
+  `<div className="ds-table-scroll">`. Never a global
+  `table { display: block }` (it shrank every table's rows to their
+  content on phones, so the dashboard's two-column "By period" table
+  left half its card empty, 2026-12-01), never a page's own
+  `tableWrap` / `scroll` class or an inline `overflowX: "auto"`, and
+  never a second scroller around a kit `<Table>`.
+  `lib/consistencyGuards.test.ts` fails on each of these. A `<Table>` cell left bare
   still gets the kit padding, edge and header type (`:where()` rules
   in `Table.module.css`), so `thStyle` / `tdStyle` are for overriding,
   not for making a table readable.
+- **Auto-fit grids fit a phone.** A grid of cards that wraps by
+  itself (`repeat(auto-fit | auto-fill, minmax(X, 1fr))`, and the kit
+  `<KpiGrid>`) always caps the column at the room it has:
+  `minmax(min(X, 100%), 1fr)`. A bare `minmax(360px, 1fr)` on a 360px
+  phone made the dashboard's Recent transfers card wider than the
+  screen (2026-12-01). `lib/consistencyGuards.test.ts` fails on a
+  bare one.
+- **Mono and muted text.** Money, dates, IDs and codes are
+  `className="ds-mono"`; secondary words are `className="ds-muted"`
+  (both `ui.css`). Never a page's own one-line `.mono` / `.muted` /
+  `.dash` class: thirty-three were removed 2026-12-01. A class that
+  also sets a size, a margin or wrapping may stay.
+- **A card's title is `<SectionTitle>`** (or `<Section title>`), never
+  a page's own `<h2 className={styles.x}>`: eleven pages had their own
+  heading class in four sizes, two in capitals (removed 2026-12-01).
+  Guarded in `lib/consistencyGuards.test.ts`.
+- **A card with a title and a button** ("Recent transfers · View
+  all") is `<Card><Section title actions>`, never a hand-styled
+  `<header>`: the kit header wraps the button under the title when
+  the card is narrow.
 - **Lists.** Every list page is a `<DataTable>`, so every list in
   the app behaves the same:
   - **Row count, always.** `page={{ page, totalPages, total, onPage,
@@ -512,6 +632,23 @@ needed if the kit had been checked first.
     its own job. `expandedRow` opens a panel under the row (a
     ticket's conversation). Only give a row `onRowClick` when the
     viewer may open what it leads to.
+  - **Opening a row — one way everywhere** (owner, 2026-12-03: Add,
+    Edit, View and Delete must work the same in every module, for
+    every role). A row that has a page or a popup of its own opens it
+    when the row is clicked (`onRowClick`, `rowLabel` "Open {name}"):
+    a store, an employee, a returned check, a batch, an invoice. Never
+    also a "View" / "Edit" link column or an "Edit" item in the row's
+    menu for the same thing. `<RowActions>` holds only the OTHER jobs
+    on that row (Deactivate, Manage access, Enable / Disable, Delete),
+    and its column header is blank, never "Actions". Add sits in the
+    page header as one primary button and opens the popup or page;
+    Delete is always a `RowActions` item with `tone: "danger"` and a
+    `<ConfirmDialog>`. Every list of records is a `<DataTable>`, short ones
+    too (fuel grades, bank rules with their up / down order, rule
+    templates, roles, staff and staff roles moved off hand-made card
+    lists on 2026-12-03), so every row opens the same way. A create form never sits open on the list page
+    or drops open above it (Announcements, Feature flags and Support
+    tickets had one until 2026-12-03): the Add button opens a popup.
   - **Pinned header, phone cards.** The header stays put while the
     list scrolls; under 36rem each row becomes a card of
     "label  value" lines (`label` on a column whose header is not
@@ -536,6 +673,20 @@ needed if the kit had been checked first.
     customer directory (its own server export, `customers.update`)
     have none. Server CSVs defuse formulas the same way
     (`api/Core/Csv.py` `safe_cell`).
+  - **Report drilldowns — one screen.** Every report drilldown, the
+    store's, the owner's and the platform's BI reports alike, is
+    `components/ReportDrilldown.tsx` on the kit `<DataTable>`: the
+    title and trail, Print (and the BI page's Chart / Table / Both
+    `SegmentedControl`) in the header, the KPI tiles, then the table
+    with From / To, the row count and Export CSV in its `toolbar`
+    row. A report page hands `ReportDrilldown` its keys; the BI page
+    fills `ReportDrilldownFrame` from its own endpoint; both share the
+    period through `useReportPeriod` (`from` / `to` in the URL). The
+    CSV stays the server's file (`/api/v2/…/<slug>.csv` with the same
+    period and stores), downloaded by a kit `Button` in
+    `ds-filter-bar__end` — `exportCsv` writes the table's own columns
+    and is not used here. Never a second drilldown, a raw `<table>`
+    or a page-local filter row for a report (owner, 2026-12-03).
   - **Filter bar — one row of list tools.** A list's search,
     filters and the table's own actions sit on ONE row, the way
     premium dashboards do it (researched live, 2026-11-20: Vuexy's
@@ -558,7 +709,7 @@ needed if the kit had been checked first.
     width on the search box, or filters up in the page header. The
     page header keeps its actions on the title's row: the title
     takes the spare room and a long subtitle wraps inside it. A
-    page's own buttons ("Add support login", "+ New transfer") go in
+    page's own buttons ("Add team member", "+ New transfer") go in
     `PageHeader actions`, never in a row of their own under it.
   - **Import.** A file from another system (a Modisoft price book
     or department list) takes two steps: a **check** that writes
@@ -608,7 +759,7 @@ needed if the kit had been checked first.
   `RBAC_RESOURCE_ACTIONS`, it renders one box in the grid and never
   implies View. Don't model a switch as a whole create/view/edit/
   delete row.
-- Access is managed by ROLE, on Team → Roles & access
+- Access is managed by ROLE, on People → Roles & access
   (`/team/roles`). A person's login form picks a role and shows a
   one-line summary; the resources × actions grid renders there only
   for "Custom for this person only". Never put a role's full grid
@@ -619,7 +770,7 @@ needed if the kit had been checked first.
 ## 7a. Logged-out pages — one chrome
 
 Every page a person sees before signing in (sign-in, per-store
-sign-in, 2FA verify / recover / enrol, sign-up, owner sign-up,
+sign-in, 2FA verify / recover / enrol, sign-up,
 forgot / reset password) renders inside `AuthChrome`
 (`frontend/src/components/AuthChrome.tsx`) and takes its layout
 from `routes/auth.module.css`. That is the whole standard:
@@ -672,8 +823,10 @@ fails on each rule below.
 
   The trail replaces "← Back to …" links at the top of a page.
 - **One name per role.** A built-in role is named by `roleLabel()`
-  (`api/roles.ts`) and shown as `<RolePill>` on every screen — "Admin", "Employee", "Owner",
-  "Superadmin", "Support"; never a page-local map. A store admin is
+  (`api/roles.ts`) and shown as `<RolePill>` on every screen — "Admin", "Employee",
+  "Accountant", "Superadmin", "Staff"; there is no support role (those
+  logins are staff, owner 2026-12-05) and no owner role (a
+  store's owner is an Admin, owner 2026-12-04); never a page-local map. A store admin is
   "Admin", never "Super Admin" (owner, 2026-10-21) — "Superadmin" is
   only the platform role.
 - **Wording.** "Sign in" / "Sign out", never "Log in" / "Log out". The
@@ -707,9 +860,84 @@ This is enforced by the kit, not by per-page checks:
   checked the same way). Use `AppLink` instead of React Router's
   `Link` inside the shell; `fallback="text"` keeps the words for a
   link inside a sentence.
+- **Every store capability is its own permission box** (owner,
+  2026-12-02): Departments, Chart of accounts, Fuel setup, Register
+  connection, TV display, Roles & access, Payroll & shifts, Billing
+  and Support tickets each have their own row in the grid. A page
+  or button for one of them asks that box (`perm=` / its
+  `lib/access.ts` row), never the area it used to ride on and never
+  `identity.role` (Auth INVARIANTS "Every store capability is its
+  own box").
 - **Sidebar and section hubs** derive visibility from the same table
   (`filterNavForRole`). Nav items carry `roles` and `flag` only —
   never a duplicated `perm`.
+- **Every role's sidebar has one structure** (owner, 2026-12-03:
+  "People, Permissions, Stores … appear in different locations
+  depending on the section or role"). The groups come in one order,
+  with the same names, for every role; each person sees only the
+  items their role and access open, and a group with nothing left
+  disappears:
+
+  | Group | Store (admin, employee) | Platform (superadmin, staff) |
+  |---|---|---|
+  | **Dashboard** | a direct link | a direct link |
+  | The work | **MSB**, **Retail** | **Customers**: Stores, Tickets |
+  | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | Users, Staff, Default permissions |
+  | **Money** | Bank accounts, Bank transactions, Bank rules | Billing |
+  | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | Audit log |
+  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | Announcements, Maintenance |
+  | **Account** | Notifications, My activity, Devices | Devices |
+
+  There is no owner column: no owner role, no Owner overview (owner,
+  2026-12-04, "a to z"). Whoever owns a store is its Admin.
+
+  The rules behind it:
+  - **People** is where whoever signs in, and what each may do,
+    lives for every role: logins, staff and every roles or
+    permissions page. Never a role grid under Setup or the work.
+  - **Setup** is how the business is set up; **Account** is the
+    person's own pages only. A store setting never goes in Account.
+  - The person's own **Settings** (Profile, Security) open from the
+    top-right user menu ("Settings", `UserMenu.tsx`) and nowhere in
+    the sidebar (owner, 2026-12-04): one way in, for every role.
+  - A new page joins the group its job belongs to, in the one order
+    above. A group that exists for one role only (the work groups)
+    names its roles; a shared group names the roles on each item.
+  - The URLs did not move with the groups (Departments is still
+    `/account/departments`); the trail follows the sidebar.
+
+  A page with parts of its own shows them as **route tabs** under its
+  header (`components/SuperadminTabs.tsx`, `StaffTabs`), never as
+  another sidebar item:
+  - Stores: All stores / Setup progress;
+  - Billing: Overview / Discounts;
+  - Staff: People / Roles.
+
+  Every tab has its own URL; its page keeps the parent's title and
+  trail. One store's details and actions live on its page (Stores →
+  a store). A new platform page joins a group above. It never repeats
+  another page's figures: the old Controls page did, and now
+  redirects to the Dashboard.
+- **Platform pages gate on staff permissions, never on the role**
+  (owner, 2026-11-30). The superadmin's pages also open to platform
+  staff, each by its `sa_<area>.<action>` permission
+  (`api/Modules/Staff`). The page's row in `access.ts` carries the
+  read permission, and each control carries its own `perm`
+  (`perm="sa_stores.update"`). Never `role === "superadmin"`: that
+  hides the control from staff who hold it. The superadmin holds
+  every permission, so nothing changes for them.
+  - A staff role's grid is the shared `PermissionMatrixTable`, with
+    `available` leaving out the boxes the editor does not hold: a
+    staff user sees and gives only their own.
+- **One page per job, the same for every role** (owner, 2026-12-03:
+  no duplicate pages). The platform's ticket queue is the same
+  `<DataTable>` as a store's Support page: a row opens its
+  conversation underneath (`expandedRow` + `TicketThread`), Claim /
+  Release sit in the row's menu. A store's billing is ONE page,
+  Settings → Billing (`AdminSubscription`); the old
+  `/admin/subscription` address forwards there because emails link
+  to it. A second page for the same job is removed and its address
+  forwarded, never kept beside the first.
 - **A group only for a superadmin inside a store** (owner, 2026-11-20):
   **Developer** carries `impersonation: true` in `NAV` and shows only
   while a superadmin is signed in AS the store (`session-status.
@@ -799,7 +1027,7 @@ This is enforced by the kit, not by per-page checks:
   parser). After a save or clear the focus returns there. Scanner
   messages go through `lib/scanner.ts` only.
 - **Check cashing reports read from the back office.** The desk is the
-  separate app on one computer; what owners and Admins read about it
+  separate app on one computer; what Admins read about it
   elsewhere is the back office "Check cashing report"
   (`routes/CashedChecksReport.tsx`, a normal `PageShell` page in the
   MSB group, phone friendly, view only). A period's totals are ONE
@@ -838,14 +1066,15 @@ This is enforced by the kit, not by per-page checks:
   key) to everyone else, and the SPA renders the block only when it
   arrives. The Monthly P&L tile (`PLMonthTile`, first on the admin
   dashboard, owner 2026-11-27) is for store Admins who can read the
-  P&L: never employees, custom roles, owners or accountants, even
+  P&L: never employees, custom roles or accountants, even
   with report rights (`_pl_month_block` in the Dashboard controller).
-- **One store switch.** Whoever may move between stores (an owner, or
-  an accountant whose sign-in is linked to several stores) does it
+- **One store switch.** Whoever may move between stores (an
+  accountant whose sign-in is linked to several stores, or a store
+  admin or employee who works at several stores) does it
   through the top-bar store chip and the shared Switch Store popup
   (`SwitchStoreModal`). The chip appears only when there is somewhere
-  to go; controls a role cannot use (+ Add store, Owner overview) are
-  hidden, and a switch lands on that person's home page
+  to go; it only lists and switches (no "+ Add store", no overview),
+  and a switch lands on that person's home page
   (`homePathFor`).
 - **Tests sign someone in.** `src/test/setup.ts` seeds a
   full-permission admin before every test, so an isolated component
@@ -980,7 +1209,6 @@ always the same Spanish word):
 |---|---|
 | Admin (store role) | Administrador — never "Superadministrador" |
 | Employee | Empleado |
-| Owner | Dueño |
 | Daily book | Libro diario |
 | Money transfer / Transfers | Envío de dinero / Envíos |
 | Money order | Giro postal |
@@ -1033,8 +1261,7 @@ always the same Spanish word):
 | Monthly P&L / P&L categories | P&L mensual / Categorías del P&L |
 | Report / Report center | Reporte / Reportes |
 | Commit (an import) | Confirmar |
-| Owner / Linked stores | Dueño / Tiendas vinculadas |
-| Connect code (owner invite) / Revoke | Código de conexión / Anular |
+| Linked stores | Tiendas vinculadas |
 | Add-on / Free trial | Complemento / Prueba gratis |
 | Ticket (support) / Reopen | Ticket / Reabrir |
 | Pair / Unpair (TV) | Vincular / Desvincular |
@@ -1067,18 +1294,14 @@ banner, install button, 404, and the rest of the kit); the team pages
 permission grids, payroll, schedule, punch credentials, the time
 clock and the paystub); the Subscribe plan picker and the billing
 server messages it can show; settings (profile, passkeys, store info
-and hours, password, owner access, money services, billing and
+and hours, password, money services, billing and
 referrals tabs), the account pages (notifications, devices, my
 activity), the audit log and its shared table and filters, data
 export and the switch store popup; the bank pages (accounts,
 transactions, matching to the daily book, rules, the rule form and
 its sentence); the monthly P&L, its edit form and P&L categories, the
-report center, every report page and the Intermex report import; the
-owner pages (dashboard, locations, a store's page and its permissions,
-P&L rollup, cross-store reports, billing, connect a store, add user to
-stores, bulk permissions, cross-store defaults, team users, activity,
-owner settings) and the shared bulk results table; signup (store and
-owner), the payment-received page, billing and subscription with its
+report center, every report page and the Intermex report import;
+signup, the payment-received page, billing and subscription with its
 cancel popup, support tickets and their conversation, and the TV
 display console and country editor; the store daily book (month
 calendar and day sheet, with the register closes and their popup),

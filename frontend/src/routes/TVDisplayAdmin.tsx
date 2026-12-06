@@ -15,8 +15,8 @@ import { formatTimestamp } from "../lib/datetime";
 import {
   Alert, AppLink, Button, ButtonLink, Card, ConfirmDialog, CopyField,
   EmptyState, ErrorState, Field, FormActions, IconButton, Input, KpiCard,
-  KpiGrid, Loading, PageHeader, PageShell, Section, Select, Switch,
-  TabsBar, TabsLink, useToast,
+  KpiGrid, Loading, PageHeader, PageShell, Pill, Section, Select, Switch,
+  TabsBar, TabsLink, useToast, SectionTitle,
 } from "../components/ui";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
@@ -123,7 +123,7 @@ export default function TVDisplayAdmin() {
           <PageHeader title={navWord("TV display")} />
           <p className={styles.muted}>
             {t("tv.notActive")}{" "}
-            <AppLink to="/admin/subscription" className={styles.link}>
+            <AppLink to="/settings/billing" className={styles.link}>
               {t("tv.turnOn")}
             </AppLink>
           </p>
@@ -240,10 +240,7 @@ function Hero({
         <div className={styles.eyebrow}>{t("tv.eyebrow")}</div>
         <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
           <h1 className={styles.heroTitle}>{data.title || BOARD_DEFAULT_TITLE}</h1>
-          <span className={styles.statusPill}>
-            <span className={styles.statusDot} />
-            {t("tv.live")}
-          </span>
+          <Pill tone="accent" dot>{t("tv.live")}</Pill>
         </div>
         <div className={styles.heroMeta}>
           {tNodes("tv.heroMeta", { one: <b>{t("tv.oneLayout")}</b> })}
@@ -314,7 +311,7 @@ function PublicUrlBar({
           </p>
           <Button
             tone="danger" size="sm"
-            perm="settings.update"
+            perm="tv_display.update"
             onClick={() => setConfirmingRegen(true)}
             busy={regenerating}
             disabled={regenerating}
@@ -426,7 +423,7 @@ function PairFireTV({
           />
           <Button
             type="submit"
-            perm="settings.update"
+            perm="tv_display.update"
             busy={claimPending}
             disabled={!codeValid || claimPending}
           >
@@ -454,7 +451,7 @@ function PairFireTV({
           </div>
           <Button
             tone="danger" size="sm"
-            perm="settings.update"
+            perm="tv_display.update"
             onClick={() => setPendingUnpair(activePairing.id)}
             busy={revokePending}
             disabled={revokePending}
@@ -585,7 +582,7 @@ function SettingsAndStatsGrid({
             </div>
             <FormActions guard={guard}>
               <Button
-                type="submit"
+                type="submit" perm="tv_display.update"
                 busy={savePending}
                 disabled={savePending}
               >
@@ -659,7 +656,7 @@ function CountrySections({
     <>
       <div className={styles.countriesHead}>
         <div>
-          <h2 className={styles.sectionTitle}>{t("tv.countrySections")}</h2>
+          <SectionTitle>{t("tv.countrySections")}</SectionTitle>
           <div className={styles.mutedSmall}>
             {t("tv.sectionsHint")}
           </div>
@@ -740,7 +737,7 @@ function CountrySections({
             {createError && <Alert tone="error">{createError}</Alert>}
             <div style={{ marginTop: 14, display: "flex", justifyContent: "flex-end" }}>
               <Button
-                type="submit"
+                type="submit" perm="tv_display.update"
                 busy={createPending}
                 disabled={createPending}
               >

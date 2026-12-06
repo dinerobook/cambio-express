@@ -1,9 +1,10 @@
 """Suggestions on the Monthly P&L's Transactions tab and "Accept"
-(owner 2026-11-27: one click, templates shown without "Use") —
-Services/suggestions.py, Monthly INVARIANTS "Suggestions".
+(owner 2026-11-27: one click) — Services/suggestions.py, Monthly
+INVARIANTS "Suggestions".
 
 * history: the store's newest tag for the same words, same direction;
-* template: a platform rule template that fires, when no history;
+* a platform rule template no longer suggests anything (removed,
+  owner 2026-12-04), even a row left in its table;
 * nothing suggested for a category the store cannot pick;
 * Accept (one row / all) tags through the normal write path, leaves
   locked days and possible doubles to review, writes one audit row;
@@ -33,14 +34,10 @@ def _rows(client, sid, **params):
     return body, {r["description"]: r for r in body["rows"]}
 
 
-def _template(desc, target, sign="debit"):
-    from api.Modules.BankSync.Models import BankRuleTemplate
-    with db_session():
-        db.session.add(BankRuleTemplate(
-            name=desc, enabled=True, desc_match_type="contains",
-            desc_match_value=desc, sign_filter=sign, target_kind=target,
-        ))
-        db.session.commit()
+def _tagged_before(sid, acct, desc, target):
+    """The store tagged a row with these words before (September):
+    the history a suggestion comes from."""
+    return _bank(sid, acct, -1000, datetime(Y, 9, 7), target, desc=desc)
 
 
 def _slug(txn_id):
@@ -75,40 +72,33 @@ def test_history_suggests_the_stores_newest_tag_for_the_same_words(
     assert body["suggested"] == 1
 
 
-def test_a_platform_template_is_suggested_without_using_it(client, test_store_id):
+def test_a_left_over_platform_template_suggests_nothing(client, test_store_id):
+    from api.Modules.BankSync.Models import BankRuleTemplate
     sid = test_store_id
     _flags(sid)
     acct = _account(sid)
-    _template("QUICKBOOKS", "pl_accounting_charges")
+    with db_session():
+        db.session.add(BankRuleTemplate(
+            name="QUICKBOOKS", enabled=True, desc_match_type="contains",
+            desc_match_value="QUICKBOOKS", sign_filter="debit",
+            target_kind="pl_accounting_charges",
+        ))
+        db.session.commit()
     _bank(sid, acct, -3000, datetime(Y, M, 7), desc="INTUIT QUICKBOOKS 99")
     _msb_day(sid, date(Y, M, 1), taxable_sales=1.0)
-    _, rows = _rows(client, sid)
+    body, rows = _rows(client, sid)
     r = rows["INTUIT QUICKBOOKS 99"]
-    assert (r["suggested_slug"], r["suggested_source"]) == (
-        "pl_accounting_charges", "template",
-    )
-    from api.Modules.BankSync.Models import BankRule
-    with db_session():
-        assert db.session.query(BankRule).filter_by(store_id=sid).count() == 0
-
-
-def test_history_beats_a_template(client, test_store_id):
-    sid = test_store_id
-    _flags(sid)
-    acct = _account(sid)
-    _template("QUICKBOOKS", "pl_accounting_charges")
-    _bank(sid, acct, -3000, datetime(Y, 10, 7), "pl_credit_card_fees", desc="QUICKBOOKS")
-    _bank(sid, acct, -3000, datetime(Y, M, 7), desc="QUICKBOOKS 1")
-    _msb_day(sid, date(Y, M, 1), taxable_sales=1.0)
-    _, rows = _rows(client, sid)
-    assert rows["QUICKBOOKS 1"]["suggested_source"] == "history"
+    assert (r["suggested_slug"], r["suggested_source"]) == ("", "")
+    assert body["suggested"] == 0
 
 
 def test_no_suggestion_for_a_category_the_store_cannot_pick(client, test_store_id):
     sid = test_store_id
     _flags(sid)
     acct = _account(sid)
-    _template("MYSTERY", "pl_other_expense_4")  # an unnamed slot
+    # Tagged before to a bank charge line of an account the store
+    # does not have: no longer a category it can pick.
+    _tagged_before(sid, acct, "MYSTERY CO", "bank_charge_9999")
     _bank(sid, acct, -3000, datetime(Y, M, 7), desc="MYSTERY CO")
     _msb_day(sid, date(Y, M, 1), taxable_sales=1.0)
     _, rows = _rows(client, sid)
@@ -119,7 +109,7 @@ def test_tagged_rows_carry_no_suggestion(client, test_store_id):
     sid = test_store_id
     _flags(sid)
     acct = _account(sid)
-    _template("QUICKBOOKS", "pl_accounting_charges")
+    _tagged_before(sid, acct, "QUICKBOOKS", "pl_accounting_charges")
     _bank(sid, acct, -3000, datetime(Y, M, 7), "internal_transfer", desc="QUICKBOOKS")
     _msb_day(sid, date(Y, M, 1), taxable_sales=1.0)
     _, rows = _rows(client, sid)
@@ -134,8 +124,8 @@ def test_accept_all_tags_every_suggestion(client, test_store_id):
     sid = test_store_id
     _flags(sid)
     acct = _account(sid)
-    _template("QUICKBOOKS", "pl_accounting_charges")
-    _template("SQUARE", "pl_credit_card_fees")
+    _tagged_before(sid, acct, "QUICKBOOKS", "pl_accounting_charges")
+    _tagged_before(sid, acct, "SQUARE", "pl_credit_card_fees")
     a = _bank(sid, acct, -3000, datetime(Y, M, 7), desc="QUICKBOOKS 1")
     b = _bank(sid, acct, -4500, datetime(Y, M, 8), desc="SQUARE 2")
     c = _bank(sid, acct, -999, datetime(Y, M, 9), desc="ZELLE")
@@ -163,7 +153,7 @@ def test_accept_one_row(client, test_store_id):
     sid = test_store_id
     _flags(sid)
     acct = _account(sid)
-    _template("QUICKBOOKS", "pl_accounting_charges")
+    _tagged_before(sid, acct, "QUICKBOOKS", "pl_accounting_charges")
     a = _bank(sid, acct, -3000, datetime(Y, M, 7), desc="QUICKBOOKS 1")
     b = _bank(sid, acct, -3100, datetime(Y, M, 8), desc="QUICKBOOKS 2")
     _msb_day(sid, date(Y, M, 1), taxable_sales=1.0)
@@ -179,8 +169,8 @@ def test_accept_leaves_possible_doubles_and_locked_days_to_review(
     sid = test_store_id
     _flags(sid)
     acct = _account(sid)
-    _template("CHECK", "pl_accounting_charges")
-    _template("HOME DEPOT", "cash_expense")
+    _tagged_before(sid, acct, "CHECK", "pl_accounting_charges")
+    _tagged_before(sid, acct, "HOME DEPOT", "cash_expense")
     _entry(sid, date(Y, M, 3), "check_expense", 180.0)
     twin = _bank(sid, acct, -18000, datetime(Y, M, 20), desc="CHECK 2001")
     shut = _bank(sid, acct, -6000, datetime(Y, M, 21), desc="HOME DEPOT 5")
@@ -217,8 +207,8 @@ def test_accept_touches_only_this_stores_rows(client, test_store_id):
         other_id = other.id
     _flags(test_store_id)
     _flags(other_id)
-    _template("QUICKBOOKS", "pl_accounting_charges")
     acct = _account(other_id, acct="fcacc_other_sugg")
+    _tagged_before(other_id, acct, "QUICKBOOKS", "pl_accounting_charges")
     theirs = _bank(other_id, acct, -3000, datetime(Y, M, 7), desc="QUICKBOOKS")
     resp = client.post(
         ACCEPT, json={"txn_ids": [theirs]}, headers=_admin(client, test_store_id),

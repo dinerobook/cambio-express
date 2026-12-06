@@ -23,7 +23,6 @@ from api.Modules.Tenancy.Models import Store, User
 from api.Modules.Webhooks.Models import EmailEvent
 from api.Modules.Webhooks.Services import verify_resend_signature as _verify_resend_signature
 from api.Modules.Notifications.Services.smtp import (
-    health_check as smtp_health_check,
     send_email as _smtp_send_email,
 )
 from tests._app import db, purge_expired_stores, db_session
@@ -243,7 +242,7 @@ def test_webhook_handles_non_bounce_events_without_side_effects(client, test_adm
 
 def test_send_email_skips_suppressed_user(client, test_admin_id):
     """A user with email_bounced_at set is skipped — the function
-    returns False and flips _last_smtp_attempt to status='suppressed'."""
+    returns False and records status='suppressed' as the last attempt."""
     os.environ["SMTP_HOST"] = "smtp.test"
     os.environ["SMTP_USER"] = "u"
     os.environ["SMTP_PASS"] = "p"
@@ -255,9 +254,9 @@ def test_send_email_skips_suppressed_user(client, test_admin_id):
     with db_session():
         ok = _send_email("bounced@test.com", "hi", "body")
     assert ok is False
-    h = smtp_health_check(db.session)
-    assert h["status"] == "suppressed"
-    assert "suppression" in h["error"].lower()
+    from api.Modules.Notifications.Services import smtp as smtp_svc
+    assert smtp_svc.last_attempt["status"] == "suppressed"
+    assert "suppression" in smtp_svc.last_attempt["error"].lower()
 
 
 def test_send_email_skips_suppressed_case_insensitive(client, test_admin_id):

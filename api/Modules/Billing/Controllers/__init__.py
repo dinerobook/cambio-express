@@ -24,7 +24,9 @@ from sqlalchemy.orm import Session
 
 from api.Core.Database import get_db
 from api.Modules.Auth.Controllers import get_principal
-from api.Modules.Auth.Services.principal import resolve_store_scope
+from api.Modules.Auth.Services.principal import (
+    require_permission, resolve_store_scope,
+)
 from api.Modules.Billing.Requests import (
     BillingPortalResponse,
     PublicPricingResponse,
@@ -49,9 +51,6 @@ _NOT_CONFIGURED_MESSAGE = (
     "An administrator needs to set STRIPE_SECRET_KEY in the "
     "deployment environment before this button works."
 )
-
-
-_BILLING_ROLES = ("admin", "owner", "superadmin")
 
 
 def _absolute_url(path: str) -> str:
@@ -79,11 +78,9 @@ def _absolute_url(path: str) -> str:
 
 
 def _require_billing_scope(claims: dict[str, Any]) -> int:
-    if claims.get("role") not in _BILLING_ROLES:
-        raise HTTPException(
-            status_code=403,
-            detail="Only store admins can manage billing.",
-        )
+    """The Billing box (owner, 2026-12-02; the store admin's alone
+    before it existed), then the caller's own store."""
+    require_permission(claims, "billing", "update")
     sid = resolve_store_scope(claims)
     return int(sid)
 

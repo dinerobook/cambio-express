@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, apiErrorMessage } from "../lib/api";
-import { getCurrentIdentity } from "../lib/auth";
+import { canDo } from "../lib/access";
 import {
   Alert, Button, Card, ErrorState, Field, FormActions, Input,
   Loading, PageHeader, PageShell, SectionTitle, Switch, useToast,
@@ -17,9 +17,8 @@ import { navWord } from "../i18n/navWords";
 type MaintenanceState = components["schemas"]["MaintenanceState"];
 
 function useMaintenanceState() {
-  const identity = getCurrentIdentity();
   return useQuery<MaintenanceState>({
-    enabled: identity?.role === "superadmin",
+    enabled: canDo("sa_maintenance.read"),
     queryKey: ["superadmin", "maintenance"],
     queryFn: () => api<MaintenanceState>("/api/v2/superadmin/maintenance"),
   });
@@ -35,6 +34,8 @@ export default function SuperadminMaintenance() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  // Without the save right the card only shows the state.
+  const canSave = canDo("sa_maintenance.update");
 
   useEffect(() => {
     if (data) {
@@ -105,12 +106,14 @@ export default function SuperadminMaintenance() {
                   {enabled ? t("saMaint.isOn") : t("saMaint.isOff")}
                 </span>
               </div>
-              <Switch
-                checked={enabled}
-                onChange={setEnabled}
-              >
-                {enabled ? t("saMaint.on") : t("saMaint.off")}
-              </Switch>
+              {canSave && (
+                <Switch
+                  checked={enabled}
+                  onChange={setEnabled}
+                >
+                  {enabled ? t("saMaint.on") : t("saMaint.off")}
+                </Switch>
+              )}
             </div>
 
             <Field
@@ -123,6 +126,7 @@ export default function SuperadminMaintenance() {
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder={t("saMaint.placeholder")}
                 maxLength={500}
+                readOnly={!canSave}
                 className={styles.messageInput}
               />
             </Field>
@@ -135,11 +139,13 @@ export default function SuperadminMaintenance() {
 
             {error && <Alert tone="error">{error}</Alert>}
 
-            <FormActions guard={guard}>
-              <Button onClick={() => { void save(); }} busy={busy} disabled={busy}>
-                {busy ? t("common.saving") : t("common.save")}
-              </Button>
-            </FormActions>
+            {canSave && (
+              <FormActions guard={guard}>
+                <Button onClick={() => { void save(); }} busy={busy} disabled={busy}>
+                  {busy ? t("common.saving") : t("common.save")}
+                </Button>
+              </FormActions>
+            )}
           </div>
         </Card>
       )}

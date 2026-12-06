@@ -166,27 +166,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/redeem-connect-code": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Redeem Connect Code Route
-         * @description Store admin redeems an owner connect code to link this store
-         *     to the owner's umbrella. Creates StoreOwnerLink + marks code used.
-         */
-        post: operations["redeem_connect_code_route_admin_redeem_connect_code_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/admin/referrals": {
         parameters: {
             query?: never;
@@ -254,9 +233,9 @@ export interface paths {
         post?: never;
         /**
          * Delete Role Route
-         * @description Delete a role. Members KEEP their current access and simply
-         *     stop being tracked — deleting a label must never change what
-         *     anyone can do, in either direction.
+         * @description Delete a role nobody holds. A role still given to someone is
+         *     a 409 naming them (owner, 2026-12-04): give them another role
+         *     first.
          */
         delete: operations["delete_role_route_admin_roles__role_id__delete"];
         options?: never;
@@ -969,10 +948,10 @@ export interface paths {
          * @description Cross-store activity feed for the current user. Returns
          *     every `OperatorAuditLog` + `TransferAudit` row authored by
          *     `claims["sub"]`, paginated 50/page newest-first. Available
-         *     to every authed role (employee / admin / owner / superadmin)
+         *     to every authed role (employee / admin / superadmin)
          *     — a cashier sees their own transfers; an admin sees their
-         *     transfers + admin actions; an owner who's worked behind the
-         *     counter at multiple stores sees rows from every store with
+         *     transfers + admin actions; someone who works at several
+         *     stores sees rows from every store with
          *     `store_name` attached for disambiguation.
          */
         get: operations["get_my_activity_route_auth_activity_get"];
@@ -1256,26 +1235,18 @@ export interface paths {
         };
         /**
          * My Stores Route
-         * @description The stores this owner can switch into — feeds the Switch
-         *     Store modal (name + address search happens client-side).
+         * @description The stores this login can switch into — feeds the Switch
+         *     Store popup (name + address search happens client-side).
          *
          *     An accountant gets the stores their sign-in is linked to
-         *     (``Services/linked_logins.py``), their current one included;
-         *     one row means there is nothing to switch to.
+         *     (``Services/linked_logins.py``); a store admin or employee their
+         *     own store and the stores they are a member of. The current one is
+         *     included; one row means there is nothing to switch to. Any other
+         *     login (the platform's) has no stores to switch between: 403.
          */
         get: operations["my_stores_route_auth_my_stores_get"];
         put?: never;
-        /**
-         * Owner Add Store Route
-         * @description An existing owner adds a NEW store under their umbrella
-         *     (U-5a — the Switch Store modal's "+" button). Creates the
-         *     Store with the standard trial window + the StoreOwnerLink
-         *     row; no User row — the owner enters via /auth/switch-store
-         *     and builds that store's team from inside it. Accepts base
-         *     owner tokens AND owner-context store tokens (same rule as
-         *     switching).
-         */
-        post: operations["owner_add_store_route_auth_my_stores_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1500,7 +1471,7 @@ export interface paths {
          *     when the code isn't recognised — matches the legacy Jinja
          *     behaviour where an unknown code silently dropped without a
          *     banner. The actual application-of-credit happens at signup
-         *     time inside `create_store_and_owner`.
+         *     time inside `create_store_and_admin`.
          */
         get: operations["referral_preview_route_auth_referral__code__get"];
         put?: never;
@@ -1591,18 +1562,17 @@ export interface paths {
          *     currently ON (``features``) so the shell can decide which nav
          *     sections and routes to render — a convenience store doesn't see
          *     the money-transfer ledger it never uses. Store-less principals
-         *     (superadmin, owner) get every module.
+         *     (the platform's logins) get every module.
          *
          *     ``features`` is further intersected with the user's per-user
          *     ``module_access`` grants (U-3) — an admin/employee restricted
-         *     to specific modules sees only those. Owners (including owners
-         *     switched into a store — sub resolves to the owner row) and
-         *     superadmin are never restricted.
+         *     to specific modules sees only those. The superadmin is never
+         *     restricted.
          *
          *     ``timezone`` is the IANA zone every date and time in the SPA
          *     renders in, and the zone "today" is read in: the store's
          *     (Settings → General), else the person's own (store-less
-         *     principals: superadmin, owner portfolio), else "" — the
+         *     principals: the platform's logins), else "" — the
          *     device's zone.
          *
          *     ``permissions`` is the principal's LIVE effective list — the
@@ -1613,8 +1583,7 @@ export interface paths {
          *     the refresh row, not the access token — ``get_principal`` is
          *     deliberately DB-free). The API already enforces live, so this
          *     is how the chrome catches up on the next shell load instead of
-         *     showing a page the API will 403. Owner switch-store tokens keep
-         *     their role-only resolution (see the Auth INVARIANTS).
+         *     showing a page the API will 403.
          */
         get: operations["session_status_route_auth_session_status_get"];
         put?: never;
@@ -1738,39 +1707,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/signup/owner": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Signup Owner Route
-         * @description Self-service signup for a multi-store owner. Creates a User
-         *     with `role="owner"` and `store_id=None`. Owners then connect to
-         *     individual stores via invite codes from /owner/locations.
-         *
-         *     Mirrors the legacy /signup/owner Flask form's contract:
-         *       • full_name, email normalised (stripped, email lowered)
-         *       • email collision (any null-store user OR any per-store admin)
-         *         returns 409 with the same friendly message
-         *       • returns a JWT scoped to the owner so the SPA drops the user
-         *         straight onto /owner/dashboard
-         *
-         *     Honors the SIGNUP_CLOSED env var: when "1" we 503 every
-         *     request so an attacker hitting the API directly can't bypass
-         *     the legacy /signup/owner HTML guard.
-         */
-        post: operations["signup_owner_route_auth_signup_owner_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/auth/store-by-slug/{slug}": {
         parameters: {
             query?: never;
@@ -1810,11 +1746,10 @@ export interface paths {
         put?: never;
         /**
          * Switch Store Route
-         * @description Enter one of the owner's stores: issue a store-scoped admin
-         *     token so the owner gets the exact store view their team sees.
-         *
-         *     An accountant switches to their own login at another store
-         *     instead (``_accountant_switch_store``).
+         * @description Enter another store. An accountant switches to their own login
+         *     at that store (``_accountant_switch_store``); a store admin or
+         *     employee gets a token for the same login with the role they hold
+         *     there (``_member_switch_store``). Any other login: 403.
          */
         post: operations["switch_store_route_auth_switch_store_post"];
         delete?: never;
@@ -2035,27 +1970,6 @@ export interface paths {
          *     a soft warning without blocking the user.
          */
         post: operations["refresh_balances_route_bank_refresh_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/bank/rule-templates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Store Templates Route
-         * @description The templates this store can use: enabled ones whose category
-         *     it has, each labelled with the store's own name for it.
-         */
-        get: operations["list_store_templates_route_bank_rule_templates_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3890,63 +3804,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/feature-flags": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Route */
-        get: operations["list_route_feature_flags_get"];
-        put?: never;
-        /** Create Route */
-        post: operations["create_route_feature_flags_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/feature-flags/{key}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete Route */
-        delete: operations["delete_route_feature_flags__key__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/feature-flags/{key}/overrides": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Overrides Route
-         * @description Every store-level override for a given flag, ordered by
-         *     store name. Useful for the superadmin to see which customers
-         *     have a non-default value at a glance.
-         */
-        get: operations["list_overrides_route_feature_flags__key__overrides_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/feature-flags/{key}/stores/{store_id}": {
         parameters: {
             query?: never;
@@ -3969,23 +3826,6 @@ export interface paths {
          *     DELETE is idempotent for existing overrides.
          */
         delete: operations["clear_override_route_feature_flags__key__stores__store_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/feature-flags/{key}/toggle": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Toggle Route */
-        post: operations["toggle_route_feature_flags__key__toggle_post"];
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4560,391 +4400,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/owner/activity": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Owner Activity Route
-         * @description Activity stream across all stores in the owner's umbrella.
-         *     Merges OperatorAuditLog + TransferAudit, newest first, paged over
-         *     every row (``paginate_merged``).
-         */
-        get: operations["owner_activity_route_owner_activity_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/billing": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Owner Billing Route
-         * @description Subscription state for every store in the owner's umbrella.
-         *
-         *     Read-only by design: subscriptions are per-store, so acting on
-         *     one (subscribe, Stripe portal) happens inside that store where
-         *     its Stripe customer lives. This page answers "what am I paying
-         *     across all of them, and is anything about to lapse?" without
-         *     switching into each store in turn.
-         *
-         *     Gated on `settings.read` — the same permission that guards a
-         *     single store's subscription page.
-         */
-        get: operations["owner_billing_route_owner_billing_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/bulk-add-user": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Owner Bulk Add User Route
-         * @description Create the same login at every store in ``body.store_ids``
-         *     that's actually in the owner's umbrella. Per-store outcomes
-         *     (created / skipped / rejected) come back in the response so
-         *     the SPA can show a result table; we don't 4xx the whole
-         *     request just because one store collided.
-         */
-        post: operations["owner_bulk_add_user_route_owner_bulk_add_user_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/bulk-permissions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Owner Bulk Permissions Route
-         * @description Push a template store's Employee matrix onto several stores
-         *     at once. Every store named is written in ONE transaction, so a
-         *     push lands everywhere or nowhere; a store outside the umbrella
-         *     is reported as rejected and the rest still go through. A store
-         *     whose matrix already matches is left alone (no row, no audit
-         *     entry) and reports ``changes: 0``.
-         */
-        post: operations["owner_bulk_permissions_route_owner_bulk_permissions_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/connect-codes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Owner Connect Codes List Route
-         * @description Every code the owner has minted (active + redeemed +
-         *     revoked + expired). Newest first.
-         */
-        get: operations["owner_connect_codes_list_route_owner_connect_codes_get"];
-        put?: never;
-        /**
-         * Owner Connect Codes Generate Route
-         * @description Mint a new 8-character connect code with a 7-day TTL.
-         *     Owner shares the code with the store admin out of band; the
-         *     store admin redeems it on their settings page to link the
-         *     store to the owner's umbrella.
-         */
-        post: operations["owner_connect_codes_generate_route_owner_connect_codes_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/connect-codes/{code_id}/revoke": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Owner Connect Codes Revoke Route
-         * @description Revoke an unredeemed code so the recipient can't use it.
-         *     Already-redeemed codes can't be revoked — that disconnect
-         *     flow is /owner/unlink/{store_id} instead.
-         */
-        post: operations["owner_connect_codes_revoke_route_owner_connect_codes__code_id__revoke_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/cross-store-defaults": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Owner Cross Store Defaults Route
-         * @description Push the picked field defaults (fed-tax-rate, timezone,
-         *     business hours, etc.) to every store in ``body.store_ids``
-         *     that's in the owner's umbrella. Per-store outcomes
-         *     (updated / rejected) come back in the response so the SPA
-         *     can show a result table; one validation failure doesn't
-         *     fail the whole batch. Stores outside the umbrella surface
-         *     as ``rejected``.
-         */
-        post: operations["owner_cross_store_defaults_route_owner_cross_store_defaults_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/dashboard": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Owner Dashboard Route
-         * @description Owner dashboard payload — KPIs, multi-store rollup, daily
-         *     series, return-check aging. Delegates to the existing
-         *     `dashboard_context` Service so the SPA + legacy template can
-         *     diverge later without forking aggregation logic.
-         */
-        get: operations["owner_dashboard_route_owner_dashboard_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/locations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Owner Locations Route */
-        get: operations["owner_locations_route_owner_locations_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/pl-rollup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Owner Pl Rollup Route
-         * @description Side-by-side monthly P&L for every store in the owner umbrella.
-         *     Mirrors the legacy /owner/pl-rollup view — one row per store with
-         *     revenue / purchases / expenses / over-short / net-income, plus a
-         *     totals footer. Rows sort by net income desc.
-         *
-         *     `year` / `month` default to the current month when omitted. The
-         *     response echoes them back so the SPA's pager has the canonical
-         *     server-side values regardless of what the URL carried.
-         *
-         *     `year_choices` lists every year with at least one P&L row across
-         *     the umbrella so the UI can render a year-dropdown without a
-         *     second roundtrip.
-         */
-        get: operations["owner_pl_rollup_route_owner_pl_rollup_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/reports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Owner Reports Route
-         * @description Owner-prefixed report-center index. Same `_REPORT_CATEGORIES`
-         *     registry the admin index uses, but with `endpoint_prefix='owner_'`
-         *     so each report's drilldown URL points at the owner-mirror Flask
-         *     route (the registered owner-side report renderers).
-         *
-         *     Owner role required — admin or employee callers fall back to
-         *     /api/v2/reports.
-         */
-        get: operations["owner_reports_route_owner_reports_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/store/{store_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Owner Store Detail Route
-         * @description Drill-down view for a single store the owner is linked to.
-         *     Read-only. Returns period KPIs, the company breakdown, the
-         *     30-day over/short + receipts series, and recent activity.
-         */
-        get: operations["owner_store_detail_route_owner_store__store_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/store/{store_id}/permissions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Owner Store Permissions Route
-         * @description Get the permission matrix for a specific store in the owner's
-         *     umbrella. Shows per-store overrides if any, else global defaults.
-         */
-        get: operations["owner_store_permissions_route_owner_store__store_id__permissions_get"];
-        /**
-         * Owner Update Store Permissions Route
-         * @description Replace the Employee matrix of one store in the owner's
-         *     umbrella. The Admin row is the platform's.
-         */
-        put: operations["owner_update_store_permissions_route_owner_store__store_id__permissions_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/store/{store_id}/permissions/reset": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Owner Reset Store Permissions Route
-         * @description Reset a role's permissions to global defaults for a store
-         *     in the owner's umbrella.
-         */
-        post: operations["owner_reset_store_permissions_route_owner_store__store_id__permissions_reset_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/unlink/{store_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Owner Unlink Store Route
-         * @description Disconnect a store from the owner umbrella. Removes the
-         *     StoreOwnerLink row; the store keeps all its data (transfers,
-         *     P&L, etc.) but the owner can no longer see it.
-         */
-        post: operations["owner_unlink_store_route_owner_unlink__store_id__post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/users": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Owner Users Route
-         * @description List users across all stores in the owner's umbrella.
-         *     Optional store_id filter narrows to one store.
-         */
-        get: operations["owner_users_route_owner_users_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/posimport/agent-keys": {
         parameters: {
             query?: never;
@@ -5429,9 +4884,7 @@ export interface paths {
          *       * ``store`` — the retail back-office center (day close,
          *         lottery, price book, store accounting).
          *
-         *     Auth: any logged-in caller scoped to a store. Owners get the
-         *     same admin-side category list when viewing through their own
-         *     store; the owner-prefix variant lives at /owner/reports.
+         *     Auth: any logged-in caller scoped to a store.
          */
         get: operations["list_reports_route_reports_get"];
         put?: never;
@@ -6222,75 +5675,13 @@ export interface paths {
          * @description Paginated platform-wide audit log. Newest entries first.
          *     `action` is a case-insensitive substring filter so the
          *     superadmin can drill into a specific event type (e.g. "trial",
-         *     "comp_plan", "feature_toggle"). The legacy report at
-         *     `/superadmin/reports/audit-log` covers the same data; this
-         *     endpoint feeds the SPA equivalent.
+         *     "comp_plan", "feature_toggle"). The superadmin's only report
+         *     (Reports → Audit log).
          */
         get: operations["list_audit_route_superadmin_audit_log_get"];
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/bank-rule-templates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Templates Route */
-        get: operations["list_templates_route_superadmin_bank_rule_templates_get"];
-        put?: never;
-        /** Create Template Route */
-        post: operations["create_template_route_superadmin_bank_rule_templates_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/bank-rule-templates/categories": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Template Categories Route
-         * @description The categories a template may target — the ones every store
-         *     has (``template_category_groups``).
-         */
-        get: operations["template_categories_route_superadmin_bank_rule_templates_categories_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/bank-rule-templates/{template_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Update Template Route */
-        put: operations["update_template_route_superadmin_bank_rule_templates__template_id__put"];
-        post?: never;
-        /**
-         * Delete Template Route
-         * @description Deletes the template only. Rules stores already made from it
-         *     are their own rows and stay.
-         */
-        delete: operations["delete_template_route_superadmin_bank_rule_templates__template_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6349,8 +5740,8 @@ export interface paths {
         };
         /**
          * Dashboard Route
-         * @description Platform-wide KPIs, signup trends, plan breakdown, transfer
-         *     volume, and recent activity for the superadmin dashboard.
+         * @description The platform dashboard's store counts: every store, the ones not
+         *     disabled, and the stores on a trial, a paid plan or no plan.
          */
         get: operations["dashboard_route_superadmin_dashboard_get"];
         put?: never;
@@ -6402,26 +5793,6 @@ export interface paths {
          *     that try to apply them are rejected by `is_redeemable`.
          */
         post: operations["toggle_discount_route_superadmin_discounts__discount_id__toggle_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/email-log": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Email Log Route
-         * @description Paginated email event log with search + type filter.
-         */
-        get: operations["email_log_route_superadmin_email_log_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6488,9 +5859,9 @@ export interface paths {
          *     would 401 every call and the superadmin would only see a login
          *     bounce. Enable the login first, impersonate, disable again.
          *
-         *     ``mode: read_only`` adds ``impersonation_mode = read_only`` and
-         *     ``api.Core.ReadOnlyImpersonation`` refuses every write on the
-         *     token — look, never touch.
+         *     There is one kind of session: the person's own (owner,
+         *     2026-12-02, no view-only sign-in). Platform staff need the one
+         *     switch ``sa_impersonate`` and sign in only as store logins.
          */
         post: operations["impersonate_route_superadmin_impersonate__user_id__post"];
         delete?: never;
@@ -6537,111 +5908,6 @@ export interface paths {
          *     signed out.
          */
         put: operations["update_permissions_route_superadmin_permissions_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/platform-users": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create Platform User Route
-         * @description Create a store-less platform login with the tickets-only
-         *     ``support`` role. Superadmin only; the role is fixed server-
-         *     side. Support signs in with password only (no TOTP) but its
-         *     refresh chain hard-expires 7 days after login — see
-         *     ``refresh_ttl_for_role``.
-         *
-         *     Username must be unique across the WHOLE platform (not just
-         *     among platform users): the cross-store login lookup is
-         *     first-match-by-username, so a collision with any store user
-         *     would shadow one of the two accounts.
-         */
-        post: operations["create_platform_user_route_superadmin_platform_users_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/reports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Reports Route
-         * @description Platform-wide report-center categories (Platform Health,
-         *     Revenue, Stripe, Trial Funnel, Feature Adoption, Support / Audit).
-         *     Each report carries a Flask drilldown URL — the individual
-         *     report templates haven't migrated yet, so the SPA links straight
-         *     back into the legacy render path on click. As each report
-         *     migrates, its URL will start pointing at /app/superadmin/reports/<slug>.
-         *
-         *     The same registry that backs the legacy Jinja page is reused
-         *     here (canonical home: ``api.Modules.Reports.Services.categories``)
-         *     so categories never drift between the two surfaces.
-         */
-        get: operations["list_reports_route_superadmin_reports_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/reports/{slug}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Superadmin Report Drilldown Route
-         * @description Generic drilldown for all superadmin BI reports. Dispatches by
-         *     slug into the matching Service function in
-         *     api.Modules.Superadmin.Services.
-         *
-         *     Returns `{rows, totals}` (or `{rows, totals, ...extras}` when the
-         *     service includes extras). The SPA renders KPIs from the totals
-         *     keys and columns from the first row's keys — no per-slug config
-         *     duplication.
-         *
-         *     Unknown slugs return 404 so a typo doesn't fall back to a
-         *     silently-empty page.
-         */
-        get: operations["superadmin_report_drilldown_route_superadmin_reports__slug__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/reports/{slug}.csv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Csv Export */
-        get: operations["csv_export_superadmin_reports__slug__csv_get"];
-        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -6697,6 +5963,96 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/superadmin/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Staff Route */
+        get: operations["list_staff_route_superadmin_staff_get"];
+        put?: never;
+        /** Create Staff Route */
+        post: operations["create_staff_route_superadmin_staff_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/staff-areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Staff Areas Route */
+        get: operations["staff_areas_route_superadmin_staff_areas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/staff-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Staff Roles Route */
+        get: operations["list_staff_roles_route_superadmin_staff_roles_get"];
+        put?: never;
+        /** Create Staff Role Route */
+        post: operations["create_staff_role_route_superadmin_staff_roles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/staff-roles/{role_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Staff Role Route */
+        get: operations["get_staff_role_route_superadmin_staff_roles__role_id__get"];
+        /** Update Staff Role Route */
+        put: operations["update_staff_role_route_superadmin_staff_roles__role_id__put"];
+        post?: never;
+        /** Delete Staff Role Route */
+        delete: operations["delete_staff_role_route_superadmin_staff_roles__role_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/staff/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Staff Route */
+        delete: operations["delete_staff_route_superadmin_staff__user_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Staff Route */
+        patch: operations["update_staff_route_superadmin_staff__user_id__patch"];
         trace?: never;
     };
     "/superadmin/stores": {
@@ -6770,30 +6126,6 @@ export interface paths {
          *     timer reset, etc.).
          */
         patch: operations["update_store_route_superadmin_stores__store_id__patch"];
-        trace?: never;
-    };
-    "/superadmin/stores/{store_id}/audit-log": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Store Audit Log Route
-         * @description The store's own activity: the same merged operator + transfer
-         *     feed its admin sees on /app/admin/audit-log
-         *     (``Admin.Services.audit_log.list_audit_rows``), read by the
-         *     superadmin from the store page. Rows written during an
-         *     impersonation carry "(via superadmin …)" in the actor name.
-         */
-        get: operations["store_audit_log_route_superadmin_stores__store_id__audit_log_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/superadmin/stores/{store_id}/clear-retention": {
@@ -6896,7 +6228,10 @@ export interface paths {
         };
         /**
          * Store Drill Route
-         * @description Read-only deep view of a store's data for support.
+         * @description The platform's view of one store: its account (plan, trial,
+         *     freeze, comp) and its logins. The store's own records and numbers
+         *     (transfers, volume, fees, employees, activity) are read by signing
+         *     in as the store, not from here (owner, 2026-12-04).
          */
         get: operations["store_drill_route_superadmin_stores__store_id__drill_get"];
         put?: never;
@@ -6988,11 +6323,10 @@ export interface paths {
          *     ``module_*``, global default otherwise), the per-store override
          *     if any, and the effective value its users see right now.
          *
-         *     Read-only. Changes go through the existing
-         *     ``PUT`` / ``DELETE /feature-flags/{key}/stores/{store_id}``, so
-         *     the store page and the Feature-flags page stay one mechanism.
+         *     Read-only. Changes go through
+         *     ``PUT`` / ``DELETE /feature-flags/{key}/stores/{store_id}``.
          *     Rows come from the flag registry (``DEFAULT_FEATURE_FLAGS``)
-         *     plus any flag a superadmin added; modules first.
+         *     plus any other flag row in the database; modules first.
          */
         get: operations["store_features_route_superadmin_stores__store_id__features_get"];
         put?: never;
@@ -7032,7 +6366,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/superadmin/stores/{store_id}/owner-links": {
+    "/superadmin/stores/{store_id}/members": {
         parameters: {
             query?: never;
             header?: never;
@@ -7040,24 +6374,27 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Store Owner Links Route
-         * @description Owners connected to this store (home-store links included).
+         * Store Members Route
+         * @description People who work at this store besides their own store.
          */
-        get: operations["store_owner_links_route_superadmin_stores__store_id__owner_links_get"];
+        get: operations["store_members_route_superadmin_stores__store_id__members_get"];
         put?: never;
         /**
-         * Store Owner Link Create Route
-         * @description Connect an existing owner login to this store. The target
-         *     user must be role=owner and active; duplicates return 409.
+         * Store Member Create Route
+         * @description An existing store login starts working at this store too.
+         *
+         *     ``identifier`` is the person's username or email. Exactly one
+         *     login must match: an email two logins share is a 409 that asks
+         *     for the username instead.
          */
-        post: operations["store_owner_link_create_route_superadmin_stores__store_id__owner_links_post"];
+        post: operations["store_member_create_route_superadmin_stores__store_id__members_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/superadmin/stores/{store_id}/owner-links/{owner_id}": {
+    "/superadmin/stores/{store_id}/members/{user_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -7068,15 +6405,19 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Store Owner Link Delete Route
-         * @description Disconnect an owner from a store (on customer instruction).
-         *     Won't remove an owner's link to their HOME store — that pairing
-         *     is the account's anchor; deactivate the owner instead.
+         * Store Member Delete Route
+         * @description The person stops working at this store. Their own store and
+         *     login are untouched; a session here ends on its next call.
          */
-        delete: operations["store_owner_link_delete_route_superadmin_stores__store_id__owner_links__owner_id__delete"];
+        delete: operations["store_member_delete_route_superadmin_stores__store_id__members__user_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Store Member Update Route
+         * @description Change the person's role at this store. Their session here
+         *     ends on its next call (the live principal re-checks the role).
+         */
+        patch: operations["store_member_update_route_superadmin_stores__store_id__members__user_id__patch"];
         trace?: never;
     };
     "/superadmin/stores/{store_id}/permissions": {
@@ -7088,13 +6429,14 @@ export interface paths {
         };
         /**
          * Superadmin Store Permissions Route
-         * @description Permission matrix for a specific store. Superadmin can see
-         *     and edit admin + employee roles.
+         * @description Permission matrix for a specific store. Superadmin sees
+         *     admin + employee and edits employee (the Admin follows modules).
          */
         get: operations["superadmin_store_permissions_route_superadmin_stores__store_id__permissions_get"];
         /**
          * Superadmin Update Store Permissions Route
-         * @description Replace a store's matrix for the admin and/or employee role.
+         * @description Replace a store's Employee matrix. The Admin follows the
+         *     store's modules and is never edited (403).
          */
         put: operations["superadmin_update_store_permissions_route_superadmin_stores__store_id__permissions_put"];
         post?: never;
@@ -7167,26 +6509,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/superadmin/system-health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * System Health Route
-         * @description Platform health dashboard — DB, Stripe, SMTP, queue status.
-         */
-        get: operations["system_health_route_superadmin_system_health_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/superadmin/users": {
         parameters: {
             query?: never;
@@ -7196,7 +6518,10 @@ export interface paths {
         };
         /**
          * List Users Route
-         * @description List all users across all stores with search + filters.
+         * @description Every store login across all stores, with search + filters:
+         *     the Users page's Stores tab. The superadmin and staff logins are
+         *     on its Team tab (``/superadmin/staff``), for everyone (owner,
+         *     2026-12-05: one Users page).
          */
         get: operations["list_users_route_superadmin_users_get"];
         put?: never;
@@ -7218,14 +6543,11 @@ export interface paths {
         put?: never;
         /**
          * Change User Role Route
-         * @description Change a user's role. Valid roles: admin, employee, owner.
+         * @description Change a user's role. Valid roles: admin, employee.
          *
          *     Ends the person's sessions (their next call signs them out and
          *     the new role applies at the next login, the same as the store-
-         *     admin path). Promoting to ``owner`` also links their home store
-         *     into the owner umbrella, the shape self-service signup and the
-         *     store-create route produce, so the store switcher works at
-         *     once.
+         *     admin path).
          */
         post: operations["change_user_role_route_superadmin_users__user_id__change_role_post"];
         delete?: never;
@@ -7410,9 +6732,10 @@ export interface paths {
         get: operations["get_ticket_tickets__ticket_id__get"];
         /**
          * Update Ticket
-         * @description Update a ticket's status, priority, or admin reply.
-         *     Admin role required (store admin for own store, superadmin
-         *     for any).
+         * @description Update a ticket's status, priority, or admin reply. The
+         *     store side needs Support tickets Edit (the store admin's alone
+         *     before the box existed) and reaches its own store's tickets;
+         *     platform staff reach any.
          */
         put: operations["update_ticket_tickets__ticket_id__put"];
         post?: never;
@@ -8048,8 +7371,6 @@ export interface components {
         AccessRoleDeleteResponse: {
             /** Deleted */
             deleted: string;
-            /** Detached */
-            detached: components["schemas"]["AffectedMember"][];
         };
         /** AccessRoleListResponse */
         AccessRoleListResponse: {
@@ -8448,6 +7769,11 @@ export interface components {
             id: number;
             /** Is Active */
             is_active: boolean;
+            /**
+             * Is Last Admin
+             * @default false
+             */
+            is_last_admin: boolean;
             /** Module Access */
             module_access: string[] | null;
             /** Role */
@@ -9191,124 +8517,6 @@ export interface components {
             post_date_offset_days: number;
             /** Priority */
             priority: number;
-            /**
-             * Sign Filter
-             * @default
-             */
-            sign_filter: string;
-            /** Target Kind */
-            target_kind: string;
-        };
-        /**
-         * BankRuleTemplateListResponse
-         * @description Templates by name. The store route lists only the enabled
-         *     ones whose category the store has.
-         */
-        BankRuleTemplateListResponse: {
-            /** Rows */
-            rows?: components["schemas"]["BankRuleTemplateRow"][];
-            /** Total */
-            total: number;
-        };
-        /** BankRuleTemplateResponse */
-        BankRuleTemplateResponse: {
-            template: components["schemas"]["BankRuleTemplateRow"];
-        };
-        /**
-         * BankRuleTemplateRow
-         * @description One rule template (BankRuleTemplate). ``target_label`` is the
-         *     category's name as the reader sees it: the store's own name for
-         *     a P&L line on the store route, the shipped name for the
-         *     superadmin.
-         */
-        BankRuleTemplateRow: {
-            /** Amount Max Cents */
-            amount_max_cents?: number | null;
-            /** Amount Min Cents */
-            amount_min_cents?: number | null;
-            /**
-             * Auto Post
-             * @default true
-             */
-            auto_post: boolean;
-            /**
-             * Desc Match Type
-             * @default
-             */
-            desc_match_type: string;
-            /**
-             * Desc Match Value
-             * @default
-             */
-            desc_match_value: string;
-            /** Enabled */
-            enabled: boolean;
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /**
-             * Post Date Offset Days
-             * @default 0
-             */
-            post_date_offset_days: number;
-            /**
-             * Sign Filter
-             * @default
-             */
-            sign_filter: string;
-            /** Target Kind */
-            target_kind: string;
-            /**
-             * Target Label
-             * @default
-             */
-            target_label: string;
-            /**
-             * Updated At
-             * @default
-             */
-            updated_at: string;
-        };
-        /**
-         * BankRuleTemplateWriteRequest
-         * @description Superadmin POST / PUT body for a rule template. Same condition
-         *     fields as ``BankRuleWriteRequest`` minus what is per-store (the
-         *     account, the priority, apply-to-existing); ``name`` is what
-         *     stores read in the list.
-         */
-        BankRuleTemplateWriteRequest: {
-            /** Amount Max Cents */
-            amount_max_cents?: number | null;
-            /** Amount Min Cents */
-            amount_min_cents?: number | null;
-            /**
-             * Auto Post
-             * @default true
-             */
-            auto_post: boolean;
-            /**
-             * Desc Match Type
-             * @default
-             */
-            desc_match_type: string;
-            /**
-             * Desc Match Value
-             * @default
-             */
-            desc_match_value: string;
-            /**
-             * Enabled
-             * @default true
-             */
-            enabled: boolean;
-            /** Name */
-            name: string;
-            /**
-             * Post Date Offset Days
-             * @default 0
-             */
-            post_date_offset_days: number;
             /**
              * Sign Filter
              * @default
@@ -12479,68 +11687,6 @@ export interface components {
             /** Rows */
             rows: components["schemas"]["EmployeeRecord"][];
         };
-        /**
-         * FeatureFlagCreateRequest
-         * @description POST body for /feature-flags. Mirrors the legacy
-         *     /superadmin/features/new form. `key` is slug-style — lowercase
-         *     letters, digits, underscores; the convention is `addon_<thing>`
-         *     for paid add-ons or `<feature>` for general toggles.
-         */
-        FeatureFlagCreateRequest: {
-            /**
-             * Description
-             * @default
-             */
-            description: string;
-            /**
-             * Enabled By Default
-             * @default true
-             */
-            enabled_by_default: boolean;
-            /** Key */
-            key: string;
-            /**
-             * Label
-             * @default
-             */
-            label: string;
-        };
-        /** FeatureFlagListResponse */
-        FeatureFlagListResponse: {
-            /** Rows */
-            rows: components["schemas"]["FeatureFlagRow"][];
-            /** Total */
-            total: number;
-        };
-        /** FeatureFlagResponse */
-        FeatureFlagResponse: {
-            flag: components["schemas"]["FeatureFlagRow"];
-        };
-        /** FeatureFlagRow */
-        FeatureFlagRow: {
-            /** Created At */
-            created_at: string;
-            /** Description */
-            description: string;
-            /** Enabled By Default */
-            enabled_by_default: boolean;
-            /** Id */
-            id: number;
-            /** Key */
-            key: string;
-            /** Label */
-            label: string;
-        };
-        /**
-         * FeatureFlagToggleRequest
-         * @description POST body for /feature-flags/{key}/toggle. Explicit
-         *     `enabled_by_default` so callers don't accidentally flip the
-         *     wrong way on stale data.
-         */
-        FeatureFlagToggleRequest: {
-            /** Enabled By Default */
-            enabled_by_default: boolean;
-        };
         /** FeesVsTaxResponse */
         FeesVsTaxResponse: {
             /** Rows */
@@ -12910,8 +12056,6 @@ export interface components {
             by_name: string;
             /** By User Id */
             by_user_id: number;
-            /** Read Only */
-            read_only: boolean;
         };
         /** ImportDepartmentRow */
         ImportDepartmentRow: {
@@ -14685,7 +13829,7 @@ export interface components {
          * @description One row in the per-user activity feed.
          *
          *     Mirrors the admin audit-log row shape but adds `store_name`
-         *     so multi-store cashiers (and owners) can tell which store an
+         *     so people who work at several stores can tell which store an
          *     action was logged at. The `user_name`/`user_role` columns are
          *     omitted — every row in this feed is the same user, so they'd
          *     be noise.
@@ -14818,13 +13962,13 @@ export interface components {
          *     Three ``*_applies`` flags tell the SPA when a toggle is
          *     interactive vs. greyed-out informational:
          *
-         *       * ``trial_toggle_applies`` — True only for admins / owners
+         *       * ``trial_toggle_applies`` — True only for admins
          *         of a store currently in active / expiring-soon / grace
          *         trial state.
-         *       * ``locked_day_digest_applies`` — True only for admins /
-         *         owners (employees don't receive the digest by design).
+         *       * ``locked_day_digest_applies`` — True only for admins
+         *         (employees don't receive the digest by design).
          *       * ``daily_summary_applies`` — same as the locked-day digest:
-         *         admins / owners only.
+         *         admins only.
          */
         NotificationsResponse: {
             /** Daily Summary Applies */
@@ -14992,723 +14136,6 @@ export interface components {
             settle_by?: string | null;
             /** Settled */
             settled: number;
-        };
-        /** OwnerActivityListResponse */
-        OwnerActivityListResponse: {
-            /** Page */
-            page: number;
-            /** Rows */
-            rows: components["schemas"]["OwnerActivityRow"][];
-            /** Total */
-            total: number;
-            /** Total Pages */
-            total_pages: number;
-        };
-        /** OwnerActivityRow */
-        OwnerActivityRow: {
-            /** Action */
-            action: string;
-            /** Created At */
-            created_at: string;
-            /** Store Id */
-            store_id: number;
-            /** Store Name */
-            store_name: string;
-            /** Summary */
-            summary: string;
-            /** Target Label */
-            target_label: string;
-            /** Target Type */
-            target_type: string;
-            /** Type */
-            type: string;
-            /** User Name */
-            user_name: string;
-            /** User Role */
-            user_role: string;
-        };
-        /**
-         * OwnerAddStoreRequest
-         * @description POST body for /auth/my-stores — an existing owner adds a new
-         *     store under their umbrella (U-5a, the switcher's "+" button).
-         *     The new store gets its own trial window; subscriptions stay
-         *     per store.
-         */
-        OwnerAddStoreRequest: {
-            /**
-             * Address
-             * @default
-             */
-            address: string;
-            /**
-             * Business Type
-             * @default cstore
-             */
-            business_type: string;
-            /** Name */
-            name: string;
-            /**
-             * Phone
-             * @default
-             */
-            phone: string;
-        };
-        /** OwnerAgingBucket */
-        OwnerAgingBucket: {
-            /** Amount */
-            amount: number;
-            /** Count */
-            count: number;
-            /** Label */
-            label: string;
-        };
-        /**
-         * OwnerBillingResponse
-         * @description Subscription state for every store in the umbrella, stores
-         *     needing action first, then alphabetical.
-         */
-        OwnerBillingResponse: {
-            /** Rows */
-            rows: components["schemas"]["OwnerBillingRow"][];
-            totals: components["schemas"]["OwnerBillingTotals"];
-        };
-        /**
-         * OwnerBillingRow
-         * @description One store's subscription state on the owner billing page.
-         *
-         *     `monthly_cost` normalises yearly plans to a monthly figure so
-         *     stores on different cadences can be summed. `attention` is a slug
-         *     ("" | "trial_ending" | "trial_expired" | "inactive" |
-         *     "retention") the SPA maps to wording + a pill tone.
-         */
-        OwnerBillingRow: {
-            /** Addon Count */
-            addon_count: number;
-            /** Addon Monthly Cost */
-            addon_monthly_cost: number;
-            /** Attention */
-            attention: string;
-            /** Billing Cycle */
-            billing_cycle: string;
-            /** Has Paid Plan */
-            has_paid_plan: boolean;
-            /** Monthly Cost */
-            monthly_cost: number;
-            /** Plan */
-            plan: string;
-            /** Plan Label */
-            plan_label: string;
-            /** Plan Price Label */
-            plan_price_label: string;
-            /** Retention Days Left */
-            retention_days_left: number | null;
-            /** Store Id */
-            store_id: number;
-            /** Store Name */
-            store_name: string;
-            /** Store Slug */
-            store_slug: string;
-            /** Trial Days Left */
-            trial_days_left: number | null;
-            /** Trial Ends At */
-            trial_ends_at: string | null;
-            /** Trial Status */
-            trial_status: string;
-        };
-        /** OwnerBillingTotals */
-        OwnerBillingTotals: {
-            /** Addon Monthly Cost */
-            addon_monthly_cost: number;
-            /** Attention Count */
-            attention_count: number;
-            /** Inactive Stores */
-            inactive_stores: number;
-            /** Monthly Cost */
-            monthly_cost: number;
-            /** Paid Stores */
-            paid_stores: number;
-            /** Stores */
-            stores: number;
-            /** Trial Stores */
-            trial_stores: number;
-        };
-        /**
-         * OwnerBulkAddUserRequest
-         * @description POST body for ``/owner/bulk-add-user``. Creates the same
-         *     login at every store in ``store_ids`` that's actually in the
-         *     owner's umbrella. Stores outside the umbrella are reported as
-         *     ``rejected`` rather than 403'd so the operator sees the full
-         *     result table.
-         *
-         *     The person is identified by email and/or phone (L-2) — at
-         *     least one is required.
-         */
-        OwnerBulkAddUserRequest: {
-            /** Email */
-            email?: string | null;
-            /**
-             * Full Name
-             * @default
-             */
-            full_name: string;
-            /** Password */
-            password: string;
-            /** Phone */
-            phone?: string | null;
-            /**
-             * Role
-             * @default employee
-             * @enum {string}
-             */
-            role: "employee" | "accountant";
-            /** Store Ids */
-            store_ids: number[];
-        };
-        /** OwnerBulkAddUserResponse */
-        OwnerBulkAddUserResponse: {
-            /** Created */
-            created: number;
-            /** Rejected */
-            rejected: number;
-            /** Results */
-            results: components["schemas"]["OwnerBulkAddUserResultRow"][];
-            /** Skipped */
-            skipped: number;
-        };
-        /**
-         * OwnerBulkAddUserResultRow
-         * @description One row per requested store_id, ordered same as the
-         *     request payload.
-         */
-        OwnerBulkAddUserResultRow: {
-            /**
-             * Detail
-             * @default
-             */
-            detail: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "created" | "skipped" | "rejected";
-            /** Store Id */
-            store_id: number;
-            /**
-             * Store Name
-             * @default
-             */
-            store_name: string;
-        };
-        /**
-         * OwnerBulkPermissionsRequest
-         * @description Push one role matrix onto several stores of the umbrella.
-         *     ``matrix`` carries the template store's grid per role; only
-         *     the Employee row is an owner's to push.
-         */
-        OwnerBulkPermissionsRequest: {
-            /** Matrix */
-            matrix: {
-                [key: string]: {
-                    [key: string]: {
-                        [key: string]: boolean;
-                    };
-                };
-            };
-            /** Store Ids */
-            store_ids: number[];
-        };
-        /** OwnerBulkPermissionsResponse */
-        OwnerBulkPermissionsResponse: {
-            /** Results */
-            results: components["schemas"]["OwnerBulkPermissionsResultRow"][];
-        };
-        /** OwnerBulkPermissionsResultRow */
-        OwnerBulkPermissionsResultRow: {
-            /**
-             * Changes
-             * @default 0
-             */
-            changes: number;
-            /**
-             * Reason
-             * @default
-             */
-            reason: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "applied" | "rejected";
-            /** Store Id */
-            store_id: number;
-        };
-        /** OwnerCompanyBreakdown */
-        OwnerCompanyBreakdown: {
-            /** Company */
-            company: string;
-            /** Count */
-            count: number;
-            /** Fees */
-            fees: number;
-            /** Volume */
-            volume: number;
-        };
-        /** OwnerCompanyRow */
-        OwnerCompanyRow: {
-            /** Company */
-            company: string;
-            /** Count */
-            count: number;
-            /** Fees */
-            fees: number;
-            /** Tax */
-            tax: number;
-            /** Volume */
-            volume: number;
-        };
-        /** OwnerConnectCodeListResponse */
-        OwnerConnectCodeListResponse: {
-            /** Rows */
-            rows: components["schemas"]["OwnerConnectCodeRow"][];
-            /** Total */
-            total: number;
-        };
-        /** OwnerConnectCodeResponse */
-        OwnerConnectCodeResponse: {
-            code: components["schemas"]["OwnerConnectCodeRow"];
-        };
-        /**
-         * OwnerConnectCodeRow
-         * @description One owner-generated connect code (the 8-char invite a store
-         *     admin redeems on /admin/settings to link their store).
-         */
-        OwnerConnectCodeRow: {
-            /** Code */
-            code: string;
-            /** Created At */
-            created_at: string;
-            /** Expires At */
-            expires_at: string;
-            /** Id */
-            id: number;
-            /** Is Expired */
-            is_expired: boolean;
-            /** Is Redeemed */
-            is_redeemed: boolean;
-            /** Is Revoked */
-            is_revoked: boolean;
-            /** Revoked At */
-            revoked_at: string;
-            /** Used At */
-            used_at: string;
-            /** Used By Store Name */
-            used_by_store_name: string;
-        };
-        /**
-         * OwnerCrossStoreDefaultsRequest
-         * @description POST body for ``/owner/cross-store-defaults``. Every
-         *     field is optional — the operator picks which ones to push.
-         *     Validation mirrors the per-store
-         *     ``Admin.Requests.store_info.StoreInfoUpdateRequest`` since
-         *     each store's update goes through the same service guard.
-         */
-        OwnerCrossStoreDefaultsRequest: {
-            /** Address */
-            address?: string | null;
-            /** Enforce Business Hours */
-            enforce_business_hours?: boolean | null;
-            /** Federal Tax Rate */
-            federal_tax_rate?: number | null;
-            /** Phone */
-            phone?: string | null;
-            /** Store Hours */
-            store_hours?: components["schemas"]["StoreHourEntry"][] | null;
-            /** Store Ids */
-            store_ids: number[];
-            /** Timeclock Require Passkey */
-            timeclock_require_passkey?: boolean | null;
-            /** Timezone */
-            timezone?: string | null;
-        };
-        /** OwnerCrossStoreResponse */
-        OwnerCrossStoreResponse: {
-            /** Rejected */
-            rejected: number;
-            /** Results */
-            results: components["schemas"]["OwnerCrossStoreResultRow"][];
-            /** Updated */
-            updated: number;
-        };
-        /**
-         * OwnerCrossStoreResultRow
-         * @description One row per requested store_id, ordered same as the
-         *     request payload.
-         */
-        OwnerCrossStoreResultRow: {
-            /**
-             * Detail
-             * @default
-             */
-            detail: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "updated" | "rejected";
-            /** Store Id */
-            store_id: number;
-            /**
-             * Store Name
-             * @default
-             */
-            store_name: string;
-        };
-        /** OwnerDashboardResponse */
-        OwnerDashboardResponse: {
-            /** Agg Over Short */
-            agg_over_short: number;
-            /** Agg Over Short Delta */
-            agg_over_short_delta: number;
-            /** Agg Transfers */
-            agg_transfers: number;
-            /** Agg Transfers Delta */
-            agg_transfers_delta: number;
-            /** Agg Volume */
-            agg_volume: number;
-            /** Agg Volume Delta */
-            agg_volume_delta: number;
-            /** Company Breakdown */
-            company_breakdown: components["schemas"]["OwnerCompanyBreakdown"][];
-            /** Period */
-            period: string;
-            /** Period End */
-            period_end: string;
-            /** Period Start */
-            period_start: string;
-            /** Prev Label */
-            prev_label: string;
-            /** Rc Aging */
-            rc_aging: components["schemas"]["OwnerAgingBucket"][];
-            /** Rc Labels */
-            rc_labels: string[];
-            /** Rc Losses */
-            rc_losses: number[];
-            rc_period: components["schemas"]["OwnerReturnCheckPeriod"];
-            /** Rc Recoveries */
-            rc_recoveries: number[];
-            /** Series Count */
-            series_count: number[];
-            /** Series Labels */
-            series_labels: string[];
-            /** Series Volume */
-            series_volume: number[];
-            /** Store Comparison */
-            store_comparison: components["schemas"]["OwnerStoreVolume"][];
-            /** Store Count */
-            store_count: number;
-            /** Stores */
-            stores: components["schemas"]["OwnerStoreCard"][];
-        };
-        /**
-         * OwnerLocationsResponse
-         * @description Per-store rows for /api/v2/owner/locations.
-         *
-         *     `total` is the unfiltered umbrella size (so the SPA can
-         *     distinguish "owner has no stores connected yet" from "search
-         *     returned zero matches").
-         */
-        OwnerLocationsResponse: {
-            /** Matched */
-            matched: number;
-            /** Rows */
-            rows: components["schemas"]["OwnerStoreRow"][];
-            /** Total */
-            total: number;
-        };
-        /**
-         * OwnerPLRollupResponse
-         * @description Side-by-side monthly P&L for every store in the owner umbrella.
-         *     Sorted by net income desc — strongest performers first. `year` /
-         *     `month` echo back so the SPA's pager knows what to navigate from.
-         *     `year_choices` is the set of years with at least one P&L row across
-         *     the umbrella, used to render a year-dropdown without an extra
-         *     request.
-         */
-        OwnerPLRollupResponse: {
-            /** Month */
-            month: number;
-            /** Rows */
-            rows: components["schemas"]["OwnerPLRollupRow"][];
-            totals: components["schemas"]["OwnerPLRollupTotals"];
-            /** Year */
-            year: number;
-            /** Year Choices */
-            year_choices: number[];
-        };
-        /**
-         * OwnerPLRollupRow
-         * @description One store's monthly P&L row for /owner/pl-rollup. `has_pl` is
-         *     False when there's no MonthlyFinancial row for the (store, year,
-         *     month) yet — UI can render a "—" placeholder instead of $0.00.
-         */
-        OwnerPLRollupRow: {
-            /** Expenses */
-            expenses: number;
-            /** Has Pl */
-            has_pl: boolean;
-            /** Net */
-            net: number;
-            /** Over Short */
-            over_short: number;
-            /** Purchases */
-            purchases: number;
-            /** Revenue */
-            revenue: number;
-            /** Store Id */
-            store_id: number;
-            /** Store Name */
-            store_name: string;
-            /** Store Slug */
-            store_slug: string;
-        };
-        /** OwnerPLRollupTotals */
-        OwnerPLRollupTotals: {
-            /** Expenses */
-            expenses: number;
-            /** Net */
-            net: number;
-            /** Over Short */
-            over_short: number;
-            /** Purchases */
-            purchases: number;
-            /** Revenue */
-            revenue: number;
-        };
-        /** OwnerRecentTransfer */
-        OwnerRecentTransfer: {
-            /** Company */
-            company: string | null;
-            /** Country */
-            country: string | null;
-            /** Id */
-            id: number;
-            /** Recipient Name */
-            recipient_name: string | null;
-            /** Send Amount */
-            send_amount: number;
-            /** Send Date */
-            send_date: string;
-            /** Sender Name */
-            sender_name: string | null;
-            /** Status */
-            status: string | null;
-        };
-        /** OwnerReturnCheckPeriod */
-        OwnerReturnCheckPeriod: {
-            /** Fee Income */
-            fee_income: number;
-            /** Fraud */
-            fraud: number;
-            /** Losses */
-            losses: number;
-            /** Net Gl */
-            net_gl: number;
-            /** Pending */
-            pending: number;
-            /** Pending Count */
-            pending_count: number;
-            /** Recoveries */
-            recoveries: number;
-        };
-        /**
-         * OwnerSignupRequest
-         * @description POST body for /auth/signup/owner. Mirrors the legacy
-         *     /signup/owner Jinja form. Returns a JWT on success so the SPA
-         *     drops the new owner straight onto /owner/dashboard.
-         */
-        OwnerSignupRequest: {
-            /** Email */
-            email: string;
-            /** Full Name */
-            full_name: string;
-            /** Password */
-            password: string;
-        };
-        /**
-         * OwnerSignupResponse
-         * @description Same shape as LoginResponse — the SPA reuses the standard
-         *     auth handoff (set token, then navigate). `store_id` is always
-         *     None for owners (they manage many stores via invite codes).
-         */
-        OwnerSignupResponse: {
-            /** Access Token */
-            access_token: string;
-            /**
-             * Expires In
-             * @default 1800
-             */
-            expires_in: number;
-            /**
-             * Full Name
-             * @default
-             */
-            full_name: string;
-            /** Permissions */
-            permissions: string[];
-            /** Role */
-            role: string;
-            /** Store Id */
-            store_id: number | null;
-            /**
-             * Token Type
-             * @default Bearer
-             */
-            token_type: string;
-            /** User Id */
-            user_id: number;
-            /** Username */
-            username: string;
-        };
-        /** OwnerStoreCard */
-        OwnerStoreCard: {
-            /** Count */
-            count: number;
-            /** Id */
-            id: number;
-            /** Name */
-            name: string | null;
-            /** Over Short */
-            over_short: number;
-            /** Slug */
-            slug: string | null;
-            /** Volume */
-            volume: number;
-        };
-        /** OwnerStoreCompanyChip */
-        OwnerStoreCompanyChip: {
-            /** Company */
-            company: string;
-            /** Count */
-            count: number;
-            /** Volume */
-            volume: number;
-        };
-        /** OwnerStoreDetailResponse */
-        OwnerStoreDetailResponse: {
-            /** Company Rows */
-            company_rows: components["schemas"]["OwnerCompanyRow"][];
-            /** Daily Labels */
-            daily_labels: string[];
-            /** Over Short Data */
-            over_short_data: number[];
-            /** Period */
-            period: string;
-            /** Period Count */
-            period_count: number;
-            /** Period End */
-            period_end: string;
-            /** Period Fees */
-            period_fees: number;
-            /** Period Over Short */
-            period_over_short: number;
-            /** Period Start */
-            period_start: string;
-            /** Period Tax */
-            period_tax: number;
-            /** Period Volume */
-            period_volume: number;
-            /** Prev Count */
-            prev_count: number;
-            /** Prev Label */
-            prev_label: string;
-            /** Prev Volume */
-            prev_volume: number;
-            /** Receipts Data */
-            receipts_data: number[];
-            /** Recent Transfers */
-            recent_transfers: components["schemas"]["OwnerRecentTransfer"][];
-            store: components["schemas"]["OwnerStoreSummary"];
-        };
-        /**
-         * OwnerStoreRow
-         * @description One store in the owner's umbrella, decorated with period-scoped
-         *     operational stats (transfers / volume / over-short) and the
-         *     company mix that drove that volume.
-         */
-        OwnerStoreRow: {
-            /** Companies */
-            companies: components["schemas"]["OwnerStoreCompanyChip"][];
-            /** Over Short */
-            over_short: number;
-            /** Report Count */
-            report_count: number;
-            /** Store Id */
-            store_id: number;
-            /** Store Name */
-            store_name: string;
-            /** Store Slug */
-            store_slug: string;
-            /** Transfer Count */
-            transfer_count: number;
-            /** Volume */
-            volume: number;
-        };
-        /** OwnerStoreSummary */
-        OwnerStoreSummary: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string | null;
-            /** Plan */
-            plan: string | null;
-            /** Slug */
-            slug: string | null;
-        };
-        /** OwnerStoreVolume */
-        OwnerStoreVolume: {
-            /** Count */
-            count: number;
-            /** Id */
-            id: number;
-            /** Name */
-            name: string | null;
-            /** Volume */
-            volume: number;
-        };
-        /**
-         * OwnerUnlinkRequest
-         * @description POST body for /owner/unlink/{store_id}. Empty schema today
-         *     (the store_id is in the path), but `extra="forbid"` keeps it
-         *     explicit + future-extensible.
-         */
-        OwnerUnlinkRequest: Record<string, never>;
-        /** OwnerUserListResponse */
-        OwnerUserListResponse: {
-            /** Page */
-            page: number;
-            /** Rows */
-            rows: components["schemas"]["OwnerUserRow"][];
-            /** Total */
-            total: number;
-            /** Total Pages */
-            total_pages: number;
-        };
-        /** OwnerUserRow */
-        OwnerUserRow: {
-            /** Full Name */
-            full_name: string;
-            /** Id */
-            id: number;
-            /** Is Active */
-            is_active: boolean;
-            /** Role */
-            role: string;
-            /** Store Id */
-            store_id: number | null;
-            /** Store Name */
-            store_name: string;
-            /** Username */
-            username: string;
         };
         /**
          * PLAcceptRequest
@@ -15889,7 +14316,7 @@ export interface components {
              * Suggested Source
              * @enum {string}
              */
-            suggested_source: "history" | "template" | "";
+            suggested_source: "history" | "";
             /** Txn Id */
             txn_id: number | null;
         };
@@ -16160,28 +14587,6 @@ export interface components {
                     };
                 };
             };
-        };
-        /**
-         * PlatformUserCreateRequest
-         * @description POST /superadmin/platform-users — create a store-less
-         *     platform login. v1 mints only the tickets-only ``support``
-         *     role; the role is fixed server-side, not caller-supplied.
-         */
-        PlatformUserCreateRequest: {
-            /**
-             * Email
-             * @default
-             */
-            email: string;
-            /**
-             * Full Name
-             * @default
-             */
-            full_name: string;
-            /** Password */
-            password: string;
-            /** Username */
-            username: string;
         };
         /** PosCashierListResponse */
         PosCashierListResponse: {
@@ -16866,11 +15271,6 @@ export interface components {
              * @default false
              */
             remember_browser: boolean;
-        };
-        /** RedeemConnectCodeResponse */
-        RedeemConnectCodeResponse: {
-            /** Owner Name */
-            owner_name: string;
         };
         /**
          * ReferralCodeResponse
@@ -17915,6 +16315,149 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** StaffAreaGroupRow */
+        StaffAreaGroupRow: {
+            /** Areas */
+            areas: components["schemas"]["StaffAreaRow"][];
+            /** Group */
+            group: string;
+        };
+        /** StaffAreaRow */
+        StaffAreaRow: {
+            /** Actions */
+            actions: string[];
+            /** Area */
+            area: string;
+        };
+        /**
+         * StaffAreasResponse
+         * @description Every staff permission, grouped, plus what the caller may hand
+         *     out (``mine``; every grant for the superadmin). The Store tab:
+         *     every store permission (``store_areas``, in the store grid's
+         *     order) and the caller's own Store boxes (``mine_store``).
+         */
+        StaffAreasResponse: {
+            /** Groups */
+            groups: components["schemas"]["StaffAreaGroupRow"][];
+            /** Is Superadmin */
+            is_superadmin: boolean;
+            /** Mine */
+            mine: string[];
+            /** Mine Store */
+            mine_store: string[];
+            /** Store Areas */
+            store_areas: components["schemas"]["StaffAreaRow"][];
+        };
+        /** StaffCreateRequest */
+        StaffCreateRequest: {
+            /** Email */
+            email: string;
+            /**
+             * Full Name
+             * @default
+             */
+            full_name: string;
+            /** Password */
+            password: string;
+            /** Role Id */
+            role_id: number;
+            /** Username */
+            username: string;
+        };
+        /** StaffListResponse */
+        StaffListResponse: {
+            /** Staff */
+            staff: components["schemas"]["StaffRow"][];
+        };
+        /** StaffRoleDetailResponse */
+        StaffRoleDetailResponse: {
+            /** Member List */
+            member_list: components["schemas"]["StaffRoleMember"][];
+            role: components["schemas"]["StaffRoleRow"];
+        };
+        /** StaffRoleListResponse */
+        StaffRoleListResponse: {
+            /** Roles */
+            roles: components["schemas"]["StaffRoleRow"][];
+        };
+        /** StaffRoleMember */
+        StaffRoleMember: {
+            /** Full Name */
+            full_name: string;
+            /** Id */
+            id: number;
+            /** Username */
+            username: string;
+        };
+        /** StaffRoleRow */
+        StaffRoleRow: {
+            /** Can Delete */
+            can_delete: boolean;
+            /** Created By Name */
+            created_by_name: string;
+            /** Grants */
+            grants: string[];
+            /** Id */
+            id: number;
+            /** Is Mine */
+            is_mine: boolean;
+            /** Members */
+            members: number;
+            /** Name */
+            name: string;
+            /** Store Grants */
+            store_grants: string[];
+        };
+        /**
+         * StaffRoleWriteRequest
+         * @description ``grants`` are ``area.action`` strings (``sa_stores.read``);
+         *     ``store_grants`` the Store tab's (``daily_book.read``). Leaving
+         *     ``store_grants`` out keeps the role's Store tab as it is.
+         */
+        StaffRoleWriteRequest: {
+            /** Grants */
+            grants?: string[];
+            /** Name */
+            name: string;
+            /** Store Grants */
+            store_grants?: string[] | null;
+        };
+        /** StaffRow */
+        StaffRow: {
+            /** Can Delete */
+            can_delete: boolean;
+            /** Created By Name */
+            created_by_name: string;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Last Login At */
+            last_login_at: string | null;
+            /** Role Id */
+            role_id: number | null;
+            /** Role Name */
+            role_name: string;
+            /** Username */
+            username: string;
+        };
+        /** StaffUpdateRequest */
+        StaffUpdateRequest: {
+            /** Email */
+            email?: string | null;
+            /** Full Name */
+            full_name?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Password */
+            password?: string | null;
+            /** Role Id */
+            role_id?: number | null;
+        };
         /** StagedCommitRequest */
         StagedCommitRequest: {
             /** Day */
@@ -18556,13 +17099,6 @@ export interface components {
             /** Store Id */
             store_id: number;
         };
-        /** StoreOverrideListResponse */
-        StoreOverrideListResponse: {
-            /** Rows */
-            rows: components["schemas"]["StoreOverrideRow"][];
-            /** Total */
-            total: number;
-        };
         /**
          * StoreOverrideRequest
          * @description PUT body for /feature-flags/{key}/stores/{store_id}.
@@ -18689,19 +17225,6 @@ export interface components {
             trial_days_left: number | null;
             /** Trial Status */
             trial_status: string | null;
-        };
-        /** SuperadminActivityRow */
-        SuperadminActivityRow: {
-            /** Detail */
-            detail: string;
-            /** Kind */
-            kind: string;
-            /** Plan */
-            plan: string | null;
-            /** Store Name */
-            store_name: string | null;
-            /** When */
-            when: string;
         };
         /** SuperadminAnomalyListResponse */
         SuperadminAnomalyListResponse: {
@@ -18861,7 +17384,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "admin" | "employee" | "owner";
+            role: "admin" | "employee";
         };
         /** SuperadminChangeRoleResponse */
         SuperadminChangeRoleResponse: {
@@ -18922,144 +17445,18 @@ export interface components {
              */
             stripe_resumed: boolean;
         };
-        /** SuperadminCompanyVolume */
-        SuperadminCompanyVolume: {
-            /** Company */
-            company: string;
-            /** Count */
-            count: number;
-            /** Total */
-            total: number;
-        };
-        /**
-         * SuperadminDashboard
-         * @description The ten figures the Platform → Controls overview shows
-         *     (``platform_summary``). The full platform BI is
-         *     ``GET /superadmin/dashboard``.
-         */
-        SuperadminDashboard: {
-            /** Active Stores */
-            active_stores: number;
-            /** Arr Total */
-            arr_total: number;
-            /** Cancellations 30D */
-            cancellations_30d: number;
-            /** Inactive Stores */
-            inactive_stores: number;
-            /** Mrr Total */
-            mrr_total: number;
-            /** New Stores 30D */
-            new_stores_30d: number;
-            /** Paid Stores */
-            paid_stores: number;
-            /** Retention Queue */
-            retention_queue: number;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            role: "superadmin";
-            /** Total Stores */
-            total_stores: number;
-            /** Trial Stores */
-            trial_stores: number;
-        };
         /** SuperadminDashboardResponse */
         SuperadminDashboardResponse: {
             /** Active Count */
             active_count: number;
-            /** Activity */
-            activity: components["schemas"]["SuperadminActivityRow"][];
-            /** Basic Count */
-            basic_count: number;
-            /** Basic Monthly */
-            basic_monthly: number;
-            /** Basic Monthly Mrr */
-            basic_monthly_mrr: number;
-            /** Basic Yearly */
-            basic_yearly: number;
-            /** Basic Yearly Mrr */
-            basic_yearly_mrr: number;
-            /** Churn 30D */
-            churn_30d: number;
-            /** Churn Delta */
-            churn_delta: number;
-            /** Direct Signups */
-            direct_signups: number;
-            /** Estimated Mrr */
-            estimated_mrr: number;
             /** Inactive Count */
             inactive_count: number;
-            mrr_trend: components["schemas"]["SuperadminMrrTrend"];
-            /** New Stores 30D */
-            new_stores_30d: number;
-            /** New Stores Delta */
-            new_stores_delta: number;
             /** Paid Count */
             paid_count: number;
-            /** Plan Dist */
-            plan_dist: components["schemas"]["SuperadminPlanCount"][];
-            /** Pro Count */
-            pro_count: number;
-            /** Pro Monthly */
-            pro_monthly: number;
-            /** Pro Monthly Mrr */
-            pro_monthly_mrr: number;
-            /** Pro Yearly */
-            pro_yearly: number;
-            /** Pro Yearly Mrr */
-            pro_yearly_mrr: number;
-            /** Referral Signups */
-            referral_signups: number;
-            /** Signup Direct */
-            signup_direct: number[];
-            /** Signup Labels */
-            signup_labels: string[];
-            /** Signup Referral */
-            signup_referral: number[];
-            /** Top Referrers */
-            top_referrers: components["schemas"]["SuperadminTopReferrer"][];
             /** Total Stores */
             total_stores: number;
-            /** Total Transfers 30D */
-            total_transfers_30d: number;
-            /** Total Volume 30D */
-            total_volume_30d: number;
             /** Trial Count */
             trial_count: number;
-            /** Volume By Company */
-            volume_by_company: components["schemas"]["SuperadminCompanyVolume"][];
-        };
-        /** SuperadminDbHealth */
-        SuperadminDbHealth: {
-            /** Error */
-            error: string;
-            /** Ok */
-            ok: boolean;
-            /** Total Stores */
-            total_stores: number;
-            /** Total Transfers */
-            total_transfers: number;
-            /** Total Users */
-            total_users: number;
-        };
-        /** SuperadminDrillRosterRow */
-        SuperadminDrillRosterRow: {
-            /** Id */
-            id: number;
-            /** Is Active */
-            is_active: boolean;
-            /** Name */
-            name: string;
-        };
-        /** SuperadminDrillStats */
-        SuperadminDrillStats: {
-            /** Fees */
-            fees: number;
-            /** Transfer Count */
-            transfer_count: number;
-            /** Volume */
-            volume: number;
         };
         /** SuperadminDrillStore */
         SuperadminDrillStore: {
@@ -19123,94 +17520,6 @@ export interface components {
             /** Username */
             username: string;
         };
-        /** SuperadminDrillTransfer */
-        SuperadminDrillTransfer: {
-            /** Company */
-            company: string;
-            /** Created At */
-            created_at: string;
-            /** Fee */
-            fee: number;
-            /** Id */
-            id: number;
-            /** Recipient Name */
-            recipient_name: string;
-            /** Send Amount */
-            send_amount: number;
-            /** Send Date */
-            send_date: string;
-            /** Sender Name */
-            sender_name: string;
-            /** Status */
-            status: string;
-            /** Total Collected */
-            total_collected: number;
-        };
-        /** SuperadminEmailEventRow */
-        SuperadminEmailEventRow: {
-            /** Bounce Type */
-            bounce_type: string;
-            /** Created At */
-            created_at: string;
-            /** Event Type */
-            event_type: string;
-            /** Id */
-            id: number;
-            /** Message Id */
-            message_id: string;
-            /** To Addr */
-            to_addr: string;
-        };
-        /** SuperadminEmailHealth */
-        SuperadminEmailHealth: {
-            /** Configured */
-            configured: boolean;
-            /**
-             * Error
-             * @default
-             */
-            error: string;
-            /** Last Event At */
-            last_event_at?: string | null;
-            /** Recent Events */
-            recent_events?: {
-                [key: string]: number;
-            } | null;
-            /** Status */
-            status?: string | null;
-            /** Suppressed Count */
-            suppressed_count?: number | null;
-        };
-        /** SuperadminEmailLogResponse */
-        SuperadminEmailLogResponse: {
-            /** Page */
-            page: number;
-            /** Rows */
-            rows: components["schemas"]["SuperadminEmailEventRow"][];
-            /** Suppressed */
-            suppressed: components["schemas"]["SuperadminSuppressedAddress"][];
-            /** Total */
-            total: number;
-            /** Total Pages */
-            total_pages: number;
-        };
-        /** SuperadminEnvInfo */
-        SuperadminEnvInfo: {
-            /** Database Url Set */
-            database_url_set: boolean;
-            /** Platform */
-            platform: string;
-            /** Python Version */
-            python_version: string;
-            /** Secret Key Set */
-            secret_key_set: boolean;
-            /** Sentry Dsn Set */
-            sentry_dsn_set: boolean;
-            /** Server Time */
-            server_time: string;
-            /** Webauthn Rp Id */
-            webauthn_rp_id: string;
-        };
         /**
          * SuperadminExtendTrialRequest
          * @description POST body for /superadmin/stores/{id}/extend-trial and the
@@ -19242,20 +17551,6 @@ export interface components {
             trial_ends_at: string;
             /** Trial Status */
             trial_status: string;
-        };
-        /**
-         * SuperadminImpersonateRequest
-         * @description POST body for /superadmin/impersonate/{id}. ``read_only``
-         *     mints a token every write is refused on (see
-         *     ``api.Core.ReadOnlyImpersonation``).
-         */
-        SuperadminImpersonateRequest: {
-            /**
-             * Mode
-             * @default full
-             * @enum {string}
-             */
-            mode: "full" | "read_only";
         };
         /** SuperadminImpersonateResponse */
         SuperadminImpersonateResponse: {
@@ -19291,141 +17586,6 @@ export interface components {
              * @default
              */
             message: string;
-        };
-        /** SuperadminMrrTrend */
-        SuperadminMrrTrend: {
-            /** Labels */
-            labels: string[];
-            /** Values */
-            values: number[];
-        };
-        /**
-         * SuperadminOwnerLinkCreateRequest
-         * @description POST body for /superadmin/stores/{id}/owner-links — connect
-         *     an existing owner login to a store on the customer's
-         *     instruction (concierge onboarding).
-         */
-        SuperadminOwnerLinkCreateRequest: {
-            /** Owner Username */
-            owner_username: string;
-        };
-        /** SuperadminOwnerLinkListResponse */
-        SuperadminOwnerLinkListResponse: {
-            /** Rows */
-            rows: components["schemas"]["SuperadminOwnerLinkRow"][];
-        };
-        /** SuperadminOwnerLinkRow */
-        SuperadminOwnerLinkRow: {
-            /** Full Name */
-            full_name: string;
-            /** Is Active */
-            is_active: boolean;
-            /** Linked At */
-            linked_at: string;
-            /** Owner Id */
-            owner_id: number;
-            /** Username */
-            username: string;
-        };
-        /** SuperadminPlanCount */
-        SuperadminPlanCount: {
-            /** Count */
-            count: number;
-            /** Label */
-            label: string;
-        };
-        /** SuperadminPlatformUser */
-        SuperadminPlatformUser: {
-            /** Email */
-            email: string;
-            /** Full Name */
-            full_name: string;
-            /** Id */
-            id: number;
-            /** Role */
-            role: string;
-            /** Username */
-            username: string;
-        };
-        /** SuperadminPlatformUserResponse */
-        SuperadminPlatformUserResponse: {
-            /** Ok */
-            ok: boolean;
-            user: components["schemas"]["SuperadminPlatformUser"];
-        };
-        /** SuperadminQueueHealth */
-        SuperadminQueueHealth: {
-            /** Enabled */
-            enabled: boolean;
-            /** Redis Configured */
-            redis_configured: boolean;
-        };
-        /** SuperadminRateLimitHealth */
-        SuperadminRateLimitHealth: {
-            /** Enabled */
-            enabled: boolean;
-        };
-        /**
-         * SuperadminReportCategory
-         * @description Group of related reports — Platform Health / Revenue /
-         *     Stripe / Trial Funnel / Feature Adoption / Support. The
-         *     `icon` is an inline stroke SVG matching the rest of the
-         *     sidebar/nav iconography (CLAUDE.md design system).
-         */
-        SuperadminReportCategory: {
-            /** Icon */
-            icon: string;
-            /** Key */
-            key: string;
-            /** Label */
-            label: string;
-            /** Reports */
-            reports: components["schemas"]["SuperadminReportRow"][];
-        };
-        /**
-         * SuperadminReportDrilldownResponse
-         * @description ``GET /superadmin/reports/{slug}`` — generic across ~20
-         *     reports: the SPA builds its KPIs from ``totals`` and its columns
-         *     from the first row's keys. Some reports add extra top-level keys
-         *     (a series beside the totals), so extras pass.
-         */
-        SuperadminReportDrilldownResponse: {
-            /** Rows */
-            rows: {
-                [key: string]: unknown;
-            }[];
-            /** Totals */
-            totals: {
-                [key: string]: unknown;
-            };
-        } & {
-            [key: string]: unknown;
-        };
-        /** SuperadminReportListResponse */
-        SuperadminReportListResponse: {
-            /** Categories */
-            categories: components["schemas"]["SuperadminReportCategory"][];
-        };
-        /**
-         * SuperadminReportRow
-         * @description One report card on the report-center index. `url` is the
-         *     Flask drilldown path (still on Flask until each report
-         *     individually migrates); `status` is `ready` when an endpoint
-         *     backs the report or `coming_soon` when only a placeholder is
-         *     declared. The SPA renders the `View` button on `ready` rows
-         *     and a disabled `Coming soon` pill on the rest.
-         */
-        SuperadminReportRow: {
-            /** Description */
-            description: string;
-            /** Key */
-            key: string;
-            /** Label */
-            label: string;
-            /** Status */
-            status: string;
-            /** Url */
-            url: string | null;
         };
         /** SuperadminRetentionDryRunResponse */
         SuperadminRetentionDryRunResponse: {
@@ -19509,19 +17669,6 @@ export interface components {
             steps_total: number;
             /** Store Id */
             store_id: number;
-        };
-        /** SuperadminStoreAuditLogResponse */
-        SuperadminStoreAuditLogResponse: {
-            /** Page */
-            page: number;
-            /** Per Page */
-            per_page: number;
-            /** Rows */
-            rows: components["schemas"]["AdminAuditRow"][];
-            /** Total */
-            total: number;
-            /** Total Pages */
-            total_pages: number;
         };
         /**
          * SuperadminStoreCreateRequest
@@ -19677,11 +17824,6 @@ export interface components {
         };
         /** SuperadminStoreDrillResponse */
         SuperadminStoreDrillResponse: {
-            /** Recent Transfers */
-            recent_transfers: components["schemas"]["SuperadminDrillTransfer"][];
-            /** Roster */
-            roster: components["schemas"]["SuperadminDrillRosterRow"][];
-            stats_30d: components["schemas"]["SuperadminDrillStats"];
             store: components["schemas"]["SuperadminDrillStore"];
             /** Team */
             team: components["schemas"]["SuperadminDrillTeamMember"][];
@@ -19796,6 +17938,62 @@ export interface components {
             total_pages: number;
         };
         /**
+         * SuperadminStoreMemberCreateRequest
+         * @description POST body for /superadmin/stores/{id}/members: an existing
+         *     store login (username or email) starts working at this store
+         *     with ``role``. No approval: the superadmin adds directly.
+         */
+        SuperadminStoreMemberCreateRequest: {
+            /** Identifier */
+            identifier: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "admin" | "employee";
+        };
+        /** SuperadminStoreMemberListResponse */
+        SuperadminStoreMemberListResponse: {
+            /** Rows */
+            rows: components["schemas"]["SuperadminStoreMemberRow"][];
+        };
+        /**
+         * SuperadminStoreMemberRow
+         * @description A person who works at this store besides their own store
+         *     (``StoreMember``).
+         */
+        SuperadminStoreMemberRow: {
+            /** Added At */
+            added_at: string;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /** Home Store Id */
+            home_store_id: number;
+            /** Home Store Name */
+            home_store_name: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Role */
+            role: string;
+            /** User Id */
+            user_id: number;
+            /** Username */
+            username: string;
+        };
+        /**
+         * SuperadminStoreMemberUpdateRequest
+         * @description PATCH body for /superadmin/stores/{id}/members/{user_id}.
+         */
+        SuperadminStoreMemberUpdateRequest: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "admin" | "employee";
+        };
+        /**
          * SuperadminStoreRow
          * @description One store on the platform-wide stores list. Fields chosen to
          *     cover the legacy `/superadmin/stores` table view: identity,
@@ -19862,67 +18060,6 @@ export interface components {
             /** Slug */
             slug?: string | null;
         };
-        /**
-         * SuperadminStripeHealth
-         * @description ``check_stripe_integration()``. Which keys appear depends on
-         *     how far the probe got (no key, Stripe down, fully checked), so
-         *     every field past ``ok`` is optional and extra keys pass.
-         */
-        SuperadminStripeHealth: {
-            /** Account Email */
-            account_email?: string | null;
-            /** Account Id */
-            account_id?: string | null;
-            /** Env */
-            env?: {
-                [key: string]: boolean;
-            } | null;
-            /**
-             * Error
-             * @default
-             */
-            error: string;
-            /** Fc Error */
-            fc_error?: string | null;
-            /** Fc Ok */
-            fc_ok?: boolean | null;
-            /** Key Pair Match */
-            key_pair_match?: boolean | null;
-            /** Mode */
-            mode?: string | null;
-            /** Ok */
-            ok: boolean;
-            /** Price Errors */
-            price_errors?: {
-                [key: string]: string;
-            } | null;
-            /** Price Ok */
-            price_ok?: {
-                [key: string]: boolean;
-            } | null;
-        } & {
-            [key: string]: unknown;
-        };
-        /** SuperadminSuppressedAddress */
-        SuperadminSuppressedAddress: {
-            /** Bounced At */
-            bounced_at: string;
-            /** Email */
-            email: string | null;
-            /** User Id */
-            user_id: number;
-            /** Username */
-            username: string;
-        };
-        /** SuperadminSystemHealthResponse */
-        SuperadminSystemHealthResponse: {
-            db: components["schemas"]["SuperadminDbHealth"];
-            email: components["schemas"]["SuperadminEmailHealth"];
-            env: components["schemas"]["SuperadminEnvInfo"];
-            queue: components["schemas"]["SuperadminQueueHealth"];
-            rate_limiting: components["schemas"]["SuperadminRateLimitHealth"];
-            stripe: components["schemas"]["SuperadminStripeHealth"];
-        };
         /** SuperadminTempPasswordResponse */
         SuperadminTempPasswordResponse: {
             /** Ok */
@@ -19936,19 +18073,6 @@ export interface components {
             is_active: boolean;
             /** Ok */
             ok: boolean;
-        };
-        /** SuperadminTopReferrer */
-        SuperadminTopReferrer: {
-            /** Code */
-            code: string;
-            /** Redeemed */
-            redeemed: number;
-            /** Reward Total Cents */
-            reward_total_cents: number;
-            /** Slug */
-            slug: string | null;
-            /** Store Name */
-            store_name: string | null;
         };
         /** SuperadminUserListResponse */
         SuperadminUserListResponse: {
@@ -19999,8 +18123,6 @@ export interface components {
             expires_in: number;
             /** Full Name */
             full_name: string;
-            /** Owner Id */
-            owner_id?: number | null;
             /** Permissions */
             permissions: string[];
             /** Refresh Jti */
@@ -21602,45 +19724,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EmployeeRecord"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    redeem_connect_code_route_admin_redeem_connect_code_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RedeemConnectCodeResponse"];
                 };
             };
             /** @description Validation Error */
@@ -23621,43 +21704,6 @@ export interface operations {
             };
         };
     };
-    owner_add_store_route_auth_my_stores_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OwnerAddStoreRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SwitchableStoreRow"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_notifications_route_auth_notifications_get: {
         parameters: {
             query?: never;
@@ -24309,39 +22355,6 @@ export interface operations {
             };
         };
     };
-    signup_owner_route_auth_signup_owner_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OwnerSignupRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnerSignupResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     store_by_slug_route_auth_store_by_slug__slug__get: {
         parameters: {
             query?: never;
@@ -24704,39 +22717,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankRefreshResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_store_templates_route_bank_rule_templates_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankRuleTemplateListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -28311,7 +26291,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdminDashboard"] | components["schemas"]["EmployeeDashboard"] | components["schemas"]["SuperadminDashboard"];
+                    "application/json": components["schemas"]["AdminDashboard"] | components["schemas"]["EmployeeDashboard"];
                 };
             };
             /** @description Validation Error */
@@ -28734,144 +26714,6 @@ export interface operations {
             };
         };
     };
-    list_route_feature_flags_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeatureFlagListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_route_feature_flags_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FeatureFlagCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeatureFlagResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_route_feature_flags__key__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                key: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_overrides_route_feature_flags__key__overrides_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                key: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StoreOverrideListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     upsert_override_route_feature_flags__key__stores__store_id__put: {
         parameters: {
             query?: never;
@@ -28934,45 +26776,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    toggle_route_feature_flags__key__toggle_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                key: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FeatureFlagToggleRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeatureFlagResponse"];
-                };
             };
             /** @description Validation Error */
             422: {
@@ -30229,659 +28032,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_activity_route_owner_activity_get: {
-        parameters: {
-            query?: {
-                store_id?: number | null;
-                q?: string;
-                /** @description 1-based page number */
-                page?: number;
-                /** @description Rows per page (1 to 200) */
-                per_page?: number;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnerActivityListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_billing_route_owner_billing_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnerBillingResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_bulk_add_user_route_owner_bulk_add_user_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OwnerBulkAddUserRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnerBulkAddUserResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_bulk_permissions_route_owner_bulk_permissions_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OwnerBulkPermissionsRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnerBulkPermissionsResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_connect_codes_list_route_owner_connect_codes_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnerConnectCodeListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_connect_codes_generate_route_owner_connect_codes_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnerConnectCodeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_connect_codes_revoke_route_owner_connect_codes__code_id__revoke_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                code_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnerConnectCodeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_cross_store_defaults_route_owner_cross_store_defaults_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OwnerCrossStoreDefaultsRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnerCrossStoreResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_dashboard_route_owner_dashboard_get: {
-        parameters: {
-            query?: {
-                period?: string;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnerDashboardResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_locations_route_owner_locations_get: {
-        parameters: {
-            query?: {
-                period?: string;
-                /** @description Case-insensitive substring on store name */
-                q?: string;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnerLocationsResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_pl_rollup_route_owner_pl_rollup_get: {
-        parameters: {
-            query?: {
-                year?: number | null;
-                month?: number | null;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnerPLRollupResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_reports_route_owner_reports_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReportListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_store_detail_route_owner_store__store_id__get: {
-        parameters: {
-            query?: {
-                period?: string;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                store_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnerStoreDetailResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_store_permissions_route_owner_store__store_id__permissions_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                store_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StorePermissionMatrix"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_update_store_permissions_route_owner_store__store_id__permissions_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                store_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PermissionMatrixBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StorePermissionMatrix"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_reset_store_permissions_route_owner_store__store_id__permissions_reset_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                store_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResetRoleBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StorePermissionMatrix"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_unlink_store_route_owner_unlink__store_id__post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                store_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OwnerUnlinkRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    owner_users_route_owner_users_get: {
-        parameters: {
-            query?: {
-                store_id?: number | null;
-                q?: string;
-                /** @description 1-based page number */
-                page?: number;
-                /** @description Rows per page (1 to 200) */
-                per_page?: number;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnerUserListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -33766,181 +30916,6 @@ export interface operations {
             };
         };
     };
-    list_templates_route_superadmin_bank_rule_templates_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankRuleTemplateListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_template_route_superadmin_bank_rule_templates_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BankRuleTemplateWriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankRuleTemplateResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    template_categories_route_superadmin_bank_rule_templates_categories_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankCategoriesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_template_route_superadmin_bank_rule_templates__template_id__put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                template_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BankRuleTemplateWriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BankRuleTemplateResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_template_route_superadmin_bank_rule_templates__template_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                template_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     billing_overview_route_superadmin_billing_overview_get: {
         parameters: {
             query?: never;
@@ -34116,46 +31091,6 @@ export interface operations {
             };
         };
     };
-    email_log_route_superadmin_email_log_get: {
-        parameters: {
-            query?: {
-                q?: string | null;
-                event_type?: string | null;
-                /** @description 1-based page number */
-                page?: number;
-                /** @description Rows per page (1 to 200) */
-                per_page?: number;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminEmailLogResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     stop_impersonation_route_superadmin_impersonate_stop_post: {
         parameters: {
             query?: never;
@@ -34202,11 +31137,7 @@ export interface operations {
                 db_access_token?: string | null;
             };
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["SuperadminImpersonateRequest"] | null;
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -34368,150 +31299,6 @@ export interface operations {
             };
         };
     };
-    create_platform_user_route_superadmin_platform_users_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlatformUserCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminPlatformUserResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_reports_route_superadmin_reports_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminReportListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    superadmin_report_drilldown_route_superadmin_reports__slug__get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                slug: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminReportDrilldownResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    csv_export_superadmin_reports__slug__csv_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                slug: string;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     retention_dry_run_route_superadmin_retention_dry_run_get: {
         parameters: {
             query?: never;
@@ -34574,6 +31361,362 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminSetupProgressResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_staff_route_superadmin_staff_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_staff_route_superadmin_staff_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    staff_areas_route_superadmin_staff_areas_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAreasResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_staff_roles_route_superadmin_staff_roles_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRoleListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_staff_role_route_superadmin_staff_roles_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffRoleWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRoleDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_staff_role_route_superadmin_staff_roles__role_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                role_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRoleDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_staff_role_route_superadmin_staff_roles__role_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                role_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffRoleWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRoleDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_staff_role_route_superadmin_staff_roles__role_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                role_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_staff_route_superadmin_staff__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                user_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_staff_route_superadmin_staff__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                user_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -34727,46 +31870,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminStoreDetailResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    store_audit_log_route_superadmin_stores__store_id__audit_log_get: {
-        parameters: {
-            query?: {
-                target?: string;
-                action?: string;
-                page?: number;
-                per_page?: number;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                store_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminStoreAuditLogResponse"];
                 };
             };
             /** @description Validation Error */
@@ -35115,7 +32218,7 @@ export interface operations {
             };
         };
     };
-    store_owner_links_route_superadmin_stores__store_id__owner_links_get: {
+    store_members_route_superadmin_stores__store_id__members_get: {
         parameters: {
             query?: never;
             header?: {
@@ -35136,7 +32239,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SuperadminOwnerLinkListResponse"];
+                    "application/json": components["schemas"]["SuperadminStoreMemberListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -35150,7 +32253,7 @@ export interface operations {
             };
         };
     };
-    store_owner_link_create_route_superadmin_stores__store_id__owner_links_post: {
+    store_member_create_route_superadmin_stores__store_id__members_post: {
         parameters: {
             query?: never;
             header?: {
@@ -35165,7 +32268,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SuperadminOwnerLinkCreateRequest"];
+                "application/json": components["schemas"]["SuperadminStoreMemberCreateRequest"];
             };
         };
         responses: {
@@ -35175,7 +32278,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SuperadminOwnerLinkListResponse"];
+                    "application/json": components["schemas"]["SuperadminStoreMemberListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -35189,7 +32292,7 @@ export interface operations {
             };
         };
     };
-    store_owner_link_delete_route_superadmin_stores__store_id__owner_links__owner_id__delete: {
+    store_member_delete_route_superadmin_stores__store_id__members__user_id__delete: {
         parameters: {
             query?: never;
             header?: {
@@ -35197,7 +32300,7 @@ export interface operations {
             };
             path: {
                 store_id: number;
-                owner_id: number;
+                user_id: number;
             };
             cookie?: {
                 db_access_token?: string | null;
@@ -35211,7 +32314,47 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SuperadminOwnerLinkListResponse"];
+                    "application/json": components["schemas"]["SuperadminStoreMemberListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    store_member_update_route_superadmin_stores__store_id__members__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+                user_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuperadminStoreMemberUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuperadminStoreMemberListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -35395,39 +32538,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminStoreFreezeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    system_health_route_superadmin_system_health_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminSystemHealthResponse"];
                 };
             };
             /** @description Validation Error */

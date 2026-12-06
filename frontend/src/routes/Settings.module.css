@@ -85,7 +85,7 @@
 
 .storeGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
   gap: 0.85rem;
 }
 
@@ -179,13 +179,6 @@
 
 .profileReadOnlyGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
   gap: 0.6rem 1rem;
-}
-
-/* Owner access: the 8-letter connect code, spaced so it reads like
- * the code on the owner's screen. */
-.codeInput {
-  font-family: var(--db-font-mono);
-  letter-spacing: 0.15em;
 }

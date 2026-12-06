@@ -9,7 +9,7 @@ import {
 import {
   Button, ButtonLink, Card, Checkbox, ErrorState, Field,
   FormActions, Input, Loading, PageHeader, PageShell, Table, tdStyle,
-  thStyle, useToast,
+  thStyle, useToast, SectionTitle,
 } from "../components/ui";
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { apiErrorMessage } from "../lib/api";
@@ -173,7 +173,7 @@ export default function TVDisplayCountry() {
 
       <form onSubmit={submit} className={styles.form}>
         <Card>
-          <h2 className={styles.cardH2}>{t("tvCountry.header")}</h2>
+          <SectionTitle>{t("tvCountry.header")}</SectionTitle>
           <Field label={t("tvCountry.name")}>
             <Input
               name="country_name"
@@ -205,7 +205,7 @@ export default function TVDisplayCountry() {
         </Card>
 
         <Card>
-          <h2 className={styles.cardH2}>{t("tvCountry.matrix")}</h2>
+          <SectionTitle>{t("tvCountry.matrix")}</SectionTitle>
           <Table>
             <thead>
               <tr>
@@ -249,7 +249,7 @@ export default function TVDisplayCountry() {
         </Card>
 
         <Card>
-          <h2 className={styles.cardH2}>{t("tvCountry.addBanks")}</h2>
+          <SectionTitle>{t("tvCountry.addBanks")}</SectionTitle>
           {newBankNames.map((name, idx) => (
             <Input
               key={idx}
@@ -267,7 +267,7 @@ export default function TVDisplayCountry() {
           <ButtonLink to="/tv-display" tone="secondary">{t("common.cancel")}</ButtonLink>
           <Button
             type="submit"
-            perm="settings.update"
+            perm="tv_display.update"
             busy={save.isPending}
             disabled={save.isPending}
           >

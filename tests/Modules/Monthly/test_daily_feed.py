@@ -355,26 +355,6 @@ def test_superadmin_is_refused(client, path):
     assert resp.status_code == 403
 
 
-# ── The owner roll-up and dashboard read the same live month ─
-
-
-def test_owner_rollup_counts_a_month_nobody_saved(client, test_store_id):
-    from tests.conftest import owner_token_for
-    _msb_day(test_store_id, date(Y, M, 15), taxable_sales=800.0,
-             cash_purchases=300.0)
-    token = owner_token_for([test_store_id])
-
-    body = client.get(
-        f"/api/v2/owner/pl-rollup?year={Y}&month={M}", headers=_h(token),
-    ).get_json()
-
-    row = body["rows"][0]
-    assert row["has_pl"] is True
-    assert row["revenue"] == 800.0
-    assert row["purchases"] == 300.0
-    assert row["net"] == 500.0
-
-
 # ── Over/short is income (owner's rule, 2026-10-21) ──────────
 
 

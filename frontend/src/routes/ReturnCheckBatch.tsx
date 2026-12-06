@@ -11,14 +11,15 @@ import { formatDate } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
-  Alert, Button, ButtonLink, Card, ConfirmDialog, DataTable, DateInput,
+  Alert, Button, Card, ConfirmDialog, DataTable, DateInput,
   ErrorState, Field, FormActions, Input, KpiCard, KpiGrid, Loading,
   PageHeader, PageShell, SectionTitle, Textarea, useToast, type DataColumn,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { ReturnCheckFormModal } from "../components/ReturnCheckFormModal";
+import { useAddPopup } from "../lib/useAddPopup";
 import { ReturnCheckStatusPill } from "../components/ReturnCheckStatusPill";
-import formStyles from "./ReturnCheckForm.module.css";
-import styles from "./ReturnChecks.module.css";
+import formStyles from "../components/ReturnCheckFields.module.css";
 import { tn, useT, type Translate } from "../i18n";
 
 // One returned batch at /app/return-checks/batches/:id: what it adds
@@ -32,16 +33,16 @@ function checkColumns(t: Translate): DataColumn<ReturnCheckRow>[] {
     { key: "company", header: t("returnCheck.company"), render: (r) => r.company_name || "—" },
     {
       key: "check", header: t("returnCheck.checkNumberShort"),
-      render: (r) => <span className={styles.mono}>{r.check_number || "—"}</span>,
+      render: (r) => <span className="ds-mono">{r.check_number || "—"}</span>,
     },
     { key: "bank", header: t("returnCheck.bank"), render: (r) => r.payer_bank || "—" },
     {
       key: "amount", header: t("dash.amount"), align: "right",
-      render: (r) => <span className={styles.mono}>{fmtMoney2(r.amount)}</span>,
+      render: (r) => <span className="ds-mono">{fmtMoney2(r.amount)}</span>,
     },
     {
       key: "recovered", header: t("returnCheck.statusRecovered"), align: "right",
-      render: (r) => <span className={styles.mono}>{fmtMoney2(r.recovered_total)}</span>,
+      render: (r) => <span className="ds-mono">{fmtMoney2(r.recovered_total)}</span>,
     },
     { key: "status", header: t("transfer.status"), render: (r) => <ReturnCheckStatusPill status={r.status} /> },
   ];
@@ -57,6 +58,10 @@ export default function ReturnCheckBatch() {
   const toast = useToast();
   const qc = useQueryClient();
   const detail = useReturnCheckBatch(batchId);
+  // Add a check to this batch: a popup with the batch preset (owner,
+  // 2026-12-04); an old /return-checks/new?batch= link lands here with
+  // ?add=1.
+  const addCheck = useAddPopup("return_checks.create");
 
   const [form, setForm] = useState<ReturnCheckBatchUpdateBody>(EMPTY);
   const [baseline, setBaseline] = useState<ReturnCheckBatchUpdateBody>(EMPTY);
@@ -134,11 +139,17 @@ export default function ReturnCheckBatch() {
         title={name}
         subtitle={tn("returnCheck.batchCheckCount", batch.check_count, fmtNumber)}
         actions={(
-          <ButtonLink to={`/return-checks/new?batch=${batch.id}`} tone="primary" size="sm">
+          <Button
+            tone="primary" size="sm" perm="return_checks.create"
+            onClick={addCheck.show}
+          >
             {t("returnCheck.addCheck")}
-          </ButtonLink>
+          </Button>
         )}
       />
+      {addCheck.open && (
+        <ReturnCheckFormModal batchId={batch.id} onClose={addCheck.close} />
+      )}
 
       <KpiGrid>
         <KpiCard label={t("returnCheck.amountReturned")} value={fmtMoney2(batch.amount_total)} />

@@ -29,8 +29,8 @@ import { getCurrentIdentity, type IdentityClaims } from "./auth";
  * Semantics:
  *   - `perm`  — "resource.action"; superadmin always passes.
  *   - `roles` — exact list, NO superadmin bypass. List superadmin
- *               explicitly where they should get through (owner
- *               routes, for support). This is deliberate: some
+ *               explicitly where they should get through. This
+ *               is deliberate: some
  *               surfaces (store billing) are wrong for superadmin
  *               even though they hold every permission.
  *   - `open`  — any signed-in user.
@@ -45,7 +45,11 @@ export interface RouteAccess {
   open?: true;
 }
 
-const STORE_ROLES = ["admin", "employee", "owner"];
+const STORE_ROLES = ["admin", "employee"];
+/** Who works on the platform side: the superadmin, platform staff
+ *  (a staff role says what each may do) and the tickets-only
+ *  support login. */
+export const PLATFORM_ROLES = ["superadmin", "staff"];
 
 /** The view-only bookkeeper role (fixed access: reports, monthly P&L
  *  and the tax pack). The server refuses every API route outside its
@@ -69,9 +73,26 @@ export const ACCOUNTANT_PAGES: string[] = [
 /** Where a signed-in person lands, and where a refused page sends
  *  them. An accountant has no dashboard: Reports is their home. */
 export function homePathFor(identity: IdentityLike): string {
+  if (identity?.role === "staff") {
+    // A staff login lands on the first platform page its role opens.
+    return STAFF_HOMES.find((p) => canAccessWith(identity, p)) ?? "/settings/profile";
+  }
   return identity?.role === ACCOUNTANT_ROLE ? "/reports" : "/dashboard";
 }
-const STORE_MANAGERS = ["admin", "owner", "superadmin"];
+
+const STAFF_HOMES = [
+  "/superadmin/dashboard", "/superadmin/stores", "/superadmin/users",
+  "/superadmin/tickets", "/superadmin/staff", "/superadmin/staff/roles",
+  "/superadmin/announcements", "/superadmin/billing",
+  "/superadmin/audit-log", "/superadmin/permissions",
+  "/superadmin/discounts",
+  "/superadmin/maintenance",
+  "/superadmin/setup-progress",
+];
+
+// A store's own logins: the pages that work on the store a person
+// signed in to (billing, payroll), never a platform login's.
+const STORE_LOGINS = ["admin", "employee"];
 
 export const ROUTE_ACCESS: RouteAccess[] = [
   // ── Landing + hubs ─────────────────────────────────────────
@@ -88,7 +109,6 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/batches/new", perm: "batches.create" },
   { path: "/batches/:id/edit", perm: "batches.update" },
   { path: "/return-checks", perm: "return_checks.read" },
-  { path: "/return-checks/new", perm: "return_checks.create" },
   { path: "/return-checks/:id/edit", perm: "return_checks.update" },
   { path: "/return-checks/batches", perm: "return_checks.read" },
   { path: "/return-checks/batches/new", perm: "return_checks.create" },
@@ -120,7 +140,9 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/store-book", perm: "day_close.read" },
   { path: "/store-book/day", perm: "day_close.read" },
   // Setup: who may edit the book may say where a department goes.
-  { path: "/store-book/accounts", perm: "day_close.update" },
+  { path: "/account/chart-of-accounts", perm: "chart_of_accounts.update" },
+  // Its old address, which only redirects to the one above.
+  { path: "/store-book/accounts", perm: "chart_of_accounts.update" },
   // The fuel book sits beside the daily book: the same rights.
   { path: "/fuel", perm: "day_close.read" },
   { path: "/fuel/grades", perm: "day_close.read" },
@@ -150,7 +172,7 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/admin/data-export", perm: "reports.read" },
   // The audit log is the store's own activity record, not a report
   // for the accountant: every role holding reports.read but them.
-  { path: "/admin/audit-log", perm: "reports.read", roles: ["admin", "employee", "owner", "superadmin"] },
+  { path: "/admin/audit-log", perm: "reports.read", roles: ["admin", "employee", "superadmin"] },
 
   // ── Finance ────────────────────────────────────────────────
   { path: "/bank", perm: "bank_sync.read" },
@@ -162,48 +184,66 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   // credential surfaces are management-only even though they share
   // the time_clock.read right (employees hold it to punch).
   { path: "/timeclock", perm: "time_clock.read" },
-  { path: "/admin/timeclock", perm: "time_clock.read", roles: STORE_MANAGERS },
-  { path: "/admin/timeclock/*", perm: "time_clock.read", roles: STORE_MANAGERS },
+  { path: "/admin/timeclock", perm: "payroll.update", roles: STORE_LOGINS },
+  { path: "/admin/timeclock/*", perm: "payroll.update", roles: STORE_LOGINS },
   { path: "/employees", perm: "users.read" },
-  { path: "/employees/new", perm: "users.create" },
   { path: "/employees/:id/edit", perm: "users.update" },
   { path: "/admin/users/new", perm: "users.create" },
   { path: "/admin/users/:uid/edit", perm: "users.update" },
-  { path: "/team/roles", perm: "users.read" },
-  { path: "/team/roles/by-area", perm: "users.read" },
-  { path: "/team/roles/:roleId", perm: "users.read" },
+  { path: "/team/roles", perm: "roles.read" },
+  { path: "/team/roles/by-area", perm: "roles.read" },
+  { path: "/team/roles/:roleId", perm: "roles.read" },
 
   // ── Displays ───────────────────────────────────────────────
-  { path: "/tv-display", perm: "settings.read" },
-  { path: "/tv-display/*", perm: "settings.read" },
+  { path: "/tv-display", perm: "tv_display.read" },
+  { path: "/tv-display/*", perm: "tv_display.read" },
 
   // ── Settings + billing ─────────────────────────────────────
   // Profile and Security are personal — everyone has them. General
   // is the store's own info (superadmin has no store). Billing is
-  // the store admin's alone: an owner pays per store from inside
-  // that store (role becomes "admin" there), a superadmin never.
+  // the store admin's alone, a superadmin never.
   { path: "/settings", open: true },
   { path: "/settings/profile", open: true },
   { path: "/settings/security", open: true },
   { path: "/settings/general", perm: "settings.read", roles: STORE_ROLES },
-  // Owners at the umbrella level have no single store to set up.
   { path: "/settings/money-services", perm: "settings.read", roles: ["admin", "employee"] },
-  { path: "/settings/billing", perm: "settings.update", roles: ["admin"] },
-  { path: "/settings/referrals", perm: "settings.read", roles: ["admin"] },
-  { path: "/subscribe", perm: "settings.update", roles: ["admin"] },
-  { path: "/subscribe/success", perm: "settings.update", roles: ["admin"] },
-  { path: "/admin/subscription", perm: "settings.read", roles: ["admin"] },
+  { path: "/settings/billing", perm: "billing.update", roles: STORE_LOGINS },
+  { path: "/settings/referrals", perm: "billing.update", roles: STORE_LOGINS },
+  { path: "/subscribe", perm: "billing.update", roles: STORE_LOGINS },
+  { path: "/subscribe/success", perm: "billing.update", roles: STORE_LOGINS },
+  // Filing a ticket is a store person's; platform logins answer them
+  // on Customers → Tickets, so the footer Support link hides for them.
+  { path: "/account/tickets", perm: "support_tickets.read", roles: ["admin", "employee"] },
+  // My activity lists the person's own store work (transfers, daily
+  // books, batches) and Notifications its store emails (trial, daily
+  // summary, locked days). A platform login does none of it (owner,
+  // 2026-12-04: "iska superadmin se kya lena dena"): its actions are on
+  // Reports → Audit log.
+  { path: "/account/activity", roles: ["admin", "employee", "accountant"] },
+  { path: "/account/notifications", roles: ["admin", "employee"] },
   { path: "/account/*", open: true },
 
-  // ── Owner umbrella ─────────────────────────────────────────
-  // The report index is the one owner endpoint the server refuses
-  // the superadmin (Owners/Controllers `owner_reports_route`).
-  { path: "/owner/reports/check-cashing", roles: ["owner"] },
-  { path: "/owner/reports", roles: ["owner"] },
-  { path: "/owner/*", roles: ["owner", "superadmin"] },
-
   // ── Platform ───────────────────────────────────────────────
-  { path: "/superadmin/tickets", roles: ["superadmin", "support"] },
+  // The superadmin opens every page (it holds every permission). A
+  // platform staff login opens a page its staff role shows
+  // (api/Modules/Staff: `sa_<area>.<action>`); a support login is
+  // staff with Tickets only (the server gives it those two).
+  { path: "/superadmin/tickets", perm: "sa_tickets.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/dashboard", perm: "sa_dashboard.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/stores", perm: "sa_stores.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/stores/:id/drill", perm: "sa_stores.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/setup-progress", perm: "sa_setup_progress.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/users", perm: "sa_users.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/staff", perm: "sa_staff.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/staff/roles", perm: "sa_staff_roles.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/staff/roles/new", perm: "sa_staff_roles.create", roles: PLATFORM_ROLES },
+  { path: "/superadmin/staff/roles/:roleId", perm: "sa_staff_roles.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/announcements", perm: "sa_announcements.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/billing", perm: "sa_billing.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/audit-log", perm: "sa_audit_log.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/permissions", perm: "sa_permissions.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/discounts", perm: "sa_discounts.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/maintenance", perm: "sa_maintenance.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/*", roles: ["superadmin"] },
 ];
 
@@ -286,6 +326,10 @@ export const RESOURCE_MODULE: Record<string, string> = {
   lottery:       "module_lottery",
   day_close:     "module_day_close",
   catalog:       "module_price_book",
+  departments:   "module_day_close",
+  register_connection: "module_day_close",
+  chart_of_accounts: "register_day_book",
+  fuel_setup:    "fuel_book",
 };
 
 /** Modules that are OFF for the store (`storeFeatures` is the ON

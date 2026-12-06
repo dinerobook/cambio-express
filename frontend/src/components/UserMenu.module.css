@@ -69,22 +69,6 @@
   color: var(--db-text);
 }
 
-.rolePill {
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  padding: 0.12rem 0.5rem;
-  border-radius: 999px;
-  background: var(--db-neon-glow-8);
-  border: 1px solid var(--db-neon-glow-40);
-  color: var(--db-accent);
-  font-family: var(--db-font-mono);
-  font-size: 0.65rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
 .divider {
   height: 1px;
   background: var(--db-border-subtle);
