@@ -44,7 +44,7 @@ from api.Modules.BankSync.Services.builtin_rules import (
     BUILTIN_BANK_RULES,
 )
 from api.Modules.Billing.Services.config import stripe_is_configured
-from api.Core.Clock import utc_now, utc_from_timestamp
+from api.Core.Clock import utc_now, utc_from_timestamp, utc_timestamp
 
 
 logger = logging.getLogger(__name__)
@@ -313,10 +313,10 @@ def sync_bank_transactions(
             params = {
                 "account": acct.stripe_account_id,
                 "limit": 100,
-                "transacted_at": {"gte": int(lo.timestamp())},
+                "transacted_at": {"gte": utc_timestamp(lo)},
             }
             if until is not None:
-                params["transacted_at"]["lte"] = int(until.timestamp())
+                params["transacted_at"]["lte"] = utc_timestamp(until)
             for txn in stripe.financial_connections.Transaction.list(
                 **params,
             ).auto_paging_iter():

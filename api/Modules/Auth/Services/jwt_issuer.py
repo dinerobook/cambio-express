@@ -17,6 +17,7 @@ from typing import Any
 
 import jwt
 
+from api.Core.Clock import utc_timestamp
 from api.Core.Config import settings
 
 
@@ -82,8 +83,8 @@ def issue_access_token(
         "perms": list[Any](issuer.permissions),
         "name": issuer.full_name,
         "username": issuer.username,
-        "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(seconds=ttl_seconds)).timestamp()),
+        "iat": utc_timestamp(now),
+        "exp": utc_timestamp(now + timedelta(seconds=ttl_seconds)),
     }
     if issuer.session_id is not None:
         payload["sid"] = issuer.session_id
@@ -142,8 +143,8 @@ def issue_pending_2fa_token(
     payload: dict[str, Any] = {
         "sub": str(user_id),
         "purpose": "totp-pending",
-        "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(seconds=ttl_seconds)).timestamp()),
+        "iat": utc_timestamp(now),
+        "exp": utc_timestamp(now + timedelta(seconds=ttl_seconds)),
     }
     if enroll:
         payload["enroll"] = True
@@ -181,8 +182,8 @@ def issue_passkey_register_token(
         "sub":       str(user_id),
         "purpose":   "passkey-register",
         "challenge": challenge_b64,
-        "iat":       int(now.timestamp()),
-        "exp":       int((now + timedelta(seconds=ttl_seconds)).timestamp()),
+        "iat":       utc_timestamp(now),
+        "exp":       utc_timestamp(now + timedelta(seconds=ttl_seconds)),
     }
     return jwt.encode(payload, _secret(), algorithm=JWT_ALGORITHM)
 

@@ -30,6 +30,18 @@ def utc_from_timestamp(ts: float) -> datetime:
     return datetime.fromtimestamp(ts, timezone.utc).replace(tzinfo=None)
 
 
+def utc_timestamp(dt: datetime) -> int:
+    """Unix seconds for a stored naive-UTC datetime — the twin of
+    ``utc_from_timestamp``, and the only ``.timestamp()`` call in
+    ``api/``. ``dt.timestamp()`` on a naive value reads it as the
+    computer's LOCAL time, so off UTC it is off by the zone: a passkey
+    token's ``iat`` six hours in the future on a computer in Austin.
+    An aware datetime keeps its own zone."""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return int(dt.timestamp())
+
+
 # Canonical IANA timezone list — the dropdown options for both the
 # personal-profile and store-settings forms. Single source so the
 # two pickers can never drift.
