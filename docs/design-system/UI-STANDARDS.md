@@ -860,6 +860,14 @@ This is enforced by the kit, not by per-page checks:
   checked the same way). Use `AppLink` instead of React Router's
   `Link` inside the shell; `fallback="text"` keeps the words for a
   link inside a sentence.
+- **Every store capability is its own permission box** (owner,
+  2026-12-02): Departments, Chart of accounts, Fuel setup, Register
+  connection, TV display, Roles & access, Payroll & shifts, Billing
+  and Support tickets each have their own row in the grid. A page
+  or button for one of them asks that box (`perm=` / its
+  `lib/access.ts` row), never the area it used to ride on and never
+  `identity.role` (Auth INVARIANTS "Every store capability is its
+  own box").
 - **Sidebar and section hubs** derive visibility from the same table
   (`filterNavForRole`). Nav items carry `roles` and `flag` only —
   never a duplicated `perm`.

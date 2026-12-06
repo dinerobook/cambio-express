@@ -258,11 +258,11 @@ describe("AdminReferrals", () => {
     expect(screen.getByRole("link", { name: /See plans/ })).toBeInTheDocument();
   });
 
-  it("refuses an employee", () => {
-    signInAs({ role: "employee" });
+  it("refuses someone without the Billing box", () => {
+    signInAs({ role: "employee", without: ["billing.update"] });
     mockFetch({ "GET /api/v2/admin/referrals": { body: REF } });
     renderRoute(<AdminReferrals />);
-    expect(screen.getByText("You need a store-admin sign-in to manage referrals.")).toBeInTheDocument();
+    expect(screen.getByText("Referrals need the Billing permission.")).toBeInTheDocument();
   });
 
   it("offers a retry on any other failure", async () => {
@@ -397,8 +397,8 @@ describe("Account pages in Spanish", () => {
     expect(await screen.findByText("Active los referidos con un plan de pago")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver planes →" })).toBeInTheDocument();
     unmount();
-    signInAs({ role: "employee" });
+    signInAs({ role: "employee", without: ["billing.update"] });
     renderRoute(<AdminReferrals />);
-    expect(screen.getByText(/Necesita entrar como administrador/)).toBeInTheDocument();
+    expect(screen.getByText(/necesitan el permiso de facturación/)).toBeInTheDocument();
   });
 });

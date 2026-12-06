@@ -50,6 +50,10 @@ def _give_employee_team_rights(store_id, *, create=False):
     )["matrix"]["employee"]
     cur["users"] = {"read": True, "update": True,
                     "create": create, "delete": False}
+    # Roles & access is its own box since 2026-12; whoever had Team
+    # edit got it with the split (``split_resources``).
+    cur["roles"] = {"read": True, "update": True,
+                    "create": True, "delete": True}
     set_store_permissions(store_id, "employee", cur)
     return lambda: reset_store_to_defaults(store_id, "employee")
 

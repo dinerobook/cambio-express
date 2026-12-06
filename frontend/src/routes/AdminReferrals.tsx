@@ -4,7 +4,7 @@ import {
   type ReferralRedemptionRow,
 } from "../api/admin";
 import { ApiError, apiErrorMessage } from "../lib/api";
-import { getCurrentIdentity } from "../lib/auth";
+import { canDo } from "../lib/access";
 import { fmtMoney, fmtMoney2, fmtNumber } from "../lib/formatters";
 import { tn, tNodes, useT, type Translate } from "../i18n";
 import { formatDate } from "../lib/datetime";
@@ -27,10 +27,9 @@ import styles from "./AdminReferrals.module.css";
 
 export default function AdminReferrals() {
   const t = useT();
-  const identity = getCurrentIdentity();
   const { data, isLoading, isError, error, refetch } = useReferralCode();
 
-  if (identity?.role !== "admin") {
+  if (!canDo("billing.update")) {
     return (
       <Empty>{t("referral.needAdmin")}</Empty>
     );

@@ -60,11 +60,11 @@ describe("Paystub", () => {
     expect(screen.queryByText("$0.00")).not.toBeInTheDocument();
   });
 
-  it("refuses an employee without loading anyone's pay", async () => {
-    signInAs({ role: "employee" });
+  it("refuses someone without the Payroll & shifts box, loading no pay", async () => {
+    signInAs({ role: "employee", without: ["payroll.update"] });
     const calls = mockFetch(routes());
     renderRoute(<TimeClockPaystub />, { path: PATH, at: AT });
-    expect(screen.getByText("Admins only.")).toBeInTheDocument();
+    expect(screen.getByText("This needs the Payroll & shifts permission.")).toBeInTheDocument();
     expect(screen.queryByText("Ana Pérez")).not.toBeInTheDocument();
     // A refusal is not a failure: retrying cannot change it.
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();

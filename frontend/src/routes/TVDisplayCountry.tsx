@@ -267,7 +267,7 @@ export default function TVDisplayCountry() {
           <ButtonLink to="/tv-display" tone="secondary">{t("common.cancel")}</ButtonLink>
           <Button
             type="submit"
-            perm="settings.update"
+            perm="tv_display.update"
             busy={save.isPending}
             disabled={save.isPending}
           >

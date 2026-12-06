@@ -119,10 +119,10 @@ describe("TVDisplayCountry", () => {
     expect(screen.queryByText("TV display home")).not.toBeInTheDocument();
   });
 
-  it("hides Save from someone who can only view settings", () => {
+  it("hides Save from someone who can only view the TV display", () => {
     setCurrentIdentity({
       ...TEST_ADMIN,
-      permissions: TEST_ADMIN.permissions.filter((p) => p !== "settings.update"),
+      permissions: TEST_ADMIN.permissions.filter((p) => p !== "tv_display.update"),
     });
     renderPage();
     expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();

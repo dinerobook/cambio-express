@@ -8,6 +8,7 @@ import {
   useMovementDay, useStagedDays,
   type AgentPairing, type ImportRegisterRow, type MovementDay, type NaxmlPreview,
 } from "../api/posimport";
+import { canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
 import { fileToBase64 } from "../lib/files";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
@@ -386,7 +387,8 @@ function AgentSection() {
   const toast = useToast();
   const toastApiError = useApiErrorToast();
   const staged = useStagedDays();
-  const keys = useAgentKeys();
+  const canConnect = canDo("register_connection.update");
+  const keys = useAgentKeys(canConnect);
   const [newLabel, setNewLabel] = useState("");
   const [freshKey, setFreshKey] = useState<string | null>(null);
   const [busyDay, setBusyDay] = useState("");
@@ -522,96 +524,102 @@ function AgentSection() {
         />
       )}
 
-      <Card>
-        <div className={styles.connectRow}>
-          <div>
-            <strong>{t("posImp.connectTitle")}</strong>
-            <p className={styles.connectHint}>{t("posImp.connectBody")}</p>
+      {/* Connecting a register PC (connect code, upload keys) is
+          its own box, Register connection (owner, 2026-12-02). */}
+      {canConnect && (
+        <>
+        <Card>
+          <div className={styles.connectRow}>
+            <div>
+              <strong>{t("posImp.connectTitle")}</strong>
+              <p className={styles.connectHint}>{t("posImp.connectBody")}</p>
+            </div>
+            <Button
+              size="sm" busy={pairBusy} disabled={pairBusy}
+              onClick={() => { void onConnect(); }}
+            >
+              {pairing ? t("posImp.connectAgain") : t("posImp.connectPc")}
+            </Button>
           </div>
-          <Button
-            size="sm" busy={pairBusy} disabled={pairBusy}
-            onClick={() => { void onConnect(); }}
-          >
-            {pairing ? t("posImp.connectAgain") : t("posImp.connectPc")}
-          </Button>
-        </div>
-        {pairing && (
-          <div className={styles.connectCode}>
-            <Barcode
-              value={pairing.code.replace(/-/g, "")}
-              label={t("posImp.connectBarcode", { code: pairing.code })}
-            />
-            <code className={styles.connectText}>{pairing.code}</code>
-            <span className={styles.connectHint}>
-              {t("posImp.connectUntil", { time: formatTime(pairing.expires_at) })}
-            </span>
-          </div>
-        )}
-      </Card>
+          {pairing && (
+            <div className={styles.connectCode}>
+              <Barcode
+                value={pairing.code.replace(/-/g, "")}
+                label={t("posImp.connectBarcode", { code: pairing.code })}
+              />
+              <code className={styles.connectText}>{pairing.code}</code>
+              <span className={styles.connectHint}>
+                {t("posImp.connectUntil", { time: formatTime(pairing.expires_at) })}
+              </span>
+            </div>
+          )}
+        </Card>
 
-      {freshKey && (
-        <Alert tone="success">
-          {t("posImp.keyCreated")}
-          {" "}<code className="ds-mono">{freshKey}</code>
-        </Alert>
-      )}
-      <Card>
-        <div className={styles.uploadRow}>
-          <Input
-            type="text" value={newLabel} maxLength={80}
-            placeholder={t("posImp.keyLabel")}
-            onChange={(e) => setNewLabel(e.target.value)}
-          />
-          <Button
-            size="sm" busy={keyBusy} disabled={keyBusy}
-            onClick={() => { void onIssueKey(); }}
-          >
-            {t("posImp.newKey")}
-          </Button>
-        </div>
-        {keyRows.length > 0 && (
-          <HeadedTable columns={KEY_COLUMNS} trailing>
-            {keyRows.map((k) => (
-              <tr key={k.id}>
-                <td style={tdStyle}>{k.label || "—"}</td>
-                <td style={tdStyle}>{formatDate(k.created_at)}</td>
-                <td style={tdStyle}>
-                  {k.last_used_at
-                    ? formatDateTime(k.last_used_at)
-                    : t("posImp.never")}
-                </td>
-                <td style={tdStyle}>
-                  <Pill tone={k.revoked ? "neutral" : "accent"}>
-                    {k.revoked ? t("posImp.revoked") : t("posImp.active")}
-                  </Pill>
-                </td>
-                <td style={tdStyle}>
-                  {!k.revoked && (
-                    <Button
-                      size="sm" tone="secondary"
-                      onClick={() => setRevoking({ id: k.id, label: k.label })}
-                    >
-                      {t("posImp.revoke")}
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </HeadedTable>
+        {freshKey && (
+          <Alert tone="success">
+            {t("posImp.keyCreated")}
+            {" "}<code className="ds-mono">{freshKey}</code>
+          </Alert>
         )}
-      </Card>
-      <ConfirmDialog
-        open={revoking !== null}
-        title={t("posImp.revokeTitle")}
-        message={t("posImp.revokeMessage", {
-          key: revoking?.label ? `"${revoking.label}"` : t("posImp.thisKey"),
-        })}
-        confirmLabel={t("posImp.revoke")}
-        confirmTone="danger"
-        busy={revokeBusy}
-        onConfirm={() => { void onRevoke(); }}
-        onCancel={() => setRevoking(null)}
-      />
+        <Card>
+          <div className={styles.uploadRow}>
+            <Input
+              type="text" value={newLabel} maxLength={80}
+              placeholder={t("posImp.keyLabel")}
+              onChange={(e) => setNewLabel(e.target.value)}
+            />
+            <Button
+              size="sm" busy={keyBusy} disabled={keyBusy}
+              onClick={() => { void onIssueKey(); }}
+            >
+              {t("posImp.newKey")}
+            </Button>
+          </div>
+          {keyRows.length > 0 && (
+            <HeadedTable columns={KEY_COLUMNS} trailing>
+              {keyRows.map((k) => (
+                <tr key={k.id}>
+                  <td style={tdStyle}>{k.label || "—"}</td>
+                  <td style={tdStyle}>{formatDate(k.created_at)}</td>
+                  <td style={tdStyle}>
+                    {k.last_used_at
+                      ? formatDateTime(k.last_used_at)
+                      : t("posImp.never")}
+                  </td>
+                  <td style={tdStyle}>
+                    <Pill tone={k.revoked ? "neutral" : "accent"}>
+                      {k.revoked ? t("posImp.revoked") : t("posImp.active")}
+                    </Pill>
+                  </td>
+                  <td style={tdStyle}>
+                    {!k.revoked && (
+                      <Button
+                        size="sm" tone="secondary"
+                        onClick={() => setRevoking({ id: k.id, label: k.label })}
+                      >
+                        {t("posImp.revoke")}
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </HeadedTable>
+          )}
+        </Card>
+        <ConfirmDialog
+          open={revoking !== null}
+          title={t("posImp.revokeTitle")}
+          message={t("posImp.revokeMessage", {
+            key: revoking?.label ? `"${revoking.label}"` : t("posImp.thisKey"),
+          })}
+          confirmLabel={t("posImp.revoke")}
+          confirmTone="danger"
+          busy={revokeBusy}
+          onConfirm={() => { void onRevoke(); }}
+          onCancel={() => setRevoking(null)}
+        />
+        </>
+      )}
     </Section>
   );
 }

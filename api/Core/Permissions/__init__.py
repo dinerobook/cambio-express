@@ -49,6 +49,13 @@ RBAC_RESOURCES = [
     "users", "time_clock", "return_checks", "lottery",
     "day_close", "catalog", "day_lock", "bank_dismiss",
     "check_cashing", "check_cashing_manage",
+    # Every store capability its own box (owner, 2026-12-02 and
+    # 2026-12-04): what used to ride on a broader area or on the
+    # role. ``split_resources`` copied each holder's old access over
+    # once, so nobody gained or lost anything the day they arrived.
+    "departments", "chart_of_accounts", "fuel_setup",
+    "register_connection", "tv_display", "roles", "payroll",
+    "billing", "support_tickets",
 ]
 RBAC_ACTIONS = ["create", "read", "update", "delete"]
 
@@ -68,6 +75,24 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     # is a single switch, Admin by default.
     "check_cashing": ["create", "read", "update"],
     "check_cashing_manage": ["update"],
+    # Manage: add, edit and import departments (the list itself is
+    # read with Day close / Price book).
+    "departments": ["update"],
+    # The department -> daily book line page (Retail, opt-in).
+    "chart_of_accounts": ["update"],
+    # Fuel grades (the daily fuel entry stays with Day close).
+    "fuel_setup": ["update"],
+    # Connect a register PC: connect code and upload keys.
+    "register_connection": ["update"],
+    "tv_display": ["read", "update"],
+    # Planned shifts, editing punches, payroll, paystubs and the
+    # time clock's passkeys. Punching stays on ``time_clock``.
+    "payroll": ["update"],
+    # The store's subscription, add-ons and referral code.
+    "billing": ["update"],
+    # File, read and reply to the store's own tickets (create /
+    # read); change a ticket's status (update). No delete.
+    "support_tickets": ["create", "read", "update"],
 }
 
 
@@ -105,6 +130,9 @@ RBAC_DEFAULTS: dict[str, list[str]] = {
         # fee, block / trust and settings stay with the Admin
         # (check_cashing_manage).
         "check_cashing.create", "check_cashing.read", "check_cashing.update",
+        # Anyone at the store could file and follow a ticket before
+        # it was a box; changing its status stays with the Admin.
+        "support_tickets.create", "support_tickets.read",
     ],
 }
 

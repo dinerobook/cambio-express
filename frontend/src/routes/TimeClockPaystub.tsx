@@ -7,7 +7,7 @@ import {
   Button, ErrorState, KpiCard, KpiGrid, Loading, PageShell, Pill,
 } from "../components/ui";
 import { apiErrorMessage } from "../lib/api";
-import { getCurrentIdentity } from "../lib/auth";
+import { canDo } from "../lib/access";
 import { fmtHours, fmtMoney2 } from "../lib/formatters";
 import styles from "./TimeClockPaystub.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -27,12 +27,11 @@ export default function TimeClockPaystub() {
   const from = sp.get("from") ?? "";
   const to   = sp.get("to") ?? "";
 
-  const identity = getCurrentIdentity();
   const { data: storeInfo } = useStoreInfo();
   const t = useT();
 
-  const canView = identity?.role === "admin"
-                  || identity?.role === "superadmin";
+  // Payroll & shifts is its own box (owner, 2026-12-02).
+  const canView = canDo("payroll.update");
 
   const { data, isLoading, isError, error, refetch } = usePaystub(
     Number.isFinite(empId) ? empId : null, from, to, canView,

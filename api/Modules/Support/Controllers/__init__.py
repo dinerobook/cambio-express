@@ -27,7 +27,9 @@ from sqlalchemy.orm import Session
 from api.Core.Database import get_db
 from api.Core.Pagination import PaginationParams, paginate, pagination_dep
 from api.Modules.Auth.Controllers import get_principal
-from api.Modules.Auth.Services import resolve_store_scope
+from api.Modules.Auth.Services import (
+    has_permission, require_permission, resolve_store_scope,
+)
 from api.Modules.Support.Models import SupportMessage, SupportTicket
 # Canonical platform-staff tuple lives in Support/Services (shared
 # with the Notifications recipient query).
@@ -88,6 +90,15 @@ def _is_platform_staff(claims: dict[str, Any]) -> bool:
     return "sa_tickets.read" in _staff_grants(claims)
 
 
+def _require_store_tickets(claims: dict[str, Any], action: str) -> None:
+    """The store side's Support tickets box (owner, 2026-12-02):
+    create = file a ticket, reply, reopen; read = see the store's
+    tickets; update = change a ticket's status. Platform staff are
+    gated by their own Tickets area instead."""
+    if not _is_platform_staff(claims):
+        require_permission(claims, "support_tickets", action)
+
+
 def _require_ticket_work(claims: dict[str, Any]) -> None:
     """A staff login that may only see tickets cannot answer, claim
     or change one."""
@@ -145,6 +156,7 @@ def create_ticket(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> TicketResponse:
     """Submit a new support ticket."""
+    _require_store_tickets(claims, "create")
     sid = resolve_store_scope(claims)
     if body.category not in TICKET_CATEGORIES:
         raise HTTPException(422, f"Invalid category: {body.category}")
@@ -191,6 +203,7 @@ def list_my_tickets(
             pagination=PaginationParams(page=page or 1, per_page=per_page),
             db=db, claims=claims,
         )
+    _require_store_tickets(claims, "read")
     sid = resolve_store_scope(claims)
     q = db.query(SupportTicket).filter(
         SupportTicket.store_id == sid,
@@ -286,6 +299,10 @@ def unread_count(
 
     if _is_platform_staff(claims):
         return UnreadCountResponse(unread=unread_total(db, "staff"))
+    if not has_permission(claims, "support_tickets", "read"):
+        # The badge, asked on every page: no tickets box, nothing to
+        # count (never a 403 in the console).
+        return UnreadCountResponse(unread=0)
     sid = resolve_store_scope(claims)
     return UnreadCountResponse(
         unread=unread_total(db, "user", store_id=sid),
@@ -300,6 +317,7 @@ def get_ticket(
 ) -> TicketResponse:
     """View a single ticket. Scoped: user sees own store's
     tickets; platform staff sees any."""
+    _require_store_tickets(claims, "read")
     ticket = db.get(SupportTicket, ticket_id)
     if ticket is None:
         raise HTTPException(404, "Ticket not found")
@@ -330,6 +348,7 @@ def _load_scoped_ticket(
     """Ticket by id, with the same opaque-404 tenancy scoping as
     ``get_ticket``: store principals only reach their own store's
     tickets; platform staff reaches any."""
+    _require_store_tickets(claims, "read")
     ticket = db.get(SupportTicket, ticket_id)
     if ticket is None:
         raise HTTPException(404, "Ticket not found")
@@ -416,6 +435,7 @@ def create_ticket_message(
     ticket so the client sees any status flip without a second
     fetch."""
     _require_ticket_work(claims)
+    _require_store_tickets(claims, "create")
     ticket = _load_scoped_ticket(db, claims, ticket_id)
     if (ticket.status or "open") == "closed":
         raise HTTPException(
@@ -487,6 +507,7 @@ def reopen_ticket(
     closed ticket — e.g. the issue came back). Open/in-progress/
     resolved tickets don't need this: 409."""
     _require_ticket_work(claims)
+    _require_store_tickets(claims, "create")
     ticket = _load_scoped_ticket(db, claims, ticket_id)
     if (ticket.status or "open") != "closed":
         raise HTTPException(409, "Ticket is not closed.")
@@ -598,12 +619,11 @@ def update_ticket(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> TicketResponse:
-    """Update a ticket's status, priority, or admin reply.
-    Admin role required (store admin for own store, superadmin
-    for any)."""
-    role = claims.get("role", "")
-    if role != "admin" and not _is_platform_staff(claims):
-        raise HTTPException(403, "Admin role required")
+    """Update a ticket's status, priority, or admin reply. The
+    store side needs Support tickets Edit (the store admin's alone
+    before the box existed) and reaches its own store's tickets;
+    platform staff reach any."""
+    _require_store_tickets(claims, "update")
     _require_ticket_work(claims)
     ticket = db.get(SupportTicket, ticket_id)
     if ticket is None:

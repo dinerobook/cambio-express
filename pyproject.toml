@@ -100,6 +100,7 @@ files = [
     "api/Modules/Auth/Services/owner_conversion.py",
     "api/Modules/Staff/Services/support_conversion.py",
     "api/Core/Permissions/admin_modules.py",
+    "api/Core/Permissions/split_resources.py",
     "api/Modules/Auth/Services/notifications.py",
     "api/Modules/Auth/Services/passkey.py",
     "api/Modules/Auth/Services/password_change.py",

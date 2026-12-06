@@ -86,9 +86,12 @@ describe("AdminReferrals", () => {
     expect(screen.getByText("Unlock referrals on a paid plan")).toBeInTheDocument();
   });
 
-  it("turns an employee away", () => {
-    setCurrentIdentity({ ...TEST_ADMIN, role: "employee" });
+  it("turns away someone without the Billing box", () => {
+    setCurrentIdentity({
+      ...TEST_ADMIN, role: "employee",
+      permissions: TEST_ADMIN.permissions.filter((p) => p !== "billing.update"),
+    });
     renderPage();
-    expect(screen.getByText(/store-admin sign-in/)).toBeInTheDocument();
+    expect(screen.getByText(/need the Billing permission/)).toBeInTheDocument();
   });
 });

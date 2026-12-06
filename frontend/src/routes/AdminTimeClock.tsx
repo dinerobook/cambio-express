@@ -23,7 +23,6 @@ import {
   ModalActions,
 } from "../components/ui";
 import { canDo } from "../lib/access";
-import { getCurrentIdentity } from "../lib/auth";
 import styles from "./AdminTimeClock.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { roleLabel } from "../api/roles";
@@ -52,7 +51,6 @@ type ModalState =
   | { kind: "edit"; row: TimeClockEntryRow };
 
 export default function AdminTimeClock() {
-  const identity      = getCurrentIdentity();
   const queryClient   = useQueryClient();
   const roster        = useEmployees();
   const { data: storeInfo } = useStoreInfo();
@@ -76,8 +74,8 @@ export default function AdminTimeClock() {
     from, to, empFilter === "" ? undefined : Number(empFilter),
   );
 
-  const canView = identity?.role === "admin"
-                  || identity?.role === "superadmin";
+  // Payroll & shifts is its own box (owner, 2026-12-02).
+  const canView = canDo("payroll.update");
 
   function refresh() {
     queryClient.invalidateQueries({ queryKey: ["timeclock"] });
@@ -202,7 +200,7 @@ export default function AdminTimeClock() {
             rowKey={(r) => r.id}
             // The row opens the shift (UI-STANDARDS §7 "Opening a row");
             // its menu keeps Logs, Overview and Delete.
-            onRowClick={canDo("time_clock.update")
+            onRowClick={canDo("payroll.update")
               ? (r) => setModal({ kind: "edit", row: r }) : undefined}
             rowLabel={(r) => t("common.openNamed", { name: `${r.employee_name} · ${formatDate(r.clock_in_at)}` })}
             expandedRow={(r) => (
@@ -313,7 +311,7 @@ function entryColumns({
             },
             {
               label: t("payroll.delete"), tone: "danger",
-              perm: "time_clock.update",
+              perm: "payroll.update",
               onClick: () => onDelete(r),
             },
           ]}

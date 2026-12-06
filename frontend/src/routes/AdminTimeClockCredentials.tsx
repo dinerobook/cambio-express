@@ -16,7 +16,7 @@ import {
   Alert, Card, ConfirmDialog, EmptyState, ErrorState, Loading,
   PageHeader, PageShell, Pill, RowActions, DataTable,
 } from "../components/ui";
-import { getCurrentIdentity } from "../lib/auth";
+import { canDo } from "../lib/access";
 import { formatDate } from "../lib/datetime";
 import styles from "./AdminTimeClockCredentials.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -31,7 +31,6 @@ import { navWord } from "../i18n/navWords";
 // Face ID / hardware key).
 
 export default function AdminTimeClockCredentials() {
-  const identity = getCurrentIdentity();
   const queryClient = useQueryClient();
   const { data, isLoading, isError, refetch } = useTimeClockCredentials();
   const { data: storeInfo } = useStoreInfo();
@@ -39,8 +38,8 @@ export default function AdminTimeClockCredentials() {
   const [err, setErr] = useState<string | null>(null);
   const t = useT();
 
-  const canView = identity?.role === "admin"
-                  || identity?.role === "superadmin";
+  // Payroll & shifts is its own box (owner, 2026-12-02).
+  const canView = canDo("payroll.update");
   const browserSupports = passkeysSupported();
   const gateOn = Boolean(storeInfo?.store?.timeclock_require_passkey);
 

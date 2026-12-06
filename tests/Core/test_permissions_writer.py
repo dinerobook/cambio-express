@@ -127,6 +127,9 @@ def test_boot_seeds_a_new_resource_once(restore_global):
         assert seed_new_resources(db.session) == [
             "lottery", "day_close", "catalog", "day_lock", "bank_dismiss",
             "check_cashing", "check_cashing_manage",
+            "departments", "chart_of_accounts", "fuel_setup",
+            "register_connection", "tv_display", "roles", "payroll",
+            "billing", "support_tickets",
         ]
     m = get_global_matrix()["matrix"]["employee"]
     m["lottery"] = {a: False for a in ("create", "read", "update", "delete")}
