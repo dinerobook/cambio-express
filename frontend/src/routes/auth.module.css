@@ -360,3 +360,12 @@
   .page { padding: 16px 10px; }
   .card { padding: 20px 16px; }
 }
+
+/* Sign-up: the heading over the first Admin's own fields. */
+.sectionLabel {
+  margin-top: 0.35rem;
+  font-family: var(--db-font-display);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--db-text);
+}

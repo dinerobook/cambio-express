@@ -35,23 +35,30 @@ def _role(client, headers, name, grants):
     return resp.get_json()["role"]["id"]
 
 
-def _staff(client, headers, username, role_id, email=None):
+def _email(name):
+    """A staff login signs in with its email (owner, 2026-12-06: no
+    username on the staff form); the tests name people by first name."""
+    return name if "@" in name else f"{name}@staff.test"
+
+
+def _staff(client, headers, name, role_id):
     resp = client.post(
         "/api/v2/superadmin/staff", headers=headers,
         json={
-            "username": username, "full_name": username.title(),
-            "email": email or f"{username}@staff.test", "password": PASSWORD,
-            "role_id": role_id,
+            "full_name": name.title(), "email": _email(name),
+            "password": PASSWORD, "role_id": role_id,
         },
     )
     assert resp.status_code == 201, resp.text
-    return next(s["id"] for s in resp.get_json()["staff"] if s["username"] == username)
+    return next(
+        s["id"] for s in resp.get_json()["staff"] if s["username"] == _email(name)
+    )
 
 
-def _login(client, username):
+def _login(client, name):
     resp = client.post(
         "/api/v2/auth/login",
-        json={"username": username, "password": PASSWORD, "store_id": None},
+        json={"username": _email(name), "password": PASSWORD, "store_id": None},
     )
     assert resp.status_code == 200, resp.text
     body = resp.get_json()
@@ -219,7 +226,7 @@ def test_a_staff_user_assigns_only_roles_inside_their_own(client, sa):
     big = _role(client, sa, "Billing", ["sa_billing.read"])
     resp = client.post(
         "/api/v2/superadmin/staff", headers=h,
-        json={"username": "ali", "email": "ali@staff.test", "password": PASSWORD,
+        json={"full_name": "Ali", "email": "ali@staff.test", "password": PASSWORD,
               "role_id": big},
     )
     assert resp.status_code == 403
@@ -234,7 +241,7 @@ def test_a_staff_email_is_never_a_store_logins(client, sa):
     rid = _role(client, sa, "Stores", ["sa_stores.read"])
     resp = client.post(
         "/api/v2/superadmin/staff", headers=sa,
-        json={"username": "dup", "email": email.upper(), "password": PASSWORD,
+        json={"full_name": "Dup", "email": email.upper(), "password": PASSWORD,
               "role_id": rid},
     )
     assert resp.status_code == 409
@@ -262,18 +269,18 @@ def _tree(client, sa):
 def test_staff_see_only_the_staff_below_them(client, sa):
     h_sara, h_ali, ali, zara = _tree(client, sa)
     seen = lambda h: {s["username"] for s in client.get("/api/v2/superadmin/staff", headers=h).get_json()["staff"]}  # noqa: E731
-    assert seen(sa) == {"sara", "ali", "zara"}
-    assert seen(h_sara) == {"ali", "zara"}
-    assert seen(h_ali) == {"zara"}
+    assert seen(sa) == {_email("sara"), _email("ali"), _email("zara")}
+    assert seen(h_sara) == {_email("ali"), _email("zara")}
+    assert seen(h_ali) == {_email("zara")}
     sara = _user_id_named("sara")
     assert client.delete(f"/api/v2/superadmin/staff/{sara}", headers=h_ali).status_code == 404
     assert client.delete(f"/api/v2/superadmin/staff/{ali}", headers=h_ali).status_code == 403
 
 
-def _user_id_named(username):
+def _user_id_named(name):
     from api.Modules.Tenancy.Models import User
     with db_session():
-        return db.session.query(User).filter_by(username=username).first().id
+        return db.session.query(User).filter_by(username=_email(name)).first().id
 
 
 def test_deleting_a_staff_login_takes_the_chain_below_it(client, sa):
@@ -300,7 +307,7 @@ def test_without_delete_a_staff_user_deletes_nothing(client, sa):
     other = _role(client, sa, "Empty", [])
     resp = client.post(
         "/api/v2/superadmin/staff", headers=h,
-        json={"username": "zara", "email": "zara@staff.test", "password": PASSWORD,
+        json={"full_name": "Zara", "email": "zara@staff.test", "password": PASSWORD,
               "role_id": other},
     )
     assert resp.status_code == 201

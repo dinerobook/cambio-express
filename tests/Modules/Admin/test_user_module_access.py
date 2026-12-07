@@ -63,6 +63,7 @@ def test_create_with_grants_restricts_session_features(
     created = client.post(
         "/api/v2/admin/users",
         json={
+            "full_name": "U3 Restricted",
             "email":    "u3.restricted@store.com",
             "password": "pass1234!",
             "role": "employee",
@@ -94,6 +95,7 @@ def test_create_rejects_unknown_module_key(client, test_store_id):
     resp = client.post(
         "/api/v2/admin/users",
         json={
+            "full_name": "U3 Bad Key",
             "email":    "u3.badkey@store.com",
             "password": "pass1234!",
             "module_access": ["module_time_travel"],
@@ -114,6 +116,7 @@ def test_patch_semantics_omitted_null_and_empty(client, test_store_id):
     created = client.post(
         "/api/v2/admin/users",
         json={
+            "full_name": "U3 Patch",
             "email":    "u3.patch@store.com",
             "password": "pass1234!",
             "module_access": ["module_check_cashing"],

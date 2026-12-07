@@ -38,8 +38,12 @@ export interface SuperadminStoreCreateBody {
   address?: string;
   plan?: string;
   business_type?: string;
-  admin_username?: string;
-  admin_name?: string;
+  // The store's first Admin: the five fields every new login has
+  // (components/LoginFields.tsx).
+  admin_name: string;
+  admin_email: string;
+  admin_phone?: string;
+  admin_address?: string;
   admin_password: string;
 }
 

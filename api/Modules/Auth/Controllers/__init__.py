@@ -1578,13 +1578,22 @@ def signup_route(
             detail="Signups are temporarily closed. "
                    "Existing customers can still sign in.",
         )
-    email = (body.email or "").strip().lower()
     store_name = (body.store_name or "").strip()
-    if "@" not in email or "." not in email:
-        raise HTTPException(
-            status_code=422,
-            detail={"field": "email", "message": "Enter a valid email."},
+    # The same five fields as every new login (owner, 2026-12-06).
+    from api.Modules.Auth.Services.new_login import (
+        NewLoginError, clean_new_login,
+    )
+    try:
+        who = clean_new_login(
+            db, full_name=body.full_name, email=body.email,
+            phone=body.phone, address=body.address,
         )
+    except NewLoginError as e:
+        raise HTTPException(
+            status_code=e.status,
+            detail={"field": e.field, "message": e.message},
+        )
+    email = who.email
     referred_by_code_id: int | None = None
     ref_raw = (body.ref_code or "").strip().upper()
     if ref_raw:
@@ -1598,7 +1607,9 @@ def signup_route(
             store_name=store_name,
             email=email,
             password=body.password,
-            phone=(body.phone or "").strip(),
+            phone=who.phone,
+            full_name=who.full_name,
+            address=who.address,
             referred_by_code_id=referred_by_code_id,
             business_type=body.business_type,
         )

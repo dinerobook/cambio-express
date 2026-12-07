@@ -1116,6 +1116,22 @@ def create_store_route(
             status_code=422,
             detail={"field": "slug", "message": "Slug cannot be empty."},
         )
+    # The store's first Admin: the same five fields as every new
+    # login (owner, 2026-12-06), checked before anything is written.
+    from api.Modules.Auth.Services.new_login import (
+        NewLoginError, clean_new_login,
+    )
+    try:
+        who = clean_new_login(
+            db, full_name=body.admin_name, email=body.admin_email,
+            phone=body.admin_phone, address=body.admin_address,
+        )
+    except NewLoginError as e:
+        field = "admin_name" if e.field == "full_name" else f"admin_{e.field}"
+        raise HTTPException(
+            status_code=e.status,
+            detail={"field": field, "message": e.message},
+        )
     from api.Modules.Superadmin.Repositories import get_store_by_slug
     if get_store_by_slug(db, slug):
         raise HTTPException(
@@ -1138,10 +1154,13 @@ def create_store_route(
     db.flush()
     a = User(
         store_id=s.id,
-        username=body.admin_username.strip(),
-        full_name=body.admin_name.strip(),
+        username=who.email,
+        email=who.email,
+        full_name=who.full_name,
+        address=who.address,
         role=body.initial_role,
     )
+    a.set_login_phone(who.phone)
     a.set_password(body.admin_password)
     db.add(a)
     _audit_and_commit(

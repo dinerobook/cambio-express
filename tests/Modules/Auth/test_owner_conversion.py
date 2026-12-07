@@ -206,7 +206,8 @@ def test_an_old_owner_token_ends_after_conversion(client, test_store_id):
 def test_signing_a_store_up_makes_an_admin_and_no_owner_link(client):
     from api.Modules.Tenancy.Models import StoreOwnerLink, User
     resp = client.post("/api/v2/auth/signup", json={
-        "store_name": "Fresh Mart", "email": "fresh@x.com",
+        "store_name": "Fresh Mart", "full_name": "Fresh Owner",
+        "email": "fresh@x.com",
         "password": "freshpass123", "business_type": "cstore",
     })
     assert resp.status_code in (200, 201), resp.get_json()
@@ -238,7 +239,12 @@ def test_no_route_makes_an_owner_any_more(client, test_store_id):
                        headers=_h(sa), json={"role": "owner"})
     assert resp.status_code == 422
     resp = client.post("/api/v2/superadmin/stores", headers=_h(sa), json={
-        "name": "Owned", "slug": "owned-conv", "admin_password": "p",
+        "name": "Owned", "slug": "owned-conv", "admin_name": "Owned Admin",
+        "admin_email": "owned-conv@x.com", "admin_password": "ownedpass123",
         "initial_role": "owner",
     })
     assert resp.status_code == 422
+    # Refused for the role, not for a missing admin field.
+    assert any(
+        e["loc"][-1] == "initial_role" for e in resp.get_json()["detail"]
+    ), resp.get_json()

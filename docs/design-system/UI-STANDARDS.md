@@ -120,6 +120,21 @@ employee (`EmployeeFormModal`), add returned check
 batch preset), staff logins, departments, bank rules, price book items,
 fuel grades, payroll entries, announcements, tickets.
 
+**Every form that makes a login asks the same five fields** (owner,
+2026-12-06: "users jo ban rae Kahi per bhi sub ki form field same
+rakho AUR address ko option rakhna. email toh lazmi required ho"):
+Full name and Email required, Phone and Address optional, Password of
+8 or more. The store's user form, the superadmin's staff form, Add
+store (the first Admin) and sign-up all render `<LoginFields>`
+(`components/LoginFields.tsx`), check it with `loginFieldErrors` and
+put the server's refusals on its boxes with `serverFieldErrors`
+(`lib/loginFields.ts`); the server checks the same rules
+(`api/Modules/Auth/Services/new_login.py`). The person signs in with
+the email, so there is no username box anywhere. On an existing login
+the block is in edit mode: the sign-in name (and a store login's phone)
+is shown, not typed, and a blank password keeps the current one.
+Never build a second set of login fields.
+
 **Editing stays on the record's own page** when that page carries
 more than the form — tabs, history, actions around it: an employee
 (Profile, Payroll, Login), a returned check (status, paybacks), a

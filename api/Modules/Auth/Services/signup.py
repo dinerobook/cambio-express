@@ -53,6 +53,8 @@ def create_store_and_admin(
     email: str,
     password: str,
     phone: str = "",
+    full_name: str = "",
+    address: str = "",
     referred_by_code_id: int | None = None,
     trial_days: int = DEFAULT_TRIAL_DAYS,
     grace_days: int = DEFAULT_GRACE_DAYS,
@@ -100,8 +102,10 @@ def create_store_and_admin(
 
     admin = User(
         store_id=store.id, username=email, email=email,
-        full_name=store_name, role="admin",
+        full_name=(full_name or "").strip() or store_name, role="admin",
+        address=(address or "").strip(),
     )
+    admin.set_login_phone(phone)
     admin.set_password(password)
     db.add(admin)
     db.flush()

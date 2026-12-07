@@ -7,12 +7,16 @@ import {
   type StaffRow,
 } from "../api/staff";
 import {
-  Alert, Button, Card, ConfirmDialog, DataTable, ErrorState, Field, Input,
+  Alert, Button, Card, ConfirmDialog, DataTable, ErrorState, Field,
   Loading, Modal, ModalActions, PageHeader, PageShell, Pill, RowActions,
   Select, Switch, useToast,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { UsersTabs } from "../components/UsersTabs";
+import { LoginFields } from "../components/LoginFields";
+import {
+  loginFieldErrors, serverFieldErrors, type LoginFieldValues,
+} from "../lib/loginFields";
 import { canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
 import { formatTimestamp } from "../lib/datetime";
@@ -222,26 +226,28 @@ function StaffForm({
 }) {
   const t = useT();
   const isNew = person == null;
-  const [fullName, setFullName] = useState(person?.full_name ?? "");
-  const [username, setUsername] = useState(person?.username ?? "");
-  const [email, setEmail] = useState(person?.email ?? "");
+  // The same five fields as every new login (owner, 2026-12-06).
+  const [login, setLogin] = useState<LoginFieldValues>({
+    full_name: person?.full_name ?? "",
+    email: person?.email ?? "",
+    phone: person?.phone ?? "",
+    address: person?.address ?? "",
+    password: "",
+  });
+  const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const [roleId, setRoleId] = useState<string>(
     person?.role_id != null ? String(person.role_id) : "",
   );
-  const [password, setPassword] = useState("");
   const [active, setActive] = useState(person?.is_active ?? true);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const errors = {
-    username: isNew && username.trim().length < 3 ? t("staff.usernameShort") : null,
-    email: !/^\S+@\S+\.\S+$/.test(email.trim()) ? t("staff.emailBad") : null,
-    role: !roleId ? t("staff.roleNeeded") : null,
-    password: (isNew || password) && password.length < 8 ? t("staff.passwordShort") : null,
-  };
-  const valid = !Object.values(errors).some(Boolean);
+  const loginErrors = loginFieldErrors(login, { edit: !isNew });
+  const roleError = !roleId ? t("staff.roleNeeded") : null;
+  const valid = !roleError && Object.keys(loginErrors).length === 0;
   const show = (e: string | null) => (tried ? e : null);
+  const shownLoginErrors = tried ? { ...serverErrors, ...loginErrors } : serverErrors;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -249,27 +255,31 @@ function StaffForm({
     if (!valid) return;
     setBusy(true);
     setError(null);
+    setServerErrors({});
     try {
-      const name = fullName.trim() || username.trim();
+      const name = login.full_name.trim();
+      const fields = {
+        full_name: login.full_name.trim(),
+        email: login.email.trim(),
+        phone: login.phone.trim(),
+        address: login.address.trim(),
+      };
       if (isNew) {
         onSaved(await createStaff({
-          username: username.trim(),
-          full_name: fullName.trim(),
-          email: email.trim(),
-          password,
-          role_id: Number(roleId),
+          ...fields, password: login.password, role_id: Number(roleId),
         }), name, true);
       } else {
         onSaved(await updateStaff(person.id, {
-          full_name: fullName.trim(),
-          email: email.trim(),
+          ...fields,
           role_id: Number(roleId),
           is_active: active,
-          ...(password ? { password } : {}),
+          ...(login.password ? { password: login.password } : {}),
         }), name, false);
       }
     } catch (err) {
-      setError(apiErrorMessage(err, t("staff.saveFailed")));
+      const fields = serverFieldErrors(err);
+      if (fields) setServerErrors(fields);
+      else setError(apiErrorMessage(err, t("staff.saveFailed")));
     } finally {
       setBusy(false);
     }
@@ -284,48 +294,25 @@ function StaffForm({
     >
       <form className={styles.form} onSubmit={(e) => { void onSubmit(e); }} noValidate>
         {error && <Alert tone="error">{error}</Alert>}
-        <div className={styles.pair}>
-          <Field label={t("staff.fullName")}>
-            <Input
-              value={fullName}
-              maxLength={120}
-              autoComplete="off"
-              onChange={(e) => setFullName(e.target.value)}
-            />
-          </Field>
-          <Field
-            label={t("staff.username")}
-            hint={isNew ? t("staff.usernameHint") : t("staff.usernameFixed")}
-            error={show(errors.username)}
-            required={isNew}
-          >
-            <Input
-              value={username}
-              maxLength={80}
-              autoComplete="off"
-              disabled={!isNew}
-              onChange={(e) => setUsername(e.target.value)}
-            />
-          </Field>
-        </div>
-        <Field
-          label={t("staff.email")}
-          hint={t("staff.emailHint")}
-          error={show(errors.email)}
-          required
-        >
-          <Input
-            type="email"
-            value={email}
-            maxLength={255}
-            autoComplete="off"
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </Field>
+        <LoginFields
+          value={login}
+          onChange={(next, key) => {
+            setLogin(next);
+            if (serverErrors[key]) {
+              setServerErrors((e) => { const n = { ...e }; delete n[key]; return n; });
+            }
+          }}
+          errors={shownLoginErrors}
+          disabled={busy}
+          edit={!isNew}
+          emailHint={!isNew && person.username !== person.email
+            ? t("staff.signsInAs", { username: person.username })
+            : undefined}
+        />
         <Field
           label={t("staff.role")}
           hint={isSuperadmin ? undefined : t("staff.roleHint")}
-          error={show(errors.role)}
+          error={show(roleError)}
           required
         >
           <Select value={roleId} onChange={(e) => setRoleId(e.target.value)}>
@@ -338,20 +325,6 @@ function StaffForm({
               </option>
             ))}
           </Select>
-        </Field>
-        <Field
-          label={isNew ? t("staff.password") : t("staff.newPassword")}
-          hint={isNew ? t("staff.passwordHint") : t("staff.newPasswordHint")}
-          error={show(errors.password)}
-          required={isNew}
-        >
-          <Input
-            type="password"
-            value={password}
-            maxLength={200}
-            autoComplete="new-password"
-            onChange={(e) => setPassword(e.target.value)}
-          />
         </Field>
         {!isNew && (
           <Switch checked={active} onChange={setActive}>

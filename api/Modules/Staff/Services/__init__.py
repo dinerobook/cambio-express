@@ -548,19 +548,31 @@ def _assert_free_login(
 
 
 def create_staff(
-    db: Session, actor: User, *, username: str, full_name: str, email: str,
-    password: str, role_id: int,
+    db: Session, actor: User, *, full_name: str, email: str,
+    password: str, role_id: int, phone: str = "", address: str = "",
 ) -> User:
-    username = str(username or "").strip()
-    email = _norm_email(email)
-    if not email:
-        raise StaffError(422, "Give the staff login an email.")
+    """A staff login with the five fields every new login has (owner,
+    2026-12-06): it signs in with its email."""
+    from api.Modules.Auth.Services.new_login import (
+        NewLoginError, clean_new_login,
+    )
     role = _assignable_role(db, actor, role_id)
-    _assert_free_login(db, username, email)
+    try:
+        who = clean_new_login(
+            db, full_name=full_name, email=email, phone=phone,
+            address=address,
+        )
+    except NewLoginError as e:
+        raise HTTPException(
+            status_code=e.status, detail={"field_errors": {e.field: e.message}},
+        )
+    _assert_free_login(db, who.email, who.email)
     user = User(
-        username=username,
-        full_name=str(full_name or "").strip(),
-        email=email,
+        username=who.email,
+        full_name=who.full_name,
+        email=who.email,
+        phone=who.phone,
+        address=who.address,
         role=STAFF,
         store_id=None,
         is_active=True,
@@ -582,6 +594,7 @@ def update_staff(
     db: Session, actor: User, target: User, *, full_name: str | None = None,
     email: str | None = None, role_id: int | None = None,
     is_active: bool | None = None, password: str | None = None,
+    phone: str | None = None, address: str | None = None,
 ) -> list[str]:
     """Change a staff login the actor manages. Returns what changed,
     for the audit entry. A new password or switching the login off
@@ -598,6 +611,15 @@ def update_staff(
             _assert_free_login(db, "", clean, int(target.id))
             target.email = clean
             changes.append("email")
+    if phone is not None and phone.strip() != (target.phone or ""):
+        from api.Modules.Auth.Services.identity import normalize_phone
+        if phone.strip() and not normalize_phone(phone):
+            raise StaffError(422, "Enter a valid phone number.")
+        target.phone = phone.strip()
+        changes.append("phone")
+    if address is not None and address.strip() != (target.address or ""):
+        target.address = address.strip()
+        changes.append("address")
     if role_id is not None and role_id != target.staff_role_id:
         role = _assignable_role(db, actor, role_id)
         target.staff_role_id = int(role.id)

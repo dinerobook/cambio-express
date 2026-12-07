@@ -8,16 +8,18 @@ import {
   type AdminUserCreateBody, type AdminUserUpdateBody, type PermMatrix,
 } from "../api/admin";
 import { useSessionStatus } from "../api/account";
-import { ApiError, apiErrorMessage } from "../lib/api";
+import { apiErrorMessage } from "../lib/api";
 import { hasPermission, toggleMatrixCell } from "../lib/permissions";
 import { modulesOffForGrants } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
 import {
   Alert, AppLink, Button, Card, Checkbox, ErrorState, Field,
-  FormActions, Input, Loading, PageHeader, PageShell, Select, space,
+  FormActions, Loading, PageHeader, PageShell, Select, space,
   useToast,
 } from "../components/ui";
 import { PermissionMatrixTable } from "../components/PermissionMatrixTable";
+import { LoginFields } from "../components/LoginFields";
+import { loginFieldErrors, serverFieldErrors } from "../lib/loginFields";
 import {
   assignAccessRole, roleLabel, useAccessRoles, useBuiltinRoles,
 } from "../api/roles";
@@ -47,6 +49,7 @@ interface UserDraft {
   username:  string;
   email:     string;
   phone:     string;
+  address:   string;
   full_name: string;
   role:      string;
   is_active: boolean;
@@ -63,7 +66,7 @@ interface UserDraft {
 
 function makeBlankUser(): UserDraft {
   return {
-    username: "", email: "", phone: "",
+    username: "", email: "", phone: "", address: "",
     full_name: "", role: "employee", is_active: true,
     password: "", restrict: false, modules: [],
     access: "role", perm: null,
@@ -146,6 +149,9 @@ export default function AdminUserForm() {
     const u = detail.data.user;
     const fields = {
       username:  u.username,
+      email:     u.email ?? "",
+      phone:     u.phone ?? "",
+      address:   u.address ?? "",
       full_name: u.full_name,
       role:      u.role || "employee",
       is_active: u.is_active,
@@ -290,6 +296,19 @@ export default function AdminUserForm() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    // The same check every new-login form makes; the server repeats it.
+    const local = loginFieldErrors(
+      {
+        full_name: draft.full_name, email: draft.email, phone: draft.phone,
+        address: draft.address, password: draft.password,
+      },
+      { edit: isEdit, emailLocked: isEdit },
+    );
+    if (Object.keys(local).length) {
+      setFieldErrors(local as Record<string, string>);
+      setServerError(null);
+      return;
+    }
     setBusy(true);
     setServerError(null);
     setFieldErrors({});
@@ -308,6 +327,7 @@ export default function AdminUserForm() {
       if (isEdit) {
         const body: AdminUserUpdateBody = {
           full_name: draft.full_name,
+          address:   draft.address.trim(),
           role:      draft.role,
           is_active: draft.is_active,
           module_access: moduleAccess,
@@ -341,8 +361,9 @@ export default function AdminUserForm() {
         const body: AdminUserCreateBody = {
           email:     draft.email.trim(),
           phone:     draft.phone.trim(),
+          address:   draft.address.trim(),
           password:  draft.password,
-          full_name: draft.full_name,
+          full_name: draft.full_name.trim(),
           role:      draft.role,
           module_access: moduleAccess,
         };
@@ -368,18 +389,9 @@ export default function AdminUserForm() {
           : "/employees",
       ));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        const detailBody = (err.body as {
-          detail?: string | { field_errors?: Record<string, string> };
-        })?.detail;
-        if (detailBody && typeof detailBody === "object" && detailBody.field_errors) {
-          setFieldErrors(detailBody.field_errors);
-        } else {
-          setServerError(apiErrorMessage(err, t("common.networkError")));
-        }
-      } else {
-        setServerError(apiErrorMessage(err, t("common.networkError")));
-      }
+      const fields = serverFieldErrors(err);
+      if (fields) setFieldErrors(fields);
+      else setServerError(apiErrorMessage(err, t("common.networkError")));
     } finally {
       setBusy(false);
     }
@@ -404,59 +416,24 @@ export default function AdminUserForm() {
         <form
           onSubmit={onSubmit}
           autoComplete="off"
+          noValidate
           style={{ display: "flex", flexDirection: "column", gap: space.lg, marginTop: space.lg }}
         >
-          {!isEdit ? (
-            <>
-              <Field
-                label={t("common.email")}
-                error={fieldErrors.email}
-                hint={t("userForm.emailHint")}
-              >
-                <Input
-                  type="email" maxLength={255}
-                  placeholder="maria.lopez@store.com"
-                  value={draft.email}
-                  onChange={(e) => set("email", e.target.value)}
-                  disabled={busy}
-                />
-              </Field>
-              <Field
-                label={t("userForm.mobile")}
-                error={fieldErrors.phone}
-                hint={t("userForm.mobileHint")}
-              >
-                <Input
-                  type="tel" maxLength={40}
-                  placeholder="(555) 123-4567"
-                  value={draft.phone}
-                  onChange={(e) => set("phone", e.target.value)}
-                  disabled={busy}
-                />
-              </Field>
-            </>
-          ) : (
-            <Field
-              label={t("userForm.signsInWith")}
-              hint={t("userForm.signsInWithHint")}
-            >
-              <Input
-                type="text" disabled
-                value={draft.username}
-                style={{ opacity: 0.7, cursor: "not-allowed" }}
-              />
-            </Field>
-          )}
-
-          <Field label={t("userForm.fullName")} error={fieldErrors.full_name}>
-            <Input
-              type="text" maxLength={120}
-              placeholder={t("userForm.fullNamePlaceholder")}
-              value={draft.full_name}
-              onChange={(e) => set("full_name", e.target.value)}
-              disabled={busy}
-            />
-          </Field>
+          {/* The same five fields as every new login (owner,
+              2026-12-06). An existing login keeps its sign-in name. */}
+          <LoginFields
+            value={{
+              full_name: draft.full_name, email: draft.email,
+              phone: draft.phone, address: draft.address,
+              password: draft.password,
+            }}
+            onChange={(next, key) => set(key, next[key])}
+            errors={fieldErrors}
+            disabled={busy}
+            edit={isEdit}
+            emailLocked={isEdit}
+            signInName={draft.username}
+          />
 
           <Field
             label={t("userForm.accountType")}
@@ -608,24 +585,6 @@ export default function AdminUserForm() {
           </Field>
           )}
 
-          <Field
-            label={
-              isEdit
-                ? t("userForm.passwordKeep")
-                : t("userForm.passwordRequired")
-            }
-            required={!isEdit}
-            error={fieldErrors.password}
-          >
-            <Input
-              type="password" maxLength={200}
-              placeholder={t("userForm.passwordPlaceholder")}
-              required={!isEdit}
-              value={draft.password}
-              onChange={(e) => set("password", e.target.value)}
-              disabled={busy}
-            />
-          </Field>
 
           {isEdit && (
             <Field

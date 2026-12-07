@@ -422,12 +422,13 @@ class TestNotificationRecipients:
         role_id = resp.get_json()["role"]["id"]
         resp = client.post(
             "/api/v2/superadmin/staff", headers=sa_headers,
-            json={"username": "stores-sam", "full_name": "Sam",
+            json={"full_name": "Sam",
                   "email": "sam@staff.test", "password": SUPPORT_PASSWORD,
                   "role_id": role_id},
         )
         assert resp.status_code == 201, resp.text
-        assert "stores-sam" not in self._names()
+        # A staff login signs in with its email (owner, 2026-12-06).
+        assert "sam@staff.test" not in self._names()
 
     def test_a_switched_off_login_hears_nothing(self):
         uid = _support_login("support-off")

@@ -35,8 +35,8 @@ _VALID_CREATE = {
     "phone":          "555-0000",
     "address":        "1 Main St",
     "plan":           "trial",
-    "admin_username": "branchadmin",
     "admin_name":     "Branch Admin",
+    "admin_email":    "branch.admin@example.com",
     "admin_password": "branchpass123!",
 }
 
@@ -178,7 +178,10 @@ def test_create_seeds_admin_user(client):
         s = db.session.query(Store).filter_by(slug="new-branch").first()
         admin = db.session.query(User).filter_by(store_id=s.id, role="admin").first()
         assert admin is not None
-        assert admin.username == "branchadmin"
+        # The first Admin signs in with their email (owner,
+        # 2026-12-06: no username to type on any login form).
+        assert admin.username == "branch.admin@example.com"
+        assert admin.email == "branch.admin@example.com"
         assert admin.full_name == "Branch Admin"
         # Password persisted as a hash, never plaintext.
         assert admin.password_hash != "branchpass123!"
@@ -214,7 +217,8 @@ def test_create_rejects_duplicate_slug(client):
     )
     resp = client.post(
         "/api/v2/superadmin/stores",
-        json={**_VALID_CREATE, "name": "Other Store"},
+        json={**_VALID_CREATE, "name": "Other Store",
+              "admin_email": "other.admin@example.com"},
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 409
@@ -276,26 +280,32 @@ def test_create_requires_admin_password(client):
     assert resp.status_code == 422
 
 
-def test_create_admin_user_defaults_when_omitted(client):
-    """If admin_username + admin_name are omitted, the endpoint
-    falls back to the legacy defaults ("admin" / "Store Admin")."""
-    from api.Modules.Tenancy.Models import Store, User
+def test_create_admin_name_and_email_have_no_defaults(client):
+    """The legacy defaults ("admin" / "Store Admin") are gone (owner,
+    2026-12-06): the first Admin's name and email are required, and
+    there is no admin_username to send. Nothing is created."""
+    from api.Modules.Tenancy.Models import Store
     token = _login_superadmin(client)
-    payload = {
+    h = {"Authorization": f"Bearer {token}"}
+    bare = {
         "name": "Defaulted Branch", "slug": "defaulted",
         "admin_password": "x" * 12,
     }
+    resp = client.post("/api/v2/superadmin/stores", json=bare, headers=h)
+    assert resp.status_code == 422
+    missing = {e["loc"][-1] for e in resp.get_json()["detail"]}
+    assert {"admin_name", "admin_email"} <= missing
     resp = client.post(
-        "/api/v2/superadmin/stores",
-        json=payload,
-        headers={"Authorization": f"Bearer {token}"},
+        "/api/v2/superadmin/stores", headers=h,
+        json={**bare, "admin_name": "A", "admin_email": "a@defaulted.test",
+              "admin_username": "admin"},
     )
-    assert resp.status_code == 201
+    assert resp.status_code == 422
+    assert any(
+        e["loc"][-1] == "admin_username" for e in resp.get_json()["detail"]
+    )
     with db_session():
-        s = db.session.query(Store).filter_by(slug="defaulted").first()
-        admin = db.session.query(User).filter_by(store_id=s.id, role="admin").first()
-        assert admin.username == "admin"
-        assert admin.full_name == "Store Admin"
+        assert db.session.query(Store).filter_by(slug="defaulted").first() is None
 
 
 # ── PATCH update ────────────────────────────────────────────

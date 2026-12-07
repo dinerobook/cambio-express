@@ -4,7 +4,11 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthChrome, StatusPill } from "../components/AuthChrome";
 import { Alert, Button, Field, Input, Select } from "../components/ui";
 import { previewReferral, signup, type ReferralPreview } from "../api/account";
-import { ApiError } from "../lib/api";
+import { LoginFields } from "../components/LoginFields";
+import {
+  EMPTY_LOGIN, loginFieldErrors, serverFieldErrors, type LoginFieldValues,
+} from "../lib/loginFields";
+import { apiErrorMessage } from "../lib/api";
 import { persistLoginResponse } from "../lib/auth";
 import styles from "./auth.module.css";
 import { fmtMoney } from "../lib/formatters";
@@ -22,9 +26,9 @@ export default function Signup() {
   const refFromUrl = (params.get("ref") || "").toUpperCase();
 
   const [storeName, setStoreName] = useState("");
-  const [email,     setEmail]     = useState("");
-  const [phone,     setPhone]     = useState("");
-  const [password,  setPassword]  = useState("");
+  // The store's first Admin: the same five fields as every new login
+  // (owner, 2026-12-06). The email is the store's too.
+  const [login,     setLogin]     = useState<LoginFieldValues>(EMPTY_LOGIN);
   const [refCode,   setRefCode]   = useState(refFromUrl);
   const [bizType,   setBizType]   = useState("cstore");
   const [busy,      setBusy]      = useState(false);
@@ -48,30 +52,29 @@ export default function Signup() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    setError(null); setErrors({});
+    setError(null);
+    const local: Record<string, string> = { ...loginFieldErrors(login) };
+    if (!storeName.trim()) local.store_name = t("signup.storeNameNeeded");
+    setErrors(local);
+    if (Object.keys(local).length) return;
     setBusy(true);
     try {
       const result = await signup({
         store_name: storeName.trim(),
-        email:      email.trim(),
-        password,
-        phone:      phone.trim(),
+        full_name:  login.full_name.trim(),
+        email:      login.email.trim(),
+        password:   login.password,
+        phone:      login.phone.trim(),
+        address:    login.address.trim(),
         ref_code:   refCode.trim().toUpperCase(),
         business_type: bizType,
       });
       persistLoginResponse(result);
       navigate("/home", { replace: true });
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
-        const detail = (err.body as { detail?: { field?: string; message?: string } } | null)?.detail;
-        if (detail?.field && detail?.message) {
-          setErrors({ [detail.field]: detail.message });
-          setError(null);
-        }
-      } else {
-        setError(t("signup.failed"));
-      }
+      const fields = serverFieldErrors(err);
+      if (fields) setErrors(fields);
+      else setError(apiErrorMessage(err, t("signup.failed")));
     } finally {
       setBusy(false);
     }
@@ -91,10 +94,10 @@ export default function Signup() {
         </div>
       )}
 
-      <form onSubmit={onSubmit} style={{ display: "flex", flexDirection: "column", gap: "0.95rem" }}>
+      <form onSubmit={onSubmit} noValidate style={{ display: "flex", flexDirection: "column", gap: "0.95rem" }}>
         {error && <Alert tone="error">{error}</Alert>}
 
-        <Field label={t("signup.storeName")} error={errors.store_name}>
+        <Field label={t("signup.storeName")} required error={errors.store_name}>
           <Input
             type="text"
             value={storeName}
@@ -116,39 +119,16 @@ export default function Signup() {
             <option value="msb_hybrid">{t("signup.bizMsb")}</option>
           </Select>
         </Field>
-        <Field label={t("signup.storeEmail")} error={errors.email}>
-          <Input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder={t("signup.emailPlaceholder")}
-            autoComplete="email"
-            disabled={busy}
-            required
-          />
-        </Field>
-        <Field label={t("login.password")} error={errors.password}>
-          <Input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder={t("signup.passwordPlaceholder")}
-            autoComplete="new-password"
-            minLength={8}
-            disabled={busy}
-            required
-          />
-        </Field>
-        <Field label={<>{tNodes("signup.phoneLabel", { optional: <span className={styles.optional}>{t("signup.optional")}</span> })}</>}>
-          <Input
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="555-000-0000"
-            autoComplete="tel"
-            disabled={busy}
-          />
-        </Field>
+        <div className={styles.sectionLabel}>{t("signup.yourLogin")}</div>
+        <LoginFields
+          value={login}
+          onChange={(next, key) => {
+            setLogin(next);
+            if (errors[key]) setErrors((prev) => { const n = { ...prev }; delete n[key]; return n; });
+          }}
+          errors={errors}
+          disabled={busy}
+        />
         <Field label={<>{tNodes("signup.referralLabel", { optional: <span className={styles.optional}>{t("signup.optional")}</span> })}</>}>
           <Input
             type="text"
@@ -169,7 +149,7 @@ export default function Signup() {
           tone="primary"
           size="lg"
           busy={busy}
-          disabled={busy || !storeName || !email || !password}
+          disabled={busy}
           style={{ width: "100%" }}
         >
           {busy ? t("signup.creating") : t("signup.start")}

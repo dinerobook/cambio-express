@@ -33,7 +33,7 @@ const renderNew = () =>
 
 async function fill(user: ReturnType<typeof userEvent.setup>) {
   await user.type(await screen.findByLabelText(/^Email/), "luis@example.com");
-  await user.type(screen.getByLabelText("Full name"), "Luis Paz");
+  await user.type(screen.getByLabelText(/^Full name/), "Luis Paz");
   await user.type(screen.getByLabelText(/^Password/), "s3cret-pass");
 }
 
@@ -64,7 +64,7 @@ describe("AdminUserForm — new login", () => {
     await fill(user);
     await user.click(screen.getByRole("button", { name: "Create user" }));
     expect(await screen.findByText("That email already has a login.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Full name")).toHaveValue("Luis Paz");
+    expect(screen.getByLabelText(/^Full name/)).toHaveValue("Luis Paz");
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
   });
 
@@ -72,10 +72,10 @@ describe("AdminUserForm — new login", () => {
     mockFetch(routes());
     const user = userEvent.setup();
     const { router } = renderNew();
-    await user.type(await screen.findByLabelText("Full name"), "Luis");
+    await user.type(await screen.findByLabelText(/^Full name/), "Luis");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     await user.click(await screen.findByRole("button", { name: "Keep editing" }));
-    expect(screen.getByLabelText("Full name")).toHaveValue("Luis");
+    expect(screen.getByLabelText(/^Full name/)).toHaveValue("Luis");
     act(() => { void router.navigate("/dashboard"); });
     await user.click(await screen.findByRole("button", { name: "Leave" }));
     expect(await screen.findByText("Navigated to /dashboard")).toBeInTheDocument();
@@ -94,12 +94,12 @@ describe("AdminUserForm in Spanish", () => {
     renderNew();
     expect(await screen.findByRole("heading", { name: "Agregar acceso" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Administrador (acceso total)" })).toHaveValue("admin");
-    expect(englishLeftovers(document.body, ["userForm.", "common.", "role."])).toEqual([]);
+    expect(englishLeftovers(document.body, ["userForm.", "loginFields.", "common.", "role."])).toEqual([]);
     expect(await screen.findByRole("option", { name: "Contador (solo lectura)" }))
       .toHaveValue("accountant");
     await user.selectOptions(screen.getByLabelText(/^Tipo de cuenta/), "accountant");
     expect(screen.getByText(/^Solo lectura: reportes/)).toBeInTheDocument();
-    expect(englishLeftovers(document.body, ["userForm.", "common.", "role."])).toEqual([]);
+    expect(englishLeftovers(document.body, ["userForm.", "loginFields.", "common.", "role."])).toEqual([]);
   });
 });
 

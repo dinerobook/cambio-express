@@ -12,6 +12,9 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Res
 from sqlalchemy.orm import Session
 
 from api.Core.Database import get_db
+from api.Modules.Auth.Services.new_login import (
+    NewLoginError, field_errors as new_login_field_errors,
+)
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services import resolve_store_scope
 from api.Modules.Auth.Services.principal import (
@@ -77,7 +80,6 @@ from api.Modules.Admin.Requests import (
 from api.Modules.Admin.Services import (
     SelfDemotionError,
     TrialPlanError,
-    UsernameTakenError,
     add_team_member,
     build_tax_pack_zip,
     create_store_user,
@@ -1050,6 +1052,9 @@ def _user_row(
         id=u.id,
         username=u.username or "",
         full_name=u.full_name or "",
+        email=u.email or "",
+        phone=u.phone or "",
+        address=getattr(u, "address", None) or "",
         role=u.role or "employee",
         is_active=bool(u.is_active),
         created_at=u.created_at.isoformat() if u.created_at else "",
@@ -1164,8 +1169,9 @@ def create_user_route(
 ) -> AdminUserRow:
     """Create a new User in the principal's store.
 
-    The person signs in with their email address or phone number —
-    at least one is required, and it must be unused at this store.
+    The five fields every new login has (owner, 2026-12-06): name,
+    email (required, unused by any login; the person signs in with
+    it), phone and address (optional), password.
     Password is hashed via `User.set_password` (never stored raw).
     Role limited to 'admin' / 'employee'.
     """
@@ -1190,20 +1196,17 @@ def create_user_route(
     try:
         user = create_store_user(
             db, store_id=store_id,
-            email=body.email or "",
-            phone=body.phone or "",
+            email=body.email,
+            phone=body.phone,
+            address=body.address,
             password=body.password,
             full_name=body.full_name,
             role=body.role,
             module_access=body.module_access,
         )
-    except UsernameTakenError as exc:
-        # Anchor the error on the field the operator actually filled
-        # in, so the SPA can highlight it inline.
-        field = "email" if (body.email or "").strip() else "phone"
+    except NewLoginError as exc:
         raise HTTPException(
-            status_code=422,
-            detail={"field_errors": {field: str(exc)}},
+            status_code=exc.status, detail=new_login_field_errors(exc),
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
@@ -1297,6 +1300,7 @@ def update_user_route(
         update_store_user(
             db, user,
             full_name=fields.get("full_name"),
+            address=fields.get("address"),
             role=fields.get("role"),
             is_active=fields.get("is_active"),
             password=fields.get("password"),

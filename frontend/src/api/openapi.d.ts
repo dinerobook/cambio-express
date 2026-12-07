@@ -703,8 +703,9 @@ export interface paths {
          * Create User Route
          * @description Create a new User in the principal's store.
          *
-         *     The person signs in with their email address or phone number —
-         *     at least one is required, and it must be unused at this store.
+         *     The five fields every new login has (owner, 2026-12-06): name,
+         *     email (required, unused by any login; the person signs in with
+         *     it), phone and address (optional), password.
          *     Password is hashed via `User.set_password` (never stored raw).
          *     Role limited to 'admin' / 'employee'.
          */
@@ -7696,17 +7697,20 @@ export interface components {
         };
         /**
          * AdminUserCreateRequest
-         * @description New logins are identified by email and/or phone — there is no
-         *     username to type. At least one of `email` / `phone` must be
-         *     present; the Service raises 422 when both are blank.
+         * @description A new store login: the five fields every new login has
+         *     (``NewLoginBody``: name, email required, phone, address,
+         *     password), then what it may do here. The person signs in with
+         *     the email (owner, 2026-12-06).
          */
         AdminUserCreateRequest: {
-            /** Email */
-            email?: string | null;
             /**
-             * Full Name
+             * Address
              * @default
              */
+            address: string;
+            /** Email */
+            email: string;
+            /** Full Name */
             full_name: string;
             /** Module Access */
             module_access?: string[] | null;
@@ -7718,8 +7722,11 @@ export interface components {
                     [key: string]: boolean;
                 };
             } | null;
-            /** Phone */
-            phone?: string | null;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
             /**
              * Role
              * @default employee
@@ -7752,12 +7759,22 @@ export interface components {
         /** AdminUserRow */
         AdminUserRow: {
             /**
+             * Address
+             * @default
+             */
+            address: string;
+            /**
              * Can Manage
              * @default true
              */
             can_manage: boolean;
             /** Created At */
             created_at: string;
+            /**
+             * Email
+             * @default
+             */
+            email: string;
             /** Full Name */
             full_name: string;
             /**
@@ -7776,6 +7793,11 @@ export interface components {
             is_last_admin: boolean;
             /** Module Access */
             module_access: string[] | null;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
             /** Role */
             role: string;
             /** Store Role Id */
@@ -7799,6 +7821,8 @@ export interface components {
          *     string and let the Service skip it.
          */
         AdminUserUpdateRequest: {
+            /** Address */
+            address?: string | null;
             /** Full Name */
             full_name?: string | null;
             /** Is Active */
@@ -16260,12 +16284,19 @@ export interface components {
          */
         SignupRequest: {
             /**
+             * Address
+             * @default
+             */
+            address: string;
+            /**
              * Business Type
              * @default cstore
              */
             business_type: string;
             /** Email */
             email: string;
+            /** Full Name */
+            full_name: string;
             /** Password */
             password: string;
             /**
@@ -16348,21 +16379,30 @@ export interface components {
             /** Store Areas */
             store_areas: components["schemas"]["StaffAreaRow"][];
         };
-        /** StaffCreateRequest */
+        /**
+         * StaffCreateRequest
+         * @description A staff login: the five fields every new login has, then its
+         *     staff role. It signs in with the email (owner, 2026-12-06).
+         */
         StaffCreateRequest: {
-            /** Email */
-            email: string;
             /**
-             * Full Name
+             * Address
              * @default
              */
+            address: string;
+            /** Email */
+            email: string;
+            /** Full Name */
             full_name: string;
             /** Password */
             password: string;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
             /** Role Id */
             role_id: number;
-            /** Username */
-            username: string;
         };
         /** StaffListResponse */
         StaffListResponse: {
@@ -16424,6 +16464,11 @@ export interface components {
         };
         /** StaffRow */
         StaffRow: {
+            /**
+             * Address
+             * @default
+             */
+            address: string;
             /** Can Delete */
             can_delete: boolean;
             /** Created By Name */
@@ -16438,6 +16483,11 @@ export interface components {
             is_active: boolean;
             /** Last Login At */
             last_login_at: string | null;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
             /** Role Id */
             role_id: number | null;
             /** Role Name */
@@ -16447,6 +16497,8 @@ export interface components {
         };
         /** StaffUpdateRequest */
         StaffUpdateRequest: {
+            /** Address */
+            address?: string | null;
             /** Email */
             email?: string | null;
             /** Full Name */
@@ -16455,6 +16507,8 @@ export interface components {
             is_active?: boolean | null;
             /** Password */
             password?: string | null;
+            /** Phone */
+            phone?: string | null;
             /** Role Id */
             role_id?: number | null;
         };
@@ -17694,17 +17748,21 @@ export interface components {
              */
             address: string;
             /**
-             * Admin Name
-             * @default Store Admin
+             * Admin Address
+             * @default
              */
+            admin_address: string;
+            /** Admin Email */
+            admin_email: string;
+            /** Admin Name */
             admin_name: string;
             /** Admin Password */
             admin_password: string;
             /**
-             * Admin Username
-             * @default admin
+             * Admin Phone
+             * @default
              */
-            admin_username: string;
+            admin_phone: string;
             /**
              * Business Type
              * @default cstore

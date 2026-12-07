@@ -72,9 +72,14 @@ class SignupRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     store_name: str = Field(..., min_length=1, max_length=120)
+    # The store's first Admin: the five fields every new login has
+    # (owner, 2026-12-06; ``Auth/Requests/new_login.NewLoginBody``).
+    # The email is also the store's.
+    full_name:  str = Field(..., min_length=1, max_length=120)
     email:      str = Field(..., min_length=3, max_length=255)
     password:   str = Field(..., min_length=8, max_length=200)
     phone:      str = Field("", max_length=40)
+    address:    str = Field("", max_length=255)
     ref_code:   str = Field("", max_length=64)
     # What kind of business this is — drives which product modules
     # the new store starts with (BUSINESS_TYPES in Tenancy Models).

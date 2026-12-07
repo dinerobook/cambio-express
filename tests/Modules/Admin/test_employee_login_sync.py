@@ -28,14 +28,28 @@ def _admin(client, store_id):
 
 def _linked(store_id, *, name, email, phone=""):
     """An employee with a login attached — the case that had the
-    bug. Returns (employee_id, user_id)."""
+    bug. Returns (employee_id, user_id).
+
+    Without an email it is a phone-only login made before 2026-12-06
+    (new logins need an email now; the old ones still exist), so the
+    row is written directly with the number as its username."""
     from api.Modules.Admin.Services.users import create_store_user
+    from api.Modules.Auth.Services.identity import normalize_phone
 
     with db_session():
-        user = create_store_user(
-            db.session, store_id=store_id, email=email, phone=phone,
-            password="x", full_name=name, role="employee",
-        )
+        if email:
+            user = create_store_user(
+                db.session, store_id=store_id, email=email, phone=phone,
+                password="x", full_name=name, role="employee",
+            )
+        else:
+            user = User(
+                store_id=store_id, username=normalize_phone(phone),
+                email="", full_name=name, role="employee", is_active=True,
+            )
+            user.set_login_phone(phone)
+            user.set_password("x")
+            db.session.add(user)
         db.session.flush()
         emp = StoreEmployee(
             store_id=store_id, name=name, user_id=user.id,

@@ -252,6 +252,9 @@ class User(Base):
     # validation lives in _update_user_profile.
     email            = Column(String(255), default="")
     phone            = Column(String(40), default="")
+    # The login's own address, optional (owner, 2026-12-06: every form
+    # that makes a login asks the same fields; Auth/Services/new_login).
+    address          = Column(String(255), default="")
     # Canonical form of `phone`, digits only with the NANP country
     # code dropped — see api/Modules/Auth/Services/identity.py. Sign-in
     # matches on THIS, never on `phone`: `phone` holds the number as

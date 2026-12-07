@@ -236,10 +236,17 @@ describe("StoreFormModal (add / edit store popup)", () => {
       address: "1 Main", plan: "basic", business_type: "cstore", federal_tax_rate: 0.01 },
   };
 
+  // The first Admin's email: the second Email box (the first is the
+  // store's own).
+  const adminEmail = () => screen.getAllByLabelText(/^Email/).at(-1)!;
+
   async function fillCreate() {
     await userEvent.type(screen.getByLabelText(/Business name/), "Cambio Tres");
     await userEvent.type(screen.getByLabelText(/URL slug/), "cambio-tres");
-    await userEvent.type(screen.getByLabelText(/Admin password/), "s3cret-pass!");
+    // The store's first Admin: the same five fields as every new login.
+    await userEvent.type(screen.getByLabelText(/^Full name/), "Rosa Diaz");
+    await userEvent.type(adminEmail(), "rosa@cambio.test");
+    await userEvent.type(screen.getByLabelText(/^Password/), "s3cret-pass!");
   }
 
   it("creates a store with its first login, toasts, closes and opens the new store", async () => {
@@ -254,8 +261,10 @@ describe("StoreFormModal (add / edit store popup)", () => {
     expect(onClose).toHaveBeenCalled();
     expect(callsTo(calls, "POST /api/v2/superadmin/stores")[0].body).toMatchObject({
       name: "Cambio Tres", slug: "cambio-tres", plan: "trial",
-      admin_username: "admin", admin_password: "s3cret-pass!",
+      admin_name: "Rosa Diaz", admin_email: "rosa@cambio.test",
+      admin_phone: "", admin_address: "", admin_password: "s3cret-pass!",
     });
+    expect(callsTo(calls, "POST /api/v2/superadmin/stores")[0].body).not.toHaveProperty("admin_username");
     // The first login of a new store is always its Admin: nothing to pick.
     expect(callsTo(calls, "POST /api/v2/superadmin/stores")[0].body).not.toHaveProperty("initial_role");
   });
@@ -275,16 +284,18 @@ describe("StoreFormModal (add / edit store popup)", () => {
     expect(screen.getByLabelText(/URL slug/)).toHaveValue("cambio-tres");
   });
 
-  it("maps a Pydantic 422 to its field", async () => {
+  it("puts a refusal of the Admin's email under that box", async () => {
     mockFetch({
       "POST /api/v2/superadmin/stores": {
-        status: 422, body: { detail: [{ loc: ["body", "admin_password"], msg: "Too short" }] },
+        status: 409, body: { detail: { field: "admin_email", message: "Another login already uses this email." } },
       },
     });
     renderAdd();
     await fillCreate();
     await userEvent.click(screen.getByRole("button", { name: "Create store" }));
-    expect(await screen.findByText("Too short")).toBeInTheDocument();
+    // The server's admin_email lands under the Admin's Email box.
+    expect(await screen.findByText("Another login already uses this email.")).toBeInTheDocument();
+    expect(adminEmail()).toHaveAttribute("aria-invalid", "true");
   });
 
   it("catches a bad email before calling the server", async () => {
@@ -399,20 +410,22 @@ describe("platform pages in Spanish, part 2", () => {
     expect(englishLeftovers(document.body, ["saDash."])).toEqual([]);
   });
 
-  it("reads the store popup in Spanish, the default admin name in Spanish too", async () => {
+  it("reads the store popup in Spanish, the first Admin's fields too", async () => {
     const calls = mockFetch({ "POST /api/v2/superadmin/stores": { body: { store: { id: 9 } } } });
     renderRoute(<StoreFormModal onClose={vi.fn()} />, { path: "/superadmin/stores" });
     expect(screen.getByRole("dialog", { name: "Agregar tienda" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Gasolinera" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Prueba" })).toBeInTheDocument();
-    expect(englishLeftovers(document.body, ["saForm."])).toEqual([]);
+    expect(englishLeftovers(document.body, ["saForm.", "loginFields."])).toEqual([]);
     await userEvent.type(screen.getByLabelText(/Nombre del negocio/), "Cambio Tres");
     await userEvent.type(screen.getByLabelText(/Identificador para la URL/), "cambio-tres");
-    await userEvent.type(screen.getByLabelText(/Contraseña del administrador/), "s3cret-pass!");
+    await userEvent.type(screen.getByLabelText(/^Nombre completo/), "Rosa Díaz");
+    await userEvent.type(screen.getAllByLabelText(/^Correo electrónico/).at(-1)!, "rosa@cambio.test");
+    await userEvent.type(screen.getByLabelText(/^Contraseña/), "s3cret-pass!");
     await userEvent.click(screen.getByRole("button", { name: "Crear tienda" }));
     expect(await screen.findByText("Tienda Cambio Tres creada.")).toBeInTheDocument();
     expect(callsTo(calls, "POST /api/v2/superadmin/stores")[0].body).toMatchObject({
-      admin_name: "Administrador de la tienda",
+      admin_name: "Rosa Díaz", admin_email: "rosa@cambio.test",
     });
   });
 });

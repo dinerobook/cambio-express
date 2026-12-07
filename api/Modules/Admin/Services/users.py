@@ -8,7 +8,7 @@ rows + user mutation in a single rolled-back-on-error txn.
 Validation rules (kept in sync with the legacy form):
 
   - username: 1..80 chars, unique within the store. Whitespace is
-    trimmed; collisions raise UsernameTakenError.
+    trimmed; a taken email or phone raises NewLoginError.
   - password (on create): required, ≥1 char. Hashed via
     `User.set_password` — never stored raw.
   - password (on update): omit / blank to keep the current hash.
@@ -25,9 +25,6 @@ from typing import Final, Optional
 from sqlalchemy.orm import Session
 
 from api.Modules.Admin.Models import User
-from api.Modules.Admin.Repositories.users import (
-    find_store_user_by_username,
-)
 from api.Modules.Billing.Services.feature_flags import MODULE_FLAG_KEYS
 
 
@@ -64,9 +61,6 @@ def normalize_module_access(keys: Optional[list[str]]) -> Optional[str]:
     return ",".join(key for key in MODULE_FLAG_KEYS if key in requested)
 
 
-class UsernameTakenError(ValueError):
-    """Username already exists in this store."""
-
 
 class SelfDemotionError(ValueError):
     """Admin tried to demote / deactivate their own account.
@@ -85,41 +79,33 @@ def create_store_user(
     email: str = "", phone: str = "",
     full_name: str = "", role: str = "employee",
     module_access: Optional[list[str]] = None,
+    address: str = "",
 ) -> User:
     """Insert a new active User row for the store. Caller commits.
 
-    People sign in with an **email address or a phone number**
-    (owner directive 2026-08-31) — there is no username to invent.
-    At least one of the two is required; email wins as the stored
-    identifier when both are given, because password reset already
-    runs on email. Phone-only is supported for staff who have no
-    email address, which is normal for cashiers.
+    Every new login has the same five fields (owner, 2026-12-06;
+    Auth/Services/new_login): the email is required and is the
+    sign-in name (no username to invent); a phone, when given, also
+    signs the person in. The 2026-08-31 phone-only login is gone for
+    NEW logins; existing phone-only logins keep signing in.
 
     Accounts created before this keep their usernames and keep
     signing in with them; only new accounts go through here.
 
-    Raises `UsernameTakenError` when the identifier is already in
-    use in this store, `ValueError` on a bad role or missing
-    required fields.
+    Raises `NewLoginError` (a ValueError naming the field) for a
+    refused field, a taken email or a phone already signing someone
+    in at this store; `ValueError` on a bad role.
     """
-    from api.Modules.Auth.Services.identity import (
-        is_email, login_identifier, normalize_email, normalize_phone,
+    # The same five fields as every new login (owner, 2026-12-06):
+    # email required and free, phone and address optional. Raises
+    # ``NewLoginError`` (a ValueError) naming the field.
+    from api.Modules.Auth.Services.new_login import clean_new_login
+    who = clean_new_login(
+        db, full_name=full_name, email=email, phone=phone, address=address,
     )
-
-    email = normalize_email(email)
-    phone_raw = (phone or "").strip()
-
-    if email and not is_email(email):
-        raise ValueError("Enter a valid email address.")
-    if phone_raw and not normalize_phone(phone_raw):
-        raise ValueError("Enter a valid phone number.")
-
-    identifier = login_identifier(email, phone_raw)
-    if not identifier:
-        raise ValueError(
-            "An email address or phone number is required — it's how "
-            "this person signs in.",
-        )
+    email = who.email
+    phone_raw = who.phone
+    identifier = who.email
 
     if not (password or ""):
         raise ValueError("Password is required.")
@@ -128,19 +114,31 @@ def create_store_user(
     if role not in VALID_ROLES:
         raise ValueError("Role must be 'admin', 'employee' or 'accountant'.")
 
-    full_name = (full_name or "").strip()[:120]
+    full_name = who.full_name
 
-    if find_store_user_by_username(db, store_id, identifier):
-        raise UsernameTakenError(
-            "Someone at this store already signs in with that "
-            "email or phone number.",
-        )
+    # The email is checked platform-wide by clean_new_login. A phone
+    # also signs a store login in, so two people at one store never
+    # share one (the email-only username stopped catching this).
+    if phone_raw:
+        from api.Modules.Auth.Services.identity import normalize_phone
+        from api.Modules.Auth.Services.new_login import NewLoginError
+        taken = db.query(User.id).filter(
+            User.store_id == int(store_id),
+            User.deleted_at.is_(None),
+            User.login_phone == normalize_phone(phone_raw),
+        ).first()
+        if taken is not None:
+            raise NewLoginError(
+                409, "phone",
+                "Someone at this store already signs in with this phone number.",
+            )
 
     user = User(
         store_id=store_id,
         username=identifier,
         email=email,
         full_name=full_name,
+        address=who.address,
         role=role,
         is_active=True,
         module_access=normalize_module_access(module_access),
@@ -162,6 +160,7 @@ def update_store_user(
     password: Optional[str] = None,
     actor_id: Optional[int] = None,
     module_access: object = _UNSET,
+    address: Optional[str] = None,
 ) -> User:
     """Update editable fields. Each field is None → leave alone.
 
@@ -175,6 +174,8 @@ def update_store_user(
     single-admin store can't lock itself out via the Edit form."""
     if full_name is not None:
         setattr(user, "full_name", (full_name or "").strip()[:120])
+    if address is not None:
+        setattr(user, "address", (address or "").strip()[:255])
 
     if role is not None:
         role_clean = (role or "").strip()

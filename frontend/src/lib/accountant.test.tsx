@@ -197,6 +197,8 @@ describe("adding an accountant on Team", () => {
     const user = userEvent.setup();
     renderRouteWithGuard(<AdminUserForm />, { path: "/admin/users/new" });
     await user.type(await screen.findByLabelText(/^Email/), "cpa@example.com");
+    // Every new login has a name (owner, 2026-12-06).
+    await user.type(screen.getByLabelText(/^Full name/), "Pat Books");
     await user.type(screen.getByLabelText(/^Password/), "ledger-pass-1");
     const picker = screen.getByLabelText(/^Account type/);
     await screen.findByRole("option", { name: "Accountant (view only)" });

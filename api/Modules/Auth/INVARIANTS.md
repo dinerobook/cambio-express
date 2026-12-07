@@ -42,7 +42,7 @@ columns; we treat the rest of the stack as untrusted input.
 
 | Table | What it holds |
 |---|---|
-| `tenancy_user` | `username`, `password_hash` (scrypt), `role`, `store_id`, `is_active`, `totp_secret` (base32 plaintext), `totp_enrolled_at`, `full_name`, `theme_preference`, notification preferences |
+| `tenancy_user` | `username`, `password_hash` (scrypt), `role`, `store_id`, `is_active`, `totp_secret` (base32 plaintext), `totp_enrolled_at`, `full_name`, `email`, `phone`, `address` (optional, 2026-12-06), `theme_preference`, notification preferences |
 | `auth_recovery_code` | One row per unused / used recovery code. `code_hash` = sha256 of normalised raw code; `used_at` = NULL until consumed. |
 | `auth_passkey` | `(user_id, credential_id, public_key, sign_count, aaguid, name)`. `credential_id` is unique across the table. |
 | `auth_password_reset_token` | `token_hash` = sha256(raw token), 1-hour expiry, single-use (`used_at` set after consumption). |
@@ -615,6 +615,29 @@ column, no new token kind: a link is a refresh row.
   sessions at every linked store (`sessions._revoke_linked_rows`),
   only once the caller has shown the session is theirs. A session
   id spans several users ONLY through this link.
+
+### Every new login has the same five fields
+
+The owner (2026-12-06): "users jo ban rae Kahi per bhi sub ki form
+field same rakho AUR address ko option rakhna. email toh lazmi
+required ho." Code: `Services/new_login.py` (`clean_new_login`),
+`Requests/new_login.py` (`NewLoginBody`); tests:
+`tests/Modules/Auth/test_new_login_fields.py`.
+
+- **Where.** `POST /admin/users` (a store Admin's user form),
+  `POST /superadmin/staff`, `POST /superadmin/stores` (its first
+  Admin, `admin_*`) and `POST /auth/signup` all take full name, email,
+  phone, address and password, and check them in one place.
+- **Rules.** Full name and email required; the email must be valid
+  and used by no other login, as its email or its sign-in name (409);
+  phone optional but a real number when given; address optional
+  (`tenancy_user.address`); password 8 or more.
+- **The email is the sign-in name.** A new login's `username` is its
+  email: there is no username box. A store login can also sign in
+  with its phone. Phone-only logins can no longer be MADE; the ones
+  already live keep signing in with their phone.
+- A refusal names its field (`field_errors`, or `field` / `message`
+  on sign-up and Add store, where the Admin's fields are `admin_*`).
 
 ### Store members — one login, more than one store
 
