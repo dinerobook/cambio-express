@@ -8,7 +8,9 @@ import {
   type AccessRole, type PermMatrix, roleLabel,
 } from "../api/roles";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
-import { actionsFor, hasPermission } from "../lib/permissions";
+import {
+  actionsFor, adminBoxes, areasWithBoxes, hasPermission,
+} from "../lib/permissions";
 import { areasGranted } from "../lib/roleTemplates";
 import {
   actionLabel, actionShort, groupResources, resourceLabel,
@@ -106,7 +108,12 @@ export default function RolesAccess({
       .map((u) => u.full_name || u.username);
   }
 
-  const resources = saved.data?.resources ?? builtin.data?.resources ?? [];
+  // Only the areas the store's Admin has (owner, 2026-12-06).
+  const resources = areasWithBoxes(
+    saved.data?.resources ?? builtin.data?.resources ?? [],
+    saved.data?.actions ?? builtin.data?.actions ?? [],
+    adminBoxes(saved.data?.admin_grants),
+  );
   const people = (users.data?.rows ?? []).filter((u) => u.is_active);
   const custom = people.filter(
     (u) => u.store_role_id == null && u.has_custom_permissions,

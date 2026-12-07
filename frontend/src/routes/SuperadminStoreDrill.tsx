@@ -7,7 +7,7 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   compStore, creditStore, emailStore, endComp, extendTrial, freezeStore,
   toggleStoreActive, unfreezeStore, useStoreFeatures,
-  addStoreMember, changeStoreMemberRole, removeStoreMember, storeMembersKey,
+  changeStoreMemberRole, removeStoreMember, storeMembersKey,
   useStoreMembers,
   type StoreFeatureRow, type StoreMemberRole, type SuperadminStoreMemberRow,
 } from "../api/superadmin";
@@ -817,17 +817,16 @@ function StoreModulesSection({ storeId }: { storeId: number }) {
 
 // Store members (owner, 2026-12-04): one login, more than one store.
 // People whose own store is elsewhere and who also work here, with a
-// role at this store. The superadmin adds them directly by username
-// or email (no approval), changes the role here or removes them; their
-// own store is never touched (Auth INVARIANTS "Store members").
+// role at this store. The superadmin changes the role here or removes
+// them; their own store is never touched (Auth INVARIANTS "Store
+// members"). The superadmin never ADDS anyone: a store's people are
+// made by its own Admin (owner, 2026-12-06).
 
 function StoreMembersSection({ storeId }: { storeId: number | undefined }) {
   const members = useStoreMembers(storeId);
   const t = useT();
   const qc = useQueryClient();
   const toast = useToast();
-  const [identifier, setIdentifier] = useState("");
-  const [role, setRole] = useState<StoreMemberRole>("employee");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] =
@@ -841,30 +840,6 @@ function StoreMembersSection({ storeId }: { storeId: number | undefined }) {
 
   function show(rows: SuperadminStoreMemberRow[]) {
     qc.setQueryData(storeMembersKey(storeId), { rows });
-  }
-
-  async function add() {
-    if (storeId == null || !identifier.trim()) return;
-    setBusy(true); setError(null);
-    try {
-      const body = await addStoreMember(storeId, identifier.trim(), role);
-      show(body.rows);
-      const added = body.rows.find(
-        (r) => r.username.toLowerCase() === identifier.trim().toLowerCase()
-          || r.email.toLowerCase() === identifier.trim().toLowerCase(),
-      );
-      setIdentifier("");
-      toast({
-        message: t("saDrill.memberAdded", {
-          name: added?.full_name || added?.username || identifier.trim(),
-        }),
-        tone: "success",
-      });
-    } catch (err) {
-      setError(apiErrorMessage(err, t("saDrill.memberAddFailed")));
-    } finally {
-      setBusy(false);
-    }
   }
 
   async function changeRole(userId: number, next: StoreMemberRole) {
@@ -911,10 +886,7 @@ function StoreMembersSection({ storeId }: { storeId: number | undefined }) {
           />
         )}
         {rows.length === 0 && members.isSuccess && (
-          <EmptyState
-            title={t("saDrill.noMembers")}
-            body={canEdit ? t("saDrill.noMembersBody") : undefined}
-          />
+          <EmptyState title={t("saDrill.noMembers")} />
         )}
         {rows.map((r) => {
           const name = r.full_name || r.username;
@@ -960,39 +932,6 @@ function StoreMembersSection({ storeId }: { storeId: number | undefined }) {
             </div>
           );
         })}
-        {canEdit && (
-          <div className={`ds-input-row ds-input-row--end ${styles.connectRow}`}>
-            <div>
-              <Field label={t("saDrill.memberAddLabel")}>
-                <Input
-                  placeholder="name@example.com"
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  disabled={busy}
-                />
-              </Field>
-            </div>
-            <div>
-              <Field label={t("saDrill.memberRole")}>
-                <Select
-                  value={role}
-                  disabled={busy}
-                  onChange={(e) => setRole(e.target.value as StoreMemberRole)}
-                >
-                  {roleOptions.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
-            <Button
-              tone="primary" disabled={busy || !identifier.trim()}
-              onClick={() => { void add(); }}
-            >
-              {t("saDrill.memberAdd")}
-            </Button>
-          </div>
-        )}
       </Card>
       <ConfirmDialog
         open={removing != null}

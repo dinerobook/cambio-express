@@ -63,6 +63,17 @@ def _all_on():
     return {r: {a: True for a in RBAC_ACTIONS} for r in RBAC_RESOURCES}
 
 
+def _admin_boxes(store_id):
+    """Every box the store's Admin holds: the most a role here may
+    be given (owner, 2026-12-06)."""
+    from api.Core.Permissions import RBAC_ACTIONS, RBAC_RESOURCES
+    from api.Core.Permissions.admin_modules import admin_grants
+    held = admin_grants(int(store_id), RBAC_RESOURCES)
+    return {
+        r: {a: (r, a) in held for a in RBAC_ACTIONS} for r in RBAC_RESOURCES
+    }
+
+
 def test_admin_still_manages_peers_and_employees(client, test_store_id):
     """Unchanged behaviour at equal rank: admins run the store
     together, including each other's logins."""
@@ -174,7 +185,7 @@ def test_employee_cannot_assign_a_saved_role_beyond_own_access(
     admin_tok = login_admin(client, test_store_id)
     made = client.post(
         "/api/v2/admin/roles", headers=_h(admin_tok),
-        json={"name": "Manager", "matrix": _all_on()},
+        json={"name": "Manager", "matrix": _admin_boxes(test_store_id)},
     )
     assert made.status_code == 201, made.text
     role_id = made.get_json()["id"]
@@ -425,7 +436,7 @@ def test_employee_cannot_edit_or_delete_a_role_an_admin_wears(
     admin2 = _mk_user(test_store_id, "role.admin2@test.com", role="admin")
     r = client.post(
         "/api/v2/admin/roles", headers=_h(admin_tok),
-        json={"name": "Mgr", "matrix": _all_on()},
+        json={"name": "Mgr", "matrix": _admin_boxes(test_store_id)},
     )
     assert r.status_code == 201, r.text
     rid = r.get_json()["id"]

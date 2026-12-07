@@ -66,35 +66,34 @@ def test_superadmin_store_route_refuses_the_owner_row(client, test_store_id):
     assert _superadmin_audit_rows("update_store_permissions") == before
 
 
-def test_superadmin_global_route_refuses_the_superadmin_row(client):
-    sa = login_superadmin(client)
-    r = client.put(
-        "/api/v2/superadmin/permissions", headers=_h(sa),
-        json={"matrix": {"superadmin": {"transfers": {"read": False}}}},
-    )
-    assert r.status_code == 403
-
-
 # ── Nothing to save is a 422, and audits nothing ──
 
 
-def test_empty_global_body_is_422_and_unaudited(client):
+def test_empty_store_body_is_422_and_unaudited(client, test_store_id):
     sa = login_superadmin(client)
-    before = _superadmin_audit_rows("update_permissions")
+    url = f"/api/v2/superadmin/stores/{test_store_id}/permissions"
+    before = _superadmin_audit_rows("update_store_permissions")
+    assert client.put(url, headers=_h(sa), json={"matrix": {}}).status_code == 422
+    assert client.put(url, headers=_h(sa), json={}).status_code == 422
     assert client.put(
-        "/api/v2/superadmin/permissions", headers=_h(sa),
-        json={"matrix": {}},
-    ).status_code == 422
-    assert client.put(
-        "/api/v2/superadmin/permissions", headers=_h(sa),
-        json={},
-    ).status_code == 422
-    assert client.put(
-        "/api/v2/superadmin/permissions", headers=_h(sa),
+        url, headers=_h(sa),
         json={"changes": [{"role": "admin", "resource": "transfers",
                            "action": "read", "allowed": False}]},
     ).status_code == 422
-    assert _superadmin_audit_rows("update_permissions") == before
+    assert _superadmin_audit_rows("update_store_permissions") == before
+
+
+def test_the_default_permissions_page_is_gone(client):
+    """The superadmin's Default permissions page went (owner,
+    2026-12-06): no route reads or writes the global layer."""
+    sa = login_superadmin(client)
+    assert client.get(
+        "/api/v2/superadmin/permissions", headers=_h(sa),
+    ).status_code in (404, 405)
+    assert client.put(
+        "/api/v2/superadmin/permissions", headers=_h(sa),
+        json={"matrix": {"employee": {"transfers": {"read": True}}}},
+    ).status_code in (404, 405)
 
 
 # ── Typed bodies: garbage is a 422, never a 500 ──
@@ -180,50 +179,6 @@ def test_matrix_save_rolls_back_whole_when_the_audit_fails(
 
 
 # ── A global edit signs out every login of that role, everywhere ──
-
-
-def test_global_edit_signs_out_the_role_platform_wide(client, test_store_id):
-    from api.Core.Permissions import reset_store_to_defaults
-    sa = login_superadmin(client)
-    _mk_user(test_store_id, "global.emp@test.com")
-    emp_tok = login_employee(client, test_store_id, "global.emp@test.com",
-                             password="pw12345678")
-    assert client.get("/api/v2/auth/me", headers=_h(emp_tok)).status_code == 200
-    grid = client.get(
-        "/api/v2/superadmin/permissions", headers=_h(sa),
-    ).json()["matrix"]["employee"]
-    try:
-        r = client.put(
-            "/api/v2/superadmin/permissions", headers=_h(sa),
-            json={"matrix": {"employee": grid}},
-        )
-        assert r.status_code == 200, r.text
-        assert client.get("/api/v2/auth/me", headers=_h(emp_tok)).status_code == 401
-    finally:
-        # Put the global employee row back exactly as it was.
-        client.put(
-            "/api/v2/superadmin/permissions", headers=_h(sa),
-            json={"matrix": {"employee": grid}},
-        )
-        reset_store_to_defaults(test_store_id, "employee")
-
-
-def test_global_admin_row_is_not_editable(client, test_store_id):
-    """The Admin follows each store's modules: there is no global Admin
-    row to edit, and trying signs nobody out."""
-    from api.Core.Permissions import RBAC_ACTIONS, RBAC_RESOURCES
-    sa = login_superadmin(client)
-    admin_tok = login_admin(client, test_store_id)
-    grid = {r: {a: False for a in RBAC_ACTIONS} for r in RBAC_RESOURCES}
-    r = client.put(
-        "/api/v2/superadmin/permissions", headers=_h(sa),
-        json={"matrix": {"admin": grid}},
-    )
-    assert r.status_code == 403, r.text
-    assert client.get("/api/v2/auth/me", headers=_h(admin_tok)).status_code == 200
-    assert "admin" not in client.get(
-        "/api/v2/superadmin/permissions", headers=_h(sa),
-    ).json()["matrix"]
 
 
 # ── Impersonation carries the person's own access ──

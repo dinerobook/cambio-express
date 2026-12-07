@@ -80,6 +80,9 @@ class AccessRoleRow(_Strict):
 class AccessRoleListResponse(_Strict):
     resources: list[str]
     actions: list[str]
+    # "resource.action" boxes the store's Admin holds: all a role
+    # here may be given (owner, 2026-12-06).
+    admin_grants: list[str]
     roles: list[AccessRoleRow]
 
 

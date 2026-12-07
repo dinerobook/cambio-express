@@ -179,7 +179,6 @@ export const COVERED_FILES = [
   "routes/PriceBook.tsx",
   "routes/ModisoftImportModal.tsx",
   // Superadmin pages and the 2FA screens
-  "routes/SuperadminPermissions.tsx",
   "routes/SuperadminAuditLog.tsx",
   "routes/SuperadminDiscounts.tsx",
   "routes/SuperadminMaintenance.tsx",

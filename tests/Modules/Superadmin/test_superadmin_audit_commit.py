@@ -209,17 +209,22 @@ class TestPlatformMutationsAudit:
         # back so `affected_roles` is non-empty (the session-revocation +
         # audit both have to commit in one transaction). The Admin has
         # no global row: it follows each store's modules.
-        got = client.get("/api/v2/superadmin/permissions", headers=sa_headers)
+        # The global page is gone (owner, 2026-12-06): a store's
+        # Employee row is edited on the store's page.
+        from api.Modules.Tenancy.Models import Store
+        from tests._app import db as _db, db_session as _dbs
+        with _dbs():
+            store_id = _db.session.query(Store.id).first()[0]
+        url = f"/api/v2/superadmin/stores/{store_id}/permissions"
+        got = client.get(url, headers=sa_headers)
         assert got.status_code == 200
-        matrix = got.json()["matrix"]
-        employee = matrix["employee"]
-        resource = next(iter(employee))
-        action = next(iter(employee[resource]))
-        employee[resource][action] = not employee[resource][action]
+        employee = got.json()["matrix"]["employee"]
+        employee["settings"]["read"] = not employee["settings"]["read"]
+        if not employee["settings"]["read"]:
+            employee["settings"] = {a: False for a in employee["settings"]}
         resp = client.put(
-            "/api/v2/superadmin/permissions",
-            headers=sa_headers, json={"matrix": {"employee": employee}},
+            url, headers=sa_headers, json={"matrix": {"employee": employee}},
         )
-        assert resp.status_code == 200
-        rows = _audit_rows("update_permissions", "role_permission")
+        assert resp.status_code == 200, resp.text
+        rows = _audit_rows("update_store_permissions", str(store_id))
         assert len(rows) >= 1

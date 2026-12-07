@@ -9,7 +9,9 @@ import {
 } from "../api/admin";
 import { useSessionStatus } from "../api/account";
 import { apiErrorMessage } from "../lib/api";
-import { hasPermission, toggleMatrixCell } from "../lib/permissions";
+import {
+  adminBoxes, areasWithBoxes, hasPermission, toggleMatrixCell,
+} from "../lib/permissions";
 import { modulesOffForGrants } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
 import {
@@ -212,7 +214,7 @@ export default function AdminUserForm() {
     }
   }
 
-  const resources =
+  const allResources =
     userPerms.data?.resources
     ?? storePerms.data?.resources
     ?? FALLBACK_RESOURCES;
@@ -220,6 +222,9 @@ export default function AdminUserForm() {
     userPerms.data?.actions
     ?? storePerms.data?.actions
     ?? FALLBACK_ACTIONS;
+  // Only the store Admin's boxes are offered (owner, 2026-12-06).
+  const allowed = adminBoxes(accessRoles.data?.admin_grants);
+  const resources = areasWithBoxes(allResources, actions, allowed);
 
   function seedCustomMatrix(): PermMatrix {
     // Start "Custom" from what the user can do TODAY: their
@@ -532,6 +537,7 @@ export default function AdminUserForm() {
                     <PermissionMatrixTable
                       resources={resources}
                       actions={actions}
+                      available={allowed}
                       checked={(resource, action) => draft.perm?.[resource]?.[action] ?? false}
                       onToggle={togglePerm}
                       disabled={busy}

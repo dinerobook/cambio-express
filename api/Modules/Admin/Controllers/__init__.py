@@ -323,6 +323,31 @@ def _require_within_ceiling(
         )
 
 
+def _require_within_admin(
+    store_id: int, *, matrix: dict | None = None,
+    kept: set[tuple[str, str]] | None = None,
+) -> None:
+    """403 when a role, the Employee row or a person's own grid would
+    get a box the store's Admin does not hold (owner, 2026-12-06).
+    ``kept`` is what the role or person already had: that stays."""
+    from api.Core.Permissions.ranks import (
+        grants_beyond_admin, matrix_grants,
+    )
+    if matrix is None:
+        return
+    beyond = grants_beyond_admin(
+        store_id, matrix_grants(matrix), kept=kept or set(),
+    )
+    if beyond:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Only the store Admin's permissions can be given. "
+                "Not available at this store: " + ", ".join(beyond)
+            ),
+        )
+
+
 def _require_can_manage_login(
     db: Session, claims: dict[str, Any], store_id: int, user_id: int | None,
     *, linking: bool = False,
@@ -1193,6 +1218,13 @@ def create_user_route(
             raise HTTPException(status_code=404, detail="Role not found")
     elif body.permissions is not None:
         _require_within_ceiling(claims, store_id, matrix=body.permissions)
+        # The form starts the grid from the role's row, so what that
+        # row already gives stays allowed.
+        from api.Core.Permissions import _resolve_grants
+        _require_within_admin(
+            store_id, matrix=body.permissions,
+            kept=_resolve_grants(body.role, store_id),
+        )
     try:
         user = create_store_user(
             db, store_id=store_id,
@@ -1463,7 +1495,14 @@ def set_user_permissions_route(
     validate_role_matrix(body.matrix)
     _require_within_ceiling(claims, store_id, matrix=body.matrix)
     from api.Core.Permissions import (
-        get_user_permission_matrix, set_user_permissions,
+        get_user_permission_matrix, resolve_user_grants,
+        set_user_permissions,
+    )
+    _require_within_admin(
+        store_id, matrix=body.matrix,
+        kept=resolve_user_grants(
+            int(user.id), user.role or "employee", store_id,
+        ),
     )
     set_user_permissions(store_id, user.id, body.matrix, session=db)
     # Editing one member by hand DETACHES them from their saved
@@ -1615,10 +1654,17 @@ def update_store_permissions_route(
     row only; the Admin row is the platform's."""
     require_permission(claims, "roles", "update")
     sid = resolve_store_scope(claims)
+    from api.Core.Permissions import _resolve_grants
+    employee_now = _resolve_grants("employee", sid)
+
+    def _check(m: dict) -> None:
+        _require_within_ceiling(claims, sid, matrix=m)
+        _require_within_admin(sid, matrix=m, kept=employee_now)
+
     affected = apply_matrix_update(
         db, store_id=sid, matrix=body.matrix,
         editable_roles=_editable_roles_for(claims),
-        check_ceiling=lambda m: _require_within_ceiling(claims, sid, matrix=m),
+        check_ceiling=_check,
     )
     _audit_admin_action(
         db, claims=claims, action="update_store_permissions",
@@ -1722,11 +1768,17 @@ def list_roles_route(
     _require_roles_list(claims)
     store_id = resolve_store_scope(claims)
     from api.Core.Permissions import RBAC_ACTIONS, RBAC_RESOURCES
+    from api.Core.Permissions.admin_modules import admin_grants
     from api.Modules.Admin.Services.roles import list_roles, member_counts
     counts = member_counts(db, store_id)
     return {
         "resources": RBAC_RESOURCES,
         "actions": RBAC_ACTIONS,
+        # What a role here may hold: the store Admin's boxes (owner,
+        # 2026-12-06). The editors show only these.
+        "admin_grants": sorted(
+            f"{r}.{a}" for r, a in admin_grants(store_id, RBAC_RESOURCES)
+        ),
         "roles": [
             _role_row(r, counts.get(r.id, 0))
             for r in list_roles(db, store_id)
@@ -1778,6 +1830,7 @@ def create_role_route(
     store_id = resolve_store_scope(claims)
     validate_role_matrix(body.matrix)
     _require_within_ceiling(claims, store_id, matrix=body.matrix)
+    _require_within_admin(store_id, matrix=body.matrix)
     from api.Modules.Admin.Services.roles import RoleError, create_role
     try:
         role = create_role(
@@ -1817,12 +1870,19 @@ def update_role_route(
     require_permission(claims, "roles", "update")
     store_id = resolve_store_scope(claims)
     _require_can_manage_role_members(db, claims, store_id, role_id)
+    from api.Modules.Admin.Services.roles import (
+        RoleError, RoleNotFoundError, get_role, member_counts,
+        role_matrix, update_role,
+    )
     if body.matrix is not None:
         validate_role_matrix(body.matrix)
         _require_within_ceiling(claims, store_id, matrix=body.matrix)
-    from api.Modules.Admin.Services.roles import (
-        RoleError, RoleNotFoundError, member_counts, update_role,
-    )
+        from api.Core.Permissions.ranks import matrix_grants
+        try:
+            had = matrix_grants(role_matrix(get_role(db, store_id, role_id)))
+        except RoleNotFoundError:
+            raise HTTPException(status_code=404, detail="Role not found")
+        _require_within_admin(store_id, matrix=body.matrix, kept=had)
     try:
         role, affected = update_role(
             db, store_id, role_id, name=body.name, matrix=body.matrix,

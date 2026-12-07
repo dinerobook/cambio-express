@@ -479,7 +479,7 @@ export async function bulkStoreAction(
 
 export type SuperadminStoreMemberRow = Schemas["SuperadminStoreMemberRow"];
 type SuperadminStoreMemberListResponse = Schemas["SuperadminStoreMemberListResponse"];
-export type StoreMemberRole = Schemas["SuperadminStoreMemberCreateRequest"]["role"];
+export type StoreMemberRole = Schemas["SuperadminStoreMemberUpdateRequest"]["role"];
 
 function storeMembersKey(storeId: number | undefined) {
   return ["superadmin", "store", storeId, "members"] as const;
@@ -497,15 +497,6 @@ export function useStoreMembers(storeId: number | undefined) {
 }
 
 export { storeMembersKey };
-
-export async function addStoreMember(
-  storeId: number, identifier: string, role: StoreMemberRole,
-): Promise<SuperadminStoreMemberListResponse> {
-  return api<SuperadminStoreMemberListResponse>(
-    `/api/v2/superadmin/stores/${storeId}/members`,
-    { method: "POST", json: { identifier, role } },
-  );
-}
 
 export async function changeStoreMemberRole(
   storeId: number, userId: number, role: StoreMemberRole,

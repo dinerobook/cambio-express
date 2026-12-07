@@ -140,16 +140,6 @@ class SuperadminStoreMemberListResponse(BaseModel):
     rows: list[SuperadminStoreMemberRow]
 
 
-class SuperadminStoreMemberCreateRequest(BaseModel):
-    """POST body for /superadmin/stores/{id}/members: an existing
-    store login (username or email) starts working at this store
-    with ``role``. No approval: the superadmin adds directly."""
-    model_config = ConfigDict(extra="forbid")
-
-    identifier: str = Field(..., min_length=1, max_length=255)
-    role: Literal["admin", "employee"]
-
-
 class SuperadminStoreMemberUpdateRequest(BaseModel):
     """PATCH body for /superadmin/stores/{id}/members/{user_id}."""
     model_config = ConfigDict(extra="forbid")

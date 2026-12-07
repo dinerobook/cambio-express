@@ -5889,33 +5889,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/superadmin/permissions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Permissions Route
-         * @description Return the full RBAC matrix for the editor.
-         */
-        get: operations["get_permissions_route_superadmin_permissions_get"];
-        /**
-         * Update Permissions Route
-         * @description Replace the GLOBAL matrix of one or more roles — the layer
-         *     every store inherits unless it has its own row for the role.
-         *     Every active login of an affected role, at every store, is
-         *     signed out.
-         */
-        put: operations["update_permissions_route_superadmin_permissions_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/superadmin/retention-dry-run": {
         parameters: {
             query?: never;
@@ -6380,15 +6353,7 @@ export interface paths {
          */
         get: operations["store_members_route_superadmin_stores__store_id__members_get"];
         put?: never;
-        /**
-         * Store Member Create Route
-         * @description An existing store login starts working at this store too.
-         *
-         *     ``identifier`` is the person's username or email. Exactly one
-         *     login must match: an email two logins share is a 409 that asks
-         *     for the username instead.
-         */
-        post: operations["store_member_create_route_superadmin_stores__store_id__members_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7377,6 +7342,8 @@ export interface components {
         AccessRoleListResponse: {
             /** Actions */
             actions: string[];
+            /** Admin Grants */
+            admin_grants: string[];
             /** Resources */
             resources: string[];
             /** Roles */
@@ -11986,26 +11953,6 @@ export interface components {
             ticket_price: number;
             /** Tickets Per Pack */
             tickets_per_pack: number;
-        };
-        /**
-         * GlobalPermissionMatrix
-         * @description ``get_global_matrix()`` — the layer every store inherits.
-         */
-        GlobalPermissionMatrix: {
-            /** Actions */
-            actions: string[];
-            /** Matrix */
-            matrix: {
-                [key: string]: {
-                    [key: string]: {
-                        [key: string]: boolean;
-                    };
-                };
-            };
-            /** Resources */
-            resources: string[];
-            /** Roles */
-            roles: string[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -17734,12 +17681,12 @@ export interface components {
          *     accepts any of the four canonical values though the legacy form
          *     only ever submitted trial / basic / pro.
          *
-         *     The initial admin user is also created in the same transaction.
-         *     Defaults match the legacy handler so an operator can submit just
-         *     name + slug + admin_password and get a usable store back —
-         *     `admin_username` falls back to "admin", `admin_name` to "Store
-         *     Admin", and `admin_password` is required (the legacy fallback to
-         *     "changeme123!" was a footgun and is dropped here).
+         *     The store's first Admin is created in the same transaction with
+         *     the five fields every new login has (owner, 2026-12-06;
+         *     ``Auth/Services/new_login``): ``admin_name`` and ``admin_email``
+         *     required (the email is the sign-in name, no username),
+         *     ``admin_phone`` / ``admin_address`` optional, ``admin_password``
+         *     of 8 or more.
          */
         SuperadminStoreCreateRequest: {
             /**
@@ -17994,21 +17941,6 @@ export interface components {
              * @default 1
              */
             total_pages: number;
-        };
-        /**
-         * SuperadminStoreMemberCreateRequest
-         * @description POST body for /superadmin/stores/{id}/members: an existing
-         *     store login (username or email) starts working at this store
-         *     with ``role``. No approval: the superadmin adds directly.
-         */
-        SuperadminStoreMemberCreateRequest: {
-            /** Identifier */
-            identifier: string;
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "admin" | "employee";
         };
         /** SuperadminStoreMemberListResponse */
         SuperadminStoreMemberListResponse: {
@@ -31287,76 +31219,6 @@ export interface operations {
             };
         };
     };
-    get_permissions_route_superadmin_permissions_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GlobalPermissionMatrix"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_permissions_route_superadmin_permissions_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PermissionMatrixBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GlobalPermissionMatrix"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     retention_dry_run_route_superadmin_retention_dry_run_get: {
         parameters: {
             query?: never;
@@ -32293,45 +32155,6 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminStoreMemberListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    store_member_create_route_superadmin_stores__store_id__members_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                store_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SuperadminStoreMemberCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
                 headers: {
                     [name: string]: unknown;
                 };

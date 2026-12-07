@@ -40,7 +40,6 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "Customers": "Clientes",
   "Departments": "Departamentos",
   "Devices": "Dispositivos",
-  "Default permissions": "Permisos predeterminados",
   "Employees": "Empleados",
   "Lottery": "Lotería",
   "MSB daily book": "Libro diario MSB",
