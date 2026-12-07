@@ -6,17 +6,18 @@ import { RolePermissionsEditor } from "./RolePermissionsEditor";
 import { callsTo, mockFetch, type MockHandler } from "../test/fetchMock";
 import { renderRoute, signInAs } from "../test/renderRoute";
 
-// The one role-permissions editor behind Platform → Permissions and
-// the superadmin store page. A
-// privilege-escalation surface (Auth INVARIANTS): pinned here are
+// The one role-permissions editor behind the superadmin store page.
+// A privilege-escalation surface (Auth INVARIANTS): pinned here are
 // what is sent (only changed, editable roles — a role sent to a
 // store endpoint becomes that store's override), what is locked or
-// hidden, and that a reset always asks first.
+// hidden, that a reset always asks first, and that only the store
+// Admin's boxes are offered (owner, 2026-12-06).
 
 const URL = "/api/v2/superadmin/stores/7/permissions";
 const row = (on: Partial<Record<string, boolean>> = {}) => ({
   create: false, read: false, update: false, delete: false, ...on,
 });
+const ALL = row({ create: true, read: true, update: true, delete: true });
 function grid(over: { editable?: string[]; overrides?: string[] } = {}) {
   return {
     roles: ["admin", "employee", "support"],
@@ -25,9 +26,25 @@ function grid(over: { editable?: string[]; overrides?: string[] } = {}) {
     resources: ["transfers"],
     actions: ["create", "read", "update", "delete"],
     matrix: {
-      admin: { transfers: row({ read: true }) },
+      // The Admin row is the store Admin's boxes.
+      admin: { transfers: ALL },
       employee: { transfers: row({ read: true }) },
       support: { transfers: row() },
+    },
+  };
+}
+// The same store with Retail off: the Admin holds no Lottery, while
+// the Employee row still carries a box given before.
+function gridWithLotteryOff() {
+  return {
+    roles: ["admin", "employee"],
+    editable_roles: ["employee"],
+    has_overrides: [],
+    resources: ["transfers", "lottery"],
+    actions: ["create", "read", "update", "delete"],
+    matrix: {
+      admin: { transfers: ALL, lottery: row() },
+      employee: { transfers: row({ read: true }), lottery: row({ read: true }) },
     },
   };
 }
@@ -74,14 +91,39 @@ describe("RolePermissionsEditor", () => {
       [`GET ${URL}`]: { body: grid() },
       [`PUT ${URL}`]: { body: grid() },
     });
-    await userEvent.click(await screen.findByLabelText("All actions — transfers (admin)"));
+    await userEvent.click(await screen.findByLabelText("All actions — transfers (employee)"));
     for (const a of ["Create", "View", "Edit", "Delete"]) {
-      expect(screen.getByLabelText(`${a} — Money transfers (admin)`)).toBeChecked();
+      expect(screen.getByLabelText(`${a} — Money transfers (employee)`)).toBeChecked();
     }
     await userEvent.click(screen.getByRole("button", { name: "Save permissions" }));
     await screen.findByText("3 permissions updated.");
     expect(callsTo(calls, `PUT ${URL}`)[0].body).toEqual({
-      matrix: { admin: { transfers: row({ create: true, read: true, update: true, delete: true }) } },
+      matrix: { employee: { transfers: ALL } },
+    });
+  });
+
+  it("offers only the boxes the store's Admin holds, on every role", async () => {
+    render({ [`GET ${URL}`]: { body: gridWithLotteryOff() } });
+    await screen.findByLabelText("Delete — Money transfers (employee)");
+    expect(screen.queryByLabelText("View — Lottery (employee)")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("View — Lottery (admin)")).not.toBeInTheDocument();
+  });
+
+  it("keeps a box the role already had when it saves", async () => {
+    const calls = render({
+      [`GET ${URL}`]: { body: gridWithLotteryOff() },
+      [`PUT ${URL}`]: { body: gridWithLotteryOff() },
+    });
+    await userEvent.click(await screen.findByLabelText("Create — Money transfers (employee)"));
+    await userEvent.click(screen.getByRole("button", { name: "Save permissions" }));
+    await screen.findByText("1 permission updated.");
+    expect(callsTo(calls, `PUT ${URL}`)[0].body).toEqual({
+      matrix: {
+        employee: {
+          transfers: row({ read: true, create: true }),
+          lottery: row({ read: true }),
+        },
+      },
     });
   });
 
@@ -96,6 +138,26 @@ describe("RolePermissionsEditor", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Reset to defaults" }));
     expect(await screen.findByText("Employee permissions reset to the defaults.")).toBeInTheDocument();
     expect(callsTo(calls, `POST ${URL}/reset`)[0].body).toEqual({ role: "employee" });
+  });
+
+  it("Discard changes drops the unsaved toggles", async () => {
+    render({ [`GET ${URL}`]: { body: grid() } });
+    const box = await screen.findByLabelText("Create — Money transfers (employee)");
+    await userEvent.click(box);
+    expect(box).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(screen.getByLabelText("Create — Money transfers (employee)")).not.toBeChecked();
+  });
+
+  it("shows a refused save and keeps the edit", async () => {
+    render({
+      [`GET ${URL}`]: { body: grid() },
+      [`PUT ${URL}`]: { status: 403, body: { detail: "Only the store Admin's permissions can be given." } },
+    });
+    await userEvent.click(await screen.findByLabelText("Create — Money transfers (employee)"));
+    await userEvent.click(screen.getByRole("button", { name: "Save permissions" }));
+    expect(await screen.findByText("Only the store Admin's permissions can be given.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Create — Money transfers (employee)")).toBeChecked();
   });
 
   it("shows a load error with a retry", async () => {

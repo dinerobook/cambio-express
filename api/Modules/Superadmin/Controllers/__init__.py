@@ -31,7 +31,7 @@ from api.Modules.Staff.Services import (
     limit_store_permissions, platform_user, require_platform,
 )
 from api.Core.Permissions.matrix_update import (
-    GlobalPermissionMatrix, NamedStorePermissionMatrix,
+    NamedStorePermissionMatrix,
     PermissionMatrixBody, ResetRoleBody, apply_matrix_reset,
     apply_matrix_update,
 )
@@ -70,7 +70,6 @@ from api.Modules.Superadmin.Requests import (
     SuperadminAnomalyRow,
     SuperadminAuditListResponse,
     SuperadminAuditRow,
-    SuperadminStoreMemberCreateRequest,
     SuperadminStoreMemberListResponse,
     SuperadminStoreMemberRow,
     SuperadminStoreMemberUpdateRequest,
@@ -254,51 +253,6 @@ def set_maintenance_route(
         details=f"{'Enabled' if enabled else 'Disabled'}: {message[:100]}",
     )
     return {"enabled": enabled, "message": message}
-
-
-# ── Permissions matrix ─────────────────────────────────────
-
-
-@router.get(
-    "/permissions", response_model=None,
-    responses={200: {"model": GlobalPermissionMatrix}},
-)
-def get_permissions_route(
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict[str, Any]:
-    """Return the full RBAC matrix for the editor."""
-    _gate(db, claims, "sa_permissions", "read")
-    from api.Core.Permissions import get_global_matrix
-    return get_global_matrix()
-
-
-@router.put(
-    "/permissions", response_model=None,
-    responses={200: {"model": GlobalPermissionMatrix}},
-)
-def update_permissions_route(
-    body: PermissionMatrixBody,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict[str, Any]:
-    """Replace the GLOBAL matrix of one or more roles — the layer
-    every store inherits unless it has its own row for the role.
-    Every active login of an affected role, at every store, is
-    signed out."""
-    _gate(db, claims, "sa_permissions", "update")
-    sa = platform_user(db, claims)
-    affected = apply_matrix_update(
-        db, store_id=None, matrix=body.matrix,
-        editable_roles=("employee",),
-    )
-    _audit_and_commit(
-        db, sa,
-        "update_permissions",
-        target_id="role_permission",
-        details=f"Updated global permissions for roles: {', '.join(affected)}",
-    )
-    return get_permissions_route(db=db, claims=claims)
 
 
 # ── Global user management ─────────────────────────────────
@@ -1157,7 +1111,9 @@ def create_store_route(
 # One login, more than one store (owner, 2026-12-04). The person's
 # own store stays theirs; these rows are the further stores, each
 # with the role they have there (api/Modules/Auth/Services/members.py).
-# The superadmin adds directly, no approval (the owner's call).
+# The superadmin lists them, changes the role and removes them, but
+# never adds anyone: a store's people are made by its own Admin
+# (owner, 2026-12-06).
 
 
 def _member_rows(
@@ -1220,72 +1176,6 @@ def store_members_route(
     """People who work at this store besides their own store."""
     _gate(db, claims, "sa_users", "read")
     _member_store(db, store_id)
-    return _member_rows(db, store_id)
-
-
-@router.post(
-    "/stores/{store_id}/members",
-    response_model=SuperadminStoreMemberListResponse, status_code=201,
-)
-def store_member_create_route(
-    store_id: int = Path(..., ge=1),
-    body: SuperadminStoreMemberCreateRequest = ...,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> SuperadminStoreMemberListResponse:
-    """An existing store login starts working at this store too.
-
-    ``identifier`` is the person's username or email. Exactly one
-    login must match: an email two logins share is a 409 that asks
-    for the username instead."""
-    from sqlalchemy import func as _func
-    from api.Modules.Auth.Services.members import (
-        MEMBER_ROLES, MemberError, add_member,
-    )
-    actor = _gate(db, claims, "sa_users", "update")
-    store = _member_store(db, store_id)
-    ident = body.identifier.strip().lower()
-    matches = (
-        db.query(User)
-          .filter(User.deleted_at.is_(None),
-                  User.store_id.isnot(None),
-                  User.role.in_(MEMBER_ROLES),
-                  (_func.lower(User.username) == ident)
-                  | (_func.lower(User.email) == ident))
-          .all()
-    )
-    if not matches:
-        raise HTTPException(
-            status_code=404,
-            detail={
-                "field": "identifier",
-                "message": "No store admin or employee login with that "
-                           "username or email.",
-            },
-        )
-    if len(matches) > 1:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "field": "identifier",
-                "message": "More than one login uses that email. Type "
-                           "the username instead.",
-            },
-        )
-    target = matches[0]
-    _require_store_login_for_staff(actor, target)
-    try:
-        add_member(db, target, store_id, body.role, added_by=int(actor.id))
-    except MemberError as e:
-        raise HTTPException(
-            status_code=e.status,
-            detail={"field": "identifier", "message": e.message},
-        )
-    _audit_and_commit(
-        db, actor, "add_store_member",
-        target_id=str(store_id),
-        details=f"user {target.username} -> store {store.slug} as {body.role}",
-    )
     return _member_rows(db, store_id)
 
 
@@ -2051,9 +1941,29 @@ def superadmin_update_store_permissions_route(
     store = db.get(Store, store_id)
     if not store:
         raise HTTPException(status_code=404, detail="Store not found")
+    from api.Core.Permissions import _resolve_grants
+    from api.Core.Permissions.ranks import grants_beyond_admin, matrix_grants
+    employee_now = _resolve_grants("employee", store_id)
+
+    def _within_admin(m: dict) -> None:
+        # Only the store Admin's boxes (owner, 2026-12-06); what the
+        # Employee row already had stays.
+        beyond = grants_beyond_admin(
+            store_id, matrix_grants(m), kept=employee_now,
+        )
+        if beyond:
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "Only the store Admin's permissions can be given. "
+                    "Not available at this store: " + ", ".join(beyond)
+                ),
+            )
+
     affected = apply_matrix_update(
         db, store_id=store_id, matrix=body.matrix,
         editable_roles=("employee",),
+        check_ceiling=_within_admin,
     )
     sa = platform_user(db, claims)
     _audit_and_commit(

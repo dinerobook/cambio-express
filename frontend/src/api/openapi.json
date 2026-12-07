@@ -25,6 +25,13 @@
             "title": "Actions",
             "type": "array"
           },
+          "admin_grants": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Admin Grants",
+            "type": "array"
+          },
           "resources": {
             "items": {
               "type": "string"
@@ -43,6 +50,7 @@
         "required": [
           "resources",
           "actions",
+          "admin_grants",
           "roles"
         ],
         "title": "AccessRoleListResponse",
@@ -11120,54 +11128,6 @@
           "tickets_per_pack"
         ],
         "title": "GameWriteRequest",
-        "type": "object"
-      },
-      "GlobalPermissionMatrix": {
-        "additionalProperties": false,
-        "description": "``get_global_matrix()`` \u2014 the layer every store inherits.",
-        "properties": {
-          "actions": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Actions",
-            "type": "array"
-          },
-          "matrix": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "additionalProperties": {
-                  "type": "boolean"
-                },
-                "type": "object"
-              },
-              "type": "object"
-            },
-            "title": "Matrix",
-            "type": "object"
-          },
-          "resources": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Resources",
-            "type": "array"
-          },
-          "roles": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Roles",
-            "type": "array"
-          }
-        },
-        "required": [
-          "roles",
-          "resources",
-          "actions",
-          "matrix"
-        ],
-        "title": "GlobalPermissionMatrix",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -25157,32 +25117,6 @@
           "total"
         ],
         "title": "SuperadminStoreListResponse",
-        "type": "object"
-      },
-      "SuperadminStoreMemberCreateRequest": {
-        "additionalProperties": false,
-        "description": "POST body for /superadmin/stores/{id}/members: an existing\nstore login (username or email) starts working at this store\nwith ``role``. No approval: the superadmin adds directly.",
-        "properties": {
-          "identifier": {
-            "maxLength": 255,
-            "minLength": 1,
-            "title": "Identifier",
-            "type": "string"
-          },
-          "role": {
-            "enum": [
-              "admin",
-              "employee"
-            ],
-            "title": "Role",
-            "type": "string"
-          }
-        },
-        "required": [
-          "identifier",
-          "role"
-        ],
-        "title": "SuperadminStoreMemberCreateRequest",
         "type": "object"
       },
       "SuperadminStoreMemberListResponse": {
@@ -54639,146 +54573,6 @@
         ]
       }
     },
-    "/superadmin/permissions": {
-      "get": {
-        "description": "Return the full RBAC matrix for the editor.",
-        "operationId": "get_permissions_route_superadmin_permissions_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GlobalPermissionMatrix"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Permissions Route",
-        "tags": [
-          "superadmin"
-        ]
-      },
-      "put": {
-        "description": "Replace the GLOBAL matrix of one or more roles \u2014 the layer\nevery store inherits unless it has its own row for the role.\nEvery active login of an affected role, at every store, is\nsigned out.",
-        "operationId": "update_permissions_route_superadmin_permissions_put",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PermissionMatrixBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GlobalPermissionMatrix"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Update Permissions Route",
-        "tags": [
-          "superadmin"
-        ]
-      }
-    },
     "/superadmin/retention-dry-run": {
       "get": {
         "description": "Preview what `purge_expired_stores` would delete on its\nnext run. Read-only, no audit (no mutation).\n\nUse cases:\n  * \"did the retention timer get re-stamped by a Stripe retry?\"\n    verification\n  * sanity check before re-enabling the daily purge cron after\n    a deploy\n  * answering \"if I run the cron now, how many stores die\"",
@@ -56867,90 +56661,6 @@
           }
         },
         "summary": "Store Members Route",
-        "tags": [
-          "superadmin"
-        ]
-      },
-      "post": {
-        "description": "An existing store login starts working at this store too.\n\n``identifier`` is the person's username or email. Exactly one\nlogin must match: an email two logins share is a 409 that asks\nfor the username instead.",
-        "operationId": "store_member_create_route_superadmin_stores__store_id__members_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "store_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "Store Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SuperadminStoreMemberCreateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuperadminStoreMemberListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Store Member Create Route",
         "tags": [
           "superadmin"
         ]

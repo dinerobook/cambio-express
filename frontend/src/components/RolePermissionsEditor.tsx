@@ -3,7 +3,9 @@ import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 
 import { api, apiErrorMessage } from "../lib/api";
 import { roleLabel, type PermMatrix } from "../api/roles";
-import { actionsFor, toggleMatrixCell } from "../lib/permissions";
+import {
+  actionsFor, adminBoxes, areasWithBoxes, toggleMatrixCell, type BoxFilter,
+} from "../lib/permissions";
 import { fmtNumber } from "../lib/formatters";
 import { tn, useT } from "../i18n";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
@@ -15,8 +17,7 @@ import { PermissionMatrixTable } from "./PermissionMatrixTable";
 import { RolePill } from "./RolePill";
 import styles from "./RolePermissionsEditor.module.css";
 
-/** What every role-matrix endpoint answers: the platform defaults
- *  (`/superadmin/permissions`) and one store's grid
+/** What a store's role-matrix endpoint answers
  *  (`/superadmin/stores/{id}/permissions`). */
 export interface RoleMatrixResponse {
   roles: string[];
@@ -155,6 +156,10 @@ export function RolePermissionsEditor({
   }
   if (!draft) return null;
 
+  // Only the store Admin's boxes are shown, on every role (owner,
+  // 2026-12-06); the Admin row is in the grid the server sends.
+  const allowed: BoxFilter | undefined = adminBoxes(draft.matrix.admin);
+
   // Roles the server says this caller may never change; a read-only
   // view still shows the ones it could otherwise edit.
   const roles = hideLockedRoles
@@ -191,7 +196,11 @@ export function RolePermissionsEditor({
             )}
             <PermissionMatrixTable
               grouped={show == null}
-              resources={show ? draft.resources.filter(show) : draft.resources}
+              resources={areasWithBoxes(
+                show ? draft.resources.filter(show) : draft.resources,
+                draft.actions, allowed,
+              )}
+              available={allowed}
               actions={draft.actions}
               checked={(resource, action) => Boolean(draft.matrix[role]?.[resource]?.[action])}
               onToggle={(resource, action) =>
@@ -201,7 +210,9 @@ export function RolePermissionsEditor({
               trailingColumn={{
                 header: t("permEditor.all"),
                 render: (resource) => {
-                  const all = actionsFor(resource, draft.actions).every(
+                  const boxes = actionsFor(resource, draft.actions)
+                    .filter((a) => allowed?.(resource, a) ?? true);
+                  const all = boxes.every(
                     (a) => draft.matrix[role]?.[resource]?.[a],
                   );
                   return (
@@ -210,7 +221,7 @@ export function RolePermissionsEditor({
                       disabled={!editable}
                       onChange={() => update(role, resource, (row) => {
                         const next = { ...row };
-                        for (const a of actionsFor(resource, draft.actions)) next[a] = !all;
+                        for (const a of boxes) next[a] = !all;
                         return next;
                       })}
                       aria-label={t("permEditor.allAria", { resource, role })}

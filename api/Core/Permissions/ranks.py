@@ -23,6 +23,13 @@ can hold all of it in their head:
   employee-rank actors: the grid they write for a colleague, a
   saved role they create, or a role matrix they edit must stay
   inside their own effective grants.
+* Nobody is given more than the store's Admin holds (owner,
+  2026-12-06: "role banate waqt srif admin ke hi permission dikhen
+  gay"). The Admin follows the store's modules, so a role, the
+  Employee row or a person's own grid never gets a box of a module
+  the store does not have. A box the role or person ALREADY had
+  stays (a module switched off and on again loses nothing):
+  ``grants_beyond_admin(..., kept=...)``.
 
 Editing yourself is governed by the self-edit guards in the
 routes (no self demotion, no self overlay), not by rank.
@@ -131,6 +138,24 @@ def grants_beyond_ceiling(
     )
 
 
+def grants_beyond_admin(
+    store_id: int, grants: Iterable[tuple[str, str]],
+    *, kept: Iterable[tuple[str, str]] = (),
+) -> list[str]:
+    """The ``resource.action`` names in ``grants`` that the store's
+    Admin does not hold and that are not in ``kept`` (what the role
+    or person being edited already had). Empty when the write is
+    within the Admin's boxes."""
+    from api.Core.Permissions import RBAC_RESOURCES
+    from api.Core.Permissions.admin_modules import admin_grants
+    allowed = admin_grants(int(store_id), RBAC_RESOURCES) | set(kept)
+    return sorted(
+        f"{resource}.{action}"
+        for resource, action in grants
+        if (resource, action) not in allowed
+    )
+
+
 def matrix_beyond_ceiling(
     claims: Mapping[str, Any], store_id: int, matrix: Mapping[str, Any],
 ) -> list[str]:
@@ -140,6 +165,7 @@ def matrix_beyond_ceiling(
 __all__ = [
     "ASSIGNABLE_ROLES", "ROLE_RANK", "actor_rank_role",
     "assignable_roles", "can_assign_role", "can_manage",
-    "grant_ceiling", "grants_beyond_ceiling", "matrix_beyond_ceiling",
+    "grant_ceiling", "grants_beyond_admin", "grants_beyond_ceiling",
+    "matrix_beyond_ceiling",
     "matrix_grants", "rank_of",
 ]

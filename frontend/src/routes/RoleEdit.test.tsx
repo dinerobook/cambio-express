@@ -157,6 +157,36 @@ describe("RoleEdit — new role", () => {
     expect(await screen.findByText("Role created. Carla now follows it.")).toBeInTheDocument();
     expect(callsTo(calls, "PUT /api/v2/admin/users/12/role")[0].body).toEqual({ role_id: 8 });
   });
+
+  it("offers only the store Admin's boxes and saves only those", async () => {
+    // Owner, 2026-12-06: making a role shows only what the store's
+    // Admin holds. Here the Admin has no Monthly P&L at this store,
+    // while the Employee row still carries a box from before.
+    const calls = mockFetch(routes({
+      "GET /api/v2/admin/roles": {
+        body: { ...ROLES, admin_grants: ["transfers.create", "transfers.read", "transfers.update", "transfers.delete"] },
+      },
+      "GET /api/v2/admin/store-permissions": {
+        body: {
+          ...BUILTIN,
+          matrix: { ...BUILTIN.matrix, employee: { transfers: row({ read: true }), monthly: row({ read: true }) } },
+        },
+      },
+      "POST /api/v2/admin/roles": { body: { ...ROLES.roles[0], id: 9, name: "Floor" } },
+    }));
+    renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/new" });
+    expect(await screen.findByLabelText("View — Money transfers (New role)")).toBeInTheDocument();
+    expect(screen.queryByLabelText("View — Monthly P&L (New role)")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByPlaceholderText("Shift lead"), "Floor");
+    await userEvent.selectOptions(screen.getByRole("combobox"), "employee");
+    await userEvent.click(screen.getByRole("button", { name: "Create role" }));
+    expect(await screen.findByText("Role created.")).toBeInTheDocument();
+    const body = callsTo(calls, "POST /api/v2/admin/roles")[0].body as {
+      matrix: Record<string, Record<string, boolean>>;
+    };
+    expect(body.matrix.transfers.read).toBe(true);
+    expect(body.matrix.monthly.read).toBe(false);
+  });
 });
 
 describe("RoleEdit — built-in roles", () => {

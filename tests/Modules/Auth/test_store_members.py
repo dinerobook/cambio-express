@@ -2,10 +2,12 @@
 
 What is pinned (``api/Modules/Auth/INVARIANTS.md``, "Store members"):
 
-* the superadmin adds an existing store login to a further store with
-  a role there, changes that role and removes it; every change is
-  audited; refusals (not a store admin / employee, own store, already
-  a member, unknown store, an email two logins share) write nothing;
+* a further store is added with the members service (the superadmin
+  no longer adds anyone: owner, 2026-12-06, a store's people are made
+  by its own Admin; invites come later); the superadmin changes the
+  role and removes the row, both audited; refusals (not a store admin
+  / employee, own store, already a member, unknown store or role)
+  write nothing;
 * ``/auth/my-stores`` lists the person's own store and their further
   stores; ``/auth/switch-store`` mints a token for the SAME user at
   the chosen store with the role they hold THERE, and it works there;
@@ -48,11 +50,41 @@ def _make_login(store_id, username, role="employee", email=""):
         return u.id
 
 
+class _Added:
+    """What a member add answered: 201, or the refusal's status."""
+
+    def __init__(self, status_code):
+        self.status_code = status_code
+
+
 def _add(client, sa, store_id, identifier, role="admin"):
-    return client.post(
-        f"/api/v2/superadmin/stores/{store_id}/members", headers=_h(sa),
-        json={"identifier": identifier, "role": role},
+    """Add a further store with the members service, the way a later
+    invite will (the superadmin's Add went, owner 2026-12-06). The
+    login is looked up by username or email like the old route."""
+    from sqlalchemy import func
+    from api.Modules.Auth.Services.members import (
+        MEMBER_ROLES, MemberError, add_member,
     )
+    from api.Modules.Tenancy.Models import User
+    ident = identifier.strip().lower()
+    with db_session():
+        matches = (
+            db.session.query(User)
+            .filter(User.store_id.isnot(None),
+                    User.role.in_(MEMBER_ROLES),
+                    (func.lower(User.username) == ident)
+                    | (func.lower(User.email) == ident))
+            .all()
+        )
+        if len(matches) != 1:
+            return _Added(404 if not matches else 409)
+        try:
+            add_member(db.session, matches[0], store_id, role, added_by=None)
+        except MemberError as e:
+            db.session.rollback()
+            return _Added(e.status)
+        db.session.commit()
+        return _Added(201)
 
 
 def _member_count():
@@ -66,9 +98,12 @@ def test_one_login_two_stores_with_a_role_at_each(client, test_store_id):
     uid = _make_login(test_store_id, "maria@x.com", role="employee")
     sa = login_superadmin(client)
 
-    resp = _add(client, sa, other, "MARIA@x.com", role="admin")
-    assert resp.status_code == 201, resp.text
-    row = resp.json()["rows"][0]
+    assert _add(client, sa, other, "MARIA@x.com", role="admin").status_code == 201
+    listed = client.get(
+        f"/api/v2/superadmin/stores/{other}/members", headers=_h(sa),
+    )
+    assert listed.status_code == 200, listed.text
+    row = listed.json()["rows"][0]
     assert row["user_id"] == uid and row["role"] == "admin"
     assert row["home_store_id"] == test_store_id
     assert row["home_store_name"] == "Test Store"
@@ -215,11 +250,7 @@ def test_add_refusals_write_nothing(client, test_store_id):
     assert _add(client, sa, test_store_id, "own@x.com").status_code == 409
     assert _add(client, sa, other, "twin@x.com").status_code == 409
     assert _add(client, sa, 999999, "own@x.com").status_code == 404
-    bad_role = client.post(
-        f"/api/v2/superadmin/stores/{other}/members", headers=_h(sa),
-        json={"identifier": "own@x.com", "role": "owner"},
-    )
-    assert bad_role.status_code == 422
+    assert _add(client, sa, other, "own@x.com", role="owner").status_code == 422
     assert _member_count() == 0
 
     assert _add(client, sa, other, "twin-a").status_code == 201
@@ -249,7 +280,7 @@ def test_member_changes_are_audited(client, test_store_id):
             ))).all()
         ]
     assert sorted(actions) == [
-        "add_store_member", "change_store_member_role", "remove_store_member",
+        "change_store_member_role", "remove_store_member",
     ]
 
 
@@ -257,9 +288,25 @@ def test_only_the_platform_manages_members(client, test_store_id):
     other = _make_store("member-gate", "Gate Store")
     _make_login(test_store_id, "gate@x.com")
     admin = login_admin(client, test_store_id)
-    assert _add(client, admin, other, "gate@x.com").status_code == 403
     assert client.get(f"/api/v2/superadmin/stores/{other}/members",
                       headers=_h(admin)).status_code == 403
+    assert _member_count() == 0
+
+
+def test_the_superadmin_no_longer_adds_people_to_a_store(
+    client, test_store_id,
+):
+    """Owner, 2026-12-06: "super admin k Ander store k Liya user bana
+    rae woo nahi banani". The Add route is gone; a store's people are
+    made by its own Admin."""
+    other = _make_store("member-noadd", "No Add Store")
+    _make_login(test_store_id, "noadd@x.com")
+    sa = login_superadmin(client)
+    resp = client.post(
+        f"/api/v2/superadmin/stores/{other}/members", headers=_h(sa),
+        json={"identifier": "noadd@x.com", "role": "employee"},
+    )
+    assert resp.status_code == 405
     assert _member_count() == 0
 
 

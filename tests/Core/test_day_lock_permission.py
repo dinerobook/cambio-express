@@ -33,6 +33,10 @@ def _h(token: str) -> dict[str, str]:
 
 
 def _admin_token(client, store_id: int) -> str:
+    # Both books are worked here, and a role is given only the store
+    # Admin's boxes (owner, 2026-12-06): the store book is Retail
+    # (module_day_close), off on the msb_hybrid test store.
+    turn_on_retail(store_id)
     return client.post("/api/v2/auth/login", json={
         "username": "admin@test.com", "password": "testpass123!",
         "store_id": store_id,

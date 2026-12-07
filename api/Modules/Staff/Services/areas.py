@@ -50,7 +50,8 @@ STAFF_AREA_GROUPS: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ..
         ("sa_staff_roles", PAGE),
     )),
     ("platform", (
-        ("sa_permissions", (READ, UPDATE)),
+        # The Default permissions page went (owner, 2026-12-06); a
+        # role's old sa_permissions rows are dropped on read (is_grant).
         ("sa_discounts", (READ, UPDATE)),
         ("sa_announcements", PAGE),
         ("sa_announce_email", SWITCH),
