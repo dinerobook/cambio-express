@@ -99,8 +99,8 @@ is in the file named after the arrow.
    `frontend/src/components/navConfig.tsx`; a new page joins exactly
    one group and gets its access row in `frontend/src/lib/access.ts`.
    Every role gets one group order: Dashboard · the work · People ·
-   Money · Reports · Setup · Account, each person seeing only what
-   they may open. A store's work is grouped by business: MSB and
+   Money · Reports · Setup · Account (System for a platform login),
+   each person seeing only what they may open. A store's work is grouped by business: MSB and
    Retail.
    The Developer group shows only while a superadmin impersonates
    the store (read-only tools; the server refuses everyone else).

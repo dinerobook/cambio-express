@@ -311,18 +311,9 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    title: "Reports",
-    roles: ["superadmin", "staff"],
-    icon: iconReports(),
-    items: [
-      { to: "/superadmin/audit-log",     label: "Audit log",     icon: iconAudit(),     desc: "Who did what on the platform." },
-    ],
-  },
-  {
-    // Setup: how the business is set up, apart from the person's own
-    // Account. A store's departments, chart of accounts and customer
-    // screens; the platform's settings
-    // for every store.
+    // Setup: how the store is set up, apart from the person's own
+    // Account: its settings, departments, chart of accounts and
+    // customer screens. The platform's own pages are under System.
     title: "Setup",
     // Sliders, so it never looks like Account's gear beside it.
     icon: iconToggle(),
@@ -365,12 +356,13 @@ export const NAV: NavGroup[] = [
         icon: iconDevice(),
         desc: "In-store rate board and pairing.",
       },
-      { to: "/superadmin/announcements",        label: "Announcements",  roles: ["superadmin", "staff"], icon: iconBanner(),      desc: "Banners and emails to stores." },
-      { to: "/superadmin/maintenance",          label: "Maintenance",    roles: ["superadmin", "staff"], icon: iconMaintenance(), desc: "Maintenance mode and its message." },
     ],
   },
   {
+    // A store person's own pages. A platform login's last group is
+    // System instead (below).
     title: "Account",
+    roles: ["admin", "employee", "accountant"],
     icon: iconSettings(),
     items: [
       // The person's own Settings (Profile, Security) open from the
@@ -391,6 +383,22 @@ export const NAV: NavGroup[] = [
         icon: iconDevice(),
         desc: "Signed-in devices and sessions.",
       },
+    ],
+  },
+  {
+    // System: the platform's own pages, last in a platform login's
+    // sidebar where a store person has Account (owner, 2026-12-07:
+    // "account ka tab ha usko System kardo … audit log ko
+    // announcements ko aur maintenance ko move kardo"). The person's
+    // own Devices page stays with them here.
+    title: "System",
+    roles: ["superadmin", "staff"],
+    icon: iconSystem(),
+    items: [
+      { to: "/superadmin/audit-log",     label: "Audit log",     icon: iconAudit(),       desc: "Who did what on the platform." },
+      { to: "/superadmin/announcements", label: "Announcements", icon: iconBanner(),      desc: "Banners and emails to stores." },
+      { to: "/superadmin/maintenance",   label: "Maintenance",   icon: iconMaintenance(), desc: "Maintenance mode and its message." },
+      { to: "/account/sessions",         label: "Devices",       icon: iconDevice(),      desc: "Signed-in devices and sessions." },
     ],
   },
   {
@@ -804,6 +812,19 @@ function iconSettings() {
   );
 }
 
+// A server stack: the platform itself.
+function iconSystem() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round">
+      <rect x="2" y="3" width="20" height="8" rx="2" />
+      <rect x="2" y="13" width="20" height="8" rx="2" />
+      <path d="M6 7h.01" />
+      <path d="M6 17h.01" />
+    </svg>
+  );
+}
 function iconMaintenance() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
