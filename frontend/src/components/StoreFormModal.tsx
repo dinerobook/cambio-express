@@ -18,6 +18,10 @@ import {
   PhoneField, Select, useToast,
 } from "./ui";
 import { useT } from "../i18n";
+import { LoginFields } from "./LoginFields";
+import {
+  EMPTY_LOGIN, loginFieldErrors, serverFieldErrors, type LoginFieldKey, type LoginFieldValues,
+} from "../lib/loginFields";
 import styles from "./StoreFormModal.module.css";
 
 // The platform's Add store / Edit store popup (owner, 2026-12-03: a
@@ -29,6 +33,12 @@ import styles from "./StoreFormModal.module.css";
 // Mount it only while open: each open starts from a fresh form.
 
 const PLAN_OPTIONS = ["trial", "basic", "pro", "inactive"];
+// The server names the first Admin's fields admin_*.
+const ADMIN_FIELD: Record<string, string> = {
+  admin_name: "full_name", admin_email: "email", admin_phone: "phone",
+  admin_address: "address", admin_password: "password",
+};
+const LOGIN_KEYS: LoginFieldKey[] = ["full_name", "email", "phone", "address", "password"];
 const WIDE = { gridColumn: "1 / -1" } as const;
 
 export function StoreFormModal({ storeId = null, onClose }: {
@@ -54,11 +64,11 @@ export function StoreFormModal({ storeId = null, onClose }: {
   // store takes the model's default.
   const [federalTaxRate, setFederalTaxRate] = useState("0.01");
 
-  // The first login, add only. The default name is written in the
-  // reader's language: once saved it is the person's own name.
-  const [adminName,     setAdminName]     = useState(() => t("saForm.defaultAdmin"));
-  const [adminUsername, setAdminUsername] = useState("admin");
-  const [adminPassword, setAdminPassword] = useState("");
+  // The store's first Admin, add only: the same five fields as every
+  // new login (owner, 2026-12-06). Its errors come back as admin_*.
+  const [admin, setAdmin] = useState<LoginFieldValues>(EMPTY_LOGIN);
+  const [adminErrors, setAdminErrors] =
+    useState<Partial<Record<LoginFieldKey, string>>>({});
 
   const [busy,        setBusy]        = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -92,6 +102,19 @@ export function StoreFormModal({ storeId = null, onClose }: {
   }
 
   function handleApiError(err: unknown) {
+    const named = serverFieldErrors(err, ADMIN_FIELD);
+    if (named) {
+      const mine: Partial<Record<LoginFieldKey, string>> = {};
+      const rest: Record<string, string> = {};
+      for (const [k, v] of Object.entries(named)) {
+        if ((LOGIN_KEYS as string[]).includes(k)) mine[k as LoginFieldKey] = v;
+        else rest[k] = v;
+      }
+      setAdminErrors(mine);
+      setFieldErrors(rest);
+      setServerError(null);
+      return;
+    }
     if (!(err instanceof ApiError)) {
       setServerError(t("common.networkError"));
       return;
@@ -122,11 +145,14 @@ export function StoreFormModal({ storeId = null, onClose }: {
     if (emailErr) clientErrors.email = emailErr;
     const phoneErr = firstError(zPhoneOptional, phone.trim());
     if (phoneErr) clientErrors.phone = phoneErr;
-    if (Object.keys(clientErrors).length > 0) {
+    const loginErrors = isEdit ? {} : loginFieldErrors(admin);
+    if (Object.keys(clientErrors).length > 0 || Object.keys(loginErrors).length > 0) {
       setFieldErrors(clientErrors);
+      setAdminErrors(loginErrors);
       setServerError(null);
       return;
     }
+    setAdminErrors({});
     setBusy(true);
     setServerError(null);
     setFieldErrors({});
@@ -150,9 +176,11 @@ export function StoreFormModal({ storeId = null, onClose }: {
           name: name.trim(), slug: slug.trim(), email: email.trim(),
           phone: phone.trim(), address: address.trim(), plan,
           business_type: bizType,
-          admin_username: adminUsername.trim() || "admin",
-          admin_name: adminName.trim() || t("saForm.defaultAdmin"),
-          admin_password: adminPassword,
+          admin_name: admin.full_name.trim(),
+          admin_email: admin.email.trim(),
+          admin_phone: admin.phone.trim(),
+          admin_address: admin.address.trim(),
+          admin_password: admin.password,
         };
         const saved = await createSuperadminStore(body);
         void queryClient.invalidateQueries({ queryKey: ["superadmin", "stores"] });
@@ -185,7 +213,7 @@ export function StoreFormModal({ storeId = null, onClose }: {
 
   return (
     <Modal open onClose={onClose} title={title} size="lg" disabled={busy}>
-      <form className={styles.form} onSubmit={(e) => { void onSubmit(e); }} autoComplete="off">
+      <form className={styles.form} onSubmit={(e) => { void onSubmit(e); }} autoComplete="off" noValidate>
         {serverError && <Alert tone="error">{serverError}</Alert>}
 
         <div className={styles.sectionTitle}>{t("saForm.businessInfo")}</div>
@@ -260,30 +288,20 @@ export function StoreFormModal({ storeId = null, onClose }: {
         {!isEdit && (
           <>
             <div className={styles.sectionTitle}>{t("saForm.adminLogin")}</div>
-            <div className={styles.formGrid}>
-              <Field label={t("saForm.adminName")} error={fieldErrors.admin_name}>
-                <Input
-                  type="text" maxLength={120} value={adminName}
-                  onChange={(e) => { setAdminName(e.target.value); clearFieldError("admin_name"); }}
-                  placeholder={t("saForm.adminNamePlaceholder")} disabled={busy}
-                />
-              </Field>
-              <Field label={t("saForm.adminUsername")} error={fieldErrors.admin_username} required>
-                <Input
-                  type="text" required maxLength={80} value={adminUsername}
-                  onChange={(e) => { setAdminUsername(e.target.value); clearFieldError("admin_username"); }}
-                  disabled={busy}
-                />
-              </Field>
-              <Field label={t("saForm.password")} required error={fieldErrors.admin_password} style={WIDE}>
-                <Input
-                  type="password" required maxLength={200} value={adminPassword}
-                  onChange={(e) => { setAdminPassword(e.target.value); clearFieldError("admin_password"); }}
-                  placeholder={t("saForm.passwordPlaceholder")} autoComplete="new-password"
-                  disabled={busy}
-                />
-              </Field>
-            </div>
+            <LoginFields
+              value={admin}
+              onChange={(next, key) => {
+                setAdmin(next);
+                setAdminErrors((e) => {
+                  if (!e[key]) return e;
+                  const n = { ...e };
+                  delete n[key];
+                  return n;
+                });
+              }}
+              errors={adminErrors}
+              disabled={busy}
+            />
           </>
         )}
 
@@ -293,7 +311,7 @@ export function StoreFormModal({ storeId = null, onClose }: {
           </Button>
           <Button
             type="submit" busy={busy}
-            disabled={busy || !name || !slug || (!isEdit && !adminPassword)}
+            disabled={busy || !name || !slug}
           >
             {busy
               ? (isEdit ? t("common.saving") : t("saForm.creating"))

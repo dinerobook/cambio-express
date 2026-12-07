@@ -17,6 +17,14 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "Invalid verification code": "login.invalidVerificationCode",
   "Invalid recovery code": "login.invalidRecoveryCode",
   "Invalid or expired pending session": "login.sessionExpired",
+  // A new login's fields (Auth/Services/new_login.py)
+  "Enter the person's full name.": "loginFields.nameNeeded",
+  "An email address is required. It is how this person signs in.": "loginFields.emailNeeded",
+  "Enter a valid email address.": "loginFields.emailBad",
+  "Another login already uses this email.": "loginFields.emailTaken",
+  "Enter a valid phone number.": "loginFields.phoneBad",
+  "The name is too long.": "loginFields.nameLong",
+  "The address is too long.": "loginFields.addressLong",
   // Daily book
   "Amount must be greater than zero.": "daily.amountPositive",
   "Daily report is locked — unlock it before editing.": "daily.serverLocked",

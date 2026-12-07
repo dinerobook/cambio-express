@@ -455,6 +455,7 @@ def test_create_user_without_permissions_has_no_overlay(
     made = client.post(
         "/api/v2/admin/users", headers=_headers(token),
         json={
+            "full_name": "Plain New",
             "email":    "r2.plain.new@store.com",
             "password": "newpass1234",
             "role": "employee",

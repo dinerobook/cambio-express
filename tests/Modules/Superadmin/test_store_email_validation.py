@@ -23,11 +23,13 @@ def _create_payload(**over):
         "phone": "",
         "address": "1 Main St",
         "plan": "trial",
-        "admin_username": "vbadmin",
         "admin_name": "VB Admin",
         "admin_password": "vbpass123!",
     }
     base.update(over)
+    # The first Admin signs in with their own email, which no other
+    # login may use (owner, 2026-12-06); one per store slug.
+    base.setdefault("admin_email", f"admin@{base['slug']}.test")
     return base
 
 

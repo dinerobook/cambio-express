@@ -1,6 +1,8 @@
 """Pydantic schemas for the per-store user-management endpoints."""
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.Modules.Auth.Requests.new_login import NewLoginBody
+
 
 class AdminUserRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -8,6 +10,11 @@ class AdminUserRow(BaseModel):
     id:         int
     username:   str
     full_name:  str
+    # The login's own contact fields (owner, 2026-12-06: every login
+    # has the same fields; Auth/Services/new_login).
+    email:      str = ""
+    phone:      str = ""
+    address:    str = ""
     role:       str
     is_active:  bool
     created_at: str  # ISO timestamp; "" if missing
@@ -51,17 +58,14 @@ class AdminUserDetailResponse(BaseModel):
     user: AdminUserRow
 
 
-class AdminUserCreateRequest(BaseModel):
-    """New logins are identified by email and/or phone — there is no
-    username to type. At least one of `email` / `phone` must be
-    present; the Service raises 422 when both are blank."""
+class AdminUserCreateRequest(NewLoginBody):
+    """A new store login: the five fields every new login has
+    (``NewLoginBody``: name, email required, phone, address,
+    password), then what it may do here. The person signs in with
+    the email (owner, 2026-12-06)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    email:     str | None = Field(None, max_length=255)
-    phone:     str | None = Field(None, max_length=40)
-    password:  str = Field(..., min_length=1, max_length=200)
-    full_name: str = Field("", max_length=120)
     role:      str = Field("employee", min_length=1, max_length=20)
     module_access: list[str] | None = Field(None, max_length=20)
     # R-2: optional custom-access overlay written at creation time
@@ -87,6 +91,7 @@ class AdminUserUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     full_name: str  | None = Field(None, max_length=120)
+    address:   str  | None = Field(None, max_length=255)
     # PATCH semantics: omitted = unchanged; null = all modules;
     # a list = restrict to those modules.
     module_access: list[str] | None = Field(None, max_length=20)

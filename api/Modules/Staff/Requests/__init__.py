@@ -5,6 +5,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.Modules.Auth.Requests.new_login import NewLoginBody
+
 
 class StaffAreaRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -79,6 +81,8 @@ class StaffRow(BaseModel):
     username: str
     full_name: str
     email: str
+    phone: str = ""
+    address: str = ""
     is_active: bool
     role_id: int | None
     role_name: str
@@ -92,12 +96,10 @@ class StaffListResponse(BaseModel):
     staff: list[StaffRow]
 
 
-class StaffCreateRequest(BaseModel):
+class StaffCreateRequest(NewLoginBody):
+    """A staff login: the five fields every new login has, then its
+    staff role. It signs in with the email (owner, 2026-12-06)."""
     model_config = ConfigDict(extra="forbid")
-    username: str = Field(..., min_length=3, max_length=80)
-    full_name: str = Field("", max_length=120)
-    email: str = Field(..., min_length=3, max_length=255)
-    password: str = Field(..., min_length=8, max_length=200)
     role_id: int
 
 
@@ -105,6 +107,8 @@ class StaffUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     full_name: str | None = Field(None, max_length=120)
     email: str | None = Field(None, max_length=255)
+    phone: str | None = Field(None, max_length=40)
+    address: str | None = Field(None, max_length=255)
     role_id: int | None = None
     is_active: bool | None = None
     password: str | None = Field(None, min_length=8, max_length=200)

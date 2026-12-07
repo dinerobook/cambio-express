@@ -40,7 +40,9 @@ function renderPage(url = "/signup") {
 
 async function fillRequired() {
   await userEvent.type(screen.getByLabelText(/^Store name/), "  Lamar Corner  ");
-  await userEvent.type(screen.getByLabelText(/^Store email/), "lamar@shop.com");
+  // The first Admin: the same five fields as every new login.
+  await userEvent.type(screen.getByLabelText(/^Full name/), " Lamar Diaz ");
+  await userEvent.type(screen.getByLabelText(/^Email/), "lamar@shop.com");
   await userEvent.type(screen.getByLabelText(/^Password/), "longpass1");
 }
 
@@ -63,8 +65,9 @@ describe("Signup", () => {
     await userEvent.click(screen.getByRole("button", { name: "Start free trial →" }));
     expect(await screen.findByText("home page")).toBeInTheDocument();
     expect(signup).toHaveBeenCalledWith({
-      store_name: "Lamar Corner", email: "lamar@shop.com", password: "longpass1",
-      phone: "", ref_code: "", business_type: "gas_station",
+      store_name: "Lamar Corner", full_name: "Lamar Diaz",
+      email: "lamar@shop.com", password: "longpass1",
+      phone: "", address: "", ref_code: "", business_type: "gas_station",
     });
     expect(getCurrentIdentity()).toMatchObject({ user_id: 5, role: "admin", store_id: 12 });
   });
@@ -79,6 +82,18 @@ describe("Signup", () => {
     expect(await screen.findByText("That email is already in use.")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(getCurrentIdentity()).toBeNull();
+  });
+
+  it("checks the five login fields before sending", async () => {
+    renderPage();
+    await userEvent.type(screen.getByLabelText(/^Store name/), "Lamar Corner");
+    await userEvent.type(screen.getByLabelText(/^Email/), "not-an-email");
+    await userEvent.type(screen.getByLabelText(/^Password/), "short");
+    await userEvent.click(screen.getByRole("button", { name: "Start free trial →" }));
+    expect(await screen.findByText("Enter the person's full name.")).toBeInTheDocument();
+    expect(screen.getByText("Enter a valid email address.")).toBeInTheDocument();
+    expect(screen.getByText("Use at least 8 characters.")).toBeInTheDocument();
+    expect(signup).not.toHaveBeenCalled();
   });
 
   it("shows a general refusal as an alert", async () => {
@@ -113,7 +128,7 @@ describe("Signup", () => {
     expect(screen.getByLabelText("Tipo de negocio")).toHaveDisplayValue("Tienda de conveniencia");
     expect(screen.getByLabelText(/^Teléfono/)).toBeInTheDocument();
     expect(await screen.findByText(/Lo recomendó un usuario de DineroBook/)).toHaveTextContent("$25");
-    expect(screen.getByRole("button", { name: "Empezar la prueba gratis →" })).toBeDisabled();
-    expect(englishLeftovers(document.body, ["signup."])).toEqual([]);
+    expect(screen.getByLabelText(/^Dirección/)).toBeInTheDocument();
+    expect(englishLeftovers(document.body, ["signup.", "loginFields."])).toEqual([]);
   });
 });

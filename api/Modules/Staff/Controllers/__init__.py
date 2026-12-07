@@ -232,6 +232,8 @@ def _staff_row(
         "username": str(user.username),
         "full_name": user.full_name or "",
         "email": user.email or "",
+        "phone": user.phone or "",
+        "address": user.address or "",
         "is_active": bool(user.is_active),
         "role_id": int(user.staff_role_id) if user.staff_role_id is not None else None,
         "role_name": roles.get(int(user.staff_role_id), "")
@@ -271,8 +273,9 @@ def create_staff_route(
 ) -> dict[str, Any]:
     actor = require_platform(db, claims, "sa_staff", "create")
     user = create_staff(
-        db, actor, username=body.username, full_name=body.full_name,
-        email=body.email, password=body.password, role_id=body.role_id,
+        db, actor, full_name=body.full_name, email=body.email,
+        phone=body.phone, address=body.address,
+        password=body.password, role_id=body.role_id,
     )
     roles = _role_names(db)
     audit_superadmin(
@@ -296,6 +299,7 @@ def update_staff_route(
     changes = update_staff(
         db, actor, target, full_name=body.full_name, email=body.email,
         role_id=body.role_id, is_active=body.is_active, password=body.password,
+        phone=body.phone, address=body.address,
     )
     if changes:
         audit_superadmin(

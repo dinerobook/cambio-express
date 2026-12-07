@@ -72,7 +72,8 @@ def test_users_endpoints_reject_employee_role(client, test_store_id):
         )
         creating = client.post(
             "/api/v2/admin/users",
-            json={"email": "x@store.com", "password": "y"},
+            json={"full_name": "X", "email": "x@store.com",
+                  "password": "secret123"},
             headers={"Authorization": f"Bearer {token}"},
         )
         patching = client.patch(
@@ -185,6 +186,7 @@ def test_users_create_hashes_password(client, test_store_id):
     create = client.post(
         "/api/v2/admin/users",
         json={
+            "full_name": "Hash Check",
             "email":    "hash.check@store.com",
             "password": "rawpass789",
             "role":     "employee",
@@ -206,19 +208,24 @@ def test_users_create_hashes_password(client, test_store_id):
 
 
 def test_users_create_rejects_duplicate_username(client, test_store_id):
-    """Same username in same store collides — 422 with field error."""
+    """An email another login already uses collides — 409 with the
+    error under the email box (owner, 2026-12-06: one email, one
+    login; Auth/Services/new_login)."""
     token = _login(client, test_store_id)
-    client.post(
+    first = client.post(
         "/api/v2/admin/users",
-        json={"email": "dup.user@store.com", "password": "x"},
+        json={"full_name": "Dup User", "email": "dup.user@store.com",
+              "password": "secret123"},
         headers={"Authorization": f"Bearer {token}"},
     )
+    assert first.status_code == 201, first.text
     again = client.post(
         "/api/v2/admin/users",
-        json={"email": "dup.user@store.com", "password": "y"},
+        json={"full_name": "Dup Again", "email": "dup.user@store.com",
+              "password": "secret456"},
         headers={"Authorization": f"Bearer {token}"},
     )
-    assert again.status_code == 422
+    assert again.status_code == 409
     detail = again.get_json()["detail"]
     assert "field_errors" in detail
     assert "email" in detail["field_errors"]
@@ -229,8 +236,9 @@ def test_users_create_rejects_bad_role(client, test_store_id):
     resp = client.post(
         "/api/v2/admin/users",
         json={
+            "full_name": "Bad Role",
             "email":    "bad.role@store.com",
-            "password": "x",
+            "password": "secret123",
             "role":     "owner",
         },
         headers={"Authorization": f"Bearer {token}"},
@@ -244,8 +252,9 @@ def test_users_create_rejects_extra_fields(client, test_store_id):
     resp = client.post(
         "/api/v2/admin/users",
         json={
+            "full_name": "Extra User",
             "email":    "extra.user@store.com",
-            "password": "x",
+            "password": "secret123",
             "store_id": 999,  # not in schema
         },
         headers={"Authorization": f"Bearer {token}"},
@@ -306,9 +315,11 @@ def test_users_patch_renames(client, test_store_id):
     token = _login(client, test_store_id)
     create = client.post(
         "/api/v2/admin/users",
-        json={"email": "rename.me@store.com", "password": "x"},
+        json={"full_name": "Rename Me", "email": "rename.me@store.com",
+              "password": "secret123"},
         headers={"Authorization": f"Bearer {token}"},
     )
+    assert create.status_code == 201, create.text
     new_id = create.get_json()["id"]
     rename = client.patch(
         f"/api/v2/admin/users/{new_id}",
@@ -323,7 +334,8 @@ def test_users_patch_changes_role_and_is_active(client, test_store_id):
     token = _login(client, test_store_id)
     create = client.post(
         "/api/v2/admin/users",
-        json={"email": "promote.me@store.com", "password": "x"},
+        json={"full_name": "Promote Me", "email": "promote.me@store.com",
+              "password": "secret123"},
         headers={"Authorization": f"Bearer {token}"},
     )
     new_id = create.get_json()["id"]
@@ -348,7 +360,8 @@ def test_users_patch_password_only_when_provided(
     token = _login(client, test_store_id)
     create = client.post(
         "/api/v2/admin/users",
-        json={"email": "pw.user@store.com", "password": "first123"},
+        json={"full_name": "Pw User", "email": "pw.user@store.com",
+              "password": "first123"},
         headers={"Authorization": f"Bearer {token}"},
     )
     new_id = create.get_json()["id"]
@@ -436,7 +449,8 @@ def test_users_patch_records_audit_row(client, test_store_id):
     token = _login(client, test_store_id)
     create = client.post(
         "/api/v2/admin/users",
-        json={"email": "audited@store.com", "password": "x"},
+        json={"full_name": "Audited", "email": "audited@store.com",
+              "password": "secret123"},
         headers={"Authorization": f"Bearer {token}"},
     )
     assert create.status_code == 201

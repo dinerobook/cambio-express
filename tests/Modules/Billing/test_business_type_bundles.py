@@ -122,6 +122,7 @@ def test_superadmin_gets_every_module(client):
 def _signup(client, email, **extra):
     return client.post("/api/v2/auth/signup", json={
         "store_name": "Corner Stop",
+        "full_name": "Corner Owner",
         "email": email,
         "password": "hunter2hunter2",
         **extra,
@@ -167,6 +168,7 @@ def test_superadmin_create_and_update_business_type(client):
         json={
             "name": "Pivot Mart", "slug": "pivot-mart",
             "business_type": "grocery",
+            "admin_name": "Pivot Admin", "admin_email": "admin@pivot-mart.test",
             "admin_password": "hunter2hunter2",
         },
     )

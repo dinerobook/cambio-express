@@ -86,12 +86,12 @@ class SuperadminStoreCreateRequest(BaseModel):
     accepts any of the four canonical values though the legacy form
     only ever submitted trial / basic / pro.
 
-    The initial admin user is also created in the same transaction.
-    Defaults match the legacy handler so an operator can submit just
-    name + slug + admin_password and get a usable store back —
-    `admin_username` falls back to "admin", `admin_name` to "Store
-    Admin", and `admin_password` is required (the legacy fallback to
-    "changeme123!" was a footgun and is dropped here)."""
+    The store's first Admin is created in the same transaction with
+    the five fields every new login has (owner, 2026-12-06;
+    ``Auth/Services/new_login``): ``admin_name`` and ``admin_email``
+    required (the email is the sign-in name, no username),
+    ``admin_phone`` / ``admin_address`` optional, ``admin_password``
+    of 8 or more."""
     model_config = ConfigDict(extra="forbid")
 
     name:    str = Field(..., min_length=1, max_length=120)
@@ -102,9 +102,14 @@ class SuperadminStoreCreateRequest(BaseModel):
     plan:    str = Field("trial", pattern=_PLAN_PATTERN)
     business_type: str = Field("cstore", pattern="^(cstore|gas_station|grocery|msb_hybrid)$")
 
-    admin_username: str = Field("admin",       min_length=1, max_length=80)
-    admin_name:     str = Field("Store Admin", max_length=120)
-    admin_password: str = Field(..., min_length=1, max_length=200)
+    # The store's first Admin: the five fields every new login has
+    # (owner, 2026-12-06; ``Auth/Services/new_login``). They sign in
+    # with the email.
+    admin_name:     str = Field(..., min_length=1, max_length=120)
+    admin_email:    str = Field(..., min_length=3, max_length=255)
+    admin_phone:    str = Field("", max_length=40)
+    admin_address:  str = Field("", max_length=255)
+    admin_password: str = Field(..., min_length=8, max_length=200)
     # The first login of a new store is always its Admin (owner,
     # 2026-12-04: no owner role). Kept, admin only, so a page that
     # still sends it is not refused.

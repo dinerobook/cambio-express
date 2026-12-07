@@ -62,13 +62,13 @@ export type AdminUserListResponse = components["schemas"]["AdminUserListResponse
 export type AdminUserDetailResponse = components["schemas"]["AdminUserDetailResponse"];
 
 export interface AdminUserCreateBody {
-  // Identity (L-2): the person signs in with their email or phone.
-  // At least one is required — the API 422s when both are blank.
-  // There is no username to type; the server derives and stores it.
-  email?:     string;
+  // The five fields every new login has (owner, 2026-12-06;
+  // components/LoginFields.tsx): the person signs in with the email.
+  full_name:  string;
+  email:      string;
   phone?:     string;
+  address?:   string;
   password:   string;
-  full_name?: string;
   role?:      string;
   module_access?: string[] | null;
   // R-2: custom-access overlay written at creation time.
@@ -83,6 +83,7 @@ export interface AdminUserCreateBody {
 
 export interface AdminUserUpdateBody {
   full_name?: string;
+  address?:   string;
   role?:      string;
   is_active?: boolean;
   password?:  string;

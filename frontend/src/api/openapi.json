@@ -886,23 +886,23 @@
       },
       "AdminUserCreateRequest": {
         "additionalProperties": false,
-        "description": "New logins are identified by email and/or phone \u2014 there is no\nusername to type. At least one of `email` / `phone` must be\npresent; the Service raises 422 when both are blank.",
+        "description": "A new store login: the five fields every new login has\n(``NewLoginBody``: name, email required, phone, address,\npassword), then what it may do here. The person signs in with\nthe email (owner, 2026-12-06).",
         "properties": {
+          "address": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Address",
+            "type": "string"
+          },
           "email": {
-            "anyOf": [
-              {
-                "maxLength": 255,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email"
+            "maxLength": 255,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
           },
           "full_name": {
-            "default": "",
             "maxLength": 120,
+            "minLength": 1,
             "title": "Full Name",
             "type": "string"
           },
@@ -923,7 +923,7 @@
           },
           "password": {
             "maxLength": 200,
-            "minLength": 1,
+            "minLength": 8,
             "title": "Password",
             "type": "string"
           },
@@ -945,16 +945,10 @@
             "title": "Permissions"
           },
           "phone": {
-            "anyOf": [
-              {
-                "maxLength": 40,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Phone"
+            "default": "",
+            "maxLength": 40,
+            "title": "Phone",
+            "type": "string"
           },
           "role": {
             "default": "employee",
@@ -976,6 +970,8 @@
           }
         },
         "required": [
+          "full_name",
+          "email",
           "password"
         ],
         "title": "AdminUserCreateRequest",
@@ -1027,6 +1023,11 @@
       "AdminUserRow": {
         "additionalProperties": false,
         "properties": {
+          "address": {
+            "default": "",
+            "title": "Address",
+            "type": "string"
+          },
           "can_manage": {
             "default": true,
             "title": "Can Manage",
@@ -1034,6 +1035,11 @@
           },
           "created_at": {
             "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "default": "",
+            "title": "Email",
             "type": "string"
           },
           "full_name": {
@@ -1071,6 +1077,11 @@
               }
             ],
             "title": "Module Access"
+          },
+          "phone": {
+            "default": "",
+            "title": "Phone",
+            "type": "string"
           },
           "role": {
             "title": "Role",
@@ -1113,6 +1124,18 @@
         "additionalProperties": false,
         "description": "PATCH-style update \u2014 fields omitted are left alone.\n\n`password` is treated as \"blank \u2192 keep current hash\" by the\nService, mirroring the legacy form. Required-min-length on\nthe field would force every Edit submit to include a\npassword, breaking the existing UX, so we accept an empty\nstring and let the Service skip it.",
         "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
           "full_name": {
             "anyOf": [
               {
@@ -21022,6 +21045,12 @@
         "additionalProperties": false,
         "description": "POST body for /auth/signup. Mirrors the legacy /signup\nJinja form. Returns a JWT on success so the SPA can drop\nthe new admin straight onto the dashboard without a second\nlogin round-trip.",
         "properties": {
+          "address": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Address",
+            "type": "string"
+          },
           "business_type": {
             "default": "cstore",
             "pattern": "^(cstore|gas_station|grocery|msb_hybrid)$",
@@ -21032,6 +21061,12 @@
             "maxLength": 255,
             "minLength": 3,
             "title": "Email",
+            "type": "string"
+          },
+          "full_name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Full Name",
             "type": "string"
           },
           "password": {
@@ -21061,6 +21096,7 @@
         },
         "required": [
           "store_name",
+          "full_name",
           "email",
           "password"
         ],
@@ -21225,7 +21261,14 @@
       },
       "StaffCreateRequest": {
         "additionalProperties": false,
+        "description": "A staff login: the five fields every new login has, then its\nstaff role. It signs in with the email (owner, 2026-12-06).",
         "properties": {
+          "address": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Address",
+            "type": "string"
+          },
           "email": {
             "maxLength": 255,
             "minLength": 3,
@@ -21233,8 +21276,8 @@
             "type": "string"
           },
           "full_name": {
-            "default": "",
             "maxLength": 120,
+            "minLength": 1,
             "title": "Full Name",
             "type": "string"
           },
@@ -21244,19 +21287,19 @@
             "title": "Password",
             "type": "string"
           },
+          "phone": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Phone",
+            "type": "string"
+          },
           "role_id": {
             "title": "Role Id",
             "type": "integer"
-          },
-          "username": {
-            "maxLength": 80,
-            "minLength": 3,
-            "title": "Username",
-            "type": "string"
           }
         },
         "required": [
-          "username",
+          "full_name",
           "email",
           "password",
           "role_id"
@@ -21441,6 +21484,11 @@
       "StaffRow": {
         "additionalProperties": false,
         "properties": {
+          "address": {
+            "default": "",
+            "title": "Address",
+            "type": "string"
+          },
           "can_delete": {
             "title": "Can Delete",
             "type": "boolean"
@@ -21476,6 +21524,11 @@
               }
             ],
             "title": "Last Login At"
+          },
+          "phone": {
+            "default": "",
+            "title": "Phone",
+            "type": "string"
           },
           "role_id": {
             "anyOf": [
@@ -21515,6 +21568,18 @@
       "StaffUpdateRequest": {
         "additionalProperties": false,
         "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
           "email": {
             "anyOf": [
               {
@@ -21562,6 +21627,18 @@
               }
             ],
             "title": "Password"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
           },
           "role_id": {
             "anyOf": [
@@ -24652,7 +24729,7 @@
       },
       "SuperadminStoreCreateRequest": {
         "additionalProperties": false,
-        "description": "POST body for /superadmin/stores.\n\nIdentity fields mirror the Jinja form's required set: `name` and\n`slug` are mandatory; the rest default to empty strings (matches\nthe legacy ``request.form.get(\"phone\",\"\")`` style). `plan`\naccepts any of the four canonical values though the legacy form\nonly ever submitted trial / basic / pro.\n\nThe initial admin user is also created in the same transaction.\nDefaults match the legacy handler so an operator can submit just\nname + slug + admin_password and get a usable store back \u2014\n`admin_username` falls back to \"admin\", `admin_name` to \"Store\nAdmin\", and `admin_password` is required (the legacy fallback to\n\"changeme123!\" was a footgun and is dropped here).",
+        "description": "POST body for /superadmin/stores.\n\nIdentity fields mirror the Jinja form's required set: `name` and\n`slug` are mandatory; the rest default to empty strings (matches\nthe legacy ``request.form.get(\"phone\",\"\")`` style). `plan`\naccepts any of the four canonical values though the legacy form\nonly ever submitted trial / basic / pro.\n\nThe store's first Admin is created in the same transaction with\nthe five fields every new login has (owner, 2026-12-06;\n``Auth/Services/new_login``): ``admin_name`` and ``admin_email``\nrequired (the email is the sign-in name, no username),\n``admin_phone`` / ``admin_address`` optional, ``admin_password``\nof 8 or more.",
         "properties": {
           "address": {
             "default": "",
@@ -24660,23 +24737,34 @@
             "title": "Address",
             "type": "string"
           },
+          "admin_address": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Admin Address",
+            "type": "string"
+          },
+          "admin_email": {
+            "maxLength": 255,
+            "minLength": 3,
+            "title": "Admin Email",
+            "type": "string"
+          },
           "admin_name": {
-            "default": "Store Admin",
             "maxLength": 120,
+            "minLength": 1,
             "title": "Admin Name",
             "type": "string"
           },
           "admin_password": {
             "maxLength": 200,
-            "minLength": 1,
+            "minLength": 8,
             "title": "Admin Password",
             "type": "string"
           },
-          "admin_username": {
-            "default": "admin",
-            "maxLength": 80,
-            "minLength": 1,
-            "title": "Admin Username",
+          "admin_phone": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Admin Phone",
             "type": "string"
           },
           "business_type": {
@@ -24725,6 +24813,8 @@
         "required": [
           "name",
           "slug",
+          "admin_name",
+          "admin_email",
           "admin_password"
         ],
         "title": "SuperadminStoreCreateRequest",
@@ -31094,7 +31184,7 @@
         ]
       },
       "post": {
-        "description": "Create a new User in the principal's store.\n\nThe person signs in with their email address or phone number \u2014\nat least one is required, and it must be unused at this store.\nPassword is hashed via `User.set_password` (never stored raw).\nRole limited to 'admin' / 'employee'.",
+        "description": "Create a new User in the principal's store.\n\nThe five fields every new login has (owner, 2026-12-06): name,\nemail (required, unused by any login; the person signs in with\nit), phone and address (optional), password.\nPassword is hashed via `User.set_password` (never stored raw).\nRole limited to 'admin' / 'employee'.",
         "operationId": "create_user_route_admin_users_post",
         "parameters": [
           {

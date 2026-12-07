@@ -17,7 +17,6 @@ from api.Modules.Admin.Services.team import (
 )
 from api.Modules.Admin.Services.users import (
     SelfDemotionError,
-    UsernameTakenError,
     create_store_user,
     update_store_user,
 )
@@ -26,7 +25,6 @@ __all__ = [
     "SelfDemotionError",
     "TeamMemberNotFoundError",
     "TrialPlanError",
-    "UsernameTakenError",
     "add_team_member",
     "build_tax_pack_zip",
     "create_store_user",

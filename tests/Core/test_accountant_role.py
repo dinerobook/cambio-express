@@ -343,7 +343,8 @@ def test_custom_access_and_saved_roles_are_refused_for_accountants(client, test_
     resp = client.post(
         "/api/v2/admin/users",
         json={"email": "cpa2@books.example", "password": ACC_PW,
-              "role": "accountant", "permissions": grid},
+              "full_name": "Second CPA", "role": "accountant",
+              "permissions": grid},
         headers=_auth(admin),
     )
     assert resp.status_code == 422
@@ -390,7 +391,8 @@ def test_an_employee_with_team_access_cannot_add_an_accountant(client, test_stor
     assert roster["assignable_roles"] == ["employee"]
     resp = client.post(
         "/api/v2/admin/users",
-        json={"email": ACC_EMAIL, "password": ACC_PW, "role": "accountant"},
+        json={"email": ACC_EMAIL, "password": ACC_PW,
+              "full_name": "Our CPA", "role": "accountant"},
         headers=_auth(lead),
     )
     assert resp.status_code == 403

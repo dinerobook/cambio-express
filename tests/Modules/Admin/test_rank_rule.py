@@ -125,6 +125,7 @@ def test_employee_with_team_rights_cannot_escalate(
         assert r.status_code == 403, r.text
         r = client.post(
             "/api/v2/admin/users", headers=_h(tok), json={
+                "full_name": "New Admin",
                 "email": "new.admin@test.com", "password": "pw12345678",
                 "role": "admin",
             },
@@ -145,6 +146,7 @@ def test_employee_with_team_rights_cannot_escalate(
         assert r.status_code == 403, r.text
         r = client.post(
             "/api/v2/admin/users", headers=_h(tok), json={
+                "full_name": "New Emp",
                 "email": "new.emp@test.com", "password": "pw12345678",
                 "role": "employee", "permissions": _all_on(),
             },
@@ -164,6 +166,7 @@ def test_employee_with_team_rights_cannot_escalate(
         assert r.status_code == 200, r.text
         r = client.post(
             "/api/v2/admin/users", headers=_h(tok), json={
+                "full_name": "New Emp",
                 "email": "new.emp@test.com", "password": "pw12345678",
                 "role": "employee",
             },

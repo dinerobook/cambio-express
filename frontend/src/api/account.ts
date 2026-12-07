@@ -28,9 +28,12 @@ export async function changePassword(
 
 export interface SignupBody {
   store_name: string;
+  // The first Admin: the five fields every new login has.
+  full_name: string;
   email: string;
   password: string;
   phone?: string;
+  address?: string;
   ref_code?: string;
   /** cstore | gas_station | grocery | msb_hybrid — drives which
    *  product modules the new store starts with. */

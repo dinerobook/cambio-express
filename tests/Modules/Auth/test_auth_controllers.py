@@ -872,6 +872,7 @@ def test_signup_creates_store_and_returns_token(client):
         "/api/v2/auth/signup",
         json={
             "store_name": "New Cambio LLC",
+            "full_name":  "Store Owner",
             "email":      "owner@new-cambio.com",
             "password":   "newpass12345",
             "phone":      "+1-555-1234",
@@ -908,6 +909,7 @@ def test_signup_rejects_duplicate_email(client, test_store_id):  # noqa: ARG001
         "/api/v2/auth/signup",
         json={
             "store_name": "Another Store",
+            "full_name":  "Store Owner",
             "email":      "admin@test.com",  # already seeded
             "password":   "newpass12345",
         },
@@ -922,6 +924,7 @@ def test_signup_rejects_short_password(client):
         "/api/v2/auth/signup",
         json={
             "store_name": "Short PW Store",
+            "full_name":  "Store Owner",
             "email":      "short@example.com",
             "password":   "short",  # < 8 chars
         },
@@ -934,6 +937,7 @@ def test_signup_rejects_invalid_email(client):
         "/api/v2/auth/signup",
         json={
             "store_name": "Bad Email Store",
+            "full_name":  "Store Owner",
             "email":      "no-at-sign",  # invalid
             "password":   "validpass12345",
         },
@@ -950,6 +954,7 @@ def test_signup_normalizes_email(client):
         "/api/v2/auth/signup",
         json={
             "store_name": "  Spaced Store  ",
+            "full_name":  "Store Owner",
             "email":      "MixedCase@Example.COM",
             "password":   "validpass12345",
         },
@@ -962,6 +967,7 @@ def test_signup_normalizes_email(client):
         "/api/v2/auth/signup",
         json={
             "store_name": "Different Store",
+            "full_name":  "Store Owner",
             "email":      "mixedcase@example.com",
             "password":   "validpass12345",
         },
@@ -975,6 +981,7 @@ def test_signup_rejects_extra_fields(client):
         "/api/v2/auth/signup",
         json={
             "store_name": "Extra",
+            "full_name":  "Store Owner",
             "email":      "extra@example.com",
             "password":   "validpass12345",
             "plan":       "pro",  # not allowed
@@ -1270,6 +1277,7 @@ def test_signup_with_valid_ref_code_records_referrer(
         "/api/v2/auth/signup",
         json={
             "store_name": "Referee Cambio",
+            "full_name":  "Store Owner",
             "email":      "referee@example.com",
             "password":   "validpass12345",
             "ref_code":   "REFER123",
@@ -1291,6 +1299,7 @@ def test_signup_with_unknown_ref_code_silently_drops(client):
         "/api/v2/auth/signup",
         json={
             "store_name": "No-Ref Cambio",
+            "full_name":  "Store Owner",
             "email":      "no-ref@example.com",
             "password":   "validpass12345",
             "ref_code":   "DOESNOTEXIST",
@@ -1319,6 +1328,7 @@ def test_signup_normalizes_ref_code_case_and_whitespace(
         "/api/v2/auth/signup",
         json={
             "store_name": "Norm Cambio",
+            "full_name":  "Store Owner",
             "email":      "norm@example.com",
             "password":   "validpass12345",
             "ref_code":   "  normrf99  ",
@@ -1339,6 +1349,7 @@ def test_signup_with_no_ref_code_omits_referrer(client):
         "/api/v2/auth/signup",
         json={
             "store_name": "Solo Cambio",
+            "full_name":  "Store Owner",
             "email":      "solo@example.com",
             "password":   "validpass12345",
         },
@@ -1369,6 +1380,7 @@ def test_signup_with_inactive_ref_code_silently_drops(
         "/api/v2/auth/signup",
         json={
             "store_name": "Inactive Ref Cambio",
+            "full_name":  "Store Owner",
             "email":      "inactive-ref@example.com",
             "password":   "validpass12345",
             "ref_code":   "INACT123",

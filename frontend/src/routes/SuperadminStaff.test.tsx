@@ -78,19 +78,24 @@ describe("SuperadminStaff", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Add team member" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: "Add team member" }));
-    expect(dialog.getByText("Use at least 3 characters.")).toBeInTheDocument();
+    // The same five fields as every new login (owner, 2026-12-06).
+    expect(dialog.getByText("Enter the person's full name.")).toBeInTheDocument();
+    expect(dialog.getByText("An email address is required. It is how this person signs in.")).toBeInTheDocument();
+    expect(dialog.getByText("Use at least 8 characters.")).toBeInTheDocument();
     expect(dialog.getByText("Pick a role.")).toBeInTheDocument();
+    expect(dialog.queryByLabelText(/^Username/)).not.toBeInTheDocument();
     expect(createStaff).not.toHaveBeenCalled();
 
     await userEvent.type(dialog.getByLabelText(/^Full name/), "Sara Ahmed");
-    await userEvent.type(dialog.getByLabelText(/^Username/), "sara");
     await userEvent.type(dialog.getByLabelText(/^Email/), "sara@staff.test");
+    await userEvent.type(dialog.getByLabelText(/^Phone/), "555-201-3344");
+    await userEvent.type(dialog.getByLabelText(/^Address/), "12 Main St");
     await userEvent.selectOptions(dialog.getByLabelText(/^Role/), "2");
     await userEvent.type(dialog.getByLabelText(/^Password/), "longenough1");
     await userEvent.click(dialog.getByRole("button", { name: "Add team member" }));
     await waitFor(() => expect(createStaff).toHaveBeenCalledWith({
-      username: "sara", full_name: "Sara Ahmed", email: "sara@staff.test",
-      password: "longenough1", role_id: 2,
+      full_name: "Sara Ahmed", email: "sara@staff.test", phone: "555-201-3344",
+      address: "12 Main St", password: "longenough1", role_id: 2,
     }));
     expect(await screen.findByText("Sara Ahmed can now sign in.")).toBeInTheDocument();
   });
@@ -128,7 +133,8 @@ describe("SuperadminStaff", () => {
     // The row opens the person (no Edit in its menu).
     await userEvent.click(await screen.findByRole("button", { name: "Open Ali Khan" }));
     const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByLabelText(/^Username/)).toBeDisabled();
+    // An older login signs in with its username; the form says so.
+    expect(dialog.getByText(/Signs in as ali/)).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Save changes" }));
     expect(await dialog.findByText("Another login already uses this email.")).toBeInTheDocument();
   });
@@ -137,6 +143,6 @@ describe("SuperadminStaff", () => {
     setLanguage("es");
     renderPage();
     await screen.findByText("Ali Khan");
-    expect(englishLeftovers(document.body, ["staff."])).toEqual([]);
+    expect(englishLeftovers(document.body, ["staff.", "loginFields."])).toEqual([]);
   });
 });

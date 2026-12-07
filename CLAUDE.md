@@ -207,6 +207,10 @@ files that count as part of a module are listed in `frontend/CLAUDE.md`.
   concept — UI-STANDARDS §6). Two copies is the extraction threshold.
 - ❌ Extract a shared component for a NEW page while leaving the existing
   copy in place — move every caller onto it in the same PR.
+- ❌ Make a login with fields of its own: every form that creates one
+  renders `<LoginFields>` (name, email required, phone, address,
+  password) and the route checks `clean_new_login` (Auth INVARIANTS
+  "Every new login has the same five fields").
 - ❌ Make something consistent across the app without writing the rule
   into `docs/design-system/UI-STANDARDS.md` (and here when binding) in
   the same PR.
