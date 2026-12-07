@@ -10,7 +10,9 @@ import {
 } from "../api/roles";
 import { apiErrorMessage } from "../lib/api";
 import { refreshToken } from "../lib/auth";
-import { hasPermission, toggleMatrixCell } from "../lib/permissions";
+import {
+  adminBoxes, areasWithBoxes, hasPermission, onlyAllowed, toggleMatrixCell,
+} from "../lib/permissions";
 import {
   bookkeeperMatrix, emptyMatrix, hrMatrix,
 } from "../lib/roleTemplates";
@@ -74,8 +76,12 @@ export default function RoleEdit() {
     queryFn: () => fetchRoleMembers(savedId as number),
   });
 
-  const resources = saved.data?.resources ?? builtin.data?.resources ?? [];
+  const allResources = saved.data?.resources ?? builtin.data?.resources ?? [];
   const actions = saved.data?.actions ?? builtin.data?.actions ?? [];
+  // Only the store Admin's boxes are offered (owner, 2026-12-06).
+  // A box the role already had for a module now off stays as it was.
+  const allowed = adminBoxes(saved.data?.admin_grants);
+  const resources = areasWithBoxes(allResources, actions, allowed);
   const savedRole = savedId != null
     ? saved.data?.roles.find((r) => r.id === savedId) ?? null
     : null;
@@ -201,7 +207,7 @@ export default function RoleEdit() {
         });
       } else {
         const role = await createAccessRole({
-          name: draft.name, matrix: draft.matrix,
+          name: draft.name, matrix: onlyAllowed(draft.matrix, allowed),
         });
         if (fromUser != null) {
           // Same matrix they already have, so their access does
@@ -327,6 +333,7 @@ export default function RoleEdit() {
               <PermissionMatrixTable
                 resources={resources}
                 actions={actions}
+                available={allowed}
                 checked={(r, a) => draft.matrix[r]?.[a] ?? false}
                 onToggle={toggle}
                 disabled={busy || readOnly}

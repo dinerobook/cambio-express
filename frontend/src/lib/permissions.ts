@@ -63,7 +63,6 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   sa_user_2fa: ["update"],
   sa_user_password: ["update"],
   sa_user_sessions: ["update"],
-  sa_permissions: ["read", "update"],
   sa_discounts: ["read", "update"],
   sa_announce_email: ["update"],
   sa_maintenance: ["read", "update"],
@@ -113,6 +112,51 @@ export function toggleMatrixCell(
     next.read = true;
   }
   return next;
+}
+
+/** A box lookup: may this (resource, action) be given here?
+ *  Nobody at a store is given more than the store's Admin holds
+ *  (owner, 2026-12-06: "role banate waqt srif admin ke hi
+ *  permission dikhen gay"); the Admin follows the store's modules.
+ *  `undefined` while the list has not loaded: show everything. */
+export type BoxFilter = (resource: string, action: string) => boolean;
+
+/** Build the lookup from the server's `"resource.action"` list
+ *  (`GET /admin/roles` → `admin_grants`) or from the Admin row of a
+ *  role grid. */
+export function adminBoxes(
+  from: readonly string[] | Record<string, Record<string, boolean>> | undefined,
+): BoxFilter | undefined {
+  if (from == null) return undefined;
+  if (Array.isArray(from)) {
+    const held = new Set(from);
+    return (r, a) => held.has(`${r}.${a}`);
+  }
+  const row = from as Record<string, Record<string, boolean>>;
+  return (r, a) => Boolean(row[r]?.[a]);
+}
+
+/** The areas with at least one box the filter allows, in order. */
+export function areasWithBoxes(
+  resources: string[], actions: string[], allowed: BoxFilter | undefined,
+): string[] {
+  if (!allowed) return resources;
+  return resources.filter((r) => actionsFor(r, actions).some((a) => allowed(r, a)));
+}
+
+/** `matrix` with every box the filter refuses switched off — what a
+ *  NEW role may be saved with (an edited one keeps what it had). */
+export function onlyAllowed(
+  matrix: Record<string, Record<string, boolean>>,
+  allowed: BoxFilter | undefined,
+): Record<string, Record<string, boolean>> {
+  if (!allowed) return matrix;
+  const out: Record<string, Record<string, boolean>> = {};
+  for (const [r, row] of Object.entries(matrix)) {
+    out[r] = {};
+    for (const [a, on] of Object.entries(row ?? {})) out[r][a] = on && allowed(r, a);
+  }
+  return out;
 }
 
 /** Human label for a login's account type, named by `roleLabel`

@@ -237,42 +237,10 @@ class TestImpersonate:
 
 
 class TestPermissions:
-    def test_get_permissions_matrix(self, client, sa_headers):
+    def test_default_permissions_route_is_gone(self, client, sa_headers):
+        # The Default permissions page went (owner, 2026-12-06).
         resp = client.get("/api/v2/superadmin/permissions", headers=sa_headers)
-        assert resp.status_code == 200
-        data = resp.json()
-        assert "roles" in data
-        assert "resources" in data
-        assert "actions" in data
-        assert "matrix" in data
-        # The Admin follows each store's modules: no global row.
-        assert "admin" not in data["matrix"]
-        assert data["roles"] == ["employee"]
-        assert "employee" in data["matrix"]
-        assert "owner" not in data["matrix"]
-
-    def test_update_permissions(self, client, sa_headers):
-        cur = client.get(
-            "/api/v2/superadmin/permissions", headers=sa_headers,
-        ).json()["matrix"]["employee"]
-        cur["settings"]["delete"] = True
-        resp = client.put(
-            "/api/v2/superadmin/permissions",
-            headers=sa_headers, json={"matrix": {"employee": cur}},
-        )
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["matrix"]["employee"]["settings"]["delete"] is True
-        # Revert
-        cur["settings"]["delete"] = False
-        client.put(
-            "/api/v2/superadmin/permissions",
-            headers=sa_headers, json={"matrix": {"employee": cur}},
-        )
-
-    def test_requires_superadmin(self, client):
-        resp = client.get("/api/v2/superadmin/permissions")
-        assert resp.status_code in (401, 403)
+        assert resp.status_code in (404, 405)
 
 
 class TestDashboard:

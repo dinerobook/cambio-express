@@ -333,6 +333,20 @@ before it writes:
   role they assign, clearing an overlay (which hands the role's
   grants back), and the built-in Employee matrix on
   `/admin/store-permissions`. The 403 names the extra grants.
+- **Only the store Admin's boxes** (owner, 2026-12-06: "role banate
+  waqt srif admin ke hi permission dikhen gay"). Nobody at a store
+  is given a box the store's Admin does not hold
+  (`admin_modules.admin_grants`, which follows the store's
+  modules): a saved role created or edited, the Employee row (store
+  side and the superadmin's store page), a person's own grid, a new
+  login's grid. `ranks.grants_beyond_admin` answers it; the 403
+  names the boxes. What the role or person ALREADY had is `kept`
+  and stays, so a module switched off and on again loses nothing
+  (a new login keeps what its role's row gives). Assigning a saved
+  role or clearing a grid writes nothing new, so it is not checked.
+  The editors offer only these boxes: `GET /admin/roles` carries
+  `admin_grants`, and the store grid's Admin row is the same list.
+  Pinned by `tests/Modules/Admin/test_roles_admin_boxes.py`.
 - The Employees hub is a route to the same logins: creating a
   record with `user_id`, linking, unlinking, and an e-mail / phone
   edit that moves the linked login's identifier all require
@@ -632,11 +646,14 @@ tests: `tests/Modules/Auth/test_store_members.py`.
   one; accountants keep their linked logins, platform logins have
   no store. Every former owner login is one too (see "No owner
   role" below).
-- **Who adds one.** The superadmin, or staff with `sa_users` update,
-  on the store's page (`/superadmin/stores/{id}/members`, add /
-  change role / remove), audited. No approval for a superadmin add
-  (the owner's call). The person is named by username or email; an
-  email two logins share is refused until the username is typed.
+- **Who adds one.** Nobody yet: the superadmin's Add went (owner,
+  2026-12-06: "super admin k Ander store k Liya user bana rae woo
+  nahi banani"). A store's people are made by its own Admin; a
+  person from another store joins through the store's invite (not
+  built yet). `members.add_member` stays for that. The superadmin,
+  or staff with `sa_users` update, still lists, changes the role of
+  and removes a member on the store's page
+  (`/superadmin/stores/{id}/members`), audited.
 - **The switch.** `/auth/my-stores` lists the own store (`is_home`)
   and every further store that is not disabled.
   `/auth/switch-store` mints a token for the SAME user at the chosen

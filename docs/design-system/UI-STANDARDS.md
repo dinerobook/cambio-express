@@ -868,6 +868,15 @@ This is enforced by the kit, not by per-page checks:
   `lib/access.ts` row), never the area it used to ride on and never
   `identity.role` (Auth INVARIANTS "Every store capability is its
   own box").
+- **A role grid offers only the store Admin's boxes** (owner,
+  2026-12-06). Every editor of a store's roles or a person's access
+  (Roles & access, a role's page, the user form, the superadmin's
+  store page) passes `available` to `PermissionMatrixTable` from
+  `adminBoxes(...)` and lists only `areasWithBoxes(...)`
+  (`lib/permissions.ts`); a new role is saved through
+  `onlyAllowed(...)`. A box a role already had stays as it was. The
+  server refuses more (Auth INVARIANTS "Only the store Admin's
+  boxes"). There is no platform-wide Default permissions page.
 - **Sidebar and section hubs** derive visibility from the same table
   (`filterNavForRole`). Nav items carry `roles` and `flag` only —
   never a duplicated `perm`.
@@ -882,7 +891,7 @@ This is enforced by the kit, not by per-page checks:
   |---|---|---|
   | **Dashboard** | a direct link | a direct link |
   | The work | **MSB**, **Retail** | **Customers**: Stores, Tickets |
-  | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | Users, Staff, Default permissions |
+  | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | Users, Staff |
   | **Money** | Bank accounts, Bank transactions, Bank rules | Billing |
   | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | Audit log |
   | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | Announcements, Maintenance |

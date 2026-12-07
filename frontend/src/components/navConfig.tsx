@@ -274,7 +274,6 @@ export const NAV: NavGroup[] = [
       // the team's roles are its tabs (UsersTabs). Someone who may not
       // open the store logins lands on the first tab they may.
       { to: "/superadmin/users",       label: "Users",              roles: ["superadmin", "staff"], alt: ["/superadmin/staff", "/superadmin/staff/roles"], also: ["/superadmin/staff"], icon: iconCustomers(), desc: "Store logins, your team and what each may do." },
-      { to: "/superadmin/permissions", label: "Default permissions", roles: ["superadmin", "staff"], icon: iconShield(),   desc: "What each store role may do, for new stores." },
     ],
   },
   {

@@ -8,7 +8,7 @@ import styles from "./PermissionMatrixTable.module.css";
 
 // Single source of truth for permission-matrix labels — every
 // route that renders the resources × actions grid goes through
-// these (StorePermissions, SuperadminPermissions,
+// these (StorePermissions, RolePermissionsEditor,
 // SuperadminStoreDrill, AdminUserForm, RoleEdit, RolesAccess). The tables hold
 // translator keys (UI-STANDARDS §10); screens show the words through
 // `resourceLabel()` / `actionLabel()` / `actionShort()`, and an
@@ -76,7 +76,6 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   sa_staff_roles: "perm.sa_staff_roles",
   sa_developer: "perm.sa_developer",
   sa_impersonate: "perm.sa_impersonate",
-  sa_permissions: "perm.sa_permissions",
   sa_feature_flags: "perm.sa_feature_flags",
   sa_discounts: "perm.sa_discounts",
   sa_announcements: "perm.sa_announcements",
@@ -158,7 +157,6 @@ export const RESOURCE_GROUPS: { title: MessageKey; resources: string[] }[] = [
   {
     title: "perm.groupSaPlatform",
     resources: [
-      "sa_permissions",
       "sa_discounts",
       "sa_announcements",
       "sa_announce_email",
@@ -249,7 +247,7 @@ export function PermissionMatrixTable({
    *  surrounding card edits: `View — Reports (admin)`. */
   ariaContext?: string;
   /** Optional extra column after the action columns (e.g. the
-   *  per-resource "all actions" checkbox on SuperadminPermissions).
+   *  per-resource "all actions" checkbox on RolePermissionsEditor).
    *  The rendered node is centered inside the cell. */
   trailingColumn?: {
     header: ReactNode;

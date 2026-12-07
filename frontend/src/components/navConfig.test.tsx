@@ -171,7 +171,7 @@ describe("filterNavForRole → section-hub resolution", () => {
       .toEqual(expect.arrayContaining(["Employees", "Roles & access"]));
     // Roles & access is its own box (owner, 2026-12-02).
     expect(people("admin", ["users.read"])).not.toContain("Roles & access");
-    expect(people("superadmin")).toEqual(["Users", "Default permissions"]);
+    expect(people("superadmin")).toEqual(["Users"]);
   });
 
   it("Dashboard is its own direct-link entry above MSB and Retail", () => {

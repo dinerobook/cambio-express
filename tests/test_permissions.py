@@ -232,34 +232,6 @@ class TestCasbinPermissions:
         seed_defaults()
 
 
-class TestGlobalPermissionUpdate:
-    """Integration tests for the superadmin global permissions endpoint."""
-
-    def test_update_and_read_back(self, client, test_store_id):
-        token = login_superadmin(client)
-        cur = client.get(
-            "/api/v2/superadmin/permissions", headers=_headers(token),
-        ).get_json()["matrix"]["employee"]
-        # Taking View away takes every write with it (the grid is
-        # saved coherent, the way the SPA's toggle keeps it).
-        cur["transfers"] = {a: False for a in cur["transfers"]}
-        resp = client.put(
-            "/api/v2/superadmin/permissions",
-            json={"matrix": {"employee": cur}},
-            headers=_headers(token),
-        )
-        assert resp.status_code == 200
-        matrix = resp.get_json()["matrix"]
-        assert matrix["employee"]["transfers"]["read"] is False
-        cur["transfers"]["read"] = True
-        resp2 = client.put(
-            "/api/v2/superadmin/permissions",
-            json={"matrix": {"employee": cur}},
-            headers=_headers(token),
-        )
-        assert resp2.get_json()["matrix"]["employee"]["transfers"]["read"] is True
-
-
 class TestPerStorePermissions:
     """Integration tests for per-store permission overrides."""
 

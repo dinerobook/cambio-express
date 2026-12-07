@@ -21,7 +21,6 @@ const compStore = vi.fn();
 const endComp = vi.fn();
 const creditStore = vi.fn();
 const toggleStoreActive = vi.fn();
-const addStoreMember = vi.fn();
 const changeStoreMemberRole = vi.fn();
 const removeStoreMember = vi.fn();
 let featureRows: unknown[] = [];
@@ -43,7 +42,6 @@ vi.mock("../api/superadmin", () => ({
     isSuccess: true, error: null, refetch: vi.fn(),
   }),
   storeMembersKey: (id: unknown) => ["superadmin", "store", id, "members"],
-  addStoreMember: (...args: unknown[]) => addStoreMember(...args),
   changeStoreMemberRole: (...args: unknown[]) => changeStoreMemberRole(...args),
   removeStoreMember: (...args: unknown[]) => removeStoreMember(...args),
   creditStore: (...args: unknown[]) => creditStore(...args),
@@ -130,7 +128,6 @@ beforeEach(() => {
   permissions = NO_OVERRIDES;
   featureRows = [];
   memberRows = [];
-  addStoreMember.mockReset();
   changeStoreMemberRole.mockReset();
   removeStoreMember.mockReset();
   mockDrill();
@@ -390,21 +387,15 @@ describe("<SuperadminStoreDrill> people from other stores", () => {
     home_store_id: 3, home_store_name: "Downtown Gas", added_at: "",
   };
 
-  it("lists them with their own store and adds one by username or email", async () => {
+  it("lists them with their own store and offers no Add", async () => {
+    // The superadmin no longer adds people to a store (owner,
+    // 2026-12-06): a store's people are made by its own Admin.
     memberRows = [pedro];
-    addStoreMember.mockResolvedValue({ rows: [pedro, {
-      ...pedro, user_id: 42, username: "ana", full_name: "Ana Diaz",
-      email: "ana@x.com", role: "admin",
-    }] });
     renderPage();
     expect(await screen.findByText("Pedro Ruiz")).toBeInTheDocument();
     expect(screen.getByText(/From Downtown Gas/)).toBeInTheDocument();
-
-    await userEvent.type(screen.getByLabelText("Username or email"), " ana@x.com ");
-    await userEvent.selectOptions(screen.getByLabelText("Role at this store"), "admin");
-    await userEvent.click(screen.getByRole("button", { name: "Add" }));
-    await waitFor(() => expect(addStoreMember).toHaveBeenCalledWith(7, "ana@x.com", "admin"));
-    expect(await screen.findByText("Ana Diaz now works at this store too.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Username or email")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
   });
 
   it("changes the role at this store and asks before removing", async () => {
