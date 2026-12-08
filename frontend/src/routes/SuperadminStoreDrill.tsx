@@ -9,7 +9,8 @@ import {
   toggleStoreActive, unfreezeStore, useStoreFeatures,
   changeStoreMemberRole, removeStoreMember, storeMembersKey,
   useStoreMembers, assignStoreRole, createStoreRole, deleteStoreRole,
-  storeRolesKey, updateStoreRole, useStoreRoles,
+  storeRolesKey, updateStoreRole, useStoreRoles, unassignStoreRole,
+  deleteStoreUser,
   type StoreFeatureRow, type StoreMemberRole, type StoreRole,
   type SuperadminStoreMemberRow,
 } from "../api/superadmin";
@@ -819,8 +820,12 @@ function StoreTeamTab({ storeId, team, signInBusy, onSignInAs }: {
   const canEdit = canDo("sa_store_permissions.update");
   const [editing, setEditing] = useState<StoreRole | "new" | null>(null);
   const [deleting, setDeleting] = useState<StoreRole | null>(null);
+  const [unassigning, setUnassigning] = useState<StoreRole | null>(null);
+  const [removingUser, setRemovingUser] = useState<TeamRow | null>(null);
   const [busyUser, setBusyUser] = useState<number | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  // Deleting a person (owner, 2026-12-08): "Users" right on the page.
+  const canDeleteUser = canDo("sa_users.update");
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: storeRolesKey(storeId) });
@@ -862,6 +867,41 @@ function StoreTeamTab({ storeId, team, signInBusy, onSignInAs }: {
     }
   }
 
+  async function doUnassign() {
+    if (!unassigning) return;
+    setDeleteBusy(true);
+    try {
+      await unassignStoreRole(storeId, unassigning.id);
+      refresh();
+      toast({ message: t("saDrill.unassigned", { name: unassigning.name }), tone: "success" });
+      setUnassigning(null);
+    } catch (e) {
+      toastApiError(e, t("saDrill.unassignFailed"));
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
+
+  async function doDeleteUser() {
+    if (!removingUser) return;
+    setDeleteBusy(true);
+    const name = removingUser.full_name || removingUser.username;
+    try {
+      await deleteStoreUser(storeId, removingUser.id);
+      refresh();
+      toast({ message: t("saDrill.userDeleted", { name }), tone: "success" });
+      setRemovingUser(null);
+    } catch (e) {
+      toastApiError(e, t("saDrill.deleteUserFailed"));
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
+
+  // Who holds a role, by name, for the Unassign question.
+  const holdersOf = (roleId: number) => team
+    .filter((u) => u.store_role_id === roleId)
+    .map((u) => u.full_name || u.username);
   const roleList = roles.data?.roles ?? [];
   return (
     <div className={styles.tabBody}>
@@ -891,13 +931,27 @@ function StoreTeamTab({ storeId, team, signInBusy, onSignInAs }: {
                   <div className={styles.teamMeta}>
                     {tn("saDrill.roleHolders", r.member_count, fmtNumber)}
                   </div>
+                  {canEdit && r.member_count > 0 && (
+                    <div className={styles.teamMeta}>{t("saDrill.unassignFirst")}</div>
+                  )}
                 </div>
                 {canEdit && (
                   <div className={styles.actions}>
                     <Button size="sm" tone="secondary" onClick={() => setEditing(r)}>
                       {t("common.edit")}
                     </Button>
-                    <Button size="sm" tone="secondary" onClick={() => setDeleting(r)}>
+                    {r.member_count > 0 && (
+                      <Button size="sm" tone="secondary" onClick={() => setUnassigning(r)}>
+                        {t("saDrill.unassign")}
+                      </Button>
+                    )}
+                    {/* A role somebody has is unassigned first (owner,
+                        2026-12-08). */}
+                    <Button
+                      size="sm" tone="secondary"
+                      disabled={r.member_count > 0}
+                      onClick={() => setDeleting(r)}
+                    >
                       {t("common.delete")}
                     </Button>
                   </div>
@@ -972,6 +1026,16 @@ function StoreTeamTab({ storeId, team, signInBusy, onSignInAs }: {
                       {t("saDrill.signInAs")}
                     </Button>
                   )}
+                  {canDeleteUser && (
+                    <Button
+                      size="sm" tone="secondary"
+                      disabled={busyUser === u.id}
+                      aria-label={t("saDrill.deleteUserFor", { name: u.full_name || u.username })}
+                      onClick={() => setRemovingUser(u)}
+                    >
+                      {t("common.delete")}
+                    </Button>
+                  )}
                 </div>
               </div>
             ))
@@ -992,6 +1056,30 @@ function StoreTeamTab({ storeId, team, signInBusy, onSignInAs }: {
           onSaved={() => { refresh(); setEditing(null); }}
         />
       )}
+      <ConfirmDialog
+        open={unassigning != null}
+        title={t("saDrill.unassignTitle", { name: unassigning?.name ?? "" })}
+        message={t("saDrill.unassignBody", {
+          names: unassigning ? holdersOf(unassigning.id).join(", ")
+            || tn("saDrill.roleHolders", unassigning.member_count, fmtNumber) : "",
+        })}
+        confirmLabel={t("saDrill.unassign")}
+        busy={deleteBusy}
+        onConfirm={() => { void doUnassign(); }}
+        onCancel={() => setUnassigning(null)}
+      />
+      <ConfirmDialog
+        open={removingUser != null}
+        title={t("saDrill.deleteUserTitle", {
+          name: removingUser ? removingUser.full_name || removingUser.username : "",
+        })}
+        message={t("saDrill.deleteUserBody")}
+        confirmLabel={t("common.delete")}
+        confirmTone="danger"
+        busy={deleteBusy}
+        onConfirm={() => { void doDeleteUser(); }}
+        onCancel={() => setRemovingUser(null)}
+      />
       <ConfirmDialog
         open={deleting != null}
         title={t("saDrill.deleteRoleTitle", { name: deleting?.name ?? "" })}

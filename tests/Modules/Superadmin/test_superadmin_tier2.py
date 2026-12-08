@@ -251,12 +251,6 @@ class TestUserList:
         resp = client.get("/api/v2/superadmin/users?q=admin", headers=sa_headers)
         assert resp.status_code == 200
 
-    def test_role_filter(self, client, sa_headers):
-        resp = client.get("/api/v2/superadmin/users?role=superadmin", headers=sa_headers)
-        assert resp.status_code == 200
-        for row in resp.json()["rows"]:
-            assert row["role"] == "superadmin"
-
     def test_requires_superadmin(self, client):
         resp = client.get("/api/v2/superadmin/users")
         assert resp.status_code in (401, 403)

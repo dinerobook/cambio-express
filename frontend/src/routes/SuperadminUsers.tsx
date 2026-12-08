@@ -6,7 +6,6 @@ import {
   resetUser2FA,
   revokeUserSessions,
   toggleUserActive,
-  useSuperadminStores,
   useSuperadminUsers,
   type SuperadminUserRow,
 } from "../api/superadmin";
@@ -14,7 +13,6 @@ import { RolePill } from "../components/RolePill";
 import { apiErrorMessage } from "../lib/api";
 import { startImpersonation } from "../lib/impersonation";
 import { formatDate } from "../lib/datetime";
-import { roleLabel } from "../api/roles";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
   Alert,
@@ -26,7 +24,6 @@ import {
   PageShell,
   Pill,
   RowActions,
-  Select,
   useToast,
   type DataColumn,
 } from "../components/ui";
@@ -41,8 +38,9 @@ type UserAction =
   | "toggle" | "reset2fa" | "resetpw" | "impersonate" | "revokesessions";
 
 // The Users tab lists store logins only; the superadmin and the team
-// are on the Team tab (owner, 2026-12-05).
-const ROLES = ["admin", "employee", "accountant"];
+// are on the Team tab (owner, 2026-12-05). One search box looks in every
+// field: name, sign-in name, email, phone, role, address, ZIP, store
+// (owner, 2026-12-08: "store aur role filter k dropdown hata do").
 
 const CONFIRM_TITLES: Record<UserAction, MessageKey> = {
   toggle: "saUsers.titleToggle",
@@ -64,17 +62,14 @@ export default function SuperadminUsers() {
   const t = useT();
   const qc = useQueryClient();
   const toast = useToast();
-  // Filters and page live in the URL (shareable, back/forward
-  // restore them); the search box applies as you type (300ms
-  // debounce, 2-char minimum), the selects at once.
+  // The search and page live in the URL (shareable, back/forward
+  // restore them); the box applies as you type (300ms debounce,
+  // 2-char minimum).
   const filters = useUrlFilterState(
-    { q: "", role: "", store_id: "" },
+    { q: "" },
     { pageSizeKey: "superadmin-users" },
   );
   const q = filters.params.q.trim();
-  const role = filters.params.role;
-  const storeFilter = filters.params.store_id ? Number(filters.params.store_id) : undefined;
-  const stores = useSuperadminStores();
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tempPw, setTempPw] = useState<{ userId: number; password: string } | null>(null);
@@ -82,10 +77,7 @@ export default function SuperadminUsers() {
     userId: number; username: string; action: UserAction;
   } | null>(null);
 
-  const listQuery = {
-    q: q.length >= 2 ? q : undefined, role: role || undefined,
-    store_id: storeFilter,
-  };
+  const listQuery = { q: q.length >= 2 ? q : undefined };
   const { data, isLoading, isError, error: fetchError, refetch } =
     useSuperadminUsers({
       ...listQuery, page: filters.page, perPage: filters.perPage,
@@ -172,26 +164,6 @@ export default function SuperadminUsers() {
                 aria-label={t("saUsers.searchLabel")}
                 onChange={(e) => filters.debounced("q", e.target.value)}
               />
-              <Select
-                value={role}
-                aria-label={t("saUsers.role")}
-                onChange={(e) => filters.setParam("role", e.target.value)}
-              >
-                <option value="">{t("saUsers.allRoles")}</option>
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>{roleLabel(r)}</option>
-                ))}
-              </Select>
-              <Select
-                value={filters.params.store_id}
-                aria-label={t("saUsers.colStore")}
-                onChange={(e) => filters.setParam("store_id", e.target.value)}
-              >
-                <option value="">{t("saTix.allStores")}</option>
-                {(stores.data?.rows ?? []).map((s) => (
-                  <option key={s.store_id} value={s.store_id}>{s.name}</option>
-                ))}
-              </Select>
             </>
           )}
           columns={userColumns({

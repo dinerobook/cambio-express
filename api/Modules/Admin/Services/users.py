@@ -233,3 +233,74 @@ def update_store_user(
 
     db.flush()
     return user
+
+
+class LastAdminError(ValueError):
+    """The store would be left without an Admin."""
+
+
+def delete_store_login(db: Session, store_id: int, user: User) -> str:
+    """Delete one of a store's logins (owner, 2026-12-08: "agar direct
+    user delete kare toh unassign ho jaye khud aur phir user delete ho
+    jaye"). First its saved role and its own grid are taken off, its
+    sessions end and the stores it was a member of drop it; then it is
+    marked deleted and switched off, with its sign-in name, email and
+    phone freed so they can be used again. The row stays, so the
+    audit log and its old work keep its name. Never the store's last
+    Admin (``LastAdminError``). Returns the old sign-in name. Caller
+    commits."""
+    import secrets
+    from api.Core.Clock import utc_now
+    from api.Core.Permissions import clear_user_permissions
+    from api.Modules.Auth.Models import PasswordResetToken
+    from api.Modules.Auth.Services.members import store_admin_ids
+    from api.Modules.Auth.Services.principal import revoke_refresh_tokens
+    from api.Modules.Tenancy.Models import Store, StoreEmployee, StoreMember
+    uid = int(user.id)
+    if (user.role or "") == "admin" and store_admin_ids(db, store_id) <= {uid}:
+        raise LastAdminError(
+            "This is the store's only Admin. Make someone else Admin first.",
+        )
+    memberships = db.query(StoreMember).filter(StoreMember.user_id == uid).all()
+    # Never leave another store, where they are Admin as a member,
+    # without one.
+    for m in memberships:
+        if (m.role or "") == "admin" and store_admin_ids(db, int(m.store_id)) <= {uid}:
+            other = db.get(Store, int(m.store_id))
+            raise LastAdminError(
+                "This person is the only Admin of "
+                f"{(other.name if other else 'another store')!r}. "
+                "Make someone else Admin there first.",
+            )
+    old = str(user.username or "")
+    # Unassign first: the role and the person's own grid go, here and
+    # at every store they were a member of.
+    setattr(user, "store_role_id", None)
+    clear_user_permissions(int(store_id), uid, session=db)
+    for m in memberships:
+        clear_user_permissions(int(m.store_id), uid, session=db)
+    db.query(StoreMember).filter(StoreMember.user_id == uid).delete(
+        synchronize_session=False,
+    )
+    # The HR record keeps its history but no longer points at the
+    # deleted login, so a new login can be linked to it.
+    db.query(StoreEmployee).filter(StoreEmployee.user_id == uid).update(
+        {StoreEmployee.user_id: None}, synchronize_session=False,
+    )
+    # Every way back in closes: sessions, unused reset links, and the
+    # old password (a random one nobody knows).
+    revoke_refresh_tokens(db, user_id=uid)
+    now = utc_now()
+    db.query(PasswordResetToken).filter(
+        PasswordResetToken.user_id == uid, PasswordResetToken.used_at.is_(None),
+    ).update({PasswordResetToken.used_at: now}, synchronize_session=False)
+    user.set_password(secrets.token_urlsafe(32))
+    # setattr dodges the SQLAlchemy 1.x Column[...] typing trap.
+    setattr(user, "is_active", False)
+    setattr(user, "deleted_at", now)
+    setattr(user, "email", "")
+    user.set_login_phone("")
+    setattr(user, "username", f"{old}~deleted~{uid}"[:80])
+    db.flush()
+    return old
+

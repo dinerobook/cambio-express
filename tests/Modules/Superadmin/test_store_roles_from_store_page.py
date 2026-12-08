@@ -155,6 +155,8 @@ def _every_route(store_id, user_id, role_id):
         ("put", f"{_roles_url(store_id)}/{role_id}", {"name": "Y"}),
         ("delete", f"{_roles_url(store_id)}/{role_id}", None),
         ("put", _assign_url(store_id, user_id), {"role_id": role_id}),
+        ("post", f"{_roles_url(store_id)}/{role_id}/unassign", None),
+        ("delete", f"{SA}/stores/{store_id}/users/{user_id}", None),
     ]
 
 
@@ -552,3 +554,152 @@ def test_a_role_the_store_gave_its_admin_can_be_taken_off(
     assert resp.json()["store_role_id"] is None
     assert _store_role_id(test_admin_id) is None
     assert client.delete(f"{_roles_url(test_store_id)}/{rid}", headers=sa).status_code == 200
+
+
+# ── Unassign a role from everyone; delete a store user ──────────
+# (owner, 2026-12-08: "role delete karne se phele unassign karna phare
+# aur role per unassign ka bhi ho aur user delete ka bhi ho ... agar
+# direct user delete kare toh unassign ho jaye khud aur phir user
+# delete ho jaye")
+
+
+def _unassign_url(store_id, role_id):
+    return f"{_roles_url(store_id)}/{role_id}/unassign"
+
+
+def _delete_user_url(store_id, user_id):
+    return f"{SA}/stores/{store_id}/users/{user_id}"
+
+
+def test_unassign_takes_a_role_off_everyone_then_it_deletes(client, sa, test_store_id):
+    rid = _make_role(client, sa, test_store_id)
+    a = _user(test_store_id, "un.a@test.com")
+    b = _user(test_store_id, "un.b@test.com")
+    for uid in (a, b):
+        assert client.put(_assign_url(test_store_id, uid), headers=sa,
+                          json={"role_id": rid}).status_code == 200
+    before = _grants(a, test_store_id)
+    assert client.delete(f"{_roles_url(test_store_id)}/{rid}", headers=sa).status_code == 409
+    resp = client.post(_unassign_url(test_store_id, rid), headers=sa)
+    assert resp.status_code == 200, resp.text
+    assert {m["id"] for m in resp.json()["affected_members"]} == {a, b}
+    assert _store_role_id(a) is None and _store_role_id(b) is None
+    # Their access stays as it was.
+    assert _grants(a, test_store_id) == before
+    assert _audit("unassign_store_role", test_store_id)
+    assert client.delete(f"{_roles_url(test_store_id)}/{rid}", headers=sa).status_code == 200
+
+
+def test_unassign_is_guarded_and_scoped(client, sa, test_store_id):
+    rid = _make_role(client, sa, test_store_id)
+    other = _store("unassign-other")
+    assert client.post(_unassign_url(other, rid), headers=sa).status_code == 404
+    reader = _staff(client, sa, "Unassign Reader", ["sa_store_permissions.read"])
+    assert client.post(_unassign_url(test_store_id, rid), headers=reader).status_code == 403
+
+
+def test_deleting_a_user_takes_their_role_off_first(client, sa, test_store_id):
+    from api.Modules.Tenancy.Models import StoreMember, User
+    rid = _make_role(client, sa, test_store_id)
+    uid = _user(test_store_id, "gone.emp@test.com")
+    assert client.put(_assign_url(test_store_id, uid), headers=sa,
+                      json={"role_id": rid}).status_code == 200
+    other = _store("gone-elsewhere")
+    with db_session():
+        db.session.add(StoreMember(user_id=uid, store_id=other, role="employee"))
+        db.session.commit()
+    login = client.post("/api/v2/auth/login", json={
+        "username": "gone.emp@test.com", "password": PW, "store_id": test_store_id,
+    })
+    assert login.status_code == 200
+    resp = client.delete(_delete_user_url(test_store_id, uid), headers=sa)
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"deleted": "gone.emp@test.com"}
+    with db_session():
+        u = db.session.get(User, uid)
+        assert u.deleted_at is not None and not u.is_active
+        assert u.store_role_id is None and u.email == ""
+        assert u.username != "gone.emp@test.com"
+        assert db.session.query(StoreMember).filter_by(user_id=uid).count() == 0
+    assert _live_refresh_rows(uid) == 0
+    # The sign-in name is free again, and the old login cannot sign in.
+    again = client.post("/api/v2/auth/login", json={
+        "username": "gone.emp@test.com", "password": PW, "store_id": test_store_id,
+    })
+    assert again.status_code in (401, 403)
+    assert _audit("delete_store_user", test_store_id)
+    # The role nobody has now deletes.
+    assert client.delete(f"{_roles_url(test_store_id)}/{rid}", headers=sa).status_code == 200
+
+
+def test_the_last_admin_is_never_deleted(client, sa, test_store_id, test_admin_id):
+    resp = client.delete(_delete_user_url(test_store_id, test_admin_id), headers=sa)
+    assert resp.status_code == 409, resp.text
+    from api.Modules.Tenancy.Models import User
+    with db_session():
+        assert db.session.get(User, test_admin_id).deleted_at is None
+    # With a second Admin, the first can go.
+    _user(test_store_id, "second.admin@test.com", role="admin")
+    assert client.delete(_delete_user_url(test_store_id, test_admin_id), headers=sa).status_code == 200
+
+
+def test_delete_user_is_guarded_and_scoped(client, sa, test_store_id):
+    uid = _user(test_store_id, "guard.emp@test.com")
+    other = _store("delete-other")
+    assert client.delete(_delete_user_url(other, uid), headers=sa).status_code == 404
+    assert client.delete(_delete_user_url(test_store_id, 999999), headers=sa).status_code == 404
+    reader = _staff(client, sa, "Users Reader", ["sa_users.read"])
+    assert client.delete(_delete_user_url(test_store_id, uid), headers=reader).status_code == 403
+    # The superadmin is never a store user here.
+    assert client.delete(_delete_user_url(test_store_id, 1), headers=sa).status_code == 404
+    assert client.delete(_delete_user_url(test_store_id, uid), headers=sa).status_code == 200
+    # Already deleted: gone.
+    assert client.delete(_delete_user_url(test_store_id, uid), headers=sa).status_code == 404
+
+
+def test_a_deleted_login_never_comes_back(client, sa, test_store_id):
+    """Gone from the store's own Users page and the Team tab; nobody
+    can switch it back on; its old password no longer works."""
+    from tests.conftest import _starlette_client, login_admin
+    from api.Modules.Tenancy.Models import StoreEmployee, User
+    uid = _user(test_store_id, "ghost.emp@test.com")
+    with db_session():
+        db.session.add(StoreEmployee(store_id=test_store_id, name="Ghost", user_id=uid))
+        db.session.commit()
+    assert client.delete(_delete_user_url(test_store_id, uid), headers=sa).status_code == 200
+    with db_session():
+        new_name = db.session.get(User, uid).username
+        rec = db.session.query(StoreEmployee).filter_by(name="Ghost").one()
+        assert rec.user_id is None
+    drill = client.get(f"{SA}/stores/{test_store_id}/drill", headers=sa).json()
+    assert uid not in {m["id"] for m in drill["team"]}
+    for path in ("toggle-active", "reset-2fa", "force-password-reset", "revoke-sessions"):
+        resp = client.post(f"{SA}/users/{uid}/{path}", headers=sa)
+        assert resp.status_code == 404, (path, resp.text)
+    admin = _h(login_admin(client, test_store_id))
+    users = client.get("/api/v2/admin/users", headers=admin).json()
+    rows = users.get("rows", users.get("users", []))
+    assert uid not in {r["id"] for r in rows}
+    assert client.patch(f"/api/v2/admin/users/{uid}", headers=admin,
+                        json={"is_active": True}).status_code == 404
+    _starlette_client.cookies.clear()
+    for name in ("ghost.emp@test.com", new_name):
+        resp = client.post("/api/v2/auth/login", json={
+            "username": name, "password": PW, "store_id": test_store_id,
+        })
+        assert resp.status_code in (401, 403), name
+
+
+def test_never_leaves_another_store_without_its_admin(client, sa, test_store_id):
+    from api.Modules.Tenancy.Models import StoreMember, User
+    uid = _user(test_store_id, "only.elsewhere@test.com")
+    other = _store("only-admin-there")
+    with db_session():
+        db.session.add(StoreMember(user_id=uid, store_id=other, role="admin"))
+        db.session.commit()
+    resp = client.delete(_delete_user_url(test_store_id, uid), headers=sa)
+    assert resp.status_code == 409, resp.text
+    assert "only-admin-there" in resp.json()["detail"]
+    with db_session():
+        assert db.session.get(User, uid).deleted_at is None
+        assert db.session.query(StoreMember).filter_by(user_id=uid).count() == 1

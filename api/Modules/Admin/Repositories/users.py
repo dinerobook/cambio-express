@@ -15,10 +15,10 @@ def list_store_users(db: Session, store_id: int) -> list[User]:
     mirror the legacy `User.query.filter_by(store_id=sid).all()`
     iteration order (which is insert-order on SQLite + an indexed
     table scan on Postgres). Includes inactive rows so the admin
-    can reactivate them from the Edit page."""
+    can reactivate them from the Edit page, never a deleted one."""
     return (
         db.query(User)
-          .filter_by(store_id=store_id)
+          .filter(User.store_id == store_id, User.deleted_at.is_(None))
           .order_by(User.created_at.asc(), User.id.asc())
           .all()
     )
@@ -29,10 +29,14 @@ def find_store_user(
 ) -> User | None:
     """Single User row in this store, or None for cross-store /
     missing IDs — both surface as 404 from the controller so we
-    don't leak the existence of unrelated users."""
+    don't leak the existence of unrelated users. A deleted login is
+    gone (404): nothing here may switch it back on."""
     return (
         db.query(User)
-          .filter_by(id=user_id, store_id=store_id)
+          .filter(
+              User.id == user_id, User.store_id == store_id,
+              User.deleted_at.is_(None),
+          )
           .first()
     )
 

@@ -25632,6 +25632,20 @@
         "title": "SuperadminStoreUpdateRequest",
         "type": "object"
       },
+      "SuperadminStoreUserDeleteResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "string"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "SuperadminStoreUserDeleteResponse",
+        "type": "object"
+      },
       "SuperadminTempPasswordResponse": {
         "additionalProperties": false,
         "properties": {
@@ -57301,6 +57315,92 @@
         ]
       }
     },
+    "/superadmin/stores/{store_id}/roles/{role_id}/unassign": {
+      "post": {
+        "description": "Take a role off everyone who has it (owner, 2026-12-08: \"role\ndelete karne se phele unassign karna phare aur role per unassign\nka bhi ho\"). Their access stays as it was; a role nobody has can\nthen be deleted.",
+        "operationId": "superadmin_unassign_store_role_route_superadmin_stores__store_id__roles__role_id__unassign_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Store Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "role_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Role Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRoleUpdateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Unassign Store Role Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
     "/superadmin/stores/{store_id}/toggle-active": {
       "post": {
         "description": "Enable / disable a store.",
@@ -57453,9 +57553,95 @@
         ]
       }
     },
+    "/superadmin/stores/{store_id}/users/{user_id}": {
+      "delete": {
+        "description": "Delete one of the store's own logins from its page (owner,\n2026-12-08). Its role is taken off first, then it is deleted\n(``delete_store_login``). Never the store's last Admin (409).",
+        "operationId": "superadmin_delete_store_user_route_superadmin_stores__store_id__users__user_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Store Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuperadminStoreUserDeleteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Delete Store User Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
     "/superadmin/stores/{store_id}/users/{user_id}/role": {
       "put": {
-        "description": "Give one of the store's Employees a saved role, or take it away\n(``role_id: null``; their access stays as it is). Only an Employee\nwears one: the Admin holds every box of the store's modules and an\nAccountant's access is fixed.",
+        "description": "Give one of the store's Employees a saved role, or take a role\naway from anyone of the store (``role_id: null``; their access\nstays as it is). Only an Employee is given one: the Admin holds\nevery box of the store's modules and an Accountant's access is\nfixed. A role the store itself gave its Admin can still be taken\noff here, so it never blocks deleting the role.",
         "operationId": "superadmin_assign_store_role_route_superadmin_stores__store_id__users__user_id__role_put",
         "parameters": [
           {
@@ -57551,55 +57737,26 @@
     },
     "/superadmin/users": {
       "get": {
-        "description": "Every store login across all stores, with search + filters:\nthe Users page's Users tab. The superadmin and staff logins are\non its Team tab (``/superadmin/staff``), for everyone (owner,\n2026-12-05: one Users page).",
+        "description": "Every store login across all stores, with one search over every\nfield (owner, 2026-12-08: no role or store filter): the Users\npage's Users tab. The superadmin and staff logins are\non its Team tab (``/superadmin/staff``), for everyone (owner,\n2026-12-05: one Users page).",
         "operationId": "list_users_route_superadmin_users_get",
         "parameters": [
           {
+            "description": "Search a login by name, sign-in name, email, phone, role, address or ZIP, store name or slug, or number.",
             "in": "query",
             "name": "q",
             "required": false,
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 200,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
+              "description": "Search a login by name, sign-in name, email, phone, role, address or ZIP, store name or slug, or number.",
               "title": "Q"
-            }
-          },
-          {
-            "in": "query",
-            "name": "role",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Role"
-            }
-          },
-          {
-            "in": "query",
-            "name": "store_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Store Id"
             }
           },
           {

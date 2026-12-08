@@ -282,7 +282,9 @@ def test_stores_search_finds_a_member_login_and_a_plus_one_phone(client):
 def test_stores_search_never_fails_on_odd_input(client):
     sa = _sa(client)
     for q in ("\u00b2\u00b2", "1" * 25, "+", "((", "%_", "a'b"):
-        resp = client.get(f"/api/v2/superadmin/stores", headers=sa, params={"q": q})
+        # The test client takes the query in the URL (it ignores params=).
+        from urllib.parse import urlencode
+        resp = client.get(f"/api/v2/superadmin/stores?{urlencode({'q': q})}", headers=sa)
         assert resp.status_code == 200, (q, resp.text)
 
 
