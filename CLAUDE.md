@@ -211,6 +211,9 @@ files that count as part of a module are listed in `frontend/CLAUDE.md`.
   renders `<LoginFields>` (name, email required, phone, address,
   password) and the route checks `clean_new_login` (Auth INVARIANTS
   "Every new login has the same five fields").
+- ❌ Ask for an address in one free-text box: a store's and a login's
+  address is the US standard, line 1, line 2, city, state, ZIP
+  (`<AddressFields>`, `api/Core/Address.py`; UI-STANDARDS §1).
 - ❌ Make something consistent across the app without writing the rule
   into `docs/design-system/UI-STANDARDS.md` (and here when binding) in
   the same PR.

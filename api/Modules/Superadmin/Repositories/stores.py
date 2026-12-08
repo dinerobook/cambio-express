@@ -5,13 +5,15 @@ These helpers wrap the most common patterns. Note: ``db.get(Store, id)``
 is already a one-liner — we only re-export when the wrapper adds
 context (e.g., ordering, plan-filtering, name-only fetch).
 """
+import re
 from typing import Any
 
-from sqlalchemy import or_
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Query, Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from api.Core.Sorting import order_by_slug
-from api.Modules.Tenancy.Models import Store
+from api.Modules.Tenancy.Models import Store, StoreMember, User
 
 # Column slugs the stores list sorts by (``?sort=``); anything else =
 # newest store first.
@@ -34,18 +36,75 @@ def list_all_stores_newest_first(db: Session) -> list[Store]:
     return db.query(Store).order_by(Store.created_at.desc()).all()
 
 
+def _digits(col: Any) -> Any:
+    """A phone column with its usual punctuation taken out, in SQL
+    that SQLite and Postgres both run (a stored phone keeps whatever
+    the person typed: "(555) 123-4567")."""
+    for ch in ("(", ")", "-", " ", ".", "+"):
+        col = func.replace(col, ch, "")
+    return col
+
+
+def store_search_filter(needle: str) -> "ColumnElement[bool]":
+    """What the superadmin's Stores search matches (owner, 2026-12-07:
+    "address se bhi search honga ... zip ho k kuch bhi store email
+    phone jo important ho aur support wala easily nikal le"),
+    case-insensitively, anywhere in:
+
+    * the store: its number (exact), name, slug, email, phone, every
+      address part (line 1, line 2, city, state, ZIP), legal name,
+      legal address and Stripe customer id;
+    * any login of the store, its own or a member from another store
+      (``StoreMember``): name, email, sign-in name, phone.
+
+    A phone is matched on its digits, so "555-123" finds
+    "(555) 123-4567", and a leading +1 is dropped the way a login's
+    phone is stored (``normalize_phone``).
+    """
+    like = f"%{needle}%"
+    text_cols = (
+        Store.name, Store.slug, Store.email, Store.phone, Store.address,
+        Store.address_line2, Store.city, Store.state, Store.zip_code,
+        Store.legal_name, Store.business_address, Store.stripe_customer_id,
+    )
+    clauses: list[Any] = [c.ilike(like) for c in text_cols]
+    login = or_(
+        User.full_name.ilike(like), User.email.ilike(like),
+        User.username.ilike(like), User.phone.ilike(like),
+    )
+    digits = re.sub(r"[^0-9]", "", needle)
+    if re.fullmatch(r"[0-9\s().+-]+", needle):
+        if needle.lstrip().startswith("+1") or (
+            len(digits) == 11 and digits.startswith("1")
+        ):
+            digits = digits[1:]
+        if len(digits) >= 3:
+            dlike = f"%{digits}%"
+            clauses.append(_digits(Store.phone).like(dlike))
+            login = or_(login, User.login_phone.like(dlike))
+    if re.fullmatch(r"[0-9]{1,9}", needle):
+        clauses.append(Store.id == int(needle))
+    live = (login, User.deleted_at.is_(None))
+    clauses.append(Store.id.in_(
+        select(User.store_id).where(*live, User.store_id.isnot(None)),
+    ))
+    clauses.append(Store.id.in_(
+        select(StoreMember.store_id)
+        .join(User, User.id == StoreMember.user_id)
+        .where(*live),
+    ))
+    return or_(*clauses)
+
+
 def stores_query(
     db: Session, *, q: str = "", sort: str = "", direction: str = "desc",
 ) -> "Query[Store]":
-    """Every store as a sorted query, optionally narrowed by a search
-    over name / slug / email (case-insensitive), for paging."""
+    """Every store as a sorted query, optionally narrowed by the
+    search (``store_search_filter``), for paging."""
     query = db.query(Store)
     needle = q.strip()
     if needle:
-        like = f"%{needle}%"
-        query = query.filter(or_(
-            Store.name.ilike(like), Store.slug.ilike(like), Store.email.ilike(like),
-        ))
+        query = query.filter(store_search_filter(needle))
     return order_by_slug(
         query, STORE_SORT_COLUMNS, sort, direction,
         default=(Store.created_at.desc(), Store.id.desc()),

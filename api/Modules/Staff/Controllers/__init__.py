@@ -23,6 +23,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from api.Core.Address import address_row
 from api.Core.Audit import audit_superadmin
 from api.Core.Database import get_db
 from api.Core.Responses import OkResponse
@@ -213,7 +214,7 @@ def _staff_row(
         "full_name": user.full_name or "",
         "email": user.email or "",
         "phone": user.phone or "",
-        "address": user.address or "",
+        **address_row(user),
         "is_active": bool(user.is_active),
         "role_id": int(user.staff_role_id) if user.staff_role_id is not None else None,
         "role_name": roles.get(int(user.staff_role_id), "")
@@ -255,6 +256,8 @@ def create_staff_route(
     user = create_staff(
         db, actor, full_name=body.full_name, email=body.email,
         phone=body.phone, address=body.address,
+        address_line2=body.address_line2, city=body.city, state=body.state,
+        zip_code=body.zip_code,
         password=body.password, role_id=body.role_id,
     )
     roles = _role_names(db)
@@ -280,6 +283,8 @@ def update_staff_route(
         db, actor, target, full_name=body.full_name, email=body.email,
         role_id=body.role_id, is_active=body.is_active, password=body.password,
         phone=body.phone, address=body.address,
+        address_line2=body.address_line2, city=body.city, state=body.state,
+        zip_code=body.zip_code,
     )
     if changes:
         audit_superadmin(

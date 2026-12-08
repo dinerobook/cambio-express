@@ -15,7 +15,9 @@ from typing import Any
 # retention fields stay out of this list — they're managed by
 # superadmin / the Stripe webhook.
 EDITABLE_STORE_FIELDS: tuple[str, ...] = (
-    "name", "email", "phone", "address",
+    "name", "email", "phone",
+    # The US address parts (api/Core/Address.py), checked together.
+    "address", "address_line2", "city", "state", "zip_code",
     "federal_tax_rate", "sales_tax_rate",
     # Receipt customization — see ``Tenancy.Models.Store`` for the
     # per-field copy. Cleared by an empty string ("" wipes the
@@ -87,6 +89,14 @@ def update_store_info(
     from api.Modules.Admin.Services.store_hours import (
         validate_hours_payload,
     )
+    from api.Core.Address import ADDRESS_PARTS, update_address
+    # The address parts are checked as one address (a state on the
+    # USPS list, a 5 or 9 digit ZIP); AddressError is a ValueError,
+    # so the controller answers 422 with its sentence.
+    sent = {k: fields[k] for k in ADDRESS_PARTS if k in fields}
+    if sent:
+        update_address(store, **sent)
+    fields = {k: v for k, v in fields.items() if k not in ADDRESS_PARTS}
     for k, v in fields.items():
         if k not in EDITABLE_STORE_FIELDS:
             raise ValueError(f"Field {k!r} is not admin-editable")

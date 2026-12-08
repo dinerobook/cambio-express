@@ -67,7 +67,12 @@ export interface AdminUserCreateBody {
   full_name:  string;
   email:      string;
   phone?:     string;
-  address?:   string;
+  address?: string;
+  // The rest of the US address (lib/address.ts).
+  address_line2?: string;
+  city?: string;
+  state?: string;
+  zip_code?: string;
   password:   string;
   role?:      string;
   module_access?: string[] | null;
@@ -83,7 +88,12 @@ export interface AdminUserCreateBody {
 
 export interface AdminUserUpdateBody {
   full_name?: string;
-  address?:   string;
+  address?: string;
+  // The rest of the US address (lib/address.ts).
+  address_line2?: string;
+  city?: string;
+  state?: string;
+  zip_code?: string;
   role?:      string;
   is_active?: boolean;
   password?:  string;

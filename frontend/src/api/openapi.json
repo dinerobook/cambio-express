@@ -894,6 +894,18 @@
             "title": "Address",
             "type": "string"
           },
+          "address_line2": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Address Line2",
+            "type": "string"
+          },
+          "city": {
+            "default": "",
+            "maxLength": 60,
+            "title": "City",
+            "type": "string"
+          },
           "email": {
             "maxLength": 255,
             "minLength": 3,
@@ -957,6 +969,12 @@
             "title": "Role",
             "type": "string"
           },
+          "state": {
+            "default": "",
+            "maxLength": 2,
+            "title": "State",
+            "type": "string"
+          },
           "store_role_id": {
             "anyOf": [
               {
@@ -967,6 +985,12 @@
               }
             ],
             "title": "Store Role Id"
+          },
+          "zip_code": {
+            "default": "",
+            "maxLength": 10,
+            "title": "Zip Code",
+            "type": "string"
           }
         },
         "required": [
@@ -1028,10 +1052,20 @@
             "title": "Address",
             "type": "string"
           },
+          "address_line2": {
+            "default": "",
+            "title": "Address Line2",
+            "type": "string"
+          },
           "can_manage": {
             "default": true,
             "title": "Can Manage",
             "type": "boolean"
+          },
+          "city": {
+            "default": "",
+            "title": "City",
+            "type": "string"
           },
           "created_at": {
             "title": "Created At",
@@ -1087,6 +1121,11 @@
             "title": "Role",
             "type": "string"
           },
+          "state": {
+            "default": "",
+            "title": "State",
+            "type": "string"
+          },
           "store_role_id": {
             "anyOf": [
               {
@@ -1105,6 +1144,11 @@
           },
           "username": {
             "title": "Username",
+            "type": "string"
+          },
+          "zip_code": {
+            "default": "",
+            "title": "Zip Code",
             "type": "string"
           }
         },
@@ -1135,6 +1179,30 @@
               }
             ],
             "title": "Address"
+          },
+          "address_line2": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Line2"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
           },
           "full_name": {
             "anyOf": [
@@ -1198,6 +1266,30 @@
               }
             ],
             "title": "Role"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "maxLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "zip_code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zip Code"
           }
         },
         "title": "AdminUserUpdateRequest",
@@ -21051,10 +21143,22 @@
             "title": "Address",
             "type": "string"
           },
+          "address_line2": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Address Line2",
+            "type": "string"
+          },
           "business_type": {
             "default": "cstore",
             "pattern": "^(cstore|gas_station|grocery|msb_hybrid)$",
             "title": "Business Type",
+            "type": "string"
+          },
+          "city": {
+            "default": "",
+            "maxLength": 60,
+            "title": "City",
             "type": "string"
           },
           "email": {
@@ -21087,10 +21191,22 @@
             "title": "Ref Code",
             "type": "string"
           },
+          "state": {
+            "default": "",
+            "maxLength": 2,
+            "title": "State",
+            "type": "string"
+          },
           "store_name": {
             "maxLength": 120,
             "minLength": 1,
             "title": "Store Name",
+            "type": "string"
+          },
+          "zip_code": {
+            "default": "",
+            "maxLength": 10,
+            "title": "Zip Code",
             "type": "string"
           }
         },
@@ -21253,6 +21369,18 @@
             "title": "Address",
             "type": "string"
           },
+          "address_line2": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Address Line2",
+            "type": "string"
+          },
+          "city": {
+            "default": "",
+            "maxLength": 60,
+            "title": "City",
+            "type": "string"
+          },
           "email": {
             "maxLength": 255,
             "minLength": 3,
@@ -21280,6 +21408,18 @@
           "role_id": {
             "title": "Role Id",
             "type": "integer"
+          },
+          "state": {
+            "default": "",
+            "maxLength": 2,
+            "title": "State",
+            "type": "string"
+          },
+          "zip_code": {
+            "default": "",
+            "maxLength": 10,
+            "title": "Zip Code",
+            "type": "string"
           }
         },
         "required": [
@@ -21450,9 +21590,19 @@
             "title": "Address",
             "type": "string"
           },
+          "address_line2": {
+            "default": "",
+            "title": "Address Line2",
+            "type": "string"
+          },
           "can_delete": {
             "title": "Can Delete",
             "type": "boolean"
+          },
+          "city": {
+            "default": "",
+            "title": "City",
+            "type": "string"
           },
           "created_by_name": {
             "title": "Created By Name",
@@ -21506,8 +21656,18 @@
             "title": "Role Name",
             "type": "string"
           },
+          "state": {
+            "default": "",
+            "title": "State",
+            "type": "string"
+          },
           "username": {
             "title": "Username",
+            "type": "string"
+          },
+          "zip_code": {
+            "default": "",
+            "title": "Zip Code",
             "type": "string"
           }
         },
@@ -21540,6 +21700,30 @@
               }
             ],
             "title": "Address"
+          },
+          "address_line2": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Line2"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
           },
           "email": {
             "anyOf": [
@@ -21611,6 +21795,30 @@
               }
             ],
             "title": "Role Id"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "maxLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "zip_code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zip Code"
           }
         },
         "title": "StaffUpdateRequest",
@@ -22652,9 +22860,19 @@
             "title": "Address",
             "type": "string"
           },
+          "address_line2": {
+            "default": "",
+            "title": "Address Line2",
+            "type": "string"
+          },
           "business_address": {
             "default": "",
             "title": "Business Address",
+            "type": "string"
+          },
+          "city": {
+            "default": "",
+            "title": "City",
             "type": "string"
           },
           "ein": {
@@ -22737,6 +22955,11 @@
             "title": "Slug",
             "type": "string"
           },
+          "state": {
+            "default": "",
+            "title": "State",
+            "type": "string"
+          },
           "store_hours": {
             "default": [],
             "items": {
@@ -22807,6 +23030,11 @@
             },
             "title": "Transfer Countries",
             "type": "array"
+          },
+          "zip_code": {
+            "default": "",
+            "title": "Zip Code",
+            "type": "string"
           }
         },
         "required": [
@@ -22833,6 +23061,18 @@
             ],
             "title": "Address"
           },
+          "address_line2": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Line2"
+          },
           "business_address": {
             "anyOf": [
               {
@@ -22844,6 +23084,18 @@
               }
             ],
             "title": "Business Address"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
           },
           "ein": {
             "anyOf": [
@@ -22992,6 +23244,18 @@
             ],
             "title": "Sales Tax Rate"
           },
+          "state": {
+            "anyOf": [
+              {
+                "maxLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
           "store_hours": {
             "anyOf": [
               {
@@ -23106,6 +23370,18 @@
               }
             ],
             "title": "Transfer Countries"
+          },
+          "zip_code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zip Code"
           }
         },
         "title": "StoreInfoUpdateRequest",
@@ -24542,10 +24818,28 @@
             "title": "Address",
             "type": "string"
           },
+          "address_line2": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Address Line2",
+            "type": "string"
+          },
           "admin_address": {
             "default": "",
             "maxLength": 255,
             "title": "Admin Address",
+            "type": "string"
+          },
+          "admin_address_line2": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Admin Address Line2",
+            "type": "string"
+          },
+          "admin_city": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Admin City",
             "type": "string"
           },
           "admin_email": {
@@ -24572,10 +24866,28 @@
             "title": "Admin Phone",
             "type": "string"
           },
+          "admin_state": {
+            "default": "",
+            "maxLength": 2,
+            "title": "Admin State",
+            "type": "string"
+          },
+          "admin_zip_code": {
+            "default": "",
+            "maxLength": 10,
+            "title": "Admin Zip Code",
+            "type": "string"
+          },
           "business_type": {
             "default": "cstore",
             "pattern": "^(cstore|gas_station|grocery|msb_hybrid)$",
             "title": "Business Type",
+            "type": "string"
+          },
+          "city": {
+            "default": "",
+            "maxLength": 60,
+            "title": "City",
             "type": "string"
           },
           "email": {
@@ -24612,6 +24924,18 @@
             "maxLength": 60,
             "minLength": 1,
             "title": "Slug",
+            "type": "string"
+          },
+          "state": {
+            "default": "",
+            "maxLength": 2,
+            "title": "State",
+            "type": "string"
+          },
+          "zip_code": {
+            "default": "",
+            "maxLength": 10,
+            "title": "Zip Code",
             "type": "string"
           }
         },
@@ -24694,12 +25018,20 @@
             "title": "Address",
             "type": "string"
           },
+          "address_line2": {
+            "title": "Address Line2",
+            "type": "string"
+          },
           "billing_cycle": {
             "title": "Billing Cycle",
             "type": "string"
           },
           "business_type": {
             "title": "Business Type",
+            "type": "string"
+          },
+          "city": {
+            "title": "City",
             "type": "string"
           },
           "created_at": {
@@ -24742,6 +25074,10 @@
             "title": "Slug",
             "type": "string"
           },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
           "store_id": {
             "title": "Store Id",
             "type": "integer"
@@ -24757,6 +25093,10 @@
           "trial_ends_at": {
             "title": "Trial Ends At",
             "type": "string"
+          },
+          "zip_code": {
+            "title": "Zip Code",
+            "type": "string"
           }
         },
         "required": [
@@ -24766,6 +25106,10 @@
           "email",
           "phone",
           "address",
+          "address_line2",
+          "city",
+          "state",
+          "zip_code",
           "plan",
           "business_type",
           "billing_cycle",
@@ -25201,6 +25545,18 @@
             ],
             "title": "Address"
           },
+          "address_line2": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Line2"
+          },
           "business_type": {
             "anyOf": [
               {
@@ -25212,6 +25568,18 @@
               }
             ],
             "title": "Business Type"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
           },
           "email": {
             "anyOf": [
@@ -25287,6 +25655,30 @@
               }
             ],
             "title": "Slug"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "maxLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "zip_code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zip Code"
           }
         },
         "title": "SuperadminStoreUpdateRequest",
@@ -55264,13 +55656,13 @@
         "operationId": "list_stores_route_superadmin_stores_get",
         "parameters": [
           {
-            "description": "Search name, slug or email.",
+            "description": "Search a store by name, slug, email, phone (digits), any address part or ZIP, legal name, Stripe customer, number, or any of its logins' name, email or phone.",
             "in": "query",
             "name": "q",
             "required": false,
             "schema": {
               "default": "",
-              "description": "Search name, slug or email.",
+              "description": "Search a store by name, slug, email, phone (digits), any address part or ZIP, legal name, Stripe customer, number, or any of its logins' name, email or phone.",
               "maxLength": 200,
               "title": "Q",
               "type": "string"

@@ -7653,6 +7653,16 @@ export interface components {
              * @default
              */
             address: string;
+            /**
+             * Address Line2
+             * @default
+             */
+            address_line2: string;
+            /**
+             * City
+             * @default
+             */
+            city: string;
             /** Email */
             email: string;
             /** Full Name */
@@ -7677,8 +7687,18 @@ export interface components {
              * @default employee
              */
             role: string;
+            /**
+             * State
+             * @default
+             */
+            state: string;
             /** Store Role Id */
             store_role_id?: number | null;
+            /**
+             * Zip Code
+             * @default
+             */
+            zip_code: string;
         };
         /**
          * AdminUserDetailResponse
@@ -7709,10 +7729,20 @@ export interface components {
              */
             address: string;
             /**
+             * Address Line2
+             * @default
+             */
+            address_line2: string;
+            /**
              * Can Manage
              * @default true
              */
             can_manage: boolean;
+            /**
+             * City
+             * @default
+             */
+            city: string;
             /** Created At */
             created_at: string;
             /**
@@ -7745,6 +7775,11 @@ export interface components {
             phone: string;
             /** Role */
             role: string;
+            /**
+             * State
+             * @default
+             */
+            state: string;
             /** Store Role Id */
             store_role_id?: number | null;
             /**
@@ -7754,6 +7789,11 @@ export interface components {
             store_role_name: string;
             /** Username */
             username: string;
+            /**
+             * Zip Code
+             * @default
+             */
+            zip_code: string;
         };
         /**
          * AdminUserUpdateRequest
@@ -7768,6 +7808,10 @@ export interface components {
         AdminUserUpdateRequest: {
             /** Address */
             address?: string | null;
+            /** Address Line2 */
+            address_line2?: string | null;
+            /** City */
+            city?: string | null;
             /** Full Name */
             full_name?: string | null;
             /** Is Active */
@@ -7778,6 +7822,10 @@ export interface components {
             password?: string | null;
             /** Role */
             role?: string | null;
+            /** State */
+            state?: string | null;
+            /** Zip Code */
+            zip_code?: string | null;
         };
         /** AffectedMember */
         AffectedMember: {
@@ -16214,10 +16262,20 @@ export interface components {
              */
             address: string;
             /**
+             * Address Line2
+             * @default
+             */
+            address_line2: string;
+            /**
              * Business Type
              * @default cstore
              */
             business_type: string;
+            /**
+             * City
+             * @default
+             */
+            city: string;
             /** Email */
             email: string;
             /** Full Name */
@@ -16234,8 +16292,18 @@ export interface components {
              * @default
              */
             ref_code: string;
+            /**
+             * State
+             * @default
+             */
+            state: string;
             /** Store Name */
             store_name: string;
+            /**
+             * Zip Code
+             * @default
+             */
+            zip_code: string;
         };
         /**
          * SignupResponse
@@ -16309,6 +16377,16 @@ export interface components {
              * @default
              */
             address: string;
+            /**
+             * Address Line2
+             * @default
+             */
+            address_line2: string;
+            /**
+             * City
+             * @default
+             */
+            city: string;
             /** Email */
             email: string;
             /** Full Name */
@@ -16322,6 +16400,16 @@ export interface components {
             phone: string;
             /** Role Id */
             role_id: number;
+            /**
+             * State
+             * @default
+             */
+            state: string;
+            /**
+             * Zip Code
+             * @default
+             */
+            zip_code: string;
         };
         /** StaffListResponse */
         StaffListResponse: {
@@ -16383,8 +16471,18 @@ export interface components {
              * @default
              */
             address: string;
+            /**
+             * Address Line2
+             * @default
+             */
+            address_line2: string;
             /** Can Delete */
             can_delete: boolean;
+            /**
+             * City
+             * @default
+             */
+            city: string;
             /** Created By Name */
             created_by_name: string;
             /** Email */
@@ -16406,13 +16504,27 @@ export interface components {
             role_id: number | null;
             /** Role Name */
             role_name: string;
+            /**
+             * State
+             * @default
+             */
+            state: string;
             /** Username */
             username: string;
+            /**
+             * Zip Code
+             * @default
+             */
+            zip_code: string;
         };
         /** StaffUpdateRequest */
         StaffUpdateRequest: {
             /** Address */
             address?: string | null;
+            /** Address Line2 */
+            address_line2?: string | null;
+            /** City */
+            city?: string | null;
             /** Email */
             email?: string | null;
             /** Full Name */
@@ -16425,6 +16537,10 @@ export interface components {
             phone?: string | null;
             /** Role Id */
             role_id?: number | null;
+            /** State */
+            state?: string | null;
+            /** Zip Code */
+            zip_code?: string | null;
         };
         /** StagedCommitRequest */
         StagedCommitRequest: {
@@ -16879,10 +16995,20 @@ export interface components {
              */
             address: string;
             /**
+             * Address Line2
+             * @default
+             */
+            address_line2: string;
+            /**
              * Business Address
              * @default
              */
             business_address: string;
+            /**
+             * City
+             * @default
+             */
+            city: string;
             /**
              * Ein
              * @default
@@ -16955,6 +17081,11 @@ export interface components {
             /** Slug */
             slug: string;
             /**
+             * State
+             * @default
+             */
+            state: string;
+            /**
              * Store Hours
              * @default []
              */
@@ -16998,6 +17129,11 @@ export interface components {
              * @default []
              */
             transfer_countries: string[];
+            /**
+             * Zip Code
+             * @default
+             */
+            zip_code: string;
         };
         /**
          * StoreInfoUpdateRequest
@@ -17007,8 +17143,12 @@ export interface components {
         StoreInfoUpdateRequest: {
             /** Address */
             address?: string | null;
+            /** Address Line2 */
+            address_line2?: string | null;
             /** Business Address */
             business_address?: string | null;
+            /** City */
+            city?: string | null;
             /** Ein */
             ein?: string | null;
             /** Email */
@@ -17033,6 +17173,8 @@ export interface components {
             receipt_tax_id?: string | null;
             /** Sales Tax Rate */
             sales_tax_rate?: number | null;
+            /** State */
+            state?: string | null;
             /** Store Hours */
             store_hours?: components["schemas"]["StoreHourEntry"][] | null;
             /** Timeclock Geofence Lat */
@@ -17051,6 +17193,8 @@ export interface components {
             timezone?: string | null;
             /** Transfer Countries */
             transfer_countries?: string[] | null;
+            /** Zip Code */
+            zip_code?: string | null;
         };
         /**
          * StoreLookupResponse
@@ -17616,10 +17760,25 @@ export interface components {
              */
             address: string;
             /**
+             * Address Line2
+             * @default
+             */
+            address_line2: string;
+            /**
              * Admin Address
              * @default
              */
             admin_address: string;
+            /**
+             * Admin Address Line2
+             * @default
+             */
+            admin_address_line2: string;
+            /**
+             * Admin City
+             * @default
+             */
+            admin_city: string;
             /** Admin Email */
             admin_email: string;
             /** Admin Name */
@@ -17632,10 +17791,25 @@ export interface components {
              */
             admin_phone: string;
             /**
+             * Admin State
+             * @default
+             */
+            admin_state: string;
+            /**
+             * Admin Zip Code
+             * @default
+             */
+            admin_zip_code: string;
+            /**
              * Business Type
              * @default cstore
              */
             business_type: string;
+            /**
+             * City
+             * @default
+             */
+            city: string;
             /**
              * Email
              * @default
@@ -17660,6 +17834,16 @@ export interface components {
             plan: string;
             /** Slug */
             slug: string;
+            /**
+             * State
+             * @default
+             */
+            state: string;
+            /**
+             * Zip Code
+             * @default
+             */
+            zip_code: string;
         };
         /**
          * SuperadminStoreCreditRequest
@@ -17715,10 +17899,14 @@ export interface components {
         SuperadminStoreDetailRow: {
             /** Address */
             address: string;
+            /** Address Line2 */
+            address_line2: string;
             /** Billing Cycle */
             billing_cycle: string;
             /** Business Type */
             business_type: string;
+            /** City */
+            city: string;
             /** Created At */
             created_at: string;
             /** Data Retention Until */
@@ -17739,6 +17927,8 @@ export interface components {
             plan: string;
             /** Slug */
             slug: string;
+            /** State */
+            state: string;
             /** Store Id */
             store_id: number;
             /** Stripe Customer Id */
@@ -17747,6 +17937,8 @@ export interface components {
             stripe_subscription_id: string;
             /** Trial Ends At */
             trial_ends_at: string;
+            /** Zip Code */
+            zip_code: string;
         };
         /** SuperadminStoreDrillResponse */
         SuperadminStoreDrillResponse: {
@@ -17956,8 +18148,12 @@ export interface components {
         SuperadminStoreUpdateRequest: {
             /** Address */
             address?: string | null;
+            /** Address Line2 */
+            address_line2?: string | null;
             /** Business Type */
             business_type?: string | null;
+            /** City */
+            city?: string | null;
             /** Email */
             email?: string | null;
             /** Federal Tax Rate */
@@ -17970,6 +18166,10 @@ export interface components {
             plan?: string | null;
             /** Slug */
             slug?: string | null;
+            /** State */
+            state?: string | null;
+            /** Zip Code */
+            zip_code?: string | null;
         };
         /** SuperadminTempPasswordResponse */
         SuperadminTempPasswordResponse: {
@@ -31532,7 +31732,7 @@ export interface operations {
     list_stores_route_superadmin_stores_get: {
         parameters: {
             query?: {
-                /** @description Search name, slug or email. */
+                /** @description Search a store by name, slug, email, phone (digits), any address part or ZIP, legal name, Stripe customer, number, or any of its logins' name, email or phone. */
                 q?: string;
                 /** @description name, plan, status or created; empty = newest first. */
                 sort?: string;

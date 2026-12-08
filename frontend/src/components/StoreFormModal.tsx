@@ -1,5 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import { AddressFields } from "./AddressFields";
+import {
+  ADDRESS_KEYS, addressBody, addressErrors, addressOf, EMPTY_ADDRESS,
+  type AddressParts,
+} from "../lib/address";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -33,12 +38,17 @@ import styles from "./StoreFormModal.module.css";
 // Mount it only while open: each open starts from a fresh form.
 
 const PLAN_OPTIONS = ["trial", "basic", "pro", "inactive"];
-// The server names the first Admin's fields admin_*.
+// The server names the first Admin's fields admin_*, and the store's
+// own address parts plainly; the form keeps the store's as store_* so
+// the two addresses never swap errors.
 const ADMIN_FIELD: Record<string, string> = {
   admin_name: "full_name", admin_email: "email", admin_phone: "phone",
-  admin_address: "address", admin_password: "password",
+  admin_password: "password",
+  ...Object.fromEntries(ADDRESS_KEYS.map((k) => [`admin_${k}`, k])),
+  ...Object.fromEntries(ADDRESS_KEYS.map((k) => [k, `store_${k}`])),
+  email: "store_email", phone: "store_phone",
 };
-const LOGIN_KEYS: LoginFieldKey[] = ["full_name", "email", "phone", "address", "password"];
+const LOGIN_KEYS: LoginFieldKey[] = ["full_name", "email", "phone", "password", ...ADDRESS_KEYS];
 const WIDE = { gridColumn: "1 / -1" } as const;
 
 export function StoreFormModal({ storeId = null, onClose }: {
@@ -57,7 +67,7 @@ export function StoreFormModal({ storeId = null, onClose }: {
   const [slug,    setSlug]    = useState("");
   const [email,   setEmail]   = useState("");
   const [phone,   setPhone]   = useState("");
-  const [address, setAddress] = useState("");
+  const [addr,    setAddr]    = useState<AddressParts>(EMPTY_ADDRESS);
   const [plan,    setPlan]    = useState("trial");
   const [bizType, setBizType] = useState("cstore");
   // A fraction (0.01 = 1%), like the Store column. Edit only: a new
@@ -84,7 +94,7 @@ export function StoreFormModal({ storeId = null, onClose }: {
     setSlug(s.slug);
     setEmail(s.email);
     setPhone(s.phone);
-    setAddress(s.address);
+    setAddr(addressOf(s));
     setPlan(s.plan || "trial");
     setBizType(s.business_type || "msb_hybrid");
     setFederalTaxRate(String(s.federal_tax_rate ?? 0.01));
@@ -142,9 +152,10 @@ export function StoreFormModal({ storeId = null, onClose }: {
     // The shared validators answer at once; the server checks again.
     const clientErrors: Record<string, string> = {};
     const emailErr = firstError(zEmailOptional, email.trim());
-    if (emailErr) clientErrors.email = emailErr;
+    if (emailErr) clientErrors.store_email = emailErr;
     const phoneErr = firstError(zPhoneOptional, phone.trim());
-    if (phoneErr) clientErrors.phone = phoneErr;
+    if (phoneErr) clientErrors.store_phone = phoneErr;
+    for (const [k, v] of Object.entries(addressErrors(addr))) clientErrors[`store_${k}`] = v;
     const loginErrors = isEdit ? {} : loginFieldErrors(admin);
     if (Object.keys(clientErrors).length > 0 || Object.keys(loginErrors).length > 0) {
       setFieldErrors(clientErrors);
@@ -160,7 +171,7 @@ export function StoreFormModal({ storeId = null, onClose }: {
       if (isEdit) {
         const body: SuperadminStoreUpdateBody = {
           name: name.trim(), slug: slug.trim(), email: email.trim(),
-          phone: phone.trim(), address: address.trim(), plan,
+          phone: phone.trim(), ...addressBody(addr), plan,
           business_type: bizType,
         };
         const rate = Number.parseFloat(federalTaxRate);
@@ -174,12 +185,14 @@ export function StoreFormModal({ storeId = null, onClose }: {
       } else {
         const body: SuperadminStoreCreateBody = {
           name: name.trim(), slug: slug.trim(), email: email.trim(),
-          phone: phone.trim(), address: address.trim(), plan,
+          phone: phone.trim(), ...addressBody(addr), plan,
           business_type: bizType,
           admin_name: admin.full_name.trim(),
           admin_email: admin.email.trim(),
           admin_phone: admin.phone.trim(),
-          admin_address: admin.address.trim(),
+          ...Object.fromEntries(
+            Object.entries(addressBody(admin)).map(([k, v]) => [`admin_${k}`, v]),
+          ),
           admin_password: admin.password,
         };
         const saved = await createSuperadminStore(body);
@@ -232,28 +245,31 @@ export function StoreFormModal({ storeId = null, onClose }: {
               placeholder={t("saForm.slugPlaceholder")} disabled={busy}
             />
           </Field>
-          <Field label={t("common.email")} error={fieldErrors.email}>
+          <Field label={t("common.email")} error={fieldErrors.store_email}>
             <Input
               type="email" maxLength={120} value={email}
-              onChange={(e) => { setEmail(e.target.value); clearFieldError("email"); }}
+              onChange={(e) => { setEmail(e.target.value); clearFieldError("store_email"); }}
               placeholder="store@business.com" disabled={busy}
             />
           </Field>
-          <Field label={t("common.phone")} error={fieldErrors.phone} hint={t("saForm.phoneHint")}>
+          <Field label={t("common.phone")} error={fieldErrors.store_phone} hint={t("saForm.phoneHint")}>
             <PhoneField
               value={phone}
-              onChange={(v) => { setPhone(v); clearFieldError("phone"); }}
+              onChange={(v) => { setPhone(v); clearFieldError("store_phone"); }}
               disabled={busy}
-              aria-invalid={Boolean(fieldErrors.phone)}
+              aria-invalid={Boolean(fieldErrors.store_phone)}
             />
           </Field>
-          <Field label={t("store.address")} error={fieldErrors.address} style={WIDE}>
-            <Input
-              type="text" maxLength={255} value={address}
-              onChange={(e) => { setAddress(e.target.value); clearFieldError("address"); }}
-              placeholder={t("saForm.addressPlaceholder")} disabled={busy}
+          <div style={WIDE}>
+            <AddressFields
+              value={addr}
+              onChange={(next, key) => { setAddr(next); clearFieldError(`store_${key}`); }}
+              errors={Object.fromEntries(
+                ADDRESS_KEYS.map((k) => [k, fieldErrors[`store_${k}`]]),
+              )}
+              disabled={busy}
             />
-          </Field>
+          </div>
           <Field label={t("saForm.bizType")} error={fieldErrors.business_type}>
             <Select
               value={bizType}

@@ -28,6 +28,7 @@ from typing import Any, Iterable
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from api.Core.Address import AddressError, set_address, update_address
 from api.Core.Clock import utc_now
 from api.Modules.Staff.Models import StaffRole, StaffRoleGrant
 from api.Modules.Staff.Services.areas import (
@@ -431,6 +432,8 @@ def _assert_free_login(
 def create_staff(
     db: Session, actor: User, *, full_name: str, email: str,
     password: str, role_id: int, phone: str = "", address: str = "",
+    address_line2: str = "", city: str = "", state: str = "",
+    zip_code: str = "",
 ) -> User:
     """A staff login with the five fields every new login has (owner,
     2026-12-06): it signs in with its email."""
@@ -441,7 +444,8 @@ def create_staff(
     try:
         who = clean_new_login(
             db, full_name=full_name, email=email, phone=phone,
-            address=address,
+            address=address, address_line2=address_line2, city=city,
+            state=state, zip_code=zip_code,
         )
     except NewLoginError as e:
         raise HTTPException(
@@ -453,13 +457,13 @@ def create_staff(
         full_name=who.full_name,
         email=who.email,
         phone=who.phone,
-        address=who.address,
         role=STAFF,
         store_id=None,
         is_active=True,
         staff_role_id=int(role.id),
         created_by_id=int(actor.id),
     )
+    set_address(user, who.addr)
     user.set_password(password)
     db.add(user)
     db.flush()
@@ -476,6 +480,8 @@ def update_staff(
     email: str | None = None, role_id: int | None = None,
     is_active: bool | None = None, password: str | None = None,
     phone: str | None = None, address: str | None = None,
+    address_line2: str | None = None, city: str | None = None,
+    state: str | None = None, zip_code: str | None = None,
 ) -> list[str]:
     """Change a staff login the actor manages. Returns what changed,
     for the audit entry. A new password or switching the login off
@@ -498,9 +504,16 @@ def update_staff(
             raise StaffError(422, "Enter a valid phone number.")
         target.phone = phone.strip()
         changes.append("phone")
-    if address is not None and address.strip() != (target.address or ""):
-        target.address = address.strip()
-        changes.append("address")
+    try:
+        if update_address(
+            target, address=address, address_line2=address_line2,
+            city=city, state=state, zip_code=zip_code,
+        ):
+            changes.append("address")
+    except AddressError as e:
+        raise HTTPException(
+            status_code=422, detail={"field_errors": {e.field: e.message}},
+        )
     if role_id is not None and role_id != target.staff_role_id:
         role = _assignable_role(db, actor, role_id)
         target.staff_role_id = int(role.id)

@@ -16,6 +16,8 @@ from sqlalchemy.orm import Session
 import os
 import jwt
 
+from dataclasses import astuple
+from api.Core.Address import address_of, format_address
 from api.Core.Permissions.accountant import (
     ACCOUNTANT_ROLE, require_accountant_route,
 )
@@ -1616,6 +1618,8 @@ def signup_route(
         who = clean_new_login(
             db, full_name=body.full_name, email=body.email,
             phone=body.phone, address=body.address,
+            address_line2=body.address_line2, city=body.city,
+            state=body.state, zip_code=body.zip_code,
         )
     except NewLoginError as e:
         raise HTTPException(
@@ -1638,7 +1642,7 @@ def signup_route(
             password=body.password,
             phone=who.phone,
             full_name=who.full_name,
-            address=who.address,
+            addr=who.addr,
             referred_by_code_id=referred_by_code_id,
             business_type=body.business_type,
         )
@@ -2322,7 +2326,7 @@ def _member_my_stores(
             store_id=s.id,
             name=s.name or "",
             slug=s.slug or "",
-            address=s.address or "",
+            address=format_address(*astuple(address_of(s))),
             is_current=(current is not None and int(current) == s.id),
             is_home=(s.id == user.store_id),
         )
@@ -2408,7 +2412,7 @@ def _accountant_my_stores(
             store_id=link.store.id,
             name=link.store.name or "",
             slug=link.store.slug or "",
-            address=link.store.address or "",
+            address=format_address(*astuple(address_of(link.store))),
             is_current=(current is not None and int(current) == link.store.id),
             is_home=False,
         )

@@ -74,6 +74,10 @@ class StaffRow(BaseModel):
     email: str
     phone: str = ""
     address: str = ""
+    address_line2: str = ""
+    city: str = ""
+    state: str = ""
+    zip_code: str = ""
     is_active: bool
     role_id: int | None
     role_name: str
@@ -100,6 +104,10 @@ class StaffUpdateRequest(BaseModel):
     email: str | None = Field(None, max_length=255)
     phone: str | None = Field(None, max_length=40)
     address: str | None = Field(None, max_length=255)
+    address_line2: str | None = Field(None, max_length=255)
+    city: str | None = Field(None, max_length=60)
+    state: str | None = Field(None, max_length=2)
+    zip_code: str | None = Field(None, max_length=10)
     role_id: int | None = None
     is_active: bool | None = None
     password: str | None = Field(None, min_length=8, max_length=200)

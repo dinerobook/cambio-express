@@ -17,6 +17,8 @@
 // `TIMEZONE_CHOICES` (api/Core/Clock.py) so they're valid dropdown
 // options.
 
+import { US_STATES } from "./address";
+
 const STATE_TO_TZ: Record<string, string> = {
   // Eastern
   CT: "America/New_York", DE: "America/New_York", FL: "America/New_York",
@@ -46,22 +48,17 @@ const STATE_TO_TZ: Record<string, string> = {
   AK: "America/Anchorage", HI: "Pacific/Honolulu",
 };
 
-// Spelled-out state names → code (for addresses without the ST-ZIP form).
-const NAME_TO_CODE: Record<string, string> = {
-  alabama: "AL", alaska: "AK", arizona: "AZ", arkansas: "AR",
-  california: "CA", colorado: "CO", connecticut: "CT", delaware: "DE",
-  florida: "FL", georgia: "GA", hawaii: "HI", idaho: "ID", illinois: "IL",
-  indiana: "IN", iowa: "IA", kansas: "KS", kentucky: "KY", louisiana: "LA",
-  maine: "ME", maryland: "MD", massachusetts: "MA", michigan: "MI",
-  minnesota: "MN", mississippi: "MS", missouri: "MO", montana: "MT",
-  nebraska: "NE", nevada: "NV", "new hampshire": "NH", "new jersey": "NJ",
-  "new mexico": "NM", "new york": "NY", "north carolina": "NC",
-  "north dakota": "ND", ohio: "OH", oklahoma: "OK", oregon: "OR",
-  pennsylvania: "PA", "rhode island": "RI", "south carolina": "SC",
-  "south dakota": "SD", tennessee: "TN", texas: "TX", utah: "UT",
-  vermont: "VT", virginia: "VA", washington: "WA", "west virginia": "WV",
-  wisconsin: "WI", wyoming: "WY", "district of columbia": "DC",
-};
+// Spelled-out state names → code (for addresses without the ST-ZIP
+// form), from the one USPS list in lib/address.ts.
+const NAME_TO_CODE: Record<string, string> = Object.fromEntries(
+  US_STATES.filter(([code]) => code in STATE_TO_TZ)
+    .map(([code, name]) => [name.toLowerCase(), code]),
+);
+
+/** The timezone of a picked state code ("TX"), or null. */
+export function timezoneForState(code: string): string | null {
+  return STATE_TO_TZ[code.trim().toUpperCase()] ?? null;
+}
 
 /** State code parsed from a free-form US address, or null. */
 export function usStateFromAddress(address: string): string | null {

@@ -15,6 +15,11 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from dataclasses import astuple
+from api.Core.Address import (
+    AddressError, address_of, address_row, clean_address,
+    format_address, set_address, update_address,
+)
 from api.Core.Database import get_db
 from api.Core.Pagination import (
     PaginationParams, paginate, paginate_list, pagination_dep,
@@ -174,7 +179,7 @@ def _adapt_detail(s) -> SuperadminStoreDetailRow:
         slug=s.slug or "",
         email=s.email or "",
         phone=s.phone or "",
-        address=s.address or "",
+        **address_row(s),
         plan=s.plan or "trial",
         business_type=s.business_type or "msb_hybrid",
         billing_cycle=s.billing_cycle or "",
@@ -746,7 +751,7 @@ def store_drill_route(
         "store": {
             "id": store.id, "name": store.name or "", "slug": store.slug or "",
             "email": store.email or "", "phone": store.phone or "",
-            "address": store.address or "",
+            "address": format_address(*astuple(address_of(store))),
             "plan": store.plan or "", "billing_cycle": store.billing_cycle or "",
             "is_active": store.is_active is not False,
             "trial_status": get_trial_status(store),
@@ -944,7 +949,11 @@ def store_features_route(
 
 @router.get("/stores", response_model=SuperadminStoreListResponse)
 def list_stores_route(
-    q: str = Query("", max_length=200, description="Search name, slug or email."),
+    q: str = Query("", max_length=200, description=(
+        "Search a store by name, slug, email, phone (digits), any "
+        "address part or ZIP, legal name, Stripe customer, number, or "
+        "any of its logins' name, email or phone."
+    )),
     sort: str = Query("", description="name, plan, status or created; empty = newest first."),
     dir: str = Query("desc", pattern=SORT_DIR_PATTERN),
     page: int | None = Query(
@@ -1045,12 +1054,23 @@ def create_store_route(
         who = clean_new_login(
             db, full_name=body.admin_name, email=body.admin_email,
             phone=body.admin_phone, address=body.admin_address,
+            address_line2=body.admin_address_line2, city=body.admin_city,
+            state=body.admin_state, zip_code=body.admin_zip_code,
         )
     except NewLoginError as e:
         field = "admin_name" if e.field == "full_name" else f"admin_{e.field}"
         raise HTTPException(
             status_code=e.status,
             detail={"field": field, "message": e.message},
+        )
+    try:
+        store_addr = clean_address(
+            address=body.address, address_line2=body.address_line2,
+            city=body.city, state=body.state, zip_code=body.zip_code,
+        )
+    except AddressError as e:
+        raise HTTPException(
+            status_code=422, detail={"field": e.field, "message": e.message},
         )
     from api.Modules.Superadmin.Repositories import get_store_by_slug
     if get_store_by_slug(db, slug):
@@ -1066,10 +1086,10 @@ def create_store_route(
         slug=slug,
         email=body.email.strip(),
         phone=body.phone.strip(),
-        address=body.address.strip(),
         plan=body.plan,
         business_type=body.business_type,
     )
+    set_address(s, store_addr)
     db.add(s)
     db.flush()
     a = User(
@@ -1077,9 +1097,9 @@ def create_store_route(
         username=who.email,
         email=who.email,
         full_name=who.full_name,
-        address=who.address,
         role=body.initial_role,
     )
+    set_address(a, who.addr)
     a.set_login_phone(who.phone)
     a.set_password(body.admin_password)
     db.add(a)
@@ -1293,9 +1313,16 @@ def update_store_route(
     if body.phone is not None and body.phone.strip() != (s.phone or ""):
         s.phone = body.phone.strip()
         changed.append("phone")
-    if body.address is not None and body.address.strip() != (s.address or ""):
-        s.address = body.address.strip()
-        changed.append("address")
+    try:
+        if update_address(
+            s, address=body.address, address_line2=body.address_line2,
+            city=body.city, state=body.state, zip_code=body.zip_code,
+        ):
+            changed.append("address")
+    except AddressError as e:
+        raise HTTPException(
+            status_code=422, detail={"field": e.field, "message": e.message},
+        )
     if body.plan is not None:
         # Off "inactive" clears the retention timer; onto "trial"
         # with no running window opens one — see

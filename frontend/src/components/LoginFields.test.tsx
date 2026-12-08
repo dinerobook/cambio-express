@@ -35,12 +35,18 @@ function Harness({ edit = false, emailLocked = false }: { edit?: boolean; emailL
 describe("LoginFields", () => {
   it("asks the same five fields, name and email required, address optional", async () => {
     render(<Harness />);
-    for (const label of [/^Full name/, /^Email/, /^Phone/, /^Address/, /^Password/]) {
+    for (const label of [/^Full name/, /^Email/, /^Phone/, /^Address line 1/, /^City/, /^State/, /^ZIP code/, /^Password/]) {
       expect(screen.getByLabelText(label)).toBeInTheDocument();
     }
     expect(screen.getByLabelText(/^Full name/)).toHaveAttribute("aria-required", "true");
     expect(screen.getByLabelText(/^Email/)).toHaveAttribute("aria-required", "true");
-    expect(screen.getByLabelText(/^Address/)).not.toHaveAttribute("aria-required", "true");
+    expect(screen.getByLabelText(/^Address line 1/)).not.toHaveAttribute("aria-required", "true");
+    // The address is the US parts, with the browser's autofill names.
+    expect(screen.getByLabelText(/^Address line 1/)).toHaveAttribute("autocomplete", "address-line1");
+    expect(screen.getByLabelText(/^Address line 2/)).toHaveAttribute("autocomplete", "address-line2");
+    expect(screen.getByLabelText(/^City/)).toHaveAttribute("autocomplete", "address-level2");
+    expect(screen.getByLabelText(/^State/)).toHaveAttribute("autocomplete", "address-level1");
+    expect(screen.getByLabelText(/^ZIP code/)).toHaveAttribute("autocomplete", "postal-code");
     expect(screen.getByLabelText(/^Phone/)).not.toHaveAttribute("aria-required", "true");
   });
 
@@ -51,13 +57,25 @@ describe("LoginFields", () => {
       password: "Use at least 8 characters.",
     });
     expect(loginFieldErrors({
-      full_name: "Ana", email: "ana@", phone: "12", address: "", password: "longenough",
+      ...EMPTY_LOGIN, full_name: "Ana", email: "ana@", phone: "12", password: "longenough",
     })).toEqual({
       email: "Enter a valid email address.",
       phone: "Enter a valid phone number.",
     });
     expect(loginFieldErrors({
-      full_name: "Ana", email: "ana@shop.com", phone: "", address: "", password: "longenough",
+      ...EMPTY_LOGIN, full_name: "Ana", email: "ana@shop.com", password: "longenough",
+    })).toEqual({});
+    // A state off the USPS list and a ZIP that is not 5 or 9 digits.
+    expect(loginFieldErrors({
+      ...EMPTY_LOGIN, full_name: "Ana", email: "ana@shop.com", password: "longenough",
+      state: "ZZ", zip_code: "7700",
+    })).toEqual({
+      state: "Pick a US state.",
+      zip_code: "Enter a 5-digit ZIP code, or ZIP+4 (12345-6789).",
+    });
+    expect(loginFieldErrors({
+      ...EMPTY_LOGIN, full_name: "Ana", email: "ana@shop.com", password: "longenough",
+      address: "123 Main St", city: "Houston", state: "TX", zip_code: "77001-1234",
     })).toEqual({});
   });
 
@@ -71,8 +89,8 @@ describe("LoginFields", () => {
     render(<Harness edit emailLocked />);
     expect(screen.getByLabelText(/^Signs in with/)).toHaveValue("oldname");
     expect(screen.getByLabelText(/^Phone/)).toBeDisabled();
-    await userEvent.type(screen.getByLabelText(/^Address/), "1 Main St");
-    expect(screen.getByLabelText(/^Address/)).toHaveValue("1 Main St");
+    await userEvent.type(screen.getByLabelText(/^Address line 1/), "1 Main St");
+    expect(screen.getByLabelText(/^Address line 1/)).toHaveValue("1 Main St");
     expect(screen.getByLabelText(/^New password/)).toBeInTheDocument();
   });
 
@@ -90,7 +108,7 @@ describe("LoginFields", () => {
     setLanguage("es");
     render(<Harness />);
     expect(screen.getByLabelText(/^Nombre completo/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Dirección/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Dirección, línea 1/)).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["loginFields."])).toEqual([]);
     expect(serverFieldErrors(new ApiError(409, "x", {
       detail: { field_errors: { email: "Another login already uses this email." } },

@@ -59,6 +59,10 @@ class StoreInfoRow(BaseModel):
     email: str = ""
     phone: str = ""
     address: str = ""
+    address_line2: str = ""
+    city: str = ""
+    state: str = ""
+    zip_code: str = ""
     plan: str = "trial"
     federal_tax_rate: float = 0.01
     sales_tax_rate: float = 0.0
@@ -108,6 +112,10 @@ class StoreInfoUpdateRequest(BaseModel):
     email:            str | None = Field(None, max_length=120)
     phone:            str | None = Field(None, max_length=40)
     address:          str | None = Field(None, max_length=255)
+    address_line2:    str | None = Field(None, max_length=255)
+    city:             str | None = Field(None, max_length=60)
+    state:            str | None = Field(None, max_length=2)
+    zip_code:         str | None = Field(None, max_length=10)
     federal_tax_rate: float | None = Field(None, ge=0, le=1)
     sales_tax_rate:   float | None = Field(None, ge=0, le=1)
     receipt_logo_url: str | None = Field(None, max_length=500)

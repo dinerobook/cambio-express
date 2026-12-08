@@ -11,6 +11,7 @@ from datetime import timedelta
 from slugify import slugify
 from sqlalchemy.orm import Session
 
+from api.Core.Address import UsAddress, set_address
 from api.Modules.Auth.Models import Store, User
 from api.Core.Clock import utc_now
 
@@ -54,7 +55,7 @@ def create_store_and_admin(
     password: str,
     phone: str = "",
     full_name: str = "",
-    address: str = "",
+    addr: UsAddress | None = None,
     referred_by_code_id: int | None = None,
     trial_days: int = DEFAULT_TRIAL_DAYS,
     grace_days: int = DEFAULT_GRACE_DAYS,
@@ -103,8 +104,8 @@ def create_store_and_admin(
     admin = User(
         store_id=store.id, username=email, email=email,
         full_name=(full_name or "").strip() or store_name, role="admin",
-        address=(address or "").strip(),
     )
+    set_address(admin, addr or UsAddress())
     admin.set_login_phone(phone)
     admin.set_password(password)
     db.add(admin)

@@ -15,6 +15,10 @@ class AdminUserRow(BaseModel):
     email:      str = ""
     phone:      str = ""
     address:    str = ""
+    address_line2: str = ""
+    city:       str = ""
+    state:      str = ""
+    zip_code:   str = ""
     role:       str
     is_active:  bool
     created_at: str  # ISO timestamp; "" if missing
@@ -92,6 +96,10 @@ class AdminUserUpdateRequest(BaseModel):
 
     full_name: str  | None = Field(None, max_length=120)
     address:   str  | None = Field(None, max_length=255)
+    address_line2: str | None = Field(None, max_length=255)
+    city:      str  | None = Field(None, max_length=60)
+    state:     str  | None = Field(None, max_length=2)
+    zip_code:  str  | None = Field(None, max_length=10)
     # PATCH semantics: omitted = unchanged; null = all modules;
     # a list = restrict to those modules.
     module_access: list[str] | None = Field(None, max_length=20)

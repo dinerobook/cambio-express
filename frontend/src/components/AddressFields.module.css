@@ -1,0 +1,33 @@
+/* The one address block (components/AddressFields.tsx): line 1 and
+   line 2 span the row; city, state and ZIP sit side by side where
+   there is room and stack on a phone. */
+.block {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.legend {
+  padding: 0;
+  margin-bottom: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.hint {
+  margin: -0.25rem 0 0.5rem;
+  font-size: 0.75rem;
+  color: var(--db-text-muted);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}

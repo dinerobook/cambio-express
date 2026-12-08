@@ -95,7 +95,7 @@ def test_clean_new_login_trims_and_lowers(test_store_id):
     assert who.full_name == "Amy Lee"
     assert who.email == "amy@shop.test"
     assert who.phone == "(555) 123-4567"
-    assert who.address == "1 Main St"
+    assert who.addr.address == "1 Main St"
 
 
 def test_an_email_used_only_as_a_username_is_in_use(test_store_id):

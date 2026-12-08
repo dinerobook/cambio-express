@@ -117,6 +117,8 @@ describe("SuperadminUsers", () => {
     expect(within(rowOf("ROOT")).queryByRole("button")).not.toBeInTheDocument();
     // Reset 2FA only where 2FA is enrolled.
     expect(within(rowOf("LUIS")).queryByRole("button", { name: "Reset 2FA" })).not.toBeInTheDocument();
+    // No CSV export on the Users list (owner, 2026-12-07).
+    expect(screen.queryByRole("button", { name: /export/i })).not.toBeInTheDocument();
   });
 
   it("passes the filters to the query and resets to page 1", async () => {

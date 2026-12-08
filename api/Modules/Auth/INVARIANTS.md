@@ -647,8 +647,11 @@ required ho." Code: `Services/new_login.py` (`clean_new_login`),
   phone, address and password, and check them in one place.
 - **Rules.** Full name and email required; the email must be valid
   and used by no other login, as its email or its sign-in name (409);
-  phone optional but a real number when given; address optional
-  (`tenancy_user.address`); password 8 or more.
+  phone optional but a real number when given; address optional,
+  as its US parts (owner, 2026-12-07: line 1 `address`,
+  `address_line2`, `city`, `state` on the USPS list, `zip_code` of 5
+  digits or ZIP+4; `api/Core/Address.py`, a refusal names the part);
+  password 8 or more.
 - **The email is the sign-in name.** A new login's `username` is its
   email: there is no username box. A store login can also sign in
   with its phone. Phone-only logins can no longer be MADE; the ones
