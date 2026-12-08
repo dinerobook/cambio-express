@@ -57,7 +57,12 @@ class SuperadminStoreDetailRow(BaseModel):
     slug: str
     email: str
     phone: str
+    # The US address parts (api/Core/Address.py); address = line 1.
     address: str
+    address_line2: str
+    city: str
+    state: str
+    zip_code: str
     plan: str
     business_type: str
     billing_cycle: str
@@ -99,6 +104,10 @@ class SuperadminStoreCreateRequest(BaseModel):
     email:   str = Field("",  max_length=120)
     phone:   str = Field("",  max_length=40)
     address: str = Field("",  max_length=255)
+    address_line2: str = Field("", max_length=255)
+    city:    str = Field("",  max_length=60)
+    state:   str = Field("",  max_length=2)
+    zip_code: str = Field("", max_length=10)
     plan:    str = Field("trial", pattern=_PLAN_PATTERN)
     business_type: str = Field("cstore", pattern="^(cstore|gas_station|grocery|msb_hybrid)$")
 
@@ -109,6 +118,10 @@ class SuperadminStoreCreateRequest(BaseModel):
     admin_email:    str = Field(..., min_length=3, max_length=255)
     admin_phone:    str = Field("", max_length=40)
     admin_address:  str = Field("", max_length=255)
+    admin_address_line2: str = Field("", max_length=255)
+    admin_city:     str = Field("", max_length=60)
+    admin_state:    str = Field("", max_length=2)
+    admin_zip_code: str = Field("", max_length=10)
     admin_password: str = Field(..., min_length=8, max_length=200)
     # The first login of a new store is always its Admin (owner,
     # 2026-12-04: no owner role). Kept, admin only, so a page that
@@ -165,6 +178,10 @@ class SuperadminStoreUpdateRequest(BaseModel):
     email:            str   | None = Field(None, max_length=120)
     phone:            str   | None = Field(None, max_length=40)
     address:          str   | None = Field(None, max_length=255)
+    address_line2:    str   | None = Field(None, max_length=255)
+    city:             str   | None = Field(None, max_length=60)
+    state:            str   | None = Field(None, max_length=2)
+    zip_code:         str   | None = Field(None, max_length=10)
     plan:             str   | None = Field(None, pattern=_PLAN_PATTERN)
     business_type:    str   | None = Field(None, pattern="^(cstore|gas_station|grocery|msb_hybrid)$")
     federal_tax_rate: float | None = Field(None, ge=0.0, le=1.0)

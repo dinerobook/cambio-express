@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  timezoneForState,
   timezoneFromAddress,
   usStateFromAddress,
 } from "./timezoneFromAddress";
@@ -51,5 +52,14 @@ describe("timezoneFromAddress", () => {
   it("returns null when no state can be found", () => {
     expect(timezoneFromAddress("")).toBeNull();
     expect(timezoneFromAddress("123 Main Street")).toBeNull();
+  });
+});
+
+describe("timezoneForState", () => {
+  it("reads the picked state, so a state alone is enough (owner, 2026-12-07)", () => {
+    expect(timezoneForState("TX")).toBe("America/Chicago");
+    expect(timezoneForState("ny")).toBe("America/New_York");
+    expect(timezoneForState("")).toBeNull();
+    expect(timezoneForState("ZZ")).toBeNull();
   });
 });

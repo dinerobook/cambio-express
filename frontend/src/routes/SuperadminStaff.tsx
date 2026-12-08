@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { addressBody, addressOf } from "../lib/address";
 
 import {
   STAFF_KEYS, createStaff, deleteStaff, roleFits, updateStaff, useStaffAreas,
@@ -228,7 +229,7 @@ function StaffForm({
     full_name: person?.full_name ?? "",
     email: person?.email ?? "",
     phone: person?.phone ?? "",
-    address: person?.address ?? "",
+    ...addressOf(person ?? {}),
     password: "",
   });
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
@@ -259,7 +260,7 @@ function StaffForm({
         full_name: login.full_name.trim(),
         email: login.email.trim(),
         phone: login.phone.trim(),
-        address: login.address.trim(),
+        ...addressBody(login),
       };
       if (isNew) {
         onSaved(await createStaff({

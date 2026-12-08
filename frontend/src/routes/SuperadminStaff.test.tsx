@@ -89,13 +89,14 @@ describe("SuperadminStaff", () => {
     await userEvent.type(dialog.getByLabelText(/^Full name/), "Sara Ahmed");
     await userEvent.type(dialog.getByLabelText(/^Email/), "sara@staff.test");
     await userEvent.type(dialog.getByLabelText(/^Phone/), "555-201-3344");
-    await userEvent.type(dialog.getByLabelText(/^Address/), "12 Main St");
+    await userEvent.type(dialog.getByLabelText(/^Address line 1/), "12 Main St");
     await userEvent.selectOptions(dialog.getByLabelText(/^Role/), "2");
     await userEvent.type(dialog.getByLabelText(/^Password/), "longenough1");
     await userEvent.click(dialog.getByRole("button", { name: "Add team member" }));
     await waitFor(() => expect(createStaff).toHaveBeenCalledWith({
       full_name: "Sara Ahmed", email: "sara@staff.test", phone: "555-201-3344",
-      address: "12 Main St", password: "longenough1", role_id: 2,
+      address: "12 Main St", address_line2: "", city: "", state: "", zip_code: "",
+      password: "longenough1", role_id: 2,
     }));
     expect(await screen.findByText("Sara Ahmed can now sign in.")).toBeInTheDocument();
   });

@@ -30,6 +30,8 @@ from fastapi import (
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from dataclasses import astuple
+from api.Core.Address import address_of, format_address
 from api.Core.Clock import parse_iso_day
 from api.Core.Database import get_db
 from api.Core.StoreScope import authorize_store_ids
@@ -391,7 +393,7 @@ def get_receipt_route(
     return TransferReceiptResponse(
         store=ReceiptStore(
             name=store.name or "",
-            address=store.address or "",
+            address=format_address(*astuple(address_of(store))),
             phone=store.phone or "",
             email=store.email or "",
             receipt_logo_url=store.receipt_logo_url or "",

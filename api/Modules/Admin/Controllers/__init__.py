@@ -11,6 +11,7 @@ store scope) → 403.
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from sqlalchemy.orm import Session
 
+from api.Core.Address import address_row
 from api.Core.Database import get_db
 from api.Modules.Auth.Services.new_login import (
     NewLoginError, field_errors as new_login_field_errors,
@@ -116,7 +117,7 @@ def _to_row(s) -> StoreInfoRow:
         slug=s.slug or "",
         email=s.email or "",
         phone=s.phone or "",
-        address=s.address or "",
+        **address_row(s),
         plan=s.plan or "trial",
         federal_tax_rate=float(s.federal_tax_rate or 0),
         sales_tax_rate=float(getattr(s, "sales_tax_rate", 0) or 0),
@@ -1079,7 +1080,7 @@ def _user_row(
         full_name=u.full_name or "",
         email=u.email or "",
         phone=u.phone or "",
-        address=getattr(u, "address", None) or "",
+        **address_row(u),
         role=u.role or "employee",
         is_active=bool(u.is_active),
         created_at=u.created_at.isoformat() if u.created_at else "",
@@ -1231,6 +1232,10 @@ def create_user_route(
             email=body.email,
             phone=body.phone,
             address=body.address,
+            address_line2=body.address_line2,
+            city=body.city,
+            state=body.state,
+            zip_code=body.zip_code,
             password=body.password,
             full_name=body.full_name,
             role=body.role,
@@ -1333,6 +1338,10 @@ def update_user_route(
             db, user,
             full_name=fields.get("full_name"),
             address=fields.get("address"),
+            address_line2=fields.get("address_line2"),
+            city=fields.get("city"),
+            state=fields.get("state"),
+            zip_code=fields.get("zip_code"),
             role=fields.get("role"),
             is_active=fields.get("is_active"),
             password=fields.get("password"),
@@ -1346,6 +1355,10 @@ def update_user_route(
         raise HTTPException(
             status_code=422,
             detail={"field_errors": {bad_field: str(exc)}},
+        )
+    except NewLoginError as exc:
+        raise HTTPException(
+            status_code=exc.status, detail=new_login_field_errors(exc),
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))

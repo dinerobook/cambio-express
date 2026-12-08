@@ -67,7 +67,8 @@ describe("Signup", () => {
     expect(signup).toHaveBeenCalledWith({
       store_name: "Lamar Corner", full_name: "Lamar Diaz",
       email: "lamar@shop.com", password: "longpass1",
-      phone: "", address: "", ref_code: "", business_type: "gas_station",
+      phone: "", address: "", address_line2: "", city: "", state: "", zip_code: "",
+      ref_code: "", business_type: "gas_station",
     });
     expect(getCurrentIdentity()).toMatchObject({ user_id: 5, role: "admin", store_id: 12 });
   });
@@ -128,7 +129,7 @@ describe("Signup", () => {
     expect(screen.getByLabelText("Tipo de negocio")).toHaveDisplayValue("Tienda de conveniencia");
     expect(screen.getByLabelText(/^Teléfono/)).toBeInTheDocument();
     expect(await screen.findByText(/Lo recomendó un usuario de DineroBook/)).toHaveTextContent("$25");
-    expect(screen.getByLabelText(/^Dirección/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Dirección, línea 1/)).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["signup.", "loginFields."])).toEqual([]);
   });
 });

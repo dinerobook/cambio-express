@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { addressBody } from "../lib/address";
 
 import { AuthChrome, StatusPill } from "../components/AuthChrome";
 import { Alert, Button, Field, Input, Select } from "../components/ui";
@@ -65,7 +66,7 @@ export default function Signup() {
         email:      login.email.trim(),
         password:   login.password,
         phone:      login.phone.trim(),
-        address:    login.address.trim(),
+        ...addressBody(login),
         ref_code:   refCode.trim().toUpperCase(),
         business_type: bizType,
       });

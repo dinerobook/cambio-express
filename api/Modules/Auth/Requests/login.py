@@ -79,7 +79,12 @@ class SignupRequest(BaseModel):
     email:      str = Field(..., min_length=3, max_length=255)
     password:   str = Field(..., min_length=8, max_length=200)
     phone:      str = Field("", max_length=40)
+    # The admin's own address, its US parts (api/Core/Address.py).
     address:    str = Field("", max_length=255)
+    address_line2: str = Field("", max_length=255)
+    city:       str = Field("", max_length=60)
+    state:      str = Field("", max_length=2)
+    zip_code:   str = Field("", max_length=10)
     ref_code:   str = Field("", max_length=64)
     # What kind of business this is — drives which product modules
     # the new store starts with (BUSINESS_TYPES in Tenancy Models).

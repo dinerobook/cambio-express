@@ -4,19 +4,21 @@
 // mapped onto the fields. Drawn by components/LoginFields.tsx.
 import { t } from "../i18n";
 import { translateServerMessage } from "../i18n/serverMessages";
+import { addressErrors, EMPTY_ADDRESS, type AddressParts } from "./address";
 import { ApiError } from "./api";
 
-export interface LoginFieldValues {
+/** Name, email, phone, password and the address's US parts
+ *  (lib/address.ts). */
+export interface LoginFieldValues extends AddressParts {
   full_name: string;
   email: string;
   phone: string;
-  address: string;
   password: string;
 }
 export type LoginFieldKey = keyof LoginFieldValues;
 
 export const EMPTY_LOGIN: LoginFieldValues = {
-  full_name: "", email: "", phone: "", address: "", password: "",
+  full_name: "", email: "", phone: "", password: "", ...EMPTY_ADDRESS,
 };
 
 /** Same as the server's `NEW_LOGIN_MIN_PASSWORD`. */
@@ -42,7 +44,7 @@ export function loginFieldErrors(
   if ((!opts.edit || v.password) && v.password.length < MIN_PASSWORD) {
     out.password = t("loginFields.passwordShort", { n: String(MIN_PASSWORD) });
   }
-  return out;
+  return { ...out, ...addressErrors(v) };
 }
 
 /** A refused save's field messages, in the person's language. Reads

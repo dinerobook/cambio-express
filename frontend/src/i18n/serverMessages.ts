@@ -24,7 +24,11 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "Another login already uses this email.": "loginFields.emailTaken",
   "Enter a valid phone number.": "loginFields.phoneBad",
   "The name is too long.": "loginFields.nameLong",
-  "The address is too long.": "loginFields.addressLong",
+  "Address line 1 is too long.": "address.line1Long",
+  "Address line 2 is too long.": "address.line2Long",
+  "The city name is too long.": "address.cityLong",
+  "Pick a US state.": "address.stateBad",
+  "Enter a 5-digit ZIP code, or ZIP+4 (12345-6789).": "address.zipBad",
   // Daily book
   "Amount must be greater than zero.": "daily.amountPositive",
   "Daily report is locked — unlock it before editing.": "daily.serverLocked",

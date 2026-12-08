@@ -59,6 +59,12 @@ class Store(Base):
     email         = Column(String(120), default="")
     phone         = Column(String(40), default="")
     address       = Column(String(255), default="")
+    # The rest of the US address (USPS Pub 28; api/Core/Address.py):
+    # ``address`` above is line 1. Empty = not given.
+    address_line2 = Column(String(255), default="")
+    city          = Column(String(60), default="")
+    state         = Column(String(2), default="")
+    zip_code      = Column(String(10), default="")
     plan          = Column(String(30), default="trial")
     # Billing cadence for paid plans. "" for trial / inactive; "monthly"
     # or "yearly" for basic / pro. Set from the Stripe price_id in the
@@ -255,6 +261,12 @@ class User(Base):
     # The login's own address, optional (owner, 2026-12-06: every form
     # that makes a login asks the same fields; Auth/Services/new_login).
     address          = Column(String(255), default="")
+    # The rest of the US address (USPS Pub 28; api/Core/Address.py):
+    # ``address`` above is line 1. Empty = not given.
+    address_line2 = Column(String(255), default="")
+    city          = Column(String(60), default="")
+    state         = Column(String(2), default="")
+    zip_code      = Column(String(10), default="")
     # Canonical form of `phone`, digits only with the NANP country
     # code dropped — see api/Modules/Auth/Services/identity.py. Sign-in
     # matches on THIS, never on `phone`: `phone` holds the number as

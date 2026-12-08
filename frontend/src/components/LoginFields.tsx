@@ -1,3 +1,4 @@
+import { AddressFields } from "./AddressFields";
 import { Field, Input } from "./ui";
 import { t, useT } from "../i18n";
 import styles from "./LoginFields.module.css";
@@ -37,6 +38,10 @@ export function LoginFields({
   useT(); // re-render on a language switch
   const set = (key: LoginFieldKey) => (e: { target: { value: string } }) =>
     onChange({ ...value, [key]: e.target.value }, key);
+  const a = {
+    address: value.address, address_line2: value.address_line2,
+    city: value.city, state: value.state, zip_code: value.zip_code,
+  };
   return (
     <div className={styles.grid}>
       <Field label={t("loginFields.fullName")} required error={errors.full_name ?? undefined}>
@@ -104,21 +109,15 @@ export function LoginFields({
           disabled={disabled}
         />
       </Field>
-      <Field
-        label={t("loginFields.address")}
-        hint={t("loginFields.optional")}
-        error={errors.address ?? undefined}
-        style={{ gridColumn: "1 / -1" }}
-      >
-        <Input
-          value={value.address}
-          maxLength={255}
-          autoComplete="off"
-          placeholder={t("loginFields.addressPlaceholder")}
-          onChange={set("address")}
+      <div className={styles.wide}>
+        <AddressFields
+          value={a}
+          onChange={(next, key) => onChange({ ...value, ...next }, key)}
+          errors={errors}
           disabled={disabled}
+          hint={t("loginFields.optional")}
         />
-      </Field>
+      </div>
     </div>
   );
 }

@@ -34,6 +34,11 @@ export interface SignupBody {
   password: string;
   phone?: string;
   address?: string;
+  // The rest of the US address (lib/address.ts).
+  address_line2?: string;
+  city?: string;
+  state?: string;
+  zip_code?: string;
   ref_code?: string;
   /** cstore | gas_station | grocery | msb_hybrid — drives which
    *  product modules the new store starts with. */
@@ -143,6 +148,11 @@ export interface StoreInfoUpdateBody {
   email?: string;
   phone?: string;
   address?: string;
+  // The rest of the US address (lib/address.ts).
+  address_line2?: string;
+  city?: string;
+  state?: string;
+  zip_code?: string;
   federal_tax_rate?: number;
   sales_tax_rate?: number;
   receipt_logo_url?: string;

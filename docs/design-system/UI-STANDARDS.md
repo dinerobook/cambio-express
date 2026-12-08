@@ -135,6 +135,23 @@ the block is in edit mode: the sign-in name (and a store login's phone)
 is shown, not typed, and a blank password keeps the current one.
 Never build a second set of login fields.
 
+**Every address is the US standard, in one block** (owner, 2026-12-07:
+"address wala kardo jo usa ka standard ha dono per karna user aur
+store dono per"). USPS Publication 28 and the web's autofill names:
+Address line 1, Address line 2 (apt, suite, unit), City, State (a
+picker of the USPS codes) and ZIP code (5 digits or ZIP+4). Every part
+is optional; a state off the list or a malformed ZIP is refused by
+`addressErrors` (`lib/address.ts`) and by the server
+(`api/Core/Address.py`), naming the part. `<AddressFields>`
+(`components/AddressFields.tsx`) draws it, with `autocomplete` set on
+each box so the browser can fill it in; `formatAddress` writes it on
+one line ("123 Main St, Ste 4, Houston, TX 77001") wherever a store or
+a person's address is shown. A login's (`<LoginFields>`), a store's
+(Settings, the superadmin's store form) and the check cashing CTR
+filer's address all render it. The one exception is a check customer's
+CTR address (`CtrDetails`), which takes a foreign address and a
+country. Never a single free-text address box.
+
 **Editing stays on the record's own page** when that page carries
 more than the form — tabs, history, actions around it: an employee
 (Profile, Payroll, Login), a returned check (status, paybacks), a

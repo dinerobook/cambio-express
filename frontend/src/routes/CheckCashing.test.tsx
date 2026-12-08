@@ -517,9 +517,11 @@ describe("settings", () => {
     expect(screen.getByText("Enter the 9 digits of the EIN.")).toBeInTheDocument();
     expect(save).toBeDisabled();
     await userEvent.type(screen.getByLabelText(/^EIN/), "56789");
-    await userEvent.type(screen.getByLabelText("Street"), "1 Test Ave");
-    await userEvent.type(screen.getByLabelText("City"), "Laredo");
-    await userEvent.type(screen.getByLabelText(/^State/), "tx");
+    // The CTR filer address is the one US address block (no line 2).
+    expect(screen.queryByLabelText(/^Address line 2/)).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/^Address line 1/), "1 Test Ave");
+    await userEvent.type(screen.getByLabelText(/^City/), "Laredo");
+    await userEvent.selectOptions(screen.getByLabelText(/^State/), "TX");
     await userEvent.type(screen.getByLabelText(/^ZIP code/), "780");
     expect(screen.getByText("Enter 5 or 9 digits.")).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText(/^ZIP code/), "40");

@@ -12,7 +12,8 @@ five fields and check them here:
   goes; one person, one login, owner 2026-12-04);
 * phone — optional; when given it must look like a phone number (a
   store login can also sign in with it);
-* address — optional;
+* address — optional, the US parts (line 1, line 2, city, state,
+  ZIP; ``api/Core/Address.py``), each checked when given;
 * password — required, at least 8 characters (the request models
   enforce the length; ``NEW_LOGIN_MIN_PASSWORD``).
 
@@ -22,8 +23,10 @@ show it under that box. Pinned by
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
+
+from api.Core.Address import AddressError, UsAddress, clean_address
 
 NEW_LOGIN_MIN_PASSWORD = 8
 
@@ -43,7 +46,7 @@ class NewLogin:
     full_name: str
     email: str
     phone: str
-    address: str
+    addr: UsAddress = field(default_factory=UsAddress)
 
 
 def email_in_use(db: Any, email: str) -> bool:
@@ -63,6 +66,8 @@ def email_in_use(db: Any, email: str) -> bool:
 def clean_new_login(
     db: Any, *, full_name: str | None, email: str | None,
     phone: str | None = "", address: str | None = "",
+    address_line2: str | None = "", city: str | None = "",
+    state: str | None = "", zip_code: str | None = "",
 ) -> NewLogin:
     """The five fields' rules (password aside). Raises
     ``NewLoginError`` naming the first field that is wrong."""
@@ -89,10 +94,14 @@ def clean_new_login(
     tel = (phone or "").strip()
     if tel and not normalize_phone(tel):
         raise NewLoginError(422, "phone", "Enter a valid phone number.")
-    where = (address or "").strip()
-    if len(where) > 255:
-        raise NewLoginError(422, "address", "The address is too long.")
-    return NewLogin(full_name=name, email=mail, phone=tel, address=where)
+    try:
+        where = clean_address(
+            address=address, address_line2=address_line2, city=city,
+            state=state, zip_code=zip_code,
+        )
+    except AddressError as e:
+        raise NewLoginError(422, e.field, e.message)
+    return NewLogin(full_name=name, email=mail, phone=tel, addr=where)
 
 
 def field_errors(exc: NewLoginError, prefix: str = "") -> dict[str, Any]:

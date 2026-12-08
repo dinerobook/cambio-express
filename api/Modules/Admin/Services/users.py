@@ -24,6 +24,7 @@ from typing import Final, Optional
 
 from sqlalchemy.orm import Session
 
+from api.Core.Address import set_address
 from api.Modules.Admin.Models import User
 from api.Modules.Billing.Services.feature_flags import MODULE_FLAG_KEYS
 
@@ -80,6 +81,8 @@ def create_store_user(
     full_name: str = "", role: str = "employee",
     module_access: Optional[list[str]] = None,
     address: str = "",
+    address_line2: str = "", city: str = "", state: str = "",
+    zip_code: str = "",
 ) -> User:
     """Insert a new active User row for the store. Caller commits.
 
@@ -102,6 +105,8 @@ def create_store_user(
     from api.Modules.Auth.Services.new_login import clean_new_login
     who = clean_new_login(
         db, full_name=full_name, email=email, phone=phone, address=address,
+        address_line2=address_line2, city=city, state=state,
+        zip_code=zip_code,
     )
     email = who.email
     phone_raw = who.phone
@@ -138,13 +143,13 @@ def create_store_user(
         username=identifier,
         email=email,
         full_name=full_name,
-        address=who.address,
         role=role,
         is_active=True,
         module_access=normalize_module_access(module_access),
     )
     # Keeps `phone` as typed and `login_phone` canonical — assigning
     # `phone` directly would leave phone sign-in silently broken.
+    set_address(user, who.addr)
     user.set_login_phone(phone_raw)
     user.set_password(password)
     db.add(user)
@@ -161,6 +166,10 @@ def update_store_user(
     actor_id: Optional[int] = None,
     module_access: object = _UNSET,
     address: Optional[str] = None,
+    address_line2: Optional[str] = None,
+    city: Optional[str] = None,
+    state: Optional[str] = None,
+    zip_code: Optional[str] = None,
 ) -> User:
     """Update editable fields. Each field is None → leave alone.
 
@@ -174,8 +183,15 @@ def update_store_user(
     single-admin store can't lock itself out via the Edit form."""
     if full_name is not None:
         setattr(user, "full_name", (full_name or "").strip()[:120])
-    if address is not None:
-        setattr(user, "address", (address or "").strip()[:255])
+    from api.Core.Address import AddressError, update_address
+    try:
+        update_address(
+            user, address=address, address_line2=address_line2, city=city,
+            state=state, zip_code=zip_code,
+        )
+    except AddressError as e:
+        from api.Modules.Auth.Services.new_login import NewLoginError
+        raise NewLoginError(422, e.field, e.message)
 
     if role is not None:
         role_clean = (role or "").strip()

@@ -36,6 +36,11 @@ export interface SuperadminStoreCreateBody {
   email?: string;
   phone?: string;
   address?: string;
+  // The rest of the US address (lib/address.ts).
+  address_line2?: string;
+  city?: string;
+  state?: string;
+  zip_code?: string;
   plan?: string;
   business_type?: string;
   // The store's first Admin: the five fields every new login has
@@ -44,6 +49,10 @@ export interface SuperadminStoreCreateBody {
   admin_email: string;
   admin_phone?: string;
   admin_address?: string;
+  admin_address_line2?: string;
+  admin_city?: string;
+  admin_state?: string;
+  admin_zip_code?: string;
   admin_password: string;
 }
 
@@ -54,6 +63,11 @@ export interface SuperadminStoreUpdateBody {
   email?: string;
   phone?: string;
   address?: string;
+  // The rest of the US address (lib/address.ts).
+  address_line2?: string;
+  city?: string;
+  state?: string;
+  zip_code?: string;
   plan?: string;
   business_type?: string;
   federal_tax_rate?: number;

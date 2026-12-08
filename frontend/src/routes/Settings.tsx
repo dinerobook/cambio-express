@@ -1,5 +1,10 @@
 import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { Outlet, useLocation } from "react-router-dom";
+import { AddressFields } from "../components/AddressFields";
+import {
+  addressBody, addressErrors, addressOf, EMPTY_ADDRESS, formatAddress,
+  type AddressParts,
+} from "../lib/address";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -18,7 +23,7 @@ import {
 import { ApiError, apiErrorMessage, downloadFile } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { formatDate, formatTimestamp } from "../lib/datetime";
-import { timezoneFromAddress } from "../lib/timezoneFromAddress";
+import { timezoneForState, timezoneFromAddress } from "../lib/timezoneFromAddress";
 import { getCurrentIdentity } from "../lib/auth";
 import { hasPermission } from "../lib/permissions";
 import { passkeysSupported } from "../lib/webauthn";
@@ -551,7 +556,8 @@ function StoreInfoCard() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
+  const [addr, setAddr] = useState<AddressParts>(EMPTY_ADDRESS);
+  const [triedSave, setTriedSave] = useState(false);
   const [legalName, setLegalName] = useState("");
   const [ein, setEin] = useState("");
   const [businessAddress, setBusinessAddress] = useState("");
@@ -573,7 +579,7 @@ function StoreInfoCard() {
   // Serialize every editable field into one comparable snapshot. Same
   // key order here + at hydrate so the dirty compare is stable.
   const snapshot = (h: StoreHourEntry[], enforce: boolean) => JSON.stringify({
-    name, email, phone, address, legalName, ein, businessAddress,
+    name, email, phone, addr, legalName, ein, businessAddress,
     taxRatePct, salesTaxPct, receiptLogoUrl, receiptFooter, receiptTaxId,
     timezone, hours: h, enforceHours: enforce,
   });
@@ -594,7 +600,7 @@ function StoreInfoCard() {
     setName(data.store.name);
     setEmail(data.store.email);
     setPhone(data.store.phone);
-    setAddress(data.store.address);
+    setAddr(addressOf(data.store));
     setLegalName(data.store.legal_name);
     setEin(data.store.ein);
     setBusinessAddress(data.store.business_address);
@@ -609,7 +615,7 @@ function StoreInfoCard() {
     // Baseline mirrors the snapshot() shape exactly (same key order).
     setBaseline(JSON.stringify({
       name: data.store.name, email: data.store.email,
-      phone: data.store.phone, address: data.store.address,
+      phone: data.store.phone, addr: addressOf(data.store),
       legalName: data.store.legal_name, ein: data.store.ein,
       businessAddress: data.store.business_address,
       taxRatePct: taxPct, salesTaxPct: salesPct,
@@ -625,6 +631,7 @@ function StoreInfoCard() {
   // too (UI-STANDARDS §8: never gate on the role).
   const canEdit = hasPermission("settings", "update");
 
+  const addrErrors = addressErrors(addr);
   const isDirty =
     baseline !== ""
     && snapshot(hours, enforceHours) !== baseline;
@@ -635,10 +642,12 @@ function StoreInfoCard() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setErr(null);
+    setTriedSave(true);
+    if (Object.keys(addrErrors).length) return;
     setBusy(true);
     try {
       await updateStoreInfo({
-        name, email, phone, address,
+        name, email, phone, ...addressBody(addr),
         legal_name: legalName,
         ein,
         business_address: businessAddress,
@@ -731,11 +740,14 @@ function StoreInfoCard() {
               onChange={(e) => setPhone(e.target.value)}
               disabled={!canEdit} />
           </Field>
-          <Field label={t("store.address")}>
-            <Input type="text" value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              disabled={!canEdit} />
-          </Field>
+          <div className={styles.wide}>
+            <AddressFields
+              value={addr}
+              onChange={(next) => setAddr(next)}
+              errors={triedSave ? addrErrors : {}}
+              disabled={!canEdit}
+            />
+          </div>
           <Field
             label={<>{t("store.timezone")}<InfoTip text={t("store.timezoneTip")} /></>}
             hint={data.store.timezone
@@ -757,9 +769,10 @@ function StoreInfoCard() {
                 type="button"
                 tone="secondary"
                 size="sm"
-                disabled={!canEdit || !address.trim()}
+                disabled={!canEdit || !formatAddress(addr)}
                 onClick={() => {
-                  const detected = timezoneFromAddress(address);
+                  const detected = timezoneForState(addr.state)
+                    ?? timezoneFromAddress(formatAddress(addr));
                   if (detected) {
                     setTimezone(detected);
                     toast({

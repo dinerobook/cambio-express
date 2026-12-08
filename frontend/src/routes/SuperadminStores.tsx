@@ -4,20 +4,19 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   bulkStoreAction,
-  fetchSuperadminStoresPage,
   useSuperadminStoresPage,
   type SuperadminStoreRow,
 } from "../api/superadmin";
 import { billingCycleLabel, planLabel, planTone } from "../api/billing";
 import { canAccess, canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
-import { csvDate, formatDate } from "../lib/datetime";
+import { formatDate } from "../lib/datetime";
 import { useStoreSelection } from "../lib/useStoreSelection";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
   Alert, Button, Checkbox,
   Card, DataTable, Empty, Input, PageHeader, PageShell, Pill,
-  Select, useToast, type CsvColumn, type DataColumn,
+  Select, useToast, type DataColumn,
 } from "../components/ui";
 import styles from "./SuperadminStores.module.css";
 import { StoreFormModal } from "../components/StoreFormModal";
@@ -173,13 +172,6 @@ export default function SuperadminStores() {
             onPage: filters.setPage,
             perPage: filters.perPage, onPerPage: filters.setPerPage,
           }}
-          exportCsv={{
-            filename: "stores",
-            // Platform data leaving the app: the platform export right.
-            perm: "sa_reports_export.update",
-            fetchPage: (page, perPage) => fetchSuperadminStoresPage({ ...listQuery, page, perPage }),
-            extraColumns: storeCsvExtras(),
-          }}
         />
       </Card>
     </PageShell>
@@ -216,7 +208,6 @@ function storeColumns({ selectable, isSelected, allSelected, onToggle, onToggleA
     ...selectColumn,
     {
       key: "store", header: t("saStores.colStore"), sortKey: "name",
-      csv: (r) => r.name,
       render: (r) => (
         <div>
           <div className={styles.storeName}>{r.name}</div>
@@ -230,7 +221,6 @@ function storeColumns({ selectable, isSelected, allSelected, onToggle, onToggleA
     {
       key: "plan", header: t("saStores.colPlan"), sortKey: "plan",
       render: (r) => <PlanPill plan={r.plan} cycle={r.billing_cycle} />,
-      csv: (r) => planLabel(r.plan),
     },
     {
       key: "status", header: t("common.status"), sortKey: "status", sortFirst: "desc",
@@ -239,13 +229,8 @@ function storeColumns({ selectable, isSelected, allSelected, onToggle, onToggleA
           {r.is_active ? t("common.active") : t("common.inactive")}
         </Pill>
       ),
-      csv: (r) => (r.is_active ? t("common.active") : t("common.inactive")),
     },
-    { key: "trial", header: t("saStores.colTrial"), render: (r) => <TrialCell row={r} />,
-      csv: (r) => (r.data_retention_until
-        ? t("saStores.purge", { date: csvDate(r.data_retention_until) })
-        : r.plan === "trial" && r.trial_ends_at
-          ? t("saStores.trialEnds", { date: csvDate(r.trial_ends_at) }) : "") },
+    { key: "trial", header: t("saStores.colTrial"), render: (r) => <TrialCell row={r} /> },
     {
       key: "stripe", header: STRIPE,
       render: (r) => (r.stripe_customer_id ? (
@@ -255,24 +240,11 @@ function storeColumns({ selectable, isSelected, allSelected, onToggle, onToggleA
       ) : (
         <span className="ds-muted">—</span>
       )),
-      csv: (r) => r.stripe_customer_id,
     },
     {
       key: "created", header: t("saStores.colCreated"), sortKey: "created", sortFirst: "desc",
       render: (r) => <span className={styles.monoMuted}>{formatDate(r.created_at)}</span>,
-      csv: (r) => csvDate(r.created_at),
     },
-  ];
-}
-
-/** The file carries the store's address fields the Store cell packs
- *  under the name. */
-function storeCsvExtras(): CsvColumn<SuperadminStoreRow>[] {
-  const t = translate;
-  return [
-    { header: t("saStores.colSlug"), csv: (r) => r.slug },
-    { header: t("common.email"), csv: (r) => r.email },
-    { header: t("saStores.colBillingCycle"), csv: (r) => billingCycleLabel(r.billing_cycle) },
   ];
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { addressBody, addressOf, EMPTY_ADDRESS, type AddressParts } from "../lib/address";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -44,14 +45,13 @@ function savedRoleId(mode: AccessMode): number | null {
     ? Number(mode.slice("saved:".length)) : null;
 }
 
-interface UserDraft {
+interface UserDraft extends AddressParts {
   // Identity. New logins are created with email and/or phone (L-2);
   // `username` is the stored identifier, shown read-only on edit and
-  // never typed by hand.
+  // never typed by hand. The address is its US parts (lib/address).
   username:  string;
   email:     string;
   phone:     string;
-  address:   string;
   full_name: string;
   role:      string;
   is_active: boolean;
@@ -68,7 +68,7 @@ interface UserDraft {
 
 function makeBlankUser(): UserDraft {
   return {
-    username: "", email: "", phone: "", address: "",
+    username: "", email: "", phone: "", ...EMPTY_ADDRESS,
     full_name: "", role: "employee", is_active: true,
     password: "", restrict: false, modules: [],
     access: "role", perm: null,
@@ -153,7 +153,7 @@ export default function AdminUserForm() {
       username:  u.username,
       email:     u.email ?? "",
       phone:     u.phone ?? "",
-      address:   u.address ?? "",
+      ...addressOf(u),
       full_name: u.full_name,
       role:      u.role || "employee",
       is_active: u.is_active,
@@ -305,7 +305,7 @@ export default function AdminUserForm() {
     const local = loginFieldErrors(
       {
         full_name: draft.full_name, email: draft.email, phone: draft.phone,
-        address: draft.address, password: draft.password,
+        ...addressOf(draft), password: draft.password,
       },
       { edit: isEdit, emailLocked: isEdit },
     );
@@ -332,7 +332,7 @@ export default function AdminUserForm() {
       if (isEdit) {
         const body: AdminUserUpdateBody = {
           full_name: draft.full_name,
-          address:   draft.address.trim(),
+          ...addressBody(draft),
           role:      draft.role,
           is_active: draft.is_active,
           module_access: moduleAccess,
@@ -366,7 +366,7 @@ export default function AdminUserForm() {
         const body: AdminUserCreateBody = {
           email:     draft.email.trim(),
           phone:     draft.phone.trim(),
-          address:   draft.address.trim(),
+          ...addressBody(draft),
           password:  draft.password,
           full_name: draft.full_name.trim(),
           role:      draft.role,
@@ -429,7 +429,7 @@ export default function AdminUserForm() {
           <LoginFields
             value={{
               full_name: draft.full_name, email: draft.email,
-              phone: draft.phone, address: draft.address,
+              phone: draft.phone, ...addressOf(draft),
               password: draft.password,
             }}
             onChange={(next, key) => set(key, next[key])}

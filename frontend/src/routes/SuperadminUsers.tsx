@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   changeUserRole,
-  fetchSuperadminUsers,
   forcePasswordReset,
   resetUser2FA,
   revokeUserSessions,
@@ -15,7 +14,7 @@ import {
 import { RolePill } from "../components/RolePill";
 import { apiErrorMessage } from "../lib/api";
 import { startImpersonation } from "../lib/impersonation";
-import { csvTimestamp, formatDate } from "../lib/datetime";
+import { formatDate } from "../lib/datetime";
 import { roleLabel } from "../api/roles";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
@@ -224,16 +223,6 @@ export default function SuperadminUsers() {
             onPage: filters.setPage,
             perPage: filters.perPage, onPerPage: filters.setPerPage,
           }}
-          exportCsv={{
-            filename: "users",
-            // Platform data leaving the app: the platform export right.
-            perm: "sa_reports_export.update",
-            fetchPage: (page, perPage) => fetchSuperadminUsers({ ...listQuery, page, perPage }),
-            extraColumns: [
-              { header: t("saUsers.colUsername"), csv: (u) => u.username },
-              { header: t("common.email"), csv: (u) => u.email },
-            ],
-          }}
         />
       </Card>
 
@@ -322,15 +311,13 @@ function userColumns({ busyId, onAction, onChangeRole }: {
           </div>
         </div>
       ),
-      csv: (u) => u.full_name || u.username,
     },
-    { key: "role", header: t("saUsers.role"), render: (u) => <RolePill role={u.role} />, csv: (u) => roleLabel(u.role) },
+    { key: "role", header: t("saUsers.role"), render: (u) => <RolePill role={u.role} /> },
     {
       key: "store", header: t("saUsers.colStore"),
       render: (u) => (u.store_name
         ? <span>{u.store_name}</span>
         : <span className={styles.monoMuted}>—</span>),
-      csv: (u) => u.store_name,
     },
     {
       key: "status", header: t("common.status"),
@@ -339,14 +326,12 @@ function userColumns({ busyId, onAction, onChangeRole }: {
           {u.is_active ? t("common.active") : t("common.inactive")}
         </Pill>
       ),
-      csv: (u) => (u.is_active ? t("common.active") : t("common.inactive")),
     },
     {
       key: "2fa", header: t("saUsers.col2fa"),
       render: (u) => (u.has_2fa
         ? <Pill tone="success">{t("saUsers.enrolled")}</Pill>
         : <span className={styles.monoMuted}>—</span>),
-      csv: (u) => (u.has_2fa ? t("saUsers.enrolled") : ""),
     },
     {
       key: "last", header: t("saUsers.colLastLogin"),
@@ -355,7 +340,6 @@ function userColumns({ busyId, onAction, onChangeRole }: {
           {u.last_login_at ? formatDate(u.last_login_at) : t("saUsers.never")}
         </span>
       ),
-      csv: (u) => (u.last_login_at ? csvTimestamp(u.last_login_at) : t("saUsers.never")),
     },
     {
       key: "actions", header: "", label: "", align: "right",

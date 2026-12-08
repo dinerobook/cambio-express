@@ -14,7 +14,7 @@ import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
 // The platform-wide store list. Pinned: superadmin-only, server
-// search over name / slug / email (the mock filters like the server
+// search over name / slug / email (the server also matches the address, phone and logins) (the mock filters like the server
 // does), sort and paging in the URL, ErrorState with retry, and the
 // bulk action sends exactly the selected store ids.
 
@@ -123,6 +123,8 @@ describe("SuperadminStores", () => {
     expect(bravo).toHaveTextContent("Purge");
     expect(screen.getByText("3 stores")).toBeInTheDocument();
     expect(screen.getByText("Showing 1–3 of 3")).toBeInTheDocument();
+    // No CSV export on the Stores list (owner, 2026-12-07).
+    expect(screen.queryByRole("button", { name: /export/i })).not.toBeInTheDocument();
   });
 
   it("asks the server for newest stores first, 50 a page", () => {
@@ -134,14 +136,14 @@ describe("SuperadminStores", () => {
 
   it("searches on the server as you type, after two characters", async () => {
     renderPage();
-    await userEvent.type(screen.getByPlaceholderText(/Search name/), "brav");
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search stores" }), "brav");
     await waitFor(() => expect(screen.queryByText("Alpha")).not.toBeInTheDocument());
     expect(pageHook).toHaveBeenLastCalledWith(expect.objectContaining({ q: "brav", page: 1 }));
     expect(screen.getByText("Bravo")).toBeInTheDocument();
     expect(screen.getByText("1 store match")).toBeInTheDocument();
     expect(screen.getByTestId("search")).toHaveTextContent("q=brav");
-    await userEvent.clear(screen.getByPlaceholderText(/Search name/));
-    await userEvent.type(screen.getByPlaceholderText(/Search name/), "zzz");
+    await userEvent.clear(screen.getByRole("searchbox", { name: "Search stores" }));
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search stores" }), "zzz");
     expect(await screen.findByText("No stores match these filters.")).toBeInTheDocument();
   });
 
@@ -207,7 +209,7 @@ describe("SuperadminStores", () => {
   it("does not show 'select all' as checked when only a hidden store is selected", async () => {
     renderPage();
     await userEvent.click(screen.getByLabelText("Select Alpha"));
-    await userEvent.type(screen.getByPlaceholderText(/Search name/), "charlie");
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search stores" }), "charlie");
     await waitFor(() => expect(screen.queryByText("Alpha")).not.toBeInTheDocument());
     expect(screen.getByLabelText("Select Charlie")).not.toBeChecked();
     expect(screen.getByLabelText("Select all stores")).not.toBeChecked();
@@ -216,7 +218,7 @@ describe("SuperadminStores", () => {
   it("applies a bulk action only to the stores the search shows", async () => {
     renderPage();
     await userEvent.click(screen.getByLabelText("Select Alpha"));
-    await userEvent.type(screen.getByPlaceholderText(/Search name/), "charlie");
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search stores" }), "charlie");
     await waitFor(() => expect(screen.queryByText("Alpha")).not.toBeInTheDocument());
     expect(screen.queryByText(/selected$/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByLabelText("Select all stores"));

@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { AddressFields } from "../components/AddressFields";
+import { EMPTY_ADDRESS } from "../lib/address";
 
 import {
   saveCheckSettings, useCheckSettings, type CheckSettings, switchOffCheckDevice, useCheckDevice,
@@ -244,32 +246,30 @@ export default function CheckCashingSettings() {
                   onChange={(e) => setCtr("msb_registration", e.target.value)}
                 />
               </Field>
+              {/* The one US address block (components/AddressFields).
+                  The CTR stores the ZIP as 5 or 9 digits, no dash. */}
               <div className={styles.full}>
-                <Field label={t("checkCashing.street")}>
-                  <Input
-                    type="text" maxLength={100} value={form.ctr.street}
-                    onChange={(e) => setCtr("street", e.target.value)}
-                  />
-                </Field>
+                <AddressFields
+                  line2={false}
+                  value={{
+                    ...EMPTY_ADDRESS, address: form.ctr.street,
+                    city: form.ctr.city, state: form.ctr.state,
+                    zip_code: form.ctr.zip_code,
+                  }}
+                  onChange={(next) => setForm({
+                    ...form,
+                    ctr: {
+                      ...form.ctr, street: next.address.slice(0, 100),
+                      city: next.city.slice(0, 50), state: next.state,
+                      zip_code: digits(next.zip_code, 9),
+                    },
+                  })}
+                  errors={{
+                    state: stateInvalid ? t("checkCashing.stateInvalid") : undefined,
+                    zip_code: zipInvalid ? t("checkCashing.zipInvalid") : undefined,
+                  }}
+                />
               </div>
-              <Field label={t("checkCashing.city")}>
-                <Input
-                  type="text" maxLength={50} value={form.ctr.city}
-                  onChange={(e) => setCtr("city", e.target.value)}
-                />
-              </Field>
-              <Field label={t("checkCashing.state")} error={stateInvalid ? t("checkCashing.stateInvalid") : undefined}>
-                <Input
-                  type="text" maxLength={2} value={form.ctr.state}
-                  onChange={(e) => setCtr("state", e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
-                />
-              </Field>
-              <Field label={t("checkCashing.zip")} error={zipInvalid ? t("checkCashing.zipInvalid") : undefined}>
-                <Input
-                  type="text" inputMode="numeric" value={form.ctr.zip_code}
-                  onChange={(e) => setCtr("zip_code", digits(e.target.value, 9))}
-                />
-              </Field>
               <Field label={t("checkCashing.contactName")}>
                 <Input
                   type="text" maxLength={100} value={form.ctr.contact_name}
