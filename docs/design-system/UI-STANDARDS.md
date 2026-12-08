@@ -905,12 +905,12 @@ This is enforced by the kit, not by per-page checks:
   | Group | Store (admin, employee) | Platform (superadmin, staff) |
   |---|---|---|
   | **Dashboard** | a direct link | a direct link |
-  | The work | **MSB**, **Retail** | **Customers**: Stores, Tickets |
+  | The work | **MSB**, **Retail** | **Customers**: Stores |
   | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | Users, Staff |
   | **Money** | Bank accounts, Bank transactions, Bank rules | Billing |
   | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | — |
   | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | — |
-  | **Account** / **System** | Account: Notifications, My activity, Devices | System: Audit log, Announcements, Maintenance, Devices |
+  | **Account** / **System** | Account: Notifications, My activity, Devices | System: Tickets, Audit log, Announcements, Maintenance, Devices |
 
   There is no owner column: no owner role, no Owner overview (owner,
   2026-12-04, "a to z"). Whoever owns a store is its Admin.
@@ -922,8 +922,8 @@ This is enforced by the kit, not by per-page checks:
   - **Setup** is how the store is set up; **Account** is the
     person's own pages only. A store setting never goes in Account.
   - **System** is a platform login's last group, in Account's place
-    (owner, 2026-12-07): the platform's own pages (Audit log,
-    Announcements, Maintenance) plus the person's Devices. A new
+    (owner, 2026-12-07): the platform's own pages (Tickets, Audit
+    log, Announcements, Maintenance) plus the person's Devices. A new
     platform-wide page that is not a store, a person or money goes
     here.
   - The person's own **Settings** (Profile, Security) open from the

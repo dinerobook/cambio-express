@@ -214,7 +214,7 @@ Customers for the platform) · People · Money ·
 Reports · Setup · Account. People holds every login and every roles
 page; Setup holds store setup; Account is the person's own pages
 only. A platform login's last group is System instead of Account:
-Audit log, Announcements, Maintenance and Devices. A store's
+Tickets, Audit log, Announcements, Maintenance and Devices. A store's
 work is grouped by business: MSB (money services) and Retail
 (convenience store / gas station), each with its own reports
 (UI-STANDARDS §8). A new page belongs to
