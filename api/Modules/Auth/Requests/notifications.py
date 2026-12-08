@@ -51,6 +51,9 @@ class NotificationsResponse(BaseModel):
     daily_summary_applies:         bool
     high_variance_applies:         bool = False
     store_offline_applies:         bool = False
+    # Holds Billing at their store: the trial reminder is theirs when
+    # the store is on a trial (owner, 2026-12-08: a box decides).
+    billing_box:                   bool = False
     ticket_updates_applies:        bool = True
     role:                          str
 

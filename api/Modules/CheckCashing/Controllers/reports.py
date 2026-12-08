@@ -70,6 +70,10 @@ def check_report_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> CheckReportResponse:
+    # A report: Reports, on top of the check cashing scope (the box
+    # decides, owner 2026-12-08; cashers no longer reach it by URL).
+    from api.Modules.Auth.Services.principal import require_permission
+    require_permission(claims, "reports", "read")
     stores, home = _report_stores(db, claims)
     if store_id is not None:
         if store_id not in stores:

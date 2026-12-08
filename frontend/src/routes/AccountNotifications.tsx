@@ -126,7 +126,9 @@ export default function AccountNotifications() {
   }
 
   const trialApplies = data.trial_toggle_applies;
-  const trialNotApplicableNote = data.role === "admin"
+  // Holding Billing (not the role's name) makes the reminder theirs;
+  // then it is off only because the store is not on a trial.
+  const trialNotApplicableNote = data.billing_box
     ? t("notify.trialNaPaid")
     : t("notify.trialNaRole");
   const digestApplies = data.locked_day_digest_applies;

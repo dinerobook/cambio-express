@@ -28,7 +28,8 @@ import { useT } from "../i18n";
 
 export default function PurchaseInvoices() {
   const t = useT();
-  const canManage = hasPermission("catalog", "update");
+  const canManage = hasPermission("purchases", "update");
+  const canAdd = hasPermission("purchases", "create");
   // 300ms debounce + 2-char minimum via the shared URL-filter hook
   // (CLAUDE.md "Table search UX").
   const filters = useUrlFilterState({ q: "", vendor_id: "", status: "" }, {
@@ -161,7 +162,7 @@ export default function PurchaseInvoices() {
         }
         subtitle={t("inv.subtitle")}
         actions={
-          canManage ? (
+          canAdd ? (
             <ButtonLink to="/purchase-invoices/new" size="sm">
               {t("inv.add")}
             </ButtonLink>

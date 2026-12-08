@@ -126,7 +126,8 @@ def eligible_recipients(db: Session, store: Any) -> list[Any]:
     Mirrors the ``locked_day_digest.eligible_recipients`` query
     so a user opted out of one digest stays opted out of that
     one only — the two toggles are independent."""
-    return store_email_recipients(db, store, "notify_daily_summary")
+    from api.Modules.Auth.Services.notifications import DAILY_SUMMARY_ALERT_BOXES
+    return store_email_recipients(db, store, "notify_daily_summary", DAILY_SUMMARY_ALERT_BOXES)
 
 
 def stores_with_activity(db: Session, on_date: date) -> list[Any]:

@@ -759,9 +759,15 @@
                 "type": "null"
               }
             ]
+          },
+          "view": {
+            "const": "overview",
+            "title": "View",
+            "type": "string"
           }
         },
         "required": [
+          "view",
           "role",
           "today",
           "modules",
@@ -7866,7 +7872,7 @@
       },
       "DashboardPLMonth": {
         "additionalProperties": false,
-        "description": "The Monthly P&L tile (store Admins only).",
+        "description": "The Monthly P&L tile (the store's numbers view, with the\nMonthly P&L box).",
         "properties": {
           "days_entered": {
             "title": "Days Entered",
@@ -9831,9 +9837,15 @@
           },
           "totals": {
             "$ref": "#/components/schemas/EmployeeTotals"
+          },
+          "view": {
+            "const": "day",
+            "title": "View",
+            "type": "string"
           }
         },
         "required": [
+          "view",
           "role",
           "today",
           "modules",
@@ -15812,6 +15824,11 @@
         "additionalProperties": false,
         "description": "Per-user notification preferences.\n\nThree ``*_applies`` flags tell the SPA when a toggle is\ninteractive vs. greyed-out informational:\n\n  * ``trial_toggle_applies`` \u2014 True only for admins\n    of a store currently in active / expiring-soon / grace\n    trial state.\n  * ``locked_day_digest_applies`` \u2014 True only for admins\n    (employees don't receive the digest by design).\n  * ``daily_summary_applies`` \u2014 same as the locked-day digest:\n    admins only.",
         "properties": {
+          "billing_box": {
+            "default": false,
+            "title": "Billing Box",
+            "type": "boolean"
+          },
           "daily_summary_applies": {
             "title": "Daily Summary Applies",
             "type": "boolean"
@@ -43217,7 +43234,7 @@
     },
     "/dashboard/summary": {
       "get": {
-        "description": "Role-shaped landing payload for /app/dashboard.\n\nReturns `{role, ...payload}` so the SPA can branch on `role`\nand render the matching component without a second round-trip.",
+        "description": "The landing payload for /app/dashboard, chosen by box, never\nby the login's role name (owner, 2026-12-08): the store's\nnumbers (``dashboard_overview.read``) or \"my day\"\n(``dashboard.read``). Returns ``{view, ...payload}`` so the SPA\nrenders the matching panel without a second round-trip. Each\nsection inside is gated on its own box too.",
         "operationId": "dashboard_summary_dashboard_summary_get",
         "parameters": [
           {
@@ -43260,10 +43277,10 @@
                 "schema": {
                   "discriminator": {
                     "mapping": {
-                      "admin": "#/components/schemas/AdminDashboard",
-                      "employee": "#/components/schemas/EmployeeDashboard"
+                      "day": "#/components/schemas/EmployeeDashboard",
+                      "overview": "#/components/schemas/AdminDashboard"
                     },
-                    "propertyName": "role"
+                    "propertyName": "view"
                   },
                   "oneOf": [
                     {
@@ -49035,7 +49052,7 @@
     },
     "/reports": {
       "get": {
-        "description": "Per-store report-center categories.\n\nTwo collections, kept fully separate (owner directive \u2014 MSB\nand back-office must not blur):\n  * ``msb`` (default) \u2014 the original money-services Report\n    Center (transfers, ACH, senders, P&L, logs & exports).\n  * ``store`` \u2014 the retail back-office center (day close,\n    lottery, price book, store accounting).\n\nAuth: any logged-in caller scoped to a store.",
+        "description": "Per-store report-center categories.\n\nTwo collections, kept fully separate (owner directive \u2014 MSB\nand back-office must not blur):\n  * ``msb`` (default) \u2014 the original money-services Report\n    Center (transfers, ACH, senders, P&L, logs & exports).\n  * ``store`` \u2014 the retail back-office center (day close,\n    lottery, price book, store accounting).\n\nAuth: the router's ``reports.read`` (whatever the role is\ncalled, owner 2026-12-08).",
         "operationId": "list_reports_route_reports_get",
         "parameters": [
           {

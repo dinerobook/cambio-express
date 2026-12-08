@@ -40,7 +40,7 @@ def test_admin_gets_the_store_dashboard(client, test_store_id):
     resp = _get(client, login_admin(client, test_store_id))
     assert resp.status_code == 200, resp.text
     body = resp.get_json()
-    assert body["role"] == "admin"
+    assert body["view"] == "overview"
     assert not _PLATFORM_KEYS & set(body)
 
 
@@ -50,6 +50,6 @@ def test_employee_gets_the_store_dashboard(test_store_id):
     resp = _get(c, jwt)
     assert resp.status_code == 200, resp.text
     body = resp.get_json()
-    assert body["role"] == "employee"
+    assert body["view"] == "day"
     assert not _PLATFORM_KEYS & set(body)
 

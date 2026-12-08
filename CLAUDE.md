@@ -166,7 +166,11 @@ is in the file named after the arrow.
     refused to it until listed in `api/Core/Permissions/accountant.py`.
     Every store capability is its own permission box, never a role
     check or a broader area, and nobody at a store is given a box
-    the store's Admin does not hold (Auth INVARIANTS).
+    the store's Admin does not hold (Auth INVARIANTS). Access comes
+    from the boxes, never from the role's name: no store route, page
+    or sidebar link asks `role == "admin"` to decide (email alerts
+    also need their box, and go to Admins only until the owner says
+    otherwise).
     → `api/Modules/Auth/CLAUDE.md`
 19. **A store id from the client is a request, not a scope** — run it
     through `authorize_store_id(s)` (`api.Core.StoreScope`).

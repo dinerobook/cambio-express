@@ -56,6 +56,10 @@ export const TEST_ADMIN = {
     "register_connection.update", "payroll.update", "billing.update",
     "tv_display.read", "tv_display.update",
     "support_tickets.create", "support_tickets.read", "support_tickets.update",
+    // The dashboard's two boxes (owner, 2026-12-08).
+    "dashboard.read", "dashboard_overview.read",
+    // Purchase invoices, their own box (owner, 2026-12-08).
+    "purchases.create", "purchases.read", "purchases.update",
   ],
 };
 

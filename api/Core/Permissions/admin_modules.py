@@ -37,6 +37,7 @@ RESOURCE_MODULE: dict[str, str] = {
     "day_close": "module_day_close",
     "lottery": "module_lottery",
     "catalog": "module_price_book",
+    "purchases": "module_price_book",
     # Bank accounts.
     "bank_sync": "bank_sync",
     "bank_dismiss": "bank_sync",

@@ -13,13 +13,36 @@ from api.Modules.Auth.Models import User
 from api.Modules.Notifications.Services.new_sign_in import wants_new_sign_in
 
 
-def trial_toggle_applies(db: Session, user: User) -> bool:
-    """True when this user's role + store make the Trial-ending
-    reminder relevant — admin role on a store currently
-    in trial (``active`` / ``expiring_soon`` / ``grace``)."""
-    if user.role != "admin":
+def holds_at_own_store(user: User, *boxes: tuple[str, str]) -> bool:
+    """True when ``user`` is an Admin who holds every one of ``boxes``
+    at their own store: the people a store alert is sent to
+    (``store_email_recipients``; who else gets alerts is the owner's
+    call). The superadmin holds everything."""
+    if (user.role or "") == "superadmin":
+        return True
+    if user.store_id is None or (user.role or "") != "admin":
         return False
+    from api.Core.Permissions import resolve_user_grants
+    held = resolve_user_grants(int(user.id), str(user.role or ""), int(user.store_id))
+    return all(b in held for b in boxes)
+
+
+# Which box makes each store alert relevant. The same boxes pick its
+# recipients (``Notifications/Services/recipients.py``).
+TRIAL_ALERT_BOXES = (("billing", "update"),)
+LOCKED_DAY_ALERT_BOXES = (("daily_book", "update"), ("day_lock", "update"))
+DAILY_SUMMARY_ALERT_BOXES = (("reports", "read"),)
+MISSED_SHIFTS_ALERT_BOXES = (("payroll", "update"),)
+HIGH_VARIANCE_ALERT_BOXES = (("reports", "read"),)
+STORE_OFFLINE_ALERT_BOXES = (("register_connection", "update"),)
+
+
+def trial_toggle_applies(db: Session, user: User) -> bool:
+    """True when this user holds Billing at a store currently in
+    trial (``active`` / ``expiring_soon`` / ``grace``)."""
     if user.store_id is None:
+        return False
+    if not holds_at_own_store(user, *TRIAL_ALERT_BOXES):
         return False
     from api.Modules.Billing.Services import get_trial_status
     from api.Modules.Tenancy.Models import Store
@@ -30,18 +53,15 @@ def trial_toggle_applies(db: Session, user: User) -> bool:
 
 
 def locked_day_digest_applies(user: User) -> bool:
-    """True for admins — employees never receive the
-    digest so showing them an interactive toggle would be
-    misleading. Cross-checked against the eligibility filter in
-    ``Notifications.Services.locked_day_digest.eligible_recipients``."""
-    return bool(user.role == "admin")
+    """True for whoever holds Daily book Edit and Lock / unlock days
+    at their store: the people the digest is sent to
+    (``store_email_recipients``)."""
+    return holds_at_own_store(user, *LOCKED_DAY_ALERT_BOXES)
 
 
 def daily_summary_applies(user: User) -> bool:
-    """Same gating as the locked-day digest — admins only.
-    Cross-checked against
-    ``Notifications.Services.daily_summary.eligible_recipients``."""
-    return bool(user.role == "admin")
+    """True for whoever holds Reports at their store."""
+    return holds_at_own_store(user, *DAILY_SUMMARY_ALERT_BOXES)
 
 
 def get_notifications_payload(db: Session, user: User) -> dict[str, Any]:
@@ -91,8 +111,9 @@ def get_notifications_payload(db: Session, user: User) -> dict[str, Any]:
         "notify_store_offline_push": bool(
             getattr(user, "notify_store_offline_push", False),
         ),
-        "high_variance_applies":     user.role in ("admin", "superadmin"),
-        "store_offline_applies":     user.role in ("admin", "superadmin"),
+        "high_variance_applies":     holds_at_own_store(user, *HIGH_VARIANCE_ALERT_BOXES),
+        "store_offline_applies":     holds_at_own_store(user, *STORE_OFFLINE_ALERT_BOXES),
+        "billing_box":               holds_at_own_store(user, *TRIAL_ALERT_BOXES),
         "role":                      user.role or "",
     }
 

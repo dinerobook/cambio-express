@@ -187,8 +187,12 @@ describe("the back office Check cashing report", () => {
   });
 
   it("guards each path", () => {
-    signInAs({ permissions: READER });
+    // The report needs Reports AND check cashing View (owner,
+    // 2026-12-08: a report is a report).
+    signInAs({ permissions: [...READER, "reports.read"] });
     expect(canAccess("/reports/check-cashing")).toBe(true);
+    signInAs({ permissions: READER });
+    expect(canAccess("/reports/check-cashing")).toBe(false);
     expect(canAccess("/check-cashing/checks")).toBe(true);
     signInAs({ permissions: ["reports.read"] });
     expect(canAccess("/reports/check-cashing")).toBe(false);

@@ -41,7 +41,7 @@ def test_admin_summary_with_batches_and_bank_accounts(client, test_store_id):
         ))
         db.session.commit()
     data = _get(client, login_admin(client, test_store_id))
-    assert data["role"] == "admin"
+    assert data["view"] == "overview"
     assert data["recent_batches"][0]["ach_amount"] == 1500.0
     assert data["stripe_accounts"][0]["last4"] == "1234"
 
@@ -86,7 +86,7 @@ def test_employee_summary_rows_match_the_documented_shape(
     seed_transfer(test_store_id, test_admin_id, send_date=local_today(None))
     claims = {"role": "admin", "store_id": test_store_id, "sub": str(test_admin_id)}
     with db_session():
-        body = {"role": "employee",
+        body = {"view": "day", "role": "employee",
                 **_employee_summary(db.session, test_store_id, claims)}
     assert len(body["today_transfers"]) == 1
     import json

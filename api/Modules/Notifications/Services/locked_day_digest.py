@@ -53,7 +53,8 @@ def eligible_recipients(db: Session, store: Any) -> list[Any]:
     """Users who should get the digest for this store: its admins
     (``store_email_recipients``) with `email` set and
     `notify_locked_day_digest=True`."""
-    return store_email_recipients(db, store, "notify_locked_day_digest")
+    from api.Modules.Auth.Services.notifications import LOCKED_DAY_ALERT_BOXES
+    return store_email_recipients(db, store, "notify_locked_day_digest", LOCKED_DAY_ALERT_BOXES)
 
 
 def run(session: Session, report: Any, base_url: str | None = None) -> int:

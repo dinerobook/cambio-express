@@ -16,9 +16,11 @@ export function emptyMatrix(
   return m;
 }
 
-/** HR & payroll: run the time clock, see the roster — nothing else. */
+/** HR & payroll: run the time clock, see the roster, and "my day"
+ *  on the dashboard — nothing else. */
 export function hrMatrix(resources: string[], actions: string[]): PermMatrix {
   const m = emptyMatrix(resources, actions);
+  if (m.dashboard) m.dashboard.read = true;
   if (m.time_clock) for (const a of actions) m.time_clock[a] = true;
   if (m.users) m.users.read = true;
   return m;

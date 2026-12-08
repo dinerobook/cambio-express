@@ -191,15 +191,26 @@ def test_invoice_list_filters_and_delete(client, test_store_id):
     ).status_code == 404
 
 
-def test_employee_reads_but_cannot_manage_invoices(client, test_store_id):
+def test_invoices_are_the_purchases_box_not_the_price_book(client, test_store_id):
+    """Owner, 2026-12-08: vendor costs are their own box. An Employee
+    with today's defaults (Price book View) sees none; one given
+    Purchases View reads them but cannot add one."""
     h = _admin(client, test_store_id)
     vendor = _mk_vendor(client, h)
     emp, etok = make_employee_client(test_store_id)
     eh = _headers(etok)
     assert emp.get(
         "/api/v2/catalog/invoices", headers=eh,
+    ).status_code == 403
+    reader, rtok = make_employee_client(
+        test_store_id, username_suffix="pi_reader",
+        permissions={"purchases": {"read": True}},
+    )
+    rh = _headers(rtok)
+    assert reader.get(
+        "/api/v2/catalog/invoices", headers=rh,
     ).status_code == 200
-    assert emp.post("/api/v2/catalog/invoices", headers=eh, json={
+    assert reader.post("/api/v2/catalog/invoices", headers=rh, json={
         "vendor_id": vendor["id"], "invoice_number": "NOPE",
         "invoice_date": "2026-08-22",
     }).status_code == 403

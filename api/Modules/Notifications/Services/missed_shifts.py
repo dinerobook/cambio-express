@@ -106,7 +106,8 @@ def eligible_recipients(db: Session, store: Any) -> list[Any]:
     info) overlap.  Splitting into its own column is a
     follow-up if operators ask.
     """
-    return store_email_recipients(db, store, "notify_daily_summary")
+    from api.Modules.Auth.Services.notifications import MISSED_SHIFTS_ALERT_BOXES
+    return store_email_recipients(db, store, "notify_daily_summary", MISSED_SHIFTS_ALERT_BOXES)
 
 
 def _employee_name(db: Session, store_employee_id: int) -> str:

@@ -41,6 +41,8 @@ HR_ONLY = {
     "time_clock": {"create": True, "read": True,
                    "update": True, "delete": True},
     "users": {"read": True},
+    # "My day" on the dashboard is its own box (owner, 2026-12-08).
+    "dashboard": {"read": True},
 }
 
 
@@ -363,7 +365,7 @@ def test_dashboard_hides_numbers_for_restricted_user(
         summary = client.get(
             "/api/v2/dashboard/summary", headers=_headers(token),
         ).get_json()
-        assert summary["role"] == "employee"
+        assert summary["view"] == "day"
         assert summary["day_close"] is None
         assert summary["lottery"] is None
         assert summary["today_transfers"] == []
@@ -383,7 +385,11 @@ def test_dashboard_hides_numbers_for_restricted_admin(
     uid = _mk_store_user(
         test_store_id, "r1_amber_admin", role="admin",
     )
-    set_user_permissions(test_store_id, uid, HR_ONLY)
+    # The store's numbers view is its own box; the overlay keeps it so
+    # the test still sees each block hidden on its own box.
+    set_user_permissions(test_store_id, uid, {
+        **HR_ONLY, "dashboard_overview": {"read": True},
+    })
     try:
         token = login_employee(
             client, test_store_id, "r1_amber_admin",
@@ -392,7 +398,7 @@ def test_dashboard_hides_numbers_for_restricted_admin(
         summary = client.get(
             "/api/v2/dashboard/summary", headers=_headers(token),
         ).get_json()
-        assert summary["role"] == "admin"
+        assert summary["view"] == "overview"
         assert summary["sales"] is None
         assert summary["purchases"] is None
         assert summary["day_close"] is None

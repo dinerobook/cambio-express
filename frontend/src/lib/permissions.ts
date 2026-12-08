@@ -24,6 +24,12 @@ export function hasPermission(resource: string, action: string): boolean {
  * nothing else on the row.
  */
 export const RESOURCE_ACTIONS: Record<string, string[]> = {
+  // The dashboard (owner, 2026-12-08): "my day" and the store's
+  // numbers, each one View box.
+  dashboard: ["read"],
+  dashboard_overview: ["read"],
+  // Purchase invoices: no delete.
+  purchases: ["create", "read", "update"],
   day_lock: ["update"],
   // "Dismiss bank transactions" (already handled): Admin by default.
   bank_dismiss: ["update"],

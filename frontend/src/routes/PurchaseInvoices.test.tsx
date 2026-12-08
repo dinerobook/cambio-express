@@ -15,7 +15,7 @@ import { englishLeftovers } from "../test/i18n";
 
 // Vendor invoice log. Pinned: rows render with money via fmtMoney2,
 // Mark paid / Reopen flip the status (paid carries a paid_on date),
-// the add / row actions are hidden without catalog.update, and a
+// the add / row actions are hidden without purchases.update, and a
 // failed load shows ErrorState with Retry.
 
 const updateInvoice = vi.fn();
@@ -117,8 +117,8 @@ describe("PurchaseInvoices", () => {
     expect(await screen.findByText("invoice form")).toBeInTheDocument();
   });
 
-  it("hides Add and the row actions without catalog.update", () => {
-    setCurrentIdentity({ ...TEST_ADMIN, role: "employee", permissions: ["catalog.read"] });
+  it("hides Add and the row actions without purchases.update", () => {
+    setCurrentIdentity({ ...TEST_ADMIN, role: "employee", permissions: ["purchases.read"] });
     renderPage();
     expect(screen.queryByRole("link", { name: "+ Add invoice" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark paid" })).not.toBeInTheDocument();
@@ -177,7 +177,7 @@ describe("PurchaseInvoices", () => {
   });
 
   it("a reader's rows do not open the edit form", () => {
-    setCurrentIdentity({ ...TEST_ADMIN, role: "employee", permissions: ["catalog.read"] });
+    setCurrentIdentity({ ...TEST_ADMIN, role: "employee", permissions: ["purchases.read"] });
     renderPage();
     expect(screen.queryByRole("button", { name: "Open invoice INV-100" })).not.toBeInTheDocument();
   });

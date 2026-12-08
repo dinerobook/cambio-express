@@ -194,6 +194,8 @@ NO_DAY_CLOSE_READ = {
     "day_close": {
         "create": False, "read": False, "update": False, "delete": False,
     },
+    # "My day" on the dashboard is its own box (owner, 2026-12-08).
+    "dashboard": {"read": True},
 }
 
 
