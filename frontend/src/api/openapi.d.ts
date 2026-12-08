@@ -6485,7 +6485,7 @@ export interface paths {
         /**
          * List Users Route
          * @description Every store login across all stores, with search + filters:
-         *     the Users page's Stores tab. The superadmin and staff logins are
+         *     the Users page's Users tab. The superadmin and staff logins are
          *     on its Team tab (``/superadmin/staff``), for everyone (owner,
          *     2026-12-05: one Users page).
          */
@@ -16310,9 +16310,7 @@ export interface components {
         /**
          * StaffAreasResponse
          * @description Every staff permission, grouped, plus what the caller may hand
-         *     out (``mine``; every grant for the superadmin). The Store tab:
-         *     every store permission (``store_areas``, in the store grid's
-         *     order) and the caller's own Store boxes (``mine_store``).
+         *     out (``mine``; every grant for the superadmin).
          */
         StaffAreasResponse: {
             /** Groups */
@@ -16321,10 +16319,6 @@ export interface components {
             is_superadmin: boolean;
             /** Mine */
             mine: string[];
-            /** Mine Store */
-            mine_store: string[];
-            /** Store Areas */
-            store_areas: components["schemas"]["StaffAreaRow"][];
         };
         /**
          * StaffCreateRequest
@@ -16392,22 +16386,17 @@ export interface components {
             members: number;
             /** Name */
             name: string;
-            /** Store Grants */
-            store_grants: string[];
         };
         /**
          * StaffRoleWriteRequest
-         * @description ``grants`` are ``area.action`` strings (``sa_stores.read``);
-         *     ``store_grants`` the Store tab's (``daily_book.read``). Leaving
-         *     ``store_grants`` out keeps the role's Store tab as it is.
+         * @description ``grants`` are ``area.action`` strings (``sa_stores.read``).
+         *     A staff role holds only platform permissions (owner, 2026-12-07).
          */
         StaffRoleWriteRequest: {
             /** Grants */
             grants?: string[];
             /** Name */
             name: string;
-            /** Store Grants */
-            store_grants?: string[] | null;
         };
         /** StaffRow */
         StaffRow: {

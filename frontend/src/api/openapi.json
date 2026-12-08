@@ -21214,7 +21214,7 @@
       },
       "StaffAreasResponse": {
         "additionalProperties": false,
-        "description": "Every staff permission, grouped, plus what the caller may hand\nout (``mine``; every grant for the superadmin). The Store tab:\nevery store permission (``store_areas``, in the store grid's\norder) and the caller's own Store boxes (``mine_store``).",
+        "description": "Every staff permission, grouped, plus what the caller may hand\nout (``mine``; every grant for the superadmin).",
         "properties": {
           "groups": {
             "items": {
@@ -21233,27 +21233,11 @@
             },
             "title": "Mine",
             "type": "array"
-          },
-          "mine_store": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Mine Store",
-            "type": "array"
-          },
-          "store_areas": {
-            "items": {
-              "$ref": "#/components/schemas/StaffAreaRow"
-            },
-            "title": "Store Areas",
-            "type": "array"
           }
         },
         "required": [
           "groups",
           "mine",
-          "store_areas",
-          "mine_store",
           "is_superadmin"
         ],
         "title": "StaffAreasResponse",
@@ -21419,20 +21403,12 @@
           "name": {
             "title": "Name",
             "type": "string"
-          },
-          "store_grants": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Store Grants",
-            "type": "array"
           }
         },
         "required": [
           "id",
           "name",
           "grants",
-          "store_grants",
           "members",
           "created_by_name",
           "can_delete",
@@ -21443,7 +21419,7 @@
       },
       "StaffRoleWriteRequest": {
         "additionalProperties": false,
-        "description": "``grants`` are ``area.action`` strings (``sa_stores.read``);\n``store_grants`` the Store tab's (``daily_book.read``). Leaving\n``store_grants`` out keeps the role's Store tab as it is.",
+        "description": "``grants`` are ``area.action`` strings (``sa_stores.read``).\nA staff role holds only platform permissions (owner, 2026-12-07).",
         "properties": {
           "grants": {
             "items": {
@@ -21458,21 +21434,6 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
-          },
-          "store_grants": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "maxItems": 200,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Store Grants"
           }
         },
         "required": [
@@ -57336,7 +57297,7 @@
     },
     "/superadmin/users": {
       "get": {
-        "description": "Every store login across all stores, with search + filters:\nthe Users page's Stores tab. The superadmin and staff logins are\non its Team tab (``/superadmin/staff``), for everyone (owner,\n2026-12-05: one Users page).",
+        "description": "Every store login across all stores, with search + filters:\nthe Users page's Users tab. The superadmin and staff logins are\non its Team tab (``/superadmin/staff``), for everyone (owner,\n2026-12-05: one Users page).",
         "operationId": "list_users_route_superadmin_users_get",
         "parameters": [
           {

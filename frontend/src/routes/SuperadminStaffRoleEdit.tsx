@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -9,7 +9,7 @@ import { PermissionMatrixTable } from "../components/PermissionMatrixTable";
 import { PageCrumbs } from "../components/PageCrumbs";
 import {
   Alert, Button, Card, ErrorState, Field, FormActions, Input, Loading,
-  PageHeader, PageShell, TabsBar, TabsButton, useToast,
+  PageHeader, PageShell, useToast,
 } from "../components/ui";
 import { canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
@@ -22,10 +22,9 @@ import styles from "./RoleEdit.module.css";
 // /app/superadmin/staff/roles/:roleId — one staff role ("new" makes
 // one): its name and the superadmin features it allows.
 //
-// Two tabs (owner, 2026-12-02): Platform, the superadmin features;
-// Store, what a member may do while signed in as a store user. There
-// they get only what that user may do AND what the Store tab allows.
-// The tab is in the URL (?tab=store), so it can be linked.
+// Platform permissions only (owner, 2026-12-07: "new role mein srif
+// platform ki hi permission dikhe store ki nahi hata do edit mein se
+// bhi"). A member signed in as a store user may do what that user may.
 //
 // A staff user sees and ticks only the boxes they hold themselves;
 // a role's other boxes stay exactly as they are (the server keeps
@@ -59,20 +58,9 @@ export default function SuperadminStaffRoleEdit() {
   const id = isNew ? null : Number(roleId);
   const areas = useStaffAreas();
   const role = useStaffRole(id);
-  const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "store" ? "store" : "platform";
-  function pickTab(next: "platform" | "store") {
-    setParams((p) => {
-      const n = new URLSearchParams(p);
-      if (next === "store") n.set("tab", "store");
-      else n.delete("tab");
-      return n;
-    }, { replace: true });
-  }
 
   const [name, setName] = useState("");
   const [matrix, setMatrix] = useState<Matrix>({});
-  const [storeMatrix, setStoreMatrix] = useState<Matrix>({});
   const [baseline, setBaseline] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,44 +68,34 @@ export default function SuperadminStaffRoleEdit() {
 
   useEffect(() => {
     if (isNew) {
-      setBaseline(JSON.stringify({ name: "", grants: [], store: [] })); // eslint-disable-line react-hooks/set-state-in-effect -- a new role starts empty
+      setBaseline(JSON.stringify({ name: "", grants: [] })); // eslint-disable-line react-hooks/set-state-in-effect -- a new role starts empty
       return;
     }
     if (!role.data) return;
     const r = role.data.role;
     setName(r.name);
     setMatrix(toMatrix(r.grants));
-    setStoreMatrix(toMatrix(r.store_grants));
-    setBaseline(JSON.stringify({ name: r.name, grants: r.grants, store: r.store_grants }));
+    setBaseline(JSON.stringify({ name: r.name, grants: r.grants }));
   }, [isNew, role.data]);
 
   const mine = useMemo(() => new Set(areas.data?.mine ?? []), [areas.data]);
-  const mineStore = useMemo(() => new Set(areas.data?.mine_store ?? []), [areas.data]);
   const isSuperadmin = areas.data?.is_superadmin ?? false;
   const available = (area: string, action: string) =>
     isSuperadmin || mine.has(`${area}.${action}`);
-  const availableStore = (resource: string, action: string) =>
-    isSuperadmin || mineStore.has(`${resource}.${action}`);
 
   const allAreas = (areas.data?.groups ?? []).flatMap((g) => g.areas.map((a) => a.area));
-  const allStore = (areas.data?.store_areas ?? []).map((a) => a.area);
   // A staff user sees only the areas they hold something in.
   const shown = allAreas.filter((a) => ACTIONS.some((act) => available(a, act)));
-  const shownStore = allStore.filter((r) => ACTIONS.some((act) => availableStore(r, act)));
   const hiddenCount = toGrants(matrix).filter((g) => {
     const [a, act] = g.split(".");
     return !available(a, act);
-  }).length + toGrants(storeMatrix).filter((g) => {
-    const [r, act] = g.split(".");
-    return !availableStore(r, act);
   }).length;
 
   const isMine = role.data?.role.is_mine ?? false;
   const readOnly = isMine || !canDo(isNew ? "sa_staff_roles.create" : "sa_staff_roles.update");
   const grants = toGrants(matrix);
-  const storeGrants = toGrants(storeMatrix);
   const isDirty = baseline !== ""
-    && JSON.stringify({ name: name.trim(), grants, store: storeGrants }) !== baseline;
+    && JSON.stringify({ name: name.trim(), grants }) !== baseline;
   const guard = useUnsavedGuard(isDirty && !busy);
 
   function backToList() {
@@ -129,13 +107,6 @@ export default function SuperadminStaffRoleEdit() {
     setMatrix((m) => ({ ...m, [area]: toggleMatrixCell(m[area], action, area) }));
   }
 
-  function toggleStore(resource: string, action: string) {
-    if (readOnly || !availableStore(resource, action)) return;
-    setStoreMatrix((m) => ({
-      ...m, [resource]: toggleMatrixCell(m[resource], action, resource),
-    }));
-  }
-
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setTried(true);
@@ -144,13 +115,11 @@ export default function SuperadminStaffRoleEdit() {
     setError(null);
     try {
       const saved = isNew
-        ? await createStaffRole(name.trim(), grants, storeGrants)
-        : await updateStaffRole(id as number, name.trim(), grants, storeGrants);
+        ? await createStaffRole(name.trim(), grants)
+        : await updateStaffRole(id as number, name.trim(), grants);
       qc.setQueryData(STAFF_KEYS.role(saved.role.id), saved);
       await qc.invalidateQueries({ queryKey: STAFF_KEYS.roles });
-      setBaseline(JSON.stringify({
-        name: saved.role.name, grants: saved.role.grants, store: saved.role.store_grants,
-      }));
+      setBaseline(JSON.stringify({ name: saved.role.name, grants: saved.role.grants }));
       toast({
         message: isNew
           ? t("staffRoles.created", { name: saved.role.name })
@@ -205,42 +174,17 @@ export default function SuperadminStaffRoleEdit() {
                   : t("staffRoles.onlyYours")}
               </Alert>
             )}
-            <TabsBar>
-              <TabsButton active={tab === "platform"} onClick={() => pickTab("platform")}>
-                {t("staffRoles.tabPlatform")}
-              </TabsButton>
-              <TabsButton active={tab === "store"} onClick={() => pickTab("store")}>
-                {t("staffRoles.tabStore")}
-              </TabsButton>
-            </TabsBar>
-            {tab === "platform" ? (
-              <PermissionMatrixTable
-                resources={shown}
-                actions={ACTIONS}
-                checked={(r, a) => matrix[r]?.[a] ?? false}
-                onToggle={toggle}
-                disabled={busy || readOnly}
-                available={available}
-                resourceHeader={t("staffRoles.feature")}
-                ariaContext={title}
-                grouped
-              />
-            ) : (
-              <>
-                <p className={styles.muted}>{t("staffRoles.storeTabNote")}</p>
-                <PermissionMatrixTable
-                  resources={shownStore}
-                  actions={ACTIONS}
-                  checked={(r, a) => storeMatrix[r]?.[a] ?? false}
-                  onToggle={toggleStore}
-                  disabled={busy || readOnly}
-                  available={availableStore}
-                  resourceHeader={t("staffRoles.storeFeature")}
-                  ariaContext={`${title} · ${t("staffRoles.tabStore")}`}
-                  grouped
-                />
-              </>
-            )}
+            <PermissionMatrixTable
+              resources={shown}
+              actions={ACTIONS}
+              checked={(r, a) => matrix[r]?.[a] ?? false}
+              onToggle={toggle}
+              disabled={busy || readOnly}
+              available={available}
+              resourceHeader={t("staffRoles.feature")}
+              ariaContext={title}
+              grouped
+            />
           </div>
         </Card>
 

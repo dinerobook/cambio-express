@@ -5,9 +5,9 @@ sari permission ya missing permission banao". Nine things a store
 did rode on a broader permission area or on the login's role. Each
 is now its own area (``RBAC_RESOURCES``). An area that came out of an
 older one (``SPLITS``) starts with exactly the access the older one
-gave, for every role, store override, login, saved store role and
-staff role's Store tab, so the day the boxes arrive nobody can do
-more or less than the day before:
+gave, for every role, store override, login and saved store role,
+so the day the boxes arrive nobody can do more or less than the day
+before:
 
 - Departments, Chart of accounts, Fuel setup, Register connection
   came from Day close Edit.
@@ -113,9 +113,8 @@ def _split_casbin(session: Session) -> int:
 
 
 def _added(have: set[tuple[str, str]]) -> set[tuple[str, str]]:
-    """Grant pairs to add to a grants-only set (a saved store role,
-    a staff role's Store tab): only grants are stored there, so a
-    missing area is already off."""
+    """Grant pairs to add to a grants-only set (a saved store role):
+    only grants are stored there, so a missing area is already off."""
     mentioned = {resource for resource, _ in have}
     return {
         (new, action)
@@ -141,26 +140,6 @@ def _split_store_roles(session: Session) -> int:
     return changed
 
 
-def _split_staff_roles(session: Session) -> int:
-    """A staff role's Store tab (``store:<area>`` rows)."""
-    from api.Modules.Staff.Models import StaffRole, StaffRoleGrant
-    prefix = "store:"
-    changed = 0
-    for role in session.query(StaffRole).order_by(StaffRole.id).all():
-        have = {
-            (g.area[len(prefix):], g.action)
-            for g in role.grants if g.area.startswith(prefix)
-        }
-        add = _added(have)
-        for resource, action in sorted(add):
-            role.grants.append(
-                StaffRoleGrant(area=prefix + resource, action=action),
-            )
-        changed += bool(add)
-    session.flush()
-    return changed
-
-
 def split_store_boxes(
     session: Session, log: logging.Logger | None = None,
 ) -> bool:
@@ -173,7 +152,6 @@ def split_store_boxes(
     try:
         rows = _split_casbin(session)
         roles = _split_store_roles(session)
-        staff = _split_staff_roles(session)
         set_setting(session, MARKER, "1")  # commits it all together
     except Exception:
         session.rollback()
@@ -181,7 +159,7 @@ def split_store_boxes(
     reload_policy()
     (log or logging.getLogger("dinerobook")).info(
         "Store permission boxes: copied into %d permission sets, %d "
-        "store roles, %d staff roles", rows, roles, staff,
+        "store roles", rows, roles,
     )
     return True
 

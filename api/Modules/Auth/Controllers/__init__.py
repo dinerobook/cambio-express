@@ -331,6 +331,30 @@ def get_principal(
     return claims
 
 
+def _require_live_staff_impersonator(
+    db: Session, claims: dict[str, Any],
+) -> None:
+    """A staff member signed in as a store login keeps that session
+    only while they may still sign in as one, read live. (The staff
+    role's Store tab, which also checked this on every call, is gone:
+    owner, 2026-12-07.)"""
+    from api.Modules.Staff.Services import STAFF, staff_grants
+    by = claims.get("impersonated_by")
+    try:
+        staff = db.get(User, int(by)) if by is not None else None
+    except (TypeError, ValueError):
+        staff = None
+    if (
+        staff is None or staff.role != STAFF
+        or ("sa_impersonate", "update") not in staff_grants(db, staff)
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Your access to sign in as this login ended",
+            headers={"WWW-Authenticate": 'Bearer error="invalid"'},
+        )
+
+
 def _require_live_principal(db: Session, claims: dict[str, Any]) -> None:
     """A signed token is not enough: the person it names must still
     be who it says, and the session it belongs to must not have
@@ -343,6 +367,10 @@ def _require_live_principal(db: Session, claims: dict[str, Any]) -> None:
     on indexed columns:
 
     * the user row exists and is active;
+    * on a staff member's "sign in as" token, that staff login is
+      still active, still has a role and still holds "Sign in as a
+      store user" (``sa_impersonate``): disabling, deleting or
+      narrowing them ends the session on the next call;
     * the token's ``role`` is the row's role; a token for one of the
       person's further stores (``StoreMember``) must name a store
       they are still a member of, with the role they hold there;
@@ -367,6 +395,8 @@ def _require_live_principal(db: Session, claims: dict[str, Any]) -> None:
             status_code=401, detail="Account is no longer active",
             headers={"WWW-Authenticate": 'Bearer error="invalid"'},
         )
+    if claims.get("impersonator_role") == "staff":
+        _require_live_staff_impersonator(db, claims)
     role = str(claims.get("role") or "")
     token_store = claims.get("store_id")
     at_member_store = (
@@ -1093,7 +1123,6 @@ def session_status_route(
     is how the chrome catches up on the next shell load instead of
     showing a page the API will 403."""
     from api.Core.Permissions import permissions_for as _live_perms
-    from api.Modules.Staff.Services import limit_store_permissions
     from api.Modules.Billing.Services import store_gate_status
     from api.Modules.Billing.Services.feature_flags import (
         enabled_module_flags_for_user,
@@ -1129,11 +1158,11 @@ def session_status_route(
             if store is not None else ""
         ),
         "features": enabled_module_flags_for_user(db, store, user),
-        "permissions": limit_store_permissions(claims, _live_perms(
+        "permissions": _live_perms(
             str(claims.get("role") or ""),
             store_id=int(store_id) if store_id is not None else None,
             user_id=int(sub) if sub is not None else None,
-        )),
+        ),
         # Trial countdown for the topbar (W-1). Present for the WHOLE
         # trial, not just the last few days: "5 days left" on day two
         # sets an expectation, while something that appears near the
@@ -2310,7 +2339,6 @@ def _member_switch_store(
     so nothing is told about another store."""
     from api.Core.Audit import audit_operator
     from api.Modules.Auth.Services.members import role_at_store
-    from api.Modules.Staff.Services import limit_store_permissions
     from api.Modules.Tenancy.Models import Store
     role = role_at_store(db, user, store_id)
     store = db.get(Store, store_id) if role else None
@@ -2318,10 +2346,7 @@ def _member_switch_store(
         raise HTTPException(status_code=404, detail="Store not found")
     if not store_is_active(store):
         raise HTTPException(status_code=403, detail=STORE_DISABLED_MESSAGE)
-    perms = limit_store_permissions(
-        claims,
-        permissions_for(role, db, store_id=store.id, user_id=user.id),
-    )
+    perms = permissions_for(role, db, store_id=store.id, user_id=user.id)
     issuer = JWTIssuer(
         sub=user.id,
         role=role,

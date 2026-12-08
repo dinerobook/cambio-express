@@ -27,9 +27,7 @@ from api.Modules.Auth.Controllers import (
 from api.Modules.Auth.Models import User
 from api.Modules.Auth.Services import resolve_superadmin_user
 from api.Modules.Auth.Services.principal import revoke_refresh_tokens
-from api.Modules.Staff.Services import (
-    limit_store_permissions, platform_user, require_platform,
-)
+from api.Modules.Staff.Services import platform_user, require_platform
 from api.Core.Permissions.matrix_update import (
     NamedStorePermissionMatrix,
     PermissionMatrixBody, ResetRoleBody, apply_matrix_reset,
@@ -271,7 +269,7 @@ def list_users_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
     """Every store login across all stores, with search + filters:
-    the Users page's Stores tab. The superadmin and staff logins are
+    the Users page's Users tab. The superadmin and staff logins are
     on its Team tab (``/superadmin/staff``), for everyone (owner,
     2026-12-05: one Users page)."""
     _gate(db, claims, "sa_users", "read")
@@ -592,19 +590,15 @@ def impersonate_route(
             ),
         )
     sa = actor
-    # A staff user gets only what the login may do AND their role's
-    # Store tab allows; the server enforces it on every call
-    # (``has_permission``), this keeps the token's list the same.
+    # Superadmin and staff alike get what the login may do (owner,
+    # 2026-12-07: the staff role's Store tab is gone).
     issuer = JWTIssuer(
         sub=user.id,
         role=user.role or "employee",
         store_id=user.store_id,
-        permissions=limit_store_permissions(
-            {"impersonator_role": sa.role or "", "impersonated_by": sa.id},
-            permissions_for(
-                user.role or "employee", db,
-                store_id=user.store_id, user_id=user.id,
-            ),
+        permissions=permissions_for(
+            user.role or "employee", db,
+            store_id=user.store_id, user_id=user.id,
         ),
         full_name=user.full_name or "",
         username=user.username,

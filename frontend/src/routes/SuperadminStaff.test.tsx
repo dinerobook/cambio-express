@@ -32,8 +32,8 @@ vi.mock("../api/staff", async (importOriginal) => ({
   deleteStaff: (...a: unknown[]) => deleteStaff(...a),
 }));
 
-const SUPPORT = { id: 1, name: "Support", grants: ["sa_tickets.read"], store_grants: [], members: 1, created_by_name: "Owner", can_delete: false, is_mine: false };
-const BILLING = { id: 2, name: "Billing", grants: ["sa_billing.read"], store_grants: [], members: 0, created_by_name: "Owner", can_delete: true, is_mine: false };
+const SUPPORT = { id: 1, name: "Support", grants: ["sa_tickets.read"], members: 1, created_by_name: "Owner", can_delete: false, is_mine: false };
+const BILLING = { id: 2, name: "Billing", grants: ["sa_billing.read"], members: 0, created_by_name: "Owner", can_delete: true, is_mine: false };
 const ALI = {
   id: 10, username: "ali", full_name: "Ali Khan", email: "ali@staff.test", is_active: true,
   role_id: 1, role_name: "Support", created_by_name: "Owner", last_login_at: null, can_delete: true,

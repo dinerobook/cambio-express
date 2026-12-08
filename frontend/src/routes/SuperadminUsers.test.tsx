@@ -240,11 +240,11 @@ describe("SuperadminUsers", () => {
       .toBeInTheDocument();
   });
 
-  it("is the Stores tab of the one Users page, beside Team and Team roles", () => {
+  it("is the Users tab of the one Users page, beside Team and Team roles", () => {
     renderPage();
     expect(screen.getByRole("heading", { name: "Users" })).toBeInTheDocument();
     for (const [name, to] of [
-      ["Stores", "/superadmin/users"],
+      ["Users", "/superadmin/users"],
       ["Team", "/superadmin/staff"],
       ["Team roles", "/superadmin/staff/roles"],
     ]) {
@@ -295,7 +295,7 @@ describe("SuperadminUsers", () => {
 
     it("names the tabs in Spanish", () => {
       renderPage();
-      for (const name of ["Tiendas", "Equipo", "Roles del equipo"]) {
+      for (const name of ["Usuarios", "Equipo", "Roles del equipo"]) {
         expect(screen.getByRole("tab", { name })).toBeInTheDocument();
       }
       expect(englishLeftovers(document.body, ["users.tab."])).toEqual([]);
@@ -328,7 +328,7 @@ describe("SuperadminUsers as platform staff", () => {
 
   it("shows only the tabs the staff role opens", () => {
     renderPage();
-    expect(screen.getByRole("tab", { name: "Stores" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Users" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Team" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Team roles" })).not.toBeInTheDocument();
   });
