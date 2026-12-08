@@ -938,7 +938,6 @@ This is enforced by the kit, not by per-page checks:
   A page with parts of its own shows them as **route tabs** under its
   header (`components/SuperadminTabs.tsx`, `StaffTabs`), never as
   another sidebar item:
-  - Stores: All stores / Setup progress;
   - Billing: Overview / Discounts;
   - Staff: People / Roles.
 

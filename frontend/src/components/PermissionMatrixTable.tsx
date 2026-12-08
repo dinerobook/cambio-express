@@ -66,7 +66,6 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   sa_store_retention: "perm.sa_store_retention",
   sa_store_email: "perm.sa_store_email",
   sa_store_permissions: "perm.sa_store_permissions",
-  sa_setup_progress: "perm.sa_setup_progress",
   sa_users: "perm.sa_users",
   sa_user_active: "perm.sa_user_active",
   sa_user_2fa: "perm.sa_user_2fa",
@@ -139,7 +138,6 @@ export const RESOURCE_GROUPS: { title: MessageKey; resources: string[] }[] = [
       "sa_store_email",
       "sa_store_permissions",
       "sa_feature_flags",
-      "sa_setup_progress",
     ],
   },
   {

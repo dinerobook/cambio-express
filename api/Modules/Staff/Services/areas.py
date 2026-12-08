@@ -38,7 +38,6 @@ STAFF_AREA_GROUPS: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ..
         # removed (owner, 2026-12-04); the key stays so roles that
         # held the switch keep it.
         ("sa_feature_flags", SWITCH),
-        ("sa_setup_progress", (READ,)),
     )),
     ("people", (
         ("sa_users", (READ, UPDATE)),
@@ -102,48 +101,6 @@ def with_implied_read(grants: set[tuple[str, str]]) -> set[tuple[str, str]]:
     return out
 
 
-# ── The Store tab ─────────────────────────────────────────────
-#
-# A staff role has two tabs (owner, 2026-12-02): Platform (the areas
-# above) and Store (every store permission, the same grid a store's
-# own roles use). The Store tab is what the staff user may do while
-# signed in as a store login: they get only what that login may do
-# AND what this tab allows ("common"), never more than the tab.
-#
-# Store boxes live in the same grant table with this prefix on the
-# area ("store:daily_book" / "read"), so they can never meet a
-# platform area or a session's permission list.
-STORE_PREFIX = "store:"
-
-
-def store_actions(resource: str) -> tuple[str, ...]:
-    """The actions a store permission has; empty for an unknown one."""
-    from api.Core.Permissions import RBAC_RESOURCES, actions_for
-    if resource not in RBAC_RESOURCES:
-        return ()
-    return tuple(actions_for(resource))
-
-
-def store_areas() -> list[tuple[str, tuple[str, ...]]]:
-    """Every store permission, in the store grid's order."""
-    from api.Core.Permissions import RBAC_RESOURCES
-    return [(r, store_actions(r)) for r in RBAC_RESOURCES]
-
-
-def is_store_grant(resource: str, action: str) -> bool:
-    return action in store_actions(resource)
-
-
-def with_implied_store_read(
-    grants: set[tuple[str, str]],
-) -> set[tuple[str, str]]:
-    """The store grid's rule: any write implies View, except on a
-    single switch, which has no View."""
-    return grants | {
-        (r, READ) for r, _a in grants if READ in store_actions(r)
-    }
-
-
 def grant_strings(grants: set[tuple[str, str]]) -> list[str]:
     """``area.action`` strings, the form a session's permission list
     carries (``sa_stores.read``)."""
@@ -152,7 +109,6 @@ def grant_strings(grants: set[tuple[str, str]]) -> list[str]:
 
 __all__ = [
     "ALL_STAFF_GRANTS", "CREATE", "DELETE", "PAGE", "READ", "STAFF_AREAS",
-    "STAFF_AREA_GROUPS", "STORE_PREFIX", "SWITCH", "UPDATE", "grant_strings",
-    "is_grant", "is_store_grant", "store_actions", "store_areas",
-    "with_implied_read", "with_implied_store_read",
+    "STAFF_AREA_GROUPS", "SWITCH", "UPDATE", "grant_strings",
+    "is_grant", "with_implied_read",
 ]

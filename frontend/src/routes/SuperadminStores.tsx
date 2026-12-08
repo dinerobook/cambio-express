@@ -20,7 +20,6 @@ import {
   Select, useToast, type CsvColumn, type DataColumn,
 } from "../components/ui";
 import styles from "./SuperadminStores.module.css";
-import { StoresTabs } from "../components/SuperadminTabs";
 import { StoreFormModal } from "../components/StoreFormModal";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
@@ -117,7 +116,6 @@ export default function SuperadminStores() {
           </Button>
         )}
       />
-      <StoresTabs />
       {adding && <StoreFormModal onClose={() => setAdding(false)} />}
 
       {canBulk && selected.length > 0 && (
@@ -272,7 +270,7 @@ function storeColumns({ selectable, isSelected, allSelected, onToggle, onToggleA
 function storeCsvExtras(): CsvColumn<SuperadminStoreRow>[] {
   const t = translate;
   return [
-    { header: t("saSetup.colSlug"), csv: (r) => r.slug },
+    { header: t("saStores.colSlug"), csv: (r) => r.slug },
     { header: t("common.email"), csv: (r) => r.email },
     { header: t("saStores.colBillingCycle"), csv: (r) => billingCycleLabel(r.billing_cycle) },
   ];

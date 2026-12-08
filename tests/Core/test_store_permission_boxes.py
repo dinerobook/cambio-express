@@ -87,9 +87,8 @@ def _seed_old_world(store_id: int) -> dict[str, int]:
     """Rows as they stood before the boxes: the store's Employee row
     with Day close Edit, Team Edit, Settings and Time clock Edit; one
     login whose own rows turned Day close Edit off; a saved store role
-    and a staff role's Store tab with the old areas."""
+    with the old areas."""
     from api.Core.Permissions import _replace_subject_rows
-    from api.Modules.Staff.Models import StaffRole, StaffRoleGrant
     from api.Modules.Tenancy.Models import (
         StoreRole, StoreRolePermission, User,
     )
@@ -115,12 +114,8 @@ def _seed_old_world(store_id: int) -> dict[str, int]:
                 store_id=store_id, role_id=role.id,
                 resource=resource, action=action,
             ))
-        staff = StaffRole(name="Old helpdesk", created_by=None)
-        staff.grants.append(StaffRoleGrant(area="store:time_clock", action="update"))
-        staff.grants.append(StaffRoleGrant(area="store:settings", action="read"))
-        db.session.add(staff)
         db.session.commit()
-        ids = {"user": int(u.id), "role": int(role.id), "staff": int(staff.id)}
+        ids = {"user": int(u.id), "role": int(role.id)}
     # The limited login: Day close View only, on their own rows.
     _replace_subject_rows(str(store_id), {f"user:{ids['user']}": [
         ("day_close", "read"),
@@ -139,7 +134,6 @@ def _forget_marker() -> None:
 def test_the_copy_keeps_everyone_where_they_were(test_store_id):
     from api.Core.Permissions import check_permission, resolve_grants
     from api.Core.Permissions.split_resources import split_store_boxes
-    from api.Modules.Staff.Models import StaffRole
     from api.Modules.Tenancy.Models import StoreRole
     ids = _seed_old_world(test_store_id)
     _forget_marker()
@@ -177,12 +171,6 @@ def test_the_copy_keeps_everyone_where_they_were(test_store_id):
                 ("roles", "create"), ("roles", "update"),
                 ("roles", "delete")} <= have
         assert not any(r in ("payroll", "tv_display") for r, _ in have)
-        staff = db.session.get(StaffRole, ids["staff"])
-        assert staff is not None
-        grants = {(g.area, g.action) for g in staff.grants}
-        assert ("store:payroll", "update") in grants
-        assert ("store:tv_display", "read") in grants
-        assert ("store:tv_display", "update") not in grants
 
 
 def test_the_copy_runs_once(test_store_id):

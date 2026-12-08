@@ -61,7 +61,7 @@ permissions.
   - Edit reaches every item, except logins.
   - On the Team tab a staff user sees and manages only the staff
     below them.
-  - The Stores tab lists store logins only, for everyone.
+  - The Users tab lists store logins only, for everyone.
 - **Nobody deletes themselves.** Deleting a staff login deletes the
   staff below it, down the chain. Each is marked `deleted_at`, signed
   out, and has its username and email freed; the row stays so the
@@ -81,24 +81,19 @@ permissions.
   - A staff user signs in only as store logins.
   - The token carries `impersonator_role`, and audit rows say
     "(via staff <name>)".
-- **Two tabs on a staff role** (owner, 2026-12-02): **Platform** (the
-  `sa_*` areas) and **Store** (every store permission, the store
-  grid's list, `store_areas()`).
-  - The Store tab is what a member may do while signed in as a store
-    login. They get only what that login may do AND what the tab
-    allows ("common"), never more than the tab.
-  - Enforced on every call in `has_permission`
-    (`api/Modules/Auth/Services/principal.py`) through
-    `impersonation_store_limit`, read live: unticking a box bites on
-    the next request. The token, session-status and switch-store
-    lists go through `limit_store_permissions` so the SPA shows the
-    same.
-  - Store boxes are rows in `platform_staff_role_grant` with the area
-    prefixed `store:` (`store:daily_book` / `read`); they never reach
-    a staff login's own session.
-  - The ceiling covers both tabs. A PUT without `store_grants` keeps
-    the Store tab as it is.
-  - The superadmin's own sign-in has no Store limit.
+- **A staff role holds platform permissions only** (owner,
+  2026-12-07: "new role mein srif platform ki hi permission dikhe
+  store ki nahi hata do edit mein se bhi"). The role editor has no
+  tabs, and `store_grants` is refused (422).
+  - A staff user signed in as a store login may do what that login
+    may, the same as the superadmin. The Store tab of 2026-12-02,
+    which limited them to "that login AND the tab", is gone.
+  - That session ends on the next call once the staff member is
+    disabled, deleted, or their role loses `sa_impersonate`
+    (`_require_live_staff_impersonator`, Auth controllers).
+  - A role saved back then may still hold `store:<area>` rows in
+    `platform_staff_role_grant`. `role_grants` ignores them, nothing
+    reads them, and the role's next save drops them.
 - **No support role.** The old tickets-only `support` logins become
   staff at boot with a role holding Tickets view and reply
   (`Services/support_conversion.py`, Auth INVARIANTS). Ticket emails

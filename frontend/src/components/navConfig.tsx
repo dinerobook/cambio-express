@@ -219,7 +219,7 @@ export const NAV: NavGroup[] = [
     roles: ["superadmin", "staff"],
     icon: iconPlatform(),
     items: [
-      { to: "/superadmin/stores",  label: "Stores",  alt: ["/superadmin/setup-progress"], icon: iconPlatform(), desc: "Every store, and which are stuck in setup." },
+      { to: "/superadmin/stores",  label: "Stores",  icon: iconPlatform(), desc: "Every store on the platform." },
     ],
   },
   {

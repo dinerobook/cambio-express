@@ -36,25 +36,14 @@ const GROUPS = [
   ] },
   { group: "insight", areas: [{ area: "sa_billing", actions: ["read"] }] },
 ];
-const STORE_AREAS = [
-  { area: "transfers", actions: ["create", "read", "update", "delete"] },
-  { area: "daily_book", actions: ["create", "read", "update", "delete"] },
-];
-const ALL_STORE = STORE_AREAS.flatMap((a) => a.actions.map((x) => `${a.area}.${x}`));
-
-function areasOf(mine: string[], isSuperadmin: boolean, mineStore: string[] = []) {
-  return {
-    groups: GROUPS, mine, is_superadmin: isSuperadmin,
-    store_areas: STORE_AREAS, mine_store: isSuperadmin ? ALL_STORE : mineStore,
-  };
+function areasOf(mine: string[], isSuperadmin: boolean) {
+  return { groups: GROUPS, mine, is_superadmin: isSuperadmin };
 }
 
-function detail(
-  grants: string[], over: Record<string, unknown> = {}, storeGrants: string[] = [],
-) {
+function detail(grants: string[], over: Record<string, unknown> = {}) {
   return {
     role: {
-      id: 5, name: "Mesa", grants, store_grants: storeGrants, members: 1,
+      id: 5, name: "Mesa", grants, members: 1,
       created_by_name: "Owner",
       can_delete: false, is_mine: false, ...over,
     },
@@ -98,7 +87,7 @@ describe("SuperadminStaffRoleEdit", () => {
     expect(screen.queryByRole("checkbox", { name: /^View — Freeze or unfreeze a store/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Create role" }));
     await waitFor(() => expect(createStaffRole).toHaveBeenCalledWith(
-      "Store desk", ["sa_stores.read", "sa_stores.update"], [],
+      "Store desk", ["sa_stores.read", "sa_stores.update"],
     ));
     expect(await screen.findByText("Roles list")).toBeInTheDocument();
   });
@@ -121,30 +110,17 @@ describe("SuperadminStaffRoleEdit", () => {
     expect(screen.queryByRole("checkbox", { name: /^Edit — Stores/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("checkbox", { name: /^View — Stores/ }));
     await userEvent.click(screen.getByRole("button", { name: "Save role" }));
-    await waitFor(() => expect(updateStaffRole).toHaveBeenCalledWith(5, "Mesa", ["sa_billing.read"], []));
+    await waitFor(() => expect(updateStaffRole).toHaveBeenCalledWith(5, "Mesa", ["sa_billing.read"]));
   });
 
-  it("has a Store tab: what members may do signed in as a store user", async () => {
-    updateStaffRole.mockResolvedValue(detail(["sa_stores.read"], {}, ["daily_book.read", "daily_book.update"]));
+  it("shows platform permissions only, with no Store tab (owner, 2026-12-07)", async () => {
+    renderAt("/superadmin/staff/roles/new");
+    expect(await screen.findByRole("checkbox", { name: /^View — Stores/ })).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /MSB daily book|Money transfers/ })).not.toBeInTheDocument();
     renderAt("/superadmin/staff/roles/5");
-    await userEvent.click(await screen.findByRole("tab", { name: "Store" }));
-    expect(screen.getByText(/signed in as a store user/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("checkbox", { name: /^Edit — MSB daily book/ }));
-    expect(screen.getByRole("checkbox", { name: /^View — MSB daily book/ })).toBeChecked();
-    await userEvent.click(screen.getByRole("button", { name: "Save role" }));
-    await waitFor(() => expect(updateStaffRole).toHaveBeenCalledWith(
-      5, "Mesa", ["sa_stores.read"], ["daily_book.read", "daily_book.update"],
-    ));
-  });
-
-  it("shows a staff user only the Store boxes they hold", async () => {
-    signInAs({ role: "staff", store_id: null, permissions: ["sa_staff_roles.read", "sa_staff_roles.update"] });
-    fetchAreas.mockResolvedValue(areasOf(["sa_staff_roles.read", "sa_staff_roles.update"], false, ["daily_book.read"]));
-    fetchRole.mockResolvedValue(detail([], {}, ["transfers.read"]));
-    renderAt("/superadmin/staff/roles/5?tab=store");
-    expect(await screen.findByRole("checkbox", { name: /^View — MSB daily book/ })).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox", { name: /— Money transfers/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/This role also has 1 permission you don't have/)).toBeInTheDocument();
+    expect(await screen.findByText("Ali Khan")).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
   });
 
   it("never lets anyone edit their own role", async () => {

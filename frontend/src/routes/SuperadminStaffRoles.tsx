@@ -94,7 +94,7 @@ export default function SuperadminStaffRoles() {
             { key: "people", header: t("staffRoles.colPeople"), align: "right", render: (r) => fmtNumber(r.members) },
             {
               key: "perms", header: t("staffRoles.colPermissions"), align: "right",
-              render: (r) => fmtNumber(r.grants.length + (r.store_grants?.length ?? 0)),
+              render: (r) => fmtNumber(r.grants.length),
             },
             {
               key: "by", header: t("staff.colMadeBy"),

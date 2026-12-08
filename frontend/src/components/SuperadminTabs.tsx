@@ -6,17 +6,6 @@ import { useT } from "../i18n";
 // 2026-12-01). Each tab has its own URL, and a tab the person may
 // not open hides itself (TabsLink reads lib/access.ts).
 
-/** Stores: the list, and the stores still in setup. */
-export function StoresTabs() {
-  const t = useT();
-  return (
-    <TabsBar>
-      <TabsLink to="/superadmin/stores" end>{t("saTabs.allStores")}</TabsLink>
-      <TabsLink to="/superadmin/setup-progress">{t("saTabs.setupProgress")}</TabsLink>
-    </TabsBar>
-  );
-}
-
 /** Billing: subscriptions and deletions, and Stripe discount codes. */
 export function BillingTabs() {
   const t = useT();

@@ -13,6 +13,9 @@ The rules (owner, 2026-11-30; ``api/Modules/Staff/CLAUDE.md``):
   below them made (``may_delete``). Edit reaches every item, except
   logins: a staff user sees and manages only the staff below them.
 * Nobody changes their own role or deletes their own login.
+* A staff role holds only platform permissions (owner, 2026-12-07:
+  "new role mein srif platform ki hi permission dikhe store ki nahi").
+  A staff user signed in as a store login may do what that login may.
 * Deleting a staff login also deletes the staff it made, down the
   chain. A login is marked deleted, never removed, so the audit log
   keeps its name; what they made moves to whoever deleted them.
@@ -28,8 +31,8 @@ from sqlalchemy.orm import Session
 from api.Core.Clock import utc_now
 from api.Modules.Staff.Models import StaffRole, StaffRoleGrant
 from api.Modules.Staff.Services.areas import (
-    ALL_STAFF_GRANTS, READ, STAFF_AREAS, STORE_PREFIX, grant_strings, is_grant,
-    is_store_grant, with_implied_read, with_implied_store_read,
+    ALL_STAFF_GRANTS, READ, STAFF_AREAS, grant_strings, is_grant,
+    with_implied_read,
 )
 from api.Modules.Tenancy.Models import User
 
@@ -91,87 +94,6 @@ def staff_grants(db: Session, user: User | None) -> set[tuple[str, str]]:
     return with_implied_read({
         (str(a), str(b)) for a, b in rows if is_grant(str(a), str(b))
     })
-
-
-def _live_role_id(user: User | None) -> int | None:
-    """The staff role of a live staff login, else None."""
-    if (
-        user is None or user.role != STAFF or not user.is_active
-        or user.deleted_at is not None or user.staff_role_id is None
-    ):
-        return None
-    return int(user.staff_role_id)
-
-
-def staff_store_grants(
-    db: Session, user: User | None,
-) -> set[tuple[str, str]] | None:
-    """The Store tab of a login's staff role, live: what they may do
-    while signed in as a store login. None (no limit) for the
-    superadmin; nothing for anyone else, a disabled or deleted login,
-    or a staff login with no role."""
-    if is_superadmin(user):
-        return None
-    role_id = _live_role_id(user)
-    if role_id is None:
-        return set()
-    rows = (
-        db.query(StaffRoleGrant.area, StaffRoleGrant.action)
-        .filter(
-            StaffRoleGrant.role_id == role_id,
-            StaffRoleGrant.area.like(STORE_PREFIX + "%"),
-        )
-        .all()
-    )
-    out: set[tuple[str, str]] = set()
-    for area, action in rows:
-        resource = str(area)[len(STORE_PREFIX):]
-        if is_store_grant(resource, str(action)):
-            out.add((resource, str(action)))
-    return with_implied_store_read(out)
-
-
-def impersonation_store_limit(
-    claims: dict[str, Any],
-) -> frozenset[tuple[str, str]] | None:
-    """What a staff user signed in as a store login may do there: the
-    Store tab of their role, read live on every call, so unticking a
-    box bites on the next request. None when the session is not a
-    staff impersonation (the superadmin's sign-in has no limit)."""
-    if claims.get("impersonator_role") != STAFF:
-        return None
-    by = claims.get("impersonated_by")
-    if by is None:
-        return frozenset()
-    from api.Core.Database import SessionLocal
-    db = SessionLocal()
-    try:
-        grants = staff_store_grants(db, db.get(User, int(by)))
-    finally:
-        db.close()
-    # The claim says staff, so a None here (the row is now the
-    # superadmin) never lifts the limit: refuse instead.
-    return frozenset(grants or ())
-
-
-def limit_store_permissions(
-    claims: dict[str, Any], perms: Iterable[str],
-) -> list[str]:
-    """A session's permission list as the SPA should see it: during a
-    staff impersonation, store permissions outside the Store tab are
-    dropped; role markers (``store.admin`` ...) stay."""
-    limit = impersonation_store_limit(claims)
-    out = list(perms)
-    if limit is None:
-        return out
-    from api.Core.Permissions import RBAC_RESOURCES
-    kept = []
-    for p in out:
-        resource, _, action = p.partition(".")
-        if resource in RBAC_RESOURCES and (resource, action) not in limit:
-            continue
-        kept.append(p)
-    return kept
 
 
 def staff_permission_strings(db: Session, user_id: int) -> list[str]:
@@ -270,17 +192,10 @@ def require_may_delete(db: Session, actor: User, created_by: int | None) -> None
 
 def ceiling(db: Session, actor: User) -> set[tuple[str, str]] | None:
     """What ``actor`` may hand out: everything for the superadmin
-    (None), else their own grants: Platform boxes as they are, Store
-    boxes as ``("store:<resource>", action)``."""
+    (None), else their own grants."""
     if is_superadmin(actor):
         return None
-    return staff_grants(db, actor) | _as_store_rows(
-        staff_store_grants(db, actor) or set(),
-    )
-
-
-def _as_store_rows(grants: Iterable[tuple[str, str]]) -> set[tuple[str, str]]:
-    return {(STORE_PREFIX + r, a) for r, a in grants}
+    return staff_grants(db, actor)
 
 
 def _over_ceiling(
@@ -312,21 +227,6 @@ def _clean_grants(grants: Iterable[tuple[str, str]]) -> set[tuple[str, str]]:
     return with_implied_read(out)
 
 
-def _clean_store_grants(
-    grants: Iterable[tuple[str, str]],
-) -> set[tuple[str, str]]:
-    """Store tab boxes, checked against the store permission list and
-    stored as ``("store:<resource>", action)`` rows."""
-    out: set[tuple[str, str]] = set()
-    for resource, action in grants:
-        if not is_store_grant(resource, action):
-            raise StaffError(
-                422, f"Unknown store permission: {resource}.{action}.",
-            )
-        out.add((resource, action))
-    return _as_store_rows(with_implied_store_read(out))
-
-
 def _assert_free_name(db: Session, name: str, role_id: int | None = None) -> None:
     q = db.query(StaffRole).filter(StaffRole.name.ilike(name))
     if role_id is not None:
@@ -335,27 +235,16 @@ def _assert_free_name(db: Session, name: str, role_id: int | None = None) -> Non
         raise StaffError(409, "A staff role with this name already exists.")
 
 
-def _role_rows(role: StaffRole) -> set[tuple[str, str]]:
-    """Every box on a role, both tabs (store ones prefixed)."""
-    return {(str(g.area), str(g.action)) for g in role.grants}
-
-
 def role_grants(role: StaffRole) -> set[tuple[str, str]]:
-    """The role's Platform tab. A stored box that is no longer a
+    """What the role allows. A stored row that is no longer a
     permission (an area or action since removed, e.g. the Feature
-    flags page's view / create / delete) is left out, so the editor
-    never sends it back and a save is never refused for it."""
+    flags page's view / create / delete, or the old Store tab's
+    ``store:<resource>`` rows) is left out, so the editor never sends
+    it back and a save is never refused for it; the next save drops
+    it."""
     return {
-        g for g in _role_rows(role)
-        if not g[0].startswith(STORE_PREFIX) and is_grant(*g)
-    }
-
-
-def role_store_grants(role: StaffRole) -> set[tuple[str, str]]:
-    """The role's Store tab, as ``(resource, action)``."""
-    return {
-        (a[len(STORE_PREFIX):], b) for a, b in _role_rows(role)
-        if a.startswith(STORE_PREFIX)
+        (str(g.area), str(g.action)) for g in role.grants
+        if is_grant(str(g.area), str(g.action))
     }
 
 
@@ -407,11 +296,10 @@ def _set_grants(role: StaffRole, grants: set[tuple[str, str]]) -> None:
 
 def create_role(
     db: Session, actor: User, name: str, grants: Iterable[tuple[str, str]],
-    store_grants: Iterable[tuple[str, str]] = (),
 ) -> StaffRole:
     clean = _clean_role_name(name)
     _assert_free_name(db, clean)
-    wanted = _clean_grants(grants) | _clean_store_grants(store_grants)
+    wanted = _clean_grants(grants)
     extra = _over_ceiling(wanted, ceiling(db, actor))
     if extra:
         raise StaffError(
@@ -427,24 +315,17 @@ def create_role(
 def update_role(
     db: Session, actor: User, role: StaffRole, name: str,
     grants: Iterable[tuple[str, str]],
-    store_grants: Iterable[tuple[str, str]] | None = None,
 ) -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
-    """Rename a role and set what it allows, on both tabs. A staff
-    user changes only the boxes they hold themselves: the others stay
-    exactly as they are, whatever was sent. Nobody edits the role
-    they are in. ``store_grants`` None leaves the Store tab as it is
-    (a caller that never sent it). Returns (added, removed), Store
-    boxes as ``("store:<resource>", action)``."""
+    """Rename a role and set what it allows. A staff user changes
+    only the boxes they hold themselves: the others stay exactly as
+    they are, whatever was sent. Nobody edits the role they are in.
+    Returns (added, removed)."""
     if not is_superadmin(actor) and actor.staff_role_id == role.id:
         raise StaffError(403, "You cannot change your own role.")
     clean = _clean_role_name(name)
     _assert_free_name(db, clean, int(role.id))
-    before = _role_rows(role)
-    store_wanted = (
-        _as_store_rows(role_store_grants(role)) if store_grants is None
-        else _clean_store_grants(store_grants)
-    )
-    wanted = _clean_grants(grants) | store_wanted
+    before = role_grants(role)
+    wanted = _clean_grants(grants)
     limit = ceiling(db, actor)
     if limit is not None:
         outside_before = before - limit
@@ -512,7 +393,7 @@ def get_staff(db: Session, actor: User, user_id: int) -> User:
 
 def _assignable_role(db: Session, actor: User, role_id: int) -> StaffRole:
     role = get_role(db, role_id)
-    extra = _over_ceiling(_role_rows(role), ceiling(db, actor))
+    extra = _over_ceiling(role_grants(role), ceiling(db, actor))
     if extra:
         raise StaffError(
             403, "That role has permissions you do not have: " + ", ".join(extra),
@@ -702,8 +583,6 @@ __all__ = [
     "create_staff", "delete_role", "delete_staff", "get_role", "get_staff",
     "has_platform", "is_superadmin", "list_roles", "list_staff",
     "may_delete", "member_counts", "platform_user", "require_may_delete",
-    "require_platform", "role_grants", "role_members", "role_store_grants",
-    "impersonation_store_limit", "limit_store_permissions",
-    "staff_store_grants", "staff_below",
+    "require_platform", "role_grants", "role_members", "staff_below",
     "staff_grants", "staff_permission_strings", "update_role", "update_staff",
 ]

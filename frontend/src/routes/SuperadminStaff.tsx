@@ -179,7 +179,6 @@ export default function SuperadminStaff() {
           person={editing === "new" ? null : editing}
           roles={roleList}
           mine={areas.data?.mine ?? []}
-          mineStore={areas.data?.mine_store ?? []}
           isSuperadmin={areas.data?.is_superadmin ?? false}
           onClose={() => setEditing(null)}
           onSaved={(next, name, created) => {
@@ -213,13 +212,11 @@ export default function SuperadminStaff() {
  *  a new password. The username is fixed once made (sign-in finds a
  *  login by it). */
 function StaffForm({
-  person, roles, mine, mineStore, isSuperadmin, onClose, onSaved,
+  person, roles, mine, isSuperadmin, onClose, onSaved,
 }: {
   person: StaffRow | null;
   roles: StaffRoleRow[];
   mine: string[];
-  /** The viewer's own Store tab boxes. */
-  mineStore: string[];
   isSuperadmin: boolean;
   onClose: () => void;
   onSaved: (next: StaffList, name: string, created: boolean) => void;
@@ -318,8 +315,8 @@ function StaffForm({
           <Select value={roleId} onChange={(e) => setRoleId(e.target.value)}>
             <option value="">{t("staff.pickRole")}</option>
             {roles.map((r) => (
-              <option key={r.id} value={r.id} disabled={!roleFits(r, mine, isSuperadmin, mineStore)}>
-                {roleFits(r, mine, isSuperadmin, mineStore)
+              <option key={r.id} value={r.id} disabled={!roleFits(r, mine, isSuperadmin)}>
+                {roleFits(r, mine, isSuperadmin)
                   ? r.name
                   : t("staff.roleTooBig", { name: r.name })}
               </option>

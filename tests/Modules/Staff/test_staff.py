@@ -418,15 +418,12 @@ def test_every_staff_write_is_audited(client, sa):
     assert {"staff_role_created", "staff_created", "staff_updated"} <= actions
 
 
-# ── The Store tab (owner, 2026-12-02) ──────────────────────────
-
-
-def _role_both(client, headers, name, grants, store_grants):
-    resp = client.post(
-        "/api/v2/superadmin/staff-roles", headers=headers,
-        json={"name": name, "grants": grants, "store_grants": store_grants},
-    )
-    return resp
+# ── Platform only (owner, 2026-12-07) ─────────────────────────
+#
+# "new role mein srif platform ki hi permission dikhe store ki nahi
+# hata do edit mein se bhi": a staff role holds only platform
+# permissions. The Store tab (2026-12-02) is gone: a staff user signed
+# in as a store login may do what that login may, like the superadmin.
 
 
 def _store_login(test_store_id, role="admin"):
@@ -457,92 +454,103 @@ def _sign_in_as(client, headers, user_id):
     return {"Authorization": f"Bearer {resp.get_json()['token']}"}
 
 
-def _daily(client, headers, sid):
-    return client.get(
-        f"/api/v2/daily/{sid}/period?from=2026-01-01&to=2026-01-02", headers=headers,
-    ).status_code
-
-
-def test_store_tab_is_saved_with_view_implied(client, sa):
-    resp = _role_both(client, sa, "Books", ["sa_impersonate.update"], ["daily_book.update"])
-    assert resp.status_code == 201, resp.text
-    role = resp.get_json()["role"]
-    assert role["store_grants"] == ["daily_book.read", "daily_book.update"]
-    assert role["grants"] == ["sa_impersonate.update"]
-    areas = client.get("/api/v2/superadmin/staff-areas", headers=sa).get_json()
-    assert [a["area"] for a in areas["store_areas"]][:2] == ["transfers", "customers"]
-    assert "daily_book.read" in areas["mine_store"]
-    bad = _role_both(client, sa, "Bad", [], ["sa_stores.read"])
-    assert bad.status_code == 422
-    # Leaving store_grants out keeps the Store tab as it is.
-    rid = role["id"]
-    kept = client.put(
-        f"/api/v2/superadmin/staff-roles/{rid}", headers=sa,
-        json={"name": "Books 2", "grants": ["sa_impersonate.update"]},
-    ).get_json()["role"]
-    assert kept["store_grants"] == ["daily_book.read", "daily_book.update"]
-
-
-def test_store_tab_ceiling(client, sa):
-    rid = _role_both(client, sa, "Makers", [
-        "sa_staff_roles.create", "sa_staff_roles.update",
-    ], ["daily_book.read"]).get_json()["role"]["id"]
-    _staff(client, sa, "ali", rid)
-    h = _login(client, "ali")
-    over = _role_both(client, h, "Too much", [], ["transfers.read"])
-    assert over.status_code == 403
-    ok = _role_both(client, h, "Books only", [], ["daily_book.read"])
-    assert ok.status_code == 201, ok.text
-    # The superadmin's role with a box ali lacks: ali's edit keeps it.
-    other = _role_both(client, sa, "Wide", [], ["transfers.read", "daily_book.read"])
-    oid = other.get_json()["role"]["id"]
-    after = client.put(
-        f"/api/v2/superadmin/staff-roles/{oid}", headers=h,
-        json={"name": "Wide", "grants": [], "store_grants": []},
-    ).get_json()["role"]
-    assert after["store_grants"] == ["transfers.read"]
-
-
-def test_signed_in_staff_get_only_the_store_tab(client, sa, test_store_id):
-    rid = _role_both(
-        client, sa, "Books", ["sa_impersonate.update"], ["daily_book.read"],
+def _signer_role(client, sa):
+    return client.post(
+        "/api/v2/superadmin/staff-roles", headers=sa,
+        json={"name": "Signer", "grants": ["sa_impersonate.update"]},
     ).get_json()["role"]["id"]
-    _staff(client, sa, "ali", rid)
+
+
+def test_a_staff_role_has_no_store_permissions(client, sa):
+    resp = client.post(
+        "/api/v2/superadmin/staff-roles", headers=sa,
+        json={"name": "Books", "grants": [], "store_grants": ["daily_book.read"]},
+    )
+    assert resp.status_code == 422
+    role = client.post(
+        "/api/v2/superadmin/staff-roles", headers=sa,
+        json={"name": "Books", "grants": ["sa_impersonate.update"]},
+    ).get_json()["role"]
+    assert "store_grants" not in role
+    # A store permission is not a platform one either.
+    bad = client.post(
+        "/api/v2/superadmin/staff-roles", headers=sa,
+        json={"name": "Bad", "grants": ["daily_book.read"]},
+    )
+    assert bad.status_code == 422
+    areas = client.get("/api/v2/superadmin/staff-areas", headers=sa).get_json()
+    assert "store_areas" not in areas and "mine_store" not in areas
+
+
+def test_signed_in_staff_get_what_the_login_may(client, sa, test_store_id):
+    _staff(client, sa, "ali", _signer_role(client, sa))
     admin = _store_login(test_store_id)
     h = _sign_in_as(client, _login(client, "ali"), admin)
-    assert _daily(client, h, test_store_id) == 200
-    # The admin may change settings; the Store tab does not allow it.
-    assert client.get("/api/v2/admin/store-info", headers=h).status_code == 403
-    perms = client.get("/api/v2/auth/session-status", headers=h).get_json()["permissions"]
-    store_perms = [p for p in perms if p.split(".")[0] in ("daily_book", "settings", "transfers")]
-    assert store_perms == ["daily_book.read"]
-    # The superadmin's own sign-in has no such limit.
+    assert client.get("/api/v2/admin/store-info", headers=h).status_code == 200
+    staff_perms = client.get(
+        "/api/v2/auth/session-status", headers=h,
+    ).get_json()["permissions"]
     full = _sign_in_as(client, sa, admin)
-    assert client.get("/api/v2/admin/store-info", headers=full).status_code == 200
-
-
-def test_store_tab_is_read_live(client, sa, test_store_id):
-    rid = _role_both(
-        client, sa, "Books", ["sa_impersonate.update"], ["daily_book.read"],
-    ).get_json()["role"]["id"]
-    _staff(client, sa, "ali", rid)
-    h = _sign_in_as(client, _login(client, "ali"), _store_login(test_store_id))
-    assert _daily(client, h, test_store_id) == 200
-    client.put(
-        f"/api/v2/superadmin/staff-roles/{rid}", headers=sa,
-        json={"name": "Books", "grants": ["sa_impersonate.update"], "store_grants": []},
-    )
-    assert _daily(client, h, test_store_id) == 403
+    sa_perms = client.get(
+        "/api/v2/auth/session-status", headers=full,
+    ).get_json()["permissions"]
+    assert sorted(staff_perms) == sorted(sa_perms)
 
 
 def test_signed_in_staff_never_exceed_the_login(client, sa, test_store_id):
-    """"Common": the Store tab allows Settings, but the employee may
-    not, so neither may the staff user signed in as them."""
-    rid = _role_both(
-        client, sa, "Wide", ["sa_impersonate.update"],
-        ["settings.read", "daily_book.read"],
-    ).get_json()["role"]["id"]
-    _staff(client, sa, "ali", rid)
+    _staff(client, sa, "ali", _signer_role(client, sa))
     h = _sign_in_as(client, _login(client, "ali"), _employee(test_store_id))
     assert client.get("/api/v2/admin/store-info", headers=h).status_code == 403
-    assert _daily(client, h, test_store_id) == 200
+
+
+def test_old_store_tab_rows_do_nothing_and_go_on_save(client, sa, test_store_id):
+    """A role saved while the Store tab existed still has
+    ``store:<area>`` rows. They no longer limit anyone, the role never
+    shows them, and its next save drops them."""
+    from api.Modules.Staff.Models import StaffRole, StaffRoleGrant
+    rid = _signer_role(client, sa)
+    with db_session():
+        role = db.session.get(StaffRole, rid)
+        role.grants.append(StaffRoleGrant(area="store:daily_book", action="read"))
+        db.session.commit()
+    _staff(client, sa, "ali", rid)
+    h = _sign_in_as(client, _login(client, "ali"), _store_login(test_store_id))
+    assert client.get("/api/v2/admin/store-info", headers=h).status_code == 200
+    shown = client.get(f"/api/v2/superadmin/staff-roles/{rid}", headers=sa).get_json()
+    assert shown["role"]["grants"] == ["sa_impersonate.update"]
+    client.put(
+        f"/api/v2/superadmin/staff-roles/{rid}", headers=sa,
+        json={"name": "Signer", "grants": ["sa_impersonate.update"]},
+    )
+    with db_session():
+        areas = {g.area for g in db.session.get(StaffRole, rid).grants}
+    assert areas == {"sa_impersonate"}
+
+
+def test_a_disabled_staff_members_sign_in_as_ends_at_once(client, sa, test_store_id):
+    sid = _staff(client, sa, "ali", _signer_role(client, sa))
+    h = _sign_in_as(client, _login(client, "ali"), _store_login(test_store_id))
+    assert client.get("/api/v2/admin/store-info", headers=h).status_code == 200
+    client.patch(f"/api/v2/superadmin/staff/{sid}", headers=sa, json={"is_active": False})
+    assert client.get("/api/v2/admin/store-info", headers=h).status_code == 401
+
+
+def test_a_deleted_staff_members_sign_in_as_ends_at_once(client, sa, test_store_id):
+    sid = _staff(client, sa, "ali", _signer_role(client, sa))
+    h = _sign_in_as(client, _login(client, "ali"), _store_login(test_store_id))
+    assert client.delete(f"/api/v2/superadmin/staff/{sid}", headers=sa).status_code == 200
+    assert client.get("/api/v2/admin/store-info", headers=h).status_code == 401
+
+
+def test_taking_sign_in_as_away_ends_the_session(client, sa, test_store_id):
+    rid = _signer_role(client, sa)
+    _staff(client, sa, "ali", rid)
+    h = _sign_in_as(client, _login(client, "ali"), _store_login(test_store_id))
+    client.put(
+        f"/api/v2/superadmin/staff-roles/{rid}", headers=sa,
+        json={"name": "Signer", "grants": ["sa_stores.read"]},
+    )
+    assert client.get("/api/v2/admin/store-info", headers=h).status_code == 401
+    # The superadmin's own sign-in is untouched by any of this.
+    full = _sign_in_as(client, sa, _store_login(test_store_id))
+    assert client.get("/api/v2/admin/store-info", headers=full).status_code == 200

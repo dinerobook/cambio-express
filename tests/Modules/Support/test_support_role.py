@@ -440,7 +440,7 @@ class TestNotificationRecipients:
 
 
 def test_the_users_list_holds_store_logins_only(client, sa_headers):
-    """The Users page's Stores tab: no superadmin, no staff row,
+    """The Users page's Users tab: no superadmin, no staff row,
     even for the superadmin (the team is on the Team tab)."""
     _support_login("support-hidden")
     resp = client.get(

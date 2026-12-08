@@ -42,7 +42,7 @@ import { navWord } from "../i18n/navWords";
 type UserAction =
   | "toggle" | "reset2fa" | "resetpw" | "impersonate" | "revokesessions";
 
-// The Stores tab lists store logins only; the superadmin and the team
+// The Users tab lists store logins only; the superadmin and the team
 // are on the Team tab (owner, 2026-12-05).
 const ROLES = ["admin", "employee", "accountant"];
 

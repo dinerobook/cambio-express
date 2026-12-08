@@ -276,8 +276,7 @@ area or on the login's role:
 - `split_resources.split_store_boxes` copied each old area's access
   into its new box ONCE per database (marker
   `casbin_split:store_boxes`), for every Casbin subject (global,
-  store rows, `user:<id>` rows), saved store role and staff role
-  Store tab. Where a row set mentions the old area without the
+  store rows, `user:<id>` rows) and saved store role. Where a row set mentions the old area without the
   needed action, the new box is written `__none__`, never left
   unmentioned, so a login whose own rows turned the old area off
   does not pick the box up from the role below.
@@ -544,10 +543,14 @@ there is no Casbin row and nothing baked in the token that matters.
 - **No 2FA** (`needs_totp` is unchanged; the owner's call). Their
   refresh chain hard-expires after 7 days, like support.
 - **Impersonation by staff.** It needs the one switch
-  `sa_impersonate`. While signed in, `has_permission` also requires
-  the grant on the staff role's Store tab (live,
-  `impersonation_store_limit`): the staff user gets only what the
-  login may do AND the tab allows. The token carries
+  `sa_impersonate`. While signed in, the staff user may do what the
+  login may, like the superadmin (owner, 2026-12-07: a staff role
+  holds platform permissions only; the Store tab that narrowed this
+  is gone). The session lives only while the staff member may still
+  sign in as one: `_require_live_staff_impersonator` (in
+  `_require_live_principal`) checks on every call that they are an
+  active staff login whose role holds `sa_impersonate`, so disabling,
+  deleting or narrowing them ends it at once (401). The token carries
   `impersonator_role: "staff"` (kept on switch-store), and audit rows
   say "(via staff X)". The Developer tab admits a staff impersonator
   only with `sa_developer.read`.
@@ -680,9 +683,8 @@ tests: `tests/Modules/Auth/test_store_members.py`.
 - **The switch.** `/auth/my-stores` lists the own store (`is_home`)
   and every further store that is not disabled.
   `/auth/switch-store` mints a token for the SAME user at the chosen
-  store with `role_at_store` (their role there), their permission
-  overlay in that store's domain and the staff limit
-  (`limit_store_permissions`); impersonation claims carry over and
+  store with `role_at_store` (their role there) and their permission
+  overlay in that store's domain; impersonation claims carry over and
   never outlive the impersonation token. Every switch writes a
   `member_switch_store` operator-audit row at the store entered. Any
   store not on the person's list is the same opaque 404; a disabled
