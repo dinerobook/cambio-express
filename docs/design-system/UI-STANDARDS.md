@@ -908,9 +908,9 @@ This is enforced by the kit, not by per-page checks:
   | The work | **MSB**, **Retail** | **Customers**: Stores, Tickets |
   | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | Users, Staff |
   | **Money** | Bank accounts, Bank transactions, Bank rules | Billing |
-  | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | Audit log |
-  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | Announcements, Maintenance |
-  | **Account** | Notifications, My activity, Devices | Devices |
+  | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | — |
+  | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | — |
+  | **Account** / **System** | Account: Notifications, My activity, Devices | System: Audit log, Announcements, Maintenance, Devices |
 
   There is no owner column: no owner role, no Owner overview (owner,
   2026-12-04, "a to z"). Whoever owns a store is its Admin.
@@ -919,8 +919,13 @@ This is enforced by the kit, not by per-page checks:
   - **People** is where whoever signs in, and what each may do,
     lives for every role: logins, staff and every roles or
     permissions page. Never a role grid under Setup or the work.
-  - **Setup** is how the business is set up; **Account** is the
+  - **Setup** is how the store is set up; **Account** is the
     person's own pages only. A store setting never goes in Account.
+  - **System** is a platform login's last group, in Account's place
+    (owner, 2026-12-07): the platform's own pages (Audit log,
+    Announcements, Maintenance) plus the person's Devices. A new
+    platform-wide page that is not a store, a person or money goes
+    here.
   - The person's own **Settings** (Profile, Security) open from the
     top-right user menu ("Settings", `UserMenu.tsx`) and nowhere in
     the sidebar (owner, 2026-12-04): one way in, for every role.

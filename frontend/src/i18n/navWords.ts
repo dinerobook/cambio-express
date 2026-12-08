@@ -22,6 +22,7 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "Setup": "Preparación",
   "Stores": "Tiendas",
   "Account": "Cuenta",
+  "System": "Sistema",
   "Developer": "Desarrollador",
   // Page labels
   "ACH batches": "Lotes ACH",

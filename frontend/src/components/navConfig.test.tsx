@@ -92,9 +92,10 @@ describe("filterNavForRole → section-hub resolution", () => {
   it("every role gets its groups in one order", () => {
     // Owner, 2026-12-03: People, permissions and stores sat in a
     // different place for each role. One order now: Dashboard, the
-    // work, People, Money, Reports, Setup, Account.
+    // work, People, Money, Reports, Setup, then Account for a store
+    // person or System for a platform login (owner, 2026-12-07).
     const order = ["Dashboard", "MSB", "Retail", "Customers",
-      "People", "Money", "Reports", "Setup", "Account"];
+      "People", "Money", "Reports", "Setup", "Account", "System"];
     const titles = (role: string, perms: string[]) =>
       filterNavForRole(role, perms).map((g) => g.title);
     const inOrder = (t: string[]) =>
@@ -105,7 +106,7 @@ describe("filterNavForRole → section-hub resolution", () => {
     ]);
     expect(admin).toEqual(["Dashboard", "MSB", "Retail", "People", "Money", "Setup", "Account"]);
     expect(titles("superadmin", [])).toEqual(
-      ["Dashboard", "Customers", "People", "Money", "Reports", "Setup", "Account"],
+      ["Dashboard", "Customers", "People", "Money", "System"],
     );
     inOrder(titles("employee", ["daily_book.read", "day_close.read"]));
     inOrder(titles("accountant", ["reports.read"]));
@@ -145,14 +146,21 @@ describe("filterNavForRole → section-hub resolution", () => {
     expect(canAccessWith({ role: "staff", permissions: [] }, "/account/sessions")).toBe(true);
   });
 
-  it("a platform login's Account holds only Devices; Settings is in the user menu", () => {
-    // My activity and Notifications are a store person's (owner,
-    // 2026-12-04): for a platform login they were always empty.
-    const account = (role: string) => filterNavForRole(role, [])
-      .find((g) => g.title === "Account")!.items.map((i) => i.label);
-    for (const role of ["superadmin", "staff", "support"]) {
-      expect(account(role)).toEqual(["Devices"]);
-    }
+  it("a platform login gets System, not Account; Settings is in the user menu", () => {
+    // Owner, 2026-12-07: a platform login's Account became System and
+    // took Audit log, Announcements and Maintenance. My activity and
+    // Notifications are a store person's (owner, 2026-12-04).
+    const group = (role: string, title: string, perms: string[] = []) => filterNavForRole(role, perms)
+      .find((g) => g.title === title)?.items.map((i) => i.label);
+    expect(group("superadmin", "System"))
+      .toEqual(["Audit log", "Announcements", "Maintenance", "Devices"]);
+    expect(group("superadmin", "Account")).toBeUndefined();
+    // Staff see only the pages their role opens, and always Devices.
+    expect(group("staff", "System")).toEqual(["Devices"]);
+    expect(group("staff", "System", ["sa_audit_log.read", "sa_maintenance.read"]))
+      .toEqual(["Audit log", "Maintenance", "Devices"]);
+    expect(group("staff", "Account")).toBeUndefined();
+    const account = (role: string) => group(role, "Account")!;
     for (const role of ["admin", "employee"]) {
       expect(account(role)).toEqual(expect.arrayContaining(["My activity", "Notifications"]));
       expect(account(role)).not.toContain("Settings");

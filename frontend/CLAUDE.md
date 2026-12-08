@@ -212,8 +212,9 @@ one group order for every role (UI-STANDARDS §8 "Every role's sidebar
 has one structure"): Dashboard · the work (MSB · Retail for a store,
 Customers for the platform) · People · Money ·
 Reports · Setup · Account. People holds every login and every roles
-page; Setup holds store and platform setup; Account is the person's
-own pages only. A store's
+page; Setup holds store setup; Account is the person's own pages
+only. A platform login's last group is System instead of Account:
+Audit log, Announcements, Maintenance and Devices. A store's
 work is grouped by business: MSB (money services) and Retail
 (convenience store / gas station), each with its own reports
 (UI-STANDARDS §8). A new page belongs to
