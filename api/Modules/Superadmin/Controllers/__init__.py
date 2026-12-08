@@ -42,7 +42,6 @@ from api.Modules.Superadmin.Requests.responses import (
     SuperadminImpersonateResponse,
     SuperadminRetentionDryRunResponse,
     SuperadminRevokeSessionsResponse,
-    SuperadminSetupProgressResponse,
     SuperadminStoreDrillResponse,
     SuperadminStoreEmailResponse,
     SuperadminTempPasswordResponse,
@@ -988,33 +987,6 @@ def _store_row(s: Any) -> SuperadminStoreRow:
         stripe_customer_id=s.stripe_customer_id or "",
         stripe_subscription_id=s.stripe_subscription_id or "",
     )
-
-
-@router.get(
-    "/setup-progress", response_model=None,
-    responses={200: {"model": SuperadminSetupProgressResponse}},
-)
-def setup_progress_route(
-    q: str = Query("", max_length=200, description="Search name, slug or email."),
-    status: str = Query(
-        "open", pattern="^(open|done|all)$",
-        description="open = setup not finished (default), done, or all.",
-    ),
-    pagination: PaginationParams = Depends(pagination_dep),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict[str, Any]:
-    """Setup progress per store, newest store first: companies added,
-    charge per money order set, bank connected, first day locked.
-    Read-only. Its own route so the dashboard summary stays light."""
-    _gate(db, claims, "sa_setup_progress", "read")
-    from api.Modules.Superadmin.Repositories import stores_query
-    from api.Modules.Superadmin.Services.setup_progress import (
-        filter_setup_rows, setup_progress_rows,
-    )
-    stores = stores_query(db, q=q).all()
-    rows = filter_setup_rows(setup_progress_rows(db, stores), status)
-    return paginate_list(rows, pagination)
 
 
 @router.get("/stores/{store_id}", response_model=SuperadminStoreDetailResponse)

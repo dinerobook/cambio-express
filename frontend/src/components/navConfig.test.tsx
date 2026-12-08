@@ -122,9 +122,6 @@ describe("filterNavForRole → section-hub resolution", () => {
     const team = filterNavForRole("staff", ["sa_staff.read", "sa_staff_roles.read"])
       .find((g) => g.title === "People")!;
     expect(team.items.map((i) => [i.label, i.to])).toEqual([["Users", "/superadmin/staff"]]);
-    const stores = filterNavForRole("staff", ["sa_setup_progress.read"])
-      .find((g) => g.title === "Customers")!;
-    expect(stores.items.map((i) => i.to)).toEqual(["/superadmin/setup-progress"]);
     // Someone who may open the page itself keeps the page.
     const full = filterNavForRole("staff", ["sa_users.read", "sa_staff.read"])
       .find((g) => g.title === "People")!;

@@ -38,7 +38,6 @@ STAFF_AREA_GROUPS: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ..
         # removed (owner, 2026-12-04); the key stays so roles that
         # held the switch keep it.
         ("sa_feature_flags", SWITCH),
-        ("sa_setup_progress", (READ,)),
     )),
     ("people", (
         ("sa_users", (READ, UPDATE)),

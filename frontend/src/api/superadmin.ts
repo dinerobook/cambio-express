@@ -103,37 +103,6 @@ export function useSuperadminStoresPage(opts: SuperadminStoresQuery) {
   });
 }
 
-export type SuperadminSetupProgressRow = components["schemas"]["SuperadminSetupProgressRow"];
-export type SuperadminSetupProgressResponse = components["schemas"]["SuperadminSetupProgressResponse"];
-
-/** Platform → Setup progress: each store's four setup steps.
- *  ``status`` is ``open`` (not finished), ``done`` or ``all``. */
-export interface SuperadminSetupProgressQuery {
-  q: string; status: string; page: number; perPage: number;
-}
-
-/** One page of Platform → Setup progress — the request the page and
- *  its CSV export both make. */
-export function fetchSuperadminSetupProgress(
-  { q, status, page, perPage }: SuperadminSetupProgressQuery,
-): Promise<SuperadminSetupProgressResponse> {
-  const qs = new URLSearchParams({
-    q, status, page: String(page), per_page: String(perPage),
-  });
-  return api<SuperadminSetupProgressResponse>(`/api/v2/superadmin/setup-progress?${qs}`);
-}
-
-export function useSuperadminSetupProgress(opts: SuperadminSetupProgressQuery) {
-  const identity = getCurrentIdentity();
-  const { q, status, page, perPage } = opts;
-  return useQuery<SuperadminSetupProgressResponse>({
-    enabled: canDo("sa_setup_progress.read"),
-    queryKey: ["superadmin", "setup-progress", identity?.user_id, q, status, page, perPage],
-    queryFn: () => fetchSuperadminSetupProgress(opts),
-    placeholderData: (prev) => prev,
-  });
-}
-
 export type SuperadminAuditRow = components["schemas"]["SuperadminAuditRow"];
 
 export type SuperadminAuditListResponse = components["schemas"]["SuperadminAuditListResponse"];
