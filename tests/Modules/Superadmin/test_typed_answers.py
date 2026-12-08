@@ -5,7 +5,7 @@ Each of these routes documents its answer with a model
 always built. conftest checks every answer against its model, but a
 list that is empty in every other test proves nothing about its rows —
 so here each list carries at least one row: stores in every billing
-state, transfers, a store with its own permission rows and a sent
+state, transfers, a store role worn by an Employee and a sent
 email.
 """
 from datetime import timedelta
@@ -82,15 +82,40 @@ def test_retention_dry_run_lists_the_expired_store(client, h):
     assert [s["slug"] for s in data["stores"]] == ["expired"]
 
 
-def test_store_permissions_with_overrides(client, h):
+def test_store_roles_and_the_team_row_wearing_one(client, h):
+    """The store page's roles (owner, 2026-12-08): the list, a role's
+    edit with the people it reached, the assign answer and the drill's
+    team row naming the role."""
     sid = _stores()
-    grid = client.get(f"{SA}/stores/{sid}/permissions", headers=h).json()
-    employee = grid["matrix"]["employee"]
-    employee["reports"]["read"] = not employee["reports"]["read"]
-    data = client.put(f"{SA}/stores/{sid}/permissions", headers=h,
-                      json={"matrix": {"employee": employee}}).json()
-    assert data["has_overrides"] == ["employee"]
-    assert data["store_name"] == "Test Store"
+    from api.Modules.Tenancy.Models import User
+    with db_session():
+        emp = User(store_id=sid, username="typed.emp@test.com",
+                   full_name="Typed Emp", role="employee", is_active=True)
+        emp.set_password("pw12345678")
+        db.session.add(emp)
+        db.session.commit()
+        emp_id = emp.id
+    made = client.post(f"{SA}/stores/{sid}/roles", headers=h, json={
+        "name": "Teller", "matrix": {"transfers": {"read": True}},
+    })
+    assert made.status_code == 201, made.text
+    role_id = made.json()["id"]
+    given = client.put(f"{SA}/stores/{sid}/users/{emp_id}/role", headers=h,
+                       json={"role_id": role_id}).json()
+    assert given == {"user_id": emp_id, "store_role_id": role_id,
+                     "store_role_name": "Teller"}
+    listed = client.get(f"{SA}/stores/{sid}/roles", headers=h).json()
+    assert listed["roles"][0]["member_count"] == 1
+    assert listed["roles"][0]["matrix"]["transfers"]["read"] is True
+    assert listed["admin_grants"] and listed["resources"] and listed["actions"]
+    edited = client.put(f"{SA}/stores/{sid}/roles/{role_id}", headers=h,
+                        json={"matrix": {"transfers": {"read": True,
+                                                       "create": True}}}).json()
+    assert edited["affected_members"] == [{"id": emp_id, "name": "Typed Emp"}]
+    team = client.get(f"{SA}/stores/{sid}/drill", headers=h).json()["team"]
+    row = next(u for u in team if u["id"] == emp_id)
+    assert row["store_role_id"] == role_id
+    assert row["store_role_name"] == "Teller"
 
 
 def test_store_email_lists_who_got_it(client, h):

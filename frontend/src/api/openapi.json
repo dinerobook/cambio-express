@@ -15602,80 +15602,6 @@
         "title": "MyStoresResponse",
         "type": "object"
       },
-      "NamedStorePermissionMatrix": {
-        "additionalProperties": false,
-        "description": "The store matrix plus the store's name (superadmin store page).",
-        "properties": {
-          "actions": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Actions",
-            "type": "array"
-          },
-          "editable_roles": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Editable Roles",
-            "type": "array"
-          },
-          "has_overrides": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Has Overrides",
-            "type": "array"
-          },
-          "matrix": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "additionalProperties": {
-                  "type": "boolean"
-                },
-                "type": "object"
-              },
-              "type": "object"
-            },
-            "title": "Matrix",
-            "type": "object"
-          },
-          "resources": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Resources",
-            "type": "array"
-          },
-          "roles": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Roles",
-            "type": "array"
-          },
-          "store_id": {
-            "title": "Store Id",
-            "type": "integer"
-          },
-          "store_name": {
-            "title": "Store Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "store_id",
-          "roles",
-          "editable_roles",
-          "resources",
-          "actions",
-          "matrix",
-          "has_overrides",
-          "store_name"
-        ],
-        "title": "NamedStorePermissionMatrix",
-        "type": "object"
-      },
       "NaxmlCommitRequest": {
         "additionalProperties": false,
         "properties": {
@@ -24234,44 +24160,6 @@
         "title": "SuperadminBulkActionResult",
         "type": "object"
       },
-      "SuperadminChangeRoleRequest": {
-        "additionalProperties": false,
-        "description": "POST body for /superadmin/users/{id}/change-role. The store\nroles only \u2014 superadmin and support logins are created through\ntheir own paths and never converted.",
-        "properties": {
-          "role": {
-            "enum": [
-              "admin",
-              "employee"
-            ],
-            "title": "Role",
-            "type": "string"
-          }
-        },
-        "required": [
-          "role"
-        ],
-        "title": "SuperadminChangeRoleRequest",
-        "type": "object"
-      },
-      "SuperadminChangeRoleResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "role": {
-            "title": "Role",
-            "type": "string"
-          }
-        },
-        "required": [
-          "ok",
-          "role"
-        ],
-        "title": "SuperadminChangeRoleResponse",
-        "type": "object"
-      },
       "SuperadminClearRetentionResponse": {
         "additionalProperties": false,
         "properties": {
@@ -24545,6 +24433,28 @@
           "role": {
             "title": "Role",
             "type": "string"
+          },
+          "store_role_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Role Id"
+          },
+          "store_role_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Role Name"
           },
           "username": {
             "title": "Username",
@@ -25447,6 +25357,44 @@
           "role"
         ],
         "title": "SuperadminStoreMemberUpdateRequest",
+        "type": "object"
+      },
+      "SuperadminStoreRoleAssignResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "store_role_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Role Id"
+          },
+          "store_role_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Role Name"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "store_role_id",
+          "store_role_name"
+        ],
+        "title": "SuperadminStoreRoleAssignResponse",
         "type": "object"
       },
       "SuperadminStoreRow": {
@@ -57014,10 +56962,10 @@
         ]
       }
     },
-    "/superadmin/stores/{store_id}/permissions": {
+    "/superadmin/stores/{store_id}/roles": {
       "get": {
-        "description": "Permission matrix for a specific store. Superadmin sees\nadmin + employee and edits employee (the Admin follows modules).",
-        "operationId": "superadmin_store_permissions_route_superadmin_stores__store_id__permissions_get",
+        "description": "The store's saved roles with how many people hold each, and\nthe boxes a role here may hold (the store Admin's).",
+        "operationId": "superadmin_store_roles_route_superadmin_stores__store_id__roles_get",
         "parameters": [
           {
             "in": "path",
@@ -57067,7 +57015,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NamedStorePermissionMatrix"
+                  "$ref": "#/components/schemas/AccessRoleListResponse"
                 }
               }
             },
@@ -57084,14 +57032,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Superadmin Store Permissions Route",
+        "summary": "Superadmin Store Roles Route",
         "tags": [
           "superadmin"
         ]
       },
-      "put": {
-        "description": "Replace a store's Employee matrix. The Admin follows the\nstore's modules and is never edited (403).",
-        "operationId": "superadmin_update_store_permissions_route_superadmin_stores__store_id__permissions_put",
+      "post": {
+        "operationId": "superadmin_create_store_role_route_superadmin_stores__store_id__roles_post",
         "parameters": [
           {
             "in": "path",
@@ -57140,18 +57087,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PermissionMatrixBody"
+                "$ref": "#/components/schemas/RoleCreateRequest"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NamedStorePermissionMatrix"
+                  "$ref": "#/components/schemas/AccessRoleRow"
                 }
               }
             },
@@ -57168,16 +57115,16 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Superadmin Update Store Permissions Route",
+        "summary": "Superadmin Create Store Role Route",
         "tags": [
           "superadmin"
         ]
       }
     },
-    "/superadmin/stores/{store_id}/permissions/reset": {
-      "post": {
-        "description": "Reset a role's per-store overrides to global defaults.",
-        "operationId": "superadmin_reset_store_permissions_route_superadmin_stores__store_id__permissions_reset_post",
+    "/superadmin/stores/{store_id}/roles/{role_id}": {
+      "delete": {
+        "description": "Delete a role nobody holds; one still given to someone is a 409\nnaming them.",
+        "operationId": "superadmin_delete_store_role_route_superadmin_stores__store_id__roles__role_id__delete",
         "parameters": [
           {
             "in": "path",
@@ -57186,6 +57133,100 @@
             "schema": {
               "minimum": 1,
               "title": "Store Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "role_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Role Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRoleDeleteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Delete Store Role Route",
+        "tags": [
+          "superadmin"
+        ]
+      },
+      "put": {
+        "description": "Rename and/or change a role. Its members get the new access at\nonce: their overlays are rewritten and their sessions end.",
+        "operationId": "superadmin_update_store_role_route_superadmin_stores__store_id__roles__role_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Store Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "role_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Role Id",
               "type": "integer"
             }
           },
@@ -57226,7 +57267,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ResetRoleBody"
+                "$ref": "#/components/schemas/RoleUpdateRequest"
               }
             }
           },
@@ -57237,7 +57278,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NamedStorePermissionMatrix"
+                  "$ref": "#/components/schemas/AccessRoleUpdateResponse"
                 }
               }
             },
@@ -57254,7 +57295,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Superadmin Reset Store Permissions Route",
+        "summary": "Superadmin Update Store Role Route",
         "tags": [
           "superadmin"
         ]
@@ -57412,6 +57453,102 @@
         ]
       }
     },
+    "/superadmin/stores/{store_id}/users/{user_id}/role": {
+      "put": {
+        "description": "Give one of the store's Employees a saved role, or take it away\n(``role_id: null``; their access stays as it is). Only an Employee\nwears one: the Admin holds every box of the store's modules and an\nAccountant's access is fixed.",
+        "operationId": "superadmin_assign_store_role_route_superadmin_stores__store_id__users__user_id__role_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Store Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuperadminStoreRoleAssignResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Assign Store Role Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
     "/superadmin/users": {
       "get": {
         "description": "Every store login across all stores, with search + filters:\nthe Users page's Users tab. The superadmin and staff logins are\non its Team tab (``/superadmin/staff``), for everyone (owner,\n2026-12-05: one Users page).",
@@ -57548,92 +57685,6 @@
           }
         },
         "summary": "List Users Route",
-        "tags": [
-          "superadmin"
-        ]
-      }
-    },
-    "/superadmin/users/{user_id}/change-role": {
-      "post": {
-        "description": "Change a user's role. Valid roles: admin, employee.\n\nEnds the person's sessions (their next call signs them out and\nthe new role applies at the next login, the same as the store-\nadmin path).",
-        "operationId": "change_user_role_route_superadmin_users__user_id__change_role_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "user_id",
-            "required": true,
-            "schema": {
-              "minimum": 1,
-              "title": "User Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SuperadminChangeRoleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuperadminChangeRoleResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Change User Role Route",
         "tags": [
           "superadmin"
         ]

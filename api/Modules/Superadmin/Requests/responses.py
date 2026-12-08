@@ -49,11 +49,6 @@ class SuperadminUserListResponse(_Strict):
     total_pages: int
 
 
-class SuperadminChangeRoleResponse(_Strict):
-    ok: bool
-    role: str
-
-
 class SuperadminToggleActiveResponse(_Strict):
     ok: bool
     is_active: bool
@@ -141,6 +136,15 @@ class SuperadminDrillTeamMember(_Strict):
     is_active: bool
     has_2fa: bool
     last_login_at: str
+    # The saved role the person holds at the store (Team tab).
+    store_role_id: int | None = None
+    store_role_name: str | None = None
+
+
+class SuperadminStoreRoleAssignResponse(_Strict):
+    user_id: int
+    store_role_id: int | None
+    store_role_name: str | None
 
 
 class SuperadminStoreDrillResponse(_Strict):

@@ -168,12 +168,6 @@ class StorePermissionMatrix(BaseModel):
     has_overrides: list[str]
 
 
-class NamedStorePermissionMatrix(StorePermissionMatrix):
-    """The store matrix plus the store's name (superadmin store page)."""
-
-    store_name: str
-
-
 class UserPermissionMatrix(BaseModel):
     """``get_user_permission_matrix()`` — one person's effective grid
     (their custom access over their role) and whether they have

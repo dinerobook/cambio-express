@@ -78,16 +78,6 @@ def _audit_rows(action, target_id=None):
 
 
 class TestUserMutationsAudit:
-    def test_change_user_role_persists_audit(self, client, sa_headers, test_store_id):
-        uid = _seed_user(test_store_id, role="employee")
-        resp = client.post(
-            f"/api/v2/superadmin/users/{uid}/change-role",
-            headers=sa_headers, json={"role": "admin"},
-        )
-        assert resp.status_code == 200
-        rows = _audit_rows("change_user_role", uid)
-        assert len(rows) == 1
-
     def test_toggle_user_active_persists_audit(self, client, sa_headers, test_store_id):
         uid = _seed_user(test_store_id)
         resp = client.post(
@@ -204,27 +194,33 @@ class TestPlatformMutationsAudit:
         rows = _audit_rows("maintenance_mode_toggle", "platform")
         assert len(rows) == 1
 
-    def test_update_permissions_persists_audit(self, client, sa_headers):
-        # Fetch the live matrix, flip one employee action, and PUT it
-        # back so `affected_roles` is non-empty (the session-revocation +
-        # audit both have to commit in one transaction). The Admin has
-        # no global row: it follows each store's modules.
-        # The global page is gone (owner, 2026-12-06): a store's
-        # Employee row is edited on the store's page.
-        from api.Modules.Tenancy.Models import Store
-        from tests._app import db as _db, db_session as _dbs
-        with _dbs():
-            store_id = _db.session.query(Store.id).first()[0]
-        url = f"/api/v2/superadmin/stores/{store_id}/permissions"
-        got = client.get(url, headers=sa_headers)
-        assert got.status_code == 200
-        employee = got.json()["matrix"]["employee"]
-        employee["settings"]["read"] = not employee["settings"]["read"]
-        if not employee["settings"]["read"]:
-            employee["settings"] = {a: False for a in employee["settings"]}
-        resp = client.put(
-            url, headers=sa_headers, json={"matrix": {"employee": employee}},
-        )
-        assert resp.status_code == 200, resp.text
-        rows = _audit_rows("update_store_permissions", str(store_id))
-        assert len(rows) >= 1
+    def test_store_role_mutations_persist_audit(
+        self, client, sa_headers, test_store_id,
+    ):
+        # A store's roles are made on its page (owner, 2026-12-08):
+        # every write there leaves its row behind.
+        base = f"/api/v2/superadmin/stores/{test_store_id}/roles"
+        made = client.post(base, headers=sa_headers, json={
+            "name": "Audit teller", "matrix": {"transfers": {"read": True}},
+        })
+        assert made.status_code == 201, made.text
+        role_id = made.json()["id"]
+        uid = _seed_user(test_store_id, role="employee")
+        steps = [
+            ("put", f"{base}/{role_id}",
+             {"matrix": {"transfers": {"read": True, "create": True}}}),
+            ("put", f"/api/v2/superadmin/stores/{test_store_id}/users/{uid}/role",
+             {"role_id": role_id}),
+            ("put", f"/api/v2/superadmin/stores/{test_store_id}/users/{uid}/role",
+             {"role_id": None}),
+        ]
+        for method, url, body in steps:
+            resp = getattr(client, method)(url, headers=sa_headers, json=body)
+            assert resp.status_code == 200, (url, resp.text)
+        assert client.delete(
+            f"{base}/{role_id}", headers=sa_headers,
+        ).status_code == 200
+        assert len(_audit_rows("create_store_role", test_store_id)) == 1
+        assert len(_audit_rows("update_store_role", test_store_id)) == 1
+        assert len(_audit_rows("assign_store_role", test_store_id)) == 2
+        assert len(_audit_rows("delete_store_role", test_store_id)) == 1

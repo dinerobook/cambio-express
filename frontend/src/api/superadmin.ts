@@ -227,13 +227,6 @@ export function useSuperadminUsers(opts: SuperadminUsersQuery) {
   });
 }
 
-export async function changeUserRole(userId: number, role: string) {
-  return api<Schemas["SuperadminChangeRoleResponse"]>(
-    `/api/v2/superadmin/users/${userId}/change-role`,
-    { method: "POST", json: { role } },
-  );
-}
-
 export async function toggleUserActive(userId: number) {
   return api<Schemas["SuperadminToggleActiveResponse"]>(
     `/api/v2/superadmin/users/${userId}/toggle-active`,
@@ -487,6 +480,64 @@ export async function changeStoreMemberRole(
   return api<SuperadminStoreMemberListResponse>(
     `/api/v2/superadmin/stores/${storeId}/members/${userId}`,
     { method: "PATCH", json: { role } },
+  );
+}
+
+// ── A store's roles, from its page (owner, 2026-12-08) ─────────
+// The superadmin makes the store's saved roles on its Team tab (only
+// the boxes of the modules switched on) and gives one to an Employee.
+
+export type StoreRolesResponse = Schemas["AccessRoleListResponse"];
+export type StoreRole = Schemas["AccessRoleRow"];
+type StoreRoleMatrix = StoreRole["matrix"];
+
+export function storeRolesKey(storeId: number | undefined) {
+  return ["superadmin", "store", storeId, "roles"] as const;
+}
+
+export function useStoreRoles(storeId: number | undefined) {
+  return useQuery<StoreRolesResponse>({
+    enabled: storeId != null && canDo("sa_store_permissions.read"),
+    queryKey: storeRolesKey(storeId),
+    queryFn: () =>
+      api<StoreRolesResponse>(`/api/v2/superadmin/stores/${storeId}/roles`),
+  });
+}
+
+export async function createStoreRole(
+  storeId: number, body: { name: string; matrix: StoreRoleMatrix },
+): Promise<StoreRole> {
+  return api<StoreRole>(`/api/v2/superadmin/stores/${storeId}/roles`, {
+    method: "POST", json: body,
+  });
+}
+
+export async function updateStoreRole(
+  storeId: number, roleId: number,
+  body: { name?: string; matrix?: StoreRoleMatrix },
+): Promise<Schemas["AccessRoleUpdateResponse"]> {
+  return api<Schemas["AccessRoleUpdateResponse"]>(
+    `/api/v2/superadmin/stores/${storeId}/roles/${roleId}`,
+    { method: "PUT", json: body },
+  );
+}
+
+export async function deleteStoreRole(
+  storeId: number, roleId: number,
+): Promise<Schemas["AccessRoleDeleteResponse"]> {
+  return api<Schemas["AccessRoleDeleteResponse"]>(
+    `/api/v2/superadmin/stores/${storeId}/roles/${roleId}`,
+    { method: "DELETE" },
+  );
+}
+
+/** Give an Employee a saved role, or take it away (`null`). */
+export async function assignStoreRole(
+  storeId: number, userId: number, roleId: number | null,
+): Promise<Schemas["SuperadminStoreRoleAssignResponse"]> {
+  return api<Schemas["SuperadminStoreRoleAssignResponse"]>(
+    `/api/v2/superadmin/stores/${storeId}/users/${userId}/role`,
+    { method: "PUT", json: { role_id: roleId } },
   );
 }
 

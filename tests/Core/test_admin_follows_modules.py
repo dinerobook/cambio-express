@@ -10,8 +10,10 @@ jese users ya team jo bhi tha". Pinned
 * the areas of no module are always the Admin's;
 * turning a module on or off through the real superadmin override
   route changes the Admin at once, both ways;
-* a store row for "admin" changes nothing, and the superadmin cannot
-  edit the Admin row (403) while the Employee row still saves;
+* a store row for "admin" changes nothing, and the store's own Roles &
+  access cannot edit the Admin row (403) while the Employee row still
+  saves (the superadmin's store grid went, 2026-12-08: the store page
+  makes saved roles instead, and those hold only the Admin's boxes);
 * an Employee's grants do not follow modules; a per-user overlay on an
   Admin still applies.
 """
@@ -123,12 +125,12 @@ def test_a_store_row_for_admin_changes_nothing(test_store_id):
         reset_store_to_defaults(test_store_id, "admin")
 
 
-def test_superadmin_cannot_edit_the_admin_row_but_edits_employee(
+def test_the_admin_row_is_never_edited_but_the_employee_row_saves(
     client, test_store_id,
 ):
-    sa = login_superadmin(client)
-    url = f"/api/v2/superadmin/stores/{test_store_id}/permissions"
-    got = client.get(url, headers=_h(sa)).json()
+    admin = login_admin(client, test_store_id)
+    url = "/api/v2/admin/store-permissions"
+    got = client.get(url, headers=_h(admin)).json()
     assert got["editable_roles"] == ["employee"]
     assert "admin" not in got["has_overrides"]
     # The page shows what the Admin really holds: the store's modules.
@@ -136,13 +138,14 @@ def test_superadmin_cannot_edit_the_admin_row_but_edits_employee(
     assert got["matrix"]["admin"]["lottery"]["read"] is False
 
     off = {r: {a: False for a in RBAC_ACTIONS} for r in RBAC_RESOURCES}
-    assert client.put(url, headers=_h(sa),
+    assert client.put(url, headers=_h(admin),
                       json={"matrix": {"admin": off}}).status_code == 403
     assert _all(test_store_id, "transfers")
 
     employee = got["matrix"]["employee"]
     employee["reports"] = {a: True for a in RBAC_ACTIONS}
-    r = client.put(url, headers=_h(sa), json={"matrix": {"employee": employee}})
+    r = client.put(url, headers=_h(admin),
+                   json={"matrix": {"employee": employee}})
     assert r.status_code == 200, r.text
     assert r.json()["matrix"]["employee"]["reports"]["read"] is True
 

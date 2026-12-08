@@ -14,8 +14,9 @@ import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
 // Platform user admin: every account-level lever a superadmin has
-// (disable, reset password / 2FA, impersonate, revoke sessions,
-// change role). Pinned: each lever goes through a confirm first,
+// (disable, reset password / 2FA, impersonate, revoke sessions).
+// A login's role is not changed here any more: the store's Admin or
+// the superadmin's store page does it (owner, 2026-12-08). Pinned: each lever goes through a confirm first,
 // superadmin rows carry no actions, the temp password is shown
 // once, impersonation starts in the right mode, and refusals are
 // visible.
@@ -25,7 +26,6 @@ const fns = {
   resetUser2FA: vi.fn(),
   forcePasswordReset: vi.fn(),
   revokeUserSessions: vi.fn(),
-  changeUserRole: vi.fn(),
 };
 const startImpersonation = vi.fn();
 const useSuperadminUsers = vi.fn();
@@ -47,7 +47,6 @@ vi.mock("../api/superadmin", async (importOriginal) => {
     resetUser2FA: (...a: unknown[]) => fns.resetUser2FA(...a),
     forcePasswordReset: (...a: unknown[]) => fns.forcePasswordReset(...a),
     revokeUserSessions: (...a: unknown[]) => fns.revokeUserSessions(...a),
-    changeUserRole: (...a: unknown[]) => fns.changeUserRole(...a),
   };
 });
 vi.mock("../lib/impersonation", async (importOriginal) => {
@@ -119,6 +118,8 @@ describe("SuperadminUsers", () => {
     expect(within(rowOf("LUIS")).queryByRole("button", { name: "Reset 2FA" })).not.toBeInTheDocument();
     // No CSV export on the Users list (owner, 2026-12-07).
     expect(screen.queryByRole("button", { name: /export/i })).not.toBeInTheDocument();
+    // No "Change role" on any row any more (owner, 2026-12-08).
+    expect(screen.queryByRole("button", { name: "Change role" })).not.toBeInTheDocument();
   });
 
   it("passes the filters to the query and resets to page 1", async () => {
@@ -217,31 +218,6 @@ describe("SuperadminUsers", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("changes a role to the one picked", async () => {
-    fns.changeUserRole.mockResolvedValue({ ok: true, role: "admin" });
-    renderPage();
-    const dialog = await pick("LUIS", "Change role");
-    // There is no owner role any more (owner, 2026-12-04).
-    expect(within(dialog).getAllByRole("option").map((o) => (o as HTMLOptionElement).value))
-      .not.toContain("owner");
-    await userEvent.selectOptions(within(dialog).getByRole("combobox"), "admin");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Change role" }));
-    await waitFor(() => expect(fns.changeUserRole).toHaveBeenCalledWith(3, "admin"));
-    expect(await screen.findByText("Role changed to Admin.")).toBeInTheDocument();
-  });
-
-  // A refused role change keeps the dialog open, so the refusal must show inside it.
-  it("shows a refused role change inside the still-open dialog", async () => {
-    fns.changeUserRole.mockRejectedValue(new ApiError(403, "Cannot demote the last admin.", null));
-    renderPage();
-    const dialog = await pick("ANA", "Change role");
-    await userEvent.selectOptions(within(dialog).getByRole("combobox"), "employee");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Change role" }));
-    await waitFor(() => expect(fns.changeUserRole).toHaveBeenCalled());
-    expect(await within(screen.getByRole("dialog")).findByText("Cannot demote the last admin."))
-      .toBeInTheDocument();
-  });
-
   it("is the Users tab of the one Users page, beside Team and Team roles", () => {
     renderPage();
     expect(screen.getByRole("heading", { name: "Users" })).toBeInTheDocument();
@@ -272,19 +248,16 @@ describe("SuperadminUsers", () => {
       expect(englishLeftovers(document.body, ["saUsers.", "role."])).toEqual([]);
     });
 
-    it("words each confirm and the role change in Spanish", async () => {
-      fns.changeUserRole.mockResolvedValue({ ok: true, role: "admin" });
+    it("words each confirm in Spanish", async () => {
       renderPage();
       let dialog = await pick("ANA", "Entrar como");
       expect(dialog).toHaveTextContent('¿Entrar como "ana"?');
       expect(englishLeftovers(dialog, ["saUsers."])).toEqual([]);
       await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
-      dialog = await pick("LUIS", "Cambiar el rol");
-      expect(dialog).toHaveTextContent('Cambiar el rol de "luis" de Empleado a:');
-      await userEvent.selectOptions(within(dialog).getByRole("combobox"), "admin");
-      expect(englishLeftovers(dialog, ["saUsers.", "role."])).toEqual([]);
-      await userEvent.click(within(dialog).getByRole("button", { name: "Cambiar el rol" }));
-      expect(await screen.findByText("Rol cambiado a Administrador.")).toBeInTheDocument();
+      dialog = await pick("LUIS", "Activar");
+      expect(englishLeftovers(dialog, ["saUsers."])).toEqual([]);
+      await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+      expect(fns.toggleUserActive).not.toHaveBeenCalled();
     });
 
     it("shows a single revoked session with the singular word", async () => {
@@ -322,7 +295,6 @@ describe("SuperadminUsers as platform staff", () => {
     renderPage();
     const row = rowOf("ANA");
     expect(within(row).getByRole("button", { name: "Reset password" })).toBeInTheDocument();
-    expect(within(row).queryByRole("button", { name: "Change role" })).not.toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Disable" })).not.toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Reset 2FA" })).not.toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Impersonate" })).not.toBeInTheDocument();

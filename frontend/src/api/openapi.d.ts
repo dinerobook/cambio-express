@@ -6364,7 +6364,7 @@ export interface paths {
         patch: operations["store_member_update_route_superadmin_stores__store_id__members__user_id__patch"];
         trace?: never;
     };
-    "/superadmin/stores/{store_id}/permissions": {
+    "/superadmin/stores/{store_id}/roles": {
         parameters: {
             query?: never;
             header?: never;
@@ -6372,25 +6372,21 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Superadmin Store Permissions Route
-         * @description Permission matrix for a specific store. Superadmin sees
-         *     admin + employee and edits employee (the Admin follows modules).
+         * Superadmin Store Roles Route
+         * @description The store's saved roles with how many people hold each, and
+         *     the boxes a role here may hold (the store Admin's).
          */
-        get: operations["superadmin_store_permissions_route_superadmin_stores__store_id__permissions_get"];
-        /**
-         * Superadmin Update Store Permissions Route
-         * @description Replace a store's Employee matrix. The Admin follows the
-         *     store's modules and is never edited (403).
-         */
-        put: operations["superadmin_update_store_permissions_route_superadmin_stores__store_id__permissions_put"];
-        post?: never;
+        get: operations["superadmin_store_roles_route_superadmin_stores__store_id__roles_get"];
+        put?: never;
+        /** Superadmin Create Store Role Route */
+        post: operations["superadmin_create_store_role_route_superadmin_stores__store_id__roles_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/superadmin/stores/{store_id}/permissions/reset": {
+    "/superadmin/stores/{store_id}/roles/{role_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -6398,13 +6394,19 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
         /**
-         * Superadmin Reset Store Permissions Route
-         * @description Reset a role's per-store overrides to global defaults.
+         * Superadmin Update Store Role Route
+         * @description Rename and/or change a role. Its members get the new access at
+         *     once: their overlays are rewritten and their sessions end.
          */
-        post: operations["superadmin_reset_store_permissions_route_superadmin_stores__store_id__permissions_reset_post"];
-        delete?: never;
+        put: operations["superadmin_update_store_role_route_superadmin_stores__store_id__roles__role_id__put"];
+        post?: never;
+        /**
+         * Superadmin Delete Store Role Route
+         * @description Delete a role nobody holds; one still given to someone is a 409
+         *     naming them.
+         */
+        delete: operations["superadmin_delete_store_role_route_superadmin_stores__store_id__roles__role_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6453,6 +6455,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/superadmin/stores/{store_id}/users/{user_id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Superadmin Assign Store Role Route
+         * @description Give one of the store's Employees a saved role, or take it away
+         *     (``role_id: null``; their access stays as it is). Only an Employee
+         *     wears one: the Admin holds every box of the store's modules and an
+         *     Accountant's access is fixed.
+         */
+        put: operations["superadmin_assign_store_role_route_superadmin_stores__store_id__users__user_id__role_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/superadmin/users": {
         parameters: {
             query?: never;
@@ -6470,30 +6495,6 @@ export interface paths {
         get: operations["list_users_route_superadmin_users_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/superadmin/users/{user_id}/change-role": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Change User Role Route
-         * @description Change a user's role. Valid roles: admin, employee.
-         *
-         *     Ends the person's sessions (their next call signs them out and
-         *     the new role applies at the next login, the same as the store-
-         *     admin path).
-         */
-        post: operations["change_user_role_route_superadmin_users__user_id__change_role_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13856,34 +13857,6 @@ export interface components {
             /** Stores */
             stores: components["schemas"]["SwitchableStoreRow"][];
         };
-        /**
-         * NamedStorePermissionMatrix
-         * @description The store matrix plus the store's name (superadmin store page).
-         */
-        NamedStorePermissionMatrix: {
-            /** Actions */
-            actions: string[];
-            /** Editable Roles */
-            editable_roles: string[];
-            /** Has Overrides */
-            has_overrides: string[];
-            /** Matrix */
-            matrix: {
-                [key: string]: {
-                    [key: string]: {
-                        [key: string]: boolean;
-                    };
-                };
-            };
-            /** Resources */
-            resources: string[];
-            /** Roles */
-            roles: string[];
-            /** Store Id */
-            store_id: number;
-            /** Store Name */
-            store_name: string;
-        };
         /** NaxmlCommitRequest */
         NaxmlCommitRequest: {
             /** Content Base64 */
@@ -17485,26 +17458,6 @@ export interface components {
             /** Trial Ends At */
             trial_ends_at?: string | null;
         };
-        /**
-         * SuperadminChangeRoleRequest
-         * @description POST body for /superadmin/users/{id}/change-role. The store
-         *     roles only — superadmin and support logins are created through
-         *     their own paths and never converted.
-         */
-        SuperadminChangeRoleRequest: {
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "admin" | "employee";
-        };
-        /** SuperadminChangeRoleResponse */
-        SuperadminChangeRoleResponse: {
-            /** Ok */
-            ok: boolean;
-            /** Role */
-            role: string;
-        };
         /** SuperadminClearRetentionResponse */
         SuperadminClearRetentionResponse: {
             /** Already Clear */
@@ -17629,6 +17582,10 @@ export interface components {
             last_login_at: string;
             /** Role */
             role: string;
+            /** Store Role Id */
+            store_role_id?: number | null;
+            /** Store Role Name */
+            store_role_name?: string | null;
             /** Username */
             username: string;
         };
@@ -18095,6 +18052,15 @@ export interface components {
              * @enum {string}
              */
             role: "admin" | "employee";
+        };
+        /** SuperadminStoreRoleAssignResponse */
+        SuperadminStoreRoleAssignResponse: {
+            /** Store Role Id */
+            store_role_id: number | null;
+            /** Store Role Name */
+            store_role_name: string | null;
+            /** User Id */
+            user_id: number;
         };
         /**
          * SuperadminStoreRow
@@ -32328,7 +32294,7 @@ export interface operations {
             };
         };
     };
-    superadmin_store_permissions_route_superadmin_stores__store_id__permissions_get: {
+    superadmin_store_roles_route_superadmin_stores__store_id__roles_get: {
         parameters: {
             query?: never;
             header?: {
@@ -32349,7 +32315,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NamedStorePermissionMatrix"];
+                    "application/json": components["schemas"]["AccessRoleListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -32363,7 +32329,7 @@ export interface operations {
             };
         };
     };
-    superadmin_update_store_permissions_route_superadmin_stores__store_id__permissions_put: {
+    superadmin_create_store_role_route_superadmin_stores__store_id__roles_post: {
         parameters: {
             query?: never;
             header?: {
@@ -32378,17 +32344,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PermissionMatrixBody"];
+                "application/json": components["schemas"]["RoleCreateRequest"];
             };
         };
         responses: {
             /** @description Successful Response */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NamedStorePermissionMatrix"];
+                    "application/json": components["schemas"]["AccessRoleRow"];
                 };
             };
             /** @description Validation Error */
@@ -32402,7 +32368,7 @@ export interface operations {
             };
         };
     };
-    superadmin_reset_store_permissions_route_superadmin_stores__store_id__permissions_reset_post: {
+    superadmin_update_store_role_route_superadmin_stores__store_id__roles__role_id__put: {
         parameters: {
             query?: never;
             header?: {
@@ -32410,6 +32376,7 @@ export interface operations {
             };
             path: {
                 store_id: number;
+                role_id: number;
             };
             cookie?: {
                 db_access_token?: string | null;
@@ -32417,7 +32384,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ResetRoleBody"];
+                "application/json": components["schemas"]["RoleUpdateRequest"];
             };
         };
         responses: {
@@ -32427,7 +32394,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NamedStorePermissionMatrix"];
+                    "application/json": components["schemas"]["AccessRoleUpdateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_delete_store_role_route_superadmin_stores__store_id__roles__role_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+                role_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRoleDeleteResponse"];
                 };
             };
             /** @description Validation Error */
@@ -32511,6 +32514,46 @@ export interface operations {
             };
         };
     };
+    superadmin_assign_store_role_route_superadmin_stores__store_id__users__user_id__role_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+                user_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuperadminStoreRoleAssignResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_users_route_superadmin_users_get: {
         parameters: {
             query?: {
@@ -32539,45 +32582,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminUserListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    change_user_role_route_superadmin_users__user_id__change_role_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                user_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SuperadminChangeRoleRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuperadminChangeRoleResponse"];
                 };
             };
             /** @description Validation Error */

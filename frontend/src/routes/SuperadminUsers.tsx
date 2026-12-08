@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  changeUserRole,
   forcePasswordReset,
   resetUser2FA,
   revokeUserSessions,
@@ -45,9 +44,6 @@ type UserAction =
 // are on the Team tab (owner, 2026-12-05).
 const ROLES = ["admin", "employee", "accountant"];
 
-// The roles a superadmin can move a store login between.
-const CHANGEABLE_ROLES = ["admin", "employee"];
-
 const CONFIRM_TITLES: Record<UserAction, MessageKey> = {
   toggle: "saUsers.titleToggle",
   reset2fa: "saUsers.titleReset2fa",
@@ -81,16 +77,10 @@ export default function SuperadminUsers() {
   const stores = useSuperadminStores();
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // A refused role change keeps its dialog open, so its error shows there.
-  const [roleError, setRoleError] = useState<string | null>(null);
   const [tempPw, setTempPw] = useState<{ userId: number; password: string } | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
     userId: number; username: string; action: UserAction;
   } | null>(null);
-  const [roleChange, setRoleChange] = useState<{
-    userId: number; username: string; currentRole: string;
-  } | null>(null);
-  const [newRole, setNewRole] = useState("");
 
   const listQuery = {
     q: q.length >= 2 ? q : undefined, role: role || undefined,
@@ -208,10 +198,6 @@ export default function SuperadminUsers() {
             busyId,
             onAction: (u, action) =>
               setConfirmAction({ userId: u.id, username: u.username, action }),
-            onChangeRole: (u) => {
-              setRoleChange({ userId: u.id, username: u.username, currentRole: u.role });
-              setNewRole("");
-            },
           })}
           rows={data?.rows}
           rowKey={(u) => u.id}
@@ -247,56 +233,14 @@ export default function SuperadminUsers() {
         onCancel={() => setConfirmAction(null)}
       />
 
-      <ConfirmDialog
-        open={roleChange != null}
-        title={t("saUsers.changeRole")}
-        message={(
-          <>
-            {t("saUsers.changeRoleBody", {
-              name: roleChange?.username ?? "", role: roleLabel(roleChange?.currentRole ?? ""),
-            })}
-            <Select
-              value={newRole}
-              onChange={(e) => setNewRole(e.target.value)}
-              style={{ marginTop: "0.5rem" }}
-            >
-              <option value="">{t("saUsers.selectRole")}</option>
-              {CHANGEABLE_ROLES.map((r) => (
-                <option key={r} value={r}>{roleLabel(r)}</option>
-              ))}
-            </Select>
-          </>
-        )}
-        confirmLabel={busyId != null ? t("common.saving") : t("saUsers.changeRole")}
-        busy={busyId != null}
-        onConfirm={() => {
-          if (!roleChange || !newRole) return;
-          setBusyId(roleChange.userId);
-          setRoleError(null);
-          changeUserRole(roleChange.userId, newRole)
-            .then(() => {
-              toast({ message: t("saUsers.roleChanged", { role: roleLabel(newRole) }), tone: "success" });
-              refresh();
-              setRoleChange(null);
-              setNewRole("");
-            })
-            .catch((err) => {
-              setRoleError(apiErrorMessage(err, t("saUsers.roleFailed")));
-            })
-            .finally(() => setBusyId(null));
-        }}
-        error={roleError}
-        onCancel={() => { setRoleChange(null); setNewRole(""); setRoleError(null); }}
-      />
     </PageShell>
   );
 }
 
 
-function userColumns({ busyId, onAction, onChangeRole }: {
+function userColumns({ busyId, onAction }: {
   busyId: number | null;
   onAction: (user: SuperadminUserRow, action: UserAction) => void;
-  onChangeRole: (user: SuperadminUserRow) => void;
 }): DataColumn<SuperadminUserRow>[] {
   const t = translate;
   return [
@@ -346,12 +290,6 @@ function userColumns({ busyId, onAction, onChangeRole }: {
       render: (u) => (u.role === "superadmin" ? null : (
         <RowActions
           actions={[
-            {
-              label: t("saUsers.changeRole"),
-              onClick: () => onChangeRole(u),
-              disabled: busyId === u.id,
-              perm: "sa_users.update",
-            },
             {
               label: u.is_active ? t("saUsers.disable") : t("saUsers.enable"),
               onClick: () => onAction(u, "toggle"),

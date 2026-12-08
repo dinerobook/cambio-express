@@ -145,12 +145,22 @@ def test_a_persons_own_grid_gets_only_the_admins_boxes(client, test_store_id):
 def test_the_superadmin_store_page_gets_only_the_admins_boxes(
     client, test_store_id,
 ):
-    from api.Core.Permissions import _resolve_grants
+    """The superadmin makes a store's roles on its page (2026-12-08);
+    those too hold only the store Admin's boxes."""
+    from api.Modules.Tenancy.Models import StoreRole
     sa = login_superadmin(client)
-    url = f"/api/v2/superadmin/stores/{test_store_id}/permissions"
-    grid = client.get(url, headers=_h(sa)).get_json()["matrix"]["employee"]
-    assert ("lottery", "delete") not in _resolve_grants("employee", test_store_id)
-    grid["lottery"] = {**grid.get("lottery", {}), "read": True, "delete": True}
-    r = client.put(url, headers=_h(sa), json={"matrix": {"employee": grid}})
+    url = f"/api/v2/superadmin/stores/{test_store_id}/roles"
+    listed = client.get(url, headers=_h(sa)).get_json()
+    assert "transfers.read" in listed["admin_grants"]
+    assert "lottery.read" not in listed["admin_grants"]
+    r = client.post(url, headers=_h(sa), json={
+        "name": "SA lotto",
+        "matrix": {"transfers": {"read": True},
+                   "lottery": {"read": True, "delete": True}},
+    })
     assert r.status_code == 403, r.text
     assert "lottery.delete" in r.get_json()["detail"]
+    with db_session():
+        assert db.session.query(StoreRole).filter_by(
+            name="SA lotto",
+        ).count() == 0

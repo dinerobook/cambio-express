@@ -33,20 +33,22 @@ from api.Modules.Auth.Models import User
 from api.Modules.Auth.Services import resolve_superadmin_user
 from api.Modules.Auth.Services.principal import revoke_refresh_tokens
 from api.Modules.Staff.Services import platform_user, require_platform
-from api.Core.Permissions.matrix_update import (
-    NamedStorePermissionMatrix,
-    PermissionMatrixBody, ResetRoleBody, apply_matrix_reset,
-    apply_matrix_update,
+from api.Modules.Admin.Requests.responses import (
+    AccessRoleDeleteResponse, AccessRoleListResponse, AccessRoleRow,
+    AccessRoleUpdateResponse,
+)
+from api.Modules.Admin.Requests.roles import (
+    AssignRoleRequest, RoleCreateRequest, RoleUpdateRequest,
 )
 from api.Modules.Superadmin.Requests.responses import (
     SuperadminBillingOverviewResponse,
     SuperadminBulkActionResponse,
-    SuperadminChangeRoleResponse,
     SuperadminClearRetentionResponse,
     SuperadminDashboardResponse,
     SuperadminImpersonateResponse,
     SuperadminRetentionDryRunResponse,
     SuperadminRevokeSessionsResponse,
+    SuperadminStoreRoleAssignResponse,
     SuperadminStoreDrillResponse,
     SuperadminStoreEmailResponse,
     SuperadminTempPasswordResponse,
@@ -56,7 +58,6 @@ from api.Modules.Superadmin.Requests.responses import (
 from api.Modules.Superadmin.Requests import (
     DiscountCodeListResponse,
     SuperadminBulkActionRequest,
-    SuperadminChangeRoleRequest,
     SuperadminCompPlanRequest,
     SuperadminCompPlanResponse,
     SuperadminExtendTrialRequest,
@@ -312,48 +313,6 @@ def list_users_route(
 
     return paginate(query, pagination, adapter=_row)
 
-
-@router.post(
-    "/users/{user_id}/change-role", response_model=None,
-    responses={200: {"model": SuperadminChangeRoleResponse}},
-)
-def change_user_role_route(
-    body: SuperadminChangeRoleRequest,
-    user_id: int = Path(..., ge=1),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict[str, Any]:
-    """Change a user's role. Valid roles: admin, employee.
-
-    Ends the person's sessions (their next call signs them out and
-    the new role applies at the next login, the same as the store-
-    admin path)."""
-    actor = _gate(db, claims, "sa_users", "update")
-    from api.Modules.Tenancy.Models import User
-    user = db.get(User, user_id)
-    if user is None:
-        raise HTTPException(status_code=404, detail="User not found")
-    if user.role == "superadmin":
-        raise HTTPException(status_code=403, detail="Cannot change superadmin role")
-    _require_store_login_for_staff(actor, user)
-    if user.role == "staff":
-        # A staff login's role is a staff role, set on the Staff page.
-        raise HTTPException(status_code=403, detail="Cannot change staff role")
-    new_role = body.role
-    sa = platform_user(db, claims)
-    old_role = user.role
-    user.role = new_role
-    revoked = revoke_refresh_tokens(db, user_id=user.id)
-    _audit_and_commit(
-        db, sa,
-        "change_user_role",
-        target_id=str(user.id),
-        details=(
-            f"User {user.username}: {old_role} → {new_role}"
-            f"; {revoked} sessions ended"
-        ),
-    )
-    return {"ok": True, "role": new_role}
 
 
 @router.post(
@@ -739,11 +698,16 @@ def store_drill_route(
     # Team
     from api.Modules.Superadmin.Repositories import list_users_in_store
     users = list_users_in_store(db, store_id)
+    from api.Modules.Admin.Services.roles import list_roles
+    role_names = {int(r.id): r.name or "" for r in list_roles(db, store_id)}
     team = [
         {"id": u.id, "username": u.username, "full_name": u.full_name or "",
          "role": u.role or "", "email": u.email or "",
          "is_active": bool(u.is_active), "has_2fa": bool(u.totp_enrolled_at),
-         "last_login_at": _iso(u.last_login_at)}
+         "last_login_at": _iso(u.last_login_at),
+         "store_role_id": u.store_role_id,
+         "store_role_name": role_names.get(int(u.store_role_id))
+         if u.store_role_id is not None else None}
         for u in users
     ]
 
@@ -1907,119 +1871,253 @@ def toggle_discount_route(
     return DiscountCodeResponse(discount=_adapt_discount(d))
 
 
-# ── Per-store permission overrides (from store drill) ──────
+# ── A store's roles, from its page (owner, 2026-12-08) ──────
+#
+# "role jo banegay woo store ka jo page ha us mein banegay": the
+# superadmin makes a store's saved roles on the store's Team tab and
+# gives one to an Employee there. A role holds only the store Admin's
+# boxes, which follow the modules switched on (``admin_grants``); a box
+# a role already had for a module now off stays. The same services as
+# the store's own Roles & access (``Admin/Services/roles``); every
+# change is audited, and the people it touches are signed out so the
+# new access applies at once.
+
+
+def _store_or_404(db: Session, store_id: int) -> Any:
+    from api.Modules.Tenancy.Models import Store
+    store = db.get(Store, store_id)
+    if store is None:
+        raise HTTPException(status_code=404, detail="Store not found")
+    return store
+
+
+def _store_role_row(role: Any, member_count: int) -> dict[str, Any]:
+    from api.Modules.Admin.Services.roles import role_matrix
+    return {
+        "id": role.id,
+        "name": role.name or "",
+        "member_count": member_count,
+        "matrix": role_matrix(role),
+        "updated_at": role.updated_at.isoformat() if role.updated_at else None,
+    }
+
+
+def _require_admin_boxes(
+    store_id: int, matrix: dict[str, Any],
+    kept: "set[tuple[str, str]] | None" = None,
+) -> None:
+    from api.Core.Permissions.ranks import grants_beyond_admin, matrix_grants
+    beyond = grants_beyond_admin(store_id, matrix_grants(matrix), kept=kept or set())
+    if beyond:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Only the store Admin's permissions can be given. "
+                "Not available at this store: " + ", ".join(beyond)
+            ),
+        )
+
+
+def _member_name(user: Any) -> str:
+    return (user.full_name or user.username or f"#{user.id}")[:80]
 
 
 @router.get(
-    "/stores/{store_id}/permissions", response_model=None,
-    responses={200: {"model": NamedStorePermissionMatrix}},
+    "/stores/{store_id}/roles", response_model=None,
+    responses={200: {"model": AccessRoleListResponse}},
 )
-def superadmin_store_permissions_route(
+def superadmin_store_roles_route(
     store_id: int = Path(..., ge=1),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
-) -> dict:
-    """Permission matrix for a specific store. Superadmin sees
-    admin + employee and edits employee (the Admin follows modules)."""
+) -> dict[str, Any]:
+    """The store's saved roles with how many people hold each, and
+    the boxes a role here may hold (the store Admin's)."""
     _gate(db, claims, "sa_store_permissions", "read")
-    from api.Modules.Tenancy.Models import Store
-    store = db.get(Store, store_id)
-    if not store:
-        raise HTTPException(status_code=404, detail="Store not found")
-
-    from api.Core.Permissions import get_permission_matrix
-    # The Admin follows the store's modules (shown, never edited).
-    visible_roles = ["admin", "employee"]
-    editable_roles = ["employee"]
-    result = get_permission_matrix(store_id, visible_roles, editable_roles)
-    result["store_name"] = store.name or ""
-    return result
-
-
-@router.put(
-    "/stores/{store_id}/permissions", response_model=None,
-    responses={200: {"model": NamedStorePermissionMatrix}},
-)
-def superadmin_update_store_permissions_route(
-    body: PermissionMatrixBody,
-    store_id: int = Path(..., ge=1),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict:
-    """Replace a store's Employee matrix. The Admin follows the
-    store's modules and is never edited (403)."""
-    _gate(db, claims, "sa_store_permissions", "update")
-    from api.Modules.Tenancy.Models import Store
-    store = db.get(Store, store_id)
-    if not store:
-        raise HTTPException(status_code=404, detail="Store not found")
-    from api.Core.Permissions import _resolve_grants
-    from api.Core.Permissions.ranks import grants_beyond_admin, matrix_grants
-    employee_now = _resolve_grants("employee", store_id)
-
-    def _within_admin(m: dict) -> None:
-        # Only the store Admin's boxes (owner, 2026-12-06); what the
-        # Employee row already had stays.
-        beyond = grants_beyond_admin(
-            store_id, matrix_grants(m), kept=employee_now,
-        )
-        if beyond:
-            raise HTTPException(
-                status_code=403,
-                detail=(
-                    "Only the store Admin's permissions can be given. "
-                    "Not available at this store: " + ", ".join(beyond)
-                ),
-            )
-
-    affected = apply_matrix_update(
-        db, store_id=store_id, matrix=body.matrix,
-        editable_roles=("employee",),
-        check_ceiling=_within_admin,
-    )
-    sa = platform_user(db, claims)
-    _audit_and_commit(
-        db, sa,
-        "update_store_permissions",
-        target_id=str(store_id),
-        details=(
-            f"superadmin updated {', '.join(affected)} permissions "
-            f"for store '{store.name}'"
+    _store_or_404(db, store_id)
+    from api.Core.Permissions import RBAC_ACTIONS, RBAC_RESOURCES
+    from api.Core.Permissions.admin_modules import admin_grants
+    from api.Modules.Admin.Services.roles import list_roles, member_counts
+    counts = member_counts(db, store_id)
+    return {
+        "resources": RBAC_RESOURCES,
+        "actions": RBAC_ACTIONS,
+        "admin_grants": sorted(
+            f"{r}.{a}" for r, a in admin_grants(store_id, RBAC_RESOURCES)
         ),
-    )
-    return superadmin_store_permissions_route(
-        store_id=store_id, db=db, claims=claims,
-    )
+        "roles": [
+            _store_role_row(r, counts.get(r.id, 0))
+            for r in list_roles(db, store_id)
+        ],
+    }
 
 
 @router.post(
-    "/stores/{store_id}/permissions/reset", response_model=None,
-    responses={200: {"model": NamedStorePermissionMatrix}},
+    "/stores/{store_id}/roles", status_code=201, response_model=None,
+    responses={201: {"model": AccessRoleRow}},
 )
-def superadmin_reset_store_permissions_route(
-    body: ResetRoleBody,
+def superadmin_create_store_role_route(
+    body: RoleCreateRequest,
     store_id: int = Path(..., ge=1),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
-) -> dict:
-    """Reset a role's per-store overrides to global defaults."""
-    _gate(db, claims, "sa_store_permissions", "update")
-    from api.Modules.Tenancy.Models import Store
-    store = db.get(Store, store_id)
-    if not store:
-        raise HTTPException(status_code=404, detail="Store not found")
-    apply_matrix_reset(
-        db, store_id=store_id, role=body.role,
-        editable_roles=("employee",),
-    )
-    sa = platform_user(db, claims)
+) -> dict[str, Any]:
+    sa = _gate(db, claims, "sa_store_permissions", "update")
+    store = _store_or_404(db, store_id)
+    from api.Core.Permissions.matrix_update import validate_role_matrix
+    validate_role_matrix(body.matrix)
+    _require_admin_boxes(store_id, body.matrix)
+    from api.Modules.Admin.Services.roles import RoleError, create_role
+    try:
+        role = create_role(
+            db, store_id, name=body.name, matrix=body.matrix,
+            created_by=int(sa.id),
+        )
+    except RoleError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     _audit_and_commit(
-        db, sa,
-        "reset_store_permissions",
-        target_id=str(store_id),
-        details=f"superadmin reset {body.role} permissions to global defaults for store '{store.name}'",
+        db, sa, "create_store_role", target_id=str(store_id),
+        details=f"role {role.name!r} at store '{store.name}'",
     )
-    return superadmin_store_permissions_route(
-        store_id=store_id, db=db, claims=claims,
-    )
+    return _store_role_row(role, 0)
 
+
+@router.put(
+    "/stores/{store_id}/roles/{role_id}", response_model=None,
+    responses={200: {"model": AccessRoleUpdateResponse}},
+)
+def superadmin_update_store_role_route(
+    body: RoleUpdateRequest,
+    store_id: int = Path(..., ge=1),
+    role_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> dict[str, Any]:
+    """Rename and/or change a role. Its members get the new access at
+    once: their overlays are rewritten and their sessions end."""
+    sa = _gate(db, claims, "sa_store_permissions", "update")
+    store = _store_or_404(db, store_id)
+    from api.Modules.Admin.Services.roles import (
+        RoleError, RoleNotFoundError, get_role, member_counts, role_matrix,
+        update_role,
+    )
+    if body.matrix is not None:
+        from api.Core.Permissions.matrix_update import validate_role_matrix
+        from api.Core.Permissions.ranks import matrix_grants
+        validate_role_matrix(body.matrix)
+        try:
+            had = matrix_grants(role_matrix(get_role(db, store_id, role_id)))
+        except RoleNotFoundError:
+            raise HTTPException(status_code=404, detail="Role not found")
+        _require_admin_boxes(store_id, body.matrix, kept=had)
+    try:
+        role, affected = update_role(
+            db, store_id, role_id, name=body.name, matrix=body.matrix,
+        )
+    except RoleNotFoundError:
+        raise HTTPException(status_code=404, detail="Role not found")
+    except RoleError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    for user in affected:
+        revoke_refresh_tokens(db, user_id=user.id)
+    names = ", ".join(_member_name(u) for u in affected)
+    _audit_and_commit(
+        db, sa, "update_store_role", target_id=str(store_id),
+        details=(
+            f"role {role.name!r} at store '{store.name}'"
+            + (f"; reapplied to {names}" if affected else " (name only)")
+        ),
+    )
+    out = _store_role_row(role, member_counts(db, store_id).get(role.id, 0))
+    out["affected_members"] = [
+        {"id": u.id, "name": _member_name(u)} for u in affected
+    ]
+    return out
+
+
+@router.delete(
+    "/stores/{store_id}/roles/{role_id}", response_model=None,
+    responses={200: {"model": AccessRoleDeleteResponse}},
+)
+def superadmin_delete_store_role_route(
+    store_id: int = Path(..., ge=1),
+    role_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> dict[str, Any]:
+    """Delete a role nobody holds; one still given to someone is a 409
+    naming them."""
+    sa = _gate(db, claims, "sa_store_permissions", "update")
+    store = _store_or_404(db, store_id)
+    from api.Modules.Admin.Services.roles import (
+        RoleInUseError, RoleNotFoundError, delete_role,
+    )
+    try:
+        name = delete_role(db, store_id, role_id)
+    except RoleNotFoundError:
+        raise HTTPException(status_code=404, detail="Role not found")
+    except RoleInUseError as exc:
+        names = ", ".join(_member_name(u) for u in exc.holders)
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"This role is still given to {names}. "
+                "Give them another role first."
+            ),
+        )
+    _audit_and_commit(
+        db, sa, "delete_store_role", target_id=str(store_id),
+        details=f"role {name!r} at store '{store.name}'",
+    )
+    return {"deleted": name}
+
+
+@router.put(
+    "/stores/{store_id}/users/{user_id}/role", response_model=None,
+    responses={200: {"model": SuperadminStoreRoleAssignResponse}},
+)
+def superadmin_assign_store_role_route(
+    body: AssignRoleRequest,
+    store_id: int = Path(..., ge=1),
+    user_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> dict[str, Any]:
+    """Give one of the store's Employees a saved role, or take a role
+    away from anyone of the store (``role_id: null``; their access
+    stays as it is). Only an Employee is given one: the Admin holds
+    every box of the store's modules and an Accountant's access is
+    fixed. A role the store itself gave its Admin can still be taken
+    off here, so it never blocks deleting the role."""
+    sa = _gate(db, claims, "sa_store_permissions", "update")
+    store = _store_or_404(db, store_id)
+    from api.Modules.Tenancy.Models import User as _User
+    user = db.get(_User, user_id)
+    if (
+        user is None or user.deleted_at is not None
+        or user.store_id != store_id
+    ):
+        raise HTTPException(status_code=404, detail="User not found")
+    if body.role_id is not None and (user.role or "") != "employee":
+        raise HTTPException(
+            status_code=422, detail="Only an Employee can be given a role.",
+        )
+    from api.Modules.Admin.Services.roles import RoleNotFoundError, assign_role
+    try:
+        role = assign_role(db, store_id, user, body.role_id)
+    except RoleNotFoundError:
+        raise HTTPException(status_code=404, detail="Role not found")
+    revoke_refresh_tokens(db, user_id=user.id)
+    _audit_and_commit(
+        db, sa, "assign_store_role", target_id=str(store_id),
+        details=(
+            f"gave {user.username!r} the role {role.name!r} at store '{store.name}'"
+            if role is not None else
+            f"took the role from {user.username!r} at store '{store.name}' (access unchanged)"
+        ),
+    )
+    return {
+        "user_id": int(user.id),
+        "store_role_id": user.store_role_id,
+        "store_role_name": role.name if role is not None else None,
+    }

@@ -351,55 +351,35 @@ class TestPerStorePermissions:
         assert resp.status_code == 422
 
 
-class TestSuperadminPerStorePermissions:
-
-    def test_superadmin_per_store_edit(self, client, test_store_id):
-        token = login_superadmin(client)
-        resp_get = client.get(
-            f"/api/v2/superadmin/stores/{test_store_id}/permissions",
-            headers=_headers(token),
-        )
-        assert resp_get.get_json()["editable_roles"] == ["employee"]
-        current = resp_get.get_json()["matrix"]["employee"]
-        current["transfers"]["create"] = False
-        current["transfers"]["update"] = False
-        current["transfers"]["delete"] = False
-        resp = client.put(
-            f"/api/v2/superadmin/stores/{test_store_id}/permissions",
-            json={"matrix": {"employee": current}},
-            headers=_headers(token),
-        )
-        assert resp.status_code == 200
-        m = resp.get_json()["matrix"]
-        assert m["employee"]["transfers"]["read"] is True
-        assert m["employee"]["transfers"]["create"] is False
+class TestTheAdminRowAndStoreRoles:
+    """The superadmin's store grid went (owner, 2026-12-08): the store
+    page makes saved roles instead. What the grid pinned still holds."""
 
     def test_the_admin_row_is_not_editable(self, client, test_store_id):
         """The Admin follows the store's modules (owner, 2026-12-04):
-        a superadmin edit of the Admin row is refused, and the Admin
-        keeps every area of the store's modules."""
-        token = login_superadmin(client)
+        an edit of the Admin row is refused, and the Admin keeps every
+        area of the store's modules."""
+        token = login_admin(client, test_store_id)
         current = client.get(
-            f"/api/v2/superadmin/stores/{test_store_id}/permissions",
-            headers=_headers(token),
+            "/api/v2/admin/store-permissions", headers=_headers(token),
         ).get_json()["matrix"]["admin"]
         for a in ["create", "read", "update", "delete"]:
             current["transfers"][a] = False
         resp = client.put(
-            f"/api/v2/superadmin/stores/{test_store_id}/permissions",
+            "/api/v2/admin/store-permissions",
             json={"matrix": {"admin": current}},
             headers=_headers(token),
         )
         assert resp.status_code == 403
-        admin_token = login_admin(client, test_store_id)
         resp = client.get(
             f"/api/v2/transfers?store_ids={test_store_id}",
-            headers=_headers(admin_token),
+            headers=_headers(token),
         )
         assert resp.status_code == 200
 
     def test_live_enforcement(self, client, test_store_id):
-        """Permission change via superadmin blocks an employee at once."""
+        """A role given from the superadmin store page blocks an
+        employee at once."""
         from tests.conftest import login_employee
         from api.Modules.Tenancy.Models import User
         with db_session():
@@ -408,19 +388,28 @@ class TestSuperadminPerStorePermissions:
             u.set_password("pw12345678")
             db.session.add(u)
             db.session.commit()
+            uid = u.id
+        before = login_employee(
+            client, test_store_id, "live.emp@test.com", "pw12345678",
+        )
+        assert client.get(
+            f"/api/v2/transfers?store_ids={test_store_id}",
+            headers=_headers(before),
+        ).status_code == 200
         sa_token = login_superadmin(client)
-        current = client.get(
-            f"/api/v2/superadmin/stores/{test_store_id}/permissions",
-            headers=_headers(sa_token),
-        ).get_json()["matrix"]["employee"]
-        for a in ["create", "read", "update", "delete"]:
-            current["transfers"][a] = False
-        resp = client.put(
-            f"/api/v2/superadmin/stores/{test_store_id}/permissions",
-            json={"matrix": {"employee": current}},
+        made = client.post(
+            f"/api/v2/superadmin/stores/{test_store_id}/roles",
+            json={"name": "No transfers",
+                  "matrix": {"customers": {"read": True}}},
             headers=_headers(sa_token),
         )
-        assert resp.status_code == 200
+        assert made.status_code == 201, made.text
+        resp = client.put(
+            f"/api/v2/superadmin/stores/{test_store_id}/users/{uid}/role",
+            json={"role_id": made.get_json()["id"]},
+            headers=_headers(sa_token),
+        )
+        assert resp.status_code == 200, resp.text
         emp_token = login_employee(
             client, test_store_id, "live.emp@test.com", "pw12345678",
         )

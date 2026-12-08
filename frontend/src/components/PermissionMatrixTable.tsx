@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import { actionsFor } from "../lib/permissions";
 import { STORE_MODULE_GROUPS } from "../lib/storeModules";
 import { Checkbox } from "./ui";
@@ -8,8 +6,8 @@ import styles from "./PermissionMatrixTable.module.css";
 
 // Single source of truth for permission-matrix labels — every
 // route that renders the resources × actions grid goes through
-// these (StorePermissions, RolePermissionsEditor,
-// SuperadminStoreDrill, AdminUserForm, RoleEdit, RolesAccess). The tables hold
+// these (SuperadminStoreDrill, AdminUserForm, RoleEdit, RolesAccess,
+// the staff role editor). The tables hold
 // translator keys (UI-STANDARDS §10); screens show the words through
 // `resourceLabel()` / `actionLabel()` / `actionShort()`, and an
 // unknown resource or action shows as stored.
@@ -227,7 +225,6 @@ export function PermissionMatrixTable({
   actionLabel: labelAction = actionLabel,
   resourceHeader,
   ariaContext,
-  trailingColumn,
   grouped = false,
   available,
 }: {
@@ -244,13 +241,6 @@ export function PermissionMatrixTable({
   /** Appended to each cell's aria-label, e.g. the role the
    *  surrounding card edits: `View — Reports (admin)`. */
   ariaContext?: string;
-  /** Optional extra column after the action columns (e.g. the
-   *  per-resource "all actions" checkbox on RolePermissionsEditor).
-   *  The rendered node is centered inside the cell. */
-  trailingColumn?: {
-    header: ReactNode;
-    render: (resource: string) => ReactNode;
-  };
   /** One card per RESOURCE_GROUPS part (MSB, Retail, Money, Store,
    *  the platform's staff groups), each with its own header row. */
   grouped?: boolean;
@@ -265,7 +255,6 @@ export function PermissionMatrixTable({
       <tr>
         <th>{resourceHeader ?? t("perm.resource")}</th>
         {actions.map((a) => <th key={a}>{labelAction(a)}</th>)}
-        {trailingColumn && <th>{trailingColumn.header}</th>}
       </tr>
     </thead>
   );
@@ -287,13 +276,6 @@ export function PermissionMatrixTable({
           )}
         </td>
       ))}
-      {trailingColumn && (
-        <td>
-          <div className={styles.checkCell}>
-            {trailingColumn.render(resource)}
-          </div>
-        </td>
-      )}
     </tr>
   ));
   if (!grouped) {

@@ -277,14 +277,6 @@ class SuperadminBulkActionRequest(BaseModel):
     days:      int = Field(14, ge=1, le=365)
 
 
-class SuperadminChangeRoleRequest(BaseModel):
-    """POST body for /superadmin/users/{id}/change-role. The store
-    roles only — superadmin and support logins are created through
-    their own paths and never converted."""
-    model_config = ConfigDict(extra="forbid")
-
-    role: Literal["admin", "employee"]
-
 
 class SuperadminCompPlanRequest(BaseModel):
     """POST body for /superadmin/stores/{id}/comp-plan."""
@@ -353,7 +345,6 @@ class SuperadminStoreEmailRequest(BaseModel):
 
 __all__ = [
     "SuperadminBulkActionRequest",
-    "SuperadminChangeRoleRequest",
     "SuperadminCompPlanRequest",
     "SuperadminCompPlanResponse",
     "SuperadminExtendTrialRequest",
