@@ -209,18 +209,17 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    // The platform's work: the stores it serves and what they ask.
+    // The platform's work: the stores it serves. Their tickets are
+    // under System (owner, 2026-12-07).
     // A page with parts of its own shows them as route tabs (Stores,
     // Billing, Staff), never as a second sidebar item. Platform staff
-    // and the tickets-only support login see the items their
-    // permissions open (lib/access.ts `sa_<area>.read`);
-    // filterNavForRole drops the rest.
+    // see the items their permissions open (lib/access.ts
+    // `sa_<area>.read`); filterNavForRole drops the rest.
     title: "Customers",
     roles: ["superadmin", "staff"],
     icon: iconPlatform(),
     items: [
       { to: "/superadmin/stores",  label: "Stores",  alt: ["/superadmin/setup-progress"], icon: iconPlatform(), desc: "Every store, and which are stuck in setup." },
-      { to: "/superadmin/tickets", label: "Tickets", icon: iconSupport(),  desc: "Support tickets from stores." },
     ],
   },
   {
@@ -389,12 +388,14 @@ export const NAV: NavGroup[] = [
     // System: the platform's own pages, last in a platform login's
     // sidebar where a store person has Account (owner, 2026-12-07:
     // "account ka tab ha usko System kardo … audit log ko
-    // announcements ko aur maintenance ko move kardo"). The person's
-    // own Devices page stays with them here.
+    // announcements ko aur maintenance ko move kardo"; Tickets the
+    // same day, "ticket … usko bhi system mein move karo"). The
+    // person's own Devices page stays with them here.
     title: "System",
     roles: ["superadmin", "staff"],
     icon: iconSystem(),
     items: [
+      { to: "/superadmin/tickets",       label: "Tickets",       icon: iconSupport(),     desc: "Support tickets from stores." },
       { to: "/superadmin/audit-log",     label: "Audit log",     icon: iconAudit(),       desc: "Who did what on the platform." },
       { to: "/superadmin/announcements", label: "Announcements", icon: iconBanner(),      desc: "Banners and emails to stores." },
       { to: "/superadmin/maintenance",   label: "Maintenance",   icon: iconMaintenance(), desc: "Maintenance mode and its message." },

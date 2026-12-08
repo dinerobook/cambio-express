@@ -148,12 +148,16 @@ describe("filterNavForRole → section-hub resolution", () => {
 
   it("a platform login gets System, not Account; Settings is in the user menu", () => {
     // Owner, 2026-12-07: a platform login's Account became System and
-    // took Audit log, Announcements and Maintenance. My activity and
+    // took Tickets, Audit log, Announcements and Maintenance. My activity and
     // Notifications are a store person's (owner, 2026-12-04).
     const group = (role: string, title: string, perms: string[] = []) => filterNavForRole(role, perms)
       .find((g) => g.title === title)?.items.map((i) => i.label);
     expect(group("superadmin", "System"))
-      .toEqual(["Audit log", "Announcements", "Maintenance", "Devices"]);
+      .toEqual(["Tickets", "Audit log", "Announcements", "Maintenance", "Devices"]);
+    expect(group("superadmin", "Customers")).toEqual(["Stores"]);
+    // A tickets-only login lands in System, with nothing under Customers.
+    expect(group("staff", "System", ["sa_tickets.read"])).toEqual(["Tickets", "Devices"]);
+    expect(group("staff", "Customers", ["sa_tickets.read"])).toBeUndefined();
     expect(group("superadmin", "Account")).toBeUndefined();
     // Staff see only the pages their role opens, and always Devices.
     expect(group("staff", "System")).toEqual(["Devices"]);
