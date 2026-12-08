@@ -141,6 +141,10 @@ class SuperadminDrillTeamMember(_Strict):
     store_role_name: str | None = None
 
 
+class SuperadminStoreUserDeleteResponse(_Strict):
+    deleted: str
+
+
 class SuperadminStoreRoleAssignResponse(_Strict):
     user_id: int
     store_role_id: int | None

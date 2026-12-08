@@ -6412,6 +6412,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/superadmin/stores/{store_id}/roles/{role_id}/unassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Superadmin Unassign Store Role Route
+         * @description Take a role off everyone who has it (owner, 2026-12-08: "role
+         *     delete karne se phele unassign karna phare aur role per unassign
+         *     ka bhi ho"). Their access stays as it was; a role nobody has can
+         *     then be deleted.
+         */
+        post: operations["superadmin_unassign_store_role_route_superadmin_stores__store_id__roles__role_id__unassign_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/superadmin/stores/{store_id}/toggle-active": {
         parameters: {
             query?: never;
@@ -6455,6 +6478,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/superadmin/stores/{store_id}/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Superadmin Delete Store User Route
+         * @description Delete one of the store's own logins from its page (owner,
+         *     2026-12-08). Its role is taken off first, then it is deleted
+         *     (``delete_store_login``). Never the store's last Admin (409).
+         */
+        delete: operations["superadmin_delete_store_user_route_superadmin_stores__store_id__users__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/superadmin/stores/{store_id}/users/{user_id}/role": {
         parameters: {
             query?: never;
@@ -6465,10 +6510,12 @@ export interface paths {
         get?: never;
         /**
          * Superadmin Assign Store Role Route
-         * @description Give one of the store's Employees a saved role, or take it away
-         *     (``role_id: null``; their access stays as it is). Only an Employee
-         *     wears one: the Admin holds every box of the store's modules and an
-         *     Accountant's access is fixed.
+         * @description Give one of the store's Employees a saved role, or take a role
+         *     away from anyone of the store (``role_id: null``; their access
+         *     stays as it is). Only an Employee is given one: the Admin holds
+         *     every box of the store's modules and an Accountant's access is
+         *     fixed. A role the store itself gave its Admin can still be taken
+         *     off here, so it never blocks deleting the role.
          */
         put: operations["superadmin_assign_store_role_route_superadmin_stores__store_id__users__user_id__role_put"];
         post?: never;
@@ -6487,8 +6534,9 @@ export interface paths {
         };
         /**
          * List Users Route
-         * @description Every store login across all stores, with search + filters:
-         *     the Users page's Users tab. The superadmin and staff logins are
+         * @description Every store login across all stores, with one search over every
+         *     field (owner, 2026-12-08: no role or store filter): the Users
+         *     page's Users tab. The superadmin and staff logins are
          *     on its Team tab (``/superadmin/staff``), for everyone (owner,
          *     2026-12-05: one Users page).
          */
@@ -18136,6 +18184,11 @@ export interface components {
             state?: string | null;
             /** Zip Code */
             zip_code?: string | null;
+        };
+        /** SuperadminStoreUserDeleteResponse */
+        SuperadminStoreUserDeleteResponse: {
+            /** Deleted */
+            deleted: string;
         };
         /** SuperadminTempPasswordResponse */
         SuperadminTempPasswordResponse: {
@@ -32444,6 +32497,42 @@ export interface operations {
             };
         };
     };
+    superadmin_unassign_store_role_route_superadmin_stores__store_id__roles__role_id__unassign_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+                role_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRoleUpdateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     toggle_store_active_route_superadmin_stores__store_id__toggle_active_post: {
         parameters: {
             query?: never;
@@ -32514,6 +32603,42 @@ export interface operations {
             };
         };
     };
+    superadmin_delete_store_user_route_superadmin_stores__store_id__users__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+                user_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuperadminStoreUserDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     superadmin_assign_store_role_route_superadmin_stores__store_id__users__user_id__role_put: {
         parameters: {
             query?: never;
@@ -32557,9 +32682,8 @@ export interface operations {
     list_users_route_superadmin_users_get: {
         parameters: {
             query?: {
+                /** @description Search a login by name, sign-in name, email, phone, role, address or ZIP, store name or slug, or number. */
                 q?: string | null;
-                role?: string | null;
-                store_id?: number | null;
                 /** @description 1-based page number */
                 page?: number;
                 /** @description Rows per page (1 to 200) */

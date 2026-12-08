@@ -49,6 +49,7 @@ from api.Modules.Superadmin.Requests.responses import (
     SuperadminRetentionDryRunResponse,
     SuperadminRevokeSessionsResponse,
     SuperadminStoreRoleAssignResponse,
+    SuperadminStoreUserDeleteResponse,
     SuperadminStoreDrillResponse,
     SuperadminStoreEmailResponse,
     SuperadminTempPasswordResponse,
@@ -266,34 +267,32 @@ def set_maintenance_route(
     responses={200: {"model": SuperadminUserListResponse}},
 )
 def list_users_route(
-    q: str | None = Query(None),
-    role: str | None = Query(None),
-    store_id: int | None = Query(None),
+    q: str | None = Query(
+        None, max_length=200,
+        description=(
+            "Search a login by name, sign-in name, email, phone, role, "
+            "address or ZIP, store name or slug, or number."
+        ),
+    ),
     pagination: PaginationParams = Depends(pagination_dep),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """Every store login across all stores, with search + filters:
-    the Users page's Users tab. The superadmin and staff logins are
+    """Every store login across all stores, with one search over every
+    field (owner, 2026-12-08: no role or store filter): the Users
+    page's Users tab. The superadmin and staff logins are
     on its Team tab (``/superadmin/staff``), for everyone (owner,
     2026-12-05: one Users page)."""
     _gate(db, claims, "sa_users", "read")
     from api.Modules.Superadmin.Repositories import list_users_with_store_query
+    from api.Modules.Superadmin.Repositories.users import user_search_filter
     from api.Modules.Tenancy.Models import User
     query = list_users_with_store_query(db).filter(
         User.deleted_at.is_(None), User.role.in_(_STORE_ROLES),
     )
-    if q:
-        needle = f"%{q}%"
-        query = query.filter(
-            User.username.ilike(needle)
-            | User.full_name.ilike(needle)
-            | User.email.ilike(needle)
-        )
-    if role:
-        query = query.filter(User.role == role)
-    if store_id:
-        query = query.filter(User.store_id == store_id)
+    needle = (q or "").strip()
+    if needle:
+        query = query.filter(user_search_filter(needle))
 
     def _row(pair: Any) -> dict[str, Any]:
         u, store_name = pair
@@ -328,7 +327,7 @@ def toggle_user_active_route(
     actor = _gate(db, claims, "sa_user_active", "update")
     from api.Modules.Tenancy.Models import User
     user = db.get(User, user_id)
-    if user is None:
+    if user is None or user.deleted_at is not None:
         raise HTTPException(status_code=404, detail="User not found")
     if user.role == "superadmin":
         raise HTTPException(status_code=403, detail="Cannot disable superadmin")
@@ -364,7 +363,7 @@ def reset_2fa_route(
     actor = _gate(db, claims, "sa_user_2fa", "update")
     from api.Modules.Tenancy.Models import User
     user = db.get(User, user_id)
-    if user is None:
+    if user is None or user.deleted_at is not None:
         raise HTTPException(status_code=404, detail="User not found")
     if user.role == "superadmin":
         raise HTTPException(status_code=403, detail="Cannot reset superadmin 2FA via API")
@@ -395,7 +394,7 @@ def force_password_reset_route(
     from api.Modules.Tenancy.Models import User
     import secrets
     user = db.get(User, user_id)
-    if user is None:
+    if user is None or user.deleted_at is not None:
         raise HTTPException(status_code=404, detail="User not found")
     if user.role == "superadmin":
         raise HTTPException(status_code=403, detail="Cannot reset superadmin password via API")
@@ -436,7 +435,7 @@ def revoke_user_sessions_route(
     """
     actor = _gate(db, claims, "sa_user_sessions", "update")
     user = db.get(User, user_id)
-    if user is None:
+    if user is None or user.deleted_at is not None:
         raise HTTPException(status_code=404, detail="User not found")
     if user.role == "superadmin":
         raise HTTPException(
@@ -539,7 +538,7 @@ def impersonate_route(
     from api.Modules.Auth.Services.login import permissions_for
     from api.Modules.Tenancy.Models import User
     user = db.get(User, user_id)
-    if user is None:
+    if user is None or user.deleted_at is not None:
         raise HTTPException(status_code=404, detail="User not found")
     if user.role == "superadmin":
         raise HTTPException(status_code=403, detail="Cannot impersonate superadmin")
@@ -2121,3 +2120,88 @@ def superadmin_assign_store_role_route(
         "store_role_id": user.store_role_id,
         "store_role_name": role.name if role is not None else None,
     }
+
+
+@router.post(
+    "/stores/{store_id}/roles/{role_id}/unassign", response_model=None,
+    responses={200: {"model": AccessRoleUpdateResponse}},
+)
+def superadmin_unassign_store_role_route(
+    store_id: int = Path(..., ge=1),
+    role_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> dict[str, Any]:
+    """Take a role off everyone who has it (owner, 2026-12-08: "role
+    delete karne se phele unassign karna phare aur role per unassign
+    ka bhi ho"). Their access stays as it was; a role nobody has can
+    then be deleted."""
+    sa = _gate(db, claims, "sa_store_permissions", "update")
+    store = _store_or_404(db, store_id)
+    from api.Modules.Admin.Services.roles import (
+        RoleNotFoundError, assign_role, get_role, members,
+    )
+    try:
+        role = get_role(db, store_id, role_id)
+    except RoleNotFoundError:
+        raise HTTPException(status_code=404, detail="Role not found")
+    holders = list(members(db, store_id, int(role.id)))
+    for user in holders:
+        assign_role(db, store_id, user, None)
+        revoke_refresh_tokens(db, user_id=user.id)
+    names = ", ".join(_member_name(u) for u in holders)
+    _audit_and_commit(
+        db, sa, "unassign_store_role", target_id=str(store_id),
+        details=(
+            f"took the role {role.name!r} off {names} at store '{store.name}'"
+            if holders else
+            f"role {role.name!r} at store '{store.name}' had nobody"
+        ),
+    )
+    out = _store_role_row(role, 0)
+    out["affected_members"] = [
+        {"id": u.id, "name": _member_name(u)} for u in holders
+    ]
+    return out
+
+
+@router.delete(
+    "/stores/{store_id}/users/{user_id}", response_model=None,
+    responses={200: {"model": SuperadminStoreUserDeleteResponse}},
+)
+def superadmin_delete_store_user_route(
+    store_id: int = Path(..., ge=1),
+    user_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> dict[str, Any]:
+    """Delete one of the store's own logins from its page (owner,
+    2026-12-08). Its role is taken off first, then it is deleted
+    (``delete_store_login``). Never the store's last Admin (409)."""
+    sa = _gate(db, claims, "sa_users", "update")
+    store = _store_or_404(db, store_id)
+    from api.Modules.Tenancy.Models import User as _User
+    user = db.get(_User, user_id)
+    if (
+        user is None or user.deleted_at is not None
+        or user.store_id != store_id
+        or (user.role or "") not in _STORE_ROLES
+    ):
+        raise HTTPException(status_code=404, detail="User not found")
+    from api.Modules.Admin.Services.users import (
+        LastAdminError, delete_store_login,
+    )
+    had_role = user.store_role_id is not None
+    try:
+        old = delete_store_login(db, store_id, user)
+    except LastAdminError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    _audit_and_commit(
+        db, sa, "delete_store_user", target_id=str(store_id),
+        details=(
+            f"deleted {old!r} at store '{store.name}'"
+            + (" (its role was taken off first)" if had_role else "")
+        ),
+    )
+    return {"deleted": old}
+

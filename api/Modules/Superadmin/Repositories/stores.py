@@ -36,13 +36,33 @@ def list_all_stores_newest_first(db: Session) -> list[Store]:
     return db.query(Store).order_by(Store.created_at.desc()).all()
 
 
-def _digits(col: Any) -> Any:
+def phone_digits(col: Any) -> Any:
     """A phone column with its usual punctuation taken out, in SQL
     that SQLite and Postgres both run (a stored phone keeps whatever
     the person typed: "(555) 123-4567")."""
     for ch in ("(", ")", "-", " ", ".", "+"):
         col = func.replace(col, ch, "")
     return col
+
+
+def phone_needle(needle: str) -> str | None:
+    """The digits to look for when the search looks like (part of) a
+    phone number, with a leading +1 dropped the way a login's phone is
+    stored (``normalize_phone``); None when it does not, or has fewer
+    than 3 digits."""
+    if not re.fullmatch(r"[0-9\s().+-]+", needle):
+        return None
+    digits = re.sub(r"[^0-9]", "", needle)
+    if needle.lstrip().startswith("+1") or (
+        len(digits) == 11 and digits.startswith("1")
+    ):
+        digits = digits[1:]
+    return digits if len(digits) >= 3 else None
+
+
+def id_needle(needle: str) -> int | None:
+    """A search of 1 to 9 plain digits is also a record's number."""
+    return int(needle) if re.fullmatch(r"[0-9]{1,9}", needle) else None
 
 
 def store_search_filter(needle: str) -> "ColumnElement[bool]":
@@ -72,18 +92,14 @@ def store_search_filter(needle: str) -> "ColumnElement[bool]":
         User.full_name.ilike(like), User.email.ilike(like),
         User.username.ilike(like), User.phone.ilike(like),
     )
-    digits = re.sub(r"[^0-9]", "", needle)
-    if re.fullmatch(r"[0-9\s().+-]+", needle):
-        if needle.lstrip().startswith("+1") or (
-            len(digits) == 11 and digits.startswith("1")
-        ):
-            digits = digits[1:]
-        if len(digits) >= 3:
-            dlike = f"%{digits}%"
-            clauses.append(_digits(Store.phone).like(dlike))
-            login = or_(login, User.login_phone.like(dlike))
-    if re.fullmatch(r"[0-9]{1,9}", needle):
-        clauses.append(Store.id == int(needle))
+    digits = phone_needle(needle)
+    if digits:
+        dlike = f"%{digits}%"
+        clauses.append(phone_digits(Store.phone).like(dlike))
+        login = or_(login, User.login_phone.like(dlike))
+    number = id_needle(needle)
+    if number is not None:
+        clauses.append(Store.id == number)
     live = (login, User.deleted_at.is_(None))
     clauses.append(Store.id.in_(
         select(User.store_id).where(*live, User.store_id.isnot(None)),

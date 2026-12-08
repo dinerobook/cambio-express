@@ -14,11 +14,12 @@ from api.Modules.Auth.Models import User
 def list_users_in_store(
     db: Session, store_id: int,
 ) -> list[User]:
-    """Every User row pinned to a store, oldest first (matches the
-    superadmin store-drill team column ordering)."""
+    """Every live User row pinned to a store, oldest first (matches
+    the superadmin store-drill team column ordering). A deleted login
+    is left out."""
     return (
         db.query(User)
-          .filter(User.store_id == store_id)
+          .filter(User.store_id == store_id, User.deleted_at.is_(None))
           .order_by(User.created_at)
           .all()
     )
@@ -40,6 +41,35 @@ def list_active_admins_for_store(
           )
           .all()
     )
+
+
+def user_search_filter(needle: str) -> Any:
+    """What the superadmin's Users search matches (owner, 2026-12-08:
+    "search mein jab search karu toh sari field se search ho"),
+    case-insensitively, anywhere in the login's name, sign-in name,
+    email, phone (also by digits), role, every address part and ZIP,
+    and its store's name or slug; a number alone is also the login's
+    number. Used with ``list_users_with_store_query`` (Store joined)."""
+    from sqlalchemy import or_
+    from api.Modules.Superadmin.Repositories.stores import (
+        id_needle, phone_digits, phone_needle,
+    )
+    from api.Modules.Tenancy.Models import Store
+    like = f"%{needle}%"
+    cols = (
+        User.full_name, User.username, User.email, User.phone, User.role,
+        User.address, User.address_line2, User.city, User.state,
+        User.zip_code, Store.name, Store.slug,
+    )
+    clauses: list[Any] = [c.ilike(like) for c in cols]
+    digits = phone_needle(needle)
+    if digits:
+        clauses.append(User.login_phone.like(f"%{digits}%"))
+        clauses.append(phone_digits(User.phone).like(f"%{digits}%"))
+    number = id_needle(needle)
+    if number is not None:
+        clauses.append(User.id == number)
+    return or_(*clauses)
 
 
 def list_users_with_store_query(db: Session) -> Any:

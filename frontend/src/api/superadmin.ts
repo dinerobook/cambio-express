@@ -199,19 +199,18 @@ export function useSuperadminDashboard() {
 export type SuperadminUserRow = Schemas["SuperadminUserRow"];
 type SuperadminUserListResponse = Schemas["SuperadminUserListResponse"];
 
+/** One search over every field (owner, 2026-12-08: no role or store
+ *  filter). */
 export interface SuperadminUsersQuery {
-  q?: string; role?: string; store_id?: number; page?: number; perPage?: number;
+  q?: string; page?: number; perPage?: number;
 }
 
-/** One page of Platform → Users — the request the page and its CSV
- *  export both make. */
+/** One page of Platform → Users. */
 export function fetchSuperadminUsers(
   opts: SuperadminUsersQuery,
 ): Promise<SuperadminUserListResponse> {
   const params = new URLSearchParams();
   if (opts.q) params.set("q", opts.q);
-  if (opts.role) params.set("role", opts.role);
-  if (opts.store_id) params.set("store_id", String(opts.store_id));
   if (opts.page && opts.page > 1) params.set("page", String(opts.page));
   if (opts.perPage) params.set("per_page", String(opts.perPage));
   const qs = params.toString() ? `?${params}` : "";
@@ -221,7 +220,7 @@ export function fetchSuperadminUsers(
 export function useSuperadminUsers(opts: SuperadminUsersQuery) {
   return useQuery<SuperadminUserListResponse>({
     enabled: canDo("sa_users.read"),
-    queryKey: ["superadmin", "users", opts.q, opts.role, opts.store_id, opts.page, opts.perPage],
+    queryKey: ["superadmin", "users", opts.q, opts.page, opts.perPage],
     queryFn: () => fetchSuperadminUsers(opts),
     placeholderData: (prev) => prev,
   });
@@ -527,6 +526,26 @@ export async function deleteStoreRole(
 ): Promise<Schemas["AccessRoleDeleteResponse"]> {
   return api<Schemas["AccessRoleDeleteResponse"]>(
     `/api/v2/superadmin/stores/${storeId}/roles/${roleId}`,
+    { method: "DELETE" },
+  );
+}
+
+/** Take a role off everyone who has it; their access stays. */
+export async function unassignStoreRole(
+  storeId: number, roleId: number,
+): Promise<Schemas["AccessRoleUpdateResponse"]> {
+  return api<Schemas["AccessRoleUpdateResponse"]>(
+    `/api/v2/superadmin/stores/${storeId}/roles/${roleId}/unassign`,
+    { method: "POST" },
+  );
+}
+
+/** Delete one of the store's logins: its role comes off first. */
+export async function deleteStoreUser(
+  storeId: number, userId: number,
+): Promise<Schemas["SuperadminStoreUserDeleteResponse"]> {
+  return api<Schemas["SuperadminStoreUserDeleteResponse"]>(
+    `/api/v2/superadmin/stores/${storeId}/users/${userId}`,
     { method: "DELETE" },
   );
 }

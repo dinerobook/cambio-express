@@ -29,6 +29,8 @@ const createStoreRole = vi.fn();
 const updateStoreRole = vi.fn();
 const deleteStoreRole = vi.fn();
 const assignStoreRole = vi.fn();
+const unassignStoreRole = vi.fn();
+const deleteStoreUser = vi.fn();
 const setStoreOverride = vi.fn();
 const clearStoreOverride = vi.fn();
 let featureRows: unknown[] = [];
@@ -52,6 +54,8 @@ vi.mock("../api/superadmin", async (importOriginal) => {
   updateStoreRole: (...args: unknown[]) => updateStoreRole(...args),
   deleteStoreRole: (...args: unknown[]) => deleteStoreRole(...args),
   assignStoreRole: (...args: unknown[]) => assignStoreRole(...args),
+  unassignStoreRole: (...args: unknown[]) => unassignStoreRole(...args),
+  deleteStoreUser: (...args: unknown[]) => deleteStoreUser(...args),
   compStore: (...args: unknown[]) => compStore(...args),
   endComp: (...args: unknown[]) => endComp(...args),
   useStoreFeatures: () => ({ data: { rows: featureRows }, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -217,7 +221,7 @@ beforeEach(() => {
   removeStoreMember.mockReset();
   for (const f of [
     createStoreRole, updateStoreRole, deleteStoreRole, assignStoreRole,
-    setStoreOverride, clearStoreOverride,
+    unassignStoreRole, deleteStoreUser, setStoreOverride, clearStoreOverride,
   ]) f.mockReset();
   mockDrill();
 });
@@ -585,6 +589,8 @@ describe("<SuperadminStoreDrill> Team tab", () => {
   });
 
   it("a refused delete says the role was not deleted", async () => {
+    // Nobody has it: a held role is unassigned first.
+    rolesData = { ...ROLES, roles: [cashier, { ...nightShift, member_count: 0 }] };
     deleteStoreRole.mockRejectedValue(new Error("nope"));
     renderPage("/superadmin/stores/7?tab=team");
     const roles = await rolesSection();
@@ -595,6 +601,8 @@ describe("<SuperadminStoreDrill> Team tab", () => {
   });
 
   it("Delete asks first; Cancel deletes nothing", async () => {
+    // Nobody has it: a held role is unassigned first.
+    rolesData = { ...ROLES, roles: [cashier, { ...nightShift, member_count: 0 }] };
     deleteStoreRole.mockResolvedValue({ ok: true });
     renderPage("/superadmin/stores/7?tab=team");
     const roles = await rolesSection();
@@ -632,6 +640,38 @@ describe("<SuperadminStoreDrill> Team tab", () => {
     await userEvent.selectOptions(ana, "");
     await waitFor(() => expect(assignStoreRole).toHaveBeenCalledWith(7, 44, null));
     expect(await screen.findByText(/Ana Diaz has no role now/)).toBeInTheDocument();
+  });
+
+  it("a held role is unassigned first: its Delete waits, Unassign names who has it", async () => {
+    unassignStoreRole.mockResolvedValue({ ...cashier, member_count: 0, affected_members: [] });
+    renderPage("/superadmin/stores/7?tab=team");
+    const roles = await rolesSection();
+    const row = roleRow(roles, "Cashier");
+    expect(within(row).getByRole("button", { name: "Delete" })).toBeDisabled();
+    expect(row).toHaveTextContent("Unassign it before deleting.");
+    await userEvent.click(within(row).getByRole("button", { name: "Unassign" }));
+    const dialog = await screen.findByRole("dialog", { name: "Take Cashier off everyone?" });
+    expect(dialog).toHaveTextContent("Ana Diaz");
+    expect(unassignStoreRole).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Unassign" }));
+    await waitFor(() => expect(unassignStoreRole).toHaveBeenCalledWith(7, 3));
+    expect(await screen.findByText("Role Cashier taken off everyone.")).toBeInTheDocument();
+  });
+
+  it("deletes a person after asking; the role comes off on the server first", async () => {
+    deleteStoreUser.mockResolvedValue({ deleted: "luis" });
+    renderPage("/superadmin/stores/7?tab=team");
+    await rolesSection();
+    await userEvent.click(screen.getByRole("button", { name: "Delete Luis Perez" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete Luis Perez?" });
+    expect(dialog).toHaveTextContent(/role is taken off first/);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(deleteStoreUser).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Delete Luis Perez" }));
+    const again = await screen.findByRole("dialog", { name: "Delete Luis Perez?" });
+    await userEvent.click(within(again).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteStoreUser).toHaveBeenCalledWith(7, 43));
+    expect(await screen.findByText("Luis Perez deleted.")).toBeInTheDocument();
   });
 
   it("a role the store gave its Admin can be taken off, never given", async () => {
@@ -827,6 +867,8 @@ describe("<SuperadminStoreDrill> as platform staff", () => {
     expect(screen.queryByRole("button", { name: "New role" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Role for Luis Perez")).not.toBeInTheDocument();
     expect(rolesCalls()).toHaveLength(0);
+    // Deleting a person needs the Users right.
+    expect(screen.queryByRole("button", { name: "Delete Luis Perez" })).not.toBeInTheDocument();
   });
 
   it("with the roles read right only: sees the roles but changes nothing", async () => {

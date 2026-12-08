@@ -122,16 +122,12 @@ describe("SuperadminUsers", () => {
     expect(screen.queryByRole("button", { name: "Change role" })).not.toBeInTheDocument();
   });
 
-  it("passes the filters to the query and resets to page 1", async () => {
+  it("has one search box and no role or store filter (owner, 2026-12-08)", () => {
     renderPage("/superadmin/users?page=3");
-    expect(useSuperadminUsers).toHaveBeenLastCalledWith(expect.objectContaining({ page: 3 }));
-    await userEvent.selectOptions(screen.getByDisplayValue("All roles"), "admin");
-    await userEvent.selectOptions(screen.getByDisplayValue("All stores"), "4");
-    expect(useSuperadminUsers).toHaveBeenLastCalledWith({
-      q: undefined, role: "admin", store_id: 4, page: 1, perPage: 50,
-    });
-    expect(screen.getByTestId("search")).toHaveTextContent("role=admin");
-    expect(screen.getByTestId("search")).toHaveTextContent("store_id=4");
+    expect(useSuperadminUsers).toHaveBeenLastCalledWith({ q: undefined, page: 3, perPage: 50 });
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search users" }))
+      .toHaveAttribute("placeholder", "Name, email, phone, role, address, ZIP, store…");
   });
 
   it("searches as you type after two characters, not per keystroke", async () => {
@@ -145,11 +141,9 @@ describe("SuperadminUsers", () => {
       .toHaveBeenLastCalledWith(expect.objectContaining({ q: "ana", page: 1 })));
   });
 
-  it("restores the filters from a shared link", () => {
+  it("restores the search from a shared link; an old role or store in it is ignored", () => {
     renderPage("/superadmin/users?q=luis&role=employee&store_id=4");
-    expect(useSuperadminUsers).toHaveBeenLastCalledWith(expect.objectContaining({
-      q: "luis", role: "employee", store_id: 4,
-    }));
+    expect(useSuperadminUsers).toHaveBeenLastCalledWith({ q: "luis", page: 1, perPage: 50 });
     expect(screen.getByRole("searchbox", { name: "Search users" })).toHaveValue("luis");
   });
 
@@ -228,10 +222,6 @@ describe("SuperadminUsers", () => {
     ]) {
       expect(screen.getByRole("tab", { name })).toHaveAttribute("href", to);
     }
-    // Store logins only: the superadmin and the team are on Team.
-    const roles = [...(screen.getByDisplayValue("All roles") as HTMLSelectElement).options]
-      .map((o) => o.value);
-    expect(roles).toEqual(["", "admin", "employee", "accountant"]);
     // No separate support login any more (owner, 2026-12-05).
     expect(screen.queryByRole("button", { name: /support/i })).not.toBeInTheDocument();
   });
@@ -244,7 +234,8 @@ describe("SuperadminUsers", () => {
       expect(screen.getByText("3 usuarios")).toBeInTheDocument();
       expect(within(rowOf("ANA")).getByText("Configurada")).toBeInTheDocument();
       expect(within(rowOf("LUIS")).getByRole("button", { name: "Activar" })).toBeInTheDocument();
-      expect(screen.getByDisplayValue("Todos los roles")).toBeInTheDocument();
+      expect(screen.getByRole("searchbox", { name: "Buscar usuarios" }))
+        .toHaveAttribute("placeholder", "Nombre, correo, teléfono, rol, dirección, código postal, tienda…");
       expect(englishLeftovers(document.body, ["saUsers.", "role."])).toEqual([]);
     });
 
