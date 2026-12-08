@@ -106,8 +106,9 @@ Non-negotiables:
   `<ModalActions>`; destructive confirms ask a question and use
   `confirmTone="danger"`; counts go through `fmtCount` / `fmtNumber`; a
   role shows as `<RolePill>` / `roleLabel()` — the store admin role is
-  "Admin", never "Super Admin" — and every page that edits roles'
-  permission grids renders `<RolePermissionsEditor>`.
+  "Admin", never "Super Admin" — and a role's grid is the shared
+  `<PermissionMatrixTable grouped available=…>` saved through the
+  roles routes, never a page's own load / save loop.
   `src/lib/consistencyGuards.test.ts` enforces all of it.
 - **The bell is the one "something to do" alert** (UI-STANDARDS §11,
   root invariant 24). Work waiting for someone is a bell item: a server

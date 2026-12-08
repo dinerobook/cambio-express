@@ -213,13 +213,13 @@ describe("popups and forms", () => {
 });
 
 describe("permission editors", () => {
-  it("edits role grids only through RolePermissionsEditor", () => {
+  it("never hand-writes a role-grid save or reset loop on a page", () => {
     // Three pages once carried their own copy of the load / toggle /
     // save / reset loop, and they had drifted (no reset confirm on
-    // one, every role re-sent as an override on another).
+    // one, every role re-sent as an override on another). A role is
+    // saved through the roles routes (api/roles.ts, api/superadmin.ts).
     expect(
       routeFiles
-        .filter(([p]) => !p.endsWith("/RolePermissionsEditor.tsx"))
         .filter(([, src]) => /\/permissions(\/reset)?["`],\s*\{\s*method/.test(src))
         .map(([p]) => p),
     ).toEqual([]);

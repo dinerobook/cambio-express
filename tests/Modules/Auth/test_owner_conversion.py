@@ -227,18 +227,11 @@ def test_no_route_makes_an_owner_any_more(client, test_store_id):
     assert client.post("/api/v2/auth/signup/owner", json={
         "full_name": "X", "email": "x@x.com", "password": "xxxxxxxx",
     }).status_code in (404, 405)
-    from api.Modules.Tenancy.Models import User
-    with db_session():
-        emp = User(store_id=test_store_id, username="emp-conv@x.com",
-                   full_name="E", role="employee", is_active=True)
-        emp.set_password("x")
-        db.session.add(emp)
-        db.session.commit()
-        emp_id = emp.id
-    resp = client.post(f"/api/v2/superadmin/users/{emp_id}/change-role",
-                       headers=_h(sa), json={"role": "owner"})
-    assert resp.status_code == 422
-    resp = client.post("/api/v2/superadmin/stores", headers=_h(sa), json={
+    # The superadmin's role change is gone too (owner, 2026-12-08).
+    assert client.post("/api/v2/superadmin/users/1/change-role",
+                       headers=_h(sa), json={"role": "owner"},
+                       ).status_code in (404, 405)
+    resp =client.post("/api/v2/superadmin/stores", headers=_h(sa), json={
         "name": "Owned", "slug": "owned-conv", "admin_name": "Owned Admin",
         "admin_email": "owned-conv@x.com", "admin_password": "ownedpass123",
         "initial_role": "owner",

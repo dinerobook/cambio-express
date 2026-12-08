@@ -1,5 +1,5 @@
 """Tests for Tier 2 superadmin features: billing overview, email log,
-store deep-drill, change-role action."""
+store deep-drill (the change-role action went, owner 2026-12-08)."""
 import pytest
 from tests._app import db, db_session
 from tests.conftest import login_superadmin
@@ -67,68 +67,14 @@ class TestStoreDrill:
 
 
 class TestChangeRole:
-    def test_change_role(self, client, sa_headers):
-        with db_session():
-            from api.Modules.Tenancy.Models import User
-            user = db.session.query(User).filter(
-                User.role.in_(["employee", "admin"]),
-                User.store_id.isnot(None),
-            ).first()
-            if user is None:
-                pytest.skip("No store user in test DB")
-            user_id = user.id
-            original_role = user.role
-
-        new_role = "admin" if original_role == "employee" else "employee"
-        resp = client.post(
-            f"/api/v2/superadmin/users/{user_id}/change-role",
-            headers=sa_headers,
-            json={"role": new_role},
-        )
-        assert resp.status_code == 200
-        assert resp.json()["role"] == new_role
-
-        # Restore original role
-        client.post(
-            f"/api/v2/superadmin/users/{user_id}/change-role",
-            headers=sa_headers,
-            json={"role": original_role},
-        )
-
-    def test_cannot_change_superadmin_role(self, client, sa_headers):
-        with db_session():
-            from api.Modules.Tenancy.Models import User
-            sa = db.session.query(User).filter_by(role="superadmin").first()
-            sa_id = sa.id
-        resp = client.post(
-            f"/api/v2/superadmin/users/{sa_id}/change-role",
-            headers=sa_headers,
-            json={"role": "admin"},
-        )
-        assert resp.status_code == 403
-
-    def test_invalid_role_rejected(self, client, sa_headers):
-        with db_session():
-            from api.Modules.Tenancy.Models import User
-            user = db.session.query(User).filter(
-                User.role != "superadmin", User.store_id.isnot(None),
-            ).first()
-            if user is None:
-                pytest.skip("No non-superadmin user")
-            user_id = user.id
-        resp = client.post(
-            f"/api/v2/superadmin/users/{user_id}/change-role",
-            headers=sa_headers,
-            json={"role": "hacker"},
-        )
-        assert resp.status_code == 422
-
-    def test_requires_superadmin(self, client):
+    def test_change_role_route_is_gone(self, client, sa_headers):
+        # The superadmin Users page's "Change role" went (owner,
+        # 2026-12-08): a store's roles are given on its own page.
         resp = client.post(
             "/api/v2/superadmin/users/1/change-role",
-            json={"role": "admin"},
+            headers=sa_headers, json={"role": "admin"},
         )
-        assert resp.status_code in (401, 403)
+        assert resp.status_code in (404, 405)
 
 
 class TestToggleActive:

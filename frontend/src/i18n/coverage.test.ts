@@ -225,7 +225,6 @@ export const COVERED_FILES = [
   "routes/reports/TopCustomers.tsx",
   "routes/reports/TopRecipients.tsx",
   "routes/reports/TopSenders.tsx",
-  "components/RolePermissionsEditor.tsx",
   "components/PermissionMatrixTable.tsx",
   "components/RolePill.tsx",
   // The rest of the kit and the shell pieces every page can show

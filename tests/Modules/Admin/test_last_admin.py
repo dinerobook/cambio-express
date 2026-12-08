@@ -8,7 +8,7 @@ What is pinned:
 * the roster flags the store's only Admin (``is_last_admin``) so the
   page hides the role / switch-off controls, and the store side can
   never change that person's role or switch their login off (409);
-  the superadmin still can;
+  the superadmin still switches the login off;
 * with two Admins, one may remove the other, and the activity log
   says "removed Admin";
 * a person whose own store is disabled signs in (and refreshes) at
@@ -146,16 +146,22 @@ def test_with_two_admins_one_removes_the_other_and_it_is_logged(
     assert any("removed Admin 'la.two@x.com'" in s for s in rows), rows
 
 
-def test_the_superadmin_can_change_the_last_admin(client, test_store_id):
+def test_the_superadmin_can_switch_off_the_last_admin(client, test_store_id):
+    """The superadmin's role change went (owner, 2026-12-08); what the
+    superadmin still does to a store's only Admin is switch the login
+    off, which the store side refuses (409 above)."""
     from api.Modules.Tenancy.Models import User
     with db_session():
         only = db.session.query(User).filter_by(
             store_id=test_store_id, role="admin",
         ).one().id
     sa = login_superadmin(client)
-    r = client.post(f"/api/v2/superadmin/users/{only}/change-role",
-                    headers=_h(sa), json={"role": "employee"})
+    r = client.post(f"/api/v2/superadmin/users/{only}/toggle-active",
+                    headers=_h(sa))
     assert r.status_code == 200, r.text
+    assert r.json()["is_active"] is False
+    with db_session():
+        assert db.session.get(User, only).is_active is False
 
 
 def test_a_disabled_own_store_signs_in_at_an_open_member_store(client):

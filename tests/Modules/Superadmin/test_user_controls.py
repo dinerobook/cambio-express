@@ -1,8 +1,9 @@
 """Superadmin login controls end the person's sessions the way the
-store-admin paths already do (PR #925): a password reset, a role
-change or a disable leaves no live refresh row behind, so the old
-device is signed out on its next call instead of keeping access.
-The role change also keeps the owner umbrella consistent.
+store-admin paths already do (PR #925): a password reset, giving a
+saved role from the store page, or a disable leaves no live refresh
+row behind, so the old device is signed out on its next call instead
+of keeping access. (The Users page's "Change role" went, owner
+2026-12-08.)
 """
 
 import pytest
@@ -83,49 +84,21 @@ class TestSessionsEnd:
         assert resp.json()["is_active"] is False
         assert _live_refresh_rows(uid) == 0
 
-    def test_role_change_signs_the_person_out(
+    def test_giving_a_store_role_signs_the_person_out(
         self, client, sa_headers, test_store_id,
     ):
         uid, username = _mk_user(test_store_id, role="employee")
         _login(client, username, test_store_id)
-        resp = client.post(
-            f"/api/v2/superadmin/users/{uid}/change-role",
-            headers=sa_headers, json={"role": "admin"},
+        assert _live_refresh_rows(uid) == 1
+        made = client.post(
+            f"/api/v2/superadmin/stores/{test_store_id}/roles",
+            headers=sa_headers,
+            json={"name": "Ctl", "matrix": {"transfers": {"read": True}}},
+        )
+        assert made.status_code == 201, made.text
+        resp = client.put(
+            f"/api/v2/superadmin/stores/{test_store_id}/users/{uid}/role",
+            headers=sa_headers, json={"role_id": made.json()["id"]},
         )
         assert resp.status_code == 200, resp.text
         assert _live_refresh_rows(uid) == 0
-
-
-class TestChangeRole:
-    def test_body_is_typed(self, client, sa_headers, test_store_id):
-        uid, _ = _mk_user(test_store_id)
-        resp = client.post(
-            f"/api/v2/superadmin/users/{uid}/change-role",
-            headers=sa_headers, json={"role": "boss"},
-        )
-        assert resp.status_code == 422
-        resp = client.post(
-            f"/api/v2/superadmin/users/{uid}/change-role",
-            headers=sa_headers, json={},
-        )
-        assert resp.status_code == 422
-
-    def test_promoting_to_owner_is_refused(
-        self, client, sa_headers, test_store_id,
-    ):
-        """No owner role any more (2026-12-04): change-role offers
-        admin and employee only, and a refused change writes nothing."""
-        uid, _ = _mk_user(test_store_id)
-        from api.Modules.Tenancy.Models import StoreOwnerLink, User
-        with db_session():
-            before = db.session.get(User, uid).role
-        resp = client.post(
-            f"/api/v2/superadmin/users/{uid}/change-role",
-            headers=sa_headers, json={"role": "owner"},
-        )
-        assert resp.status_code == 422, resp.text
-        with db_session():
-            assert db.session.get(User, uid).role == before
-            assert db.session.query(StoreOwnerLink).filter_by(
-                owner_id=uid,
-            ).count() == 0

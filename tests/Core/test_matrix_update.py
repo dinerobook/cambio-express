@@ -34,26 +34,30 @@ def _mk_user(store_id, username, role="employee", password="pw12345678"):
         return u.id
 
 
-def _superadmin_audit_rows(action):
-    from api.Modules.Audit.Models import SuperadminAuditLog
+def _store_audit_rows(store_id, action):
+    """The store's own activity-log rows for ``action``."""
+    from api.Modules.Audit.Models import OperatorAuditLog
     with db_session():
         return (
-            db.session.query(SuperadminAuditLog)
-            .filter(SuperadminAuditLog.action == action)
+            db.session.query(OperatorAuditLog)
+            .filter(OperatorAuditLog.store_id == store_id,
+                    OperatorAuditLog.action == action)
             .count()
         )
 
 
 # ── A role the caller may not edit is refused, not dropped ──
+# (The superadmin's store grid went, 2026-12-08: the store's own
+# Roles & access is the one route left that replaces a role's row.)
 
 
-def test_superadmin_store_route_refuses_the_owner_row(client, test_store_id):
+def test_store_route_refuses_the_owner_row(client, test_store_id):
     from api.Core.Permissions import _get_enforcer
-    sa = login_superadmin(client)
-    before = _superadmin_audit_rows("update_store_permissions")
+    tok = login_admin(client, test_store_id)
+    before = _store_audit_rows(test_store_id, "update_store_permissions")
     r = client.put(
-        f"/api/v2/superadmin/stores/{test_store_id}/permissions",
-        headers=_h(sa),
+        "/api/v2/admin/store-permissions",
+        headers=_h(tok),
         json={"matrix": {
             "employee": {"transfers": {"read": True}},
             "owner": {"transfers": {"read": False}},
@@ -63,24 +67,28 @@ def test_superadmin_store_route_refuses_the_owner_row(client, test_store_id):
     e = _get_enforcer()
     assert not e.get_filtered_policy(0, "employee", str(test_store_id))
     assert not e.get_filtered_policy(0, "owner", str(test_store_id))
-    assert _superadmin_audit_rows("update_store_permissions") == before
+    assert _store_audit_rows(
+        test_store_id, "update_store_permissions",
+    ) == before
 
 
 # ── Nothing to save is a 422, and audits nothing ──
 
 
 def test_empty_store_body_is_422_and_unaudited(client, test_store_id):
-    sa = login_superadmin(client)
-    url = f"/api/v2/superadmin/stores/{test_store_id}/permissions"
-    before = _superadmin_audit_rows("update_store_permissions")
-    assert client.put(url, headers=_h(sa), json={"matrix": {}}).status_code == 422
-    assert client.put(url, headers=_h(sa), json={}).status_code == 422
+    tok = login_admin(client, test_store_id)
+    url = "/api/v2/admin/store-permissions"
+    before = _store_audit_rows(test_store_id, "update_store_permissions")
+    assert client.put(url, headers=_h(tok), json={"matrix": {}}).status_code == 422
+    assert client.put(url, headers=_h(tok), json={}).status_code == 422
     assert client.put(
-        url, headers=_h(sa),
+        url, headers=_h(tok),
         json={"changes": [{"role": "admin", "resource": "transfers",
                            "action": "read", "allowed": False}]},
     ).status_code == 422
-    assert _superadmin_audit_rows("update_store_permissions") == before
+    assert _store_audit_rows(
+        test_store_id, "update_store_permissions",
+    ) == before
 
 
 def test_the_default_permissions_page_is_gone(client):

@@ -142,8 +142,7 @@ so a failure before the commit changes nobody. The data-retention
 purge drops a store's rows the same way, inside the purge
 transaction. `tests/Core/test_permissions_writer.py` pins it.
 
-**One route path.** Every matrix route (Admin `store-permissions`,
-Superadmin `permissions` and `stores/{id}/permissions`) is typed by
+**One route path.** Every matrix route (Admin `store-permissions`) is typed by
 `api/Core/Permissions/matrix_update.py` and runs through
 `apply_matrix_update` / `apply_matrix_reset` on the request's own
 session: body shape is a 422 before the route runs, a role the
@@ -336,9 +335,9 @@ before it writes:
   waqt srif admin ke hi permission dikhen gay"). Nobody at a store
   is given a box the store's Admin does not hold
   (`admin_modules.admin_grants`, which follows the store's
-  modules): a saved role created or edited, the Employee row (store
-  side and the superadmin's store page), a person's own grid, a new
-  login's grid. `ranks.grants_beyond_admin` answers it; the 403
+  modules): a saved role created or edited (by the store or on the
+  superadmin's store page), the Employee row, a person's own grid, a
+  new login's grid. `ranks.grants_beyond_admin` answers it; the 403
   names the boxes. What the role or person ALREADY had is `kept`
   and stays, so a module switched off and on again loses nothing
   (a new login keeps what its role's row gives). Assigning a saved
@@ -346,6 +345,21 @@ before it writes:
   The editors offer only these boxes: `GET /admin/roles` carries
   `admin_grants`, and the store grid's Admin row is the same list.
   Pinned by `tests/Modules/Admin/test_roles_admin_boxes.py`.
+- **A store's roles from its page** (owner, 2026-12-08: "role jo
+  banegay woo store ka jo page ha us mein banegay"). The superadmin's
+  store page has two tabs: Modules (one card per module switch) and
+  Team, where the superadmin makes, edits and deletes the store's
+  saved roles and gives one to an Employee
+  (`/superadmin/stores/{id}/roles`, `/superadmin/stores/{id}/users/
+  {uid}/role`; staff area `sa_store_permissions`). The same services
+  as the store's own Roles & access (`Admin/Services/roles.py`), the
+  same Admin-box rule, every change audited and the people it touches
+  signed out. Only an Employee whose own store this is wears one: the
+  Admin holds every box of the store's modules and an Accountant's
+  access is fixed (422). The store page has no permission grid of its
+  own any more, and the Users page no "Change role" (owner,
+  2026-12-08). Pinned by
+  `tests/Modules/Superadmin/test_store_roles_from_store_page.py`.
 - The Employees hub is a route to the same logins: creating a
   record with `user_id`, linking, unlinking, and an e-mail / phone
   edit that moves the linked login's identifier all require
@@ -531,8 +545,8 @@ only through `require_platform(db, claims, area, action)`. That gate
 reads its staff role's grants from the database on every call, so
 there is no Casbin row and nothing baked in the token that matters.
 
-- **Never a target.** Every user action on the Users page's Stores
-  tab (change-role, enable/disable, reset 2FA, password, end
+- **Never a target.** Every user action on the Users page's Users
+  tab (enable/disable, reset 2FA, password, end
   sessions, impersonate) refuses a superadmin target, and that tab
   lists store logins only, for everyone. Staff logins are managed on
   its Team tab, downward only (the staff the caller made, and those
