@@ -38,9 +38,10 @@ import { navWord } from "../i18n/navWords";
 // "who can delete transfers?" is one look rather than N role
 // pages. Editing a role happens on its own page (RoleEdit).
 
-// The built-in roles a store edits here, named once in api/roles
-// (and named at render, so the name follows the language).
-const BUILTIN_ROLES = ["admin", "employee"];
+// The one built-in role: the store's Admin (every box of its
+// modules). Employee and Accountant are ordinary saved roles (owner,
+// 2026-12-08), listed with the rest.
+const BUILTIN_ROLES = ["admin"];
 
 interface RoleColumn {
   key: string;
@@ -115,8 +116,12 @@ export default function RolesAccess({
     adminBoxes(saved.data?.admin_grants),
   );
   const people = (users.data?.rows ?? []).filter((u) => u.is_active);
+  // People with access of their own, and employee logins that follow
+  // no role yet (made before roles were required): both are given a
+  // role from here.
   const custom = people.filter(
-    (u) => u.store_role_id == null && u.has_custom_permissions,
+    (u) => u.store_role_id == null
+      && (u.has_custom_permissions || (u.role !== "admin" && followsBuiltin(u))),
   );
 
   const builtinColumns: RoleColumn[] = (builtin.data?.roles ?? [])
@@ -240,7 +245,9 @@ export default function RolesAccess({
                       <tr key={u.id}>
                         <td style={tdStyle}>
                           {personLabel(u)}{" "}
-                          <Pill tone="warning">{t("roles.customPill")}</Pill>
+                          <Pill tone="warning">
+                            {u.has_custom_permissions ? t("roles.customPill") : t("roles.noRolePill")}
+                          </Pill>
                         </td>
                         <td style={{ ...tdStyle, textAlign: "right" }}>
                           <RowActions

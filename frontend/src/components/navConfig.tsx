@@ -287,23 +287,27 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    // Reports — the accountant's own menu. The MSB and store report
-    // centers sit in their business's group (MSB / Retail); the
-    // accountant has no dashboard (where admins open the monthly
-    // P&L), so this menu carries it and the tax pack directly.
+    // Reports: the Monthly P&L and the tax pack, for people who do
+    // not have the store's numbers on their dashboard (where an Admin
+    // opens them). The MSB and store report centers sit in their
+    // business's group (MSB / Retail). Built for the accountant; since
+    // Accountant is an ordinary store role (owner, 2026-12-08) the
+    // boxes decide: hidden with dashboard_overview.read, and each
+    // page shows with its own box (monthly.read, reports.read).
     title: "Reports",
-    roles: ["accountant"],
+    roles: STORE_LOGIN_ROLES,
+    hiddenWith: "dashboard_overview.read",
     icon: iconReports(),
     items: [
       {
         to: "/monthly", label: "Monthly P&L",
-        roles: ["accountant"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconRollup(),
         desc: "Profit and loss, month by month.",
       },
       {
         to: "/admin/data-export", label: "Data export",
-        roles: ["accountant"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconAudit(),
         desc: "Year-end tax pack and CSV downloads.",
       },
@@ -543,6 +547,7 @@ export function filterNavForRole(
     !!g.to && canAccessWith(identity, g.to) && (!g.flag || hasModule(g.flag));
   return (workspace === "checks" ? CHECK_NAV : NAV)
     .filter((g) => !g.roles || g.roles.includes(role))
+    .filter((g) => !g.hiddenWith || role === "superadmin" || !permissions.includes(g.hiddenWith))
     .filter((g) => !g.impersonation || impersonating)
     // An item whose page is closed to this person but one of whose
     // tabs is open points at that tab instead (`alt`).

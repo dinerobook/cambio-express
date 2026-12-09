@@ -252,8 +252,10 @@ def update_store_info_route(
 
 def _require_can_manage(claims: dict[str, Any], user: User) -> None:
     """403 when the target outranks the actor (an employee with the
-    Team permission editing an admin). Self-edits are governed by the self-edit guards."""
-    from api.Core.Permissions.ranks import can_manage
+    Team permission editing an admin), or holds a box the actor does
+    not (``ranks.target_beyond_reach``). Self-edits are governed by
+    the self-edit guards."""
+    from api.Core.Permissions.ranks import can_manage, target_beyond_reach
     sub = claims.get("sub")
     if sub is not None and int(sub) == user.id:
         return
@@ -263,6 +265,16 @@ def _require_can_manage(claims: dict[str, Any], user: User) -> None:
             detail=(
                 "You can't change this account: it has a higher "
                 "account type than yours."
+            ),
+        )
+    if user.store_id is not None and target_beyond_reach(
+        claims, int(user.store_id), user,
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "You can't change this account: it has permissions "
+                "you don't have."
             ),
         )
 
@@ -392,11 +404,15 @@ def _require_can_manage_role_members(
 
 
 def _can_manage(claims: dict[str, Any], u) -> bool:
-    from api.Core.Permissions.ranks import can_manage
+    from api.Core.Permissions.ranks import can_manage, target_beyond_reach
     sub = claims.get("sub")
     if sub is not None and int(sub) == u.id:
         return True
-    return can_manage(claims, u.role)
+    if not can_manage(claims, u.role):
+        return False
+    return u.store_id is None or not target_beyond_reach(
+        claims, int(u.store_id), u,
+    )
 
 
 def _employee_row(e, u, claims: dict[str, Any] | None = None) -> "EmployeeRecord":
@@ -1205,6 +1221,23 @@ def create_user_route(
     require_permission(claims, "users", "create")
     store_id = resolve_store_scope(claims)
     _require_assignable_role(claims, body.role)
+    if (
+        (body.role or "employee").strip() == "employee"
+        and body.store_role_id is None and body.permissions is None
+    ):
+        # Access comes from a role's boxes (owner, 2026-12-08): a new
+        # login that is not an Admin gets a role, or its own grid. The
+        # form always sends one; a caller that sends neither gets the
+        # store's Employee role (what the old "employee" account type
+        # meant), and a 422 when the store deleted it.
+        from api.Modules.Admin.Services.starter_roles import default_employee_role
+        default = default_employee_role(db, store_id)
+        if default is None:
+            raise HTTPException(
+                status_code=422,
+                detail={"field_errors": {"role": "Choose a role."}},
+            )
+        body = body.model_copy(update={"store_role_id": int(default.id)})
     if body.store_role_id is not None or body.permissions is not None:
         _refuse_fixed_role(body.role)
     if body.store_role_id is not None:
@@ -1365,11 +1398,13 @@ def update_user_route(
         raise HTTPException(status_code=422, detail=str(exc))
     if (
         standing_before[0] != user.role
-        and (user.role or "") == "accountant"
+        and (user.role or "") in ("admin", "accountant")
     ):
-        # An accountant's access is fixed. Drop any custom access or
-        # saved role they carried, so a later move back to employee
-        # starts from that role's own access, not a stale grid.
+        # Made an Admin: the Admin holds every box of the store's
+        # modules (owner, 2026-12-08), so a role or grid they carried
+        # as an employee goes; a later move back starts from the role
+        # they are then given, not a stale grid. (A leftover
+        # accountant login's access is fixed the same way.)
         from api.Core.Permissions import clear_user_permissions
         from api.Modules.Admin.Services.roles import detach_member
         clear_user_permissions(store_id, user.id, session=db)

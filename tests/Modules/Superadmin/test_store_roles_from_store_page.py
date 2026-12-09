@@ -85,9 +85,14 @@ def _audit(action, store_id):
 
 
 def _role_count(store_id):
+    """The store's roles besides the Employee and Accountant every
+    store starts with (Admin Services/starter_roles.py)."""
     from api.Modules.Tenancy.Models import StoreRole
     with db_session():
-        return db.session.query(StoreRole).filter_by(store_id=store_id).count()
+        return db.session.query(StoreRole).filter(
+            StoreRole.store_id == store_id,
+            StoreRole.name.notin_(("Employee", "Accountant")),
+        ).count()
 
 
 def _live_refresh_rows(user_id):
@@ -203,7 +208,7 @@ def test_staff_with_read_lists_but_does_not_change(client, sa, test_store_id):
     staff = _staff(client, sa, "Perm reader", ["sa_store_permissions.read"])
     listed = client.get(_roles_url(test_store_id), headers=staff)
     assert listed.status_code == 200, listed.text
-    assert [r["name"] for r in listed.json()["roles"]] == ["Teller"]
+    assert [r["name"] for r in listed.json()["roles"]] == ["Accountant", "Employee", "Teller"]
     for method, url, body in _every_route(test_store_id, uid, rid)[1:]:
         assert _call(client, method, url, staff, body).status_code == 403, url
     assert _role_count(test_store_id) == 1
@@ -223,7 +228,8 @@ def test_staff_with_update_makes_a_role(client, sa, test_store_id):
 
 def test_create_and_list(client, sa, test_store_id):
     empty = client.get(_roles_url(test_store_id), headers=sa).json()
-    assert empty["roles"] == []
+    # Every store starts with its Employee and Accountant roles.
+    assert [r["name"] for r in empty["roles"]] == ["Accountant", "Employee"]
     assert "transfers.read" in empty["admin_grants"]
     assert "lottery.read" not in empty["admin_grants"]
     assert "transfers" in empty["resources"] and "read" in empty["actions"]
@@ -241,7 +247,7 @@ def test_create_and_list(client, sa, test_store_id):
     assert row["matrix"]["customers"]["read"] is False
 
     listed = client.get(_roles_url(test_store_id), headers=sa).json()["roles"]
-    assert [(r["id"], r["name"]) for r in listed] == [(row["id"], "Teller")]
+    assert (row["id"], "Teller") in [(r["id"], r["name"]) for r in listed]
     details = _audit("create_store_role", test_store_id)
     assert len(details) == 1 and "Teller" in details[0]
 

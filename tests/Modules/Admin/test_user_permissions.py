@@ -454,9 +454,12 @@ def test_create_user_with_permissions_matrix(client, test_store_id):
         clear_user_permissions(test_store_id, uid)
 
 
-def test_create_user_without_permissions_has_no_overlay(
+def test_create_user_without_permissions_gets_the_employee_role(
     client, test_store_id,
 ):
+    """Sent with neither a role nor a grid, a new employee login gets
+    the store's Employee role (owner, 2026-12-08: access comes from a
+    role), so their grid is the role's, not their own."""
     token = login_admin(client, test_store_id)
     made = client.post(
         "/api/v2/admin/users", headers=_headers(token),
@@ -468,4 +471,7 @@ def test_create_user_without_permissions_has_no_overlay(
         },
     )
     assert made.status_code == 201
-    assert made.get_json()["has_custom_permissions"] is False
+    from api.Modules.Tenancy.Models import StoreRole, User
+    with db_session():
+        u = db.session.get(User, made.get_json()["id"])
+        assert db.session.get(StoreRole, u.store_role_id).name == "Employee"

@@ -19,7 +19,7 @@ import jwt
 from dataclasses import astuple
 from api.Core.Address import address_of, format_address
 from api.Core.Permissions.accountant import (
-    ACCOUNTANT_ROLE, require_accountant_route,
+    require_accountant_route,
 )
 from api.Core.Database import get_db
 from api.Core.RateLimit import limiter as _rate_limiter
@@ -2247,17 +2247,20 @@ def my_stores_route(
     """The stores this login can switch into — feeds the Switch
     Store popup (name + address search happens client-side).
 
-    An accountant gets the stores their sign-in is linked to
-    (``Services/linked_logins.py``); a store admin or employee their
-    own store and the stores they are a member of. The current one is
-    included; one row means there is nothing to switch to. Any other
-    login (the platform's) has no stores to switch between: 403."""
-    if claims.get("role") == ACCOUNTANT_ROLE:
-        return _accountant_my_stores(db, claims)
+    A store admin or employee gets their own store and the stores
+    they are a member of; a non-Admin login also the stores its
+    sign-in is linked to (``Services/linked_logins.py``, how
+    accountants work). The current one is included; one row means
+    there is nothing to switch to. Any other login (the platform's)
+    has no stores to switch between: 403."""
     member = _switching_member(db, claims)
-    if member is not None:
-        return _member_my_stores(db, claims, member)
-    raise HTTPException(status_code=403, detail=_NO_STORES_TO_SWITCH)
+    linked = _linked_my_stores(db, claims)
+    if member is None and not linked:
+        raise HTTPException(status_code=403, detail=_NO_STORES_TO_SWITCH)
+    rows = list(_member_my_stores(db, claims, member).stores) if member else []
+    have = {r.store_id for r in rows}
+    rows += [r for r in linked if r.store_id not in have]
+    return MyStoresResponse(stores=sorted(rows, key=lambda r: r.name.lower()))
 
 
 @router.post("/switch-store", response_model=SwitchStoreResponse)
@@ -2269,13 +2272,17 @@ def switch_store_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> SwitchStoreResponse:
-    """Enter another store. An accountant switches to their own login
-    at that store (``_accountant_switch_store``); a store admin or
-    employee gets a token for the same login with the role they hold
-    there (``_member_switch_store``). Any other login: 403."""
-    if claims.get("role") == ACCOUNTANT_ROLE:
-        return _accountant_switch_store(db, claims, body.store_id, response)
+    """Enter another store. A store admin or employee gets a token
+    for the same login with the role they hold there
+    (``_member_switch_store``); a non-Admin login whose sign-in is
+    linked to its own login at that store switches to that login
+    (``_linked_switch_store``). Any other login: 403."""
+    from api.Modules.Auth.Services.members import role_at_store
     member = _switching_member(db, claims)
+    if member is not None and role_at_store(db, member, body.store_id):
+        return _member_switch_store(db, claims, member, body.store_id, response)
+    if _linked_my_stores(db, claims):
+        return _linked_switch_store(db, claims, body.store_id, response)
     if member is not None:
         return _member_switch_store(db, claims, member, body.store_id, response)
     raise HTTPException(status_code=403, detail=_NO_STORES_TO_SWITCH)
@@ -2294,8 +2301,8 @@ def switch_store_route(
 
 def _switching_member(db: Session, claims: dict[str, Any]) -> Any:
     """The active store login behind this token that may move between
-    its stores, or None (accountants have their own path, platform
-    logins have no store)."""
+    its stores, or None (platform logins have no store; linked
+    logins have their own path)."""
     from api.Modules.Auth.Services.members import can_be_member
     from api.Modules.Tenancy.Models import User
     sub = claims.get("sub")
@@ -2390,10 +2397,10 @@ def _member_switch_store(
     )
 
 
-# ── Accountant store switching (linked logins) ──
+# ── Linked store logins (how accountants switch) ──
 #
-# An accountant has one login per store. Signing in links every
-# other accountant login the same password opens to the browser
+# A non-Admin person may have one login per store. Signing in links
+# every other such login the same password opens to the browser
 # session (``Services/linked_logins.py``). Switching moves the
 # session onto the login at the chosen store: a token for THAT
 # user row (its own role, store and fixed grants), and the refresh
@@ -2402,12 +2409,16 @@ def _member_switch_store(
 # token for a login the store gave them.
 
 
-def _accountant_my_stores(
+def _linked_my_stores(
     db: Session, claims: dict[str, Any],
-) -> MyStoresResponse:
+) -> list[SwitchableStoreRow]:
+    """The stores this session's linked logins open (the caller's
+    own included); empty for an Admin, a platform login or a token
+    without a session."""
     from api.Modules.Auth.Services.linked_logins import linked_logins
+    links = linked_logins(db, claims)
     current = claims.get("store_id")
-    return MyStoresResponse(stores=[
+    return [
         SwitchableStoreRow(
             store_id=link.store.id,
             name=link.store.name or "",
@@ -2416,16 +2427,16 @@ def _accountant_my_stores(
             is_current=(current is not None and int(current) == link.store.id),
             is_home=False,
         )
-        for link in linked_logins(db, claims)
-    ])
+        for link in links
+    ]
 
 
-def _accountant_switch_store(
+def _linked_switch_store(
     db: Session, claims: dict[str, Any], store_id: int, response: Response,
 ) -> SwitchStoreResponse:
-    """Move this browser session onto the accountant's own login at
+    """Move this browser session onto the person's own login at
     ``store_id``. 404 when the sign-in is not linked to a live
-    accountant login there (never linked, signed out there, the
+    login there (never linked, signed out there, the
     login was switched off or given another role, or the store was
     disabled): the same answer for each, so nothing is told about
     another store's people."""
@@ -2466,11 +2477,11 @@ def _accountant_switch_store(
         store_id=store.id,
         actor=user,
         target_type="store",
-        action="accountant_switch_store",
+        action="linked_switch_store",
         target_id=str(store.id),
         summary=(
-            f"accountant switched in from store {from_store}"
-            if from_store is not None else "accountant switched in"
+            f"switched in (linked login) from store {from_store}"
+            if from_store is not None else "switched in (linked login)"
         ),
     )
     db.commit()

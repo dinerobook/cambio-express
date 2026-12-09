@@ -12,12 +12,16 @@ can hold all of it in their head:
   So an admin can manage admins and employees; an employee who was
   given the Team permission can manage other employees only.
 * You may assign roles at or below your own rank only.
-* An ``accountant`` (view-only bookkeeper, fixed access) is managed
-  at ADMIN rank: only an admin or the superadmin may add,
-  change or remove one. An employee with the Team permission could
-  otherwise reset the accountant's password and sign in with it. As
-  an actor, an accountant ranks below everyone and manages no one
-  (it holds no Team permission either).
+* An employee-rank actor manages only people whose boxes are all
+  boxes they hold themselves (``target_beyond_reach``). Otherwise an
+  employee given the Users permission could reset the password of
+  someone holding more (a bookkeeper's Reports) and sign in as
+  them. This is the box form of the old accountant rule (an
+  accountant was managed at ADMIN rank); since Employee and
+  Accountant became ordinary store roles (owner, 2026-12-08) it
+  covers every role, whatever it is called. A leftover
+  ``accountant`` login is still managed at Admin rank, and as an
+  actor ranks below everyone.
 * You may not grant access you do not hold yourself. Admins hold
   everything at their store, so this bites only on
   employee-rank actors: the grid they write for a colleague, a
@@ -51,8 +55,9 @@ MANAGED_AT_RANK: dict[str, int] = {
     "accountant": ROLE_RANK["admin"],
 }
 
-# Roles a store-level route may ever assign.
-ASSIGNABLE_ROLES: tuple[str, ...] = ("admin", "employee", "accountant")
+# Roles a store-level route may ever assign. Accountant is no longer
+# one: it is a store role an employee login holds (owner, 2026-12-08).
+ASSIGNABLE_ROLES: tuple[str, ...] = ("admin", "employee")
 
 
 def rank_of(role: str | None) -> int:
@@ -78,6 +83,23 @@ def actor_rank_role(claims: Mapping[str, Any]) -> str:
 def can_manage(claims: Mapping[str, Any], target_role: str | None) -> bool:
     """May this actor change a person holding ``target_role``?"""
     return rank_of(actor_rank_role(claims)) >= target_rank(target_role)
+
+
+def target_beyond_reach(
+    claims: Mapping[str, Any], store_id: int, target: Any,
+) -> list[str]:
+    """The ``resource.action`` boxes ``target`` holds at ``store_id``
+    that the actor does not. Empty for an Admin-rank actor (they
+    hold the whole store) and for a target within reach."""
+    ceiling = grant_ceiling(claims, store_id)
+    if ceiling is None:
+        return []
+    from api.Core.Permissions import resolve_user_grants
+    held = resolve_user_grants(
+        int(target.id), str(getattr(target, "role", "") or ""),
+        int(store_id),
+    )
+    return sorted(f"{r}.{a}" for r, a in held if (r, a) not in ceiling)
 
 
 def assignable_roles(claims: Mapping[str, Any]) -> list[str]:

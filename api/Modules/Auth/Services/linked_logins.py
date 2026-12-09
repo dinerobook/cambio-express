@@ -1,5 +1,11 @@
-"""Linked accountant logins — one sign-in, every store the person's
+"""Linked store logins — one sign-in, every store the person's
 password opens, switched from inside the app.
+
+Built for accountants. Since Employee and Accountant became ordinary
+store roles (owner, 2026-12-08), an accountant is an ``employee``
+login holding the Accountant role, so the link is between the
+store's non-Admin logins (``LINKED_ROLES``), whatever role they hold.
+The proof stays the same: only rows the typed password opened.
 
 An accountant has one ``User`` row per store (the owner's "Add user
 to stores" makes them, all with the same identifier and password).
@@ -18,9 +24,9 @@ logins"):
   e-mail, so an identifier match alone would let them walk into a
   store they don't run. Only rows the typed password opened are
   linked.
-* **Accountant to accountant only.** Both the signed-in row and the
-  target row must be active ``role="accountant"`` logins at an
-  active store. A promoted, demoted or deactivated row drops out at
+* **Non-Admin logins only.** Both the signed-in row and the
+  target row must be active ``LINKED_ROLES`` logins at an active
+  store (an Admin moves between stores as a store member). A promoted, demoted or deactivated row drops out at
   once (the role check here, plus the revoke that every such edit
   already does).
 * **Each store keeps its own say.** A link is a refresh row of THAT
@@ -39,8 +45,12 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from api.Core.Clock import utc_now
-from api.Core.Permissions.accountant import ACCOUNTANT_ROLE
 from api.Modules.Auth.Models import RefreshToken, User
+
+# The logins a sign-in may link: a store's non-Admin logins. The
+# accountant role stays listed until no accountant login is left
+# (Admin Services/starter_roles.py moves them at boot).
+LINKED_ROLES: tuple[str, ...] = ("employee", "accountant")
 
 
 def linked_accountant_ids(
@@ -53,7 +63,7 @@ def linked_accountant_ids(
     Called only after the sign-in itself succeeded, so the extra
     password checks reveal nothing the caller doesn't already know.
     """
-    if role != ACCOUNTANT_ROLE:
+    if role not in LINKED_ROLES:
         return []
     from api.Modules.Auth.Services.login import _authenticating_users
     from api.Modules.Auth.Services.store_access import (
@@ -63,7 +73,7 @@ def linked_accountant_ids(
         int(u.id)
         for u in _authenticating_users(db, username, password)
         if u.id != user_id
-        and u.role == ACCOUNTANT_ROLE
+        and u.role in LINKED_ROLES
         and u.store_id is not None
         and not user_locked_out_by_store(db, u)
     ]
@@ -93,10 +103,11 @@ class LinkedLogin:
 
 
 def linked_logins(db: Session, claims: dict[str, Any]) -> list[LinkedLogin]:
-    """Every accountant login (the caller's own included) this
-    browser session may switch to, by store name. Empty for any
-    other role and for a token without a session (impersonation)."""
-    if str(claims.get("role") or "") != ACCOUNTANT_ROLE:
+    """Every linked login (the caller's own included) this browser
+    session may switch to, by store name. Empty for an Admin or a
+    platform login and for a token without a session
+    (impersonation)."""
+    if str(claims.get("role") or "") not in LINKED_ROLES:
         return []
     sid = claims.get("sid")
     if not sid:
@@ -112,7 +123,7 @@ def linked_logins(db: Session, claims: dict[str, Any]) -> list[LinkedLogin]:
               RefreshToken.session_id == str(sid),
               RefreshToken.revoked_at.is_(None),
               RefreshToken.expires_at > now,
-              User.role == ACCOUNTANT_ROLE,
+              User.role.in_(LINKED_ROLES),
               User.is_active.is_(True),
           )
           .order_by(Store.name, RefreshToken.id.desc())
@@ -129,5 +140,6 @@ def linked_logins(db: Session, claims: dict[str, Any]) -> list[LinkedLogin]:
 
 
 __all__ = [
-    "LinkedLogin", "link_session", "linked_accountant_ids", "linked_logins",
+    "LINKED_ROLES", "LinkedLogin", "link_session", "linked_accountant_ids",
+    "linked_logins",
 ]

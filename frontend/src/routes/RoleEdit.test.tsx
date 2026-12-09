@@ -189,64 +189,45 @@ describe("RoleEdit — new role", () => {
   });
 });
 
-describe("RoleEdit — built-in roles", () => {
-  it("lets roles.update reset the Employee role to defaults", async () => {
-    const calls = mockFetch(routes({
-      "POST /api/v2/admin/store-permissions/reset": { body: { ...BUILTIN, has_overrides: [] } },
-    }));
-    renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/employee" });
-    await userEvent.click(await screen.findByRole("button", { name: "Reset to DineroBook defaults" }));
-    expect(await screen.findByText("Employee role reset to the DineroBook defaults.")).toBeInTheDocument();
-    expect(callsTo(calls, "POST /api/v2/admin/store-permissions/reset")[0].body)
-      .toEqual({ role: "employee" });
-  });
-
-  it("shows a refused reset", async () => {
-    mockFetch(routes({
-      "POST /api/v2/admin/store-permissions/reset": { status: 403, body: { detail: "Not allowed." } },
-    }));
-    renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/employee" });
-    await userEvent.click(await screen.findByRole("button", { name: "Reset to DineroBook defaults" }));
-    expect(await screen.findByText("Not allowed.")).toBeInTheDocument();
-  });
-
-  it("is read-only, with no reset, without Roles & access Edit", async () => {
-    signInAs({ without: ["roles.update"] });
+describe("RoleEdit — the built-in Admin", () => {
+  // The only built-in role a store sees (owner, 2026-12-08): Employee
+  // and Accountant are ordinary saved roles, edited like any other.
+  it("is view only: no Save and no reset, even with Roles & access Edit", async () => {
     mockFetch(routes());
-    renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/employee" });
-    const box = await screen.findByLabelText("Edit — Money transfers (Employee)");
+    renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/admin" });
+    const box = await screen.findByLabelText("Edit — Money transfers (Admin)");
     expect(box).toBeDisabled();
     const form = box.closest("form")!;
     expect(within(form).queryByRole("button", { name: "Save role" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Reset to DineroBook/ })).not.toBeInTheDocument();
   });
 
-  it("offers a retry when the built-in roles fail to load", async () => {
+  it("offers a retry when the built-in role fails to load", async () => {
     let fail = true;
     mockFetch(routes({
       "GET /api/v2/admin/store-permissions": () => (fail ? { status: 500, body: {} } : { body: BUILTIN }),
     }));
-    renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/employee" });
+    renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/admin" });
     expect(await screen.findByText("Could not load this role.")).toBeInTheDocument();
     expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
     fail = false;
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByLabelText("Edit — Money transfers (Employee)")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Edit — Money transfers (Admin)")).toBeInTheDocument();
   });
 
   it("says so, without a retry or a request, when the person can't read roles", async () => {
     signInAs({ without: ["roles.read", "roles.update"] });
     const calls = mockFetch(routes());
-    renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/employee" });
+    renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/admin" });
     expect(await screen.findByText(/don't have access to the built-in roles/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     expect(callsTo(calls, "GET /api/v2/admin/store-permissions")).toHaveLength(0);
   });
 
-  it("does the same for a new role copied from a built-in one", async () => {
+  it("does the same for a new role copied from it", async () => {
     signInAs({ without: ["roles.read", "roles.update"] });
     mockFetch(routes());
-    renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/new?copy=employee" });
+    renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/new?copy=admin" });
     expect(await screen.findByText(/don't have access to the built-in roles/)).toBeInTheDocument();
   });
 });
@@ -266,15 +247,14 @@ describe("RoleEdit — unsaved changes", () => {
 describe("RoleEdit in Spanish", () => {
   const P = ["roles.", "roleEdit.", "perm.", "common.", "role.", "userForm."];
 
-  it("shows a built-in role, its grid and its reset in Spanish", async () => {
+  it("shows the built-in Admin and its grid in Spanish", async () => {
     setLanguage("es");
     mockFetch(routes());
-    renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/employee" });
-    expect(await screen.findByRole("heading", { name: "Empleado" })).toBeInTheDocument();
+    renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/admin" });
+    expect(await screen.findByRole("heading", { name: "Administrador" })).toBeInTheDocument();
     // Monthly P&L sits under Money (lib/storeModules.ts).
     expect(await screen.findByText("Dinero")).toBeInTheDocument();
-    expect(screen.getByLabelText("Ver — Envíos de dinero (Empleado)")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Restablecer valores de DineroBook" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Ver — Envíos de dinero (Administrador)")).toBeInTheDocument();
     expect(englishLeftovers(document.body, P)).toEqual([]);
   });
 
@@ -290,7 +270,7 @@ describe("RoleEdit in Spanish", () => {
   it("names a copy in Spanish", async () => {
     setLanguage("es");
     mockFetch(routes());
-    renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/new?copy=employee" });
-    expect(await screen.findByDisplayValue("Copia de Empleado")).toBeInTheDocument();
+    renderRoute(<RoleEdit />, { path: PATH, at: "/team/roles/new?copy=admin" });
+    expect(await screen.findByDisplayValue("Copia de Administrador")).toBeInTheDocument();
   });
 });

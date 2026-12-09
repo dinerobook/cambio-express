@@ -315,6 +315,10 @@ def seed_test_data():
                  full_name="Test Admin", role="admin")
         a.set_password("testpass123!")
         db.session.add(a)
+        # Every store starts with its Employee and Accountant roles
+        # (Admin Services/starter_roles.py), the test store too.
+        from api.Modules.Admin.Services.starter_roles import seed_starter_roles
+        seed_starter_roles(db.session, int(s.id))
     db.session.commit()
 
 
