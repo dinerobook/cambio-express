@@ -19,18 +19,6 @@
   text-align: right;
 }
 
-.teamRow {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--db-border);
-}
-
-.teamRow:last-child { border-bottom: none; }
-
 .teamName {
   font-weight: 600;
   font-size: 0.9rem;
@@ -50,8 +38,8 @@
 /* The permission matrix renders through the shared
  * components/PermissionMatrixTable — its styles live there. */
 
-/* Trial control: a days picker + the button, kept together in the
-   header action row. */
+/* Trial control: a days picker + the button, kept together on the
+   Billing tab. */
 .trialControl {
   display: inline-flex;
   align-items: center;
@@ -88,23 +76,11 @@
   cursor: not-allowed;
 }
 
-/* The lead line above the roles and the team on the Team tab. */
+/* The lead line above the roles on the Roles tab. */
 .permIntro {
   font-size: 0.85rem;
   color: var(--db-text-muted);
   margin: 0;
-}
-
-.connectRow {
-  margin-top: 0.75rem;
-}
-
-/* Store members: the role picker and Remove sit on one line. */
-.memberActions {
-  display: flex;
-  gap: 0.35rem;
-  align-items: center;
-  flex-wrap: wrap;
 }
 
 /* Store info: label / value pairs in two columns where there is room. */
@@ -114,7 +90,7 @@
   column-gap: 2rem;
 }
 
-/* The Modules and Team tabs (owner, 2026-12-08). */
+/* A tab's body: its sections in a column. */
 .tabBody {
   display: flex;
   flex-direction: column;
@@ -129,26 +105,11 @@
   gap: 1rem;
 }
 
-.moduleCard {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
 .moduleHead {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
-}
-
-.teamActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  align-items: center;
-  justify-content: flex-end;
 }
 
 .roleForm {
@@ -157,14 +118,102 @@
   gap: 1rem;
 }
 
-/* A person's role picker on the Team tab (its width is set where
-   it is drawn: the kit's Select fills its box by default). */
+/* A person's role picker in the Users tables: the kit's Select
+   fills its box, this one sits beside the role pill. */
 .roleSelect {
-  flex: 0 0 auto;
+  flex: 0 1 11rem;
+  min-width: 8rem;
 }
 
-/* A long name or email wraps instead of pushing the row wider. */
-.teamRow > div:first-child {
+
+/* Accordions stacked down a tab (Modules, Roles, Users). */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.tabBody .stack { margin-top: 0; }
+
+/* One module, add-on or flag inside its group's accordion: a framed
+   tile, not a card in a card. */
+.moduleTile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--db-border);
+  border-radius: 0.75rem;
+  background: var(--db-fill-subtle);
+}
+
+/* A role's accordion body: its actions, who holds it, what it opens. */
+.roleBody {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.roleActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.subhead {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--db-text-muted);
+  margin-bottom: 0.35rem;
+}
+
+.boxList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  gap: 0.25rem 1.5rem;
+}
+
+.boxRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--db-border-subtle);
+  min-width: 0;
+}
+
+.boxArea {
+  font-size: 0.85rem;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.boxActs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+
+/* A person's name over their sign-in and email; a long one wraps. */
+.personCell {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The role pill and the role picker on one line. */
+.roleCell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
 }

@@ -830,7 +830,11 @@ tests: `tests/Modules/Auth/test_store_members.py`.
   (no saved role, no grid). An employee member holds one of the
   store's saved roles (`StoreMember.store_role_id`), written as
   their overlay in that store's domain only
-  (`members.give_member_role`). Such a member counts as holding
+  (`members.give_member_role`, the ONE writer: the store's
+  `/admin/members/{uid}` and the superadmin's
+  `/superadmin/stores/{id}/members/{uid}` both take Admin or a saved
+  role, never a bare `employee`, and both end the person's
+  sessions). Such a member counts as holding
   the role: it cannot be deleted while they hold it, an edit
   rewrites their overlay and signs them out, and the role editor's
   rank check covers them (`roles.member_holders`). Removing a

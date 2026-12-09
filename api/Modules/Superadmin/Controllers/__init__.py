@@ -1090,19 +1090,20 @@ def create_store_route(
 def _member_rows(
     db: Session, store_id: int,
 ) -> SuperadminStoreMemberListResponse:
-    from api.Modules.Tenancy.Models import Store, StoreMember
-    rows = (
-        db.query(StoreMember, User)
-          .join(User, User.id == StoreMember.user_id)
-          .filter(StoreMember.store_id == store_id)
-          .order_by(User.full_name, User.username)
-          .all()
-    )
+    from api.Modules.Auth.Services.members import store_member_rows
+    from api.Modules.Tenancy.Models import Store, StoreRole
+    rows = store_member_rows(db, store_id)
     home_ids = {int(u.store_id) for _, u in rows if u.store_id is not None}
     names = {
         int(sid): str(name or "") for sid, name in
         db.query(Store.id, Store.name).filter(Store.id.in_(home_ids)).all()
     } if home_ids else {}
+    role_ids = {int(m.store_role_id) for m, _ in rows if m.store_role_id}
+    role_names = {
+        int(rid): str(name or "") for rid, name in
+        db.query(StoreRole.id, StoreRole.name)
+          .filter(StoreRole.id.in_(role_ids)).all()
+    } if role_ids else {}
     return SuperadminStoreMemberListResponse(rows=[
         SuperadminStoreMemberRow(
             user_id=int(u.id),
@@ -1110,6 +1111,8 @@ def _member_rows(
             full_name=u.full_name or "",
             email=u.email or "",
             role=str(m.role or ""),
+            store_role_id=int(m.store_role_id) if m.store_role_id else None,
+            store_role_name=role_names.get(int(m.store_role_id or 0), ""),
             is_active=bool(u.is_active),
             home_store_id=int(u.store_id or 0),
             home_store_name=names.get(int(u.store_id or 0), ""),
@@ -1161,9 +1164,12 @@ def store_member_update_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> SuperadminStoreMemberListResponse:
-    """Change the person's role at this store. Their session here
-    ends on its next call (the live principal re-checks the role)."""
-    from api.Modules.Auth.Services.members import set_member_role
+    """Change what the person holds at this store: its Admin, or one
+    of its saved roles (whose boxes become their grid here only).
+    Their sessions end, since the token carries the old boxes; their
+    own store is untouched."""
+    from api.Modules.Admin.Services.roles import RoleNotFoundError, get_role
+    from api.Modules.Auth.Services.members import MemberError, give_member_role
     actor = _gate(db, claims, "sa_users", "update")
     store = _member_store(db, store_id)
     row = _member_or_404(db, store_id, user_id)
@@ -1171,13 +1177,29 @@ def store_member_update_route(
     if target is not None:
         _require_store_login_for_staff(actor, target)
     old = str(row.role or "")
-    set_member_role(db, row, body.role)
+    saved = None
+    if body.role == "employee":
+        if body.store_role_id is None:
+            raise HTTPException(
+                status_code=422,
+                detail={"field": "role", "message": "Choose a role."},
+            )
+        try:
+            saved = get_role(db, store_id, int(body.store_role_id))
+        except RoleNotFoundError:
+            raise HTTPException(status_code=404, detail="Role not found.")
+    try:
+        give_member_role(db, row, role=body.role, saved_role=saved)
+    except MemberError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message)
+    revoke_refresh_tokens(db, user_id=int(user_id))
     _audit_and_commit(
         db, actor, "change_store_member_role",
         target_id=str(store_id),
         details=(
             f"user {target.username if target else user_id} at store "
-            f"{store.slug}: {old} -> {body.role}"
+            f"{store.slug}: {old} -> "
+            f"{saved.name if saved is not None else 'admin'}"
         ),
     )
     return _member_rows(db, store_id)
@@ -1876,8 +1898,8 @@ def toggle_discount_route(
 # ── A store's roles, from its page (owner, 2026-12-08) ──────
 #
 # "role jo banegay woo store ka jo page ha us mein banegay": the
-# superadmin makes a store's saved roles on the store's Team tab and
-# gives one to an Employee there. A role holds only the store Admin's
+# superadmin makes a store's saved roles on the store page's Roles tab and
+# gives one to an Employee on its Users tab. A role holds only the store Admin's
 # boxes, which follow the modules switched on (``admin_grants``); a box
 # a role already had for a module now off stays. The same services as
 # the store's own Roles & access (``Admin/Services/roles``); every

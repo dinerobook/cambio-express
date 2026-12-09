@@ -141,6 +141,10 @@ class SuperadminStoreMemberRow(BaseModel):
     full_name:       str
     email:           str
     role:            str  # their role at THIS store: admin | employee
+    # The store's saved role an employee holds here (None for an
+    # Admin, or a leftover employee row given nothing).
+    store_role_id:   int | None
+    store_role_name: str
     is_active:       bool
     home_store_id:   int
     home_store_name: str
@@ -154,10 +158,14 @@ class SuperadminStoreMemberListResponse(BaseModel):
 
 
 class SuperadminStoreMemberUpdateRequest(BaseModel):
-    """PATCH body for /superadmin/stores/{id}/members/{user_id}."""
+    """PATCH body for /superadmin/stores/{id}/members/{user_id}: the
+    store's Admin, or an employee holding one of the store's saved
+    roles (``store_role_id``, required then), the same pick as the
+    store's own member change."""
     model_config = ConfigDict(extra="forbid")
 
     role: Literal["admin", "employee"]
+    store_role_id: int | None = Field(default=None, ge=1)
 
 
 class SuperadminStoreUpdateRequest(BaseModel):

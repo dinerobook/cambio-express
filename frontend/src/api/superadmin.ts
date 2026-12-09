@@ -454,7 +454,8 @@ export async function bulkStoreAction(
 
 export type SuperadminStoreMemberRow = Schemas["SuperadminStoreMemberRow"];
 type SuperadminStoreMemberListResponse = Schemas["SuperadminStoreMemberListResponse"];
-export type StoreMemberRole = Schemas["SuperadminStoreMemberUpdateRequest"]["role"];
+/** Admin, or an employee holding one of the store's saved roles. */
+export type StoreMemberChoice = Schemas["SuperadminStoreMemberUpdateRequest"];
 
 function storeMembersKey(storeId: number | undefined) {
   return ["superadmin", "store", storeId, "members"] as const;
@@ -474,16 +475,16 @@ export function useStoreMembers(storeId: number | undefined) {
 export { storeMembersKey };
 
 export async function changeStoreMemberRole(
-  storeId: number, userId: number, role: StoreMemberRole,
+  storeId: number, userId: number, choice: StoreMemberChoice,
 ): Promise<SuperadminStoreMemberListResponse> {
   return api<SuperadminStoreMemberListResponse>(
     `/api/v2/superadmin/stores/${storeId}/members/${userId}`,
-    { method: "PATCH", json: { role } },
+    { method: "PATCH", json: choice },
   );
 }
 
 // ── A store's roles, from its page (owner, 2026-12-08) ─────────
-// The superadmin makes the store's saved roles on its Team tab (only
+// The superadmin makes the store's saved roles on its Roles tab (only
 // the boxes of the modules switched on) and gives one to an Employee.
 
 export type StoreRolesResponse = Schemas["AccessRoleListResponse"];

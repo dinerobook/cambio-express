@@ -1,6 +1,5 @@
-/* ReportCenter — shared accordion used by /app/reports and
- * /app/owner/reports.
- * Restyled to match the kit's Card + Section vocabulary. */
+/* ReportCenter — the Reports center: categories are kit
+ * <Accordion>s, each holding its report rows. */
 
 .searchBox {
   min-width: 220px;
@@ -11,74 +10,6 @@
   flex-direction: column;
   gap: 0.35rem;
   margin-top: 1rem;
-}
-
-/* ── Category accordion (inside a <Card>) ────────────────── */
-
-.cat {
-  /* Strip the default <details> marker */
-}
-
-.summary {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem 1.1rem;
-  cursor: pointer;
-  user-select: none;
-  list-style: none;
-}
-
-.summary::-webkit-details-marker { display: none; }
-
-.summary:hover {
-  background: var(--db-fill-subtle);
-  border-radius: 0.75rem;
-}
-
-.caret {
-  color: var(--db-text-muted);
-  display: inline-flex;
-  margin-left: auto;
-  transition: transform 200ms ease;
-}
-
-details[open] > .summary .caret {
-  transform: rotate(90deg);
-}
-
-.icon {
-  color: var(--db-accent);
-  display: inline-flex;
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-}
-
-.catLabel {
-  font-family: var(--db-font-display);
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: var(--db-text);
-}
-
-/* ── Accordion body animation ───────────────────────────── */
-
-.catBody {
-  border-top: 1px solid var(--db-border);
-  padding: 0.35rem 1.1rem 0.75rem;
-  animation: catBodyIn 200ms ease both;
-}
-
-@keyframes catBodyIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 /* ── Report rows inside the expanded category ────────────── */

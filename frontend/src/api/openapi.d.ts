@@ -6584,8 +6584,10 @@ export interface paths {
         head?: never;
         /**
          * Store Member Update Route
-         * @description Change the person's role at this store. Their session here
-         *     ends on its next call (the live principal re-checks the role).
+         * @description Change what the person holds at this store: its Admin, or one
+         *     of its saved roles (whose boxes become their grid here only).
+         *     Their sessions end, since the token carries the old boxes; their
+         *     own store is untouched.
          */
         patch: operations["store_member_update_route_superadmin_stores__store_id__members__user_id__patch"];
         trace?: never;
@@ -18510,6 +18512,10 @@ export interface components {
             is_active: boolean;
             /** Role */
             role: string;
+            /** Store Role Id */
+            store_role_id: number | null;
+            /** Store Role Name */
+            store_role_name: string;
             /** User Id */
             user_id: number;
             /** Username */
@@ -18517,7 +18523,10 @@ export interface components {
         };
         /**
          * SuperadminStoreMemberUpdateRequest
-         * @description PATCH body for /superadmin/stores/{id}/members/{user_id}.
+         * @description PATCH body for /superadmin/stores/{id}/members/{user_id}: the
+         *     store's Admin, or an employee holding one of the store's saved
+         *     roles (``store_role_id``, required then), the same pick as the
+         *     store's own member change.
          */
         SuperadminStoreMemberUpdateRequest: {
             /**
@@ -18525,6 +18534,8 @@ export interface components {
              * @enum {string}
              */
             role: "admin" | "employee";
+            /** Store Role Id */
+            store_role_id?: number | null;
         };
         /** SuperadminStoreRoleAssignResponse */
         SuperadminStoreRoleAssignResponse: {

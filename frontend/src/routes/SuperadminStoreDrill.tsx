@@ -11,7 +11,7 @@ import {
   useStoreMembers, assignStoreRole, createStoreRole, deleteStoreRole,
   storeRolesKey, updateStoreRole, useStoreRoles, unassignStoreRole,
   deleteStoreUser,
-  type StoreFeatureRow, type StoreMemberRole, type StoreRole,
+  type StoreFeatureRow, type StoreRole,
   type SuperadminStoreMemberRow,
 } from "../api/superadmin";
 import { roleLabel } from "../api/roles";
@@ -20,12 +20,13 @@ import { RolePill } from "../components/RolePill";
 import { clearStoreOverride, setStoreOverride } from "../api/featureFlags";
 import { canDo } from "../lib/access";
 import { startImpersonation } from "../lib/impersonation";
+import { choiceFromPick, pickFromChoice, type RolePick } from "../lib/rolePick";
 import {
-  Alert, Button, Card, ConfirmDialog, EmptyState, ErrorState,
-  Field, Input, KpiCard, KpiGrid, Loading, Modal, MoneyInput,
-  PageHeader, PageShell, Pill, Section, Select,
+  Accordion, Alert, Button, Card, ConfirmDialog, DataTable, EmptyState,
+  ErrorState, Field, Input, KpiCard, KpiGrid, Loading, Modal, MoneyInput,
+  PageHeader, PageShell, Pill, RowActions, Section, Select,
   Switch, TabsBar, TabsButton, Textarea, useToast,
-  ModalActions,
+  ModalActions, type DataColumn,
 } from "../components/ui";
 import { t as translate, tn, tNodes, useT, type MessageKey } from "../i18n";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
@@ -33,7 +34,9 @@ import { formatDate } from "../lib/datetime";
 import styles from "./SuperadminStoreDrill.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { StoreFormModal } from "../components/StoreFormModal";
-import { PermissionMatrixTable } from "../components/PermissionMatrixTable";
+import {
+  PermissionMatrixTable, actionLabel, resourceLabel,
+} from "../components/PermissionMatrixTable";
 import {
   adminBoxes, areasWithBoxes, onlyAllowed, toggleMatrixCell,
 } from "../lib/permissions";
@@ -63,19 +66,43 @@ function useStoreDrill(storeId: number | undefined) {
   });
 }
 
+// The page's tabs (owner, 2026-12-04, roles plan part 7: "Overview,
+// Modules & permissions, Roles, Users, Billing"), in the URL
+// (?tab=roles) so one can be linked. Overview has no parameter; the
+// old ?tab=team opens Users.
+const TABS = ["overview", "modules", "roles", "users", "billing"] as const;
+type DrillTab = typeof TABS[number];
+const TAB_LABEL: Record<DrillTab, MessageKey> = {
+  overview: "saDrill.tabOverview",
+  modules: "saDrill.tabModules",
+  roles: "saDrill.tabRoles",
+  users: "saDrill.tabUsers",
+  billing: "saDrill.tabBilling",
+};
+
+// Roles shows only to whoever may read a store's roles: no access,
+// no control (UI-STANDARDS §8).
+function shownTabs(): DrillTab[] {
+  return TABS.filter((k) => k !== "roles" || canDo("sa_store_permissions.read"));
+}
+
+function tabFrom(value: string | null): DrillTab {
+  const want = value === "team" ? "users" : value;
+  return shownTabs().find((k) => k === want) ?? "overview";
+}
+
 
 export default function SuperadminStoreDrill() {
   const params = useParams<{ id: string }>();
   const storeId = params.id ? Number(params.id) : undefined;
-  // The tab is in the URL (?tab=team), so it can be linked.
   const [search, setSearch] = useSearchParams();
-  const tab = search.get("tab") === "team" ? "team" : "modules";
-  function pickTab(next: "modules" | "team") {
+  const tab = tabFrom(search.get("tab"));
+  function pickTab(next: DrillTab) {
     setSearch((prev) => {
       const n = new URLSearchParams(prev);
-      if (next === "team") n.set("tab", "team");
-      else n.delete("tab");
-      n.delete("module");
+      if (next === "overview") n.delete("tab");
+      else n.set("tab", next);
+      n.delete("module"); // the old per-module tabs' parameter
       return n;
     }, { replace: true });
   }
@@ -203,6 +230,8 @@ export default function SuperadminStoreDrill() {
 
       {data && (
         <>
+          {/* The header keeps what acts on the whole store; money
+              (comp, credit, trial) lives on the Billing tab. */}
           <PageHeader
             title={data.store.name}
             subtitle={data.store.slug}
@@ -215,10 +244,10 @@ export default function SuperadminStoreDrill() {
                   {t("saDrill.emailAdmin")}
                 </Button>
                 <Button
-                  tone="secondary" size="sm" perm="sa_store_credit.update"
-                  onClick={() => { setShowCredit(true); setCreditError(null); }}
+                  tone="secondary" size="sm" perm="sa_stores.update"
+                  onClick={() => setEditing(true)}
                 >
-                  {t("saDrill.credit")}
+                  {t("common.edit")}
                 </Button>
                 {data.store.frozen ? (
                   <Button
@@ -235,45 +264,6 @@ export default function SuperadminStoreDrill() {
                   >
                     {t("saDrill.freeze")}
                   </Button>
-                )}
-                {data.store.comped ? (
-                  <Button
-                    tone="secondary" size="sm"
-                    busy={actionBusy} disabled={actionBusy}
-                    perm="sa_store_plan.update"
-                    onClick={() => ask("end-comp")}
-                  >
-                    {t("saDrill.endComp")}
-                  </Button>
-                ) : (
-                  <Button
-                    tone="secondary" size="sm" perm="sa_store_plan.update"
-                    onClick={() => { setShowComp(true); setCompError(null); }}
-                  >
-                    {t("saDrill.compPlan")}
-                  </Button>
-                )}
-                {data.store.plan !== "basic" && data.store.plan !== "pro"
-                  && canDo("sa_store_trial.update") && (
-                  <span className={styles.trialControl}>
-                    <Select
-                      aria-label={t("saDrill.trialExtension")}
-                      value={trialDays}
-                      onChange={(e) => setTrialDays(e.target.value)}
-                      disabled={actionBusy}
-                    >
-                      {[7, 14, 30, 60, 90].map((d) => (
-                        <option key={d} value={String(d)}>{t("saDrill.plusDays", { days: String(d) })}</option>
-                      ))}
-                    </Select>
-                    <Button
-                      tone="secondary" size="sm"
-                      busy={actionBusy} disabled={actionBusy}
-                      onClick={() => { void doExtendTrial(data.store.id); }}
-                    >
-                      {t("saDrill.extendTrial")}
-                    </Button>
-                  </span>
                 )}
                 <Button
                   tone="secondary" size="sm"
@@ -292,12 +282,6 @@ export default function SuperadminStoreDrill() {
                   }}
                 >
                   {data.store.is_active ? t("saDrill.disable") : t("saDrill.enable")}
-                </Button>
-                <Button
-                  tone="secondary" size="sm" perm="sa_stores.update"
-                  onClick={() => setEditing(true)}
-                >
-                  {t("common.edit")}
                 </Button>
               </div>
             )}
@@ -326,59 +310,120 @@ export default function SuperadminStoreDrill() {
             </Alert>
           )}
 
-          <KpiGrid>
-            <KpiCard label={t("saStores.colPlan")} value={
-              <Pill tone={planTone(data.store.plan)}>
-                {data.store.comped
-                  ? t("saDrill.planComp", { plan: planLabel(data.store.plan) })
-                  : planLabel(data.store.plan)}
-              </Pill>
-            } />
-            <KpiCard label={t("common.status")} value={data.store.is_active ? t("common.active") : t("common.inactive")} tone={data.store.is_active ? "positive" : "muted"} />
-            <KpiCard label={t("saDrill.team")} value={data.team.length} />
-          </KpiGrid>
-
-          <Section title={t("saDrill.storeInfo")}>
-            <Card>
-              <div className={styles.infoGrid}>
-                <InfoRow label={t("common.email")} value={data.store.email || "—"} />
-                <InfoRow label={t("common.phone")} value={data.store.phone || "—"} />
-                <InfoRow label={t("saDrill.address")} value={data.store.address || "—"} />
-                <InfoRow label={t("saDrill.billingCycle")} value={data.store.billing_cycle ? billingCycleLabel(data.store.billing_cycle) : "—"} />
-                <InfoRow label={t("saDrill.trialStatus")} value={trialStatusLabel(data.store.trial_status)} />
-                <InfoRow label={t("saDrill.created")} value={formatDate(data.store.created_at)} />
-                {data.store.trial_ends_at && (
-                  <InfoRow label={t("saDrill.trialEndsLabel")} value={formatDate(data.store.trial_ends_at)} />
-                )}
-                {data.store.canceled_at && (
-                  <InfoRow label={t("saDrill.cancelled")} value={formatDate(data.store.canceled_at)} />
-                )}
-                {data.store.stripe_customer_id && (
-                  <InfoRow label={t("saDrill.stripeCustomer")} value={data.store.stripe_customer_id} />
-                )}
-              </div>
-            </Card>
-          </Section>
-
-          {/* Two tabs (owner, 2026-12-08): Modules, one card per
-              module switch; Team, the store's roles and people. */}
           <TabsBar>
-            <TabsButton active={tab === "modules"} onClick={() => pickTab("modules")}>
-              {t("saDrill.tabModules")}
-            </TabsButton>
-            <TabsButton active={tab === "team"} onClick={() => pickTab("team")}>
-              {t("saDrill.tabTeam")}
-            </TabsButton>
+            {shownTabs().map((key) => (
+              <TabsButton key={key} active={tab === key} onClick={() => pickTab(key)}>
+                {t(TAB_LABEL[key])}
+              </TabsButton>
+            ))}
           </TabsBar>
-          {tab === "modules" ? (
-            <StoreModulesSection storeId={data.store.id} />
-          ) : (
-            <StoreTeamTab
+
+          {tab === "overview" && (
+            <div className={styles.tabBody}>
+              <StoreOverviewKpis data={data} />
+              <Section title={t("saDrill.storeInfo")}>
+                <Card>
+                  <div className={styles.infoGrid}>
+                    <InfoRow label={t("common.email")} value={data.store.email || "—"} />
+                    <InfoRow label={t("common.phone")} value={data.store.phone || "—"} />
+                    <InfoRow label={t("saDrill.address")} value={data.store.address || "—"} />
+                    <InfoRow label={t("saDrill.created")} value={formatDate(data.store.created_at)} />
+                  </div>
+                </Card>
+              </Section>
+            </div>
+          )}
+          {tab === "modules" && <StoreModulesSection storeId={data.store.id} />}
+          {tab === "roles" && <StoreRolesTab storeId={data.store.id} team={data.team} />}
+          {tab === "users" && (
+            <StoreUsersTab
               storeId={data.store.id}
               team={data.team}
               signInBusy={actionBusy}
               onSignInAs={(id) => { void doImpersonate(id); }}
             />
+          )}
+          {tab === "billing" && (
+            <div className={styles.tabBody}>
+              <Section
+                title={t("saDrill.planBilling")}
+                actions={(
+                  <div className={styles.actions}>
+                    {data.store.comped ? (
+                      <Button
+                        tone="secondary" size="sm"
+                        busy={actionBusy} disabled={actionBusy}
+                        perm="sa_store_plan.update"
+                        onClick={() => ask("end-comp")}
+                      >
+                        {t("saDrill.endComp")}
+                      </Button>
+                    ) : (
+                      <Button
+                        tone="secondary" size="sm" perm="sa_store_plan.update"
+                        onClick={() => { setShowComp(true); setCompError(null); }}
+                      >
+                        {t("saDrill.compPlan")}
+                      </Button>
+                    )}
+                    <Button
+                      tone="secondary" size="sm" perm="sa_store_credit.update"
+                      onClick={() => { setShowCredit(true); setCreditError(null); }}
+                    >
+                      {t("saDrill.credit")}
+                    </Button>
+                  </div>
+                )}
+              >
+                <Card>
+                  <div className={styles.infoGrid}>
+                    <InfoRow
+                      label={t("saStores.colPlan")}
+                      value={data.store.comped
+                        ? t("saDrill.planComp", { plan: planLabel(data.store.plan) })
+                        : planLabel(data.store.plan)}
+                    />
+                    <InfoRow label={t("saDrill.billingCycle")} value={data.store.billing_cycle ? billingCycleLabel(data.store.billing_cycle) : "—"} />
+                    <InfoRow label={t("saDrill.trialStatus")} value={trialStatusLabel(data.store.trial_status)} />
+                    {data.store.trial_ends_at && (
+                      <InfoRow label={t("saDrill.trialEndsLabel")} value={formatDate(data.store.trial_ends_at)} />
+                    )}
+                    {data.store.canceled_at && (
+                      <InfoRow label={t("saDrill.cancelled")} value={formatDate(data.store.canceled_at)} />
+                    )}
+                    {data.store.stripe_customer_id && (
+                      <InfoRow label={t("saDrill.stripeCustomer")} value={data.store.stripe_customer_id} />
+                    )}
+                  </div>
+                </Card>
+              </Section>
+              {data.store.plan !== "basic" && data.store.plan !== "pro"
+                && canDo("sa_store_trial.update") && (
+                <Section title={t("saDrill.trialExtension")}>
+                  <Card>
+                    <div className={styles.trialControl}>
+                      <Select
+                        aria-label={t("saDrill.trialExtension")}
+                        value={trialDays}
+                        onChange={(e) => setTrialDays(e.target.value)}
+                        disabled={actionBusy}
+                      >
+                        {[7, 14, 30, 60, 90].map((d) => (
+                          <option key={d} value={String(d)}>{t("saDrill.plusDays", { days: String(d) })}</option>
+                        ))}
+                      </Select>
+                      <Button
+                        tone="secondary" size="sm"
+                        busy={actionBusy} disabled={actionBusy}
+                        onClick={() => { void doExtendTrial(data.store.id); }}
+                      >
+                        {t("saDrill.extendTrial")}
+                      </Button>
+                    </div>
+                  </Card>
+                </Section>
+              )}
+            </div>
           )}
         </>
       )}
@@ -659,16 +704,49 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** Overview: the store at a glance. People counts its own logins
+ *  and, for whoever may see them, the people from other stores. */
+function StoreOverviewKpis({ data }: { data: DrillData }) {
+  const t = useT();
+  const features = useStoreFeatures(data.store.id);
+  const members = useStoreMembers(canDo("sa_users.read") ? data.store.id : undefined);
+  const rows = features.data?.rows ?? [];
+  const on = rows.filter((r) => r.effective).length;
+  const people = data.team.length + (members.data?.rows.length ?? 0);
+  return (
+    <KpiGrid>
+      <KpiCard label={t("saStores.colPlan")} value={
+        <Pill tone={planTone(data.store.plan)}>
+          {data.store.comped
+            ? t("saDrill.planComp", { plan: planLabel(data.store.plan) })
+            : planLabel(data.store.plan)}
+        </Pill>
+      } />
+      <KpiCard label={t("common.status")} value={data.store.is_active ? t("common.active") : t("common.inactive")} tone={data.store.is_active ? "positive" : "muted"} />
+      <KpiCard label={t("saDrill.people")} value={fmtNumber(people)} />
+      <KpiCard
+        label={t("saDrill.modulesOnKpi")}
+        value={features.data
+          ? t("saDrill.modulesOn", { on: fmtNumber(on), total: fmtNumber(rows.length) })
+          : "—"}
+      />
+    </KpiGrid>
+  );
+}
+
+
 // Modules (owner, 2026-12-08: "phele jo module k tabs ha usko card mein
-// kardo. aur us k nechai jo permission arae ha woo hata do"): one card
-// per module, add-on or flag, under the part of the store's work it
-// belongs to (MSB, Retail, Money, Store — lib/storeModules.ts).
+// kardo. aur us k nechai jo permission arae ha woo hata do"): one tile
+// per module, add-on or flag, in an accordion per part of the store's
+// work (MSB, Retail, Money, Store — lib/storeModules.ts). A part with
+// something switched on opens by itself; its header says how many are
+// on.
 //
 // A switch sets a per-store override (PUT /feature-flags/{key}/
 // stores/{id}); "Reset" clears it so the store follows its
 // business-type bundle or the global default again. A module change
 // reaches the store's users on their next shell load, and the Admin's
-// boxes follow it at once (what a role on the Team tab may hold).
+// boxes follow it at once (what a role on the Roles tab may hold).
 const FEATURE_KIND_LABEL: Record<StoreFeatureRow["kind"], MessageKey> = {
   module: "saDrill.kindModule", addon: "saDrill.kindAddon", flag: "saDrill.kindFlag",
 };
@@ -732,61 +810,69 @@ function StoreModulesSection({ storeId }: { storeId: number }) {
   }
   if (rows.length === 0) return <EmptyState title={t("saDrill.noFlags")} />;
   return (
-    <div className={styles.tabBody}>
+    <div className={styles.stack}>
       {STORE_MODULE_GROUPS.map((g) => {
         const mine = rows.filter((row) => storeModuleOf("features", row.key) === g.key);
         if (mine.length === 0) return null;
+        const on = mine.filter((row) => row.effective).length;
         return (
-          <Section key={g.key} title={t(g.title)}>
+          <Accordion
+            key={g.key}
+            title={t(g.title)}
+            defaultOpen={on > 0}
+            meta={(
+              <Pill tone={on > 0 ? "accent" : "neutral"}>
+                {t("saDrill.modulesOn", { on: fmtNumber(on), total: fmtNumber(mine.length) })}
+              </Pill>
+            )}
+          >
             <div className={styles.moduleGrid}>
               {mine.map((row) => (
-                <Card key={row.key}>
-                  <div className={styles.moduleCard}>
-                    <div className={styles.moduleHead}>
-                      <div className={styles.teamName}>{row.label}</div>
-                      {canOverride && (
-                        <Switch
-                          checked={row.effective}
-                          disabled={busyKey === row.key}
-                          aria-label={t("saDrill.forStore", { label: row.label })}
-                          onChange={(next) => { void setOverride(row, next); }}
-                        />
-                      )}
-                    </div>
-                    <div>
-                      <Pill tone={row.effective ? "accent" : "neutral"}>
-                        {row.effective ? t("saDrill.on") : t("saDrill.off")}
-                      </Pill>
-                      <span className={styles.featureKind}>
-                        {Object.hasOwn(FEATURE_KIND_LABEL, row.kind) ? t(FEATURE_KIND_LABEL[row.kind]) : row.kind}
-                      </span>
-                    </div>
-                    {row.description && (
-                      <div className={styles.teamMeta}>{row.description}</div>
+                <div key={row.key} className={styles.moduleTile}>
+                  <div className={styles.moduleHead}>
+                    <div className={styles.teamName}>{row.label}</div>
+                    {canOverride && (
+                      <Switch
+                        checked={row.effective}
+                        disabled={busyKey === row.key}
+                        aria-label={t("saDrill.forStore", { label: row.label })}
+                        onChange={(next) => { void setOverride(row, next); }}
+                      />
                     )}
-                    <div className={styles.teamMeta}>
-                      {row.override == null
-                        ? t(row.default ? "saDrill.defaultOn" : "saDrill.defaultOff")
-                        : t(row.default ? "saDrill.overriddenOn" : "saDrill.overriddenOff")}
-                      {row.override != null && canOverride && (
-                        <>
-                          {" · "}
-                          <button
-                            type="button"
-                            className={styles.linkButton}
-                            disabled={busyKey === row.key}
-                            onClick={() => { void reset(row); }}
-                          >
-                            {t("saDrill.resetDefault")}
-                          </button>
-                        </>
-                      )}
-                    </div>
                   </div>
-                </Card>
+                  <div>
+                    <Pill tone={row.effective ? "accent" : "neutral"}>
+                      {row.effective ? t("saDrill.on") : t("saDrill.off")}
+                    </Pill>
+                    <span className={styles.featureKind}>
+                      {Object.hasOwn(FEATURE_KIND_LABEL, row.kind) ? t(FEATURE_KIND_LABEL[row.kind]) : row.kind}
+                    </span>
+                  </div>
+                  {row.description && (
+                    <div className={styles.teamMeta}>{row.description}</div>
+                  )}
+                  <div className={styles.teamMeta}>
+                    {row.override == null
+                      ? t(row.default ? "saDrill.defaultOn" : "saDrill.defaultOff")
+                      : t(row.default ? "saDrill.overriddenOn" : "saDrill.overriddenOff")}
+                    {row.override != null && canOverride && (
+                      <>
+                        {" · "}
+                        <button
+                          type="button"
+                          className={styles.linkButton}
+                          disabled={busyKey === row.key}
+                          onClick={() => { void reset(row); }}
+                        >
+                          {t("saDrill.resetDefault")}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
               ))}
             </div>
-          </Section>
+          </Accordion>
         );
       })}
     </div>
@@ -794,18 +880,239 @@ function StoreModulesSection({ storeId }: { storeId: number }) {
 }
 
 
-// Team (owner, 2026-12-08: "role jo banegay woo store ka jo page ha us
+// Roles (owner, 2026-12-08: "role jo banegay woo store ka jo page ha us
 // mein banegay ... koi module enable karega toh team k ander jab role
 // banayega toh us hisab se usko permission dikhegi waha woo role bana
 // k user ko assign kar deta"): the store's saved roles, which hold only
-// the boxes of the modules switched on (the store Admin's), and its
-// people, where an Employee is given one. The members from other
-// stores follow. Every change goes through /superadmin/stores/{id}/
-// roles and /users/{uid}/role (audited, sessions ended).
+// the boxes of the modules switched on (the store Admin's). One
+// accordion per role: who holds it (its own logins and people from
+// other stores) and what it opens, with Edit, Unassign and Delete.
+// Every change goes through /superadmin/stores/{id}/roles (audited,
+// sessions ended).
 
 type TeamRow = DrillData["team"][number];
 
-function StoreTeamTab({ storeId, team, signInBusy, onSignInAs }: {
+function StoreRolesTab({ storeId, team }: { storeId: number; team: TeamRow[] }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const toastApiError = useApiErrorToast();
+  const roles = useStoreRoles(storeId);
+  const members = useStoreMembers(canDo("sa_users.read") ? storeId : undefined);
+  const canEdit = canDo("sa_store_permissions.update");
+  const [editing, setEditing] = useState<StoreRole | "new" | null>(null);
+  const [deleting, setDeleting] = useState<StoreRole | null>(null);
+  const [unassigning, setUnassigning] = useState<StoreRole | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  function refresh() {
+    void qc.invalidateQueries({ queryKey: storeRolesKey(storeId) });
+    void qc.invalidateQueries({ queryKey: ["superadmin", "store-drill", storeId] });
+    void qc.invalidateQueries({ queryKey: storeMembersKey(storeId) });
+  }
+
+  async function doDelete() {
+    if (!deleting) return;
+    setBusy(true);
+    try {
+      await deleteStoreRole(storeId, deleting.id);
+      refresh();
+      toast({ message: t("saDrill.roleDeleted", { name: deleting.name }), tone: "success" });
+      setDeleting(null);
+    } catch (e) {
+      toastApiError(e, t("saDrill.deleteFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function doUnassign() {
+    if (!unassigning) return;
+    setBusy(true);
+    try {
+      await unassignStoreRole(storeId, unassigning.id);
+      refresh();
+      toast({ message: t("saDrill.unassigned", { name: unassigning.name }), tone: "success" });
+      setUnassigning(null);
+    } catch (e) {
+      toastApiError(e, t("saDrill.unassignFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Who holds a role, by name: the store's own logins, then people
+  // from other stores with the store they come from.
+  const holdersOf = (roleId: number): string[] => [
+    ...team.filter((u) => u.store_role_id === roleId)
+      .map((u) => u.full_name || u.username),
+    ...(members.data?.rows ?? []).filter((m) => m.store_role_id === roleId)
+      .map((m) => t("saDrill.holderFrom", {
+        name: m.full_name || m.username, store: m.home_store_name,
+      })),
+  ];
+  const roleList = roles.data?.roles ?? [];
+  return (
+    <div className={styles.tabBody}>
+      <Section
+        title={t("saDrill.rolesTitle")}
+        actions={canEdit ? (
+          <Button size="sm" onClick={() => setEditing("new")}>{t("saDrill.newRole")}</Button>
+        ) : undefined}
+      >
+        <p className={styles.permIntro}>{t("saDrill.rolesIntro")}</p>
+        {roles.isLoading && <Loading />}
+        {roles.isError && (
+          <ErrorState
+            message={apiErrorMessage(roles.error, t("saDrill.rolesFailed"))}
+            onRetry={() => { void roles.refetch(); }}
+          />
+        )}
+        {roles.data && roleList.length === 0 && (
+          <EmptyState title={t("saDrill.noRoles")} />
+        )}
+        <div className={styles.stack}>
+          {roleList.map((r) => {
+            const holders = holdersOf(r.id);
+            return (
+              <Accordion
+                key={r.id}
+                title={r.name}
+                meta={(
+                  <Pill tone={r.member_count > 0 ? "accent" : "neutral"}>
+                    {tn("saDrill.roleHolders", r.member_count, fmtNumber)}
+                  </Pill>
+                )}
+              >
+                <div className={styles.roleBody}>
+                  {canEdit && (
+                    <div className={styles.roleActions}>
+                      <Button size="sm" tone="secondary" onClick={() => setEditing(r)}>
+                        {t("common.edit")}
+                      </Button>
+                      {r.member_count > 0 && (
+                        <Button size="sm" tone="secondary" onClick={() => setUnassigning(r)}>
+                          {t("saDrill.unassign")}
+                        </Button>
+                      )}
+                      {/* A role somebody has is unassigned first
+                          (owner, 2026-12-08). */}
+                      <Button
+                        size="sm" tone="secondary"
+                        disabled={r.member_count > 0}
+                        onClick={() => setDeleting(r)}
+                      >
+                        {t("common.delete")}
+                      </Button>
+                      {r.member_count > 0 && (
+                        <span className={styles.teamMeta}>{t("saDrill.unassignFirst")}</span>
+                      )}
+                    </div>
+                  )}
+                  <div>
+                    <div className={styles.subhead}>{t("saDrill.heldBy")}</div>
+                    <div className={styles.teamMeta}>
+                      {/* Names this page cannot read (people from other
+                          stores without the Users right) leave a dash:
+                          the count is on the header. */}
+                      {holders.length > 0 ? holders.join(", ")
+                        : r.member_count > 0 ? "—" : t("saDrill.nobodyHolds")}
+                    </div>
+                  </div>
+                  <div>
+                    <div className={styles.subhead}>{t("saDrill.opens")}</div>
+                    <RoleBoxes matrix={r.matrix} />
+                  </div>
+                </div>
+              </Accordion>
+            );
+          })}
+        </div>
+      </Section>
+
+      {editing != null && roles.data && (
+        <StoreRoleModal
+          storeId={storeId}
+          role={editing === "new" ? null : editing}
+          resources={roles.data.resources}
+          actions={roles.data.actions}
+          adminGrants={roles.data.admin_grants}
+          onClose={() => setEditing(null)}
+          onSaved={() => { refresh(); setEditing(null); }}
+        />
+      )}
+      <ConfirmDialog
+        open={unassigning != null}
+        title={t("saDrill.unassignTitle", { name: unassigning?.name ?? "" })}
+        message={t("saDrill.unassignBody", {
+          names: unassigning ? holdersOf(unassigning.id).join(", ")
+            || tn("saDrill.roleHolders", unassigning.member_count, fmtNumber) : "",
+        })}
+        confirmLabel={t("saDrill.unassign")}
+        busy={busy}
+        onConfirm={() => { void doUnassign(); }}
+        onCancel={() => setUnassigning(null)}
+      />
+      <ConfirmDialog
+        open={deleting != null}
+        title={t("saDrill.deleteRoleTitle", { name: deleting?.name ?? "" })}
+        message={t("saDrill.deleteRoleBody")}
+        confirmLabel={t("common.delete")}
+        confirmTone="danger"
+        busy={busy}
+        onConfirm={() => { void doDelete(); }}
+        onCancel={() => setDeleting(null)}
+      />
+    </div>
+  );
+}
+
+// View, Add, Edit, Delete: the grid's column order.
+const ACTION_ORDER = ["read", "create", "update", "delete"];
+function actionRank(action: string): number {
+  const i = ACTION_ORDER.indexOf(action);
+  return i < 0 ? ACTION_ORDER.length : i;
+}
+
+/** What a role opens, read-only: each area it touches, by name,
+ *  with the actions it gives there in the grid's column order. */
+function RoleBoxes({ matrix }: { matrix: StoreRole["matrix"] }) {
+  const t = useT();
+  const areas = Object.entries(matrix)
+    .map(([res, row]) => ({
+      res,
+      acts: Object.entries(row).filter(([, on]) => on).map(([a]) => a)
+        .sort((a, b) => actionRank(a) - actionRank(b)),
+    }))
+    .filter((a) => a.acts.length > 0)
+    .sort((a, b) => resourceLabel(a.res).localeCompare(resourceLabel(b.res)));
+  if (areas.length === 0) {
+    return <div className={styles.teamMeta}>{t("saDrill.opensNothing")}</div>;
+  }
+  return (
+    <ul className={styles.boxList}>
+      {areas.map((a) => (
+        <li key={a.res} className={styles.boxRow}>
+          <span className={styles.boxArea}>{resourceLabel(a.res)}</span>
+          <span className={styles.boxActs}>
+            {a.acts.map((act) => <Pill key={act} tone="neutral">{actionLabel(act)}</Pill>)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+
+// Users: the store's own logins, then the people from other stores
+// (owner, 2026-12-04: one login, more than one store). An own login
+// who is not the Admin is given one of the store's roles here; a
+// member holds the store's Admin or one of its roles, changed or
+// removed here (their own store is never touched, Auth INVARIANTS
+// "Store members"). The superadmin never ADDS anyone: a store's
+// people are made or invited by its own Admin (owner, 2026-12-06).
+
+function StoreUsersTab({ storeId, team, signInBusy, onSignInAs }: {
   storeId: number;
   team: TeamRow[];
   signInBusy: boolean;
@@ -815,17 +1122,15 @@ function StoreTeamTab({ storeId, team, signInBusy, onSignInAs }: {
   const qc = useQueryClient();
   const toast = useToast();
   const toastApiError = useApiErrorToast();
-  const roles = useStoreRoles(storeId);
   const canRead = canDo("sa_store_permissions.read");
   const canEdit = canDo("sa_store_permissions.update");
-  const [editing, setEditing] = useState<StoreRole | "new" | null>(null);
-  const [deleting, setDeleting] = useState<StoreRole | null>(null);
-  const [unassigning, setUnassigning] = useState<StoreRole | null>(null);
+  const roles = useStoreRoles(canRead ? storeId : undefined);
   const [removingUser, setRemovingUser] = useState<TeamRow | null>(null);
   const [busyUser, setBusyUser] = useState<number | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   // Deleting a person (owner, 2026-12-08): "Users" right on the page.
   const canDeleteUser = canDo("sa_users.update");
+  const roleList = roles.data?.roles ?? [];
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: storeRolesKey(storeId) });
@@ -852,36 +1157,6 @@ function StoreTeamTab({ storeId, team, signInBusy, onSignInAs }: {
     }
   }
 
-  async function doDelete() {
-    if (!deleting) return;
-    setDeleteBusy(true);
-    try {
-      await deleteStoreRole(storeId, deleting.id);
-      refresh();
-      toast({ message: t("saDrill.roleDeleted", { name: deleting.name }), tone: "success" });
-      setDeleting(null);
-    } catch (e) {
-      toastApiError(e, t("saDrill.deleteFailed"));
-    } finally {
-      setDeleteBusy(false);
-    }
-  }
-
-  async function doUnassign() {
-    if (!unassigning) return;
-    setDeleteBusy(true);
-    try {
-      await unassignStoreRole(storeId, unassigning.id);
-      refresh();
-      toast({ message: t("saDrill.unassigned", { name: unassigning.name }), tone: "success" });
-      setUnassigning(null);
-    } catch (e) {
-      toastApiError(e, t("saDrill.unassignFailed"));
-    } finally {
-      setDeleteBusy(false);
-    }
-  }
-
   async function doDeleteUser() {
     if (!removingUser) return;
     setDeleteBusy(true);
@@ -898,176 +1173,110 @@ function StoreTeamTab({ storeId, team, signInBusy, onSignInAs }: {
     }
   }
 
-  // Who holds a role, by name, for the Unassign question.
-  const holdersOf = (roleId: number) => team
-    .filter((u) => u.store_role_id === roleId)
-    .map((u) => u.full_name || u.username);
-  const roleList = roles.data?.roles ?? [];
-  return (
-    <div className={styles.tabBody}>
-      {canRead && (
-        <Section
-          title={t("saDrill.rolesTitle")}
-          actions={canEdit ? (
-            <Button size="sm" onClick={() => setEditing("new")}>{t("saDrill.newRole")}</Button>
-          ) : undefined}
-        >
-          <Card>
-            <p className={styles.permIntro}>{t("saDrill.rolesIntro")}</p>
-            {roles.isLoading && <Loading />}
-            {roles.isError && (
-              <ErrorState
-                message={apiErrorMessage(roles.error, t("saDrill.rolesFailed"))}
-                onRetry={() => { void roles.refetch(); }}
-              />
-            )}
-            {roles.data && roleList.length === 0 && (
-              <EmptyState title={t("saDrill.noRoles")} />
-            )}
-            {roleList.map((r) => (
-              <div key={r.id} className={styles.teamRow}>
-                <div>
-                  <div className={styles.teamName}>{r.name}</div>
-                  <div className={styles.teamMeta}>
-                    {tn("saDrill.roleHolders", r.member_count, fmtNumber)}
-                  </div>
-                  {canEdit && r.member_count > 0 && (
-                    <div className={styles.teamMeta}>{t("saDrill.unassignFirst")}</div>
-                  )}
-                </div>
-                {canEdit && (
-                  <div className={styles.actions}>
-                    <Button size="sm" tone="secondary" onClick={() => setEditing(r)}>
-                      {t("common.edit")}
-                    </Button>
-                    {r.member_count > 0 && (
-                      <Button size="sm" tone="secondary" onClick={() => setUnassigning(r)}>
-                        {t("saDrill.unassign")}
-                      </Button>
-                    )}
-                    {/* A role somebody has is unassigned first (owner,
-                        2026-12-08). */}
-                    <Button
-                      size="sm" tone="secondary"
-                      disabled={r.member_count > 0}
-                      onClick={() => setDeleting(r)}
-                    >
-                      {t("common.delete")}
-                    </Button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </Card>
-        </Section>
-      )}
-
-      <Section title={t("saDrill.teamN", { count: String(team.length) })}>
-        <Card>
-          {canRead && <p className={styles.permIntro}>{t("saDrill.onlyEmployees")}</p>}
-          {team.length === 0 ? (
-            <EmptyState title={t("saDrill.noTeam")} />
-          ) : (
-            team.map((u) => (
-              <div key={u.id} className={styles.teamRow}>
-                <div>
-                  <div className={styles.teamName}>{u.full_name || u.username}</div>
-                  <div className={styles.teamMeta}>
-                    {u.username} · {u.email || t("saDrill.noEmail")}
-                  </div>
-                </div>
-                <div className={styles.teamActions}>
-                  <RolePill role={u.role} />
-                  {!u.is_active && <Pill tone="neutral">{t("common.inactive")}</Pill>}
-                  {canRead && u.role === "employee" && (
-                    canEdit ? (
-                      <Select
-                        className={styles.roleSelect}
-                        // The kit's Select fills its box; this one sits on
-                        // the row beside the pill and Sign in as.
-                        style={{ width: "11rem" }}
-                        aria-label={t("saDrill.roleFor", { name: u.full_name || u.username })}
-                        value={u.store_role_id != null ? String(u.store_role_id) : ""}
-                        disabled={busyUser === u.id || roles.isLoading || roles.isError}
-                        onChange={(e) => { void giveRole(u, e.target.value); }}
-                      >
-                        <option value="">{t("saDrill.noRole")}</option>
-                        {roleList.map((r) => (
-                          <option key={r.id} value={r.id}>{r.name}</option>
-                        ))}
-                      </Select>
-                    ) : (
-                      u.store_role_name && <Pill tone="neutral">{u.store_role_name}</Pill>
-                    )
-                  )}
-                  {/* A role the store gave someone who is not an
-                      Employee (its Admin) can still be taken off. */}
-                  {u.role !== "employee" && u.store_role_name && (
-                    <>
-                      <Pill tone="neutral">{u.store_role_name}</Pill>
-                      {canEdit && (
-                        <Button
-                          size="sm" tone="secondary"
-                          busy={busyUser === u.id} disabled={busyUser === u.id}
-                          onClick={() => { void giveRole(u, ""); }}
-                        >
-                          {t("saDrill.removeRole")}
-                        </Button>
-                      )}
-                    </>
-                  )}
-                  {u.is_active && (
-                    <Button
-                      size="sm" tone="secondary"
-                      busy={signInBusy} disabled={signInBusy}
-                      perm="sa_impersonate.update"
-                      onClick={() => onSignInAs(u.id)}
-                    >
-                      {t("saDrill.signInAs")}
-                    </Button>
-                  )}
-                  {canDeleteUser && (
-                    <Button
-                      size="sm" tone="secondary"
-                      disabled={busyUser === u.id}
-                      aria-label={t("saDrill.deleteUserFor", { name: u.full_name || u.username })}
-                      onClick={() => setRemovingUser(u)}
-                    >
-                      {t("common.delete")}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            ))
+  const columns: DataColumn<TeamRow>[] = [
+    {
+      key: "name", header: t("common.name"),
+      render: (u) => (
+        <div className={styles.personCell}>
+          <div className={styles.teamName}>{u.full_name || u.username}</div>
+          <div className={styles.teamMeta}>
+            {u.username} · {u.email || t("saDrill.noEmail")}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "role", header: t("employee.role"),
+      render: (u) => (
+        <div className={styles.roleCell}>
+          {/* An Employee's role is the saved one in the picker; the
+              account type pill would only repeat it. */}
+          {!(canRead && canEdit && u.role === "employee") && <RolePill role={u.role} />}
+          {canRead && u.role === "employee" && (
+            canEdit ? (
+              <Select
+                className={styles.roleSelect}
+                aria-label={t("saDrill.roleFor", { name: u.full_name || u.username })}
+                value={u.store_role_id != null ? String(u.store_role_id) : ""}
+                disabled={busyUser === u.id || roles.isLoading || roles.isError}
+                onChange={(e) => { void giveRole(u, e.target.value); }}
+              >
+                <option value="">{t("saDrill.noRole")}</option>
+                {roleList.map((r) => (
+                  <option key={r.id} value={r.id}>{r.name}</option>
+                ))}
+              </Select>
+            ) : (
+              u.store_role_name && <Pill tone="neutral">{u.store_role_name}</Pill>
+            )
           )}
-        </Card>
-      </Section>
-
-      {canDo("sa_users.read") && <StoreMembersSection storeId={storeId} />}
-
-      {editing != null && roles.data && (
-        <StoreRoleModal
-          storeId={storeId}
-          role={editing === "new" ? null : editing}
-          resources={roles.data.resources}
-          actions={roles.data.actions}
-          adminGrants={roles.data.admin_grants}
-          onClose={() => setEditing(null)}
-          onSaved={() => { refresh(); setEditing(null); }}
+          {/* A role the store gave someone who is not an Employee
+              (its Admin) shows, and can be taken off below. */}
+          {u.role !== "employee" && u.store_role_name && (
+            <Pill tone="neutral">{u.store_role_name}</Pill>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "status", header: t("common.status"),
+      render: (u) => (
+        <Pill tone={u.is_active ? "accent" : "neutral"}>
+          {u.is_active ? t("common.active") : t("common.inactive")}
+        </Pill>
+      ),
+    },
+    {
+      key: "actions", header: "", label: "", align: "right",
+      render: (u) => (
+        <RowActions
+          title={u.full_name || u.username}
+          actions={[
+            {
+              label: t("saDrill.signInAs"),
+              hidden: !u.is_active,
+              busy: signInBusy, disabled: signInBusy,
+              perm: "sa_impersonate.update",
+              onClick: () => onSignInAs(u.id),
+            },
+            {
+              label: t("saDrill.removeRole"),
+              hidden: !(canEdit && u.role !== "employee" && u.store_role_name),
+              busy: busyUser === u.id, disabled: busyUser === u.id,
+              onClick: () => { void giveRole(u, ""); },
+            },
+            {
+              label: t("common.delete"),
+              tone: "danger",
+              hidden: !canDeleteUser,
+              disabled: busyUser === u.id,
+              onClick: () => setRemovingUser(u),
+            },
+          ]}
         />
+      ),
+    },
+  ];
+
+  return (
+    <div className={styles.stack}>
+      <Accordion
+        defaultOpen
+        title={t("saDrill.ownLogins", { count: fmtNumber(team.length) })}
+        subtitle={canRead ? t("saDrill.onlyEmployees") : undefined}
+      >
+        <DataTable
+          columns={columns}
+          rows={team}
+          rowKey={(u) => u.id}
+          emptyTitle={t("saDrill.noTeam")}
+        />
+      </Accordion>
+
+      {canDo("sa_users.read") && (
+        <StoreMembersSection storeId={storeId} roleList={roleList} />
       )}
-      <ConfirmDialog
-        open={unassigning != null}
-        title={t("saDrill.unassignTitle", { name: unassigning?.name ?? "" })}
-        message={t("saDrill.unassignBody", {
-          names: unassigning ? holdersOf(unassigning.id).join(", ")
-            || tn("saDrill.roleHolders", unassigning.member_count, fmtNumber) : "",
-        })}
-        confirmLabel={t("saDrill.unassign")}
-        busy={deleteBusy}
-        onConfirm={() => { void doUnassign(); }}
-        onCancel={() => setUnassigning(null)}
-      />
+
       <ConfirmDialog
         open={removingUser != null}
         title={t("saDrill.deleteUserTitle", {
@@ -1080,19 +1289,10 @@ function StoreTeamTab({ storeId, team, signInBusy, onSignInAs }: {
         onConfirm={() => { void doDeleteUser(); }}
         onCancel={() => setRemovingUser(null)}
       />
-      <ConfirmDialog
-        open={deleting != null}
-        title={t("saDrill.deleteRoleTitle", { name: deleting?.name ?? "" })}
-        message={t("saDrill.deleteRoleBody")}
-        confirmLabel={t("common.delete")}
-        confirmTone="danger"
-        busy={deleteBusy}
-        onConfirm={() => { void doDelete(); }}
-        onCancel={() => setDeleting(null)}
-      />
     </div>
   );
 }
+
 
 /** Make or change one of the store's roles: a name and the boxes,
  *  only those of the modules switched on (the store Admin's). An
@@ -1218,48 +1418,46 @@ function StoreRoleModal({
 }
 
 
-// Store members (owner, 2026-12-04): one login, more than one store.
-// People whose own store is elsewhere and who also work here, with a
-// role at this store. The superadmin changes the role here or removes
-// them; their own store is never touched (Auth INVARIANTS "Store
-// members"). The superadmin never ADDS anyone: a store's people are
-// made by its own Admin (owner, 2026-12-06).
-
-function StoreMembersSection({ storeId }: { storeId: number | undefined }) {
+/** People whose own store is elsewhere and who also work here. The
+ *  role is the store's Admin or one of its saved roles, the same
+ *  pick the store makes on its own Employees page. */
+function StoreMembersSection({ storeId, roleList }: {
+  storeId: number;
+  roleList: StoreRole[];
+}) {
   const members = useStoreMembers(storeId);
   const t = useT();
   const qc = useQueryClient();
   const toast = useToast();
+  const toastApiError = useApiErrorToast();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] =
     useState<{ userId: number; name: string } | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const canEdit = canDo("sa_users.update");
-  const roleOptions: { value: StoreMemberRole; label: string }[] = [
-    { value: "employee", label: roleLabel("employee") },
-    { value: "admin", label: roleLabel("admin") },
-  ];
 
   function show(rows: SuperadminStoreMemberRow[]) {
     qc.setQueryData(storeMembersKey(storeId), { rows });
+    // A member's saved role counts on the Roles tab.
+    void qc.invalidateQueries({ queryKey: storeRolesKey(storeId) });
   }
 
-  async function changeRole(userId: number, next: StoreMemberRole) {
-    if (storeId == null) return;
-    setBusy(true); setError(null);
+  async function changeRole(row: SuperadminStoreMemberRow, pick: RolePick) {
+    const choice = choiceFromPick(pick);
+    if (choice == null) return;
+    setBusy(true);
     try {
-      show((await changeStoreMemberRole(storeId, userId, next)).rows);
+      show((await changeStoreMemberRole(storeId, row.user_id, choice)).rows);
       toast({ message: t("saDrill.memberRoleChanged"), tone: "success" });
     } catch (err) {
-      setError(apiErrorMessage(err, t("saDrill.memberRoleFailed")));
+      toastApiError(err, t("saDrill.memberRoleFailed"));
     } finally {
       setBusy(false);
     }
   }
 
   async function remove() {
-    if (storeId == null || removing == null) return;
+    if (removing == null) return;
     setBusy(true); setRemoveError(null);
     try {
       show((await removeStoreMember(storeId, removing.userId)).rows);
@@ -1275,67 +1473,99 @@ function StoreMembersSection({ storeId }: { storeId: number | undefined }) {
     }
   }
 
-  const rows = members.data?.rows ?? [];
+  function roleCell(r: SuperadminStoreMemberRow) {
+    const name = r.full_name || r.username;
+    const pick = pickFromChoice({ role: r.role === "admin" ? "admin" : "employee", store_role_id: r.store_role_id });
+    if (!canEdit) {
+      return r.role === "admin"
+        ? <RolePill role="admin" />
+        : <Pill tone="neutral">{r.store_role_name || t("saDrill.noRole")}</Pill>;
+    }
+    // The member's own role stays listed even when the roles list
+    // could not be read (a staff login without Roles View).
+    const options = roleList.map((x) => ({ id: x.id, name: x.name }));
+    if (r.store_role_id != null && !options.some((x) => x.id === r.store_role_id)) {
+      options.push({ id: r.store_role_id, name: r.store_role_name });
+    }
+    return (
+      <div className={styles.roleCell}>
+        <Select
+          className={styles.roleSelect}
+          aria-label={t("saDrill.memberRoleOf", { name })}
+          value={pick}
+          disabled={busy}
+          onChange={(e) => { void changeRole(r, e.target.value as RolePick); }}
+        >
+          {pick === "" && <option value="">{t("userForm.chooseRole")}</option>}
+          <option value="admin">{roleLabel("admin")}</option>
+          {options.length > 0 && (
+            <optgroup label={t("userForm.yourRoles")}>
+              {options.map((x) => (
+                <option key={x.id} value={`saved:${x.id}`}>{x.name}</option>
+              ))}
+            </optgroup>
+          )}
+        </Select>
+      </div>
+    );
+  }
+
+  const columns: DataColumn<SuperadminStoreMemberRow>[] = [
+    {
+      key: "name", header: t("common.name"),
+      render: (r) => (
+        <div className={styles.personCell}>
+          <div className={styles.teamName}>{r.full_name || r.username}</div>
+          <div className={styles.teamMeta}>
+            {r.username} · {t("saDrill.memberFrom", { store: r.home_store_name })}
+          </div>
+        </div>
+      ),
+    },
+    { key: "role", header: t("employee.role"), render: roleCell },
+    {
+      key: "status", header: t("common.status"),
+      render: (r) => (
+        <Pill tone={r.is_active ? "accent" : "neutral"}>
+          {r.is_active ? t("common.active") : t("common.inactive")}
+        </Pill>
+      ),
+    },
+    {
+      key: "actions", header: "", label: "", align: "right",
+      render: (r) => (
+        <RowActions
+          title={r.full_name || r.username}
+          actions={[{
+            label: t("saDrill.memberRemove"),
+            tone: "danger", disabled: busy, perm: "sa_users.update",
+            onClick: () => {
+              setRemoveError(null);
+              setRemoving({ userId: r.user_id, name: r.full_name || r.username });
+            },
+          }]}
+        />
+      ),
+    },
+  ];
+
+  const rows = members.data?.rows;
   return (
-    <Section title={t("saDrill.membersN", { count: fmtNumber(rows.length) })}>
-      <Card>
-        <p className={styles.teamMeta}>{t("saDrill.membersHint")}</p>
-        {error && <Alert tone="error">{error}</Alert>}
-        {members.isLoading && <Loading />}
-        {members.isError && (
-          <ErrorState
-            message={apiErrorMessage(members.error, t("common.loadFailed"))}
-            onRetry={() => { void members.refetch(); }}
-          />
-        )}
-        {rows.length === 0 && members.isSuccess && (
-          <EmptyState title={t("saDrill.noMembers")} />
-        )}
-        {rows.map((r) => {
-          const name = r.full_name || r.username;
-          return (
-            <div key={r.user_id} className={styles.teamRow}>
-              <div>
-                <div className={styles.teamName}>{name}</div>
-                <div className={styles.teamMeta}>
-                  {r.username}
-                  {" · "}
-                  {t("saDrill.memberFrom", { store: r.home_store_name })}
-                </div>
-              </div>
-              <div className={styles.memberActions}>
-                {!r.is_active && <Pill tone="neutral">{t("common.inactive")}</Pill>}
-                {canEdit ? (
-                  <Select
-                    aria-label={t("saDrill.memberRoleOf", { name })}
-                    value={r.role}
-                    disabled={busy}
-                    onChange={(e) => {
-                      void changeRole(r.user_id, e.target.value as StoreMemberRole);
-                    }}
-                  >
-                    {roleOptions.map((o) => (
-                      <option key={o.value} value={o.value}>{o.label}</option>
-                    ))}
-                  </Select>
-                ) : (
-                  <RolePill role={r.role} />
-                )}
-                <Button
-                  size="sm" tone="danger" disabled={busy}
-                  perm="sa_users.update"
-                  onClick={() => {
-                    setRemoveError(null);
-                    setRemoving({ userId: r.user_id, name });
-                  }}
-                >
-                  {t("saDrill.memberRemove")}
-                </Button>
-              </div>
-            </div>
-          );
-        })}
-      </Card>
+    <Accordion
+      defaultOpen
+      title={t("saDrill.membersN", { count: fmtNumber(rows?.length ?? 0) })}
+      subtitle={t("saDrill.membersHint")}
+    >
+      <DataTable
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.user_id}
+        isLoading={members.isLoading}
+        isError={members.isError}
+        error={members.error}
+        onRetry={() => { void members.refetch(); }}
+        emptyTitle={t("saDrill.noMembers")}
+      />
       <ConfirmDialog
         open={removing != null}
         title={t("saDrill.memberRemoveTitle", { name: removing?.name ?? "" })}
@@ -1347,6 +1577,6 @@ function StoreMembersSection({ storeId }: { storeId: number | undefined }) {
         onConfirm={() => { void remove(); }}
         onCancel={() => setRemoving(null)}
       />
-    </Section>
+    </Accordion>
   );
 }

@@ -203,18 +203,6 @@ def add_member(
     return row
 
 
-def set_member_role(db: Session, row: Any, role: str) -> None:
-    """Change the role on an existing member row. Flushes. Made an
-    Admin there, the person's saved role and grid at that store go
-    (the Admin follows the store's modules)."""
-    if role not in MEMBER_ROLES:
-        raise MemberError(422, "Role must be 'admin' or 'employee'.")
-    row.role = role
-    if role == "admin":
-        _clear_member_access(db, row)
-    db.flush()
-
-
 def _clear_member_access(db: Session, row: Any) -> None:
     from api.Core.Permissions import clear_user_permissions
     row.store_role_id = None
@@ -279,6 +267,6 @@ def remove_member(db: Session, row: Any) -> None:
 __all__ = [
     "MEMBER_ROLES", "MemberError", "add_member", "can_be_member",
     "is_last_admin", "member_row", "member_store_ids", "remove_member",
-    "role_at_store", "set_member_role", "sign_in_store",
+    "role_at_store", "sign_in_store",
     "store_admin_ids", "user_store_ids", "give_member_role", "store_member_rows",
 ]
