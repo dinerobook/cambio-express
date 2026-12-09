@@ -35,6 +35,10 @@ PUBLIC: dict[str, set[str]] = {
     "/auth/reset-password": {"POST"},
     "/auth/referral/{code}": {"GET"},
     "/auth/store-by-slug/{slug}": {"GET"},
+    # A store invite's sign-up link: the token in the body is the
+    # credential (rate limited; Auth/Controllers/invites.py).
+    "/auth/invites/look-up": {"POST"},
+    "/auth/invites/join": {"POST"},
     "/webhooks/stripe": {"POST"},
     "/webhooks/resend": {"POST"},
     # DineroBook Manager trades a one-time connect code for the store's

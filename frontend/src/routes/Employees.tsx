@@ -21,6 +21,8 @@ import {
   PageShell, Pill, RowActions, Section, useToast, type DataColumn,
 } from "../components/ui";
 import { EmployeeFormModal } from "../components/EmployeeFormModal";
+import { InviteModal } from "../components/InviteModal";
+import { StoreInvites } from "../components/StoreInvites";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { useT, type Translate } from "../i18n";
 import { navWord } from "../i18n/navWords";
@@ -90,6 +92,9 @@ export default function Employees() {
   // Add employee is a popup (owner, 2026-12-04); an old
   // /employees/new link lands here with ?add=1 and opens it.
   const add = useAddPopup("users.create");
+  // Someone from outside the store joins by invite (owner,
+  // 2026-12-04 / 2026-12-08): email + role, they accept.
+  const [inviting, setInviting] = useState(false);
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: ["employees"] });
@@ -212,16 +217,25 @@ export default function Employees() {
         title={navWord("Employees")}
         subtitle={t("employee.subtitle")}
         actions={(
-          <Button
-            tone="primary" size="sm" perm="users.create"
-            onClick={add.show}
-          >
-            {t("employee.add")}
-          </Button>
+          <>
+            <Button
+              tone="secondary" size="sm" perm="users.create"
+              onClick={() => setInviting(true)}
+            >
+              {t("invite.button")}
+            </Button>
+            <Button
+              tone="primary" size="sm" perm="users.create"
+              onClick={add.show}
+            >
+              {t("employee.add")}
+            </Button>
+          </>
         )}
       />
 
       {add.open && <EmployeeFormModal onClose={add.close} />}
+      {inviting && <InviteModal onClose={() => setInviting(false)} />}
 
       <Card>
         <DataTable
@@ -267,6 +281,8 @@ export default function Employees() {
           </Card>
         </Section>
       )}
+
+      <StoreInvites />
 
       <ConfirmDialog
         open={confirmRow != null}

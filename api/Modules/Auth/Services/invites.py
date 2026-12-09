@@ -1,0 +1,373 @@
+"""A store's invites: email + role, accepted by the person.
+
+The owner (2026-12-04, roles-permissions.md Answers 5-9): people
+join a store by invite, by email, never by username; "agar already
+existing user ha toh bell AUR link dono jaye". Adding people from
+the store side is an invite (owner, 2026-12-08); the person makes or
+uses their own login.
+
+* An email that already has a login: the invite shows in that
+  person's bell and an email tells them; they sign in and accept on
+  ``/invites``. Accepting adds a ``StoreMember`` row with the role
+  (``members.give_member_role``).
+* Any other email: the email carries a sign-up link
+  (``/join?token=…``). The person types their name, phone and a
+  password; the login is made in the inviting store with the role
+  and signed in.
+
+The inviting side never learns which of the two the email was: the
+answer to "Invite" is the same either way.
+
+The token is stored as its sha256 only (like a password reset), an
+invite is single use and lasts ``INVITE_DAYS``. A new invite to the
+same email at the same store cancels the one before it, so "invite
+again" is how a lost or expired link is replaced.
+
+Every function flushes and never commits: the caller audits and
+commits.
+"""
+from __future__ import annotations
+
+import secrets
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any, Literal
+
+from sqlalchemy.orm import Session
+
+INVITE_DAYS = 7
+
+InviteStatus = Literal["pending", "expired", "accepted", "declined", "cancelled"]
+
+ROLE_DELETED = (
+    "The role in this invite was deleted. Ask the store for a new invite."
+)
+
+
+class InviteError(Exception):
+    """A refused invite action: ``status`` is the HTTP code, ``field``
+    the form box it belongs to (when one does)."""
+
+    def __init__(
+        self, status: int, message: str, field: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status = status
+        self.message = message
+        self.field = field
+
+
+@dataclass(frozen=True)
+class SentInvite:
+    invite: Any
+    # The link's token. Only ever in the email; never stored.
+    raw_token: str
+    # The login the email belongs to, when it has one.
+    existing_user_id: int | None
+
+
+def _now() -> datetime:
+    from api.Core.Clock import utc_now
+    return utc_now()
+
+
+def status_of(invite: Any, now: datetime | None = None) -> InviteStatus:
+    if invite.accepted_at is not None:
+        return "accepted"
+    if invite.declined_at is not None:
+        return "declined"
+    if invite.cancelled_at is not None:
+        return "cancelled"
+    if invite.expires_at <= (now or _now()):
+        return "expired"
+    return "pending"
+
+
+_ENDED: dict[InviteStatus, str] = {
+    "expired": "This invite has expired. Ask the store for a new one.",
+    "accepted": "This invite was already used.",
+    "declined": "This invite was declined.",
+    "cancelled": "The store cancelled this invite.",
+}
+
+
+def _require_pending(invite: Any) -> None:
+    state = status_of(invite)
+    if state != "pending":
+        raise InviteError(410, _ENDED[state])
+
+
+def live_login_for_email(db: Session, email: str) -> Any:
+    """The login (not deleted) this email signs in, or None."""
+    from sqlalchemy import func, or_
+    from api.Modules.Tenancy.Models import User
+    clean = (email or "").strip().lower()
+    if not clean:
+        return None
+    return (
+        db.query(User)
+        .filter(
+            User.deleted_at.is_(None),
+            or_(func.lower(User.email) == clean,
+                func.lower(User.username) == clean),
+        )
+        .order_by(User.id.asc())
+        .first()
+    )
+
+
+def works_at(db: Session, user: Any, store_id: int) -> bool:
+    """Is ``user`` already at ``store_id`` (own store or member)?"""
+    from api.Modules.Auth.Services.members import member_row
+    if user is None:
+        return False
+    if getattr(user, "store_id", None) is not None and int(user.store_id) == int(store_id):
+        return True
+    return member_row(db, int(user.id), int(store_id)) is not None
+
+
+def _saved_role(db: Session, store_id: int, role: str, store_role_id: int | None) -> Any:
+    """The saved role an employee invite names, or None for Admin.
+    Raises ``RoleNotFoundError`` for a role that is not the store's."""
+    if role == "admin":
+        return None
+    from api.Modules.Admin.Services.roles import get_role
+    if store_role_id is None:
+        raise InviteError(422, "Choose a role.", field="role")
+    return get_role(db, int(store_id), int(store_role_id))
+
+
+def create_invite(
+    db: Session, *, store_id: int, email: str, role: str,
+    store_role_id: int | None, invited_by: int | None,
+) -> SentInvite:
+    """Make (or remake) the invite. The caller has already checked
+    the inviter may give this role (rank and box ceiling)."""
+    from api.Modules.Admin.Services.roles import RoleNotFoundError
+    from api.Modules.Auth.Services.identity import is_email, normalize_email
+    from api.Modules.Auth.Services.members import MEMBER_ROLES
+    from api.Modules.Auth.Services.password_reset import hash_token
+    from api.Modules.Tenancy.Models import StoreInvite
+
+    clean = normalize_email(email)
+    if not clean or not is_email(clean) or len(clean) > 255:
+        raise InviteError(422, "Enter a real email address.", field="email")
+    if role not in MEMBER_ROLES:
+        raise InviteError(422, "Choose a role.", field="role")
+    try:
+        saved = _saved_role(db, store_id, role, store_role_id)
+    except RoleNotFoundError:
+        raise InviteError(404, "Role not found", field="role")
+    existing = live_login_for_email(db, clean)
+    if existing is not None and works_at(db, existing, store_id):
+        raise InviteError(
+            409, "This person already works at this store.", field="email",
+        )
+    now = _now()
+    for old in pending_store_invites(db, store_id, email=clean):
+        old.cancelled_at = now
+    raw = secrets.token_urlsafe(32)
+    invite = StoreInvite(
+        store_id=int(store_id), email=clean, role=role,
+        store_role_id=(int(saved.id) if saved is not None else None),
+        token_hash=hash_token(raw), invited_by=invited_by,
+        created_at=now, expires_at=now + timedelta(days=INVITE_DAYS),
+    )
+    db.add(invite)
+    db.flush()
+    return SentInvite(
+        invite=invite, raw_token=raw,
+        existing_user_id=(int(existing.id) if existing is not None else None),
+    )
+
+
+def pending_store_invites(
+    db: Session, store_id: int, *, email: str | None = None,
+) -> list[Any]:
+    """The store's open invites (expired ones too: the store sees them
+    and invites again), newest first."""
+    from api.Modules.Tenancy.Models import StoreInvite
+    q = db.query(StoreInvite).filter(
+        StoreInvite.store_id == int(store_id),
+        StoreInvite.accepted_at.is_(None),
+        StoreInvite.declined_at.is_(None),
+        StoreInvite.cancelled_at.is_(None),
+    )
+    if email is not None:
+        q = q.filter(StoreInvite.email == email)
+    return list(q.order_by(StoreInvite.created_at.desc(), StoreInvite.id.desc()).all())
+
+
+def cancel_invite(db: Session, store_id: int, invite_id: int) -> Any:
+    from api.Modules.Tenancy.Models import StoreInvite
+    invite = db.get(StoreInvite, int(invite_id))
+    if invite is None or int(invite.store_id) != int(store_id):
+        raise InviteError(404, "Invite not found.")
+    if status_of(invite) not in ("pending", "expired"):
+        raise InviteError(410, _ENDED[status_of(invite)])
+    invite.cancelled_at = _now()
+    db.flush()
+    return invite
+
+
+def cancel_invites_for_role(db: Session, store_id: int, role_id: int) -> int:
+    """A saved role is being deleted: its open invites end with it
+    (a link must never make someone a holder of a role that is gone)."""
+    from api.Modules.Tenancy.Models import StoreInvite
+    rows = (
+        db.query(StoreInvite)
+        .filter(
+            StoreInvite.store_id == int(store_id),
+            StoreInvite.store_role_id == int(role_id),
+            StoreInvite.accepted_at.is_(None),
+            StoreInvite.declined_at.is_(None),
+            StoreInvite.cancelled_at.is_(None),
+        )
+        .all()
+    )
+    now = _now()
+    for row in rows:
+        row.cancelled_at = now
+        row.store_role_id = None
+    db.flush()
+    return len(rows)
+
+
+def my_invites(db: Session, user: Any) -> list[Any]:
+    """Open, unexpired invites to this person's email from stores they
+    are not in yet. Empty for a login that cannot join a store."""
+    from api.Modules.Auth.Services.identity import normalize_email
+    from api.Modules.Auth.Services.members import can_be_member
+    from api.Modules.Tenancy.Models import StoreInvite
+    email = normalize_email(getattr(user, "email", "") or "")
+    if not email or not can_be_member(user):
+        return []
+    rows = (
+        db.query(StoreInvite)
+        .filter(
+            StoreInvite.email == email,
+            StoreInvite.accepted_at.is_(None),
+            StoreInvite.declined_at.is_(None),
+            StoreInvite.cancelled_at.is_(None),
+            StoreInvite.expires_at > _now(),
+        )
+        .order_by(StoreInvite.created_at.asc(), StoreInvite.id.asc())
+        .all()
+    )
+    return [r for r in rows if not works_at(db, user, int(r.store_id))]
+
+
+def _mine(db: Session, invite_id: int, user: Any) -> Any:
+    """The invite, when it was sent to this person's email. Anyone
+    else gets the same 404 as for an id that does not exist."""
+    from api.Modules.Auth.Services.identity import normalize_email
+    from api.Modules.Tenancy.Models import StoreInvite
+    invite = db.get(StoreInvite, int(invite_id))
+    email = normalize_email(getattr(user, "email", "") or "")
+    if invite is None or not email or invite.email != email:
+        raise InviteError(404, "Invite not found.")
+    return invite
+
+
+def accept_invite(db: Session, invite_id: int, user: Any) -> Any:
+    """The signed-in person accepts: they become a member of the
+    store with the invite's role. Returns the invite."""
+    from api.Modules.Admin.Services.roles import RoleNotFoundError
+    from api.Modules.Auth.Services.members import (
+        MemberError, add_member, give_member_role,
+    )
+    invite = _mine(db, invite_id, user)
+    _require_pending(invite)
+    try:
+        saved = _saved_role(db, int(invite.store_id), str(invite.role),
+                            invite.store_role_id)
+    except (RoleNotFoundError, InviteError):
+        raise InviteError(410, ROLE_DELETED)
+    try:
+        row = add_member(
+            db, user, int(invite.store_id), str(invite.role),
+            added_by=invite.invited_by,
+        )
+    except MemberError as exc:
+        raise InviteError(exc.status, exc.message)
+    give_member_role(db, row, role=str(invite.role), saved_role=saved)
+    invite.accepted_at = _now()
+    invite.accepted_by = int(user.id)
+    db.flush()
+    return invite
+
+
+def decline_invite(db: Session, invite_id: int, user: Any) -> Any:
+    invite = _mine(db, invite_id, user)
+    _require_pending(invite)
+    invite.declined_at = _now()
+    db.flush()
+    return invite
+
+
+def invite_by_token(db: Session, raw_token: str) -> Any:
+    from api.Modules.Auth.Services.password_reset import hash_token
+    from api.Modules.Tenancy.Models import StoreInvite
+    raw = (raw_token or "").strip()
+    if not raw or len(raw) > 200:
+        return None
+    return (
+        db.query(StoreInvite)
+        .filter(StoreInvite.token_hash == hash_token(raw))
+        .first()
+    )
+
+
+def join_with_new_login(
+    db: Session, raw_token: str, *, full_name: str, phone: str,
+    password: str, address: str = "", address_line2: str = "",
+    city: str = "", state: str = "", zip_code: str = "",
+) -> tuple[Any, Any]:
+    """The sign-up link: make the person's login in the inviting store
+    with the invite's role. Returns ``(invite, user)``. The email is
+    the invite's own; an email that has a login by now is refused
+    (they sign in and accept instead)."""
+    from api.Modules.Admin.Services.roles import RoleNotFoundError, assign_role
+    from api.Modules.Admin.Services.users import create_store_user
+    from api.Modules.Auth.Services.new_login import NewLoginError
+    invite = invite_by_token(db, raw_token)
+    if invite is None:
+        raise InviteError(404, "This invite link is not valid.")
+    _require_pending(invite)
+    if live_login_for_email(db, str(invite.email)) is not None:
+        raise InviteError(
+            409,
+            "This email already has a login. Sign in, then accept the "
+            "invite.",
+            field="email",
+        )
+    try:
+        saved = _saved_role(db, int(invite.store_id), str(invite.role),
+                            invite.store_role_id)
+    except (RoleNotFoundError, InviteError):
+        raise InviteError(410, ROLE_DELETED)
+    try:
+        user = create_store_user(
+            db, store_id=int(invite.store_id), password=password,
+            email=str(invite.email), phone=phone, full_name=full_name,
+            role=str(invite.role), address=address,
+            address_line2=address_line2, city=city, state=state,
+            zip_code=zip_code,
+        )
+    except NewLoginError as exc:
+        raise InviteError(exc.status, exc.message, field=exc.field)
+    if saved is not None:
+        assign_role(db, int(invite.store_id), user, int(saved.id))
+    invite.accepted_at = _now()
+    invite.accepted_by = int(user.id)
+    db.flush()
+    return invite, user
+
+
+__all__ = [
+    "INVITE_DAYS", "InviteError", "InviteStatus", "ROLE_DELETED",
+    "SentInvite", "accept_invite", "cancel_invite",
+    "cancel_invites_for_role", "create_invite", "decline_invite",
+    "invite_by_token", "join_with_new_login", "live_login_for_email",
+    "my_invites", "pending_store_invites", "status_of", "works_at",
+]

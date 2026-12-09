@@ -65,6 +65,8 @@ const FuelGrades = lazy(() => import("./routes/FuelGrades"));
 const Privacy = lazy(() => import("./routes/Privacy"));
 const Reports = lazy(() => import("./routes/Reports"));
 const ResetPassword = lazy(() => import("./routes/ResetPassword"));
+const JoinStore = lazy(() => import("./routes/JoinStore"));
+const MyInvites = lazy(() => import("./routes/MyInvites"));
 const ReturnCheckForm = lazy(() => import("./routes/ReturnCheckForm"));
 const Lottery = lazy(() => import("./routes/Lottery"));
 const PriceBook = lazy(() => import("./routes/PriceBook"));
@@ -230,6 +232,8 @@ export default function App() {
         <Route path="signup/owner"     element={<Navigate to="/signup" replace />} />
         <Route path="forgot-password"  element={<ForgotPassword />} />
         <Route path="reset-password"   element={<ResetPassword />} />
+        {/* A store invite's sign-up link (an email with no login). */}
+        <Route path="join"             element={<JoinStore />} />
         <Route path="privacy"          element={<Privacy />} />
         <Route path="features"         element={<Landing />} />
         <Route element={<AuthedShell />}>
@@ -383,6 +387,7 @@ export default function App() {
           <Route path="account/notifications" element={<Gate><AccountNotifications /></Gate>} />
           <Route path="account/activity"      element={<Gate><AccountActivity /></Gate>} />
           <Route path="account/sessions"      element={<Gate><AccountSessions /></Gate>} />
+          <Route path="invites"               element={<Gate><MyInvites /></Gate>} />
           <Route path="account/departments"   element={<Gate><Departments /></Gate>} />
           <Route path="developer/files"       element={<Gate><DeveloperFiles /></Gate>} />
           <Route path="developer/files/:id"   element={<Gate><DeveloperFile /></Gate>} />

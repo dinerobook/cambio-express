@@ -51,6 +51,36 @@ EN: Final[dict[str, str]] = {
     "base.hi": "Hi,",
     "base.hiName": "Hi {name},",
 
+    # ── Store invite ───────────────────────────────────────────
+    "invite.subject": "{store} invited you to DineroBook",
+    "invite.preheader": "Join {store} as {role}. The invite lasts {days} days.",
+    "invite.heading": "You're invited to {store}",
+    "invite.lead": "{inviter} invited you to work at {store} on DineroBook as {role}.",
+    "invite.leadExisting": (
+        "Sign in to DineroBook with this email and accept the invite. "
+        "You keep your login; {store} joins your list of stores."
+    ),
+    "invite.leadNew": (
+        "Make your login: your name, phone and a password. It takes a "
+        "minute."
+    ),
+    "invite.roleAdmin": "Admin",
+    "invite.buttonExisting": "Sign in and accept",
+    "invite.buttonNew": "Create my login",
+    "invite.expires": (
+        "The invite lasts {days} days. Didn't expect it? Ignore this "
+        "email and nothing happens."
+    ),
+    "invite.body": (
+        "Hi,\n\n"
+        "{inviter} invited you to work at {store} on DineroBook as "
+        "{role}.\n\n"
+        "{lead}\n\n"
+        "  {url}\n\n"
+        "The invite lasts {days} days. Didn't expect it? Ignore this "
+        "email and nothing happens.\n"
+    ),
+
     # ── Password reset ─────────────────────────────────────────
     "reset.subject": "Reset your DineroBook password",
     "reset.preheader": "Reset your DineroBook password — link expires in 1 hour.",
@@ -331,6 +361,37 @@ ES: Final[dict[str, str]] = {
     "base.pasteLink": "O pegue esto en su navegador:",
     "base.hi": "Hola:",
     "base.hiName": "Hola, {name}:",
+
+    # ── Store invite ───────────────────────────────────────────
+    "invite.subject": "{store} le invitó a DineroBook",
+    "invite.preheader": "Únase a {store} como {role}. La invitación dura {days} días.",
+    "invite.heading": "Tiene una invitación de {store}",
+    "invite.lead": "{inviter} le invitó a trabajar en {store} en DineroBook como {role}.",
+    "invite.leadExisting": (
+        "Inicie sesión en DineroBook con este correo y acepte la "
+        "invitación. Conserva su usuario; {store} se suma a su lista de "
+        "tiendas."
+    ),
+    "invite.leadNew": (
+        "Cree su usuario: su nombre, teléfono y una contraseña. Toma un "
+        "minuto."
+    ),
+    "invite.roleAdmin": "Administrador",
+    "invite.buttonExisting": "Iniciar sesión y aceptar",
+    "invite.buttonNew": "Crear mi usuario",
+    "invite.expires": (
+        "La invitación dura {days} días. ¿No la esperaba? Ignore este "
+        "correo y no pasará nada."
+    ),
+    "invite.body": (
+        "Hola:\n\n"
+        "{inviter} le invitó a trabajar en {store} en DineroBook como "
+        "{role}.\n\n"
+        "{lead}\n\n"
+        "  {url}\n\n"
+        "La invitación dura {days} días. ¿No la esperaba? Ignore este "
+        "correo y no pasará nada.\n"
+    ),
 
     # ── Password reset ─────────────────────────────────────────
     "reset.subject": "Restablezca su contraseña de DineroBook",

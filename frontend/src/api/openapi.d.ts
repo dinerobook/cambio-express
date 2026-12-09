@@ -166,6 +166,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Invites Route
+         * @description The store's open invites, expired ones included (the store
+         *     sees them and invites again), newest first.
+         */
+        get: operations["list_invites_route_admin_invites_get"];
+        put?: never;
+        /**
+         * Create Invite Route
+         * @description Invite an email with a role. The answer is the same whether or
+         *     not the email already has a login (the store never learns that);
+         *     a person already working here is a 409. A new invite to the same
+         *     email replaces the open one.
+         */
+        post: operations["create_invite_route_admin_invites_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/invites/{invite_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel Invite Route
+         * @description Cancel an open invite: its link and its bell item stop.
+         */
+        delete: operations["cancel_invite_route_admin_invites__invite_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Members Route
+         * @description The people whose own store is elsewhere and who work here (an
+         *     accepted invite), with the role they hold HERE.
+         */
+        get: operations["list_members_route_admin_members_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Member Route
+         * @description Take someone from another store off this store. Their own
+         *     store and login stay; this store drops off their list.
+         */
+        delete: operations["remove_member_route_admin_members__user_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change Member Role Route
+         * @description Change what someone from another store holds here. Their
+         *     sessions end (the token carries the old boxes); their own store's
+         *     access is untouched.
+         */
+        patch: operations["change_member_role_route_admin_members__user_id__patch"];
+        trace?: never;
+    };
     "/admin/referrals": {
         parameters: {
             query?: never;
@@ -1012,6 +1108,109 @@ export interface paths {
          *     and never log the URL — the SMTP send happens inline below.
          */
         post: operations["forgot_password_route_auth_forgot_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Invites Route
+         * @description Open invites to the signed-in person's email from stores they
+         *     are not in yet.
+         */
+        get: operations["my_invites_route_auth_invites_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/invites/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join Route
+         * @description The sign-up link: make the person's login in the inviting store
+         *     with the invite's role, then sign it in (the way ``/auth/signup``
+         *     does).
+         */
+        post: operations["join_route_auth_invites_join_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/invites/look-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look Up Invite Route
+         * @description What a sign-up link is for. An unknown token is a 404 (nothing
+         *     about any store or email leaks without the token).
+         */
+        post: operations["look_up_invite_route_auth_invites_look_up_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/invites/{invite_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Invite Route
+         * @description Join the store with the invite's role. The store joins the
+         *     person's list (``/auth/my-stores``); their own store and current
+         *     session are untouched.
+         */
+        post: operations["accept_invite_route_auth_invites__invite_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/invites/{invite_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline Invite Route */
+        post: operations["decline_invite_route_auth_invites__invite_id__decline_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9090,7 +9289,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "daily_book.unlocked" | "daily_book.due_back" | "bank.to_check" | "return_checks.pending" | "check_cashing.ctr_due";
+            kind: "daily_book.unlocked" | "daily_book.due_back" | "bank.to_check" | "return_checks.pending" | "check_cashing.ctr_due" | "store_invite.pending";
             /**
              * Urgency
              * @enum {string}
@@ -12293,6 +12492,102 @@ export interface components {
             /** Total Collected */
             total_collected: number;
         };
+        /** InviteAcceptResponse */
+        InviteAcceptResponse: {
+            /** Store Id */
+            store_id: number;
+            /** Store Name */
+            store_name: string;
+        };
+        /**
+         * InviteCreateRequest
+         * @description ``role: admin`` needs no saved role; ``employee`` names one of
+         *     the store's roles.
+         */
+        InviteCreateRequest: {
+            /** Email */
+            email: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "admin" | "employee";
+            /** Store Role Id */
+            store_role_id?: number | null;
+        };
+        /**
+         * InviteJoinRequest
+         * @description The sign-up link's form: the invite's email is fixed, the rest
+         *     are the five fields every new login has (``new_login``).
+         */
+        InviteJoinRequest: {
+            /**
+             * Address
+             * @default
+             */
+            address: string;
+            /**
+             * Address Line2
+             * @default
+             */
+            address_line2: string;
+            /**
+             * City
+             * @default
+             */
+            city: string;
+            /** Confirm Password */
+            confirm_password: string;
+            /** Full Name */
+            full_name: string;
+            /** Password */
+            password: string;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
+            /**
+             * State
+             * @default
+             */
+            state: string;
+            /** Token */
+            token: string;
+            /**
+             * Zip Code
+             * @default
+             */
+            zip_code: string;
+        };
+        /**
+         * InviteLookupResponse
+         * @description What the sign-up link shows before the person types anything.
+         *     ``has_login``: the email already signs someone in, so they sign in
+         *     and accept instead of making a login.
+         */
+        InviteLookupResponse: {
+            /** Email */
+            email: string;
+            /** Has Login */
+            has_login: boolean;
+            /** Role */
+            role: string;
+            /** Role Name */
+            role_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "expired" | "accepted" | "declined" | "cancelled";
+            /** Store Name */
+            store_name: string;
+        };
+        /** InviteTokenRequest */
+        InviteTokenRequest: {
+            /** Token */
+            token: string;
+        };
         /** InvoiceDetail */
         InvoiceDetail: {
             /** Due Date */
@@ -13219,6 +13514,16 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** MemberRoleRequest */
+        MemberRoleRequest: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "admin" | "employee";
+            /** Store Role Id */
+            store_role_id?: number | null;
+        };
         /** MessageListResponse */
         MessageListResponse: {
             /** Messages */
@@ -13914,6 +14219,26 @@ export interface components {
             target_type: string;
             /** Ts */
             ts: string;
+        };
+        /** MyInviteRow */
+        MyInviteRow: {
+            /** Expires At */
+            expires_at: string;
+            /** Id */
+            id: number;
+            /** Invited By Name */
+            invited_by_name: string;
+            /** Role */
+            role: string;
+            /** Role Name */
+            role_name: string;
+            /** Store Name */
+            store_name: string;
+        };
+        /** MyInvitesResponse */
+        MyInvitesResponse: {
+            /** Rows */
+            rows: components["schemas"]["MyInviteRow"][];
         };
         /** MyStoresResponse */
         MyStoresResponse: {
@@ -17237,6 +17562,35 @@ export interface components {
             /** Zip Code */
             zip_code?: string | null;
         };
+        /** StoreInviteListResponse */
+        StoreInviteListResponse: {
+            /** Rows */
+            rows: components["schemas"]["StoreInviteRow"][];
+        };
+        /** StoreInviteRow */
+        StoreInviteRow: {
+            /** Created At */
+            created_at: string;
+            /** Email */
+            email: string;
+            /** Expires At */
+            expires_at: string;
+            /** Id */
+            id: number;
+            /** Invited By Name */
+            invited_by_name: string;
+            /** Role */
+            role: string;
+            /** Role Name */
+            role_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "expired";
+            /** Store Role Id */
+            store_role_id: number | null;
+        };
         /**
          * StoreLookupResponse
          * @description GET /auth/store-by-slug/{slug} — public lookup so the SPA's
@@ -17251,6 +17605,35 @@ export interface components {
             slug: string;
             /** Store Id */
             store_id: number;
+        };
+        /** StoreMemberListResponse */
+        StoreMemberListResponse: {
+            /** Rows */
+            rows: components["schemas"]["StoreMemberRow"][];
+        };
+        /**
+         * StoreMemberRow
+         * @description Someone whose own store is elsewhere and who works here.
+         */
+        StoreMemberRow: {
+            /** Added At */
+            added_at: string;
+            /** Can Manage */
+            can_manage: boolean;
+            /** Email */
+            email: string;
+            /** Is Last Admin */
+            is_last_admin: boolean;
+            /** Name */
+            name: string;
+            /** Role */
+            role: string;
+            /** Role Name */
+            role_name: string;
+            /** Store Role Id */
+            store_role_id: number | null;
+            /** User Id */
+            user_id: number;
         };
         /**
          * StoreOverrideRequest
@@ -19887,6 +20270,218 @@ export interface operations {
             };
         };
     };
+    list_invites_route_admin_invites_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreInviteListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_invite_route_admin_invites_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreInviteRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_invite_route_admin_invites__invite_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                invite_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_members_route_admin_members_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreMemberListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_member_route_admin_members__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                user_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_member_role_route_admin_members__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                user_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_admin_referrals_route_admin_referrals_get: {
         parameters: {
             query?: never;
@@ -21511,6 +22106,175 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatusOkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_invites_route_auth_invites_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyInvitesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    join_route_auth_invites_join_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteJoinRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignupResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    look_up_invite_route_auth_invites_look_up_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteLookupResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_invite_route_auth_invites__invite_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                invite_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteAcceptResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decline_invite_route_auth_invites__invite_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                invite_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
                 };
             };
             /** @description Validation Error */

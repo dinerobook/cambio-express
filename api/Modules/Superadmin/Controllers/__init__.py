@@ -2142,7 +2142,8 @@ def superadmin_unassign_store_role_route(
     sa = _gate(db, claims, "sa_store_permissions", "update")
     store = _store_or_404(db, store_id)
     from api.Modules.Admin.Services.roles import (
-        RoleNotFoundError, assign_role, get_role, members,
+        RoleNotFoundError, assign_role, detach_member_holders, get_role,
+        members,
     )
     try:
         role = get_role(db, store_id, role_id)
@@ -2151,6 +2152,9 @@ def superadmin_unassign_store_role_route(
     holders = list(members(db, store_id, int(role.id)))
     for user in holders:
         assign_role(db, store_id, user, None)
+    # People from other stores who hold it here (an accepted invite).
+    holders += detach_member_holders(db, store_id, int(role.id))
+    for user in holders:
         revoke_refresh_tokens(db, user_id=user.id)
     names = ", ".join(_member_name(u) for u in holders)
     _audit_and_commit(

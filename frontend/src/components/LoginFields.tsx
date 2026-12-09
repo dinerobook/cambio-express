@@ -16,7 +16,7 @@ import {
  *  (`api/Modules/Auth/Services/new_login.py`). UI-STANDARDS §1. */
 export function LoginFields({
   value, onChange, errors = {}, disabled = false, edit = false,
-  emailLocked = false, signInName, emailHint,
+  emailLocked = false, signInName, emailHint, emailLockedHint,
 }: {
   value: LoginFieldValues;
   onChange: (next: LoginFieldValues, changed: LoginFieldKey) => void;
@@ -34,7 +34,14 @@ export function LoginFields({
   /** Replaces the email's help text (an older login that signs in
    *  with a username says so). */
   emailHint?: string;
+  /** A login being MADE with a fixed email (a store invite's sign-up
+   *  link): the email is shown with this hint and the phone stays
+   *  typeable. */
+  emailLockedHint?: string;
 }) {
+  // An existing login's phone also signs it in, so it is locked with
+  // the email; a new login with a fixed email still types its phone.
+  const phoneLocked = emailLocked && emailLockedHint == null;
   useT(); // re-render on a language switch
   const set = (key: LoginFieldKey) => (e: { target: { value: string } }) =>
     onChange({ ...value, [key]: e.target.value }, key);
@@ -55,7 +62,7 @@ export function LoginFields({
         />
       </Field>
       {emailLocked ? (
-        <Field label={t("loginFields.signsInWith")} hint={t("loginFields.signsInWithHint")}>
+        <Field label={t("loginFields.signsInWith")} hint={emailLockedHint ?? t("loginFields.signsInWithHint")}>
           <Input value={signInName ?? value.email} disabled readOnly />
         </Field>
       ) : (
@@ -78,7 +85,7 @@ export function LoginFields({
       )}
       <Field
         label={t("loginFields.phone")}
-        hint={emailLocked ? t("loginFields.contactLockedHint") : t("loginFields.optional")}
+        hint={phoneLocked ? t("loginFields.contactLockedHint") : t("loginFields.optional")}
         error={errors.phone ?? undefined}
       >
         <Input
@@ -88,8 +95,8 @@ export function LoginFields({
           autoComplete="off"
           placeholder="(555) 123-4567"
           onChange={set("phone")}
-          disabled={disabled || emailLocked}
-          readOnly={emailLocked}
+          disabled={disabled || phoneLocked}
+          readOnly={phoneLocked}
         />
       </Field>
       <Field

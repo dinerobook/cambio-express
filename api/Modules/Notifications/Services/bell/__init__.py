@@ -3,8 +3,11 @@
 How a bell answer is built (one request, ``GET /notifications/bell``):
 
   1. The store comes from the session, never the request. No store
-     (superadmin, support) or the
-     ``notification_bell`` flag off → ``enabled: false``, no items.
+     (superadmin, support) → ``enabled: false``, no items. The
+     person's own items (``PERSONAL_SOURCES``: an invite to another
+     store) are collected first, with no box and whatever the
+     store's flag says; with the ``notification_bell`` flag off and
+     none of those → ``enabled: false``.
   2. Every source in ``SOURCES`` whose permissions, module and
      feature the person holds runs its ``collect`` inside a
      savepoint. A source that raises is logged to Sentry and
@@ -31,10 +34,10 @@ from sqlalchemy.orm import Session
 from api.Core.Clock import local_today, utc_now
 from api.Modules.Notifications.Models import BellDismissal
 from api.Modules.Notifications.Services.bell.sources import (
-    bank, check_cashing, daily_book, return_checks,
+    bank, check_cashing, daily_book, return_checks, store_invites,
 )
 from api.Modules.Notifications.Services.bell.types import (
-    BellContext, BellItem, BellKind, BellSource,
+    BellContext, BellItem, BellKind, BellSource, PersonalSource,
 )
 
 _log = logging.getLogger(__name__)
@@ -56,6 +59,14 @@ SOURCES: tuple[BellSource, ...] = (
     return_checks.PENDING,
     check_cashing.CTR_DUE,
 )
+
+# Items about the person rather than the store (PersonalSource): no
+# box, shown even where the store's bell is off, never dismissed.
+PERSONAL_SOURCES: tuple[PersonalSource, ...] = (
+    store_invites.PENDING,
+)
+
+PERSONAL_KINDS: frozenset[str] = frozenset(s.kind for s in PERSONAL_SOURCES)
 
 ALL_KINDS: tuple[str, ...] = get_args(BellKind)
 
@@ -102,7 +113,9 @@ def _source_allowed(
     return True
 
 
-def _run_source(source: BellSource, ctx: BellContext) -> list[BellItem]:
+def _run_source(
+    source: BellSource | PersonalSource, ctx: BellContext,
+) -> list[BellItem]:
     """One source, fenced: a savepoint keeps a failed query from
     poisoning the transaction the next source reads through."""
     try:
@@ -130,7 +143,8 @@ def _dismissed_keys(
 
 
 def _sort_key(item: BellItem) -> tuple[int, date, int]:
-    order = {s.kind: i for i, s in enumerate(SOURCES)}
+    kinds = [s.kind for s in SOURCES] + [s.kind for s in PERSONAL_SOURCES]
+    order = {kind: i for i, kind in enumerate(kinds)}
     return (
         0 if item.urgency == "overdue" else 1,
         item.day or date.max,
@@ -151,7 +165,7 @@ def build_bell(db: Session, claims: dict[str, Any]) -> dict[str, Any]:
     if sid is None or sub is None:
         return off
     store = db.get(Store, int(sid))
-    if store is None or not bell_enabled(db, int(sid)):
+    if store is None:
         return off
     user = db.get(User, int(sub))
     today = _store_day(store)
@@ -159,14 +173,20 @@ def build_bell(db: Session, claims: dict[str, Any]) -> dict[str, Any]:
         db=db, store_id=int(sid), user_id=int(sub), today=today,
         business_type=str(getattr(store, "business_type", "") or ""),
     )
+    # The person's own items first: they show wherever they are.
     items: list[BellItem] = []
-    for source in SOURCES:
-        if _source_allowed(db, claims, store, user, source):
-            items.extend(_run_source(source, ctx))
-    hidden = _dismissed_keys(db, int(sid), int(sub), today)
-    items = sorted(
-        (i for i in items if i.key not in hidden), key=_sort_key,
-    )
+    for personal in PERSONAL_SOURCES:
+        items.extend(_run_source(personal, ctx))
+    store_bell = bell_enabled(db, int(sid))
+    if not store_bell and not items:
+        return off
+    if store_bell:
+        for source in SOURCES:
+            if _source_allowed(db, claims, store, user, source):
+                items.extend(_run_source(source, ctx))
+        hidden = _dismissed_keys(db, int(sid), int(sub), today)
+        items = [i for i in items if i.key not in hidden]
+    items = sorted(items, key=_sort_key)
     return {
         "enabled": True,
         "store_day": today,
@@ -182,6 +202,11 @@ def _check_key(key: str) -> str:
     kind = key.split(":", 1)[0]
     if kind not in ALL_KINDS:
         raise HTTPException(status_code=422, detail="Unknown bell item.")
+    if kind in PERSONAL_KINDS:
+        raise HTTPException(
+            status_code=422,
+            detail="This item goes once you answer it.",
+        )
     return key
 
 
@@ -240,6 +265,7 @@ def undismiss(db: Session, claims: dict[str, Any], key: str) -> None:
 
 
 __all__ = [
-    "ALL_KINDS", "DISMISSAL_KEEP_DAYS", "FEATURE_FLAG", "SOURCES",
+    "ALL_KINDS", "DISMISSAL_KEEP_DAYS", "FEATURE_FLAG", "PERSONAL_KINDS",
+    "PERSONAL_SOURCES", "SOURCES",
     "bell_enabled", "build_bell", "dismiss", "undismiss",
 ]

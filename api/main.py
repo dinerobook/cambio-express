@@ -61,6 +61,10 @@ def _register_routers(app: FastAPI) -> None:
 
     from api.Modules.Auth.Controllers import router as auth_router
     app.include_router(auth_router, prefix="/auth", tags=["auth"])
+    from api.Modules.Auth.Controllers.invites import (
+        router as auth_invites_router,
+    )
+    app.include_router(auth_invites_router, prefix="/auth", tags=["auth"])
 
     from api.Modules.DailyBook.Controllers import router as dailybook_router
     app.include_router(dailybook_router, prefix="/daily", tags=["daily"])
@@ -130,6 +134,10 @@ def _register_routers(app: FastAPI) -> None:
 
     from api.Modules.Admin.Controllers import router as admin_router
     app.include_router(admin_router, prefix="/admin", tags=["admin"])
+    from api.Modules.Admin.Controllers.invites import (
+        router as admin_invites_router,
+    )
+    app.include_router(admin_invites_router, prefix="/admin", tags=["admin"])
 
     from api.Modules.TimeClock.Controllers import (
         admin_router as timeclock_admin_router,

@@ -393,7 +393,7 @@ def _require_can_manage_role_members(
     Team permission could strip (or reshape) an admin's access
     through a role the admin wears. 404 for an unknown role first."""
     from api.Modules.Admin.Services.roles import (
-        RoleNotFoundError, get_role, members,
+        RoleNotFoundError, get_role, member_holders, members,
     )
     try:
         role = get_role(db, store_id, role_id)
@@ -401,6 +401,36 @@ def _require_can_manage_role_members(
         raise HTTPException(status_code=404, detail="Role not found")
     for member in members(db, store_id, role.id):
         _require_can_manage(claims, member)
+    for user in member_holders(db, store_id, role.id):
+        _require_can_manage_member(claims, store_id, user, "employee")
+
+
+def _can_manage_member(
+    claims: dict[str, Any], store_id: int, user, member_role: str,
+) -> bool:
+    """The rank rule for someone from another store, judged by what
+    they hold HERE (their member row's role and their grid in this
+    store's domain), never by their own store's role."""
+    from types import SimpleNamespace
+    from api.Core.Permissions.ranks import can_manage, target_beyond_reach
+    sub = claims.get("sub")
+    if sub is not None and int(sub) == int(user.id):
+        return True
+    if not can_manage(claims, member_role):
+        return False
+    here = SimpleNamespace(id=int(user.id), role=member_role)
+    return not target_beyond_reach(claims, int(store_id), here)
+
+
+def _require_can_manage_member(
+    claims: dict[str, Any], store_id: int, user, member_role: str,
+) -> None:
+    if not _can_manage_member(claims, store_id, user, member_role):
+        raise HTTPException(
+            status_code=403,
+            detail="You can't change this person: they have permissions "
+                   "you don't have.",
+        )
 
 
 def _can_manage(claims: dict[str, Any], u) -> bool:
@@ -1870,7 +1900,7 @@ def role_members_route(
     _require_roles_list(claims)
     store_id = resolve_store_scope(claims)
     from api.Modules.Admin.Services.roles import (
-        RoleNotFoundError, get_role, members,
+        RoleNotFoundError, get_role, member_holders, members,
     )
     try:
         role = get_role(db, store_id, role_id)
@@ -1882,6 +1912,10 @@ def role_members_route(
         "members": [
             {"id": u.id, "name": _member_label(u), "role": u.role or ""}
             for u in members(db, store_id, role.id)
+        ] + [
+            # From another store: what they are HERE.
+            {"id": u.id, "name": _member_label(u), "role": "employee"}
+            for u in member_holders(db, store_id, role.id)
         ],
     }
 

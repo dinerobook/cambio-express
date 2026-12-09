@@ -64,6 +64,16 @@ superadmin "Sign in as" may read the bell but not dismiss (403,
    tomorrow. `test_bell_registry.py` checks the registry, the SPA
    table and the migration for you.
 
+**Personal items** (`PERSONAL_SOURCES`, `PersonalSource`): an item
+about the PERSON rather than the store they are in, today only
+`store_invite.pending` (another store invited them,
+`Auth/Services/invites.py`). It needs no box (it is their own
+business), is collected wherever they are signed in, even where the
+store's `notification_bell` flag is off (the bell then shows with
+just these), and is never dismissed: the dismiss route refuses its
+kind (422) and its `BELL_ITEMS` row is `personal: true`, so no
+Dismiss button. It goes once the person answers it. Still read-only.
+
 Email and push stay where they are (the Notifications settings page and
 the digests above). The bell never sends anything.
 

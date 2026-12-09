@@ -102,6 +102,8 @@ STORE_OWNED_MODELS: list[str] = [
     # Bell dismissals: user_id is not a FK, so order only matters
     # for the store FK.
     "BellDismissal",
+    # The store's invites. Before StoreRole (store_role_id FK).
+    "StoreInvite",
     # Store members: the people from other stores who work here.
     # Before User (user_id FK); a doomed user's member rows at OTHER
     # stores go in the user-scoped pre-walk.

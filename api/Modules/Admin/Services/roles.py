@@ -125,12 +125,51 @@ def members(db: Session, store_id: int, role_id: int) -> list[User]:
     )
 
 
-def member_counts(db: Session, store_id: int) -> dict[int, int]:
-    """``{role_id: member count}`` for the roles list, in one query
-    rather than one per row."""
-    from sqlalchemy import func
+def member_holders(db: Session, store_id: int, role_id: int) -> list[User]:
+    """People from OTHER stores who hold this role here (their member
+    row at this store names it; an accepted invite)."""
+    from api.Modules.Tenancy.Models import StoreMember
+    return (
+        db.query(User)
+        .join(StoreMember, StoreMember.user_id == User.id)
+        .filter(
+            StoreMember.store_id == store_id,
+            StoreMember.store_role_id == role_id,
+        )
+        .order_by(User.id.asc())
+        .all()
+    )
 
+
+def detach_member_holders(
+    db: Session, store_id: int, role_id: int,
+) -> list[User]:
+    """Take the role label off the people from other stores who hold
+    it here; like ``assign_role(None)`` their grid stays as it is."""
+    from api.Modules.Tenancy.Models import StoreMember
     rows = (
+        db.query(StoreMember)
+        .filter(
+            StoreMember.store_id == store_id,
+            StoreMember.store_role_id == role_id,
+        )
+        .all()
+    )
+    users = member_holders(db, store_id, role_id)
+    for row in rows:
+        row.store_role_id = None
+    db.flush()
+    return users
+
+
+def member_counts(db: Session, store_id: int) -> dict[int, int]:
+    """``{role_id: holder count}`` for the roles list: the store's own
+    people and those from other stores, one query each."""
+    from sqlalchemy import func
+    from api.Modules.Tenancy.Models import StoreMember
+
+    counts: dict[int, int] = {}
+    own = (
         db.query(User.store_role_id, func.count(User.id))
         .filter(
             User.store_id == store_id,
@@ -139,7 +178,18 @@ def member_counts(db: Session, store_id: int) -> dict[int, int]:
         .group_by(User.store_role_id)
         .all()
     )
-    return {int(rid): int(count) for rid, count in rows}
+    others = (
+        db.query(StoreMember.store_role_id, func.count(StoreMember.id))
+        .filter(
+            StoreMember.store_id == store_id,
+            StoreMember.store_role_id.isnot(None),
+        )
+        .group_by(StoreMember.store_role_id)
+        .all()
+    )
+    for rid, count in [*own, *others]:
+        counts[int(rid)] = counts.get(int(rid), 0) + int(count)
+    return counts
 
 
 def list_roles(db: Session, store_id: int) -> list[StoreRole]:
@@ -224,7 +274,9 @@ def apply_to_members(
     sessions: a failure anywhere leaves every member exactly where
     they were, never half the team on the new matrix."""
     resolved = role_matrix(role)
-    affected = members(db, store_id, role.id)
+    affected = members(db, store_id, role.id) + member_holders(
+        db, store_id, role.id,
+    )
     set_user_permissions_bulk(
         store_id, {user.id: resolved for user in affected}, session=db,
     )
@@ -275,9 +327,14 @@ def delete_role(db: Session, store_id: int, role_id: int) -> str:
     (owner, 2026-12-04), so deleting never leaves anyone with an
     access set nobody can see or edit."""
     role = get_role(db, store_id, role_id)
-    holders = members(db, store_id, role.id)
+    holders = members(db, store_id, role.id) + member_holders(
+        db, store_id, role.id,
+    )
     if holders:
         raise RoleInUseError(holders)
+    # Open invites naming the role end with it.
+    from api.Modules.Auth.Services.invites import cancel_invites_for_role
+    cancel_invites_for_role(db, store_id, role.id)
     name = role.name
     db.delete(role)
     db.flush()
@@ -288,6 +345,8 @@ __all__ = [
     "MAX_NAME", "RoleError", "RoleInUseError", "RoleNotFoundError",
     "apply_to_members",
     "assign_role", "create_role", "delete_role", "detach_member",
-    "get_role", "list_roles", "member_counts", "members", "role_matrix",
+    "detach_member_holders", "get_role", "list_roles", "member_counts",
+    "member_holders", "members",
+    "role_matrix",
     "update_role",
 ]

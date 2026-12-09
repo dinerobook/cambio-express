@@ -70,6 +70,11 @@ TRANSLATED = {
         "when": "22 oct 2026, 1:05 a. m. (UTC)",
         "devices_url": "https://x.test/d", "notifications_url": "https://x.test/n",
     },
+    "store_invite.html": {
+        "store": "Tienda Uno", "inviter": "Rosa", "role": "Cajero",
+        "existing": False, "action_url": "https://x.test/app/join?token=abc",
+        "days": 7,
+    },
 }
 
 # Text a template may show as typed: the site's own address.
