@@ -1173,7 +1173,6 @@ export const en = {
   "userForm.roleHint": "What this person can do comes from the role's permissions, whatever it is called. Roles are set up on People → Roles & access.",
   "userForm.yourRoles": "This store's roles",
   "userForm.customOnly": "Custom for this person only",
-  "userForm.moduleOff": "{module} is turned off for this store, so those pages are hidden from everyone here and the boxes for that area will not show them. Turn the module on for the store first.",
   "userForm.customNote": "Only this person gets these boxes. Editing a role won't change them. If several people need the same access, add it as a role on Roles & access instead.",
   "userForm.area": "Area",
   "userForm.moduleAccess": "Module access",

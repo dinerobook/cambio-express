@@ -13,7 +13,6 @@ import { apiErrorMessage } from "../lib/api";
 import {
   adminBoxes, areasWithBoxes, hasPermission, toggleMatrixCell,
 } from "../lib/permissions";
-import { modulesOffForGrants } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
 import {
   Alert, AppLink, Button, Card, Checkbox, ErrorState, Field,
@@ -30,7 +29,7 @@ import { areasGranted, emptyMatrix } from "../lib/roleTemplates";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./AdminUserForm.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { tNodes, useT, type MessageKey } from "../i18n";
+import { useT, type MessageKey } from "../i18n";
 
 // What this person can do — ONE picker. "role" = no overlay: they
 // follow the built-in role of their account type. `saved:<id>` =
@@ -483,15 +482,6 @@ export default function AdminUserForm() {
                   total={resources.length}
                 />
               )}
-                {draft.access !== "role" && draft.perm
-                  && modulesOffForGrants(draft.perm, session.data?.features)
-                    .map((flag) => (
-                      <Alert key={flag} tone="warning">
-                        {tNodes("userForm.moduleOff", {
-                          module: <strong>{moduleLabel(flag)}</strong>,
-                        })}
-                      </Alert>
-                    ))}
                 {draft.access === "custom" && draft.perm && (
                   <>
                     <Alert tone="info">

@@ -1177,7 +1177,6 @@ export const es: Record<MessageKey, string> = {
   "userForm.roleHint": "Lo que esta persona puede hacer viene de los permisos del rol, se llame como se llame. Los roles se configuran en Personas → Roles y acceso.",
   "userForm.yourRoles": "Roles de esta tienda",
   "userForm.customOnly": "Personalizado solo para esta persona",
-  "userForm.moduleOff": "{module} está desactivado en esta tienda, así que esas páginas están ocultas para todos aquí y las casillas de esa área no las mostrarán. Primero active el módulo en la tienda.",
   "userForm.customNote": "Solo esta persona tiene estas casillas. Editar un rol no las cambia. Si varias personas necesitan el mismo acceso, agréguelo como rol en Roles y acceso.",
   "userForm.area": "Área",
   "userForm.moduleAccess": "Acceso a módulos",
