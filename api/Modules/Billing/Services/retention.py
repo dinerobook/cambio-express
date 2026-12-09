@@ -153,7 +153,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
         CheckPicture, CtrReport,
     )
     from api.Modules.Tenancy.Models import (
-        StoreEmployee, StoreMember, StoreOwnerLink, StoreRole,
+        StoreEmployee, StoreInvite, StoreMember, StoreOwnerLink, StoreRole,
         StoreRolePermission, User,
     )
     from api.Modules.TimeClock.Models import (
@@ -302,6 +302,8 @@ def _store_owned_models() -> list[tuple[type, str]]:
         # store-owned, so they survive).
         (AnnouncementStore, "store_id"),
         (BellDismissal, "store_id"),
+        # The store's invites — before StoreRole (store_role_id FK).
+        (StoreInvite, "store_id"),
         # Store members — before User (user_id FK).
         (StoreMember, "store_id"),
         (User, "store_id"),
