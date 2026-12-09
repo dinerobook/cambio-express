@@ -46,11 +46,6 @@ ACCOUNTANT_ROUTES: frozenset[tuple[str, str]] = frozenset({
     # The routes answer an accountant from its own branch.
     ("GET", "/auth/my-stores"),
     ("POST", "/auth/switch-store"),
-    # Settings → Security: their own passkeys.
-    ("GET", "/auth/passkeys"),
-    ("POST", "/auth/passkeys/register/begin"),
-    ("POST", "/auth/passkeys/register/finish"),
-    ("DELETE", "/auth/passkeys/{passkey_id}"),
     # The banner every signed-in page shows.
     ("GET", "/announcements/active"),
     # Monthly P&L, view only.

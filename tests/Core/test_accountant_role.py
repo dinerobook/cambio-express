@@ -131,7 +131,6 @@ def test_accountant_reads_reports_pl_and_tax_pack(client, test_store_id):
     # Their own account.
     assert client.get("/api/v2/auth/profile", headers=h).status_code == 200
     assert client.get("/api/v2/announcements/active", headers=h).status_code == 200
-    assert client.get("/api/v2/auth/passkeys", headers=h).status_code == 200
     assert client.get("/api/v2/auth/sessions", headers=h).status_code == 200
     assert client.get("/api/v2/auth/activity", headers=h).status_code == 200
 
@@ -200,9 +199,6 @@ def test_route_list_is_view_only_and_narrow():
         ("POST", "/auth/change-password"),
         ("DELETE", "/auth/sessions/others"),
         ("DELETE", "/auth/sessions/{session_id}"),
-        ("POST", "/auth/passkeys/register/begin"),
-        ("POST", "/auth/passkeys/register/finish"),
-        ("DELETE", "/auth/passkeys/{passkey_id}"),
         # Moves their own sign-in to their own login at another store.
         ("POST", "/auth/switch-store"),
     }

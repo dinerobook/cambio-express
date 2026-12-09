@@ -25,8 +25,9 @@ Owns user authentication end-to-end:
 
 - Password login (per-store + cross-store)
 - 2FA (TOTP enrollment + verification + recovery codes)
-- Passkey registration + management (NOT yet used for login —
-  see "Passkey carve-out — forward invariant" below)
+- (Passkey registration for a login was removed on 2026-12-09: no
+  sign-in used it. `auth_passkey` is kept, unused; see "Passkey
+  carve-out — forward invariant" below.)
 - Password reset (email + token + Render-shell recovery for
   superadmin)
 - JWT issuance + verification

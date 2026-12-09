@@ -1,5 +1,5 @@
-"""Passkey ceremony answers shared by the sign-in passkeys and the
-time-clock roster passkeys."""
+"""The passkey ceremony answer the time clock's roster passkeys use
+(a login's own passkeys went on 2026-12-09)."""
 from pydantic import BaseModel, ConfigDict
 
 
@@ -12,30 +12,3 @@ class PasskeyRegisterBeginResponse(BaseModel):
 
     options_json: str
     register_token: str
-
-
-class PasskeyCreated(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    id: int
-    name: str
-    created_at: str
-    last_used_at: str
-
-
-class PasskeyRegisterFinishResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    passkey: PasskeyCreated
-
-
-class PasskeyRow(PasskeyCreated):
-    aaguid: str
-    transports: str
-
-
-class PasskeyListResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    passkeys: list[PasskeyRow]
-    total: int
