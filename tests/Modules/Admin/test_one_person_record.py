@@ -229,3 +229,38 @@ def test_a_person_from_another_store_keeps_their_own_profile(
     assert _user(bob)["full_name"] == "Bob"
     assert _user(bob)["phone"] == "3055550155"
     assert _record(made["id"])["user_id"] is None
+
+
+def test_linking_keeps_how_the_login_signs_in_and_ends_the_records_invite(
+    client, test_store_id, monkeypatch,
+):
+    """Seen on the QA store (2026-12-09): a record invited as
+    nina@x.com was then linked to an existing login. The record must
+    take the login's email (a later save would otherwise move how that
+    person signs in) and its open invite must end (accepting it would
+    make a second login)."""
+    monkeypatch.setattr("api.Core.Jobs.enqueue", lambda *a, **k: None)
+    tok = login_admin(client, test_store_id)
+    made = client.post("/api/v2/admin/employees", headers=_h(tok), json={
+        "name": "Nina Flores", "email": "nina@x.com", "phone": "3055550177",
+    }).get_json()
+    invite = client.post("/api/v2/admin/invites", headers=_h(tok), json={
+        "email": "nina@x.com", "role": "admin", "store_employee_id": made["id"],
+    }).get_json()
+    uid = _login_user(test_store_id, "joined@x.com", full_name="Joined", phone="3055550188")
+    r = client.post(f"/api/v2/admin/employees/{made['id']}/link", headers=_h(tok),
+                    json={"user_id": uid})
+    assert r.status_code == 200, r.text
+    rec = _record(made["id"])
+    assert (rec["email"], rec["phone"]) == ("joined@x.com", "3055550188")
+    assert _user(uid)["full_name"] == "Nina Flores"
+    open_ids = [i["id"] for i in client.get("/api/v2/admin/invites",
+                                             headers=_h(tok)).get_json()["rows"]]
+    assert invite["id"] not in open_ids
+    # Saving the record as the form shows it moves nothing.
+    r = client.patch(f"/api/v2/admin/employees/{made['id']}", headers=_h(tok),
+                     json={"name": "Nina Flores", "email": rec["email"], "phone": rec["phone"]})
+    assert r.status_code == 200, r.text
+    from api.Modules.Tenancy.Models import User
+    with db_session():
+        assert db.session.get(User, uid).username == "joined@x.com"

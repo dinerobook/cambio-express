@@ -22,8 +22,10 @@ person's name, email, phone and address are the same on both rows:
     for name / address);
   * the login's own edits (Settings → Profile, the login form) push
     them onto the record (``sync_employee_from_login``);
-  * linking fills the record's empty fields from the login and never
-    changes how the person signs in (``fill_from_login``);
+  * linking gives the record the login's email and phone (how the
+    person signs in never changes by linking) and fills its empty
+    address from the login; the record's open invites end
+    (``fill_from_login``);
   * until one of those runs, a pair that differs from before shows the
     record's value and, where it is empty, the login's (``person_value``).
 Only an OWN-store login is ever written: a person from another store
@@ -203,15 +205,20 @@ def sync_employee_from_login(db: Session, user: User) -> None:
 
 
 def fill_from_login(db: Session, employee: StoreEmployee) -> None:
-    """Just linked: the record's empty fields take the login's, and
-    the login takes the record's name and address. How the person
-    signs in (email / phone) is never changed here. Caller commits."""
+    """Just linked: the record takes the login's email and phone (how
+    the person signs in never changes by linking, and a later save of
+    the record must not move it either), its empty address takes the
+    login's, and the login takes the record's name and address. Any
+    invite still open for the record ends: it has its login now.
+    Caller commits."""
+    from api.Modules.Auth.Services.invites import cancel_invites_for_record
+    cancel_invites_for_record(db, int(employee.store_id), int(employee.id))
     user = _own_login(db, employee)
     if user is None:
         return
-    if not (employee.email or "").strip():
+    if (user.email or "").strip() or not (employee.email or "").strip():
         employee.email = (user.email or "").strip()[:255]
-    if not (employee.phone or "").strip():
+    if (user.phone or "").strip() or not (employee.phone or "").strip():
         employee.phone = (user.phone or "").strip()[:40]
     if not (employee.address_line1 or "").strip():
         employee.address_line1 = (user.address or "").strip()[:255]

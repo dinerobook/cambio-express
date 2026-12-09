@@ -273,6 +273,28 @@ def cancel_invite(db: Session, store_id: int, invite_id: int) -> Any:
     return invite
 
 
+def cancel_invites_for_record(db: Session, store_id: int, employee_id: int) -> int:
+    """A record just got its login: its open invites end (accepting one
+    would make a second login for the same person)."""
+    from api.Modules.Tenancy.Models import StoreInvite
+    rows = (
+        db.query(StoreInvite)
+        .filter(
+            StoreInvite.store_id == int(store_id),
+            StoreInvite.store_employee_id == int(employee_id),
+            StoreInvite.accepted_at.is_(None),
+            StoreInvite.declined_at.is_(None),
+            StoreInvite.cancelled_at.is_(None),
+        )
+        .all()
+    )
+    now = _now()
+    for row in rows:
+        row.cancelled_at = now
+    db.flush()
+    return len(rows)
+
+
 def cancel_invites_for_role(db: Session, store_id: int, role_id: int) -> int:
     """A saved role is being deleted: its open invites end with it
     (a link must never make someone a holder of a role that is gone)."""
@@ -489,7 +511,8 @@ __all__ = [
     "INVITE_DAYS", "InviteError", "InviteStatus", "ROLE_DELETED",
     "inviter_label", "invite_record",
     "SentInvite", "accept_invite", "accept_invite_link", "cancel_invite",
-    "cancel_invites_for_role", "create_invite", "decline_invite",
+    "cancel_invites_for_record", "cancel_invites_for_role", "create_invite",
+    "decline_invite",
     "invite_by_token", "join_with_new_login", "live_login_for_email",
     "logins_for_email",
     "my_invites", "pending_store_invites", "status_of", "works_at",
