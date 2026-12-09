@@ -413,9 +413,17 @@ def test_employee_cannot_link_or_reidentify_an_admin_login(
         # HR-only fields on the admin's record do not touch a login.
         r = client.patch(
             f"/api/v2/admin/employees/{admin_rec}", headers=_h(tok),
-            json={"address_line1": "1 Main St"},
+            json={"hired_on": "2026-01-05"},
         )
         assert r.status_code == 200, r.text
+        # The name and address are the login's too (one set of
+        # fields, owner 2026-12-09): out of reach like the email.
+        for body in ({"address_line1": "1 Main St"}, {"name": "Renamed"}):
+            r = client.patch(
+                f"/api/v2/admin/employees/{admin_rec}", headers=_h(tok),
+                json=body,
+            )
+            assert r.status_code == 403, (body, r.text)
     finally:
         restore()
 

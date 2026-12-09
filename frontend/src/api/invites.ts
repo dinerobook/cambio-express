@@ -39,9 +39,11 @@ export function useStoreInvites() {
   });
 }
 
-export async function sendInvite(
-  body: { email: string } & RoleChoice,
-): Promise<StoreInviteRow> {
+/** An invite's body: the email, the role, and the employee record it
+ *  is for when Add employee sends it ("Can sign in"). */
+export type InviteBody = { email: string; store_employee_id?: number | null } & RoleChoice;
+
+export async function sendInvite(body: InviteBody): Promise<StoreInviteRow> {
   return api<StoreInviteRow>("/api/v2/admin/invites", {
     method: "POST", json: body,
   });
@@ -49,12 +51,15 @@ export async function sendInvite(
 
 /** The body that sends an open invite again: same email, same role
  *  (a new invite replaces the old one and its link). */
-export function againBody(r: StoreInviteRow): { email: string } & RoleChoice {
-  return {
+export function againBody(r: StoreInviteRow): InviteBody {
+  const body: InviteBody = {
     email: r.email,
     role: r.role === "admin" ? "admin" : "employee",
     store_role_id: r.store_role_id ?? null,
   };
+  // Still for the same person's record.
+  if (r.store_employee_id != null) body.store_employee_id = r.store_employee_id;
+  return body;
 }
 
 export async function cancelInvite(id: number): Promise<void> {

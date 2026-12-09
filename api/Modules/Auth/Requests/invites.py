@@ -43,6 +43,13 @@ class InviteLookupResponse(_Strict):
     role_name: str
     email: str
     has_login: bool
+    # The sign-up form starts from the employee record the store made
+    # for this person (empty when the invite names none). Shown only
+    # to whoever holds the link, i.e. the person themself.
+    full_name: str
+    phone: str
+    address_line1: str
+    address_line2: str
 
 
 class InviteJoinRequest(_Strict):

@@ -11942,7 +11942,7 @@
       },
       "InviteCreateRequest": {
         "additionalProperties": false,
-        "description": "``role: admin`` needs no saved role; ``employee`` names one of\nthe store's roles.",
+        "description": "``role: admin`` needs no saved role; ``employee`` names one of\nthe store's roles. ``store_employee_id``: the employee record the\ninvite is for (Add employee with \"Can sign in\" on); the login the\nlink makes becomes that record's login.",
         "properties": {
           "email": {
             "maxLength": 255,
@@ -11957,6 +11957,18 @@
             ],
             "title": "Role",
             "type": "string"
+          },
+          "store_employee_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Employee Id"
           },
           "store_role_id": {
             "anyOf": [
@@ -12054,13 +12066,29 @@
         "additionalProperties": false,
         "description": "What the sign-up link shows before the person types anything.\n``has_login``: the email already signs someone in, so they sign in\nand accept instead of making a login.",
         "properties": {
+          "address_line1": {
+            "title": "Address Line1",
+            "type": "string"
+          },
+          "address_line2": {
+            "title": "Address Line2",
+            "type": "string"
+          },
           "email": {
             "title": "Email",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
             "type": "string"
           },
           "has_login": {
             "title": "Has Login",
             "type": "boolean"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
           },
           "role": {
             "title": "Role",
@@ -12092,7 +12120,11 @@
           "role",
           "role_name",
           "email",
-          "has_login"
+          "has_login",
+          "full_name",
+          "phone",
+          "address_line1",
+          "address_line2"
         ],
         "title": "InviteLookupResponse",
         "type": "object"
@@ -23664,6 +23696,17 @@
             "title": "Status",
             "type": "string"
           },
+          "store_employee_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Employee Id"
+          },
           "store_role_id": {
             "anyOf": [
               {
@@ -23685,7 +23728,8 @@
           "invited_by_name",
           "created_at",
           "expires_at",
-          "status"
+          "status",
+          "store_employee_id"
         ],
         "title": "StoreInviteRow",
         "type": "object"

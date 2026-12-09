@@ -544,6 +544,12 @@ class StoreInvite(Base):
     # later must not pick their invite up. NULL (no login, or more
     # than one with the address): only the link's token accepts.
     invited_user_id = Column(Integer, nullable=True)
+    # The employee record this invite was made for (owner, 2026-12-09:
+    # one person, one record): Add employee with "Can sign in" makes
+    # the record and the invite together, and the login the link
+    # makes is linked to it (``StoreEmployee.user_id``). NULL for an
+    # invite that names nobody yet.
+    store_employee_id = Column(Integer, nullable=True, index=True)
     created_at = Column(DateTime, default=utc_now, nullable=False)
     expires_at = Column(DateTime, nullable=False)
     accepted_at = Column(DateTime, nullable=True)

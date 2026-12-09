@@ -212,12 +212,22 @@ def look_up_invite_route(
         raise HTTPException(
             status_code=404, detail="This invite link is not valid.",
         )
+    from api.Modules.Auth.Services.invites import invite_record
+    record = invite_record(db, invite) if status_of(invite) == "pending" else None
     return InviteLookupResponse(
         status=status_of(invite),
         store_name=_store_name(db, int(invite.store_id)),
         role=str(invite.role), role_name=_role_name(db, invite),
         email=str(invite.email),
         has_login=live_login_for_email(db, str(invite.email)) is not None,
+        full_name=str(record.name or "") if record is not None else "",
+        phone=str(record.phone or "") if record is not None else "",
+        address_line1=(
+            str(record.address_line1 or "") if record is not None else ""
+        ),
+        address_line2=(
+            str(record.address_line2 or "") if record is not None else ""
+        ),
     )
 
 

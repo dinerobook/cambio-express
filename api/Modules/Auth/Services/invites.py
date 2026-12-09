@@ -175,12 +175,31 @@ def _saved_role(db: Session, store_id: int, role: str, store_role_id: int | None
     return get_role(db, int(store_id), int(store_role_id))
 
 
+def _invite_record(db: Session, store_id: int, employee_id: int | None) -> Any:
+    """The employee record an invite is for: this store's, with no
+    login yet. ``None`` when the invite names nobody."""
+    if employee_id is None:
+        return None
+    from api.Modules.Tenancy.Models import StoreEmployee
+    emp = db.get(StoreEmployee, int(employee_id))
+    if emp is None or int(emp.store_id) != int(store_id):
+        raise InviteError(404, "Employee not found.")
+    if emp.user_id is not None:
+        raise InviteError(
+            409, "This person already has a sign-in.", field="email",
+        )
+    return emp
+
+
 def create_invite(
     db: Session, *, store_id: int, email: str, role: str,
     store_role_id: int | None, invited_by: int | None,
+    store_employee_id: int | None = None,
 ) -> SentInvite:
     """Make (or remake) the invite. The caller has already checked
-    the inviter may give this role (rank and box ceiling)."""
+    the inviter may give this role (rank and box ceiling). With
+    ``store_employee_id`` the invite is for that person's record:
+    the login its link makes becomes that record's login."""
     from api.Modules.Admin.Services.roles import RoleNotFoundError
     from api.Modules.Auth.Services.identity import is_email, normalize_email
     from api.Modules.Auth.Services.members import MEMBER_ROLES
@@ -196,6 +215,7 @@ def create_invite(
         saved = _saved_role(db, store_id, role, store_role_id)
     except RoleNotFoundError:
         raise InviteError(404, "Role not found", field="role")
+    record = _invite_record(db, store_id, store_employee_id)
     holders = logins_for_email(db, clean)
     if any(works_at(db, u, store_id) for u in holders):
         raise InviteError(
@@ -213,6 +233,7 @@ def create_invite(
         store_role_id=(int(saved.id) if saved is not None else None),
         token_hash=hash_token(raw), invited_by=invited_by,
         invited_user_id=(int(bound.id) if bound is not None else None),
+        store_employee_id=(int(record.id) if record is not None else None),
         created_at=now, expires_at=now + timedelta(days=INVITE_DAYS),
     )
     db.add(invite)
@@ -422,15 +443,51 @@ def join_with_new_login(
         raise InviteError(exc.status, exc.message, field=exc.field)
     if saved is not None:
         assign_role(db, int(invite.store_id), user, int(saved.id))
+    _link_record(db, invite, user)
     invite.accepted_at = _now()
     invite.accepted_by = int(user.id)
     db.flush()
     return invite, user
 
 
+def _link_record(db: Session, invite: Any, user: Any) -> None:
+    """The invite was made for an employee record: the new login is
+    that person (one record, owner 2026-12-09). Their own answers on
+    the sign-up form (prefilled from the record) become the record's.
+    Skipped when the record is gone or has a login by now."""
+    if invite.store_employee_id is None:
+        return
+    from api.Modules.Admin.Services.employees import (
+        EmployeeLinkError, link_employee_user, sync_employee_from_login,
+    )
+    from api.Modules.Tenancy.Models import StoreEmployee
+    emp = db.get(StoreEmployee, int(invite.store_employee_id))
+    if emp is None or emp.user_id is not None:
+        return
+    try:
+        link_employee_user(db, int(invite.store_id), emp, int(user.id))
+    except EmployeeLinkError:
+        return
+    sync_employee_from_login(db, user)
+
+
+def invite_record(db: Session, invite: Any) -> Any:
+    """The employee record an invite was made for, while it still has
+    no login (the sign-up form starts from it). ``None`` otherwise."""
+    if invite.store_employee_id is None:
+        return None
+    from api.Modules.Tenancy.Models import StoreEmployee
+    emp = db.get(StoreEmployee, int(invite.store_employee_id))
+    if emp is None or emp.user_id is not None:
+        return None
+    if int(emp.store_id) != int(invite.store_id):
+        return None
+    return emp
+
+
 __all__ = [
     "INVITE_DAYS", "InviteError", "InviteStatus", "ROLE_DELETED",
-    "inviter_label",
+    "inviter_label", "invite_record",
     "SentInvite", "accept_invite", "accept_invite_link", "cancel_invite",
     "cancel_invites_for_role", "create_invite", "decline_invite",
     "invite_by_token", "join_with_new_login", "live_login_for_email",

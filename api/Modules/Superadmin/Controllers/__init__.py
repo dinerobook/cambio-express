@@ -1323,6 +1323,9 @@ def store_invite_create_route(
         sent = create_invite(
             db, store_id=store_id, email=body.email, role=body.role,
             store_role_id=body.store_role_id, invited_by=int(actor.id),
+            # "Invite again" on an invite the store made for one
+            # person's record keeps it for that record.
+            store_employee_id=body.store_employee_id,
         )
     except InviteError as exc:
         raise invite_http_error(exc)

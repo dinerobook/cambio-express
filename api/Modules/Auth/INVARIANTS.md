@@ -736,6 +736,16 @@ tests: `tests/Modules/Auth/test_store_invites.py`.
   `POST /admin/users`). Someone already working at the store is a
   409. A new invite to the same email replaces the open one, so
   "Invite again" replaces a lost or expired link.
+- **An invite for one person's record** (owner, 2026-12-09: "User aur
+  employee dono ek hi ha"): Add employee with "Can sign in", or the
+  person's Sign-in tab, sends the invite with `store_employee_id`
+  (that store's record, with no login yet; else 404 / 409). The
+  sign-up link starts its form from the record (the look-up answers
+  its name, phone and address, to whoever holds the token), and the
+  login it makes is linked to that record and becomes its source for
+  name, email, phone and address. A login from another store who
+  accepts is a member: nothing of theirs is written and the record
+  stays unlinked. "Invite again" keeps the record.
 - **The platform invites too** (owner, 2026-12-09: "user bana sake
   store page k ander ... role aur email invitation"): the superadmin,
   or staff with `sa_users` Edit, from the store's page

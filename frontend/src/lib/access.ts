@@ -208,7 +208,6 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/admin/timeclock/*", perm: "payroll.update", roles: STORE_LOGINS },
   { path: "/employees", perm: "users.read" },
   { path: "/employees/:id/edit", perm: "users.update" },
-  { path: "/admin/users/new", perm: "users.create" },
   { path: "/admin/users/:uid/edit", perm: "users.update" },
   { path: "/team/roles", perm: "roles.read" },
   { path: "/team/roles/by-area", perm: "roles.read" },

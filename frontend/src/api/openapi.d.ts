@@ -12575,7 +12575,9 @@ export interface components {
         /**
          * InviteCreateRequest
          * @description ``role: admin`` needs no saved role; ``employee`` names one of
-         *     the store's roles.
+         *     the store's roles. ``store_employee_id``: the employee record the
+         *     invite is for (Add employee with "Can sign in" on); the login the
+         *     link makes becomes that record's login.
          */
         InviteCreateRequest: {
             /** Email */
@@ -12585,6 +12587,8 @@ export interface components {
              * @enum {string}
              */
             role: "admin" | "employee";
+            /** Store Employee Id */
+            store_employee_id?: number | null;
             /** Store Role Id */
             store_role_id?: number | null;
         };
@@ -12640,10 +12644,18 @@ export interface components {
          *     and accept instead of making a login.
          */
         InviteLookupResponse: {
+            /** Address Line1 */
+            address_line1: string;
+            /** Address Line2 */
+            address_line2: string;
             /** Email */
             email: string;
+            /** Full Name */
+            full_name: string;
             /** Has Login */
             has_login: boolean;
+            /** Phone */
+            phone: string;
             /** Role */
             role: string;
             /** Role Name */
@@ -17661,6 +17673,8 @@ export interface components {
              * @enum {string}
              */
             status: "pending" | "expired";
+            /** Store Employee Id */
+            store_employee_id: number | null;
             /** Store Role Id */
             store_role_id: number | null;
         };

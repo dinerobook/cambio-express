@@ -6,6 +6,13 @@ import {
   linkEmployeeLogin, unlinkEmployeeLogin, updateEmployee, useEmployees,
   type EmployeeUpdateBody,
 } from "../api/employees";
+import {
+  againBody, cancelInvite, sendInvite, useStoreInvites, type StoreInviteRow,
+} from "../api/invites";
+import { canDo } from "../lib/access";
+import { choiceFromPick, type RolePick } from "../lib/rolePick";
+import { StoreRolePicker } from "../components/StoreRolePicker";
+import { InviteTable } from "../components/StoreInvites";
 import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { accountTypeLabel } from "../lib/permissions";
@@ -42,6 +49,12 @@ import { useT } from "../i18n";
 // tabs. All tabs share ONE form and ONE Save — switching tabs
 // never discards typing.
 //
+// One person, one record (owner, 2026-12-09): the name, email, phone
+// and address here are the person's login's too (the server keeps the
+// two in step). Someone with no sign-in gets one by invitation only:
+// the role picked on the Sign-in tab and an email to their address,
+// for this record; nobody types a password for them.
+//
 // The tab list + `?tab=` resolution rules live in
 // ./employeeFormTabs.ts so they can be unit-tested on their own.
 
@@ -70,6 +83,12 @@ export default function EmployeeForm() {
   const [linkPick, setLinkPick] = useState<string>("");
   const [confirmUnlink, setConfirmUnlink] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
+  // Sign-in by invitation (owner, 2026-12-09).
+  const invites = useStoreInvites();
+  const [pick, setPick] = useState<RolePick>("");
+  const [roleError, setRoleError] = useState<string | null>(null);
+  const [cancelRow, setCancelRow] = useState<StoreInviteRow | null>(null);
+  const waiting = (invites.data?.rows ?? []).filter((r) => r.store_employee_id === empId);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = resolveEmployeeTab(searchParams.get("tab"), true);
@@ -168,6 +187,57 @@ export default function EmployeeForm() {
       toastApiError(err, t("employee.linkFailed"));
     } finally {
       setBusy(false);
+    }
+  }
+
+  function refreshInvites() {
+    void qc.invalidateQueries({ queryKey: ["admin", "invites"] });
+  }
+
+  async function onInvite() {
+    const choice = choiceFromPick(pick);
+    if (!choice) {
+      setRoleError(t("userForm.chooseRole"));
+      return;
+    }
+    if (!existing?.email) return;
+    setBusy(true);
+    try {
+      await sendInvite({ email: existing.email, ...choice, store_employee_id: empId });
+      toast({ message: t("invite.sent", { email: existing.email }), tone: "success" });
+      setPick("");
+      refreshInvites();
+    } catch (err) {
+      toastApiError(err, t("invite.sendFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onInviteAgain(row: StoreInviteRow) {
+    setBusy(true);
+    try {
+      await sendInvite(againBody(row));
+      toast({ message: t("invite.sent", { email: row.email }), tone: "success" });
+      refreshInvites();
+    } catch (err) {
+      toastApiError(err, t("invite.sendFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCancelInvite(row: StoreInviteRow) {
+    setBusy(true);
+    try {
+      await cancelInvite(row.id);
+      toast({ message: t("invite.cancelled"), tone: "success" });
+      refreshInvites();
+    } catch (err) {
+      toastApiError(err, t("invite.cancelFailed"));
+    } finally {
+      setBusy(false);
+      setCancelRow(null);
     }
   }
 
@@ -287,6 +357,41 @@ export default function EmployeeForm() {
                   <p className={styles.note}>
                     {t("employee.noLoginNote")}
                   </p>
+                  {waiting.length > 0 ? (
+                    <div className={styles.stack}>
+                      <p className={styles.note}>{t("employee.inviteWaiting")}</p>
+                      <InviteTable
+                        rows={waiting}
+                        busy={busy}
+                        perm="users.create"
+                        onAgain={(r) => { void onInviteAgain(r); }}
+                        onCancel={setCancelRow}
+                      />
+                    </div>
+                  ) : canDo("users.create") && (
+                    <div className={styles.stack}>
+                      <StoreRolePicker
+                        value={pick}
+                        onChange={(v) => { setPick(v); if (roleError) setRoleError(null); }}
+                        disabled={busy}
+                        error={roleError}
+                        hint={t("employee.canSignInHint")}
+                      />
+                      {existing?.email ? (
+                        <div>
+                          <Button
+                            type="button" size="sm"
+                            onClick={() => { void onInvite(); }}
+                            busy={busy} disabled={busy}
+                          >
+                            {t("employee.sendInviteTo", { email: existing.email })}
+                          </Button>
+                        </div>
+                      ) : (
+                        <p className={styles.note}>{t("employee.needEmailFirst")}</p>
+                      )}
+                    </div>
+                  )}
                   {loginOnly.length > 0 && (
                     <Field label={t("employee.linkExisting")}>
                       <div className={styles.linkRow}>
@@ -313,14 +418,6 @@ export default function EmployeeForm() {
                       </div>
                     </Field>
                   )}
-                  <div>
-                    <ButtonLink
-                      to={`/admin/users/new?employee=${empId}`}
-                      tone="secondary" size="sm"
-                    >
-                      {t("employee.createLogin")}
-                    </ButtonLink>
-                  </div>
                 </div>
               )}
             </Section>
@@ -343,6 +440,16 @@ export default function EmployeeForm() {
           </Button>
         </FormActions>
       </form>
+      <ConfirmDialog
+        open={cancelRow != null}
+        title={t("invite.cancelTitle")}
+        message={t("invite.cancelBody", { email: cancelRow?.email ?? "" })}
+        confirmLabel={t("invite.cancel")}
+        confirmTone="danger"
+        busy={busy}
+        onConfirm={() => { if (cancelRow) void onCancelInvite(cancelRow); }}
+        onCancel={() => setCancelRow(null)}
+      />
       <ConfirmDialog
         open={confirmUnlink}
         title={t("employee.unlinkTitle")}

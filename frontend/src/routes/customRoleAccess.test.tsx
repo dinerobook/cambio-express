@@ -7,7 +7,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import AdminAuditLog from "./AdminAuditLog";
 import AdminDataExport from "./AdminDataExport";
-import AdminUserForm from "./AdminUserForm";
 import Employees from "./Employees";
 import { ToastProvider } from "../components/ui";
 import { setCurrentIdentity } from "../lib/auth";
@@ -112,10 +111,10 @@ describe("pages open to a custom role holding the right", () => {
     expect(screen.getByRole("dialog", { name: "Add employee" })).toBeInTheDocument();
   });
 
-  it("Add login with users.create", () => {
+  it("Add employee offers Can sign in with users.create (logins come by invitation)", async () => {
     customRole(["users.read", "users.create"]);
-    wrap(<AdminUserForm />);
-    expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Add login" })).toBeInTheDocument();
+    wrap(<Employees />);
+    await userEvent.click(screen.getByRole("button", { name: "+ Add employee" }));
+    expect(screen.getByRole("checkbox", { name: "Can sign in to DineroBook" })).toBeInTheDocument();
   });
 });

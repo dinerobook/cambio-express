@@ -124,8 +124,8 @@ fuel grades, payroll entries, announcements, tickets.
 2026-12-06: "users jo ban rae Kahi per bhi sub ki form field same
 rakho AUR address ko option rakhna. email toh lazmi required ho"):
 Full name and Email required, Phone and Address optional, Password of
-8 or more. The store's user form, the superadmin's staff form, Add
-store (the first Admin) and sign-up all render `<LoginFields>`
+8 or more. The superadmin's staff form, Add store (the first Admin),
+sign-up and the invite's sign-up link all render `<LoginFields>`
 (`components/LoginFields.tsx`), check it with `loginFieldErrors` and
 put the server's refusals on its boxes with `serverFieldErrors`
 (`lib/loginFields.ts`); the server checks the same rules
@@ -134,6 +134,20 @@ the email, so there is no username box anywhere. On an existing login
 the block is in edit mode: the sign-in name (and a store login's phone)
 is shown, not typed, and a blank password keeps the current one.
 Never build a second set of login fields.
+
+**A store's person is one record, signed in by invitation** (owner,
+2026-12-09: "User aur employee dono ek hi ha toh dono ki field same hi
+kardo merge kardo"; "invitation"). Employees → Add employee is the one
+form for a person (`EmployeeFormModal`): Profile, Payroll and "Can
+sign in" (`EmployeeSignInFields`). Ticked, the email is required and
+the role is the store's Admin or one of its roles; the record is made
+and its invite sent (`store_employee_id`), and the person sets their
+own password from the email. The same invite is on the person's page,
+Sign-in tab, while they have no sign-in. No store form types a
+password for someone else: `/admin/users/new` opens Add employee, and
+a login's page (`AdminUserForm`) only edits. The record's name, email,
+phone and address are the login's too; the server keeps both rows in
+step (`api/Modules/Admin/Services/employees.py`).
 
 **Every address is the US standard, in one block** (owner, 2026-12-07:
 "address wala kardo jo usa ka standard ha dono per karna user aur

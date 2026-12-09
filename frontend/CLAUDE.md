@@ -244,9 +244,10 @@ Accountant is an ordinary store role (owner, 2026-12-08): its holders
 are `employee` logins and see what its boxes open (Reports, Monthly
 P&L, Data export; no dashboard box, so they land on the first page
 they may open, `homePathFor`). `ACCOUNTANT_PAGES` stays only for a
-leftover `role="accountant"` login. The user form has ONE Role
-picker: Admin, the store's roles, or access for this one person
-(a new login must choose). Moving between
+leftover `role="accountant"` login. A login's page has ONE Role
+picker: Admin, the store's roles, or access for this one person.
+Nobody makes a login there: a person is added on Employees, and "Can
+sign in" invites them (UI-STANDARDS §1, owner 2026-12-09). Moving between
 stores is the ONE shared Switch Store popup (`SwitchStoreModal`) for
 accountants and store members alike; the accountant's chip shows only
 once their sign-in is linked to two or more stores, and a store
