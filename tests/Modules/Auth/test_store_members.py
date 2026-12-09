@@ -87,6 +87,18 @@ def _add(client, sa, store_id, identifier, role="admin"):
         return _Added(201)
 
 
+def _saved_role(store_id, name="Cashier"):
+    """One of the store's saved roles, holding Transfers View."""
+    from api.Modules.Admin.Services.roles import create_role
+    with db_session():
+        role = create_role(
+            db.session, store_id, name=name,
+            matrix={"transfers": {"read": True}}, created_by=None,
+        )
+        db.session.commit()
+        return role.id
+
+
 def _member_count():
     from api.Modules.Tenancy.Models import StoreMember
     with db_session():
@@ -188,17 +200,64 @@ def test_changing_the_role_there_ends_the_old_token(client, test_store_id):
     there = client.post("/api/v2/auth/switch-store", headers=_h(home),
                         json={"store_id": other}).json()["access_token"]
 
+    role_id = _saved_role(other)
     resp = client.patch(
         f"/api/v2/superadmin/stores/{other}/members/{uid}", headers=_h(sa),
-        json={"role": "employee"},
+        json={"role": "employee", "store_role_id": role_id},
     )
     assert resp.status_code == 200
-    assert resp.json()["rows"][0]["role"] == "employee"
+    row = resp.json()["rows"][0]
+    assert row["role"] == "employee"
+    assert row["store_role_id"] == role_id
+    assert row["store_role_name"] == "Cashier"
     assert client.get("/api/v2/auth/session-status",
                       headers=_h(there)).status_code == 401
+    # Every session ends (the token carries the old boxes, like the
+    # store's own member change); signed in again, the new role holds.
+    home = login_employee(client, test_store_id, "lucia@x.com")
     again = client.post("/api/v2/auth/switch-store", headers=_h(home),
                         json={"store_id": other})
     assert again.status_code == 200 and again.json()["role"] == "employee"
+
+
+def test_the_superadmin_gives_a_member_a_saved_role_or_admin(
+    client, test_store_id,
+):
+    """The member change takes the store's Admin or one of its saved
+    roles, like the store's own: the role's boxes become the person's
+    grid at that store only, and Admin clears them."""
+    from api.Core.Permissions import (
+        resolve_user_grants, user_has_custom_permissions,
+    )
+    other = _make_store("member-saved", "Saved Store")
+    stranger = _make_store("member-saved-x", "Stranger Store")
+    uid = _make_login(test_store_id, "nora@x.com")
+    sa = login_superadmin(client)
+    assert _add(client, sa, other, "nora@x.com", role="admin").status_code == 201
+    url = f"/api/v2/superadmin/stores/{other}/members/{uid}"
+
+    # An employee needs a role, and only one of THIS store's.
+    assert client.patch(url, headers=_h(sa),
+                        json={"role": "employee"}).status_code == 422
+    foreign = _saved_role(stranger, "Elsewhere")
+    assert client.patch(url, headers=_h(sa), json={
+        "role": "employee", "store_role_id": foreign,
+    }).status_code == 404
+
+    role_id = _saved_role(other)
+    resp = client.patch(url, headers=_h(sa), json={
+        "role": "employee", "store_role_id": role_id,
+    })
+    assert resp.status_code == 200
+    assert resp.json()["rows"][0]["store_role_name"] == "Cashier"
+    assert ("transfers", "read") in resolve_user_grants(uid, "employee", other)
+    assert not user_has_custom_permissions(uid, test_store_id)
+
+    back = client.patch(url, headers=_h(sa), json={"role": "admin"})
+    assert back.status_code == 200
+    row = back.json()["rows"][0]
+    assert row["role"] == "admin" and row["store_role_id"] is None
+    assert not user_has_custom_permissions(uid, other)
 
 
 def test_a_store_outside_the_list_or_disabled_is_refused(
@@ -266,7 +325,7 @@ def test_member_changes_are_audited(client, test_store_id):
     assert _add(client, sa, other, "audit@x.com").status_code == 201
     assert client.patch(
         f"/api/v2/superadmin/stores/{other}/members/{uid}", headers=_h(sa),
-        json={"role": "employee"},
+        json={"role": "admin"},
     ).status_code == 200
     assert client.delete(
         f"/api/v2/superadmin/stores/{other}/members/{uid}", headers=_h(sa),

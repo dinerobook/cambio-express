@@ -136,7 +136,7 @@ class SuperadminDrillTeamMember(_Strict):
     is_active: bool
     has_2fa: bool
     last_login_at: str
-    # The saved role the person holds at the store (Team tab).
+    # The saved role the person holds at the store (the store page's Users tab).
     store_role_id: int | None = None
     store_role_name: str | None = None
 

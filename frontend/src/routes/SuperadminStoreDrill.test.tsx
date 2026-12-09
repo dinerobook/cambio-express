@@ -10,9 +10,12 @@ import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 import { actionLabel, resourceLabel } from "../components/PermissionMatrixTable";
 
-// The superadmin store page: Sign in as, the comp plan modal + "End
-// comp", credit, edit, then two tabs (owner, 2026-12-08): Modules, one
-// card per module switch, and Team, the store's roles and its people.
+// The superadmin store page (roles plan part 7): the header acts on
+// the whole store (email, edit, freeze, disable); five tabs below it.
+// Overview, the store at a glance; Modules, one accordion per part of
+// the store's work with a tile per switch; Roles, one accordion per
+// saved role; Users, the store's own logins and the people from other
+// stores; Billing, the plan, comp, credit and trial.
 // The store's own records (transfers, employees, activity) are not
 // here: the superadmin signs in as the store to read them (owner,
 // 2026-12-04).
@@ -177,14 +180,19 @@ async function rolesSection() {
   return section;
 }
 
-/** One saved role's row in the Roles section. */
+/** One saved role's accordion in the Roles section. */
 function roleRow(section: HTMLElement, name: string) {
-  return within(section).getByText(name).parentElement!.parentElement!;
+  return within(section).getByText(name).closest("details")!;
 }
 
-/** One person's row in the Team list. */
+/** One person's row in a Users table. */
 function personRow(name: string) {
-  return screen.getByText(name).parentElement!.parentElement!;
+  return screen.getByText(name).closest("tr")!;
+}
+
+/** The Users tab once the roles are in (its pickers wait for them). */
+async function usersWithRoles() {
+  await waitFor(() => expect(screen.getByLabelText("Role for Luis Perez")).not.toBeDisabled());
 }
 
 /** A box in the role popup, by area and action. */
@@ -244,7 +252,7 @@ describe("<SuperadminStoreDrill> comp plan", () => {
       comped_at: "2026-10-08T00:00:00", comp_reason: "Design partner",
       stripe_paused: false, stripe_resumed: false,
     });
-    renderPage();
+    renderPage("/superadmin/stores/7?tab=billing");
     await loaded();
     expect(screen.queryByRole("button", { name: "End comp" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Comp plan" }));
@@ -262,7 +270,7 @@ describe("<SuperadminStoreDrill> comp plan", () => {
       ok: true, plan: "pro", billing_cycle: "monthly", comped: false,
       comped_at: "", comp_reason: "", stripe_paused: false, stripe_resumed: true,
     });
-    renderPage();
+    renderPage("/superadmin/stores/7?tab=billing");
     await loaded();
     expect(screen.getByText(/stripe collection is paused/i)).toBeInTheDocument();
     expect(screen.getByText(/reason: make-good/i)).toBeInTheDocument();
@@ -282,7 +290,7 @@ describe("<SuperadminStoreDrill> comp plan", () => {
   it("shows the server's reason when the comp is refused", async () => {
     const { ApiError } = await import("../lib/api");
     compStore.mockRejectedValue(new ApiError(503, "Stripe is not configured.", null));
-    renderPage();
+    renderPage("/superadmin/stores/7?tab=billing");
     await loaded();
     await userEvent.click(screen.getByRole("button", { name: "Comp plan" }));
     const dialog = await screen.findByRole("dialog");
@@ -315,7 +323,7 @@ describe("<SuperadminStoreDrill> edit", () => {
 describe("<SuperadminStoreDrill> credit", () => {
   // The amount is a <MoneyInput>; the API still gets whole cents.
   async function openCredit() {
-    renderPage();
+    renderPage("/superadmin/stores/7?tab=billing");
     await loaded();
     await userEvent.click(screen.getByRole("button", { name: "Credit account" }));
     return screen.findByRole("dialog");
@@ -392,13 +400,22 @@ describe("<SuperadminStoreDrill> Modules tab", () => {
     ];
   });
 
-  const part = (name: string) => screen.getByRole("heading", { name }).closest("section")!;
+  const part = (name: string) => screen.getByText(name, { selector: "span" }).closest("details")!;
 
-  it("is the tab that opens, with the cards under the part headings", async () => {
+  it("has five tabs, Overview first; Modules holds a tile per switch under its part", async () => {
     renderPage();
     await loaded();
-    expect(screen.getAllByRole("tab").map((el) => el.textContent)).toEqual(["Modules", "Team"]);
-    expect(screen.getByRole("tab", { name: "Modules" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByRole("tab").map((el) => el.textContent))
+      .toEqual(["Overview", "Modules", "Roles", "Users", "Billing"]);
+    expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+    // Overview counts the modules switched on.
+    expect(screen.getByText("3 of 5 on")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Modules" }));
+    // A part with something on opens by itself and says how many.
+    expect(part("MSB")).toHaveAttribute("open");
+    expect(within(part("MSB")).getByText("1 of 1 on")).toBeInTheDocument();
+    expect(part("Money")).not.toHaveAttribute("open");
+    expect(within(part("Money")).getByText("0 of 1 on")).toBeInTheDocument();
     expect(within(part("MSB")).getByText("Money services")).toBeInTheDocument();
     expect(within(part("MSB")).getByText("Module")).toBeInTheDocument();
     expect(within(part("MSB")).getByText("Send money abroad.")).toBeInTheDocument();
@@ -412,12 +429,12 @@ describe("<SuperadminStoreDrill> Modules tab", () => {
     expect(within(part("Store")).getByText("Notification bell")).toBeInTheDocument();
     expect(within(part("Store")).getByText("Brand new flag")).toBeInTheDocument();
     expect(within(part("Store")).getByText(/Overridden \(default on\)/)).toBeInTheDocument();
-    // The team is on the other tab.
+    // The team is on another tab.
     expect(screen.queryByText("Maria Lopez")).toBeNull();
   });
 
   it("has no permission grid and never asks for the store's permissions", async () => {
-    renderPage();
+    renderPage("/superadmin/stores/7?tab=modules");
     await loaded();
     await screen.findByText("Fuel book");
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
@@ -426,7 +443,7 @@ describe("<SuperadminStoreDrill> Modules tab", () => {
   });
 
   it("ignores the old ?module= tabs and drops the param on a tab switch", async () => {
-    renderPage("/superadmin/stores/7?module=retail");
+    renderPage("/superadmin/stores/7?tab=modules&module=retail");
     await loaded();
     for (const name of ["MSB", "Retail", "Money", "Store"]) {
       expect(screen.queryByRole("tab", { name })).toBeNull();
@@ -434,16 +451,23 @@ describe("<SuperadminStoreDrill> Modules tab", () => {
     // Every part shows, not only Retail.
     expect(part("MSB")).toBeInTheDocument();
     expect(part("Retail")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("tab", { name: "Team" }));
-    expect(screen.getByTestId("search")).toHaveTextContent(/^\?tab=team$/);
-    await userEvent.click(screen.getByRole("tab", { name: "Modules" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Users" }));
+    expect(screen.getByTestId("search")).toHaveTextContent(/^\?tab=users$/);
+    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
     expect(screen.getByTestId("search")).toBeEmptyDOMElement();
+  });
+
+  it("the old ?tab=team link opens Users", async () => {
+    renderPage("/superadmin/stores/7?tab=team");
+    await loaded();
+    expect(screen.getByRole("tab", { name: "Users" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Maria Lopez")).toBeInTheDocument();
   });
 
   it("a switch turns the module on or off for this store; Reset clears the override", async () => {
     setStoreOverride.mockResolvedValue({});
     clearStoreOverride.mockResolvedValue(undefined);
-    renderPage();
+    renderPage("/superadmin/stores/7?tab=modules");
     await loaded();
     await userEvent.click(screen.getByLabelText("Fuel book for this store"));
     await waitFor(() => expect(setStoreOverride).toHaveBeenCalledWith("fuel_book", 7, false));
@@ -460,7 +484,7 @@ describe("<SuperadminStoreDrill> Modules tab", () => {
       user_id: 5, username: "staffer", full_name: "Platform Staff",
       role: "staff", store_id: null, permissions: ["sa_stores.read"],
     }));
-    renderPage();
+    renderPage("/superadmin/stores/7?tab=modules");
     await loaded();
     expect(screen.getByText("Fuel book")).toBeInTheDocument();
     expect(screen.queryByLabelText("Fuel book for this store")).toBeNull();
@@ -468,7 +492,7 @@ describe("<SuperadminStoreDrill> Modules tab", () => {
   });
 });
 
-describe("<SuperadminStoreDrill> Team tab", () => {
+describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
   beforeEach(() => {
     rolesData = { ...ROLES, roles: [cashier, nightShift] };
     teamRows = [
@@ -477,30 +501,44 @@ describe("<SuperadminStoreDrill> Team tab", () => {
     ];
   });
 
-  it("opens from the Team tab and lists the roles with how many people hold each", async () => {
+  it("Roles lists each role closed, with how many hold it; open, who and what it opens", async () => {
     renderPage();
     await loaded();
     expect(rolesCalls()).toHaveLength(0);
-    await userEvent.click(screen.getByRole("tab", { name: "Team" }));
-    expect(screen.getByRole("tab", { name: "Team" })).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(screen.getByRole("tab", { name: "Roles" }));
+    expect(screen.getByRole("tab", { name: "Roles" })).toHaveAttribute("aria-selected", "true");
     const roles = await rolesSection();
-    expect(within(roleRow(roles, "Cashier")).getByText("1 person has it")).toBeInTheDocument();
+    const cashierRow = roleRow(roles, "Cashier");
+    expect(cashierRow).not.toHaveAttribute("open");
+    expect(within(cashierRow).getByText("1 person has it")).toBeInTheDocument();
     expect(within(roleRow(roles, "Night shift")).getByText("2 people have it")).toBeInTheDocument();
     expect(rolesCalls()[0][0]).toBe("/api/v2/superadmin/stores/7/roles");
-    expect(screen.getByText("Team (3)")).toBeInTheDocument();
-    // The module cards are on the other tab.
+    // Who holds it and what it opens, read off the role.
+    expect(cashierRow).toHaveTextContent("Ana Diaz");
+    expect(cashierRow).toHaveTextContent(resourceLabel("transfers"));
+    expect(within(cashierRow).getByText(actionLabel("read"))).toBeInTheDocument();
+    expect(within(cashierRow).queryByText(actionLabel("create"))).toBeNull();
+    // The module tiles and the people are on other tabs.
     expect(screen.queryByLabelText(/for this store$/)).toBeNull();
+    expect(screen.queryByText("Maria Lopez")).toBeNull();
+  });
+
+  it("Users lists the store's own logins with their count", async () => {
+    renderPage("/superadmin/stores/7?tab=users");
+    expect(await screen.findByText("This store's logins (3)")).toBeInTheDocument();
+    expect(screen.getByText("Maria Lopez")).toBeInTheDocument();
+    expect(rolesCalls()[0][0]).toBe("/api/v2/superadmin/stores/7/roles");
   });
 
   it("says so when the store has no roles yet", async () => {
     rolesData = ROLES;
-    renderPage("/superadmin/stores/7?tab=team");
+    renderPage("/superadmin/stores/7?tab=roles");
     expect(await screen.findByText("No roles yet.")).toBeInTheDocument();
   });
 
   it("New role shows only the Admin's boxes, wants a name, and saves only allowed boxes", async () => {
     createStoreRole.mockResolvedValue({ ...cashier, id: 9, name: "Opener", member_count: 0 });
-    renderPage("/superadmin/stores/7?tab=team");
+    renderPage("/superadmin/stores/7?tab=roles");
     await rolesSection();
     await userEvent.click(screen.getByRole("button", { name: "New role" }));
     const dialog = await screen.findByRole("dialog", { name: "New role" });
@@ -539,7 +577,7 @@ describe("<SuperadminStoreDrill> Team tab", () => {
   it("a refused new role keeps the popup open with the reason", async () => {
     const { ApiError } = await import("../lib/api");
     createStoreRole.mockRejectedValue(new ApiError(409, "A role with this name already exists.", null));
-    renderPage("/superadmin/stores/7?tab=team");
+    renderPage("/superadmin/stores/7?tab=roles");
     await rolesSection();
     await userEvent.click(screen.getByRole("button", { name: "New role" }));
     const dialog = await screen.findByRole("dialog", { name: "New role" });
@@ -550,7 +588,7 @@ describe("<SuperadminStoreDrill> Team tab", () => {
 
   it("Edit opens the role with its boxes and saves through updateStoreRole", async () => {
     updateStoreRole.mockResolvedValue({ ...cashier, name: "Head cashier", affected_members: [] });
-    renderPage("/superadmin/stores/7?tab=team");
+    renderPage("/superadmin/stores/7?tab=roles");
     const roles = await rolesSection();
     await userEvent.click(within(roleRow(roles, "Cashier")).getByRole("button", { name: "Edit" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit role" });
@@ -576,7 +614,7 @@ describe("<SuperadminStoreDrill> Team tab", () => {
 
   it("a rename alone sends no boxes and asks nothing (nobody is signed out)", async () => {
     updateStoreRole.mockResolvedValue({ ...cashier, name: "Till", affected_members: [] });
-    renderPage("/superadmin/stores/7?tab=team");
+    renderPage("/superadmin/stores/7?tab=roles");
     const roles = await rolesSection();
     await userEvent.click(within(roleRow(roles, "Cashier")).getByRole("button", { name: "Edit" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit role" });
@@ -592,7 +630,7 @@ describe("<SuperadminStoreDrill> Team tab", () => {
     // Nobody has it: a held role is unassigned first.
     rolesData = { ...ROLES, roles: [cashier, { ...nightShift, member_count: 0 }] };
     deleteStoreRole.mockRejectedValue(new Error("nope"));
-    renderPage("/superadmin/stores/7?tab=team");
+    renderPage("/superadmin/stores/7?tab=roles");
     const roles = await rolesSection();
     await userEvent.click(within(roleRow(roles, "Night shift")).getByRole("button", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog", { name: "Delete Night shift?" });
@@ -604,7 +642,7 @@ describe("<SuperadminStoreDrill> Team tab", () => {
     // Nobody has it: a held role is unassigned first.
     rolesData = { ...ROLES, roles: [cashier, { ...nightShift, member_count: 0 }] };
     deleteStoreRole.mockResolvedValue({ ok: true });
-    renderPage("/superadmin/stores/7?tab=team");
+    renderPage("/superadmin/stores/7?tab=roles");
     const roles = await rolesSection();
     await userEvent.click(within(roleRow(roles, "Night shift")).getByRole("button", { name: "Delete" }));
     let dialog = await screen.findByRole("dialog", { name: "Delete Night shift?" });
@@ -622,8 +660,8 @@ describe("<SuperadminStoreDrill> Team tab", () => {
     assignStoreRole
       .mockResolvedValueOnce({ user_id: 43, store_role_id: 4, store_role_name: "Night shift" })
       .mockResolvedValueOnce({ user_id: 44, store_role_id: null, store_role_name: null });
-    renderPage("/superadmin/stores/7?tab=team");
-    await rolesSection();
+    renderPage("/superadmin/stores/7?tab=users");
+    await usersWithRoles();
     expect(screen.queryByLabelText("Role for Maria Lopez")).toBeNull();
     expect(within(personRow("Maria Lopez")).queryByRole("combobox")).toBeNull();
 
@@ -644,7 +682,7 @@ describe("<SuperadminStoreDrill> Team tab", () => {
 
   it("a held role is unassigned first: its Delete waits, Unassign names who has it", async () => {
     unassignStoreRole.mockResolvedValue({ ...cashier, member_count: 0, affected_members: [] });
-    renderPage("/superadmin/stores/7?tab=team");
+    renderPage("/superadmin/stores/7?tab=roles");
     const roles = await rolesSection();
     const row = roleRow(roles, "Cashier");
     expect(within(row).getByRole("button", { name: "Delete" })).toBeDisabled();
@@ -660,14 +698,14 @@ describe("<SuperadminStoreDrill> Team tab", () => {
 
   it("deletes a person after asking; the role comes off on the server first", async () => {
     deleteStoreUser.mockResolvedValue({ deleted: "luis" });
-    renderPage("/superadmin/stores/7?tab=team");
-    await rolesSection();
-    await userEvent.click(screen.getByRole("button", { name: "Delete Luis Perez" }));
+    renderPage("/superadmin/stores/7?tab=users");
+    await usersWithRoles();
+    await userEvent.click(within(personRow("Luis Perez")).getByRole("button", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog", { name: "Delete Luis Perez?" });
     expect(dialog).toHaveTextContent(/role is taken off first/);
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(deleteStoreUser).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Delete Luis Perez" }));
+    await userEvent.click(within(personRow("Luis Perez")).getByRole("button", { name: "Delete" }));
     const again = await screen.findByRole("dialog", { name: "Delete Luis Perez?" });
     await userEvent.click(within(again).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(deleteStoreUser).toHaveBeenCalledWith(7, 43));
@@ -677,8 +715,8 @@ describe("<SuperadminStoreDrill> Team tab", () => {
   it("a role the store gave its Admin can be taken off, never given", async () => {
     teamRows = [{ ...MARIA, store_role_id: 3, store_role_name: "Cashier" }, LUIS];
     assignStoreRole.mockResolvedValue({ user_id: MARIA.id, store_role_id: null, store_role_name: null });
-    renderPage("/superadmin/stores/7?tab=team");
-    await rolesSection();
+    renderPage("/superadmin/stores/7?tab=users");
+    await usersWithRoles();
     const row = personRow("Maria Lopez");
     expect(within(row).queryByRole("combobox")).toBeNull();
     expect(within(row).getByText("Cashier")).toBeInTheDocument();
@@ -688,10 +726,11 @@ describe("<SuperadminStoreDrill> Team tab", () => {
 });
 
 describe("<SuperadminStoreDrill> people from other stores", () => {
-  // They are on the Team tab, under the store's own team.
+  // They are on the Users tab, under the store's own logins.
   const pedro = {
     user_id: 41, username: "pedro@x.com", full_name: "Pedro Ruiz",
     email: "pedro@x.com", role: "employee", is_active: true,
+    store_role_id: 3 as number | null, store_role_name: "Cashier",
     home_store_id: 3, home_store_name: "Downtown Gas", added_at: "",
   };
 
@@ -699,23 +738,35 @@ describe("<SuperadminStoreDrill> people from other stores", () => {
     // The superadmin no longer adds people to a store (owner,
     // 2026-12-06): a store's people are made by its own Admin.
     memberRows = [pedro];
-    renderPage("/superadmin/stores/7?tab=team");
+    renderPage("/superadmin/stores/7?tab=users");
     expect(await screen.findByText("Pedro Ruiz")).toBeInTheDocument();
+    expect(screen.getByText("From other stores (1)")).toBeInTheDocument();
     expect(screen.getByText(/From Downtown Gas/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Username or email")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
   });
 
-  it("changes the role at this store and asks before removing", async () => {
+  it("gives Admin or one of the store's roles, and asks before removing", async () => {
     memberRows = [pedro];
-    changeStoreMemberRole.mockResolvedValue({ rows: [{ ...pedro, role: "admin" }] });
+    rolesData = { ...ROLES, roles: [cashier, nightShift] };
+    changeStoreMemberRole
+      .mockResolvedValueOnce({ rows: [{ ...pedro, role: "admin", store_role_id: null, store_role_name: "" }] })
+      .mockResolvedValueOnce({ rows: [{ ...pedro, store_role_id: 4, store_role_name: "Night shift" }] });
     removeStoreMember.mockResolvedValue({ rows: [] });
-    renderPage("/superadmin/stores/7?tab=team");
+    renderPage("/superadmin/stores/7?tab=users");
     await screen.findByText("Pedro Ruiz");
-    await userEvent.selectOptions(
-      screen.getByLabelText("Role of Pedro Ruiz at this store"), "admin",
-    );
-    await waitFor(() => expect(changeStoreMemberRole).toHaveBeenCalledWith(7, 41, "admin"));
+    const pick = () => screen.getByLabelText("Role of Pedro Ruiz at this store");
+    await waitFor(() => expect([...(pick() as HTMLSelectElement).options].map((o) => o.textContent))
+      .toEqual(["Admin", "Cashier", "Night shift"]));
+    expect(pick()).toHaveValue("saved:3");
+    await userEvent.selectOptions(pick(), "admin");
+    await waitFor(() => expect(changeStoreMemberRole).toHaveBeenCalledWith(
+      7, 41, { role: "admin", store_role_id: null },
+    ));
+    await userEvent.selectOptions(pick(), "saved:4");
+    await waitFor(() => expect(changeStoreMemberRole).toHaveBeenCalledWith(
+      7, 41, { role: "employee", store_role_id: 4 },
+    ));
 
     await userEvent.click(screen.getByRole("button", { name: "Remove" }));
     let dialog = await screen.findByRole("dialog", { name: "Remove Pedro Ruiz from this store?" });
@@ -754,13 +805,22 @@ describe("<SuperadminStoreDrill> in Spanish", () => {
     expect(screen.getByText("Pro (cortesía)")).toBeInTheDocument();
     expect(screen.getByText(/Esta tienda está/)).toHaveTextContent("Motivo: Disputa.");
     expect(screen.getByText(/Esta tienda tiene el plan Pro/)).toHaveTextContent("El cobro de Stripe está en pausa.");
+    // Five tabs; Overview is open.
+    expect(screen.getAllByRole("tab").map((el) => el.textContent))
+      .toEqual(["Resumen", "Módulos", "Roles", "Usuarios", "Facturación"]);
+    expect(screen.getByRole("tab", { name: "Resumen" })).toHaveAttribute("aria-selected", "true");
+    expect(englishLeftovers(document.body, ["saDrill.", "common.", "role.", "plan."])).toEqual([]);
+
+    // Billing: the plan, the cycle and the trial.
+    await userEvent.click(screen.getByRole("tab", { name: "Facturación" }));
     expect(screen.getByText("período de gracia")).toBeInTheDocument();
     expect(screen.getByText("mensual")).toBeInTheDocument();
-    // Two tabs; Modules is open, its cards under the four parts.
-    expect(screen.getByRole("tab", { name: "Módulos" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Equipo" })).toHaveAttribute("aria-selected", "false");
+    expect(englishLeftovers(document.body, ["saDrill.", "common.", "role.", "plan."])).toEqual([]);
+
+    // Modules: the tiles under the four parts.
+    await userEvent.click(screen.getByRole("tab", { name: "Módulos" }));
     for (const part of ["MSB", "Tienda", "Dinero", "General de la tienda"]) {
-      expect(screen.getByRole("heading", { name: part })).toBeInTheDocument();
+      expect(screen.getByText(part, { selector: "span" })).toBeInTheDocument();
     }
     expect(screen.getByText("Módulo")).toBeInTheDocument();
     expect(screen.getAllByText("Interruptor de la plataforma").length).toBeGreaterThan(0);
@@ -769,16 +829,22 @@ describe("<SuperadminStoreDrill> in Spanish", () => {
     expect(screen.getByText("Desactivado")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saDrill.", "common.", "role.", "plan."])).toEqual([]);
 
-    // The Team tab: roles, the team and each Employee's role.
-    await userEvent.click(screen.getByRole("tab", { name: "Equipo" }));
+    // The Roles tab: each role, who has it and what it opens.
+    await userEvent.click(screen.getByRole("tab", { name: "Roles" }));
     const roles = (await screen.findByRole("heading", { name: "Roles de acceso" })).closest("section")!;
     // A role's name is typed by a person: never translated.
     expect(await within(roles).findByText("Cashier")).toBeInTheDocument();
     expect(within(roles).getByText("1 persona lo tiene")).toBeInTheDocument();
+    expect(englishLeftovers(document.body, ["saDrill.", "common.", "role.", "plan.", "perm."])).toEqual([]);
+
+    // The Users tab: the store's logins and each Employee's role.
+    await userEvent.click(screen.getByRole("tab", { name: "Usuarios" }));
     expect(screen.getByText("Maria Lopez")).toBeInTheDocument();
-    expect(screen.getByLabelText("Rol de Luis")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Rol de Luis")).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Sin rol" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saDrill.", "common.", "role.", "plan."])).toEqual([]);
+
+    await userEvent.click(screen.getByRole("tab", { name: "Roles" }));
 
     // And the role popup.
     await userEvent.click(screen.getByRole("button", { name: "Nuevo rol" }));
@@ -790,7 +856,7 @@ describe("<SuperadminStoreDrill> in Spanish", () => {
 
   it("an unknown trial status and plan show as sent", async () => {
     mockDrill({ plan: "enterprise", trial_status: "paused" });
-    renderPage();
+    renderPage("/superadmin/stores/7?tab=billing");
     await loaded();
     expect(screen.getByText("paused")).toBeInTheDocument();
     expect(screen.getByText("Enterprise")).toBeInTheDocument();
@@ -802,7 +868,7 @@ describe("<SuperadminStoreDrill> in Spanish", () => {
       comped_at: "", comp_reason: "", stripe_paused: true, stripe_resumed: false,
     });
     toggleStoreActive.mockResolvedValue({ ok: true, is_active: false });
-    renderPage();
+    renderPage("/superadmin/stores/7?tab=billing");
     await loaded();
     for (const [button, title] of [
       ["Escribir al administrador", "Escribir al administrador de Cambio Express"],
@@ -847,7 +913,7 @@ describe("<SuperadminStoreDrill> as platform staff", () => {
   });
 
   it("shows the granted controls and hides the rest", async () => {
-    renderPage();
+    renderPage("/superadmin/stores/7?tab=billing");
     await loaded();
     expect(screen.getByRole("button", { name: "Credit account" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Freeze" })).not.toBeInTheDocument();
@@ -856,9 +922,14 @@ describe("<SuperadminStoreDrill> as platform staff", () => {
     expect(screen.queryByRole("button", { name: "Disable" })).not.toBeInTheDocument();
   });
 
-  it("without the store roles right: no Roles section, no roles request, no role picker", async () => {
+  it("without the store roles right: no Roles tab, no roles request, no role picker", async () => {
     teamRows = [MARIA, LUIS];
-    renderPage("/superadmin/stores/7?tab=team");
+    renderPage("/superadmin/stores/7?tab=roles");
+    await loaded();
+    // A Roles link it may not open lands on Overview.
+    expect(screen.queryByRole("tab", { name: "Roles" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(screen.getByRole("tab", { name: "Users" }));
     await screen.findByText("Maria Lopez");
     expect(screen.getByText("Luis Perez")).toBeInTheDocument();
     // Sign in as needs its own right.
@@ -868,7 +939,7 @@ describe("<SuperadminStoreDrill> as platform staff", () => {
     expect(screen.queryByLabelText("Role for Luis Perez")).not.toBeInTheDocument();
     expect(rolesCalls()).toHaveLength(0);
     // Deleting a person needs the Users right.
-    expect(screen.queryByRole("button", { name: "Delete Luis Perez" })).not.toBeInTheDocument();
+    expect(within(personRow("Luis Perez")).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
   });
 
   it("with the roles read right only: sees the roles but changes nothing", async () => {
@@ -879,13 +950,16 @@ describe("<SuperadminStoreDrill> as platform staff", () => {
     }));
     teamRows = [MARIA, LUIS, { ...LUIS, id: 44, username: "ana", full_name: "Ana Diaz", store_role_id: 3, store_role_name: "Cashier" }];
     rolesData = { ...ROLES, roles: [cashier, nightShift] };
-    renderPage("/superadmin/stores/7?tab=team");
+    renderPage("/superadmin/stores/7?tab=roles");
     const roles = await rolesSection();
     expect(within(roles).getByText("Cashier")).toBeInTheDocument();
     expect(within(roles).getByText("Night shift")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New role" })).not.toBeInTheDocument();
-    expect(within(roles).queryByRole("button")).not.toBeInTheDocument();
+    for (const name of ["Edit", "Unassign", "Delete"]) {
+      expect(within(roles).queryByRole("button", { name })).not.toBeInTheDocument();
+    }
     // No picker: the role an Employee has shows as a pill.
+    await userEvent.click(screen.getByRole("tab", { name: "Users" }));
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(within(personRow("Ana Diaz")).getByText("Cashier")).toBeInTheDocument();
     expect(within(personRow("Luis Perez")).queryByText("No role")).not.toBeInTheDocument();

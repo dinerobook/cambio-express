@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import {
-  ButtonLink, Card, Input, PageHeader, Pill, EmptyState, ErrorState, Loading, PageShell,
+  Accordion, ButtonLink, Input, PageHeader, Pill, EmptyState, ErrorState, Loading, PageShell,
 } from "./ui";
 import { PageCrumbs } from "./PageCrumbs";
 import { ApiError, apiErrorMessage } from "../lib/api";
@@ -113,26 +113,14 @@ function CategoryCard({
   forceOpen: boolean;
 }) {
   return (
-    <Card padding="0">
-      <details open={forceOpen || undefined} className={styles.cat}>
-        <summary className={styles.summary}>
-          <span className={styles.icon}
-                dangerouslySetInnerHTML={{ __html: cat.icon }} />
-          <span className={styles.catLabel}>{catLabel(cat)}</span>
-          <Pill tone="neutral">{cat.reports.length}</Pill>
-          <span className={styles.caret} aria-hidden="true">
-            <svg viewBox="0 0 24 24" stroke="currentColor" fill="none"
-                 strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-                 width="14" height="14">
-              <polyline points="9 18 15 12 9 6"/>
-            </svg>
-          </span>
-        </summary>
-        <div className={styles.catBody}>
-          {cat.reports.map((r) => <ReportRowView key={r.key} report={r} />)}
-        </div>
-      </details>
-    </Card>
+    <Accordion
+      open={forceOpen}
+      icon={<span dangerouslySetInnerHTML={{ __html: cat.icon }} />}
+      title={catLabel(cat)}
+      meta={<Pill tone="neutral">{cat.reports.length}</Pill>}
+    >
+      {cat.reports.map((r) => <ReportRowView key={r.key} report={r} />)}
+    </Accordion>
   );
 }
 

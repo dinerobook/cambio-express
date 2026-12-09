@@ -25773,6 +25773,21 @@
             "title": "Role",
             "type": "string"
           },
+          "store_role_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Role Id"
+          },
+          "store_role_name": {
+            "title": "Store Role Name",
+            "type": "string"
+          },
           "user_id": {
             "title": "User Id",
             "type": "integer"
@@ -25788,6 +25803,8 @@
           "full_name",
           "email",
           "role",
+          "store_role_id",
+          "store_role_name",
           "is_active",
           "home_store_id",
           "home_store_name",
@@ -25798,7 +25815,7 @@
       },
       "SuperadminStoreMemberUpdateRequest": {
         "additionalProperties": false,
-        "description": "PATCH body for /superadmin/stores/{id}/members/{user_id}.",
+        "description": "PATCH body for /superadmin/stores/{id}/members/{user_id}: the\nstore's Admin, or an employee holding one of the store's saved\nroles (``store_role_id``, required then), the same pick as the\nstore's own member change.",
         "properties": {
           "role": {
             "enum": [
@@ -25807,6 +25824,18 @@
             ],
             "title": "Role",
             "type": "string"
+          },
+          "store_role_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Role Id"
           }
         },
         "required": [
@@ -58157,7 +58186,7 @@
         ]
       },
       "patch": {
-        "description": "Change the person's role at this store. Their session here\nends on its next call (the live principal re-checks the role).",
+        "description": "Change what the person holds at this store: its Admin, or one\nof its saved roles (whose boxes become their grid here only).\nTheir sessions end, since the token carries the old boxes; their\nown store is untouched.",
         "operationId": "store_member_update_route_superadmin_stores__store_id__members__user_id__patch",
         "parameters": [
           {
