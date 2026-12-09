@@ -34,9 +34,11 @@ vi.mock("../api/roles", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/roles")>()),
   useAccessRoles: () => ({ data: { roles: [{ id: 5, name: "Cashier" }] } }),
 }));
+const updateAdminUser = vi.fn();
 vi.mock("../api/admin", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/admin")>()),
   useAdminUsers: () => ({ data: { rows: [], assignable_roles: ["admin", "employee"] } }),
+  updateAdminUser: (...a: unknown[]) => updateAdminUser(...a),
 }));
 
 const ANA = {
@@ -180,5 +182,43 @@ describe("EmployeeForm: sign-in by invitation", () => {
     const confirm = await screen.findByRole("dialog", { name: "Cancel this invite?" });
     await user.click(within(confirm).getByRole("button", { name: "Cancel invite" }));
     expect(cancelInvite).toHaveBeenCalledWith(21);
+  });
+});
+
+describe("EmployeeForm: a new password on the Profile card", () => {
+  // Owner, 2026-12-09: "profile k card mein new password ki bhi field dalo".
+  const LOGIN = {
+    user_id: 9, username: "ana@x.com", role: "employee", is_active: true,
+    has_custom_permissions: false, store_role_name: "Cashier", can_manage: true,
+  };
+  beforeEach(() => {
+    updateAdminUser.mockReset().mockResolvedValue({});
+    window.localStorage.setItem("db.identity", JSON.stringify({
+      user_id: 1, username: "boss@x.com", full_name: "Boss", role: "admin",
+      store_id: 3, permissions: ["users.create", "users.update", "users.read"],
+    }));
+  });
+
+  it("sets the login's password with the save; blank keeps it; short is refused", async () => {
+    useEmployees.mockReturnValue({
+      data: { rows: [{ ...ANA, email: "ana@x.com", login: LOGIN }], login_only: [] },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    const user = userEvent.setup();
+    renderEdit();
+    const pw = screen.getByLabelText(/^New password/);
+    await user.type(pw, "short");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Use at least 8 characters.")).toBeInTheDocument();
+    expect(updateEmployee).not.toHaveBeenCalled();
+    await user.type(pw, "-enough");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(updateAdminUser).toHaveBeenCalledWith(9, { password: "short-enough" }));
+    expect(updateEmployee).toHaveBeenCalled();
+  });
+
+  it("is not shown for a record with no login, or a login the viewer cannot manage", () => {
+    renderEdit();
+    expect(screen.queryByLabelText(/^New password/)).toBeNull();
   });
 });
