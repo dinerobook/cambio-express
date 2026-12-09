@@ -217,3 +217,10 @@
   align-items: center;
   gap: 0.4rem;
 }
+
+/* A tab's own action (Invite on Users), on the right above its lists. */
+.tabToolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}

@@ -38,6 +38,9 @@ const setStoreOverride = vi.fn();
 const clearStoreOverride = vi.fn();
 let featureRows: unknown[] = [];
 let memberRows: unknown[] = [];
+let inviteRows: unknown[] = [];
+const sendStoreInvite = vi.fn();
+const cancelStoreInvite = vi.fn();
 
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
@@ -58,6 +61,12 @@ vi.mock("../api/superadmin", async (importOriginal) => {
   deleteStoreRole: (...args: unknown[]) => deleteStoreRole(...args),
   assignStoreRole: (...args: unknown[]) => assignStoreRole(...args),
   unassignStoreRole: (...args: unknown[]) => unassignStoreRole(...args),
+  sendStoreInvite: (...args: unknown[]) => sendStoreInvite(...args),
+  cancelStoreInvite: (...args: unknown[]) => cancelStoreInvite(...args),
+  storeInvitesKey: (id: unknown) => ["superadmin", "store", id, "invites"],
+  useSuperadminStoreInvites: () => ({
+    data: { rows: inviteRows }, isLoading: false, isError: false, refetch: vi.fn(),
+  }),
   deleteStoreUser: (...args: unknown[]) => deleteStoreUser(...args),
   compStore: (...args: unknown[]) => compStore(...args),
   endComp: (...args: unknown[]) => endComp(...args),
@@ -225,6 +234,9 @@ beforeEach(() => {
   teamRows = [MARIA];
   featureRows = [];
   memberRows = [];
+  inviteRows = [];
+  sendStoreInvite.mockReset();
+  cancelStoreInvite.mockReset();
   changeStoreMemberRole.mockReset();
   removeStoreMember.mockReset();
   for (const f of [
@@ -963,5 +975,74 @@ describe("<SuperadminStoreDrill> as platform staff", () => {
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(within(personRow("Ana Diaz")).getByText("Cashier")).toBeInTheDocument();
     expect(within(personRow("Luis Perez")).queryByText("No role")).not.toBeInTheDocument();
+  });
+});
+
+describe("<SuperadminStoreDrill> invites from the store page", () => {
+  // Owner, 2026-12-09: "user bana sake store page k ander ... role aur
+  // email invitation". Email + the store's Admin or one of its roles;
+  // the person accepts, nobody types a password.
+  const waiting = {
+    id: 21, email: "rosa@x.com", role: "employee", store_role_id: 3,
+    role_name: "Cashier", invited_by_name: "DineroBook",
+    created_at: "2026-12-09T10:00:00", expires_at: "2026-12-12T10:00:00",
+    status: "pending",
+  };
+
+  beforeEach(() => {
+    rolesData = { ...ROLES, roles: [cashier, nightShift] };
+    teamRows = [MARIA];
+  });
+
+  it("invites an email with one of the store's roles", async () => {
+    sendStoreInvite.mockResolvedValue({ ...waiting, email: "new@x.com" });
+    renderPage("/superadmin/stores/7?tab=users");
+    await loaded();
+    await userEvent.click(screen.getByRole("button", { name: "Invite" }));
+    const dialog = await screen.findByRole("dialog", { name: "Invite someone" });
+    const role = within(dialog).getByRole("combobox", { name: /Role/ });
+    await waitFor(() => expect([...(role as HTMLSelectElement).options].map((o) => o.textContent))
+      .toEqual(["Choose a role", "Admin (full access)", "Cashier", "Night shift"]));
+    // Nothing typed, nothing sent.
+    await userEvent.click(within(dialog).getByRole("button", { name: "Send invite" }));
+    expect(sendStoreInvite).not.toHaveBeenCalled();
+    await userEvent.type(within(dialog).getByRole("textbox", { name: /Email/ }), "new@x.com");
+    await userEvent.selectOptions(role, "saved:3");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Send invite" }));
+    await waitFor(() => expect(sendStoreInvite).toHaveBeenCalledWith(7, {
+      email: "new@x.com", role: "employee", store_role_id: 3,
+    }));
+    expect(await screen.findByText("Invite sent to new@x.com")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("lists the open invites; Invite again resends, Cancel asks first", async () => {
+    inviteRows = [waiting];
+    sendStoreInvite.mockResolvedValue(waiting);
+    cancelStoreInvite.mockResolvedValue(undefined);
+    renderPage("/superadmin/stores/7?tab=users");
+    expect(await screen.findByText("Invites (1)")).toBeInTheDocument();
+    const row = screen.getByText("rosa@x.com").closest("tr")!;
+    expect(row).toHaveTextContent("DineroBook");
+    await userEvent.click(within(row).getByRole("button", { name: "Invite again" }));
+    await waitFor(() => expect(sendStoreInvite).toHaveBeenCalledWith(7, {
+      email: "rosa@x.com", role: "employee", store_role_id: 3,
+    }));
+    await userEvent.click(within(row).getByRole("button", { name: "Cancel invite" }));
+    const confirm = await screen.findByRole("dialog", { name: "Cancel this invite?" });
+    await userEvent.click(within(confirm).getByRole("button", { name: "Cancel invite" }));
+    await waitFor(() => expect(cancelStoreInvite).toHaveBeenCalledWith(7, 21));
+  });
+
+  it("shows no invites section while there is none, and no Invite without Users Edit", async () => {
+    window.localStorage.setItem("db.identity", JSON.stringify({
+      user_id: 5, username: "staffer", full_name: "Platform Staff",
+      role: "staff", store_id: null,
+      permissions: ["sa_stores.read", "sa_users.read"],
+    }));
+    renderPage("/superadmin/stores/7?tab=users");
+    await screen.findByText("Maria Lopez");
+    expect(screen.queryByText(/^Invites \(/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
   });
 });

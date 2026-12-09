@@ -47,6 +47,16 @@ export async function sendInvite(
   });
 }
 
+/** The body that sends an open invite again: same email, same role
+ *  (a new invite replaces the old one and its link). */
+export function againBody(r: StoreInviteRow): { email: string } & RoleChoice {
+  return {
+    email: r.email,
+    role: r.role === "admin" ? "admin" : "employee",
+    store_role_id: r.store_role_id ?? null,
+  };
+}
+
 export async function cancelInvite(id: number): Promise<void> {
   await api(`/api/v2/admin/invites/${id}`, { method: "DELETE" });
 }

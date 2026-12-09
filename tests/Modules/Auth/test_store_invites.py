@@ -19,7 +19,11 @@ Pinned (``api/Modules/Auth/INVARIANTS.md``, "Store invites"):
 * roles: a member holding a saved role counts as holding it (no
   delete, edits reach them), deleting a role cancels its open invites;
 * the store lists the people from other stores, changes their role
-  (sessions end) and removes them, never the last Admin.
+  (sessions end) and removes them, never the last Admin;
+* the superadmin invites from the store's page (owner, 2026-12-09):
+  the store's Admin or one of its saved roles, Users Edit, audited,
+  from "DineroBook"; it lists and cancels the store's invites;
+* an invite lasts three days.
 """
 from datetime import timedelta
 
@@ -117,7 +121,8 @@ def test_an_admin_invites_and_the_answer_hides_whether_the_email_has_a_login(
         # Only the hash is kept.
         assert row.token_hash != _token_of(sent)
         assert len(row.token_hash) == 64
-        assert (row.expires_at - row.created_at).days == 7
+        # Three days (owner, 2026-12-09).
+        assert (row.expires_at - row.created_at) == timedelta(days=3)
 
 
 def test_invite_refusals(client, test_store_id, sent):
@@ -584,3 +589,110 @@ def test_the_link_accepts_only_for_the_invited_email_and_only_the_person(
     # Single use.
     assert client.post("/api/v2/auth/invites/accept-link", headers=_h(bob),
                        json={"token": token}).status_code == 410
+
+
+# ── From the superadmin's store page (owner, 2026-12-09) ─────────
+
+
+def _sa_invite(client, tok, store_id, email, role="employee", store_role_id=None):
+    return client.post(
+        f"/api/v2/superadmin/stores/{store_id}/invites", headers=_h(tok),
+        json={"email": email, "role": role, "store_role_id": store_role_id},
+    )
+
+
+def test_the_superadmin_invites_from_the_store_page_and_the_person_accepts(
+    client, test_store_id, sent,
+):
+    from api.Modules.Audit.Models import SuperadminAuditLog
+    admin = login_admin(client, test_store_id)
+    rid = _role(client, admin, "Viewer", {"reports": {"read": True}})
+    b_store, bob_id = _bob()
+    sa = login_superadmin(client)
+
+    r = _sa_invite(client, sa, test_store_id, "bob@b.com", store_role_id=rid)
+    assert r.status_code == 201, r.text
+    row = r.get_json()
+    assert row["role_name"] == "Viewer"
+    # From the platform, it says DineroBook, never a staff name.
+    assert row["invited_by_name"] == "DineroBook"
+    assert len(sent) == 1
+    # The store and the superadmin see the same open invite.
+    listed = client.get(f"/api/v2/superadmin/stores/{test_store_id}/invites",
+                        headers=_h(sa)).get_json()["rows"]
+    assert [i["id"] for i in listed] == [row["id"]]
+    store_side = client.get("/api/v2/admin/invites", headers=_h(admin)).get_json()["rows"]
+    assert [i["id"] for i in store_side] == [row["id"]]
+    with db_session():
+        assert db.session.query(SuperadminAuditLog).filter_by(
+            action="store_invite_sent").count() == 1
+
+    # Bob already has a login: it is in his bell; he approves it.
+    bob = login_employee(client, b_store, "bob@b.com")
+    mine = client.get("/api/v2/auth/invites", headers=_h(bob)).get_json()["rows"]
+    assert [(m["id"], m["invited_by_name"]) for m in mine] == [(row["id"], "DineroBook")]
+    assert client.post(f"/api/v2/auth/invites/{row['id']}/accept",
+                       headers=_h(bob)).status_code == 200
+    members = client.get(f"/api/v2/superadmin/stores/{test_store_id}/members",
+                         headers=_h(sa)).get_json()["rows"]
+    assert [(m["user_id"], m["store_role_name"]) for m in members] == [(bob_id, "Viewer")]
+
+
+def test_superadmin_invite_refusals(client, test_store_id, sent):
+    from api.Modules.Admin.Services.roles import create_role
+    other = _make_store("store-sa-x", "Elsewhere")
+    with db_session():
+        foreign = create_role(db.session, other, name="Theirs",
+                              matrix={"reports": {"read": True}}, created_by=None)
+        db.session.commit()
+        foreign_id = foreign.id
+    sa = login_superadmin(client)
+    # An employee needs one of THIS store's roles.
+    no_role = _sa_invite(client, sa, test_store_id, "a@x.com")
+    assert no_role.status_code == 422
+    assert no_role.get_json()["detail"]["field_errors"]["role"]
+    assert _sa_invite(client, sa, test_store_id, "a@x.com",
+                      store_role_id=foreign_id).status_code == 404
+    assert _sa_invite(client, sa, 999999, "a@x.com", role="admin").status_code == 404
+    assert _sa_invite(client, sa, test_store_id, "bad", role="admin").status_code == 422
+    # Someone already working there.
+    assert _sa_invite(client, sa, test_store_id, "admin@test.com",
+                      role="admin").status_code == 409
+    # A store's own Admin cannot use the platform's route.
+    admin = login_admin(client, test_store_id)
+    assert _sa_invite(client, admin, test_store_id, "a@x.com",
+                      role="admin").status_code == 403
+    assert client.get(f"/api/v2/superadmin/stores/{test_store_id}/invites",
+                      headers=_h(admin)).status_code == 403
+    assert sent == []
+
+
+def test_the_superadmin_cancels_a_store_invite(client, test_store_id, sent):
+    from api.Modules.Audit.Models import SuperadminAuditLog
+    sa = login_superadmin(client)
+    row = _sa_invite(client, sa, test_store_id, "new@x.com", role="admin").get_json()
+    other = _make_store("store-sa-c", "Other")
+    # Only through the store it belongs to.
+    assert client.delete(f"/api/v2/superadmin/stores/{other}/invites/{row['id']}",
+                         headers=_h(sa)).status_code == 404
+    assert client.delete(
+        f"/api/v2/superadmin/stores/{test_store_id}/invites/{row['id']}",
+        headers=_h(sa),
+    ).status_code == 200
+    assert client.get(f"/api/v2/superadmin/stores/{test_store_id}/invites",
+                      headers=_h(sa)).get_json()["rows"] == []
+    with db_session():
+        assert db.session.query(SuperadminAuditLog).filter_by(
+            action="store_invite_cancelled").count() == 1
+    # The link stops too.
+    assert client.post("/api/v2/auth/invites/look-up",
+                       json={"token": _token_of(sent)}).get_json()["status"] == "cancelled"
+
+
+def test_inviter_label_says_dinerobook_for_the_platform():
+    from types import SimpleNamespace
+    from api.Modules.Auth.Services.invites import inviter_label
+    assert inviter_label(SimpleNamespace(id=1, role="superadmin", full_name="P", username="p")) == "DineroBook"
+    assert inviter_label(SimpleNamespace(id=2, role="staff", full_name="S", username="s")) == "DineroBook"
+    assert inviter_label(SimpleNamespace(id=3, role="admin", full_name="Ana", username="a")) == "Ana"
+    assert inviter_label(None) == ""

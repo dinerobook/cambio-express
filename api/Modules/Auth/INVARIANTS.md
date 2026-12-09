@@ -736,11 +736,19 @@ tests: `tests/Modules/Auth/test_store_invites.py`.
   `POST /admin/users`). Someone already working at the store is a
   409. A new invite to the same email replaces the open one, so
   "Invite again" replaces a lost or expired link.
+- **The platform invites too** (owner, 2026-12-09: "user bana sake
+  store page k ander ... role aur email invitation"): the superadmin,
+  or staff with `sa_users` Edit, from the store's page
+  (`/superadmin/stores/{id}/invites`, list / send / cancel, rate
+  limited, superadmin-audited). Same invite, same rules: the store's
+  Admin or one of its saved roles, nobody types a password. Such an
+  invite says it is from "DineroBook" (`inviter_label`), on the
+  store's list, the person's Invites page and the email.
 - **The store never learns whether the email has a login:** the
   answer is the same either way.
 - **The token** is `secrets.token_urlsafe(32)`, stored only as its
-  sha256, single use, 7 days (`INVITE_DAYS`). It goes only into
-  the invite email, never into a log (a failed send logs the
+  sha256, single use, 3 days (`INVITE_DAYS`; owner, 2026-12-09). It
+  goes only into the invite email, never into a log (a failed send logs the
   path), and travels to the server in a POST body. Every invite
   email links to `/app/join?token=…`: the token is the proof that
   the person reads that mailbox.
@@ -817,10 +825,11 @@ tests: `tests/Modules/Auth/test_store_members.py`.
   one; accountants keep their linked logins, platform logins have
   no store. Every former owner login is one too (see "No owner
   role" below).
-- **Who adds one.** The person, by accepting the store's invite
-  ("Store invites" below). The superadmin's Add went (owner,
-  2026-12-06: "super admin k Ander store k Liya user bana rae woo
-  nahi banani"). The superadmin, or staff with `sa_users` update,
+- **Who adds one.** The person, by accepting an invite ("Store
+  invites" below), sent by the store or, from the store's page, by
+  the platform (owner, 2026-12-09). The superadmin never adds anyone
+  directly (owner, 2026-12-06: "super admin k Ander store k Liya user
+  bana rae woo nahi banani"). The superadmin, or staff with `sa_users` update,
   still lists, changes the role of and removes a member on the
   store's page (`/superadmin/stores/{id}/members`), audited; the
   store itself does the same on its Employees page

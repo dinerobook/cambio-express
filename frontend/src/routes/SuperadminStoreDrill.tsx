@@ -10,7 +10,8 @@ import {
   changeStoreMemberRole, removeStoreMember, storeMembersKey,
   useStoreMembers, assignStoreRole, createStoreRole, deleteStoreRole,
   storeRolesKey, updateStoreRole, useStoreRoles, unassignStoreRole,
-  deleteStoreUser,
+  deleteStoreUser, cancelStoreInvite, sendStoreInvite, storeInvitesKey,
+  useSuperadminStoreInvites,
   type StoreFeatureRow, type StoreRole,
   type SuperadminStoreMemberRow,
 } from "../api/superadmin";
@@ -21,6 +22,9 @@ import { clearStoreOverride, setStoreOverride } from "../api/featureFlags";
 import { canDo } from "../lib/access";
 import { startImpersonation } from "../lib/impersonation";
 import { choiceFromPick, pickFromChoice, type RolePick } from "../lib/rolePick";
+import { againBody, type StoreInviteRow } from "../api/invites";
+import { InviteModal } from "../components/InviteModal";
+import { InviteTable } from "../components/StoreInvites";
 import {
   Accordion, Alert, Button, Card, ConfirmDialog, DataTable, EmptyState,
   ErrorState, Field, Input, KpiCard, KpiGrid, Loading, Modal, MoneyInput,
@@ -1131,6 +1135,9 @@ function StoreUsersTab({ storeId, team, signInBusy, onSignInAs }: {
   // Deleting a person (owner, 2026-12-08): "Users" right on the page.
   const canDeleteUser = canDo("sa_users.update");
   const roleList = roles.data?.roles ?? [];
+  // Inviting someone (owner, 2026-12-09): email + the store's Admin or
+  // one of its roles; they accept, nobody types a password.
+  const [inviting, setInviting] = useState(false);
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: storeRolesKey(storeId) });
@@ -1260,6 +1267,11 @@ function StoreUsersTab({ storeId, team, signInBusy, onSignInAs }: {
 
   return (
     <div className={styles.stack}>
+      <div className={styles.tabToolbar}>
+        <Button size="sm" perm="sa_users.update" onClick={() => setInviting(true)}>
+          {t("invite.button")}
+        </Button>
+      </div>
       <Accordion
         defaultOpen
         title={t("saDrill.ownLogins", { count: fmtNumber(team.length) })}
@@ -1275,6 +1287,18 @@ function StoreUsersTab({ storeId, team, signInBusy, onSignInAs }: {
 
       {canDo("sa_users.read") && (
         <StoreMembersSection storeId={storeId} roleList={roleList} />
+      )}
+      {canDo("sa_users.read") && <StoreInvitesSection storeId={storeId} />}
+      {inviting && (
+        <InviteModal
+          onClose={() => setInviting(false)}
+          target={{
+            roles: roleList,
+            canGiveAdmin: true,
+            send: (body) => sendStoreInvite(storeId, body),
+            queryKey: storeInvitesKey(storeId),
+          }}
+        />
       )}
 
       <ConfirmDialog
@@ -1576,6 +1600,75 @@ function StoreMembersSection({ storeId, roleList }: {
         error={removeError}
         onConfirm={() => { void remove(); }}
         onCancel={() => setRemoving(null)}
+      />
+    </Accordion>
+  );
+}
+
+
+/** The store's open invites, from the store or the platform, with
+ *  Invite again and Cancel. Shown only while there is one. */
+function StoreInvitesSection({ storeId }: { storeId: number }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const toastApiError = useApiErrorToast();
+  const invites = useSuperadminStoreInvites(storeId);
+  const [busy, setBusy] = useState(false);
+  const [cancelRow, setCancelRow] = useState<StoreInviteRow | null>(null);
+
+  async function run(job: () => Promise<unknown>, done: string, failed: string) {
+    setBusy(true);
+    try {
+      await job();
+      toast({ message: done, tone: "success" });
+      void qc.invalidateQueries({ queryKey: storeInvitesKey(storeId) });
+    } catch (err) {
+      toastApiError(err, failed);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const rows = invites.data?.rows ?? [];
+  if (rows.length === 0) return null;
+  return (
+    <Accordion
+      defaultOpen
+      title={t("saDrill.invitesN", { count: fmtNumber(rows.length) })}
+      subtitle={t("saDrill.invitesHint")}
+    >
+      <InviteTable
+        rows={rows}
+        busy={busy}
+        perm="sa_users.update"
+        onAgain={(r) => {
+          void run(
+            () => sendStoreInvite(storeId, againBody(r)),
+            t("invite.sent", { email: r.email }),
+            t("invite.sendFailed"),
+          );
+        }}
+        onCancel={setCancelRow}
+      />
+      <ConfirmDialog
+        open={cancelRow != null}
+        title={t("invite.cancelTitle")}
+        message={t("invite.cancelBody", { email: cancelRow?.email ?? "" })}
+        confirmLabel={t("invite.cancel")}
+        confirmTone="danger"
+        busy={busy}
+        onConfirm={() => {
+          const row = cancelRow;
+          setCancelRow(null);
+          if (row) {
+            void run(
+              () => cancelStoreInvite(storeId, row.id),
+              t("invite.cancelled"), t("invite.cancelFailed"),
+            );
+          }
+        }}
+        onCancel={() => setCancelRow(null)}
       />
     </Accordion>
   );
