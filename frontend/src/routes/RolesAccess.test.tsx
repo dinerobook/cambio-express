@@ -36,6 +36,14 @@ const rolesResponse = {
       id: 2, name: "Nobody's role", member_count: 0, updated_at: null,
       matrix: { transfers: row({}), monthly: row({}), day_lock: row({}) },
     },
+    // Employee is an ordinary saved role (owner, 2026-12-08).
+    {
+      id: 3, name: "Employee", member_count: 0, updated_at: null,
+      matrix: {
+        transfers: row({ create: true, read: true }), monthly: row({}),
+        day_lock: row({ update: true }),
+      },
+    },
   ],
 };
 
@@ -61,7 +69,7 @@ const builtinResponse = {
 
 const usersResponse = {
   rows: [
-    // Follows the built-in Employee role.
+    // An employee login that follows no role yet.
     { id: 10, username: "amber", full_name: "Amber", role: "employee",
       is_active: true, has_custom_permissions: false, store_role_id: null },
     // In a saved role (overlay present, but owned by the role).
@@ -141,23 +149,28 @@ beforeEach(() => {
 });
 
 describe("Roles & access list", () => {
-  it("shows built-in and saved roles with who is in each", () => {
+  it("shows the built-in Admin and the saved roles with who is in each", () => {
     renderAt("/team/roles");
+    // Employee is a saved role now, not a built-in one.
     const employee = screen.getByText("Employee").closest("tr")!;
-    // Amber only: Ben is in a saved role, Carla has her own grid.
-    expect(within(employee).getByText("1 person")).toBeInTheDocument();
+    expect(within(employee).queryByText("Built-in")).not.toBeInTheDocument();
+    expect(within(employee).getByText("Delete")).toBeInTheDocument();
     const lead = screen.getByText("Shift lead").closest("tr")!;
     expect(within(lead).getByText("2 people")).toBeInTheDocument();
     expect(within(lead).getByText("1 of 3")).toBeInTheDocument();
   });
 
-  it("lists people with hand-set access so they aren't forgotten", () => {
+  it("lists people without a role so they aren't forgotten", () => {
     renderAt("/team/roles");
-    const section = screen.getByText("People with custom access")
+    const section = screen.getByText("People without a role")
       .closest("section") ?? document.body;
+    // Carla has a hand-set grid; Amber follows no role yet.
     expect(within(section).getByText("Carla")).toBeInTheDocument();
+    expect(within(section).getByText("Custom")).toBeInTheDocument();
+    expect(within(section).getByText("Amber")).toBeInTheDocument();
+    expect(within(section).getByText("No role")).toBeInTheDocument();
     expect(within(section).queryByText("Ben")).not.toBeInTheDocument();
-    expect(within(section).getByText("Save as role")).toBeInTheDocument();
+    expect(within(section).getAllByText("Save as role")).toHaveLength(2);
   });
 
   it("opens every role from its row; a built-in role has no Delete", () => {
@@ -249,7 +262,7 @@ describe("Editing a saved role", () => {
 // let employees edit a day without letting them re-open a locked one.
 describe("The Lock / unlock days switch", () => {
   it("is one box on the role, with no View / Create / Delete", async () => {
-    renderAt("/team/roles/employee");
+    renderAt("/team/roles/3");
     expect(
       await screen.findByLabelText("Edit — Lock / unlock days (Employee)"),
     ).toBeChecked();
@@ -262,14 +275,14 @@ describe("The Lock / unlock days switch", () => {
 
   it("turning it off for employees saves just that switch off", async () => {
     const user = userEvent.setup();
-    renderAt("/team/roles/employee");
+    renderAt("/team/roles/3");
     await user.click(
       await screen.findByLabelText("Edit — Lock / unlock days (Employee)"),
     );
     await user.click(screen.getByText("Save role"));
-    await waitFor(() => expect(saveBuiltinRole).toHaveBeenCalledTimes(1));
-    const [role, matrix] = saveBuiltinRole.mock.calls[0];
-    expect(role).toBe("employee");
+    await waitFor(() => expect(updateAccessRole).toHaveBeenCalledTimes(1));
+    const [roleId, { matrix }] = updateAccessRole.mock.calls[0];
+    expect(roleId).toBe(3);
     // No implied View on a switch; the other rows are untouched.
     expect(matrix.day_lock).toEqual(row({}));
     expect(matrix.transfers).toEqual(row({ create: true, read: true }));
@@ -314,15 +327,14 @@ describe("The Lock / unlock days switch", () => {
 describe("Roles & access in Spanish", () => {
   beforeEach(() => { setLanguage("es"); });
   const P = ["roles.", "roleEdit.", "perm.", "common.", "role.", "userForm."];
-  // The fixture's saved roles are named "Shift lead" and "Nobody's
-  // role": typed names, which stay as typed in every language.
+  // The fixture's saved roles are named "Shift lead", "Nobody's
+  // role" and "Employee": a saved role's name is data, which stays as
+  // typed in every language (a store renames its starter roles).
   const leftovers = () => englishLeftovers(document.body, P)
-    .filter((w) => !["Shift lead", "role"].includes(w));
+    .filter((w) => !["Shift lead", "role", "Employee"].includes(w));
 
   it("lists the roles with Spanish names and counts", () => {
     renderAt("/team/roles");
-    const employee = screen.getByText("Empleado").closest("tr")!;
-    expect(within(employee).getByText("1 persona")).toBeInTheDocument();
     const lead = screen.getByText("Shift lead").closest("tr")!;
     expect(within(lead).getByText("2 personas")).toBeInTheDocument();
     expect(within(lead).getByText("1 de 3")).toBeInTheDocument();

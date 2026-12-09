@@ -1027,8 +1027,7 @@
           "assignable_roles": {
             "default": [
               "admin",
-              "employee",
-              "accountant"
+              "employee"
             ],
             "items": {
               "type": "string"
@@ -33001,7 +33000,7 @@
     },
     "/auth/my-stores": {
       "get": {
-        "description": "The stores this login can switch into \u2014 feeds the Switch\nStore popup (name + address search happens client-side).\n\nAn accountant gets the stores their sign-in is linked to\n(``Services/linked_logins.py``); a store admin or employee their\nown store and the stores they are a member of. The current one is\nincluded; one row means there is nothing to switch to. Any other\nlogin (the platform's) has no stores to switch between: 403.",
+        "description": "The stores this login can switch into \u2014 feeds the Switch\nStore popup (name + address search happens client-side).\n\nA store admin or employee gets their own store and the stores\nthey are a member of; a non-Admin login also the stores its\nsign-in is linked to (``Services/linked_logins.py``, how\naccountants work). The current one is included; one row means\nthere is nothing to switch to. Any other login (the platform's)\nhas no stores to switch between: 403.",
         "operationId": "my_stores_route_auth_my_stores_get",
         "parameters": [
           {
@@ -34351,7 +34350,7 @@
     },
     "/auth/switch-store": {
       "post": {
-        "description": "Enter another store. An accountant switches to their own login\nat that store (``_accountant_switch_store``); a store admin or\nemployee gets a token for the same login with the role they hold\nthere (``_member_switch_store``). Any other login: 403.",
+        "description": "Enter another store. A store admin or employee gets a token\nfor the same login with the role they hold there\n(``_member_switch_store``); a non-Admin login whose sign-in is\nlinked to its own login at that store switches to that login\n(``_linked_switch_store``). Any other login: 403.",
         "operationId": "switch_store_route_auth_switch_store_post",
         "parameters": [
           {

@@ -105,8 +105,9 @@ def test_store_roles_and_the_team_row_wearing_one(client, h):
     assert given == {"user_id": emp_id, "store_role_id": role_id,
                      "store_role_name": "Teller"}
     listed = client.get(f"{SA}/stores/{sid}/roles", headers=h).json()
-    assert listed["roles"][0]["member_count"] == 1
-    assert listed["roles"][0]["matrix"]["transfers"]["read"] is True
+    mine = next(r for r in listed["roles"] if r["id"] == role_id)
+    assert mine["member_count"] == 1
+    assert mine["matrix"]["transfers"]["read"] is True
     assert listed["admin_grants"] and listed["resources"] and listed["actions"]
     edited = client.put(f"{SA}/stores/{sid}/roles/{role_id}", headers=h,
                         json={"matrix": {"transfers": {"read": True,

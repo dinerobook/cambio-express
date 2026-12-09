@@ -181,11 +181,17 @@ describe("Data export for an accountant", () => {
 });
 
 describe("adding an accountant on Team", () => {
+  // Accountant is an ordinary store role since 2026-12-08: it is picked
+  // from the one Role picker like any other, and sent as store_role_id.
+  const ACCOUNTANT = { id: 7, name: "Accountant", member_count: 0, matrix: {
+    reports: { create: false, read: true, update: false, delete: false },
+    monthly: { create: false, read: true, update: false, delete: false },
+  } };
   function routes(assignable: string[]) {
     return {
       "GET /api/v2/admin/users": { body: { rows: [], assignable_roles: assignable } },
       "GET /api/v2/auth/session-status": { body: {} },
-      "GET /api/v2/admin/roles": { body: { resources: [], actions: [], roles: [] } },
+      "GET /api/v2/admin/roles": { body: { resources: ["reports", "monthly"], actions: ["create", "read", "update", "delete"], roles: [ACCOUNTANT] } },
       "GET /api/v2/admin/store-permissions": {
         body: { roles: [], editable_roles: [], resources: [], actions: [], matrix: {}, has_overrides: [] },
       },
@@ -194,35 +200,41 @@ describe("adding an accountant on Team", () => {
     };
   }
 
-  it("an admin picks Accountant, sees what it means, and no access grid is sent", async () => {
-    const calls = mockFetch(routes(["admin", "employee", "accountant"]));
+  it("an admin picks the Accountant role and it is sent as the store role", async () => {
+    const calls = mockFetch(routes(["admin", "employee"]));
     const user = userEvent.setup();
     renderRouteWithGuard(<AdminUserForm />, { path: "/admin/users/new" });
     await user.type(await screen.findByLabelText(/^Email/), "cpa@example.com");
     // Every new login has a name (owner, 2026-12-06).
     await user.type(screen.getByLabelText(/^Full name/), "Pat Books");
     await user.type(screen.getByLabelText(/^Password/), "ledger-pass-1");
-    const picker = screen.getByLabelText(/^Account type/);
-    await screen.findByRole("option", { name: "Accountant (view only)" });
-    await user.selectOptions(picker, "accountant");
-    expect(screen.getByText(/View only: reports, the monthly P&L and the tax pack/)).toBeInTheDocument();
-    // The access picker and module filter do not apply to a fixed role.
-    expect(screen.queryByLabelText("Role")).toBeNull();
-    expect(screen.queryByText("Module access")).toBeNull();
+    const picker = screen.getByLabelText(/^Role/);
+    await screen.findByRole("option", { name: "Accountant" });
+    await user.selectOptions(picker, "saved:7");
     await user.click(screen.getByRole("button", { name: "Create user" }));
     expect(await screen.findByText("Navigated to /employees")).toBeInTheDocument();
     const body = callsTo(calls, "POST /api/v2/admin/users")[0].body as Record<string, unknown>;
-    expect(body).toMatchObject({ email: "cpa@example.com", role: "accountant", module_access: null });
+    expect(body).toMatchObject({ email: "cpa@example.com", role: "employee", store_role_id: 7 });
     expect(body).not.toHaveProperty("permissions");
-    expect(body).not.toHaveProperty("store_role_id");
   });
 
-  it("is not offered to someone who may not hand it out", async () => {
+  it("asks for a role before a new login is made", async () => {
+    const calls = mockFetch(routes(["admin", "employee"]));
+    const user = userEvent.setup();
+    renderRouteWithGuard(<AdminUserForm />, { path: "/admin/users/new" });
+    await user.type(await screen.findByLabelText(/^Email/), "cpa@example.com");
+    await user.type(screen.getByLabelText(/^Full name/), "Pat Books");
+    await user.type(screen.getByLabelText(/^Password/), "ledger-pass-1");
+    await user.click(screen.getByRole("button", { name: "Create user" }));
+    expect(await screen.findAllByText("Choose a role")).not.toHaveLength(0);
+    expect(callsTo(calls, "POST /api/v2/admin/users")).toHaveLength(0);
+  });
+
+  it("offers Admin only to someone who may hand it out", async () => {
     mockFetch(routes(["employee"]));
     renderRouteWithGuard(<AdminUserForm />, { path: "/admin/users/new" });
-    const picker = await screen.findByLabelText(/^Account type/);
-    await screen.findByRole("option", { name: "Employee" });
-    expect(within(picker).queryByRole("option", { name: "Accountant (view only)" })).toBeNull();
+    const picker = await screen.findByLabelText(/^Role/);
+    await screen.findByRole("option", { name: "Accountant" });
+    expect(within(picker).queryByRole("option", { name: "Admin (full access)" })).toBeNull();
   });
 });
-

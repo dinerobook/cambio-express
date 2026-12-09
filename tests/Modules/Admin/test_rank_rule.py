@@ -303,7 +303,7 @@ def test_rank_helpers():
     assert can_manage(employee, "employee") is True
     assert can_manage(employee, "") is True  # a malformed row is cleanable
     assert assignable_roles(employee) == ["employee"]
-    assert assignable_roles(admin) == ["admin", "employee", "accountant"]
+    assert assignable_roles(admin) == ["admin", "employee"]
     assert can_assign_role(employee, "admin") is False
     assert can_assign_role(admin, "owner") is False
     assert can_assign_role(admin, "superadmin") is False

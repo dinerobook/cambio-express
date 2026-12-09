@@ -12,8 +12,9 @@ Validation rules (kept in sync with the legacy form):
   - password (on create): required, ≥1 char. Hashed via
     `User.set_password` — never stored raw.
   - password (on update): omit / blank to keep the current hash.
-  - role: must be 'admin', 'employee' or 'accountant' (view-only
-    bookkeeper with fixed access). Other values rejected.
+  - role: must be 'admin' or 'employee'. What an employee login may
+    do comes from its store role (Employee, Accountant, any other)
+    or its own grid; Accountant is no longer an account type.
   - full_name: optional, ≤120 chars (trimmed).
   - is_active: PATCH-only; flipping False on yourself is blocked
     by the controller (`require_not_self`) — see the self-edit
@@ -29,7 +30,9 @@ from api.Modules.Admin.Models import User
 from api.Modules.Billing.Services.feature_flags import MODULE_FLAG_KEYS
 
 
-VALID_ROLES = ("admin", "employee", "accountant")
+# Accountant is a store role an employee login holds, no longer an
+# account type (owner, 2026-12-08: Admin Services/starter_roles.py).
+VALID_ROLES = ("admin", "employee")
 
 # PATCH sentinel for update_store_user's module_access: "caller
 # didn't send the field" is distinct from "caller sent null"
@@ -117,7 +120,7 @@ def create_store_user(
 
     role = (role or "employee").strip()
     if role not in VALID_ROLES:
-        raise ValueError("Role must be 'admin', 'employee' or 'accountant'.")
+        raise ValueError("Role must be 'admin' or 'employee'.")
 
     full_name = who.full_name
 
@@ -196,7 +199,7 @@ def update_store_user(
     if role is not None:
         role_clean = (role or "").strip()
         if role_clean not in VALID_ROLES:
-            raise ValueError("Role must be 'admin', 'employee' or 'accountant'.")
+            raise ValueError("Role must be 'admin' or 'employee'.")
         if (
             actor_id is not None
             and user.id == actor_id

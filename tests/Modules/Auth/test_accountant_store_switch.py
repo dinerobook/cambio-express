@@ -148,7 +148,7 @@ def test_each_switch_is_audited_at_the_store_entered(client):
     with db_session():
         rows = (
             db.session.query(OperatorAuditLog)
-              .filter_by(store_id=b, action="accountant_switch_store")
+              .filter_by(store_id=b, action="linked_switch_store")
               .all()
         )
         assert len(rows) == 1
@@ -194,9 +194,11 @@ def test_a_login_with_another_password_is_not_linked(client):
     assert _switch(client, token, b).status_code == 404
 
 
-def test_only_accountant_logins_are_linked(client):
-    """An admin or employee login with the same e-mail and password
-    is never reachable from the accountant's switch."""
+def test_only_non_admin_logins_are_linked(client):
+    """An admin login with the same e-mail and password is never
+    reachable from the switch. An employee login is: Accountant is an
+    ordinary store role since 2026-12-08, so the link is between a
+    store's non-Admin logins, whatever role they hold."""
     a = _store("lnk-role-a", "Alpha")
     b = _store("lnk-role-b", "Beta")
     c = _store("lnk-role-c", "Gamma")
@@ -204,9 +206,9 @@ def test_only_accountant_logins_are_linked(client):
     _user(b, role="admin")
     _user(c, role="employee")
     token = _sign_in(client, a)["access_token"]
-    assert set(_my_stores(client, token)) == {a}
+    assert set(_my_stores(client, token)) == {a, c}
     assert _switch(client, token, b).status_code == 404
-    assert _switch(client, token, c).status_code == 404
+    assert _switch(client, token, c).status_code == 200
 
 
 def test_signing_in_as_admin_links_nothing(client):
@@ -249,8 +251,9 @@ def test_a_token_without_a_session_cannot_switch(client):
                        headers=_auth(sa), json={})
     assert resp.status_code == 200, resp.get_data(as_text=True)
     imp = resp.get_json()["token"]
-    assert set(_my_stores(client, imp)) == set()
-    assert _switch(client, imp, b).status_code == 404
+    # Nothing linked: no stores to switch between.
+    assert client.get("/api/v2/auth/my-stores", headers=_auth(imp)).status_code == 403
+    assert _switch(client, imp, b).status_code in (403, 404)
 
 
 def test_accountant_cannot_add_a_store(client):

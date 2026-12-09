@@ -1239,11 +1239,12 @@ export interface paths {
          * @description The stores this login can switch into — feeds the Switch
          *     Store popup (name + address search happens client-side).
          *
-         *     An accountant gets the stores their sign-in is linked to
-         *     (``Services/linked_logins.py``); a store admin or employee their
-         *     own store and the stores they are a member of. The current one is
-         *     included; one row means there is nothing to switch to. Any other
-         *     login (the platform's) has no stores to switch between: 403.
+         *     A store admin or employee gets their own store and the stores
+         *     they are a member of; a non-Admin login also the stores its
+         *     sign-in is linked to (``Services/linked_logins.py``, how
+         *     accountants work). The current one is included; one row means
+         *     there is nothing to switch to. Any other login (the platform's)
+         *     has no stores to switch between: 403.
          */
         get: operations["my_stores_route_auth_my_stores_get"];
         put?: never;
@@ -1747,10 +1748,11 @@ export interface paths {
         put?: never;
         /**
          * Switch Store Route
-         * @description Enter another store. An accountant switches to their own login
-         *     at that store (``_accountant_switch_store``); a store admin or
-         *     employee gets a token for the same login with the role they hold
-         *     there (``_member_switch_store``). Any other login: 403.
+         * @description Enter another store. A store admin or employee gets a token
+         *     for the same login with the role they hold there
+         *     (``_member_switch_store``); a non-Admin login whose sign-in is
+         *     linked to its own login at that store switches to that login
+         *     (``_linked_switch_store``). Any other login: 403.
          */
         post: operations["switch_store_route_auth_switch_store_post"];
         delete?: never;
@@ -7770,8 +7772,7 @@ export interface components {
              * Assignable Roles
              * @default [
              *       "admin",
-             *       "employee",
-             *       "accountant"
+             *       "employee"
              *     ]
              */
             assignable_roles: string[];

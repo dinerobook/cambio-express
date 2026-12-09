@@ -240,11 +240,13 @@ always lands in it. Its pages are titled by their `CHECK_NAV` title
 and their trail starts with the app's name. Never put a separate
 app's pages back into `NAV`: the MSB group carries ONE link that opens
 the app ("Check cashing"), and nothing else of it.
-The view-only **Accountant** sees only the pages in `ACCOUNTANT_PAGES`
-(`src/lib/access.ts`), lands on MSB reports (`homePathFor`), and its
-Reports menu carries Monthly P&L and Data export (it has no
-dashboard). A page for accountants needs a line there AND on the
-server's list (`api/Core/Permissions/accountant.py`). Moving between
+Accountant is an ordinary store role (owner, 2026-12-08): its holders
+are `employee` logins and see what its boxes open (Reports, Monthly
+P&L, Data export; no dashboard box, so they land on the first page
+they may open, `homePathFor`). `ACCOUNTANT_PAGES` stays only for a
+leftover `role="accountant"` login. The user form has ONE Role
+picker: Admin, the store's roles, or access for this one person
+(a new login must choose). Moving between
 stores is the ONE shared Switch Store popup (`SwitchStoreModal`) for
 accountants and store members alike; the accountant's chip shows only
 once their sign-in is linked to two or more stores, and a store

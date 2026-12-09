@@ -253,6 +253,28 @@ export default function AdminUserForm() {
     });
   }
 
+  // The one Role picker's value: "admin", a saved role, "custom", or
+  // "" for a login that follows no role yet (only shown while it is
+  // the current state; a new login must choose).
+  const pick: string = draft.role === "admin"
+    ? "admin"
+    : draft.access === "role" ? "" : draft.access;
+
+  function pickRole(value: string) {
+    if (fieldErrors.role) {
+      setFieldErrors((e) => {
+        const next = { ...e }; delete next.role; return next;
+      });
+    }
+    if (value === "admin") {
+      setDraft((d) => ({ ...d, role: "admin", access: "role", perm: null }));
+      return;
+    }
+    if (value === "") return;
+    setDraft((d) => ({ ...d, role: "employee" }));
+    setAccess(value as AccessMode);
+  }
+
   function togglePerm(resource: string, action: string) {
     setDraft((d) => {
       if (!d.perm) return d;
@@ -309,6 +331,9 @@ export default function AdminUserForm() {
       },
       { edit: isEdit, emailLocked: isEdit },
     );
+    if (!isEdit && pick === "") {
+      (local as Record<string, string>).role = t("userForm.chooseRole");
+    }
     if (Object.keys(local).length) {
       setFieldErrors(local as Record<string, string>);
       setServerError(null);
@@ -318,17 +343,14 @@ export default function AdminUserForm() {
     setServerError(null);
     setFieldErrors({});
     try {
-      // An accountant's access is fixed on the server: no module
-      // filter, no saved role, no custom grid is sent for them.
-      const isAccountant = draft.role === "accountant";
-      const moduleAccess = draft.restrict && !isAccountant ? draft.modules : null;
-      const savedRole = isAccountant ? null : savedRoleId(draft.access);
+      const moduleAccess = draft.restrict ? draft.modules : null;
+      const savedRole = savedRoleId(draft.access);
       // A saved role is applied through the role endpoint. Sending
       // its matrix to the per-user overlay route instead would
       // immediately DETACH the user from the role they were just
       // put in (R-3's hand-edit rule).
-      const wantsCustom = !isAccountant
-        && savedRole == null && draft.access !== "role" && draft.perm != null;
+      const wantsCustom =
+        savedRole == null && draft.access !== "role" && draft.perm != null;
       if (isEdit) {
         const body: AdminUserUpdateBody = {
           full_name: draft.full_name,
@@ -342,12 +364,10 @@ export default function AdminUserForm() {
         // Custom access saves through the R-1 overlay endpoints —
         // only when it actually changed (each write revokes the
         // user's sessions, so no-op saves shouldn't log them out).
-        // Moving someone to Accountant clears their saved role and
-        // custom access on the server in the same save.
-        if (!isSelf && !isAccountant && savedRole !== savedRoleId(baseline.access)) {
+        if (!isSelf && savedRole !== savedRoleId(baseline.access)) {
           await assignAccessRole(uid, savedRole);
         }
-        if (!isSelf && !isAccountant && savedRole == null) {
+        if (!isSelf && savedRole == null) {
           const hadCustom =
             baseline.access !== "role"
             && savedRoleId(baseline.access) == null;
@@ -440,86 +460,63 @@ export default function AdminUserForm() {
             signInName={draft.username}
           />
 
+          {/* ONE picker (owner, 2026-12-08): the store's Admin, one of
+              the store's roles (Employee, Accountant and any it made)
+              or access for this one person. What the person may do
+              comes from the role's boxes, whatever it is called. */}
           <Field
-            label={t("userForm.accountType")}
+            label={t("employee.role")}
             required
             error={fieldErrors.role}
             hint={
               isSelf ? t("userForm.selfRole")
                 : isLastAdmin ? t("userForm.lastAdmin")
-                  : undefined
+                  : t("userForm.roleHint")
             }
           >
-            <Select
-              value={draft.role}
-              onChange={(e) => set("role", e.target.value)}
-              disabled={busy || isSelf || isLastAdmin}
-            >
-              {assignableRoles.includes("employee") && (
-                <option value="employee">{t("role.employee")}</option>
-              )}
-              {assignableRoles.includes("admin") && (
-                <option value="admin">{t("userForm.adminFull")}</option>
-              )}
-              {(assignableRoles.includes("accountant") || draft.role === "accountant") && (
-                <option value="accountant">{t("userForm.accountantViewOnly")}</option>
-              )}
-            </Select>
-          </Field>
-
-          {draft.role === "accountant" && (
-            <Alert tone="info">
-              {t("userForm.accountantNote")}
-            </Alert>
-          )}
-
-          {!isSelf && draft.role !== "accountant" && (
-            <Field
-              label={t("employee.role")}
-              hint={t("userForm.roleHint")}
-            >
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-                <Select
-                  value={draft.access}
-                  onChange={(e) => setAccess(e.target.value as AccessMode)}
-                  disabled={busy}
-                >
-                  <option value="role">
-                    {draft.role === "admin" ? t("userForm.adminBuiltin") : t("userForm.employeeBuiltin")}
-                  </option>
-                  {(accessRoles.data?.roles ?? []).length > 0 && (
-                    <optgroup label={t("userForm.yourRoles")}>
-                      {(accessRoles.data?.roles ?? []).map((r) => (
-                        <option key={r.id} value={`saved:${r.id}`}>
-                          {r.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  <option value="custom">{t("userForm.customOnly")}</option>
-                </Select>
-                {draft.access !== "custom" && (
-                  <RoleSummary
-                    name={
-                      savedRoleId(draft.access) != null
-                        ? accessRoles.data?.roles.find(
-                            (r) => r.id === savedRoleId(draft.access),
-                          )?.name
-                        : roleLabel(draft.role === "admin" ? "admin" : "employee")
-                    }
-                    to={
-                      savedRoleId(draft.access) != null
-                        ? `/team/roles/${savedRoleId(draft.access)}`
-                        : `/team/roles/${draft.role === "admin" ? "admin" : "employee"}`
-                    }
-                    granted={areasGranted(
-                      savedRoleId(draft.access) != null
-                        ? draft.perm ?? undefined
-                        : storePerms.data?.matrix[draft.role],
-                    )}
-                    total={resources.length}
-                  />
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+              <Select
+                value={pick}
+                onChange={(e) => pickRole(e.target.value)}
+                disabled={busy || isSelf || isLastAdmin}
+              >
+                {pick === "" && <option value="">{t("userForm.chooseRole")}</option>}
+                {(assignableRoles.includes("admin") || draft.role === "admin") && (
+                  <option value="admin">{t("userForm.adminFull")}</option>
                 )}
+                {(accessRoles.data?.roles ?? []).length > 0 && (
+                  <optgroup label={t("userForm.yourRoles")}>
+                    {(accessRoles.data?.roles ?? []).map((r) => (
+                      <option key={r.id} value={`saved:${r.id}`}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <option value="custom">{t("userForm.customOnly")}</option>
+              </Select>
+              {pick !== "" && pick !== "custom" && (
+                <RoleSummary
+                  name={
+                    savedRoleId(draft.access) != null
+                      ? accessRoles.data?.roles.find(
+                          (r) => r.id === savedRoleId(draft.access),
+                        )?.name
+                      : roleLabel("admin")
+                  }
+                  to={
+                    savedRoleId(draft.access) != null
+                      ? `/team/roles/${savedRoleId(draft.access)}`
+                      : "/team/roles/admin"
+                  }
+                  granted={areasGranted(
+                    savedRoleId(draft.access) != null
+                      ? draft.perm ?? undefined
+                      : storePerms.data?.matrix.admin,
+                  )}
+                  total={resources.length}
+                />
+              )}
                 {draft.access !== "role" && draft.perm
                   && modulesOffForGrants(draft.perm, session.data?.features)
                     .map((flag) => (
@@ -546,11 +543,9 @@ export default function AdminUserForm() {
                     />
                   </>
                 )}
-              </div>
-            </Field>
-          )}
+            </div>
+          </Field>
 
-          {draft.role !== "accountant" && (
           <Field
             label={t("userForm.moduleAccess")}
             error={fieldErrors.module_access}
@@ -589,8 +584,6 @@ export default function AdminUserForm() {
               )}
             </div>
           </Field>
-          )}
-
 
           {isEdit && (
             <Field

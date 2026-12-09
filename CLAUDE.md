@@ -161,9 +161,13 @@ is in the file named after the arrow.
 18. **The rank rule and the live principal** — every route that changes
     another person's role, password, active flag or access goes through
     `api/Core/Permissions/ranks.py`; `get_principal` checks the DB on
-    every request. The view-only **Accountant** role has fixed grants
-    and a route list checked in `get_principal`; a new route is
-    refused to it until listed in `api/Core/Permissions/accountant.py`.
+    every request. The only built-in roles are the platform's
+    Superadmin and the store's Admin; Employee, Accountant and every
+    other store role are ordinary saved roles (made, edited, deleted
+    when unassigned), and an employee given Users manages only people
+    within their own boxes. A leftover `accountant` login keeps its
+    route list (`api/Core/Permissions/accountant.py`) until none is
+    left.
     Every store capability is its own permission box, never a role
     check or a broader area, and nobody at a store is given a box
     the store's Admin does not hold (Auth INVARIANTS). Access comes

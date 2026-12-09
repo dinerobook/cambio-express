@@ -17,7 +17,9 @@ function routes(extra: Record<string, MockHandler> = {}) {
   return {
     "GET /api/v2/admin/users": { body: { rows: [] } },
     "GET /api/v2/auth/session-status": { body: {} },
-    "GET /api/v2/admin/roles": { body: { resources: [], actions: [], roles: [] } },
+    "GET /api/v2/admin/roles": { body: { resources: [], actions: [], roles: [
+      { id: 5, name: "Employee", member_count: 0, matrix: {} },
+    ] } },
     "GET /api/v2/admin/store-permissions": {
       body: { roles: [], editable_roles: [], resources: [], actions: [], matrix: {}, has_overrides: [] },
     },
@@ -35,6 +37,9 @@ async function fill(user: ReturnType<typeof userEvent.setup>) {
   await user.type(await screen.findByLabelText(/^Email/), "luis@example.com");
   await user.type(screen.getByLabelText(/^Full name/), "Luis Paz");
   await user.type(screen.getByLabelText(/^Password/), "s3cret-pass");
+  // A new login needs a role (owner, 2026-12-08).
+  await screen.findByRole("option", { name: "Employee" });
+  await user.selectOptions(screen.getByLabelText(/^Role/), "saved:5");
 }
 
 describe("AdminUserForm — new login", () => {
@@ -52,6 +57,7 @@ describe("AdminUserForm — new login", () => {
     const body = callsTo(calls, "POST /api/v2/admin/users")[0].body as Record<string, unknown>;
     expect(body).toMatchObject({
       email: "luis@example.com", full_name: "Luis Paz", password: "s3cret-pass",
+      role: "employee", store_role_id: 5,
     });
   });
 
@@ -83,22 +89,18 @@ describe("AdminUserForm — new login", () => {
 });
 
 describe("AdminUserForm in Spanish", () => {
-  it("shows the new-login form and the accountant note in Spanish", async () => {
+  it("shows the new-login form and its Role picker in Spanish", async () => {
     setLanguage("es");
     mockFetch(routes({
       "GET /api/v2/admin/users": {
-        body: { rows: [], assignable_roles: ["admin", "employee", "accountant"] },
+        body: { rows: [], assignable_roles: ["admin", "employee"] },
       },
     }));
-    const user = userEvent.setup();
     renderNew();
     expect(await screen.findByRole("heading", { name: "Agregar acceso" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Administrador (acceso total)" })).toHaveValue("admin");
-    expect(englishLeftovers(document.body, ["userForm.", "loginFields.", "common.", "role."])).toEqual([]);
-    expect(await screen.findByRole("option", { name: "Contador (solo lectura)" }))
-      .toHaveValue("accountant");
-    await user.selectOptions(screen.getByLabelText(/^Tipo de cuenta/), "accountant");
-    expect(screen.getByText(/^Solo lectura: reportes/)).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Elija un rol" })).toHaveValue("");
+    expect(await screen.findByRole("group", { name: "Roles de esta tienda" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["userForm.", "loginFields.", "common.", "role."])).toEqual([]);
   });
 });
@@ -121,7 +123,7 @@ describe("AdminUserForm — the store's only Admin", () => {
       path: "/admin/users/:uid/edit", at: "/admin/users/7/edit",
     });
     expect(await screen.findByDisplayValue("Boss")).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Account type/)).toBeDisabled();
+    expect(screen.getByLabelText(/^Role/)).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: "Account is active" })).toBeDisabled();
     expect(screen.getAllByText(/This is the store's only Admin\./).length)
       .toBeGreaterThan(0);

@@ -73,19 +73,29 @@ def _accountant(client, store_id: int) -> tuple[int, str]:
 # ── grant ───────────────────────────────────────────────────
 
 
+def _accountant_role_id(store_id: int) -> int:
+    from api.Modules.Tenancy.Models import StoreRole
+    with db_session():
+        return int(db.session.query(StoreRole.id).filter_by(
+            store_id=store_id, name="Accountant").scalar())
+
+
 def test_admin_adds_an_accountant_who_can_sign_in(client, test_store_id):
+    """Accountant is an ordinary store role since 2026-12-08: an
+    employee login holding it, with the same view-only boxes."""
     admin = login_admin(client, test_store_id)
     roster = client.get("/api/v2/admin/users", headers=_auth(admin)).get_json()
-    assert "accountant" in roster["assignable_roles"]
+    assert "accountant" not in roster["assignable_roles"]
 
     resp = client.post(
         "/api/v2/admin/users",
         json={"email": ACC_EMAIL, "password": ACC_PW,
-              "full_name": "Our CPA", "role": "accountant"},
+              "full_name": "Our CPA", "role": "employee",
+              "store_role_id": _accountant_role_id(test_store_id)},
         headers=_auth(admin),
     )
     assert resp.status_code == 201, resp.get_data(as_text=True)
-    assert resp.get_json()["role"] == "accountant"
+    assert resp.get_json()["role"] == "employee"
 
     token = _login(client, test_store_id)
     status = client.get("/api/v2/auth/session-status", headers=_auth(token))
@@ -350,26 +360,16 @@ def test_custom_access_and_saved_roles_are_refused_for_accountants(client, test_
     assert resp.status_code == 422
 
 
-def test_making_someone_an_accountant_drops_their_custom_access(client, test_store_id):
-    from api.Core.Permissions import user_has_custom_permissions
-    from api.Modules.Tenancy.Models import User
+def test_accountant_is_no_longer_an_account_type(client, test_store_id):
+    """Nobody is MADE an accountant login any more: the Accountant role
+    is given instead (owner, 2026-12-08)."""
     admin = login_admin(client, test_store_id)
     uid = _make_user(test_store_id, "clerk@books.example", "employee")
-    resp = client.put(
-        f"/api/v2/admin/users/{uid}/permissions",
-        json={"matrix": {"daily_book": {"read": True, "update": True}}},
-        headers=_auth(admin),
-    )
-    assert resp.status_code == 200
-    assert user_has_custom_permissions(uid, test_store_id)
     resp = client.patch(
         f"/api/v2/admin/users/{uid}", json={"role": "accountant"},
         headers=_auth(admin),
     )
-    assert resp.status_code == 200, resp.get_data(as_text=True)
-    assert not user_has_custom_permissions(uid, test_store_id)
-    with db_session():
-        assert db.session.get(User, uid).store_role_id is None
+    assert resp.status_code == 422
 
 
 # ── rank rule ───────────────────────────────────────────────
@@ -386,13 +386,16 @@ def _team_employee(client, store_id: int) -> str:
 
 
 def test_an_employee_with_team_access_cannot_add_an_accountant(client, test_store_id):
+    """The Accountant role gives Reports, which the team lead does not
+    hold: they cannot hand it out (the grant ceiling)."""
     lead = _team_employee(client, test_store_id)
     roster = client.get("/api/v2/admin/users", headers=_auth(lead)).get_json()
     assert roster["assignable_roles"] == ["employee"]
     resp = client.post(
         "/api/v2/admin/users",
         json={"email": ACC_EMAIL, "password": ACC_PW,
-              "full_name": "Our CPA", "role": "accountant"},
+              "full_name": "Our CPA", "role": "employee",
+              "store_role_id": _accountant_role_id(test_store_id)},
         headers=_auth(lead),
     )
     assert resp.status_code == 403
@@ -406,13 +409,13 @@ def test_an_employee_with_team_access_cannot_touch_an_accountant(client, test_st
             f"/api/v2/admin/users/{uid}", json=body, headers=_auth(lead),
         )
         assert resp.status_code == 403, body
-    # Nor promote a colleague into one.
+    # Nor promote a colleague into one (no longer an account type).
     emp = _make_user(test_store_id, "clerk@books.example", "employee")
     resp = client.patch(
         f"/api/v2/admin/users/{emp}", json={"role": "accountant"},
         headers=_auth(lead),
     )
-    assert resp.status_code == 403
+    assert resp.status_code in (403, 422)
 
 
 def test_rank_helpers():
@@ -424,7 +427,7 @@ def test_rank_helpers():
     accountant = {"role": "accountant", "sub": "3", "store_id": 1}
     assert can_manage(admin, "accountant")
     assert not can_manage(employee, "accountant")
-    assert "accountant" in assignable_roles(admin)
+    assert "accountant" not in assignable_roles(admin)
     assert assignable_roles(employee) == ["employee"]
     # An accountant manages nobody and hands out nothing.
     assert assignable_roles(accountant) == []

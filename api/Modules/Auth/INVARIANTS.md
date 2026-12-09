@@ -604,9 +604,44 @@ there is no Casbin row and nothing baked in the token that matters.
 - Tests: `tests/Modules/Staff/test_staff.py`.
 
 
-## The `accountant` store role — fixed, view-only, two locks
+## Built-in roles: Superadmin and Admin only (2026-12-08)
 
-The store's bookkeeper or CPA (idea D1, 2026-11-04). A normal
+The owner: "built in jo hongay woo ek toh platform ka super admin
+honga aur store ka admin" and "superadmin aur admin ko chor k sare
+role CRUD ho sakte ha". Code: `Admin/Services/starter_roles.py`;
+tests: `tests/Modules/Admin/test_employee_accountant_roles.py`.
+
+- **Every store has an Employee and an Accountant role**, ordinary
+  saved roles (`StoreRole`): edited and deleted like any other once
+  nobody holds them. A new store gets both (`seed_starter_roles`,
+  from signup and the superadmin's Add store).
+- **The one-time move** (boot, marker `store_roles:employee_accountant`):
+  Employee = what the store's Employee row gave; Accountant =
+  `reports.read` + `monthly.read`. Every employee who followed the
+  row gets Employee; every `accountant` login becomes an `employee`
+  login holding Accountant. Custom access stays as it was. Nobody's
+  boxes change and no session is revoked: an accountant's old token
+  gets one 401 and the silent refresh mints the new role. A store
+  role already called Employee / Accountant that gives something
+  else is left alone and the new one is "... (standard)".
+- **`User.role` is now only `admin` or `employee`** for a store login
+  (`VALID_ROLES`, `ASSIGNABLE_ROLES`). A new `employee` login needs a
+  store role or its own grid (422 "Choose a role."). Made an Admin,
+  the person's role and grid go (the Admin follows the modules).
+- **Rank by box.** An employee-rank actor manages only people whose
+  boxes are all boxes they hold (`ranks.target_beyond_reach`, in
+  `_require_can_manage` / `_can_manage`): otherwise Users Edit could
+  reset a bookkeeper's password and read Reports. This replaces the
+  accountant's Admin-rank rule for every role.
+- **The Employee row** (store-permissions `employee`) still answers
+  for an employee login with no role and no grid, but no screen
+  offers it any more; Roles & access lists such people under
+  "People without a role".
+
+## The `accountant` store role — leftover logins only
+
+Kept until no `role="accountant"` login is left (the move above
+converts them at boot). The store's bookkeeper or CPA (idea D1, 2026-11-04). A normal
 per-store `User` row with `role="accountant"`; several stores =
 one login per store (each store's admin adds it),
 the sign-in store picker chooses, and the in-app switch moves
@@ -638,10 +673,13 @@ EVERY route, revoke, store isolation, rank rule) and
 - **Scope.** `authorize_store_ids` treats an accountant like an
   employee: the token's store only.
 
-### Linked accountant logins — the in-app store switch
+### Linked store logins — the in-app store switch
 
-One sign-in, every store the accountant's password opens, switched
-from the top bar without signing out (2026-11-05). Code:
+One sign-in, every store the person's password opens, switched from
+the top bar without signing out (2026-11-05, for accountants). Since
+Accountant is an ordinary role (2026-12-08) it links a store's
+non-Admin logins (`LINKED_ROLES` = employee, plus leftover
+accountant), whatever role they hold. Code:
 `Services/linked_logins.py`; tests:
 `tests/Modules/Auth/test_accountant_store_switch.py`. No table, no
 column, no new token kind: a link is a refresh row.
@@ -654,19 +692,20 @@ column, no new token kind: a link is a refresh row.
   `link_session`, from `_to_login_response`). An identifier match
   alone never links: a store admin can create an accountant login
   with anybody's e-mail, and must not reach another store with it.
-- **Accountant to accountant only.** Other roles link nothing. A
-  store admin or employee lists and enters only their own store and
-  the stores they are a member of ("Store members" below); anything
-  else is a 404.
-- **The switch** (`/auth/switch-store` on an accountant token, which
-  needs `sid`) mints a token for the TARGET login itself (its own
+- **Non-Admin logins only.** An Admin links nothing: it lists and
+  enters only its own store and the stores it is a member of ("Store
+  members" below). A non-Admin login lists both its member stores and
+  its linked logins' stores; anything else is a 404.
+- **The switch** (`/auth/switch-store` to a linked store, which
+  needs `sid`; a member store goes the member way first) mints a
+  token for the TARGET login itself (its own
   id, role, store and fixed grants), sets the
   access cookie AND moves the refresh cookie onto that login's row,
   so a silent refresh keeps the chosen store. The target must be an
-  active accountant login at an active store with a live row in
+  active non-Admin login at an active store with a live row in
   this session; anything else is the same opaque 404. Each switch
-  writes an `accountant_switch_store` operator-audit row at the
-  store entered. `/auth/my-stores` lists the linked stores, the
+  writes a `linked_switch_store` operator-audit row at the store
+  entered. `/auth/my-stores` lists the linked stores, the
   current one marked; one row means nothing to switch to.
 - **Each store keeps its own say.** A link is that store's login's
   refresh row, so its admin ends it the usual ways (deactivate,

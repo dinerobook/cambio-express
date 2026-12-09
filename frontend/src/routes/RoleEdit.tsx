@@ -35,12 +35,13 @@ import { t, tn, useT } from "../i18n";
 //     person's custom access (and puts that person in it on save).
 //   - a number             — a saved role. Editing it changes what
 //     its members can do RIGHT NOW, so the confirmation names them.
-//   - "employee" / "admin" — a built-in role: the store's defaults
-//     for that account type. A store admin may edit Employee only.
+//   - "admin"              — the built-in Admin: every box of the
+//     store's modules, view only here. Employee and Accountant are
+//     ordinary saved roles (owner, 2026-12-08).
 
-// The built-in roles a store edits here, named once in api/roles
-// (at render, so the name follows the language).
-const BUILTIN_ROLES = ["admin", "employee"];
+// The one built-in role a store sees here, named in api/roles (at
+// render, so the name follows the language).
+const BUILTIN_ROLES = ["admin"];
 const isBuiltin = (key: string | null): key is string =>
   key != null && BUILTIN_ROLES.includes(key);
 

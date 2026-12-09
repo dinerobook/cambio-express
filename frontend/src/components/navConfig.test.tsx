@@ -64,8 +64,10 @@ describe("filterNavForRole → section-hub resolution", () => {
   it("each business carries its own reports; an admin has no Reports menu", () => {
     // Owner, 2026-11-19: MSB reports sit in MSB, Store reports in
     // Retail (sidebar option 2). Reports is the accountant's menu.
+    // An Admin holds the store's numbers on the dashboard, where the
+    // Monthly P&L opens: no Reports menu for them.
     const groups = filterNavForRole(
-      "admin", ["reports.read", "check_cashing.read"],
+      "admin", ["reports.read", "check_cashing.read", "dashboard_overview.read"],
       ["module_day_close", CHECK_DESK_FLAG],
     );
     const items = (title: string) =>
@@ -75,6 +77,11 @@ describe("filterNavForRole → section-hub resolution", () => {
     );
     expect(items("Retail")).toContain("Store reports");
     expect(groups.map((g) => g.title)).not.toContain("Reports");
+    // Whoever lacks that box gets the Reports menu by their boxes,
+    // whatever their role is called (Accountant is a store role).
+    const keeper = filterNavForRole("employee", ["reports.read", "monthly.read"]);
+    expect(keeper.find((g) => g.title === "Reports")?.items.map((i) => i.label))
+      .toEqual(["Monthly P&L", "Data export"]);
     // Store reports is flag-gated — an MSB-profile store (no
     // module_day_close) sees only the MSB center.
     const msbOnly = filterNavForRole("admin", ["reports.read"], []);
@@ -103,6 +110,7 @@ describe("filterNavForRole → section-hub resolution", () => {
     const admin = titles("admin", [
       "daily_book.read", "day_close.read", "users.read", "bank_sync.read",
       "settings.read", "reports.read", "dashboard.read",
+      "dashboard_overview.read",
     ]);
     expect(admin).toEqual(["Dashboard", "MSB", "Retail", "People", "Money", "Setup", "Account"]);
     expect(titles("superadmin", [])).toEqual(

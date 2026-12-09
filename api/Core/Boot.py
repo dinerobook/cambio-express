@@ -260,6 +260,18 @@ def init_db(logger: Optional[logging.Logger] = None) -> None:
             session.rollback()
             log.warning("Owner to admin conversion skipped: %s", exc)
 
+        # Employee and Accountant become ordinary store roles (owner,
+        # 2026-12-08): every store gets the two roles and its people
+        # move into them once, with the access they had.
+        try:
+            from api.Modules.Admin.Services.starter_roles import (
+                move_people_into_roles,
+            )
+            move_people_into_roles(session, log)
+        except Exception as exc:
+            session.rollback()
+            log.warning("Store roles move skipped: %s", exc)
+
         # No "support" role any more (owner, 2026-12-05): every
         # support login becomes staff with a tickets-only Support
         # role. A no-op once none is left.
