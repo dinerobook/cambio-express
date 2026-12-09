@@ -42,6 +42,7 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "Departments": "Departamentos",
   "Devices": "Dispositivos",
   "Employees": "Empleados",
+  "Invites": "Invitaciones",
   "Lottery": "Lotería",
   "MSB daily book": "Libro diario MSB",
   "MSB reports": "Reportes MSB",

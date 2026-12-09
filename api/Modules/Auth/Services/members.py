@@ -204,16 +204,74 @@ def add_member(
 
 
 def set_member_role(db: Session, row: Any, role: str) -> None:
-    """Change the role on an existing member row. Flushes."""
+    """Change the role on an existing member row. Flushes. Made an
+    Admin there, the person's saved role and grid at that store go
+    (the Admin follows the store's modules)."""
     if role not in MEMBER_ROLES:
         raise MemberError(422, "Role must be 'admin' or 'employee'.")
     row.role = role
+    if role == "admin":
+        _clear_member_access(db, row)
     db.flush()
 
 
+def _clear_member_access(db: Session, row: Any) -> None:
+    from api.Core.Permissions import clear_user_permissions
+    row.store_role_id = None
+    clear_user_permissions(
+        int(row.store_id), int(row.user_id), session=db,
+    )
+
+
+def give_member_role(
+    db: Session, row: Any, *, role: str, saved_role: Any,
+) -> None:
+    """Set what the person holds at the member row's store: Admin
+    (no saved role, no grid), or an employee holding ``saved_role``,
+    whose boxes become their overlay in that store's domain only.
+    Their own store is untouched. Flushes; a change for someone
+    already signed in there is a security write, so the caller
+    revokes their sessions."""
+    if role not in MEMBER_ROLES:
+        raise MemberError(422, "Role must be 'admin' or 'employee'.")
+    row.role = role
+    if role == "admin":
+        _clear_member_access(db, row)
+    else:
+        if saved_role is None:
+            raise MemberError(422, "Choose a role.")
+        from api.Modules.Admin.Services.roles import role_matrix
+        from api.Core.Permissions import set_user_permissions
+        row.store_role_id = int(saved_role.id)
+        set_user_permissions(
+            int(row.store_id), int(row.user_id), role_matrix(saved_role),
+            session=db,
+        )
+    db.flush()
+
+
+def store_member_rows(db: Session, store_id: int) -> list[Any]:
+    """The people from other stores who work at ``store_id``, as
+    ``(StoreMember, User)`` pairs, by name."""
+    from api.Modules.Tenancy.Models import StoreMember, User
+    return [
+        (m, u) for m, u in
+        db.query(StoreMember, User)
+        .join(User, User.id == StoreMember.user_id)
+        .filter(StoreMember.store_id == int(store_id),
+                User.deleted_at.is_(None))
+        .order_by(User.full_name.asc(), User.id.asc())
+        .all()
+    ]
+
+
 def remove_member(db: Session, row: Any) -> None:
-    """Delete a member row. Flushes, does not commit. The person's
-    sessions at that store end on their next call (live principal)."""
+    """Delete a member row and the person's grid at that store.
+    Flushes, does not commit. The person's sessions at that store end
+    on their next call (live principal); their own store is
+    untouched."""
+    from api.Core.Permissions import clear_user_permissions
+    clear_user_permissions(int(row.store_id), int(row.user_id), session=db)
     db.delete(row)
     db.flush()
 
@@ -222,5 +280,5 @@ __all__ = [
     "MEMBER_ROLES", "MemberError", "add_member", "can_be_member",
     "is_last_admin", "member_row", "member_store_ids", "remove_member",
     "role_at_store", "set_member_role", "sign_in_store",
-    "store_admin_ids", "user_store_ids",
+    "store_admin_ids", "user_store_ids", "give_member_role", "store_member_rows",
 ]

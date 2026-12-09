@@ -194,7 +194,9 @@ is in the file named after the arrow.
 24. **The bell is the one "something to do" alert** — a new reminder is
     a read-only bell source with a permission (`SOURCES`, `BellKind`)
     plus its `BELL_ITEMS` row, never a new top-bar banner; items are
-    worked out live, only dismissals (one store day) are stored.
+    worked out live, only dismissals (one store day) are stored. An
+    item about the person (a store invite) is a `PERSONAL_SOURCES`
+    entry: no box, shown where the store's bell is off, never dismissed.
     → `api/Modules/Notifications/CLAUDE.md`, UI-STANDARDS §11
 25. **Add opens a popup, not a page** — in every portal, Add is a
     `<Modal>` on the page that lists the thing; only forms with line

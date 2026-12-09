@@ -1442,6 +1442,10 @@ flags), off until switched on. Owner, 2026-11-04.
 - **No access, no control:** a row whose page `canAccess` refuses is not
   shown, and the server only sends items the person's permissions,
   modules and features allow.
+- **Items about the person** (`personal: true` in `BELL_ITEMS`: a
+  store's invite) have no Dismiss button and show even where the
+  store's bell is off; they go once the person answers them on the
+  page they link to.
 - **Adding an item** is a server source (rules in
   `api/Modules/Notifications/CLAUDE.md`) plus one row in `BELL_ITEMS`
   (`lib/bellItems.ts`): words, icon, link — sentence case, every word

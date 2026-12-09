@@ -102,6 +102,8 @@ STORE_OWNED_MODELS: list[str] = [
     # Bell dismissals: user_id is not a FK, so order only matters
     # for the store FK.
     "BellDismissal",
+    # The store's invites. Before StoreRole (store_role_id FK).
+    "StoreInvite",
     # Store members: the people from other stores who work here.
     # Before User (user_id FK); a doomed user's member rows at OTHER
     # stores go in the user-scoped pre-walk.
@@ -151,7 +153,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
         CheckPicture, CtrReport,
     )
     from api.Modules.Tenancy.Models import (
-        StoreEmployee, StoreMember, StoreOwnerLink, StoreRole,
+        StoreEmployee, StoreInvite, StoreMember, StoreOwnerLink, StoreRole,
         StoreRolePermission, User,
     )
     from api.Modules.TimeClock.Models import (
@@ -300,6 +302,8 @@ def _store_owned_models() -> list[tuple[type, str]]:
         # store-owned, so they survive).
         (AnnouncementStore, "store_id"),
         (BellDismissal, "store_id"),
+        # The store's invites — before StoreRole (store_role_id FK).
+        (StoreInvite, "store_id"),
         # Store members — before User (user_id FK).
         (StoreMember, "store_id"),
         (User, "store_id"),

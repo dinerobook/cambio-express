@@ -241,6 +241,9 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   // Reports → Audit log.
   { path: "/account/activity", roles: ["admin", "employee", "accountant"] },
   { path: "/account/notifications", roles: ["admin", "employee"] },
+  // Another store's invite to this person: their own business, so
+  // every store login opens it (no box).
+  { path: "/invites", roles: ["admin", "employee", "accountant"] },
   { path: "/account/*", open: true },
 
   // ── Platform ───────────────────────────────────────────────

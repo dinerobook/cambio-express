@@ -14,7 +14,7 @@ import { t, type MessageKey } from "../i18n";
 // OpenAPI types), and tests/Modules/Notifications/test_bell_registry.py
 // fails too. Rules for a new row: UI-STANDARDS §11 "The bell".
 
-export type BellIcon = "book" | "cash" | "bank" | "check";
+export type BellIcon = "book" | "cash" | "bank" | "check" | "invite";
 
 export interface BellContext {
   /** The store's day the answer was built for (`store_day`). */
@@ -30,6 +30,10 @@ export interface BellItemSpec {
   /** The page that fixes it. Checked with `canAccess` before the
    *  row is shown — no access, no control. */
   to: (item: BellItem, ctx: BellContext) => string;
+  /** About the person, not the store (an invite to another store):
+   *  no dismiss button, it goes once they answer it. The server's
+   *  `PERSONAL_SOURCES` (api/Modules/Notifications/Services/bell). */
+  personal?: true;
 }
 
 /** "Yesterday" / "Today" against the store's day, else the weekday
@@ -93,5 +97,12 @@ export const BELL_ITEMS: Record<BellKind, BellItemSpec> = {
     title: (i) => counted(i.count, "bell.ctrOne", "bell.ctrMany"),
     detail: (i, c) => t("bell.ctrDue", { day: dayWords(i.day, c.storeDay) }),
     to: () => "/check-cashing/compliance",
+  },
+  "store_invite.pending": {
+    icon: "invite",
+    title: (i) => counted(i.count, "bell.inviteOne", "bell.inviteMany"),
+    detail: () => t("bell.inviteDetail"),
+    to: () => "/invites",
+    personal: true,
   },
 };

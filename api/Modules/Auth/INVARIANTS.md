@@ -47,7 +47,8 @@ columns; we treat the rest of the stack as untrusted input.
 | `auth_passkey` | `(user_id, credential_id, public_key, sign_count, aaguid, name)`. `credential_id` is unique across the table. |
 | `auth_password_reset_token` | `token_hash` = sha256(raw token), 1-hour expiry, single-use (`used_at` set after consumption). |
 | `auth_login_event` | Audit row per login attempt: timestamp, user_id (when known), username (raw input), succeeded, ip, user_agent. |
-| `tenancy_store_member` | A further store a person works in: `user_id`, `store_id`, `role` there (`admin` / `employee`), `added_by`. Their own store stays on `tenancy_user.store_id` (see "Store members"). |
+| `tenancy_store_member` | A further store a person works in: `user_id`, `store_id`, `role` there (`admin` / `employee`), the saved role there (`store_role_id`), `added_by`. Their own store stays on `tenancy_user.store_id` (see "Store members"). |
+| `tenancy_store_invite` | A store's invite to one email: `email` (lower-cased), `role` / `store_role_id`, `token_hash` = sha256 of the link's token, `invited_user_id` (the one login with that email when it was made), 7-day `expires_at`, ended by exactly one of `accepted_at` / `declined_at` / `cancelled_at` (see "Store invites"). |
 | `auth_trusted_browser` | A browser remembered on the 2FA step: `user_id`, `secret_hash` = sha256 of the cookie's secret, `stamp` (password + 2FA fingerprint), `expires_at` (30 days), `last_used_at`. |
 
 
@@ -719,6 +720,61 @@ column, no new token kind: a link is a refresh row.
   only once the caller has shown the session is theirs. A session
   id spans several users ONLY through this link.
 
+### Store invites — email + role, the person accepts
+
+The owner (2026-12-04): "Bhai subka email honga AUR invite email se
+hi honga"; "agar already existing user ha toh bell AUR link dono
+jaye". Code: `Services/invites.py`, `Controllers/invites.py` (the
+person's side), `Admin/Controllers/invites.py` (the store's side);
+tests: `tests/Modules/Auth/test_store_invites.py`.
+
+- **Who invites.** Users Add at the store (`POST /admin/invites`,
+  rate limited). The role is the store's Admin or one of its saved
+  roles, never a one-person grid; Admin only from Admin rank, a
+  saved role only within the inviter's own boxes (the same
+  `_require_assignable_role` / `_require_within_ceiling` as
+  `POST /admin/users`). Someone already working at the store is a
+  409. A new invite to the same email replaces the open one, so
+  "Invite again" replaces a lost or expired link.
+- **The store never learns whether the email has a login:** the
+  answer is the same either way.
+- **The token** is `secrets.token_urlsafe(32)`, stored only as its
+  sha256, single use, 7 days (`INVITE_DAYS`). It goes only into
+  the invite email, never into a log (a failed send logs the
+  path), and travels to the server in a POST body. Every invite
+  email links to `/app/join?token=…`: the token is the proof that
+  the person reads that mailbox.
+- **A login's email is not proof.** Nothing verifies it (anyone
+  can type any address on their profile), so nothing that skips
+  the token matches an invite by email alone. The bell item (a
+  personal source, shown wherever the person is signed in, even
+  where that store's bell is off, never dismissed), `/app/invites`
+  and `/auth/invites/{id}/accept|decline` show and answer an invite
+  only for the ONE login the email belonged to when it was made
+  (`invited_user_id`), while its email still is that address. No
+  login, or more than one, with the address: only the link accepts.
+- **An email with a login** signs in on the link's page and accepts
+  (`POST /auth/invites/accept-link`: the token, and the signed-in
+  login's email must be the invite's, 403 otherwise). Anyone else
+  gets 404 for an id, and a "Sign in as" session may look but not
+  answer (403). Accepting makes a member row with the role ("Store
+  members"); the person's own store and session are untouched,
+  and the store joins `/auth/my-stores`.
+- **Any other email** makes its login on the same page.
+  `POST /auth/invites/look-up` and `POST /auth/invites/join` are
+  PUBLIC and rate limited; join takes the five fields every new
+  login has (the email is the invite's) and makes the login in the
+  inviting store with the role, then signs it in the way sign-up
+  does (no 2FA: a store login). An email that has a login by then
+  is a 409 (sign in and accept instead).
+- **An invite ends** by exactly one of accept, decline, cancel
+  (the store, or deleting its saved role) and is dead after 7
+  days; an ended invite answers 410 with the reason. Every send,
+  cancel, accept and decline is an operator-audit row at the
+  inviting store.
+- **Retention.** `StoreInvite` is in the purge list, before
+  `StoreRole`.
+
 ### Every new login has the same five fields
 
 The owner (2026-12-06): "users jo ban rae Kahi per bhi sub ki form
@@ -761,14 +817,24 @@ tests: `tests/Modules/Auth/test_store_members.py`.
   one; accountants keep their linked logins, platform logins have
   no store. Every former owner login is one too (see "No owner
   role" below).
-- **Who adds one.** Nobody yet: the superadmin's Add went (owner,
+- **Who adds one.** The person, by accepting the store's invite
+  ("Store invites" below). The superadmin's Add went (owner,
   2026-12-06: "super admin k Ander store k Liya user bana rae woo
-  nahi banani"). A store's people are made by its own Admin; a
-  person from another store joins through the store's invite (not
-  built yet). `members.add_member` stays for that. The superadmin,
-  or staff with `sa_users` update, still lists, changes the role of
-  and removes a member on the store's page
-  (`/superadmin/stores/{id}/members`), audited.
+  nahi banani"). The superadmin, or staff with `sa_users` update,
+  still lists, changes the role of and removes a member on the
+  store's page (`/superadmin/stores/{id}/members`), audited; the
+  store itself does the same on its Employees page
+  (`/admin/members`, Users View / Edit, the rank rule judged by
+  what the person holds THERE, never the store's last Admin).
+- **The role there.** An Admin member follows the store's modules
+  (no saved role, no grid). An employee member holds one of the
+  store's saved roles (`StoreMember.store_role_id`), written as
+  their overlay in that store's domain only
+  (`members.give_member_role`). Such a member counts as holding
+  the role: it cannot be deleted while they hold it, an edit
+  rewrites their overlay and signs them out, and the role editor's
+  rank check covers them (`roles.member_holders`). Removing a
+  member, or making them Admin, clears their grid there.
 - **The switch.** `/auth/my-stores` lists the own store (`is_home`)
   and every further store that is not disabled.
   `/auth/switch-store` mints a token for the SAME user at the chosen
@@ -792,9 +858,6 @@ tests: `tests/Modules/Auth/test_store_members.py`.
   store when open, else the first open member store with the role
   held there; only with no open store left is the person refused
   (`user_locked_out_by_store` asks the same helper).
-- **Not yet:** a store's own Team page does not list or manage its
-  members; the store's saved roles (`store_role_id`) are reserved for
-  a later part.
 - **Retention.** Purging a store drops its member rows, and a purged
   store's own people stop working at other stores
   (`_purge_user_scoped_rows`).

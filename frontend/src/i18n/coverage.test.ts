@@ -15,6 +15,11 @@ export const COVERED_FILES = [
   "routes/LoginStore.tsx",
   "routes/ForgotPassword.tsx",
   "routes/ResetPassword.tsx",
+  "routes/JoinStore.tsx",
+  "routes/MyInvites.tsx",
+  "components/InviteModal.tsx",
+  "components/StoreInvites.tsx",
+  "components/StoreRolePicker.tsx",
   "components/AuthChrome.tsx",
   "components/LanguageSwitch.tsx",
   // App shell

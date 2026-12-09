@@ -22,6 +22,7 @@ BellKind = Literal[
     "bank.to_check",
     "return_checks.pending",
     "check_cashing.ctr_due",
+    "store_invite.pending",
 ]
 
 # ``overdue`` sorts first and shows the warning tone; ``due`` is
@@ -81,3 +82,15 @@ class BellSource:
     module: str | None = None
     # Store feature flag the item needs (``store_feature_enabled``).
     feature: str | None = None
+
+
+@dataclass(frozen=True)
+class PersonalSource:
+    """A bell item about the PERSON, not the store they are signed in
+    to (an invite to join another store). It needs no box: it is
+    their own business, wherever they are. It shows even where the
+    store has not turned the bell on, and it is never dismissed: it
+    goes when they answer it. Read-only, like every source."""
+
+    kind: BellKind
+    collect: Callable[[BellContext], list[BellItem]]

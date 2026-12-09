@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import re
+import pytest
 from pathlib import Path
 
 from api.Core.Bootstrap import DEFAULT_FEATURE_FLAGS
@@ -27,9 +28,19 @@ DECLARED_FLAGS = {f[0] for f in DEFAULT_FEATURE_FLAGS}
 
 
 def test_every_kind_has_exactly_one_source():
-    kinds = [s.kind for s in bell.SOURCES]
+    """A store source or a personal one (an item about the person,
+    no box: ``PERSONAL_SOURCES``), never both."""
+    kinds = [s.kind for s in (*bell.SOURCES, *bell.PERSONAL_SOURCES)]
     assert len(kinds) == len(set(kinds)), "a kind is registered twice"
     assert sorted(kinds) == sorted(bell.ALL_KINDS)
+
+
+def test_a_personal_item_is_never_dismissed():
+    from fastapi import HTTPException
+    for source in bell.PERSONAL_SOURCES:
+        with pytest.raises(HTTPException) as exc:
+            bell._check_key(source.kind)
+        assert exc.value.status_code == 422
 
 
 def test_every_source_needs_a_real_permission():

@@ -470,10 +470,12 @@ class StoreMember(Base):
     checks this row on every request, so removing it or changing its
     role ends that store's session at once.
 
-    Only the superadmin adds a row for now (Superadmin → store page).
-    ``role`` is ``admin`` or ``employee``. ``store_role_id`` is
-    reserved for the store's saved roles (a later part) and stays
-    NULL until then. Rules and checks: ``Auth/Services/members.py``.
+    A row is made when the person accepts the store's invite
+    (``StoreInvite``). ``role`` is ``admin`` or ``employee``; an
+    employee's ``store_role_id`` is the store's saved role they hold
+    there, whose boxes are written as their overlay in that store's
+    domain (an Admin follows the store's modules and has none).
+    Rules and checks: ``Auth/Services/members.py``.
     """
 
     __tablename__ = "tenancy_store_member"
@@ -494,6 +496,65 @@ class StoreMember(Base):
     __table_args__ = (
         UniqueConstraint(
             "user_id", "store_id", name="uq_tenancy_store_member_user_store",
+        ),
+    )
+
+
+class StoreInvite(Base):
+    """A store's invite to one email address, with the role the
+    person will hold there (owner, 2026-12-04: "invite email se hi
+    honga"; "agar already existing user ha toh bell AUR link dono
+    jaye").
+
+    Every invite email carries the sign-up link (``/join?token=…``):
+    an email with no login makes its login there, which lands in this
+    store with the role; a login signs in and accepts there (the
+    token proves the mailbox). The login the email belonged to when
+    the invite was made (``invited_user_id``) also sees it in the bell
+    and accepts on ``/invites``. Accepting makes a ``StoreMember``
+    row.
+
+    The link's token is stored only as its sha256 (``token_hash``),
+    like a password reset. An invite is single use and lasts
+    ``Auth/Services/invites.INVITE_DAYS``. Exactly one of
+    ``accepted_at`` / ``declined_at`` / ``cancelled_at`` ends it; a
+    new invite to the same email at the same store cancels the old
+    one. ``email`` is stored lower-cased. ``role`` is ``admin`` or
+    ``employee``; an employee invite names the saved role
+    (``store_role_id``). Rules: ``Auth/Services/invites.py``.
+    """
+
+    __tablename__ = "tenancy_store_invite"
+    id = Column(Integer, primary_key=True)
+    store_id = Column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    email = Column(String(255), nullable=False, index=True)
+    role = Column(String(20), nullable=False, default="employee")
+    store_role_id = Column(
+        Integer, ForeignKey("tenancy_store_role.id"), nullable=True,
+    )
+    token_hash = Column(String(64), nullable=False)
+    # Who sent it (a user id; provenance only, not a FK).
+    invited_by = Column(Integer, nullable=True)
+    # The one login this email belonged to when the invite was made
+    # (a user id, not a FK). Only that login sees the invite in its
+    # bell and accepts it without the link: an email on a login is
+    # not verified, so a login that types someone else's address
+    # later must not pick their invite up. NULL (no login, or more
+    # than one with the address): only the link's token accepts.
+    invited_user_id = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    accepted_at = Column(DateTime, nullable=True)
+    # The login that accepted (a user id, not a FK: the row outlives
+    # nothing it points at, the purge clears it with the store).
+    accepted_by = Column(Integer, nullable=True)
+    declined_at = Column(DateTime, nullable=True)
+    cancelled_at = Column(DateTime, nullable=True)
+    __table_args__ = (
+        UniqueConstraint(
+            "token_hash", name="uq_tenancy_store_invite_token_hash",
         ),
     )
 

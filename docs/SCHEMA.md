@@ -29,6 +29,7 @@ Library-owned, not renamed: `alembic_version`, `casbin_rule`.
 | `tenancy_owner_connect_code` | `OwnerConnectCode` | `Tenancy` | owner | `tenancy_store.id`, `tenancy_user.id` | — |
 | `tenancy_store` | `Store` | `Tenancy` | global | `billing_referral_code.id` | — |
 | `tenancy_store_employee` | `StoreEmployee` | `Tenancy` | store | `tenancy_store.id`, `tenancy_user.id` | — |
+| `tenancy_store_invite` | `StoreInvite` | `Tenancy` | store | `tenancy_store.id`, `tenancy_store_role.id` | — |
 | `tenancy_store_member` | `StoreMember` | `Tenancy` | store | `tenancy_store.id`, `tenancy_store_role.id`, `tenancy_user.id` | — |
 | `tenancy_store_owner_link` | `StoreOwnerLink` | `Tenancy` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `tenancy_store_role` | `StoreRole` | `Tenancy` | store | `tenancy_store.id` | — |

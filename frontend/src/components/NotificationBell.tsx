@@ -192,7 +192,7 @@ export function NotificationBell() {
                           </span>
                         </span>
                       </AppLink>
-                      {data.can_dismiss && (
+                      {data.can_dismiss && !spec.personal && (
                         <button
                           type="button"
                           className={styles.dismissBtn}
@@ -268,6 +268,13 @@ function ItemIcon({ icon }: { icon: BellIcon | "done" }) {
         <svg {...common}>
           <rect x="2" y="5" width="20" height="14" rx="2" />
           <path d="M6 10h6M6 14h9" />
+        </svg>
+      );
+    case "invite":
+      return (
+        <svg {...common}>
+          <rect x="2" y="4" width="20" height="16" rx="2" />
+          <path d="m22 7-10 6L2 7" />
         </svg>
       );
     case "done":
