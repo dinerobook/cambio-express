@@ -82,6 +82,9 @@ const MY_INVITE = {
 const LOOKUP = {
   status: "pending", store_name: "Tienda Sol", role: "employee",
   role_name: "Cashier", email: "new@x.com", has_login: false,
+  // No employee record named: nothing to start the form from.
+  full_name: "", phone: "", address_line1: "", address_line2: "",
+  city: "", state: "", zip_code: "",
 };
 
 function wrap(node: ReactNode, url = "/") {
@@ -251,6 +254,30 @@ describe("The sign-up link", () => {
       }),
     ));
     expect(await screen.findByText("home page")).toBeInTheDocument();
+  });
+
+  it("starts from the store's record of the person, who can correct it", async () => {
+    api.lookUpInvite.mockResolvedValue({
+      ...LOOKUP, full_name: "Rosa Diaz", phone: "3055550133",
+      address_line1: "7 Bay St", address_line2: "Apt 2",
+      city: "Miami", state: "FL", zip_code: "33101",
+    });
+    const user = userEvent.setup();
+    wrap(<JoinStore />, "/join?token=tok1");
+    expect(await screen.findByDisplayValue("Rosa Diaz")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("7 Bay St")).toBeInTheDocument();
+    const phone = screen.getByLabelText(/^Phone/);
+    await user.clear(phone);
+    await user.type(phone, "3055550144");
+    await user.type(screen.getByLabelText(/^Password/), "longpass1");
+    await user.type(screen.getByLabelText(/^Confirm password/), "longpass1");
+    await user.click(screen.getByRole("button", { name: "Create my login" }));
+    await waitFor(() => expect(api.joinWithInvite).toHaveBeenCalledWith(
+      expect.objectContaining({
+        full_name: "Rosa Diaz", phone: "3055550144", address: "7 Bay St",
+        address_line2: "Apt 2", city: "Miami", state: "FL", zip_code: "33101",
+      }),
+    ));
   });
 
   it("catches a password mismatch before calling", async () => {

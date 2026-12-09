@@ -457,7 +457,6 @@ const PAGE_KEPT_ADD_FORMS = new Set([
   "return-checks/batches/new",     // one row per check the bank sent back
   "check-cashing/customers/new",   // desk app (DeskPage)
   "check-cashing/companies/new",   // desk app (DeskPage)
-  "admin/users/new",               // the login with its custom-access grid
 ]);
 
 describe("Add opens a popup, not a page", () => {

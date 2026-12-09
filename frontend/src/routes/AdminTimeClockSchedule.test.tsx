@@ -24,13 +24,8 @@ vi.mock("../api/timeclock", async (importOriginal) => {
     ...real,
     useShifts: () => useShifts(),
     createShift: (...a: unknown[]) => createShift(...a),
-  };
-});
-vi.mock("../api/transfers", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../api/transfers")>();
-  return {
-    ...real,
-    useEmployees: () => ({
+    // The schedule reads the time clock's own roster (2026-12-09).
+    useTimeClockRoster: () => ({
       data: { employees: [{ id: 1, name: "Ana" }] },
       isLoading: false, isError: false, refetch: vi.fn(),
     }),

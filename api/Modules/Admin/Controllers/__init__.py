@@ -460,6 +460,13 @@ def _employee_row(e, u, claims: dict[str, Any] | None = None) -> "EmployeeRecord
             store_role_name=_role_name_for(u),
             can_manage=_can_manage(claims, u) if claims else True,
         )
+    # One person, one set of fields: a pair saved before the fields
+    # merged shows the record's value, else its own login's.
+    from api.Modules.Admin.Services.employees import (
+        person_address, person_value,
+    )
+    own = u if u is not None and u.store_id == e.store_id else None
+    addr = person_address(e, own)
     return EmployeeRecord(
         id=e.id,
         name=e.name or "",
@@ -469,10 +476,11 @@ def _employee_row(e, u, claims: dict[str, Any] | None = None) -> "EmployeeRecord
         date_of_birth=(
             e.date_of_birth.isoformat() if e.date_of_birth else None
         ),
-        email=e.email or "",
-        phone=e.phone or "",
-        address_line1=e.address_line1 or "",
-        address_line2=e.address_line2 or "",
+        email=person_value(e.email, own.email if own else ""),
+        phone=person_value(e.phone, own.phone if own else ""),
+        address_line1=addr.address,
+        address_line2=addr.address_line2,
+        city=addr.city, state=addr.state, zip_code=addr.zip_code,
         payroll_schedule=e.payroll_schedule or "",
         login=login,
     )
@@ -529,10 +537,13 @@ def create_employee_route(
             email=body.email, phone=body.phone,
             address_line1=body.address_line1,
             address_line2=body.address_line2,
+            city=body.city, state=body.state, zip_code=body.zip_code,
             payroll_schedule=body.payroll_schedule,
         )
         if body.user_id is not None:
+            from api.Modules.Admin.Services.employees import fill_from_login
             link_employee_user(db, store_id, emp, body.user_id)
+            fill_from_login(db, emp)
     except EmployeeLinkError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except ValueError as exc:
@@ -565,9 +576,13 @@ def update_employee_route(
     if emp is None:
         raise HTTPException(status_code=404, detail="Employee not found")
     fields = body.model_dump(exclude_unset=True)
-    if fields.get("email") is not None or fields.get("phone") is not None:
-        # Email / phone are the linked login's identifier: moving
-        # them moves how that person signs in.
+    address_keys = ("address_line1", "address_line2", "city", "state", "zip_code")
+    if any(fields.get(k) is not None for k in (
+        "email", "phone", "name", *address_keys,
+    )):
+        # The person's name, email, phone and address are their
+        # login's too (one set of fields, owner 2026-12-09); email /
+        # phone move how they sign in.
         _require_can_manage_login(db, claims, store_id, emp.user_id)
     login_moved: tuple[str, str] | None = None
     try:
@@ -577,12 +592,13 @@ def update_employee_route(
         # untouched, rather than updating the HR record and leaving
         # the person signing in with the old address.
         from api.Modules.Admin.Services.employees import (
-            sync_login_identity,
+            sync_login_identity, sync_login_profile,
         )
         login_moved = sync_login_identity(
             db, emp,
             email=fields.get("email"), phone=fields.get("phone"),
         )
+
         update_team_member(
             db, emp,
             name=fields.get("name"),
@@ -599,7 +615,16 @@ def update_employee_route(
             phone=fields.get("phone"),
             address_line1=fields.get("address_line1"),
             address_line2=fields.get("address_line2"),
+            city=fields.get("city"),
+            state=fields.get("state"),
+            zip_code=fields.get("zip_code"),
             payroll_schedule=fields.get("payroll_schedule"),
+        )
+        # The record's name and (checked) address are the login's too.
+        sync_login_profile(
+            db, emp,
+            name=fields.get("name"),
+            address=any(fields.get(k) is not None for k in address_keys),
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
@@ -648,7 +673,9 @@ def link_employee_login_route(
         db, claims, store_id, body.user_id, linking=True,
     )
     try:
+        from api.Modules.Admin.Services.employees import fill_from_login
         link_employee_user(db, store_id, emp, body.user_id)
+        fill_from_login(db, emp)
     except EmployeeLinkError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     _audit_admin_action(
@@ -1426,6 +1453,14 @@ def update_user_route(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    if any(k in fields for k in (
+        "full_name", "address", "address_line2", "city", "state", "zip_code",
+    )):
+        # One person, one set of fields: their employee record follows.
+        from api.Modules.Admin.Services.employees import (
+            sync_employee_from_login,
+        )
+        sync_employee_from_login(db, user)
     if (
         standing_before[0] != user.role
         and (user.role or "") in ("admin", "accountant")

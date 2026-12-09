@@ -15,17 +15,35 @@ import { englishLeftovers } from "../test/i18n";
 
 const useEmployees = vi.fn();
 const updateEmployee = vi.fn();
+const sendInvite = vi.fn();
+const cancelInvite = vi.fn();
+let inviteRows: unknown[] = [];
 
 vi.mock("../api/employees", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/employees")>()),
   useEmployees: () => useEmployees(),
   updateEmployee: (...a: unknown[]) => updateEmployee(...a),
 }));
+vi.mock("../api/invites", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/invites")>()),
+  useStoreInvites: () => ({ data: { rows: inviteRows } }),
+  sendInvite: (...a: unknown[]) => sendInvite(...a),
+  cancelInvite: (...a: unknown[]) => cancelInvite(...a),
+}));
+vi.mock("../api/roles", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/roles")>()),
+  useAccessRoles: () => ({ data: { roles: [{ id: 5, name: "Cashier" }] } }),
+}));
+vi.mock("../api/admin", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/admin")>()),
+  useAdminUsers: () => ({ data: { rows: [], assignable_roles: ["admin", "employee"] } }),
+}));
 
 const ANA = {
   id: 4, name: "Ana Ruiz", is_active: true, hourly_rate: 15,
   hired_on: "2026-01-05", date_of_birth: null, email: "", phone: "",
-  address_line1: "", address_line2: "", payroll_schedule: "",
+  address_line1: "", address_line2: "", city: "", state: "", zip_code: "",
+  payroll_schedule: "",
   user_id: null, username: null, role: null,
 };
 
@@ -35,6 +53,10 @@ beforeEach(() => {
     refetch: vi.fn(),
   });
   updateEmployee.mockReset().mockResolvedValue({});
+  sendInvite.mockReset().mockResolvedValue({});
+  cancelInvite.mockReset().mockResolvedValue(undefined);
+  inviteRows = [];
+  window.localStorage.removeItem("db.identity");
 });
 
 const renderEdit = () =>
@@ -100,5 +122,63 @@ describe("EmployeeForm in Spanish", () => {
     await user.click(screen.getByRole("tab", { name: "Acceso y permisos" }));
     expect(screen.getByText(/Sin acceso vinculado/)).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["employee.", "common."])).toEqual([]);
+  });
+});
+
+describe("EmployeeForm: sign-in by invitation", () => {
+  // Owner, 2026-12-09: one person, one record; nobody types a password.
+  beforeEach(() => {
+    window.localStorage.setItem("db.identity", JSON.stringify({
+      user_id: 1, username: "boss@x.com", full_name: "Boss", role: "admin",
+      store_id: 3, permissions: ["users.create", "users.update", "users.read"],
+    }));
+  });
+  const renderSignIn = () => renderRouteWithGuard(<EmployeeForm />, {
+    path: "/employees/:id/edit", at: "/employees/4/edit?tab=login",
+  });
+
+  it("invites the saved email with the picked role, for this record", async () => {
+    useEmployees.mockReturnValue({
+      data: { rows: [{ ...ANA, email: "ana@x.com" }], login_only: [] },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    const user = userEvent.setup();
+    renderSignIn();
+    expect(screen.queryByRole("link", { name: /Create a login/ })).toBeNull();
+    const send = screen.getByRole("button", { name: "Send invitation to ana@x.com" });
+    await user.click(send);
+    expect(await screen.findAllByText("Choose a role")).not.toHaveLength(0);
+    expect(sendInvite).not.toHaveBeenCalled();
+    await user.selectOptions(screen.getByLabelText(/^Role/), "saved:5");
+    await user.click(send);
+    expect(sendInvite).toHaveBeenCalledWith({
+      email: "ana@x.com", role: "employee", store_role_id: 5, store_employee_id: 4,
+    });
+  });
+
+  it("asks for an email first when the record has none", () => {
+    renderSignIn();
+    expect(screen.getByText(/Add their email on the Profile tab and save/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Send invitation/ })).toBeNull();
+  });
+
+  it("shows a waiting invitation with Invite again and Cancel", async () => {
+    inviteRows = [{
+      id: 21, email: "ana@x.com", role: "employee", store_role_id: 5,
+      role_name: "Cashier", invited_by_name: "Boss", created_at: "",
+      expires_at: "2026-12-12T10:00:00", status: "pending", store_employee_id: 4,
+    }];
+    const user = userEvent.setup();
+    renderSignIn();
+    expect(screen.getByText(/Invitation sent\. It waits for them to accept\./)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Role/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Invite again" }));
+    expect(sendInvite).toHaveBeenCalledWith({
+      email: "ana@x.com", role: "employee", store_role_id: 5, store_employee_id: 4,
+    });
+    await user.click(screen.getByRole("button", { name: "Cancel invite" }));
+    const confirm = await screen.findByRole("dialog", { name: "Cancel this invite?" });
+    await user.click(within(confirm).getByRole("button", { name: "Cancel invite" }));
+    expect(cancelInvite).toHaveBeenCalledWith(21);
   });
 });

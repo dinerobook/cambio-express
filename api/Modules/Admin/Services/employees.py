@@ -12,8 +12,24 @@ Link invariants:
     only within the same store — cross-store links are tenancy
     violations and raise;
   * only store roles (admin / employee) are linkable — platform
-    roles have no HR record at a store;
-  * LINKING never mutates the User row (auth stays auth).
+    roles have no HR record at a store.
+
+One person, one set of fields (owner, 2026-12-09: "User aur employee
+dono ek hi ha toh dono ki field same hi kardo merge kardo"). A linked
+person's name, email, phone and address are the same on both rows:
+  * the record's edit pushes them onto the login
+    (``sync_login_identity`` for email / phone, ``sync_login_profile``
+    for name / address);
+  * the login's own edits (Settings → Profile, the login form) push
+    them onto the record (``sync_employee_from_login``);
+  * linking gives the record the login's email and phone (how the
+    person signs in never changes by linking) and fills its empty
+    address from the login; the record's open invites end
+    (``fill_from_login``);
+  * until one of those runs, a pair that differs from before shows the
+    record's value and, where it is empty, the login's (``person_value``).
+Only an OWN-store login is ever written: a person from another store
+keeps their own profile, whatever this store's record says.
 
 Editing a linked employee's email or phone is the one exception,
 and it is deliberate. Those two fields ARE the login identifier
@@ -28,9 +44,14 @@ so it audits but does not revoke sessions.
 """
 from datetime import date
 
+from typing import TYPE_CHECKING
+
 from sqlalchemy.orm import Session
 
 from api.Modules.Tenancy.Models import StoreEmployee, User
+
+if TYPE_CHECKING:
+    from api.Core.Address import UsAddress
 
 PAYROLL_SCHEDULES = ("", "weekly", "biweekly", "semimonthly", "monthly")
 _LINKABLE_ROLES = ("admin", "employee")
@@ -128,6 +149,122 @@ def sync_login_identity(
     return old, identifier
 
 
+def record_address(employee: StoreEmployee) -> "UsAddress":
+    """The record's five-part US address (``address_line1`` is line 1)."""
+    from api.Core.Address import UsAddress
+    return UsAddress(
+        address=employee.address_line1 or "",
+        address_line2=employee.address_line2 or "",
+        city=employee.city or "", state=employee.state or "",
+        zip_code=employee.zip_code or "",
+    )
+
+
+def _set_record_address(employee: StoreEmployee, addr: "UsAddress") -> None:
+    employee.address_line1 = addr.address
+    employee.address_line2 = addr.address_line2
+    employee.city = addr.city
+    employee.state = addr.state
+    employee.zip_code = addr.zip_code
+
+
+def _has_address(addr: "UsAddress") -> bool:
+    return any((addr.address, addr.address_line2, addr.city, addr.state,
+                addr.zip_code))
+
+
+def person_address(employee: StoreEmployee, login: User | None) -> "UsAddress":
+    """The address the person form shows: the record's, else (a pair
+    saved before the fields merged, with no address on the record) the
+    whole of the login's. Never a mix of the two."""
+    from api.Core.Address import address_of
+    mine = record_address(employee)
+    if _has_address(mine) or login is None:
+        return mine
+    return address_of(login)
+
+
+def person_value(record: str | None, login: str | None) -> str:
+    """What the person form shows for a shared field: the record's
+    value, else the login's (a pair saved before the fields merged)."""
+    mine = (record or "").strip()
+    return mine if mine else (login or "").strip()
+
+
+def _own_login(db: Session, employee: StoreEmployee) -> User | None:
+    """The record's linked login when it signs in at THIS store."""
+    if employee.user_id is None:
+        return None
+    user = db.get(User, int(employee.user_id))
+    if user is None or user.store_id != employee.store_id:
+        return None
+    return user
+
+
+def sync_login_profile(
+    db: Session, employee: StoreEmployee, *,
+    name: str | None = None,
+    address: bool = False,
+) -> None:
+    """Push the record's name and (``address``) its whole US address
+    onto its linked login; the email / phone half is
+    ``sync_login_identity``. An empty name never blanks the login's.
+    Caller commits."""
+    from api.Core.Address import set_address
+    user = _own_login(db, employee)
+    if user is None:
+        return
+    if name is not None and name.strip():
+        user.full_name = name.strip()[:120]
+    if address:
+        set_address(user, record_address(employee))
+    db.flush()
+
+
+def sync_employee_from_login(db: Session, user: User) -> None:
+    """The login changed its own name, email, phone or address:
+    the person's record at their own store follows. Caller commits."""
+    if user.store_id is None:
+        return
+    rows = (
+        db.query(StoreEmployee)
+        .filter(StoreEmployee.user_id == user.id,
+                StoreEmployee.store_id == user.store_id)
+        .all()
+    )
+    from api.Core.Address import address_of
+    for e in rows:
+        if (user.full_name or "").strip():
+            e.name = str(user.full_name).strip()[:120]
+        e.email = (user.email or "").strip()[:255]
+        e.phone = (user.phone or "").strip()[:40]
+        _set_record_address(e, address_of(user))
+    if rows:
+        db.flush()
+
+
+def fill_from_login(db: Session, employee: StoreEmployee) -> None:
+    """Just linked: the record takes the login's email and phone (how
+    the person signs in never changes by linking, and a later save of
+    the record must not move it either), its empty address takes the
+    login's, and the login takes the record's name and address. Any
+    invite still open for the record ends: it has its login now.
+    Caller commits."""
+    from api.Modules.Auth.Services.invites import cancel_invites_for_record
+    cancel_invites_for_record(db, int(employee.store_id), int(employee.id))
+    user = _own_login(db, employee)
+    if user is None:
+        return
+    if (user.email or "").strip() or not (employee.email or "").strip():
+        employee.email = (user.email or "").strip()[:255]
+    if (user.phone or "").strip() or not (employee.phone or "").strip():
+        employee.phone = (user.phone or "").strip()[:40]
+    # No address on the record: it takes the login's whole address;
+    # otherwise the login takes the record's.
+    _set_record_address(employee, person_address(employee, user))
+    sync_login_profile(db, employee, name=employee.name, address=True)
+
+
 def update_employee_hr(
     db: Session, employee: StoreEmployee,
     *,
@@ -137,6 +274,9 @@ def update_employee_hr(
     phone: str | None = None,
     address_line1: str | None = None,
     address_line2: str | None = None,
+    city: str | None = None,
+    state: str | None = None,
+    zip_code: str | None = None,
     payroll_schedule: str | None = None,
     clear_hired_on: bool = False,
     clear_date_of_birth: bool = False,
@@ -156,10 +296,22 @@ def update_employee_hr(
         employee.email = email.strip()[:255]
     if phone is not None:
         employee.phone = phone.strip()[:40]
-    if address_line1 is not None:
-        employee.address_line1 = address_line1.strip()[:255]
-    if address_line2 is not None:
-        employee.address_line2 = address_line2.strip()[:255]
+    given = (address_line1, address_line2, city, state, zip_code)
+    if any(v is not None for v in given):
+        # The US standard (api/Core/Address.py): a refused part raises
+        # ``AddressError`` (a ValueError naming the field) before any
+        # part is written.
+        from api.Core.Address import clean_address
+        now = record_address(employee)
+        _set_record_address(employee, clean_address(
+            address=address_line1 if address_line1 is not None else now.address,
+            address_line2=(
+                address_line2 if address_line2 is not None else now.address_line2
+            ),
+            city=city if city is not None else now.city,
+            state=state if state is not None else now.state,
+            zip_code=zip_code if zip_code is not None else now.zip_code,
+        ))
     if payroll_schedule is not None:
         schedule = payroll_schedule.strip().lower()
         if schedule not in PAYROLL_SCHEDULES:

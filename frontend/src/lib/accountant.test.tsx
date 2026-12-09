@@ -180,13 +180,21 @@ describe("Data export for an accountant", () => {
   });
 });
 
-describe("adding an accountant on Team", () => {
+describe("giving a login the Accountant role", () => {
   // Accountant is an ordinary store role since 2026-12-08: it is picked
-  // from the one Role picker like any other, and sent as store_role_id.
+  // from the one Role picker like any other, and saved as the login's
+  // store role. Logins are made by invitation (owner, 2026-12-09), so
+  // the picker lives on a login's page.
   const ACCOUNTANT = { id: 7, name: "Accountant", member_count: 0, matrix: {
     reports: { create: false, read: true, update: false, delete: false },
     monthly: { create: false, read: true, update: false, delete: false },
   } };
+  const PAT = {
+    id: 31, username: "cpa@example.com", full_name: "Pat Books", role: "employee",
+    is_active: true, created_at: "", module_access: null, email: "cpa@example.com",
+    has_custom_permissions: false, store_role_id: null,
+    store_role_name: "", can_manage: true, is_last_admin: false,
+  };
   function routes(assignable: string[]) {
     return {
       "GET /api/v2/admin/users": { body: { rows: [], assignable_roles: assignable } },
@@ -195,44 +203,36 @@ describe("adding an accountant on Team", () => {
       "GET /api/v2/admin/store-permissions": {
         body: { roles: [], editable_roles: [], resources: [], actions: [], matrix: {}, has_overrides: [] },
       },
+      "GET /api/v2/admin/users/31": { body: { user: PAT } },
+      "GET /api/v2/admin/users/31/permissions": {
+        body: { matrix: {}, has_overrides: false, resources: [], actions: [] },
+      },
       "POST /api/v2/auth/refresh": { status: 401, body: {} },
-      "POST /api/v2/admin/users": { body: { id: 31, username: "cpa@example.com" } },
+      "PATCH /api/v2/admin/users/31": { body: PAT },
+      "PUT /api/v2/admin/users/31/role": { body: { user_id: 31, store_role_id: 7, store_role_name: "Accountant" } },
     };
   }
+  const renderPat = () => renderRouteWithGuard(<AdminUserForm />, {
+    path: "/admin/users/:uid/edit", at: "/admin/users/31/edit",
+  });
 
-  it("an admin picks the Accountant role and it is sent as the store role", async () => {
+  it("an admin picks the Accountant role and it is saved as the store role", async () => {
     const calls = mockFetch(routes(["admin", "employee"]));
     const user = userEvent.setup();
-    renderRouteWithGuard(<AdminUserForm />, { path: "/admin/users/new" });
-    await user.type(await screen.findByLabelText(/^Email/), "cpa@example.com");
-    // Every new login has a name (owner, 2026-12-06).
-    await user.type(screen.getByLabelText(/^Full name/), "Pat Books");
-    await user.type(screen.getByLabelText(/^Password/), "ledger-pass-1");
+    renderPat();
+    await screen.findByDisplayValue("Pat Books");
     const picker = screen.getByLabelText(/^Role/);
     await screen.findByRole("option", { name: "Accountant" });
     await user.selectOptions(picker, "saved:7");
-    await user.click(screen.getByRole("button", { name: "Create user" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Navigated to /employees")).toBeInTheDocument();
-    const body = callsTo(calls, "POST /api/v2/admin/users")[0].body as Record<string, unknown>;
-    expect(body).toMatchObject({ email: "cpa@example.com", role: "employee", store_role_id: 7 });
-    expect(body).not.toHaveProperty("permissions");
-  });
-
-  it("asks for a role before a new login is made", async () => {
-    const calls = mockFetch(routes(["admin", "employee"]));
-    const user = userEvent.setup();
-    renderRouteWithGuard(<AdminUserForm />, { path: "/admin/users/new" });
-    await user.type(await screen.findByLabelText(/^Email/), "cpa@example.com");
-    await user.type(screen.getByLabelText(/^Full name/), "Pat Books");
-    await user.type(screen.getByLabelText(/^Password/), "ledger-pass-1");
-    await user.click(screen.getByRole("button", { name: "Create user" }));
-    expect(await screen.findAllByText("Choose a role")).not.toHaveLength(0);
-    expect(callsTo(calls, "POST /api/v2/admin/users")).toHaveLength(0);
+    const body = callsTo(calls, "PUT /api/v2/admin/users/31/role")[0].body as Record<string, unknown>;
+    expect(body).toEqual({ role_id: 7 });
   });
 
   it("offers Admin only to someone who may hand it out", async () => {
     mockFetch(routes(["employee"]));
-    renderRouteWithGuard(<AdminUserForm />, { path: "/admin/users/new" });
+    renderPat();
     const picker = await screen.findByLabelText(/^Role/);
     await screen.findByRole("option", { name: "Accountant" });
     expect(within(picker).queryByRole("option", { name: "Admin (full access)" })).toBeNull();

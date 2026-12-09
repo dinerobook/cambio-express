@@ -1,19 +1,18 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { addressBody, addressOf, EMPTY_ADDRESS, type AddressParts } from "../lib/address";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  clearAdminUserPermissions, createAdminUser, setAdminUserPermissions,
+  clearAdminUserPermissions, setAdminUserPermissions,
   updateAdminUser, useAdminUser, useAdminUserPermissions, useAdminUsers,
-  type AdminUserCreateBody, type AdminUserUpdateBody, type PermMatrix,
+  type AdminUserUpdateBody, type PermMatrix,
 } from "../api/admin";
 import { useSessionStatus } from "../api/account";
 import { apiErrorMessage } from "../lib/api";
 import {
   adminBoxes, areasWithBoxes, hasPermission, toggleMatrixCell,
 } from "../lib/permissions";
-import { modulesOffForGrants } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
 import {
   Alert, AppLink, Button, Card, Checkbox, ErrorState, Field,
@@ -30,7 +29,7 @@ import { areasGranted, emptyMatrix } from "../lib/roleTemplates";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./AdminUserForm.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { tNodes, useT, type MessageKey } from "../i18n";
+import { useT, type MessageKey } from "../i18n";
 
 // What this person can do — ONE picker. "role" = no overlay: they
 // follow the built-in role of their account type. `saved:<id>` =
@@ -96,23 +95,17 @@ const MODULE_LABELS: Record<string, MessageKey> = {
   module_price_book:     "userForm.modulePriceBook",
 };
 
-// /app/admin/users/new and /app/admin/users/:uid/edit — combined
-// create + edit form. Mirrors the legacy admin_user_form.html
-// surface 1:1 (username on create only, password optional on
-// edit, role pick, is_active checkbox on edit). Field-level
-// errors come back as 422 with `field_errors` (mirroring the
-// Settings profile-tab pattern).
+// /app/admin/users/:uid/edit — a login's sign-in and access: the
+// role picker, module access, active, and a new password. Nobody makes
+// a login here any more (owner, 2026-12-09: invitation only, never a
+// typed password): a person is added on Employees, with "Can sign in"
+// sending the invite. The old /admin/users/new opens that popup.
+// Field-level errors come back as 422 with `field_errors` (mirroring
+// the Settings profile-tab pattern).
 
 export default function AdminUserForm() {
   const { uid: uidStr } = useParams();
-  // ?employee=<id> — arrived from the Employees hub's "Create a
-  // login for this employee": link the new account to that HR
-  // record on success and return to the employee form (E-2).
-  const [searchParams] = useSearchParams();
-  const linkEmployeeId =
-    Number(searchParams.get("employee")) || null;
-  const uid = uidStr ? Number(uidStr) : null;
-  const isEdit = uid != null;
+  const uid = Number(uidStr);
 
   const queryClient = useQueryClient();
   const navigate    = useNavigate();
@@ -122,14 +115,14 @@ export default function AdminUserForm() {
   const moduleLabel = (flag: string) =>
     Object.hasOwn(MODULE_LABELS, flag) ? t(MODULE_LABELS[flag]) : flag;
 
-  const detail  = useAdminUser(isEdit ? uid : null);
+  const detail  = useAdminUser(uid);
   // The roster carries which account types the viewer may hand
   // out (rank rule) — the picker never offers one the server
   // would refuse.
   const roster  = useAdminUsers();
   const assignableRoles = roster.data?.assignable_roles ?? ["admin", "employee"];
   const session = useSessionStatus();
-  const userPerms = useAdminUserPermissions(isEdit ? uid : null);
+  const userPerms = useAdminUserPermissions(uid);
   const accessRoles = useAccessRoles();
   // Built-in role matrices seed the "Custom" editor on create and
   // feed the "N of M areas" summary under the picker.
@@ -137,8 +130,7 @@ export default function AdminUserForm() {
   // account type (a custom role can hold users.* without it).
   const storePerms = useBuiltinRoles(hasPermission("settings", "read"));
 
-  // Form state — three sources hydrate it: the detail response on
-  // edit, blank defaults on create.
+  // Form state — the detail response hydrates it.
   const [draft, setDraft] = useState<UserDraft>(makeBlankUser);
   // Baseline = last server-synced (or blank) draft; drives the guard.
   const [baseline, setBaseline] = useState<UserDraft>(makeBlankUser);
@@ -147,7 +139,7 @@ export default function AdminUserForm() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (!isEdit || !detail.data) return;
+    if (!detail.data) return;
     const u = detail.data.user;
     const fields = {
       username:  u.username,
@@ -166,10 +158,10 @@ export default function AdminUserForm() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate local editable draft + dirty baseline from server-fetched user record on edit
     setDraft((d) => ({ ...d, ...fields }));
     setBaseline((b) => ({ ...b, ...fields }));
-  }, [isEdit, detail.data]);
+  }, [detail.data]);
 
   useEffect(() => {
-    if (!isEdit || !userPerms.data) return;
+    if (!userPerms.data) return;
     // A user already in a saved role must show as that role, not
     // as "Custom" — otherwise a plain Save would push their matrix
     // through the overlay route and silently DETACH them.
@@ -188,7 +180,7 @@ export default function AdminUserForm() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate the custom-access half of the draft from the R-1 overlay endpoint
     setDraft((d) => ({ ...d, ...p }));
     setBaseline((b) => ({ ...b, ...p }));
-  }, [isEdit, userPerms.data, detail.data]);
+  }, [userPerms.data, detail.data]);
 
   const isDirty = JSON.stringify(draft) !== JSON.stringify(baseline);
   const guard = useUnsavedGuard(isDirty && !busy, {
@@ -196,12 +188,12 @@ export default function AdminUserForm() {
   });
 
   const isSelf = useMemo(() => {
-    if (!isEdit || !detail.data || !identity) return false;
+    if (!detail.data || !identity) return false;
     return detail.data.user.id === identity.user_id;
-  }, [isEdit, detail.data, identity]);
+  }, [detail.data, identity]);
   // The store's only Admin: only the platform can change their role
   // or switch their login off (owner, 2026-12-04).
-  const isLastAdmin = isEdit && detail.data?.user.is_last_admin === true;
+  const isLastAdmin = detail.data?.user.is_last_admin === true;
 
   function set<K extends keyof typeof draft>(
     key: K, value: (typeof draft)[K],
@@ -227,9 +219,9 @@ export default function AdminUserForm() {
   const resources = areasWithBoxes(allResources, actions, allowed);
 
   function seedCustomMatrix(): PermMatrix {
-    // Start "Custom" from what the user can do TODAY: their
-    // resolved matrix on edit, their role's store matrix on create.
-    if (isEdit && userPerms.data) {
+    // Start "Custom" from what the user can do TODAY: their resolved
+    // matrix, else their role's store matrix.
+    if (userPerms.data) {
       return structuredClone(userPerms.data.matrix);
     }
     const roleMatrix = storePerms.data?.matrix?.[draft.role];
@@ -285,7 +277,7 @@ export default function AdminUserForm() {
     });
   }
 
-  if (isEdit && detail.isLoading) {
+  if (detail.isLoading) {
     return (
       <PageShell maxWidth="36rem">
         <PageHeader title={t("userForm.editUser")} />
@@ -293,7 +285,7 @@ export default function AdminUserForm() {
       </PageShell>
     );
   }
-  if (isEdit && (detail.isError || !detail.data)) {
+  if (detail.isError || !detail.data) {
     return (
       <PageShell maxWidth="36rem">
         <PageHeader title={t("userForm.editUser")} />
@@ -304,7 +296,7 @@ export default function AdminUserForm() {
       </PageShell>
     );
   }
-  if (isEdit && detail.data && detail.data.user.can_manage === false) {
+  if (detail.data.user.can_manage === false) {
     // Rank rule: this login outranks the viewer (the owner's own
     // account seen by a store admin). Nothing here is editable,
     // so there is no form to show.
@@ -329,11 +321,8 @@ export default function AdminUserForm() {
         full_name: draft.full_name, email: draft.email, phone: draft.phone,
         ...addressOf(draft), password: draft.password,
       },
-      { edit: isEdit, emailLocked: isEdit },
+      { edit: true, emailLocked: true },
     );
-    if (!isEdit && pick === "") {
-      (local as Record<string, string>).role = t("userForm.chooseRole");
-    }
     if (Object.keys(local).length) {
       setFieldErrors(local as Record<string, string>);
       setServerError(null);
@@ -351,68 +340,44 @@ export default function AdminUserForm() {
       // put in (R-3's hand-edit rule).
       const wantsCustom =
         savedRole == null && draft.access !== "role" && draft.perm != null;
-      if (isEdit) {
-        const body: AdminUserUpdateBody = {
-          full_name: draft.full_name,
-          ...addressBody(draft),
-          role:      draft.role,
-          is_active: draft.is_active,
-          module_access: moduleAccess,
-        };
-        if (draft.password) body.password = draft.password;
-        await updateAdminUser(uid, body);
-        // Custom access saves through the R-1 overlay endpoints —
-        // only when it actually changed (each write revokes the
-        // user's sessions, so no-op saves shouldn't log them out).
-        if (!isSelf && savedRole !== savedRoleId(baseline.access)) {
-          await assignAccessRole(uid, savedRole);
-        }
-        if (!isSelf && savedRole == null) {
-          const hadCustom =
-            baseline.access !== "role"
-            && savedRoleId(baseline.access) == null;
-          const permChanged =
-            wantsCustom !== hadCustom
-            || (wantsCustom
-                && JSON.stringify(draft.perm)
-                   !== JSON.stringify(baseline.perm));
-          if (permChanged && wantsCustom && draft.perm) {
-            await setAdminUserPermissions(uid, draft.perm);
-          } else if (permChanged && !wantsCustom && hadCustom) {
-            await clearAdminUserPermissions(uid);
-          }
-        }
-      } else {
-        const body: AdminUserCreateBody = {
-          email:     draft.email.trim(),
-          phone:     draft.phone.trim(),
-          ...addressBody(draft),
-          password:  draft.password,
-          full_name: draft.full_name.trim(),
-          role:      draft.role,
-          module_access: moduleAccess,
-        };
-        if (savedRole != null) body.store_role_id = savedRole;
-        else if (wantsCustom && draft.perm) body.permissions = draft.perm;
-        const created = await createAdminUser(body);
-        if (linkEmployeeId) {
-          const { linkEmployeeLogin } = await import("../api/employees");
-          await linkEmployeeLogin(linkEmployeeId, created.id);
-          queryClient.invalidateQueries({ queryKey: ["employees"] });
+      const body: AdminUserUpdateBody = {
+        full_name: draft.full_name,
+        ...addressBody(draft),
+        role:      draft.role,
+        is_active: draft.is_active,
+        module_access: moduleAccess,
+      };
+      if (draft.password) body.password = draft.password;
+      await updateAdminUser(uid, body);
+      // Custom access saves through the R-1 overlay endpoints —
+      // only when it actually changed (each write revokes the
+      // user's sessions, so no-op saves shouldn't log them out).
+      if (!isSelf && savedRole !== savedRoleId(baseline.access)) {
+        await assignAccessRole(uid, savedRole);
+      }
+      if (!isSelf && savedRole == null) {
+        const hadCustom =
+          baseline.access !== "role"
+          && savedRoleId(baseline.access) == null;
+        const permChanged =
+          wantsCustom !== hadCustom
+          || (wantsCustom
+              && JSON.stringify(draft.perm)
+                 !== JSON.stringify(baseline.perm));
+        if (permChanged && wantsCustom && draft.perm) {
+          await setAdminUserPermissions(uid, draft.perm);
+        } else if (permChanged && !wantsCustom && hadCustom) {
+          await clearAdminUserPermissions(uid);
         }
       }
       // Invalidate roster + this user's detail cache so the next
       // visit to /admin/users shows the updated row.
       queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
       toast({
-        message: isEdit ? t("userForm.loginUpdated") : t("userForm.loginCreated"),
+        message: t("userForm.loginUpdated"),
         tone: "success",
       });
-      guard.proceed(() => navigate(
-        linkEmployeeId
-          ? `/employees/${linkEmployeeId}/edit`
-          : "/employees",
-      ));
+      guard.proceed(() => navigate("/employees"));
     } catch (err) {
       const fields = serverFieldErrors(err);
       if (fields) setFieldErrors(fields);
@@ -425,14 +390,14 @@ export default function AdminUserForm() {
   return (
     <PageShell maxWidth="36rem">
 
-      <PageCrumbs under="/employees" current={isEdit ? t("userForm.editLogin") : t("userForm.addLogin")} />
+      <PageCrumbs under="/employees" current={t("userForm.editLogin")} />
 
-      <PageHeader title={isEdit ? t("userForm.editTitle") : t("userForm.addTitle")} />
+      <PageHeader title={t("userForm.editTitle")} />
 
       <Card>
         <div className={styles.cardHeader}>
           <span className={styles.cardHeaderText}>
-            {isEdit ? t("userForm.updateAccount") : t("userForm.createAccount")}
+            {t("userForm.updateAccount")}
           </span>
         </div>
 
@@ -455,8 +420,8 @@ export default function AdminUserForm() {
             onChange={(next, key) => set(key, next[key])}
             errors={fieldErrors}
             disabled={busy}
-            edit={isEdit}
-            emailLocked={isEdit}
+            edit
+            emailLocked
             signInName={draft.username}
           />
 
@@ -517,15 +482,6 @@ export default function AdminUserForm() {
                   total={resources.length}
                 />
               )}
-                {draft.access !== "role" && draft.perm
-                  && modulesOffForGrants(draft.perm, session.data?.features)
-                    .map((flag) => (
-                      <Alert key={flag} tone="warning">
-                        {tNodes("userForm.moduleOff", {
-                          module: <strong>{moduleLabel(flag)}</strong>,
-                        })}
-                      </Alert>
-                    ))}
                 {draft.access === "custom" && draft.perm && (
                   <>
                     <Alert tone="info">
@@ -585,8 +541,7 @@ export default function AdminUserForm() {
             </div>
           </Field>
 
-          {isEdit && (
-            <Field
+          <Field
               label=""
               error={fieldErrors.is_active}
               hint={
@@ -603,23 +558,18 @@ export default function AdminUserForm() {
                 {t("userForm.accountActive")}
               </Checkbox>
             </Field>
-          )}
 
           <FormActions guard={guard}>
             <Button
               type="button"
               tone="secondary"
-              onClick={() => guard.confirmLeave(() => navigate(
-                linkEmployeeId
-                  ? `/employees/${linkEmployeeId}/edit`
-                  : "/employees",
-              ))}
+              onClick={() => guard.confirmLeave(() => navigate("/employees"))}
               disabled={busy}
             >
               {t("common.cancel")}
             </Button>
             <Button type="submit" busy={busy} disabled={busy}>
-              {busy ? t("common.saving") : (isEdit ? t("common.saveChanges") : t("userForm.createUser"))}
+              {busy ? t("common.saving") : t("common.saveChanges")}
             </Button>
           </FormActions>
         </form>

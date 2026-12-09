@@ -8,10 +8,12 @@ import { renderRouteWithGuard } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
-// Team → New login. The page had no tests. Pinned: creating a login
-// sends the typed fields and returns to Employees without asking; a
-// refusal stays on the form with the server's reason; leaving a
-// half-typed login asks first.
+// A login's page (Employees → a person → Sign-in → Edit sign-in &
+// access). Nobody makes a login here any more: a person is added on
+// Employees and gets an invite (owner, 2026-12-09). Pinned: saving
+// sends the change and returns to Employees without asking; a refusal
+// stays on the form with the server's reason; leaving a half-typed
+// change asks first.
 
 function routes(extra: Record<string, MockHandler> = {}) {
   return {
@@ -23,65 +25,68 @@ function routes(extra: Record<string, MockHandler> = {}) {
     "GET /api/v2/admin/store-permissions": {
       body: { roles: [], editable_roles: [], resources: [], actions: [], matrix: {}, has_overrides: [] },
     },
+    "GET /api/v2/admin/users/9": { body: { user: LUIS } },
+    "GET /api/v2/admin/users/9/permissions": {
+      body: { matrix: {}, has_overrides: false, resources: [], actions: [] },
+    },
     "POST /api/v2/auth/refresh": { status: 401, body: {} },
     ...extra,
   };
 }
 
+const LUIS = {
+  id: 9, username: "luis@example.com", full_name: "Luis Paz", role: "employee",
+  is_active: true, created_at: "", module_access: null, email: "luis@example.com",
+  has_custom_permissions: false, store_role_id: 5,
+  store_role_name: "Employee", can_manage: true, is_last_admin: false,
+};
+
 afterEach(() => { vi.unstubAllGlobals(); });
 
-const renderNew = () =>
-  renderRouteWithGuard(<AdminUserForm />, { path: "/admin/users/new" });
+const renderEdit = () => renderRouteWithGuard(<AdminUserForm />, {
+  path: "/admin/users/:uid/edit", at: "/admin/users/9/edit",
+});
 
-async function fill(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(await screen.findByLabelText(/^Email/), "luis@example.com");
-  await user.type(screen.getByLabelText(/^Full name/), "Luis Paz");
-  await user.type(screen.getByLabelText(/^Password/), "s3cret-pass");
-  // A new login needs a role (owner, 2026-12-08).
-  await screen.findByRole("option", { name: "Employee" });
-  await user.selectOptions(screen.getByLabelText(/^Role/), "saved:5");
-}
-
-describe("AdminUserForm — new login", () => {
-  it("creates the login and returns to Employees without asking", async () => {
+describe("AdminUserForm — a login's page", () => {
+  it("saves and returns to Employees without asking", async () => {
     const calls = mockFetch(routes({
-      "POST /api/v2/admin/users": { body: { id: 30, username: "luis@example.com" } },
+      "PATCH /api/v2/admin/users/9": { body: { ...LUIS, full_name: "Luis P. Paz" } },
     }));
     const user = userEvent.setup();
-    renderNew();
-    await fill(user);
+    renderEdit();
+    const name = await screen.findByDisplayValue("Luis Paz");
+    await user.clear(name);
+    await user.type(name, "Luis P. Paz");
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Create user" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Navigated to /employees")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Leave" })).toBeNull();
-    const body = callsTo(calls, "POST /api/v2/admin/users")[0].body as Record<string, unknown>;
-    expect(body).toMatchObject({
-      email: "luis@example.com", full_name: "Luis Paz", password: "s3cret-pass",
-      role: "employee", store_role_id: 5,
-    });
+    const body = callsTo(calls, "PATCH /api/v2/admin/users/9")[0].body as Record<string, unknown>;
+    expect(body).toMatchObject({ full_name: "Luis P. Paz", role: "employee" });
   });
 
   it("keeps the form and shows the server's refusal", async () => {
     mockFetch(routes({
-      "POST /api/v2/admin/users": { status: 409, body: { detail: "That email already has a login." } },
+      "PATCH /api/v2/admin/users/9": { status: 409, body: { detail: "Try again later." } },
     }));
     const user = userEvent.setup();
-    renderNew();
-    await fill(user);
-    await user.click(screen.getByRole("button", { name: "Create user" }));
-    expect(await screen.findByText("That email already has a login.")).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Full name/)).toHaveValue("Luis Paz");
+    renderEdit();
+    const name = await screen.findByDisplayValue("Luis Paz");
+    await user.type(name, " Jr");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Try again later.")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Full name/)).toHaveValue("Luis Paz Jr");
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
   });
 
-  it("asks before Cancel or the sidebar drops a half-typed login", async () => {
+  it("asks before Cancel or the sidebar drops a half-typed change", async () => {
     mockFetch(routes());
     const user = userEvent.setup();
-    const { router } = renderNew();
-    await user.type(await screen.findByLabelText(/^Full name/), "Luis");
+    const { router } = renderEdit();
+    await user.type(await screen.findByDisplayValue("Luis Paz"), "!");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     await user.click(await screen.findByRole("button", { name: "Keep editing" }));
-    expect(screen.getByLabelText(/^Full name/)).toHaveValue("Luis");
+    expect(screen.getByLabelText(/^Full name/)).toHaveValue("Luis Paz!");
     act(() => { void router.navigate("/dashboard"); });
     await user.click(await screen.findByRole("button", { name: "Leave" }));
     expect(await screen.findByText("Navigated to /dashboard")).toBeInTheDocument();
@@ -89,17 +94,21 @@ describe("AdminUserForm — new login", () => {
 });
 
 describe("AdminUserForm in Spanish", () => {
-  it("shows the new-login form and its Role picker in Spanish", async () => {
+  it("shows the login's page and its Role picker in Spanish", async () => {
     setLanguage("es");
     mockFetch(routes({
       "GET /api/v2/admin/users": {
         body: { rows: [], assignable_roles: ["admin", "employee"] },
       },
+      // A role's name is typed by the store: never translated.
+      "GET /api/v2/admin/roles": { body: { resources: [], actions: [], roles: [
+        { id: 5, name: "Cajero", member_count: 1, matrix: {} },
+      ] } },
+      "GET /api/v2/admin/users/9": { body: { user: { ...LUIS, store_role_name: "Cajero" } } },
     }));
-    renderNew();
-    expect(await screen.findByRole("heading", { name: "Agregar acceso" })).toBeInTheDocument();
+    renderEdit();
+    expect(await screen.findByDisplayValue("Luis Paz")).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Administrador (acceso total)" })).toHaveValue("admin");
-    expect(screen.getByRole("option", { name: "Elija un rol" })).toHaveValue("");
     expect(await screen.findByRole("group", { name: "Roles de esta tienda" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["userForm.", "loginFields.", "common.", "role."])).toEqual([]);
   });

@@ -7233,6 +7233,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/timeclock/roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Roster Route
+         * @description The store's active people, for the time clock and the shift
+         *     schedule. It used to be read from ``/transfers/employees``, which
+         *     asks the Money services box: a store with that module off (a
+         *     convenience store) had no time clock at all. Time clock View or
+         *     Payroll Edit (the schedule) opens it.
+         */
+        get: operations["roster_route_timeclock_roster_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/timeclock/status": {
         parameters: {
             query?: never;
@@ -11866,6 +11890,8 @@ export interface components {
             address_line1?: string | null;
             /** Address Line2 */
             address_line2?: string | null;
+            /** City */
+            city?: string | null;
             /** Date Of Birth */
             date_of_birth?: string | null;
             /** Email */
@@ -11880,8 +11906,12 @@ export interface components {
             payroll_schedule?: string | null;
             /** Phone */
             phone?: string | null;
+            /** State */
+            state?: string | null;
             /** User Id */
             user_id?: number | null;
+            /** Zip Code */
+            zip_code?: string | null;
         };
         /** EmployeeDashboard */
         EmployeeDashboard: {
@@ -11943,6 +11973,8 @@ export interface components {
             address_line1: string;
             /** Address Line2 */
             address_line2: string;
+            /** City */
+            city: string;
             /** Date Of Birth */
             date_of_birth: string | null;
             /** Email */
@@ -11962,6 +11994,10 @@ export interface components {
             payroll_schedule: string;
             /** Phone */
             phone: string;
+            /** State */
+            state: string;
+            /** Zip Code */
+            zip_code: string;
         };
         /** EmployeeTodayRow */
         EmployeeTodayRow: {
@@ -12012,6 +12048,8 @@ export interface components {
             address_line1?: string | null;
             /** Address Line2 */
             address_line2?: string | null;
+            /** City */
+            city?: string | null;
             /** Clear Date Of Birth */
             clear_date_of_birth?: boolean | null;
             /** Clear Hired On */
@@ -12032,6 +12070,10 @@ export interface components {
             payroll_schedule?: string | null;
             /** Phone */
             phone?: string | null;
+            /** State */
+            state?: string | null;
+            /** Zip Code */
+            zip_code?: string | null;
         };
         /** EmployeesListResponse */
         EmployeesListResponse: {
@@ -12575,7 +12617,9 @@ export interface components {
         /**
          * InviteCreateRequest
          * @description ``role: admin`` needs no saved role; ``employee`` names one of
-         *     the store's roles.
+         *     the store's roles. ``store_employee_id``: the employee record the
+         *     invite is for (Add employee with "Can sign in" on); the login the
+         *     link makes becomes that record's login.
          */
         InviteCreateRequest: {
             /** Email */
@@ -12585,6 +12629,8 @@ export interface components {
              * @enum {string}
              */
             role: "admin" | "employee";
+            /** Store Employee Id */
+            store_employee_id?: number | null;
             /** Store Role Id */
             store_role_id?: number | null;
         };
@@ -12640,14 +12686,26 @@ export interface components {
          *     and accept instead of making a login.
          */
         InviteLookupResponse: {
+            /** Address Line1 */
+            address_line1: string;
+            /** Address Line2 */
+            address_line2: string;
+            /** City */
+            city: string;
             /** Email */
             email: string;
+            /** Full Name */
+            full_name: string;
             /** Has Login */
             has_login: boolean;
+            /** Phone */
+            phone: string;
             /** Role */
             role: string;
             /** Role Name */
             role_name: string;
+            /** State */
+            state: string;
             /**
              * Status
              * @enum {string}
@@ -12655,6 +12713,8 @@ export interface components {
             status: "pending" | "expired" | "accepted" | "declined" | "cancelled";
             /** Store Name */
             store_name: string;
+            /** Zip Code */
+            zip_code: string;
         };
         /** InviteTokenRequest */
         InviteTokenRequest: {
@@ -17661,6 +17721,8 @@ export interface components {
              * @enum {string}
              */
             status: "pending" | "expired";
+            /** Store Employee Id */
+            store_employee_id: number | null;
             /** Store Role Id */
             store_role_id: number | null;
         };
@@ -34447,6 +34509,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PunchChallengeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    roster_route_timeclock_roster_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterResponse"];
                 };
             };
             /** @description Validation Error */

@@ -2,7 +2,13 @@ import {
   Checkbox, DateInput, Field, Input, MoneyInput, Section, Select,
 } from "./ui";
 import { useT, type MessageKey } from "../i18n";
-import type { EmployeeDraft } from "../lib/employeeDraft";
+import {
+  draftAddress, recordAddressKey, type EmployeeDraft,
+} from "../lib/employeeDraft";
+import type { AddressKey } from "../lib/address";
+import { AddressFields } from "./AddressFields";
+import type { RolePick } from "../lib/rolePick";
+import { StoreRolePicker } from "./StoreRolePicker";
 
 // The fields of one employee's HR record, shared by the Add employee
 // popup (EmployeeFormModal) and the employee's own page (EmployeeForm,
@@ -24,6 +30,8 @@ type SetField = <K extends keyof EmployeeDraft>(key: K, value: EmployeeDraft[K])
  *  switch (an existing record only), email, phone and address. */
 export function EmployeeProfileFields({
   draft, set, busy, nameError, onNameEdit, showActive = false,
+  emailError, onEmailEdit, emailRequired = false, emailHint,
+  addressErrors = {}, onAddressEdit,
 }: {
   draft: EmployeeDraft;
   set: SetField;
@@ -33,6 +41,14 @@ export function EmployeeProfileFields({
   /** Called as the name is typed, so the caller can clear its error. */
   onNameEdit?: () => void;
   showActive?: boolean;
+  /** The email's inline error ("Can sign in" needs one). */
+  emailError?: string | null;
+  onEmailEdit?: () => void;
+  emailRequired?: boolean;
+  emailHint?: string;
+  /** The address's inline errors (a state, a ZIP). */
+  addressErrors?: Partial<Record<AddressKey, string>>;
+  onAddressEdit?: (part: AddressKey) => void;
 }) {
   const t = useT();
   return (
@@ -68,11 +84,17 @@ export function EmployeeProfileFields({
       </Section>
 
       <Section title={t("employee.contact")}>
-        <Field label={t("common.email")}>
+        <Field
+          label={t("common.email")} required={emailRequired}
+          error={emailError ?? undefined} hint={emailHint}
+        >
           <Input
             type="email" maxLength={255}
             value={draft.email}
-            onChange={(e) => set("email", e.target.value)}
+            onChange={(e) => {
+              set("email", e.target.value);
+              onEmailEdit?.();
+            }}
             disabled={busy}
           />
         </Field>
@@ -84,22 +106,19 @@ export function EmployeeProfileFields({
             disabled={busy}
           />
         </Field>
-        <Field label={t("employee.address1")}>
-          <Input
-            type="text" maxLength={255}
-            value={draft.address_line1}
-            onChange={(e) => set("address_line1", e.target.value)}
-            disabled={busy}
-          />
-        </Field>
-        <Field label={t("employee.address2")}>
-          <Input
-            type="text" maxLength={255}
-            value={draft.address_line2}
-            onChange={(e) => set("address_line2", e.target.value)}
-            disabled={busy}
-          />
-        </Field>
+        {/* The US address, the same block as a login's (owner,
+            2026-12-09: "jo usa mein standard ha ... user mein ushi ko
+            follow karona"). */}
+        <AddressFields
+          value={draftAddress(draft)}
+          onChange={(next, part) => {
+            set(recordAddressKey(part), next[part]);
+            onAddressEdit?.(part);
+          }}
+          errors={addressErrors}
+          disabled={busy}
+          hint={t("loginFields.optional")}
+        />
       </Section>
     </>
   );
@@ -141,6 +160,41 @@ export function EmployeePayrollFields({
           ))}
         </Select>
       </Field>
+    </Section>
+  );
+}
+
+
+/** "Can sign in" (owner, 2026-12-09: one person, one record): ticked,
+ *  the person gets an invitation at their email with the role picked
+ *  here, and sets their own password. Nobody types a password for
+ *  them. Unticked, they are a record only (the time clock, payroll,
+ *  "Processed by"), and can be invited later from their page. */
+export function EmployeeSignInFields({
+  on, setOn, pick, setPick, roleError, busy,
+}: {
+  on: boolean;
+  setOn: (next: boolean) => void;
+  pick: RolePick;
+  setPick: (next: RolePick) => void;
+  roleError?: string | null;
+  busy: boolean;
+}) {
+  const t = useT();
+  return (
+    <Section title={t("employee.login")}>
+      <Checkbox checked={on} onChange={setOn} disabled={busy}>
+        {t("employee.canSignIn")}
+      </Checkbox>
+      {on && (
+        <StoreRolePicker
+          value={pick}
+          onChange={setPick}
+          disabled={busy}
+          error={roleError}
+          hint={t("employee.canSignInHint")}
+        />
+      )}
     </Section>
   );
 }

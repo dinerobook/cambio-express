@@ -3,13 +3,12 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { sendInvite, type RoleChoice } from "../api/invites";
 import { apiErrorMessage } from "../lib/api";
-import { serverFieldErrors } from "../lib/loginFields";
+import { looksLikeEmail, serverFieldErrors } from "../lib/loginFields";
 import { useT } from "../i18n";
 import { choiceFromPick, type RolePick } from "../lib/rolePick";
 import { RolePickField, StoreRolePicker } from "./StoreRolePicker";
 import { Alert, Button, Field, Input, Modal, ModalActions, useToast } from "./ui";
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Where an invite goes when it is not the signed-in store's own:
  *  the superadmin's store page passes the store's roles and its own
@@ -46,7 +45,7 @@ export function InviteModal({ onClose, target }: {
     e.preventDefault();
     const choice = choiceFromPick(pick);
     const next: { email?: string; role?: string } = {};
-    if (!EMAIL.test(email.trim())) next.email = t("loginFields.emailBad");
+    if (!looksLikeEmail(email)) next.email = t("loginFields.emailBad");
     if (!choice) next.role = t("userForm.chooseRole");
     setErrors(next);
     if (next.email || next.role || !choice) return;

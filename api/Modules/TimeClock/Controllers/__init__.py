@@ -6,6 +6,7 @@ Mounts at ``/api/v2/timeclock/*`` (employee-facing) and
   POST  /timeclock/clock-in    — open a shift for a roster member
   POST  /timeclock/clock-out   — close the open shift
   GET   /timeclock/status      — currently-open shifts at the store
+  GET   /timeclock/roster      — who can punch in (the active people)
   GET   /admin/timeclock       — payroll history (admin / owner)
 
 Tenancy: every endpoint reads ``store_id`` from
@@ -30,6 +31,7 @@ from api.Modules.Auth.Requests.passkeys import PasskeyRegisterBeginResponse
 from api.Modules.Auth.Services import resolve_store_scope
 from api.Modules.Auth.Services.principal import require_permission
 from api.Modules.TimeClock.Models import TimeClockEntry, TimeClockShift
+from api.Modules.Transfers.Requests.transfers import EmployeeRow, RosterResponse
 from api.Modules.TimeClock.Requests import (
     AdminCreateEntryRequest,
     AdminUpdateEntryRequest,
@@ -279,6 +281,34 @@ def break_stop_route(
             db, store_id=store_id, store_employee_id=body.store_employee_id,
         ),
     )
+
+
+@router.get("/roster", response_model=RosterResponse)
+def roster_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> RosterResponse:
+    """The store's active people, for the time clock and the shift
+    schedule. It used to be read from ``/transfers/employees``, which
+    asks the Money services box: a store with that module off (a
+    convenience store) had no time clock at all. Time clock View or
+    Payroll Edit (the schedule) opens it."""
+    from api.Modules.Auth.Services.principal import has_permission
+    from api.Modules.TimeClock.Repositories.employees import (
+        list_active_employees,
+    )
+    if not (
+        has_permission(claims, "time_clock", "read")
+        or has_permission(claims, "payroll", "update")
+    ):
+        raise HTTPException(
+            status_code=403, detail="Missing permission: time_clock.read",
+        )
+    store_id = resolve_store_scope(claims)
+    return RosterResponse(employees=[
+        EmployeeRow(id=int(e.id), name=e.name or "")
+        for e in list_active_employees(db, int(store_id))
+    ])
 
 
 @router.get(

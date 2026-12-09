@@ -1215,6 +1215,13 @@ def update_profile_route(
             status_code=422,
             detail={"field_errors": exc.field_errors},
         )
+    if body.full_name is not None or body.email is not None or body.phone is not None:
+        # One person, one set of fields: their employee record at
+        # their own store follows their profile (owner, 2026-12-09).
+        from api.Modules.Admin.Services.employees import (
+            sync_employee_from_login,
+        )
+        sync_employee_from_login(db, user)
     db.commit()
     return ProfileResponse(**get_profile_payload(user))
 

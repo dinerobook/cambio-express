@@ -9682,6 +9682,18 @@
             ],
             "title": "Address Line2"
           },
+          "city": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
           "date_of_birth": {
             "anyOf": [
               {
@@ -9761,6 +9773,18 @@
             ],
             "title": "Phone"
           },
+          "state": {
+            "anyOf": [
+              {
+                "maxLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
           "user_id": {
             "anyOf": [
               {
@@ -9771,6 +9795,18 @@
               }
             ],
             "title": "User Id"
+          },
+          "zip_code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zip Code"
           }
         },
         "required": [
@@ -9929,6 +9965,10 @@
             "title": "Address Line2",
             "type": "string"
           },
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
           "date_of_birth": {
             "anyOf": [
               {
@@ -9988,6 +10028,14 @@
           "phone": {
             "title": "Phone",
             "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "zip_code": {
+            "title": "Zip Code",
+            "type": "string"
           }
         },
         "required": [
@@ -10001,6 +10049,9 @@
           "phone",
           "address_line1",
           "address_line2",
+          "city",
+          "state",
+          "zip_code",
           "payroll_schedule",
           "login"
         ],
@@ -10182,6 +10233,18 @@
             ],
             "title": "Address Line2"
           },
+          "city": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
           "clear_date_of_birth": {
             "anyOf": [
               {
@@ -10300,6 +10363,30 @@
               }
             ],
             "title": "Phone"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "maxLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "zip_code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zip Code"
           }
         },
         "title": "EmployeeUpdateRequest",
@@ -11942,7 +12029,7 @@
       },
       "InviteCreateRequest": {
         "additionalProperties": false,
-        "description": "``role: admin`` needs no saved role; ``employee`` names one of\nthe store's roles.",
+        "description": "``role: admin`` needs no saved role; ``employee`` names one of\nthe store's roles. ``store_employee_id``: the employee record the\ninvite is for (Add employee with \"Can sign in\" on); the login the\nlink makes becomes that record's login.",
         "properties": {
           "email": {
             "maxLength": 255,
@@ -11957,6 +12044,18 @@
             ],
             "title": "Role",
             "type": "string"
+          },
+          "store_employee_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Employee Id"
           },
           "store_role_id": {
             "anyOf": [
@@ -12054,13 +12153,33 @@
         "additionalProperties": false,
         "description": "What the sign-up link shows before the person types anything.\n``has_login``: the email already signs someone in, so they sign in\nand accept instead of making a login.",
         "properties": {
+          "address_line1": {
+            "title": "Address Line1",
+            "type": "string"
+          },
+          "address_line2": {
+            "title": "Address Line2",
+            "type": "string"
+          },
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
           "email": {
             "title": "Email",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
             "type": "string"
           },
           "has_login": {
             "title": "Has Login",
             "type": "boolean"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
           },
           "role": {
             "title": "Role",
@@ -12068,6 +12187,10 @@
           },
           "role_name": {
             "title": "Role Name",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
             "type": "string"
           },
           "status": {
@@ -12084,6 +12207,10 @@
           "store_name": {
             "title": "Store Name",
             "type": "string"
+          },
+          "zip_code": {
+            "title": "Zip Code",
+            "type": "string"
           }
         },
         "required": [
@@ -12092,7 +12219,14 @@
           "role",
           "role_name",
           "email",
-          "has_login"
+          "has_login",
+          "full_name",
+          "phone",
+          "address_line1",
+          "address_line2",
+          "city",
+          "state",
+          "zip_code"
         ],
         "title": "InviteLookupResponse",
         "type": "object"
@@ -23664,6 +23798,17 @@
             "title": "Status",
             "type": "string"
           },
+          "store_employee_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Employee Id"
+          },
           "store_role_id": {
             "anyOf": [
               {
@@ -23685,7 +23830,8 @@
           "invited_by_name",
           "created_at",
           "expires_at",
-          "status"
+          "status",
+          "store_employee_id"
         ],
         "title": "StoreInviteRow",
         "type": "object"
@@ -61030,6 +61176,72 @@
           }
         },
         "summary": "Punch Challenge Route",
+        "tags": [
+          "timeclock"
+        ]
+      }
+    },
+    "/timeclock/roster": {
+      "get": {
+        "description": "The store's active people, for the time clock and the shift\nschedule. It used to be read from ``/transfers/employees``, which\nasks the Money services box: a store with that module off (a\nconvenience store) had no time clock at all. Time clock View or\nPayroll Edit (the schedule) opens it.",
+        "operationId": "roster_route_timeclock_roster_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Roster Route",
         "tags": [
           "timeclock"
         ]

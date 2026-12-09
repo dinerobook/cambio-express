@@ -75,6 +75,18 @@ export interface TimeClockEntryList {
 
 /** Live "who's on the clock?" — polled by the punch page so the
  *  Clock-in / Clock-out button reflects the current state. */
+/** Who can punch in: the store's active people. The time clock and
+ *  the shift schedule read it from the time clock (its own box), not
+ *  the transfer form's list: a store with Money services off had no
+ *  time clock (2026-12-09). Same envelope as the transfer roster. */
+export function useTimeClockRoster() {
+  return useQuery<components["schemas"]["RosterResponse"]>({
+    queryKey: ["timeclock", "roster"],
+    queryFn: () => api<components["schemas"]["RosterResponse"]>("/api/v2/timeclock/roster"),
+    staleTime: 5 * 60_000,
+  });
+}
+
 export function useTimeClockStatus() {
   return useQuery<TimeClockStatusResponse>({
     queryKey: ["timeclock", "status"],

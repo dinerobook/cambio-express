@@ -5,10 +5,9 @@ import {
   fetchPunchChallenge,
   useClockInMutation, useClockOutMutation,
   useStartBreakMutation, useStopBreakMutation,
-  useTimeClockStatus,
+  useTimeClockRoster, useTimeClockStatus,
   type PunchInput, type TimeClockEntryRow,
 } from "../api/timeclock";
-import { useEmployees } from "../api/transfers";
 import { useStoreInfo } from "../api/account";
 import { apiErrorMessage } from "../lib/api";
 import { formatTimestamp } from "../lib/datetime";
@@ -35,7 +34,7 @@ const SETTINGS_PATH = "/app/settings";
 
 export default function TimeClock() {
   const queryClient   = useQueryClient();
-  const roster        = useEmployees();
+  const roster        = useTimeClockRoster();
   const status        = useTimeClockStatus();
   const { data: storeInfo } = useStoreInfo();
   const clockIn   = useClockInMutation();
@@ -148,7 +147,7 @@ export default function TimeClock() {
     );
   }
 
-  // ``useEmployees`` already filters to active-only server-side.
+  // ``useTimeClockRoster`` already filters to active-only server-side.
   const activeRoster = roster.data?.employees ?? [];
 
   return (

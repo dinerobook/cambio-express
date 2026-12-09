@@ -43,9 +43,7 @@ vi.mock("../api/timeclock", async (importOriginal) => ({
   adminCreateEntry: (...a: unknown[]) => adminCreateEntry(...a),
   adminUpdateEntry: (...a: unknown[]) => adminUpdateEntry(...a),
   adminDeleteEntry: vi.fn(),
-}));
-vi.mock("../api/transfers", () => ({
-  useEmployees: () => ({ data: { employees: [{ id: 3, name: "Ana" }] } }),
+  useTimeClockRoster: () => ({ data: { employees: [{ id: 3, name: "Ana" }] } }),
 }));
 vi.mock("../api/account", () => ({
   useStoreInfo: () => ({ data: { store: { timeclock_late_minutes_threshold: 5 } } }),

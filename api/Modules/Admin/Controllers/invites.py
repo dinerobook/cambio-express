@@ -72,6 +72,7 @@ def invite_row(
         created_at=_iso(invite.created_at),
         expires_at=_iso(invite.expires_at),
         status="expired" if state == "expired" else "pending",
+        store_employee_id=invite.store_employee_id,
     )
 
 
@@ -162,6 +163,7 @@ def create_invite_route(
             db, store_id=store_id, email=body.email, role=body.role,
             store_role_id=body.store_role_id,
             invited_by=int(sub) if sub is not None else None,
+            store_employee_id=body.store_employee_id,
         )
     except InviteError as exc:
         raise invite_http_error(exc)

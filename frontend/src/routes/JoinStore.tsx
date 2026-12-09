@@ -54,7 +54,18 @@ export default function JoinStore() {
       (found) => {
         if (cancelled) return;
         setInvite(found);
-        setLogin((l) => ({ ...l, email: found.email }));
+        // The store's record for this person starts the form (one
+        // person, one record: owner, 2026-12-09); they correct it.
+        setLogin((l) => ({
+          ...l, email: found.email,
+          full_name: l.full_name || found.full_name,
+          phone: l.phone || found.phone,
+          address: l.address || found.address_line1,
+          address_line2: l.address_line2 || found.address_line2,
+          city: l.city || found.city,
+          state: l.state || found.state,
+          zip_code: l.zip_code || found.zip_code,
+        }));
       },
       (err: unknown) => {
         if (!cancelled) setLookupError(apiErrorMessage(err, t("join.invalid")));

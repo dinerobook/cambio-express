@@ -373,7 +373,9 @@ export default function App() {
           <Route path="employees/new"           element={<NavigateToAdd to="/employees" />} />
           <Route path="employees/:id/edit"      element={<Gate><EmployeeForm /></Gate>} />
           <Route path="admin/users"             element={<Navigate to="/employees" replace />} />
-          <Route path="admin/users/new"         element={<Gate><AdminUserForm /></Gate>} />
+          {/* A login is made by invitation only (owner, 2026-12-09): the old
+              New login address opens Add employee. */}
+          <Route path="admin/users/new"         element={<NavigateToAdd to="/employees" />} />
           <Route path="admin/users/:uid/edit"   element={<Gate><AdminUserForm /></Gate>} />
           <Route path="admin/cashiers"          element={<Navigate to="/employees" replace />} />
           <Route path="timeclock"             element={<Gate><TimeClock /></Gate>} />

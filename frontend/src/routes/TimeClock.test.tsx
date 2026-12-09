@@ -32,7 +32,7 @@ const STORE = { store: { timeclock_require_passkey: false, timeclock_require_geo
 
 function routes(extra: Record<string, MockHandler> = {}): Record<string, MockHandler> {
   return {
-    "GET /api/v2/transfers/employees": { body: ROSTER },
+    "GET /api/v2/timeclock/roster": { body: ROSTER },
     "GET /api/v2/timeclock/status": { body: { open_entries: [OPEN_ANA] } },
     "GET /api/v2/admin/store-info": { body: STORE },
     ...extra,
@@ -152,7 +152,7 @@ describe("Time clock punch page", () => {
   it("offers a retry when the roster fails to load", async () => {
     let fail = true;
     mockFetch(routes({
-      "GET /api/v2/transfers/employees": () => (fail
+      "GET /api/v2/timeclock/roster": () => (fail
         ? { status: 500, body: { detail: "boom" } }
         : { body: ROSTER }),
     }));

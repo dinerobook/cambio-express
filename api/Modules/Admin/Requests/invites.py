@@ -11,11 +11,14 @@ class _Strict(BaseModel):
 
 class InviteCreateRequest(_Strict):
     """``role: admin`` needs no saved role; ``employee`` names one of
-    the store's roles."""
+    the store's roles. ``store_employee_id``: the employee record the
+    invite is for (Add employee with "Can sign in" on); the login the
+    link makes becomes that record's login."""
 
     email: str = Field(..., min_length=3, max_length=255)
     role: Literal["admin", "employee"]
     store_role_id: int | None = Field(None, ge=1)
+    store_employee_id: int | None = Field(None, ge=1)
 
 
 class MemberRoleRequest(_Strict):
@@ -34,6 +37,8 @@ class StoreInviteRow(_Strict):
     created_at: str
     expires_at: str
     status: Literal["pending", "expired"]
+    # The employee record the invite was made for, if any.
+    store_employee_id: int | None
 
 
 class StoreInviteListResponse(_Strict):

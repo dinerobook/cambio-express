@@ -26,6 +26,12 @@ export const MIN_PASSWORD = 8;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** The form-side email shape check every form shares (the server
+ *  checks again): a new login, an invite, "Can sign in". */
+export function looksLikeEmail(value: string): boolean {
+  return EMAIL.test(value.trim());
+}
+
 /** The form-side check, the same rules the server keeps. `edit`: an
  *  existing login, where a blank password keeps the current one and
  *  the email is checked only when it can be changed. */
