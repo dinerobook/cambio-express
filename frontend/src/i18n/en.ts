@@ -1152,11 +1152,6 @@ export const en = {
   "employee.unlink": "Unlink",
 
   // ── Login form ──────────────────────────────────────────────
-  "userForm.moduleMoneyServices": "Money services (transfers, batches, senders)",
-  "userForm.moduleLottery": "Lottery",
-  "userForm.moduleDayClose": "Daily book",
-  "userForm.moduleCheckCashing": "Check cashing & returned checks",
-  "userForm.modulePriceBook": "Price book & purchases",
   "userForm.unsavedMessage": "You have unsaved edits on this user. Leave without saving?",
   "userForm.editUser": "Edit user",
   "userForm.loadFailed": "Couldn't load this user.",
@@ -1173,9 +1168,6 @@ export const en = {
   "userForm.customOnly": "Custom for this person only",
   "userForm.customNote": "Only this person gets these boxes. Editing a role won't change them. If several people need the same access, add it as a role on Roles & access instead.",
   "userForm.area": "Area",
-  "userForm.moduleAccess": "Module access",
-  "userForm.moduleAccessHint": "Which of the store's modules this user sees. Restricting hides modules from their navigation; it cannot add one the store has off. The MSB daily book is not a module — take it away under Access above.",
-  "userForm.onlySelected": "Only selected modules (default: all store modules)",
   "userForm.selfActive": "You can't deactivate your own account. Ask another admin to do it.",
   "userForm.lastAdmin": "This is the store's only Admin. Only DineroBook support can change their role or switch their login off.",
   "userForm.accountActive": "Account is active",

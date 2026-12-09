@@ -1787,11 +1787,6 @@ export interface paths {
          *     the money-transfer ledger it never uses. Store-less principals
          *     (the platform's logins) get every module.
          *
-         *     ``features`` is further intersected with the user's per-user
-         *     ``module_access`` grants (U-3) — an admin/employee restricted
-         *     to specific modules sees only those. The superadmin is never
-         *     restricted.
-         *
          *     ``timezone`` is the IANA zone every date and time in the SPA
          *     renders in, and the zone "today" is read in: the store's
          *     (Settings → General), else the person's own (store-less
@@ -8022,8 +8017,6 @@ export interface components {
             email: string;
             /** Full Name */
             full_name: string;
-            /** Module Access */
-            module_access?: string[] | null;
             /** Password */
             password: string;
             /** Permissions */
@@ -8120,8 +8113,6 @@ export interface components {
              * @default false
              */
             is_last_admin: boolean;
-            /** Module Access */
-            module_access: string[] | null;
             /**
              * Phone
              * @default
@@ -8170,8 +8161,6 @@ export interface components {
             full_name?: string | null;
             /** Is Active */
             is_active?: boolean | null;
-            /** Module Access */
-            module_access?: string[] | null;
             /** Password */
             password?: string | null;
             /** Role */

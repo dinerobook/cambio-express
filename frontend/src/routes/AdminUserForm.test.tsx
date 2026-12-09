@@ -36,7 +36,7 @@ function routes(extra: Record<string, MockHandler> = {}) {
 
 const LUIS = {
   id: 9, username: "luis@example.com", full_name: "Luis Paz", role: "employee",
-  is_active: true, created_at: "", module_access: null, email: "luis@example.com",
+  is_active: true, created_at: "", email: "luis@example.com",
   has_custom_permissions: false, store_role_id: 5,
   store_role_name: "Employee", can_manage: true, is_last_admin: false,
 };
@@ -118,7 +118,7 @@ describe("AdminUserForm — the store's only Admin", () => {
   it("cannot change the role or switch the login off (owner, 2026-12-04)", async () => {
     const user = {
       id: 7, username: "boss@x.com", full_name: "Boss", role: "admin",
-      is_active: true, created_at: "", module_access: null,
+      is_active: true, created_at: "",
       has_custom_permissions: false, store_role_id: null,
       store_role_name: "", can_manage: true, is_last_admin: true,
     };

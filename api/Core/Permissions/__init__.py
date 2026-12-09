@@ -396,7 +396,7 @@ def _resolve_grants(role: str, store_id: int) -> set[tuple[str, str]]:
 # the role's resolved grants. This is what makes "Amber gets
 # time clock + transfers but can't see any numbers" expressible
 # without forking the role system, and it is a SECURITY boundary
-# (unlike ``User.module_access``, which is nav-only UX gating).
+#.
 
 
 def _user_subject(user_id: int) -> str:

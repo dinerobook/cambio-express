@@ -1104,11 +1104,6 @@ def session_status_route(
     the money-transfer ledger it never uses. Store-less principals
     (the platform's logins) get every module.
 
-    ``features`` is further intersected with the user's per-user
-    ``module_access`` grants (U-3) — an admin/employee restricted
-    to specific modules sees only those. The superadmin is never
-    restricted.
-
     ``timezone`` is the IANA zone every date and time in the SPA
     renders in, and the zone "today" is read in: the store's
     (Settings → General), else the person's own (store-less
@@ -1127,7 +1122,7 @@ def session_status_route(
     from api.Core.Permissions import permissions_for as _live_perms
     from api.Modules.Billing.Services import store_gate_status
     from api.Modules.Billing.Services.feature_flags import (
-        enabled_module_flags_for_user,
+        enabled_module_flags,
     )
     from api.Core.Clock import display_timezone
     from api.Modules.Billing.Services.trial import trial_banner
@@ -1159,7 +1154,7 @@ def session_status_route(
             (store.business_type or "msb_hybrid")
             if store is not None else ""
         ),
-        "features": enabled_module_flags_for_user(db, store, user),
+        "features": enabled_module_flags(db, store),
         "permissions": _live_perms(
             str(claims.get("role") or ""),
             store_id=int(store_id) if store_id is not None else None,

@@ -1156,11 +1156,6 @@ export const es: Record<MessageKey, string> = {
   "employee.unlink": "Desvincular",
 
   // ── Login form ──────────────────────────────────────────────
-  "userForm.moduleMoneyServices": "Servicios de dinero (envíos, lotes, remitentes)",
-  "userForm.moduleLottery": "Lotería",
-  "userForm.moduleDayClose": "Libro diario",
-  "userForm.moduleCheckCashing": "Cambio de cheques y cheques devueltos",
-  "userForm.modulePriceBook": "Lista de precios y compras",
   "userForm.unsavedMessage": "Tiene cambios sin guardar en este usuario. ¿Salir sin guardar?",
   "userForm.editUser": "Editar usuario",
   "userForm.loadFailed": "No se pudo cargar este usuario.",
@@ -1177,9 +1172,6 @@ export const es: Record<MessageKey, string> = {
   "userForm.customOnly": "Personalizado solo para esta persona",
   "userForm.customNote": "Solo esta persona tiene estas casillas. Editar un rol no las cambia. Si varias personas necesitan el mismo acceso, agréguelo como rol en Roles y acceso.",
   "userForm.area": "Área",
-  "userForm.moduleAccess": "Acceso a módulos",
-  "userForm.moduleAccessHint": "Qué módulos de la tienda ve este usuario. Restringir oculta módulos de su menú; no puede agregar uno que la tienda tiene desactivado. El libro diario de servicios de dinero no es un módulo: quítelo arriba, en Rol.",
-  "userForm.onlySelected": "Solo los módulos elegidos (predeterminado: todos los módulos de la tienda)",
   "userForm.selfActive": "No puede desactivar su propia cuenta. Pídaselo a otro administrador.",
   "userForm.lastAdmin": "Es el único Administrador de la tienda. Solo el soporte de DineroBook puede cambiar su rol o desactivar su acceso.",
   "userForm.accountActive": "La cuenta está activa",

@@ -8,7 +8,6 @@ import {
   updateAdminUser, useAdminUser, useAdminUserPermissions, useAdminUsers,
   type AdminUserUpdateBody, type PermMatrix,
 } from "../api/admin";
-import { useSessionStatus } from "../api/account";
 import { apiErrorMessage } from "../lib/api";
 import {
   adminBoxes, areasWithBoxes, hasPermission, toggleMatrixCell,
@@ -29,7 +28,7 @@ import { areasGranted, emptyMatrix } from "../lib/roleTemplates";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./AdminUserForm.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { useT, type MessageKey } from "../i18n";
+import { useT } from "../i18n";
 
 // What this person can do — ONE picker. "role" = no overlay: they
 // follow the built-in role of their account type. `saved:<id>` =
@@ -55,10 +54,6 @@ interface UserDraft extends AddressParts {
   role:      string;
   is_active: boolean;
   password:  string;
-  // U-3 per-user module grants: restrict=false → all store
-  // modules (module_access null); restrict=true → only `modules`.
-  restrict:  boolean;
-  modules:   string[];
   // R-1/R-2 custom access: access="role" → no overlay; anything
   // else carries the resource×action matrix in `perm`.
   access:    AccessMode;
@@ -69,7 +64,7 @@ function makeBlankUser(): UserDraft {
   return {
     username: "", email: "", phone: "", ...EMPTY_ADDRESS,
     full_name: "", role: "employee", is_active: true,
-    password: "", restrict: false, modules: [],
+    password: "",
     access: "role", perm: null,
   };
 }
@@ -83,20 +78,8 @@ const FALLBACK_RESOURCES = [
 ];
 const FALLBACK_ACTIONS = ["create", "read", "update", "delete"];
 
-// Human labels for the store-module flags (keys mirror the
-// backend's MODULE_FLAG_KEYS; the checkbox list only renders keys
-// present in the store's session-status `features`). Values are
-// translator keys; an unknown flag shows as stored.
-const MODULE_LABELS: Record<string, MessageKey> = {
-  module_money_services: "userForm.moduleMoneyServices",
-  module_lottery:        "userForm.moduleLottery",
-  module_day_close:      "userForm.moduleDayClose",
-  module_check_cashing:  "userForm.moduleCheckCashing",
-  module_price_book:     "userForm.modulePriceBook",
-};
-
 // /app/admin/users/:uid/edit — a login's sign-in and access: the
-// role picker, module access, active, and a new password. Nobody makes
+// role picker, active, and a new password. Nobody makes
 // a login here any more (owner, 2026-12-09: invitation only, never a
 // typed password): a person is added on Employees, with "Can sign in"
 // sending the invite. The old /admin/users/new opens that popup.
@@ -112,8 +95,6 @@ export default function AdminUserForm() {
   const toast = useToast();
   const t = useT();
   const identity    = getCurrentIdentity();
-  const moduleLabel = (flag: string) =>
-    Object.hasOwn(MODULE_LABELS, flag) ? t(MODULE_LABELS[flag]) : flag;
 
   const detail  = useAdminUser(uid);
   // The roster carries which account types the viewer may hand
@@ -121,7 +102,6 @@ export default function AdminUserForm() {
   // would refuse.
   const roster  = useAdminUsers();
   const assignableRoles = roster.data?.assignable_roles ?? ["admin", "employee"];
-  const session = useSessionStatus();
   const userPerms = useAdminUserPermissions(uid);
   const accessRoles = useAccessRoles();
   // Built-in role matrices seed the "Custom" editor on create and
@@ -150,8 +130,6 @@ export default function AdminUserForm() {
       role:      u.role || "employee",
       is_active: u.is_active,
       password:  "",
-      restrict:  u.module_access != null,
-      modules:   u.module_access ?? [],
     };
     // Merge (don't replace) so the perms effect below and this one
     // can hydrate independently in either order.
@@ -332,7 +310,6 @@ export default function AdminUserForm() {
     setServerError(null);
     setFieldErrors({});
     try {
-      const moduleAccess = draft.restrict ? draft.modules : null;
       const savedRole = savedRoleId(draft.access);
       // A saved role is applied through the role endpoint. Sending
       // its matrix to the per-user overlay route instead would
@@ -345,7 +322,6 @@ export default function AdminUserForm() {
         ...addressBody(draft),
         role:      draft.role,
         is_active: draft.is_active,
-        module_access: moduleAccess,
       };
       if (draft.password) body.password = draft.password;
       await updateAdminUser(uid, body);
@@ -499,45 +475,6 @@ export default function AdminUserForm() {
                     />
                   </>
                 )}
-            </div>
-          </Field>
-
-          <Field
-            label={t("userForm.moduleAccess")}
-            error={fieldErrors.module_access}
-            hint={t("userForm.moduleAccessHint")}
-          >
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-              <Checkbox
-                checked={draft.restrict}
-                onChange={(v) => set("restrict", v)}
-                disabled={busy}
-              >
-                {t("userForm.onlySelected")}
-              </Checkbox>
-              {draft.restrict && (
-                <div style={{
-                  display: "flex", flexDirection: "column",
-                  gap: "0.35rem", paddingLeft: "1.6rem",
-                }}>
-                  {(session.data?.features ?? Object.keys(MODULE_LABELS))
-                    .map((key) => (
-                      <Checkbox
-                        key={key}
-                        checked={draft.modules.includes(key)}
-                        onChange={(v) => set(
-                          "modules",
-                          v
-                            ? [...draft.modules, key]
-                            : draft.modules.filter((k) => k !== key),
-                        )}
-                        disabled={busy}
-                      >
-                        {moduleLabel(key)}
-                      </Checkbox>
-                    ))}
-                </div>
-              )}
             </div>
           </Field>
 
