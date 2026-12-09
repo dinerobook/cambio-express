@@ -95,7 +95,7 @@ def _source_allowed(
 ) -> bool:
     from api.Modules.Auth.Services.principal import has_permission
     from api.Modules.Billing.Services.feature_flags import (
-        enabled_module_flags_for_user, store_feature_enabled,
+        enabled_module_flags, store_feature_enabled,
     )
 
     for perm in source.permissions:
@@ -103,7 +103,7 @@ def _source_allowed(
         if not has_permission(claims, resource, action):
             return False
     if source.module is not None and source.module not in (
-        enabled_module_flags_for_user(db, store, user)
+        enabled_module_flags(db, store)
     ):
         return False
     if source.feature is not None and not store_feature_enabled(

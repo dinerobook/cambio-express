@@ -48,7 +48,12 @@ truth:
   it ignored and logged, so live always asks for the code. Never add
   it to `render.yaml`. Tests: `tests/Modules/Auth/test_local_2fa_off.py`.
 - **Passkey carve-out (FORWARD INVARIANT — not yet implemented).**
-  Passkey *registration* exists; a passkey *login* does not. When it
+  A login's own passkeys are gone (owner, 2026-12-09): Settings →
+  Security let people register one, but no sign-in ever used it. The
+  `auth_passkey` table stays, unused (a running database never drops
+  one); the time clock's roster passkeys (`StoreEmployeePasskey`)
+  are a different thing and stay. If a passkey login is built, it
+  brings registration back with it, and when it
   lands, the passkey finish route may grant full access directly after
   verifying a WebAuthn assertion, even when `needs_totp(user)` is True:
   a passkey is phishing-resistant MFA (device-bound, user-presence-

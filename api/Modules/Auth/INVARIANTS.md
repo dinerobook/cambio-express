@@ -25,8 +25,9 @@ Owns user authentication end-to-end:
 
 - Password login (per-store + cross-store)
 - 2FA (TOTP enrollment + verification + recovery codes)
-- Passkey registration + management (NOT yet used for login —
-  see "Passkey carve-out — forward invariant" below)
+- (Passkey registration for a login was removed on 2026-12-09: no
+  sign-in used it. `auth_passkey` is kept, unused; see "Passkey
+  carve-out — forward invariant" below.)
 - Password reset (email + token + Render-shell recovery for
   superadmin)
 - JWT issuance + verification
@@ -97,8 +98,10 @@ Resolution order (R-1 added the per-USER layer on top):
    per-resource mention semantics as the store layer: user rows
    govern only the resources they mention (`__none__` = all
    actions off); unmentioned resources fall through to the
-   role's resolved grants. **This is a SECURITY boundary** —
-   unlike `User.module_access`, which only hides nav (UX). The
+   role's resolved grants. **This is a SECURITY boundary**, and
+   the only per-person one: the old per-person module list
+   (`User.module_access`, which only hid nav) went on 2026-12-09
+   and its column is unused. The
    "custom access" user (e.g. HR + money services but no
    financials) is expressed here.
 2. Per-store role rules (domain matches) → **per-resource

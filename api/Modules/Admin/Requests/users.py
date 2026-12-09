@@ -24,7 +24,6 @@ class AdminUserRow(BaseModel):
     created_at: str  # ISO timestamp; "" if missing
     # None = every module the store has; a list restricts this
     # user's visible modules (subset of MODULE_FLAG_KEYS).
-    module_access: list[str] | None
     # True when the user carries a per-user permission overlay
     # (R-1) — custom access instead of their role's defaults.
     has_custom_permissions: bool = False
@@ -71,7 +70,6 @@ class AdminUserCreateRequest(NewLoginBody):
     model_config = ConfigDict(extra="forbid")
 
     role:      str = Field("employee", min_length=1, max_length=20)
-    module_access: list[str] | None = Field(None, max_length=20)
     # R-2: optional custom-access overlay written at creation time
     # (resource → action → bool). None = pure role permissions.
     permissions: dict[str, dict[str, bool]] | None = None
@@ -102,7 +100,6 @@ class AdminUserUpdateRequest(BaseModel):
     zip_code:  str  | None = Field(None, max_length=10)
     # PATCH semantics: omitted = unchanged; null = all modules;
     # a list = restrict to those modules.
-    module_access: list[str] | None = Field(None, max_length=20)
     role:      str  | None = Field(None, min_length=1, max_length=20)
     is_active: bool | None = None
     password:  str  | None = Field(None, max_length=200)

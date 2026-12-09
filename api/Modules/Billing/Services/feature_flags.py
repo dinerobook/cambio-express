@@ -43,7 +43,7 @@ MODULE_FLAG_KEYS = (
 # Opt-in flags that show a sidebar group or page, sent to the SPA
 # beside the module flags (``features`` on /auth/session-status) so
 # its nav can hide it. Resolved with ``opt_in_flag_enabled`` (never
-# fails open) and not part of a person's ``module_access`` list.
+# fails open).
 # ``register_day_book``: the Chart of accounts page (Retail).
 # ``fuel_book``: the Fuel page (Retail).
 OPT_IN_NAV_FLAG_KEYS = ("check_desk", "register_day_book", "fuel_book")
@@ -220,33 +220,6 @@ def enabled_module_flags(db: Session, store: Store | None) -> list[str]:
         key for key in OPT_IN_NAV_FLAG_KEYS
         if opt_in_flag_enabled(db, int(store.id), key)
     ]
-
-
-def enabled_module_flags_for_user(
-    db: Session, store: Store | None, user: object | None,
-) -> list[str]:
-    """Store module flags intersected with the user's per-user
-    ``module_access`` grants (U-3). NULL module_access = every
-    module the store has; a CSV subset restricts what shows in the
-    nav/session. Only admin/employee are restricted — superadmin
-    sessions always get the store's full set. UX gating
-    only: routes stay permission-gated via Casbin.
-
-    ``user`` is duck-typed (needs ``role`` + ``module_access``) so
-    this module doesn't grow a Tenancy import.
-    """
-    store_flags = enabled_module_flags(db, store)
-    if user is None or getattr(user, "role", None) not in ("admin", "employee"):
-        return store_flags
-    raw = getattr(user, "module_access", None)
-    if raw is None:
-        return store_flags
-    allowed = {key.strip() for key in str(raw).split(",") if key.strip()}
-    # Opt-in pages are not per-user modules: a person's module list
-    # predates them, so it must not hide them; the permission gate
-    # still decides who sees them.
-    allowed.update(OPT_IN_NAV_FLAG_KEYS)
-    return [key for key in store_flags if key in allowed]
 
 
 def store_has_addon(store: Store | None, addon_key: str) -> bool:

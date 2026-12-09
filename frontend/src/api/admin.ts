@@ -74,7 +74,6 @@ export interface AdminUserUpdateBody {
   password?:  string;
   // PATCH semantics: omitted = unchanged; null = all modules;
   // a list = restrict to those modules.
-  module_access?: string[] | null;
 }
 
 export function useAdminUsers() {

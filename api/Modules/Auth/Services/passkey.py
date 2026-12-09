@@ -1,8 +1,9 @@
 """WebAuthn / passkey configuration helpers.
 
 Per CLAUDE.md invariant #13, passkeys are phishing-resistant MFA
-that satisfies the same security goal as TOTP. Five small helpers
-own the configuration shared between registration + sign-in:
+that satisfies the same security goal as TOTP. Three small helpers
+own the configuration the time clock's passkeys use (a login's own
+passkeys went on 2026-12-09: no sign-in ever used them):
 
   - rp_id(host)              — Relying Party ID, what the
                                  authenticator binds the credential
@@ -11,12 +12,6 @@ own the configuration shared between registration + sign-in:
   - rp_name()                — Display name shown by the OS picker.
   - origin(scheme, host)     — Expected `Origin` header for
                                  verification.
-  - exclude_credentials(db, user)
-                              — Existing credential IDs to feed
-                                 the browser as `excludeCredentials`
-                                 so the same authenticator can't
-                                 enroll twice on one account.
-  - is_eligible(user)        — Predicate gating who can enroll.
 
 The HTTP-facing wrappers in app.py (which build `host` /
 `scheme` from `flask.request`) keep their existing names with
@@ -26,9 +21,6 @@ move during the migration window.
 import os
 from typing import Any
 
-from sqlalchemy.orm import Session
-
-from webauthn.helpers.structs import PublicKeyCredentialDescriptor
 
 
 # Brand label shown to the user during the OS-level passkey
@@ -68,32 +60,3 @@ def origin(scheme: str, host: str) -> str:
     assertion is rejected.
     """
     return f"{scheme}://{host}"
-
-
-def exclude_credentials(
-    db: Session, user: Any,
-) -> list[PublicKeyCredentialDescriptor]:
-    """Existing credential descriptors for `user`, sized for the
-    browser's `excludeCredentials` parameter so the same physical
-    authenticator can't enroll twice on one account.
-    """
-    from api.Modules.Auth.Models import Passkey
-    rows = (
-        db.query(Passkey)
-          .filter_by(user_id=user.id)
-          .all()
-    )
-    return [
-        PublicKeyCredentialDescriptor(id=bytes(p.credential_id))
-        for p in rows
-    ]
-
-
-def is_eligible(user: Any) -> bool:
-    """Whether `user` may enroll a passkey.
-
-    Today: any logged-in user. Kept as a single predicate so
-    future tightening (e.g. "deny pending self-deletion
-    accounts") has one place to land.
-    """
-    return bool(user)

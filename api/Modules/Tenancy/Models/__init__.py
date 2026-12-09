@@ -296,11 +296,10 @@ class User(Base):
     # under Settings → Profile. Read through
     # ``api.Modules.Auth.Services.profile.normalize_language``.
     language = Column(String(8), nullable=True)
-    # Per-user module access (U-3): NULL = every module the store
-    # has (the default); a comma-separated subset of
-    # MODULE_FLAG_KEYS restricts what this user's nav/session
-    # shows. UX gating like the store flags — routes stay
-    # permission-gated. Owners/superadmin are never restricted.
+    # The old per-user module list (U-3). Unused since 2026-12-09 (owner: the per-person module list only
+    # hid menu items while the boxes still allowed the pages; access
+    # comes from the boxes alone). Kept: a column is never dropped
+    # from a running database without a backfill step.
     module_access = Column(String(300), nullable=True)
     # Named access role (R-3). NULL = no role: the user runs on
     # their own overlay (or pure role defaults). Set means the

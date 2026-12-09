@@ -16,8 +16,7 @@ import { setLanguage } from "../i18n";
 vi.mock("../api/account", () => ({
   useProfile: () => ({ data: undefined, isLoading: true }),
   useStoreInfo: () => ({ data: undefined }),
-  usePasskeys: () => ({ data: undefined, isLoading: true }),
-  changePassword: vi.fn(), deletePasskey: vi.fn(), registerPasskey: vi.fn(),
+  changePassword: vi.fn(),
   updateProfile: vi.fn(), updateStoreInfo: vi.fn(),
 }));
 
