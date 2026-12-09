@@ -11,7 +11,10 @@ import { Alert, Button, Modal, ModalActions, useToast } from "./ui";
 import {
   EmployeePayrollFields, EmployeeProfileFields, EmployeeSignInFields,
 } from "./EmployeeFields";
-import { BLANK_EMPLOYEE, type EmployeeDraft } from "../lib/employeeDraft";
+import {
+  BLANK_EMPLOYEE, draftAddressBody, draftAddressErrors, type EmployeeDraft,
+} from "../lib/employeeDraft";
+import type { AddressKey } from "../lib/address";
 import { useT } from "../i18n";
 
 
@@ -39,6 +42,7 @@ export function EmployeeFormModal({ onClose }: { onClose: () => void }) {
   const [pick, setPick] = useState<RolePick>("");
   const [emailError, setEmailError] = useState<string | null>(null);
   const [roleError, setRoleError] = useState<string | null>(null);
+  const [addressErrors, setAddressErrors] = useState<Partial<Record<AddressKey, string>>>({});
 
   function set<K extends keyof EmployeeDraft>(key: K, value: EmployeeDraft[K]) {
     setDraft((d) => ({ ...d, [key]: value }));
@@ -53,7 +57,9 @@ export function EmployeeFormModal({ onClose }: { onClose: () => void }) {
     setNameError(badName ? t("employee.nameRequired") : null);
     setEmailError(badEmail ? t("employee.emailForInvite") : null);
     setRoleError(badRole ? t("userForm.chooseRole") : null);
-    if (badName || badEmail || badRole) return;
+    const badAddress = draftAddressErrors(draft);
+    setAddressErrors(badAddress);
+    if (badName || badEmail || badRole || Object.keys(badAddress).length) return;
     setBusy(true);
     setServerError(null);
     try {
@@ -62,8 +68,7 @@ export function EmployeeFormModal({ onClose }: { onClose: () => void }) {
         hourly_rate: draft.hourly_rate,
         email: draft.email,
         phone: draft.phone,
-        address_line1: draft.address_line1,
-        address_line2: draft.address_line2,
+        ...draftAddressBody(draft),
         payroll_schedule: draft.payroll_schedule,
       };
       if (draft.hired_on) body.hired_on = draft.hired_on;
@@ -114,6 +119,10 @@ export function EmployeeFormModal({ onClose }: { onClose: () => void }) {
           onEmailEdit={() => { if (emailError) setEmailError(null); }}
           emailRequired={signIn}
           emailHint={signIn ? t("employee.emailInviteHint") : undefined}
+          addressErrors={addressErrors}
+          onAddressEdit={(part) => {
+            if (addressErrors[part]) setAddressErrors((e) => ({ ...e, [part]: undefined }));
+          }}
         />
         <EmployeePayrollFields draft={draft} set={set} busy={busy} />
         {mayInvite && (

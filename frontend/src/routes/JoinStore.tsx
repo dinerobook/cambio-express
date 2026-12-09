@@ -62,6 +62,9 @@ export default function JoinStore() {
           phone: l.phone || found.phone,
           address: l.address || found.address_line1,
           address_line2: l.address_line2 || found.address_line2,
+          city: l.city || found.city,
+          state: l.state || found.state,
+          zip_code: l.zip_code || found.zip_code,
         }));
       },
       (err: unknown) => {

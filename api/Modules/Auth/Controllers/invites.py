@@ -228,6 +228,9 @@ def look_up_invite_route(
         address_line2=(
             str(record.address_line2 or "") if record is not None else ""
         ),
+        city=str(record.city or "") if record is not None else "",
+        state=str(record.state or "") if record is not None else "",
+        zip_code=str(record.zip_code or "") if record is not None else "",
     )
 
 

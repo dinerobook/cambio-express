@@ -437,6 +437,12 @@ class StoreEmployee(Base):
     phone         = Column(String(40), default="", nullable=False)
     address_line1 = Column(String(255), default="", nullable=False)
     address_line2 = Column(String(255), default="", nullable=False)
+    # The rest of the US address (owner, 2026-12-09: the same five
+    # parts as the login, api/Core/Address.py; ``address_line1`` is
+    # line 1).
+    city          = Column(String(60), default="", nullable=False, server_default="")
+    state         = Column(String(2), default="", nullable=False, server_default="")
+    zip_code      = Column(String(10), default="", nullable=False, server_default="")
     # Display metadata for the payroll section (weekly / biweekly /
     # semimonthly / monthly). Empty = not configured; validation
     # lives in the Admin service, not the column.

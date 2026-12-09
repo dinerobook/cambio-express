@@ -151,7 +151,8 @@ step (`api/Modules/Admin/Services/employees.py`).
 
 **Every address is the US standard, in one block** (owner, 2026-12-07:
 "address wala kardo jo usa ka standard ha dono per karna user aur
-store dono per"). USPS Publication 28 and the web's autofill names:
+store dono per"; 2026-12-09, the employee record too: "jo usa mein
+standard ha ... user mein ushi ko follow karona"). USPS Publication 28 and the web's autofill names:
 Address line 1, Address line 2 (apt, suite, unit), City, State (a
 picker of the USPS codes) and ZIP code (5 digits or ZIP+4). Every part
 is optional; a state off the list or a malformed ZIP is refused by

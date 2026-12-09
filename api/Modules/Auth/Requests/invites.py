@@ -50,6 +50,9 @@ class InviteLookupResponse(_Strict):
     phone: str
     address_line1: str
     address_line2: str
+    city: str
+    state: str
+    zip_code: str
 
 
 class InviteJoinRequest(_Strict):

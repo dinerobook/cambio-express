@@ -462,8 +462,11 @@ def _employee_row(e, u, claims: dict[str, Any] | None = None) -> "EmployeeRecord
         )
     # One person, one set of fields: a pair saved before the fields
     # merged shows the record's value, else its own login's.
-    from api.Modules.Admin.Services.employees import person_value
+    from api.Modules.Admin.Services.employees import (
+        person_address, person_value,
+    )
     own = u if u is not None and u.store_id == e.store_id else None
+    addr = person_address(e, own)
     return EmployeeRecord(
         id=e.id,
         name=e.name or "",
@@ -475,12 +478,9 @@ def _employee_row(e, u, claims: dict[str, Any] | None = None) -> "EmployeeRecord
         ),
         email=person_value(e.email, own.email if own else ""),
         phone=person_value(e.phone, own.phone if own else ""),
-        address_line1=person_value(
-            e.address_line1, own.address if own else "",
-        ),
-        address_line2=person_value(
-            e.address_line2, own.address_line2 if own else "",
-        ),
+        address_line1=addr.address,
+        address_line2=addr.address_line2,
+        city=addr.city, state=addr.state, zip_code=addr.zip_code,
         payroll_schedule=e.payroll_schedule or "",
         login=login,
     )
@@ -537,6 +537,7 @@ def create_employee_route(
             email=body.email, phone=body.phone,
             address_line1=body.address_line1,
             address_line2=body.address_line2,
+            city=body.city, state=body.state, zip_code=body.zip_code,
             payroll_schedule=body.payroll_schedule,
         )
         if body.user_id is not None:
@@ -575,8 +576,9 @@ def update_employee_route(
     if emp is None:
         raise HTTPException(status_code=404, detail="Employee not found")
     fields = body.model_dump(exclude_unset=True)
+    address_keys = ("address_line1", "address_line2", "city", "state", "zip_code")
     if any(fields.get(k) is not None for k in (
-        "email", "phone", "name", "address_line1", "address_line2",
+        "email", "phone", "name", *address_keys,
     )):
         # The person's name, email, phone and address are their
         # login's too (one set of fields, owner 2026-12-09); email /
@@ -596,12 +598,7 @@ def update_employee_route(
             db, emp,
             email=fields.get("email"), phone=fields.get("phone"),
         )
-        sync_login_profile(
-            db, emp,
-            name=fields.get("name"),
-            address_line1=fields.get("address_line1"),
-            address_line2=fields.get("address_line2"),
-        )
+
         update_team_member(
             db, emp,
             name=fields.get("name"),
@@ -618,7 +615,16 @@ def update_employee_route(
             phone=fields.get("phone"),
             address_line1=fields.get("address_line1"),
             address_line2=fields.get("address_line2"),
+            city=fields.get("city"),
+            state=fields.get("state"),
+            zip_code=fields.get("zip_code"),
             payroll_schedule=fields.get("payroll_schedule"),
+        )
+        # The record's name and (checked) address are the login's too.
+        sync_login_profile(
+            db, emp,
+            name=fields.get("name"),
+            address=any(fields.get(k) is not None for k in address_keys),
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
@@ -1447,7 +1453,9 @@ def update_user_route(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
-    if any(k in fields for k in ("full_name", "address", "address_line2")):
+    if any(k in fields for k in (
+        "full_name", "address", "address_line2", "city", "state", "zip_code",
+    )):
         # One person, one set of fields: their employee record follows.
         from api.Modules.Admin.Services.employees import (
             sync_employee_from_login,

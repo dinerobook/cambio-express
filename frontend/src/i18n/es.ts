@@ -1131,8 +1131,6 @@ export const es: Record<MessageKey, string> = {
   "employee.dob": "Fecha de nacimiento",
   "employee.isActive": "El empleado está activo",
   "employee.contact": "Contacto",
-  "employee.address1": "Dirección, línea 1",
-  "employee.address2": "Dirección, línea 2",
   "employee.hourlyRate": "Tarifa por hora",
   "employee.hourlyRateHint": "Se usa en el resumen de nómina del reloj checador y en los talones de pago.",
   "employee.hiredOn": "Fecha de contratación",

@@ -84,6 +84,7 @@ const LOOKUP = {
   role_name: "Cashier", email: "new@x.com", has_login: false,
   // No employee record named: nothing to start the form from.
   full_name: "", phone: "", address_line1: "", address_line2: "",
+  city: "", state: "", zip_code: "",
 };
 
 function wrap(node: ReactNode, url = "/") {
@@ -259,6 +260,7 @@ describe("The sign-up link", () => {
     api.lookUpInvite.mockResolvedValue({
       ...LOOKUP, full_name: "Rosa Diaz", phone: "3055550133",
       address_line1: "7 Bay St", address_line2: "Apt 2",
+      city: "Miami", state: "FL", zip_code: "33101",
     });
     const user = userEvent.setup();
     wrap(<JoinStore />, "/join?token=tok1");
@@ -273,7 +275,7 @@ describe("The sign-up link", () => {
     await waitFor(() => expect(api.joinWithInvite).toHaveBeenCalledWith(
       expect.objectContaining({
         full_name: "Rosa Diaz", phone: "3055550144", address: "7 Bay St",
-        address_line2: "Apt 2",
+        address_line2: "Apt 2", city: "Miami", state: "FL", zip_code: "33101",
       }),
     ));
   });

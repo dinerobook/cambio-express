@@ -1127,8 +1127,6 @@ export const en = {
   "employee.dob": "Date of birth",
   "employee.isActive": "Employee is active",
   "employee.contact": "Contact",
-  "employee.address1": "Address line 1",
-  "employee.address2": "Address line 2",
   "employee.hourlyRate": "Hourly rate",
   "employee.hourlyRateHint": "Used by the time-clock payroll rollup and paystubs.",
   "employee.hiredOn": "Hired on",

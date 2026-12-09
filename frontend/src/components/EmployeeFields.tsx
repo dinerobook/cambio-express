@@ -2,7 +2,11 @@ import {
   Checkbox, DateInput, Field, Input, MoneyInput, Section, Select,
 } from "./ui";
 import { useT, type MessageKey } from "../i18n";
-import type { EmployeeDraft } from "../lib/employeeDraft";
+import {
+  draftAddress, recordAddressKey, type EmployeeDraft,
+} from "../lib/employeeDraft";
+import type { AddressKey } from "../lib/address";
+import { AddressFields } from "./AddressFields";
 import type { RolePick } from "../lib/rolePick";
 import { StoreRolePicker } from "./StoreRolePicker";
 
@@ -27,6 +31,7 @@ type SetField = <K extends keyof EmployeeDraft>(key: K, value: EmployeeDraft[K])
 export function EmployeeProfileFields({
   draft, set, busy, nameError, onNameEdit, showActive = false,
   emailError, onEmailEdit, emailRequired = false, emailHint,
+  addressErrors = {}, onAddressEdit,
 }: {
   draft: EmployeeDraft;
   set: SetField;
@@ -41,6 +46,9 @@ export function EmployeeProfileFields({
   onEmailEdit?: () => void;
   emailRequired?: boolean;
   emailHint?: string;
+  /** The address's inline errors (a state, a ZIP). */
+  addressErrors?: Partial<Record<AddressKey, string>>;
+  onAddressEdit?: (part: AddressKey) => void;
 }) {
   const t = useT();
   return (
@@ -98,22 +106,19 @@ export function EmployeeProfileFields({
             disabled={busy}
           />
         </Field>
-        <Field label={t("employee.address1")}>
-          <Input
-            type="text" maxLength={255}
-            value={draft.address_line1}
-            onChange={(e) => set("address_line1", e.target.value)}
-            disabled={busy}
-          />
-        </Field>
-        <Field label={t("employee.address2")}>
-          <Input
-            type="text" maxLength={255}
-            value={draft.address_line2}
-            onChange={(e) => set("address_line2", e.target.value)}
-            disabled={busy}
-          />
-        </Field>
+        {/* The US address, the same block as a login's (owner,
+            2026-12-09: "jo usa mein standard ha ... user mein ushi ko
+            follow karona"). */}
+        <AddressFields
+          value={draftAddress(draft)}
+          onChange={(next, part) => {
+            set(recordAddressKey(part), next[part]);
+            onAddressEdit?.(part);
+          }}
+          errors={addressErrors}
+          disabled={busy}
+          hint={t("loginFields.optional")}
+        />
       </Section>
     </>
   );

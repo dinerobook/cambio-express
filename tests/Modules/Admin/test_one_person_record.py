@@ -39,7 +39,8 @@ def _user(uid):
     with db_session():
         u = db.session.get(User, uid)
         return {"full_name": u.full_name, "email": u.email, "phone": u.phone,
-                "address": u.address, "address_line2": u.address_line2}
+                "address": u.address, "address_line2": u.address_line2,
+                "city": u.city, "state": u.state, "zip_code": u.zip_code}
 
 
 def _record(emp_id):
@@ -47,7 +48,8 @@ def _record(emp_id):
     with db_session():
         e = db.session.get(StoreEmployee, emp_id)
         return {"name": e.name, "email": e.email, "phone": e.phone,
-                "address_line1": e.address_line1, "user_id": e.user_id}
+                "address_line1": e.address_line1, "city": e.city,
+                "state": e.state, "zip_code": e.zip_code, "user_id": e.user_id}
 
 
 def _row(client, tok, emp_id):
@@ -264,3 +266,53 @@ def test_linking_keeps_how_the_login_signs_in_and_ends_the_records_invite(
     from api.Modules.Tenancy.Models import User
     with db_session():
         assert db.session.get(User, uid).username == "joined@x.com"
+
+
+def test_the_whole_us_address_is_one_on_both_rows(client, test_store_id):
+    """Owner, 2026-12-09: "baki zip state kon dalega jo usa mein standard
+    ha ... user mein ushi ko follow karona". The record holds the same
+    five parts as the login (line 1, line 2, city, state, ZIP), checked
+    the same way, and they travel both ways."""
+    tok = login_admin(client, test_store_id)
+    uid = _login_user(test_store_id, "addr@x.com", full_name="Addr")
+    made = client.post("/api/v2/admin/employees", headers=_h(tok),
+                       json={"name": "Addr", "user_id": uid}).get_json()
+    r = client.patch(f"/api/v2/admin/employees/{made['id']}", headers=_h(tok), json={
+        "address_line1": "1 Main St", "city": "Houston", "state": "tx",
+        "zip_code": "770011234",
+    })
+    assert r.status_code == 200, r.text
+    row = r.get_json()
+    assert (row["city"], row["state"], row["zip_code"]) == ("Houston", "TX", "77001-1234")
+    u = _user(uid)
+    assert (u["address"], u["city"], u["state"], u["zip_code"]) == (
+        "1 Main St", "Houston", "TX", "77001-1234",
+    )
+    # A part that is not the US standard is refused; nothing is written.
+    bad = client.patch(f"/api/v2/admin/employees/{made['id']}", headers=_h(tok),
+                       json={"state": "ZZ"})
+    assert bad.status_code == 422
+    assert _record(made["id"])["state"] == "TX"
+    # The login form's address reaches the record.
+    r = client.patch(f"/api/v2/admin/users/{uid}", headers=_h(tok),
+                     json={"city": "Austin", "zip_code": "73301"})
+    assert r.status_code == 200, r.text
+    rec = _record(made["id"])
+    assert (rec["city"], rec["zip_code"], rec["state"]) == ("Austin", "73301", "TX")
+
+
+def test_a_record_with_no_address_shows_the_logins_whole_address(client, test_store_id):
+    from api.Modules.Tenancy.Models import StoreEmployee, User
+    tok = login_admin(client, test_store_id)
+    uid = _login_user(test_store_id, "whole@x.com", full_name="Whole", address="5 Pine Rd")
+    with db_session():
+        u = db.session.get(User, uid)
+        u.city, u.state, u.zip_code = "Dallas", "TX", "75201"
+        e = StoreEmployee(store_id=test_store_id, name="Whole", user_id=uid)
+        db.session.add(e)
+        db.session.commit()
+        emp_id = e.id
+    row = _row(client, tok, emp_id)
+    assert (row["address_line1"], row["city"], row["state"], row["zip_code"]) == (
+        "5 Pine Rd", "Dallas", "TX", "75201",
+    )

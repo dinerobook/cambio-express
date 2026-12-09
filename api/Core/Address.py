@@ -6,7 +6,8 @@ per karna user aur store dono per". The standard is USPS Publication 28
 **line 2** (apartment, suite, unit; optional), **city**, **state** (its
 2-letter USPS code) and **ZIP** (5 digits, or ZIP+4).
 
-A store and a login each hold these five parts. ``address`` is line 1:
+A store, a login and an employee record each hold these five parts
+(the record calls line 1 ``address_line1``). ``address`` is line 1:
 the column already held the whole free-text address, so an address
 saved before the split keeps showing as line 1. Every part is
 optional; a part that is filled in must be valid (a state on the USPS

@@ -42,7 +42,8 @@ vi.mock("../api/admin", async (importOriginal) => ({
 const ANA = {
   id: 4, name: "Ana Ruiz", is_active: true, hourly_rate: 15,
   hired_on: "2026-01-05", date_of_birth: null, email: "", phone: "",
-  address_line1: "", address_line2: "", payroll_schedule: "",
+  address_line1: "", address_line2: "", city: "", state: "", zip_code: "",
+  payroll_schedule: "",
   user_id: null, username: null, role: null,
 };
 

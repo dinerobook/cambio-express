@@ -35,6 +35,9 @@ class EmployeeRecord(BaseModel):
     phone:         str
     address_line1: str
     address_line2: str
+    city:          str
+    state:         str
+    zip_code:      str
     payroll_schedule: str
     login: EmployeeLoginInfo | None
 
@@ -71,6 +74,10 @@ class EmployeeCreateRequest(BaseModel):
     phone:         str | None = Field(None, max_length=40)
     address_line1: str | None = Field(None, max_length=255)
     address_line2: str | None = Field(None, max_length=255)
+    # The rest of the US address (api/Core/Address.py checks it).
+    city:          str | None = Field(None, max_length=60)
+    state:         str | None = Field(None, max_length=2)
+    zip_code:      str | None = Field(None, max_length=10)
     payroll_schedule: str | None = Field(None, max_length=20)
     # Optionally attach an existing login at creation time.
     user_id: int | None = None
@@ -94,6 +101,9 @@ class EmployeeUpdateRequest(BaseModel):
     phone:         str | None = Field(None, max_length=40)
     address_line1: str | None = Field(None, max_length=255)
     address_line2: str | None = Field(None, max_length=255)
+    city:          str | None = Field(None, max_length=60)
+    state:         str | None = Field(None, max_length=2)
+    zip_code:      str | None = Field(None, max_length=10)
     payroll_schedule: str | None = Field(None, max_length=20)
 
 

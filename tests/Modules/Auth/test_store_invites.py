@@ -332,6 +332,7 @@ def test_the_sign_up_link_makes_the_login_in_the_store_once(
         "role_name": "Viewer", "email": "new@x.com", "has_login": False,
         # No employee record named: nothing to start the form from.
         "full_name": "", "phone": "", "address_line1": "", "address_line2": "",
+        "city": "", "state": "", "zip_code": "",
     }
     assert client.post("/api/v2/auth/invites/look-up",
                        json={"token": "nope"}).status_code == 404

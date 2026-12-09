@@ -24,7 +24,10 @@ import {
 import {
   EmployeePayrollFields, EmployeeProfileFields,
 } from "../components/EmployeeFields";
-import { BLANK_EMPLOYEE, type EmployeeDraft } from "../lib/employeeDraft";
+import {
+  BLANK_EMPLOYEE, draftAddressBody, draftAddressErrors, type EmployeeDraft,
+} from "../lib/employeeDraft";
+import type { AddressKey } from "../lib/address";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
   resolveEmployeeTab, visibleEmployeeTabs, type EmployeeTabKey,
@@ -83,6 +86,7 @@ export default function EmployeeForm() {
   const [linkPick, setLinkPick] = useState<string>("");
   const [confirmUnlink, setConfirmUnlink] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
+  const [addressErrors, setAddressErrors] = useState<Partial<Record<AddressKey, string>>>({});
   // Sign-in by invitation (owner, 2026-12-09).
   const invites = useStoreInvites();
   const [pick, setPick] = useState<RolePick>("");
@@ -112,6 +116,9 @@ export default function EmployeeForm() {
       phone: existing.phone,
       address_line1: existing.address_line1,
       address_line2: existing.address_line2,
+      city: existing.city,
+      state: existing.state,
+      zip_code: existing.zip_code,
       payroll_schedule: existing.payroll_schedule,
     };
     // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate local editable draft + dirty baseline from the fetched employee row
@@ -145,6 +152,12 @@ export default function EmployeeForm() {
       return;
     }
     setNameError(null);
+    const badAddress = draftAddressErrors(draft);
+    setAddressErrors(badAddress);
+    if (Object.keys(badAddress).length) {
+      goTab("profile");
+      return;
+    }
     setBusy(true);
     setServerError(null);
     try {
@@ -154,8 +167,7 @@ export default function EmployeeForm() {
         hourly_rate: draft.hourly_rate,
         email: draft.email,
         phone: draft.phone,
-        address_line1: draft.address_line1,
-        address_line2: draft.address_line2,
+        ...draftAddressBody(draft),
         payroll_schedule: draft.payroll_schedule,
       };
       if (draft.hired_on) body.hired_on = draft.hired_on;
@@ -301,6 +313,10 @@ export default function EmployeeForm() {
               draft={draft} set={set} busy={busy}
               nameError={nameError}
               onNameEdit={() => { if (nameError) setNameError(null); }}
+              addressErrors={addressErrors}
+              onAddressEdit={(part) => {
+                if (addressErrors[part]) setAddressErrors((e) => ({ ...e, [part]: undefined }));
+              }}
               showActive
             />
           </Card>

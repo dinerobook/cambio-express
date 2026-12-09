@@ -9682,6 +9682,18 @@
             ],
             "title": "Address Line2"
           },
+          "city": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
           "date_of_birth": {
             "anyOf": [
               {
@@ -9761,6 +9773,18 @@
             ],
             "title": "Phone"
           },
+          "state": {
+            "anyOf": [
+              {
+                "maxLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
           "user_id": {
             "anyOf": [
               {
@@ -9771,6 +9795,18 @@
               }
             ],
             "title": "User Id"
+          },
+          "zip_code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zip Code"
           }
         },
         "required": [
@@ -9929,6 +9965,10 @@
             "title": "Address Line2",
             "type": "string"
           },
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
           "date_of_birth": {
             "anyOf": [
               {
@@ -9988,6 +10028,14 @@
           "phone": {
             "title": "Phone",
             "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "zip_code": {
+            "title": "Zip Code",
+            "type": "string"
           }
         },
         "required": [
@@ -10001,6 +10049,9 @@
           "phone",
           "address_line1",
           "address_line2",
+          "city",
+          "state",
+          "zip_code",
           "payroll_schedule",
           "login"
         ],
@@ -10182,6 +10233,18 @@
             ],
             "title": "Address Line2"
           },
+          "city": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
           "clear_date_of_birth": {
             "anyOf": [
               {
@@ -10300,6 +10363,30 @@
               }
             ],
             "title": "Phone"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "maxLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "zip_code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zip Code"
           }
         },
         "title": "EmployeeUpdateRequest",
@@ -12074,6 +12161,10 @@
             "title": "Address Line2",
             "type": "string"
           },
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
           "email": {
             "title": "Email",
             "type": "string"
@@ -12098,6 +12189,10 @@
             "title": "Role Name",
             "type": "string"
           },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
           "status": {
             "enum": [
               "pending",
@@ -12112,6 +12207,10 @@
           "store_name": {
             "title": "Store Name",
             "type": "string"
+          },
+          "zip_code": {
+            "title": "Zip Code",
+            "type": "string"
           }
         },
         "required": [
@@ -12124,7 +12223,10 @@
           "full_name",
           "phone",
           "address_line1",
-          "address_line2"
+          "address_line2",
+          "city",
+          "state",
+          "zip_code"
         ],
         "title": "InviteLookupResponse",
         "type": "object"
@@ -61074,6 +61176,72 @@
           }
         },
         "summary": "Punch Challenge Route",
+        "tags": [
+          "timeclock"
+        ]
+      }
+    },
+    "/timeclock/roster": {
+      "get": {
+        "description": "The store's active people, for the time clock and the shift\nschedule. It used to be read from ``/transfers/employees``, which\nasks the Money services box: a store with that module off (a\nconvenience store) had no time clock at all. Time clock View or\nPayroll Edit (the schedule) opens it.",
+        "operationId": "roster_route_timeclock_roster_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Roster Route",
         "tags": [
           "timeclock"
         ]

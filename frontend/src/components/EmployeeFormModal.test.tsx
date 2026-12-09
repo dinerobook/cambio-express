@@ -74,7 +74,8 @@ describe("Add employee popup", () => {
     await user.click(screen.getByRole("button", { name: "Create employee" }));
     await waitFor(() => expect(createEmployee).toHaveBeenCalledWith({
       name: "Luis Paz", hourly_rate: 0, email: "luis@x.com", phone: "",
-      address_line1: "", address_line2: "", payroll_schedule: "weekly",
+      address_line1: "", address_line2: "", city: "", state: "", zip_code: "",
+      payroll_schedule: "weekly",
     }));
     expect(await screen.findByText("Employee created.")).toBeInTheDocument();
     expect(onClose).toHaveBeenCalled();
@@ -98,6 +99,25 @@ describe("Add employee popup", () => {
     expect(await screen.findByText("That email is taken.")).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByLabelText(/^Full name/)).toHaveValue("Luis Paz");
+  });
+
+  it("asks for the US address, and catches a bad state or ZIP before calling", async () => {
+    const user = userEvent.setup();
+    renderModal();
+    await user.type(screen.getByLabelText(/^Full name/), "Luis Paz");
+    // The same block as a login's: line 1, line 2, city, state, ZIP.
+    await user.type(screen.getByLabelText(/^Address line 1/), "1 Main St");
+    await user.type(screen.getByLabelText(/^City/), "Houston");
+    await user.selectOptions(screen.getByLabelText(/^State/), "TX");
+    await user.type(screen.getByLabelText(/^ZIP/), "7700");
+    await user.click(screen.getByRole("button", { name: "Create employee" }));
+    expect(await screen.findByText(/5-digit ZIP/)).toBeInTheDocument();
+    expect(createEmployee).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText(/^ZIP/), "1");
+    await user.click(screen.getByRole("button", { name: "Create employee" }));
+    await waitFor(() => expect(createEmployee).toHaveBeenCalledWith(expect.objectContaining({
+      address_line1: "1 Main St", city: "Houston", state: "TX", zip_code: "77001",
+    })));
   });
 
   it("Cancel closes without a call", async () => {
