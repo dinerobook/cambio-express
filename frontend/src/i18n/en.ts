@@ -1139,7 +1139,6 @@ export const en = {
   "employee.linkExisting": "Link an existing login",
   "employee.link": "Link",
   "employee.saveNote": "Save changes stores every tab at once.",
-  "employee.signInTitle": "Sign-in",
   "employee.canSignIn": "Can sign in to DineroBook",
   "employee.canSignInHint": "An invitation goes to their email. It works for 3 days, and they set their own password.",
   "employee.emailForInvite": "Enter their email: the invitation goes there.",

@@ -177,7 +177,7 @@ export function EmployeeSignInFields({
 }) {
   const t = useT();
   return (
-    <Section title={t("employee.signInTitle")}>
+    <Section title={t("employee.login")}>
       <Checkbox checked={on} onChange={setOn} disabled={busy}>
         {t("employee.canSignIn")}
       </Checkbox>

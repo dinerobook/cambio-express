@@ -1143,7 +1143,6 @@ export const es: Record<MessageKey, string> = {
   "employee.linkExisting": "Vincular un acceso existente",
   "employee.link": "Vincular",
   "employee.saveNote": "«Guardar cambios» guarda todas las pestañas a la vez.",
-  "employee.signInTitle": "Acceso",
   "employee.canSignIn": "Puede iniciar sesión en DineroBook",
   "employee.canSignInHint": "Le llega una invitación a su correo. Sirve 3 días y la persona pone su propia contraseña.",
   "employee.emailForInvite": "Escriba su correo: ahí llega la invitación.",
