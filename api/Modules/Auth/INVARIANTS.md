@@ -48,7 +48,7 @@ columns; we treat the rest of the stack as untrusted input.
 | `auth_password_reset_token` | `token_hash` = sha256(raw token), 1-hour expiry, single-use (`used_at` set after consumption). |
 | `auth_login_event` | Audit row per login attempt: timestamp, user_id (when known), username (raw input), succeeded, ip, user_agent. |
 | `tenancy_store_member` | A further store a person works in: `user_id`, `store_id`, `role` there (`admin` / `employee`), the saved role there (`store_role_id`), `added_by`. Their own store stays on `tenancy_user.store_id` (see "Store members"). |
-| `tenancy_store_invite` | A store's invite to one email: `email` (lower-cased), `role` / `store_role_id`, `token_hash` = sha256 of the link's token, 7-day `expires_at`, ended by exactly one of `accepted_at` / `declined_at` / `cancelled_at` (see "Store invites"). |
+| `tenancy_store_invite` | A store's invite to one email: `email` (lower-cased), `role` / `store_role_id`, `token_hash` = sha256 of the link's token, `invited_user_id` (the one login with that email when it was made), 7-day `expires_at`, ended by exactly one of `accepted_at` / `declined_at` / `cancelled_at` (see "Store invites"). |
 | `auth_trusted_browser` | A browser remembered on the 2FA step: `user_id`, `secret_hash` = sha256 of the cookie's secret, `stamp` (password + 2FA fingerprint), `expires_at` (30 days), `last_used_at`. |
 
 
@@ -740,18 +740,27 @@ tests: `tests/Modules/Auth/test_store_invites.py`.
   answer is the same either way.
 - **The token** is `secrets.token_urlsafe(32)`, stored only as its
   sha256, single use, 7 days (`INVITE_DAYS`). It goes only into
-  the sign-up email, never into a log (a failed send logs the
-  path), and travels to the server in a POST body.
-- **An email with a login:** a bell item (a personal source, shown
-  wherever the person is signed in, even where that store's bell
-  is off, and never dismissed) plus an email linking to
-  `/app/invites`. The signed-in person whose login email is the
-  invite's accepts or declines (`/auth/invites/{id}/accept|decline`);
-  anyone else gets the same 404, and a "Sign in as" session may
-  look but not answer (403). Accepting makes a member row with the
-  role ("Store members"); the person's own store and session are
-  untouched, and the store joins `/auth/my-stores`.
-- **Any other email:** the email links to `/app/join?token=…`.
+  the invite email, never into a log (a failed send logs the
+  path), and travels to the server in a POST body. Every invite
+  email links to `/app/join?token=…`: the token is the proof that
+  the person reads that mailbox.
+- **A login's email is not proof.** Nothing verifies it (anyone
+  can type any address on their profile), so nothing that skips
+  the token matches an invite by email alone. The bell item (a
+  personal source, shown wherever the person is signed in, even
+  where that store's bell is off, never dismissed), `/app/invites`
+  and `/auth/invites/{id}/accept|decline` show and answer an invite
+  only for the ONE login the email belonged to when it was made
+  (`invited_user_id`), while its email still is that address. No
+  login, or more than one, with the address: only the link accepts.
+- **An email with a login** signs in on the link's page and accepts
+  (`POST /auth/invites/accept-link`: the token, and the signed-in
+  login's email must be the invite's, 403 otherwise). Anyone else
+  gets 404 for an id, and a "Sign in as" session may look but not
+  answer (403). Accepting makes a member row with the role ("Store
+  members"); the person's own store and session are untouched,
+  and the store joins `/auth/my-stores`.
+- **Any other email** makes its login on the same page.
   `POST /auth/invites/look-up` and `POST /auth/invites/join` are
   PUBLIC and rate limited; join takes the five fields every new
   login has (the email is the invite's) and makes the login in the

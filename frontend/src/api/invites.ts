@@ -87,6 +87,14 @@ export async function acceptInvite(id: number): Promise<InviteAccepted> {
   });
 }
 
+/** Accept with the email's link while signed in (the token proves
+ *  the mailbox; the login's email must be the invite's). */
+export async function acceptInviteLink(token: string): Promise<InviteAccepted> {
+  return api<InviteAccepted>("/api/v2/auth/invites/accept-link", {
+    method: "POST", json: { token },
+  });
+}
+
 export async function declineInvite(id: number): Promise<void> {
   await api(`/api/v2/auth/invites/${id}/decline`, { method: "POST" });
 }

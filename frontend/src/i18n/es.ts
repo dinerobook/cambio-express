@@ -4871,7 +4871,7 @@ export const es: Record<MessageKey, string> = {
   "join.emailHint": "De la invitación. Inicia sesión con él.",
   "join.submit": "Crear mi usuario",
   "join.failed": "No se pudo crear su usuario.",
-  "join.hasLogin": "{email} ya tiene usuario de DineroBook. Inicie sesión y acepte la invitación en Invitaciones.",
+  "join.hasLogin": "{email} ya tiene usuario de DineroBook. Inicie sesión con él para aceptar la invitación.",
   "join.signInToAccept": "Iniciar sesión para aceptar",
   "join.invalidPill": "Invitación",
   "join.invalidTitle": "No se puede usar esta invitación",
@@ -4880,4 +4880,8 @@ export const es: Record<MessageKey, string> = {
   "join.used": "Esta invitación ya se usó. Inicie sesión.",
   "join.declined": "Esta invitación fue rechazada.",
   "join.cancelled": "La tienda canceló esta invitación.",
+  "join.confirmPassword": "Confirme la contraseña",
+  "join.acceptLead": "{store} le invitó como {role}. Acepte para sumarla a sus tiendas.",
+  "join.accept": "Aceptar la invitación",
+  "join.acceptFailed": "No se pudo aceptar la invitación.",
 };

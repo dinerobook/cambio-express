@@ -4867,7 +4867,7 @@ export const en = {
   "join.emailHint": "From the invite. You sign in with it.",
   "join.submit": "Create my login",
   "join.failed": "Could not create your login.",
-  "join.hasLogin": "{email} already has a DineroBook login. Sign in and accept the invite under Invites.",
+  "join.hasLogin": "{email} already has a DineroBook login. Sign in with it to accept the invite.",
   "join.signInToAccept": "Sign in to accept",
   "join.invalidPill": "Invite",
   "join.invalidTitle": "This invite can't be used",
@@ -4876,6 +4876,10 @@ export const en = {
   "join.used": "This invite was already used. Sign in instead.",
   "join.declined": "This invite was declined.",
   "join.cancelled": "The store cancelled this invite.",
+  "join.confirmPassword": "Confirm password",
+  "join.acceptLead": "{store} invited you as {role}. Accept to add it to your stores.",
+  "join.accept": "Accept the invite",
+  "join.acceptFailed": "Could not accept the invite.",
 } as const;
 
 export type MessageKey = keyof typeof en;

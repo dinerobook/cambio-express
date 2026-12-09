@@ -1,9 +1,9 @@
 """The store-invite email (``Auth/Services/invites.py``).
 
-An email that already has a login gets "Sign in and accept", a link
-to ``/app/invites`` (the same invite is in their bell). Any other
-email gets "Create my login", a link to ``/app/join?token=…``: the
-only place the raw token ever goes.
+Every invite email links to ``/app/join?token=…`` (the only place
+the raw token ever goes; it proves the mailbox). An email that already
+has a login reads "Sign in and accept" (the bell may show it too),
+any other "Create my login".
 
 ``send_store_invite_email`` is a worker entry point (invariant 16):
 top level, primitive args, its own ``SessionLocal``. Best effort: a
@@ -20,9 +20,7 @@ INVITES_PATH = "/app/invites"
 JOIN_PATH = "/app/join"
 
 
-def invite_url(base: str, *, existing: bool, raw_token: str) -> str:
-    if existing:
-        return f"{base}{INVITES_PATH}"
+def invite_url(base: str, raw_token: str) -> str:
     return f"{base}{JOIN_PATH}?token={raw_token}"
 
 
@@ -64,9 +62,7 @@ def send_store_invite_email(invite_id: int, raw_token: str) -> int:
             (inviter.full_name or inviter.username) if inviter is not None
             else store_name
         )
-        url = invite_url(
-            get_base_url(), existing=existing is not None, raw_token=raw_token,
-        )
+        url = invite_url(get_base_url(), raw_token)
         fields = {
             "store": store_name, "inviter": inviter_name, "role": role_name,
             "days": INVITE_DAYS,
@@ -101,7 +97,7 @@ def send_store_invite_email(invite_id: int, raw_token: str) -> int:
         except Exception:  # pragma: no cover — best-effort SMTP
             _log.exception(
                 "store-invite: send failed for invite %s (%s)",
-                invite_id, INVITES_PATH if existing is not None else JOIN_PATH,
+                invite_id, JOIN_PATH,
             )
             return 0
     return 1

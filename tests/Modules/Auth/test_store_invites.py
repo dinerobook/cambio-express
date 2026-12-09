@@ -508,3 +508,79 @@ def test_retention_lists_invites():
     from api.Modules.Billing.Services import STORE_OWNED_MODELS
     assert STORE_OWNED_MODELS.index("StoreInvite") < STORE_OWNED_MODELS.index("StoreRole")
     assert STORE_OWNED_MODELS.index("StoreInvite") < STORE_OWNED_MODELS.index("User")
+
+
+# ── The email on a login is not proof: the bell needs the bound login ──
+
+
+def _set_email(user_id, email):
+    from api.Modules.Tenancy.Models import User
+    with db_session():
+        db.session.get(User, user_id).email = email
+        db.session.commit()
+
+
+def test_a_login_that_types_the_invited_address_later_does_not_get_it(
+    client, test_store_id, sent,
+):
+    """The store invites new@x.com (no login yet). Someone at another
+    store types that address on their profile: the invite is not in
+    their bell or list and the id does not accept for them."""
+    admin = login_admin(client, test_store_id)
+    invite = _invite(client, admin, "new@x.com", role="admin").get_json()
+    b_store, eve_id = _bob()
+    _set_email(eve_id, "new@x.com")
+    eve = login_employee(client, b_store, "bob@b.com")
+    assert client.get("/api/v2/auth/invites", headers=_h(eve)).get_json()["rows"] == []
+    bell = client.get("/api/v2/notifications/bell", headers=_h(eve)).get_json()
+    assert bell["items"] == []
+    assert client.post(f"/api/v2/auth/invites/{invite['id']}/accept",
+                       headers=_h(eve)).status_code == 404
+
+
+def test_two_logins_with_the_address_means_only_the_link_accepts(
+    client, test_store_id, sent,
+):
+    admin = login_admin(client, test_store_id)
+    b_store, bob_id = _bob()
+    other = _make_login(b_store, "twin@b.com")
+    _set_email(other, "bob@b.com")
+    invite = _invite(client, admin, "bob@b.com", role="admin").get_json()
+    token = _token_of(sent)
+    bob = login_employee(client, b_store, "bob@b.com")
+    assert client.get("/api/v2/auth/invites", headers=_h(bob)).get_json()["rows"] == []
+    assert client.post(f"/api/v2/auth/invites/{invite['id']}/accept",
+                       headers=_h(bob)).status_code == 404
+    ok = client.post("/api/v2/auth/invites/accept-link", headers=_h(bob),
+                     json={"token": token})
+    assert ok.status_code == 200, ok.text
+    from api.Modules.Auth.Services.members import store_admin_ids
+    with db_session():
+        assert bob_id in store_admin_ids(db.session, test_store_id)
+
+
+def test_the_link_accepts_only_for_the_invited_email_and_only_the_person(
+    client, test_store_id, sent,
+):
+    admin = login_admin(client, test_store_id)
+    b_store, bob_id = _bob()
+    _invite(client, admin, "bob@b.com", role="admin")
+    token = _token_of(sent)
+    _make_login(b_store, "eve@b.com")
+    eve = login_employee(client, b_store, "eve@b.com")
+    r = client.post("/api/v2/auth/invites/accept-link", headers=_h(eve),
+                    json={"token": token})
+    assert r.status_code == 403
+    assert client.post("/api/v2/auth/invites/accept-link", headers=_h(eve),
+                       json={"token": "nope"}).status_code == 404
+    sa = login_superadmin(client)
+    imp = client.post(f"/api/v2/superadmin/impersonate/{bob_id}", headers=_h(sa))
+    assert client.post("/api/v2/auth/invites/accept-link",
+                       headers=_h(imp.get_json()["token"]),
+                       json={"token": token}).status_code == 403
+    bob = login_employee(client, b_store, "bob@b.com")
+    assert client.post("/api/v2/auth/invites/accept-link", headers=_h(bob),
+                       json={"token": token}).status_code == 200
+    # Single use.
+    assert client.post("/api/v2/auth/invites/accept-link", headers=_h(bob),
+                       json={"token": token}).status_code == 410

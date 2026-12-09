@@ -4,11 +4,15 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthChrome, StatusPill } from "../components/AuthChrome";
 import { LoginFields } from "../components/LoginFields";
 import { Alert, Button, Field, Input, Loading } from "../components/ui";
-import { joinWithInvite, lookUpInvite, type InviteLookup } from "../api/invites";
+import {
+  acceptInviteLink, joinWithInvite, lookUpInvite, type InviteLookup,
+} from "../api/invites";
 import { roleLabel } from "../api/roles";
+import { switchStore } from "../api/switchStore";
+import { homePathFor } from "../lib/access";
 import { addressBody } from "../lib/address";
 import { apiErrorMessage } from "../lib/api";
-import { persistLoginResponse } from "../lib/auth";
+import { getCurrentIdentity, persistLoginResponse } from "../lib/auth";
 import {
   EMPTY_LOGIN, loginFieldErrors, serverFieldErrors, type LoginFieldValues,
 } from "../lib/loginFields";
@@ -19,7 +23,9 @@ import { useT, type MessageKey } from "../i18n";
 // an email that has no DineroBook login (owner, 2026-12-04). The person
 // types the five fields every new login has (the email is the
 // invite's) and lands in the store with the invite's role, signed in.
-// An email that has a login by now signs in and accepts on /invites.
+// An email that has a login signs in (coming back here) and accepts:
+// the link's token proves the mailbox, so this works even where the
+// bell does not show the invite.
 
 const ENDED: Record<Exclude<InviteLookup["status"], "pending">, MessageKey> = {
   expired: "join.expired",
@@ -57,6 +63,20 @@ export default function JoinStore() {
     return () => { cancelled = true; };
   }, [token, t]);
 
+  async function acceptHere() {
+    setBusy(true);
+    setError(null);
+    try {
+      const done = await acceptInviteLink(token);
+      const result = await switchStore(done.store_id);
+      navigate(homePathFor({ role: result.role, permissions: result.permissions }), { replace: true });
+    } catch (err) {
+      setError(apiErrorMessage(err, t("join.acceptFailed")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -87,6 +107,7 @@ export default function JoinStore() {
     }
   }
 
+  const signedIn = getCurrentIdentity() != null;
   const back = <Link to="/login" className={styles.backLink}>{t("login.backToSignIn")}</Link>;
   const role = invite
     ? (invite.role === "admin" ? roleLabel("admin") : invite.role_name)
@@ -113,6 +134,21 @@ export default function JoinStore() {
         {back}
       </>
     );
+  } else if (invite.has_login && signedIn) {
+    body = (
+      <>
+        <StatusPill>{t("join.pill")}</StatusPill>
+        <div className={styles.cardTitle}>{t("join.title", { store: invite.store_name })}</div>
+        <div className={styles.cardSub}>{t("join.acceptLead", { store: invite.store_name, role })}</div>
+        {error && <Alert tone="error">{error}</Alert>}
+        <Button
+          tone="primary" size="lg" style={{ width: "100%" }} busy={busy} disabled={busy}
+          onClick={() => { void acceptHere(); }}
+        >
+          {t("join.accept")}
+        </Button>
+      </>
+    );
   } else if (invite.has_login) {
     body = (
       <>
@@ -121,7 +157,7 @@ export default function JoinStore() {
         <div className={styles.cardSub}>{t("join.hasLogin", { email: invite.email })}</div>
         <Button
           tone="primary" size="lg" style={{ width: "100%" }}
-          onClick={() => navigate("/login", { state: { from: "/invites" } })}
+          onClick={() => navigate("/login", { state: { from: `/join?token=${encodeURIComponent(token)}` } })}
         >
           {t("join.signInToAccept")}
         </Button>
@@ -146,7 +182,7 @@ export default function JoinStore() {
             emailLocked
             emailLockedHint={t("join.emailHint")}
           />
-          <Field label={t("reset.confirmPassword")} required error={errors.confirm_password}>
+          <Field label={t("join.confirmPassword")} required error={errors.confirm_password}>
             <Input
               type="password" autoComplete="new-password" value={confirm}
               onChange={(e) => {

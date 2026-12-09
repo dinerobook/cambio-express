@@ -5,8 +5,9 @@ Mounted at ``/auth`` (``api/main.py``). Rules:
 ``Admin/Controllers/invites.py``.
 
 * ``GET /invites``, ``POST /invites/{id}/accept|decline`` — the
-  signed-in person's own invites (matched by their login's email).
-  Only the person: a "Sign in as" session may look, never answer.
+  invites made to the signed-in login (the bell's). ``POST
+  /invites/accept-link`` — accept with the email's token while signed
+  in. Only the person: a "Sign in as" session may look, never answer.
 * ``POST /invites/look-up``, ``POST /invites/join`` — the sign-up
   link, PUBLIC (``tests/Core/test_route_auth.py``) and rate limited.
   The token is the proof; it travels in the body, never in a URL the
@@ -134,6 +135,42 @@ def accept_invite_route(
     db.commit()
     return InviteAcceptResponse(
         store_id=int(invite.store_id), store_name=store_name,
+    )
+
+
+@router.post("/invites/accept-link", response_model=InviteAcceptResponse)
+@_rate_limiter.limit("20/minute;200/day")
+def accept_invite_link_route(
+    request: Request,
+    body: InviteTokenRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> InviteAcceptResponse:
+    """Accept with the email's link while signed in: the token proves
+    the mailbox, and the signed-in login's email must be the invite's
+    (403 otherwise). The same result as accepting from the bell."""
+    from api.Core.Audit import audit_operator
+    from api.Modules.Auth.Services.invites import (
+        InviteError, accept_invite_link,
+    )
+    _only_the_person(claims)
+    user = _signed_in_user(db, claims)
+    try:
+        invite = accept_invite_link(db, body.token, user)
+    except InviteError as exc:
+        raise _http(exc)
+    role_name = _role_name(db, invite) or "Admin"
+    audit_operator(
+        db, claims, action="invite_accepted", target_type="user",
+        target_id=str(user.id),
+        target_label=str(user.full_name or user.username or ""),
+        summary=f"Accepted the invite to {invite.email} as {role_name}",
+        store_id=int(invite.store_id), actor=user,
+    )
+    db.commit()
+    return InviteAcceptResponse(
+        store_id=int(invite.store_id),
+        store_name=_store_name(db, int(invite.store_id)),
     )
 
 

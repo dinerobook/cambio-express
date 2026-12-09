@@ -6,14 +6,23 @@ existing user ha toh bell AUR link dono jaye". Adding people from
 the store side is an invite (owner, 2026-12-08); the person makes or
 uses their own login.
 
-* An email that already has a login: the invite shows in that
-  person's bell and an email tells them; they sign in and accept on
-  ``/invites``. Accepting adds a ``StoreMember`` row with the role
+* Every invite email carries the link ``/join?token=…``; the token
+  is the proof that whoever uses it reads that mailbox.
+* An email with no login: the person types their name, phone and a
+  password there; the login is made in the inviting store with the
+  role and signed in.
+* An email with a login: the person signs in and accepts there
+  (``accept_invite_link``: the token, and the signed-in login's email
+  is the invite's). Accepting adds a ``StoreMember`` row with the role
   (``members.give_member_role``).
-* Any other email: the email carries a sign-up link
-  (``/join?token=…``). The person types their name, phone and a
-  password; the login is made in the inviting store with the role
-  and signed in.
+* The bell and ``/invites`` (``my_invites``, ``accept_invite``) need no
+  token, so they show an invite only to the ONE login the email
+  belonged to when the invite was made (``invited_user_id``), while
+  its email still is that address. A login's email is not verified
+  (anyone can type any address on their profile), so matching by
+  email alone would let a login that typed someone else's address
+  pick up their invite. When no login, or more than one, had the
+  address, only the link accepts.
 
 The inviting side never learns which of the two the email was: the
 answer to "Invite" is the same either way.
@@ -97,14 +106,15 @@ def _require_pending(invite: Any) -> None:
         raise InviteError(410, _ENDED[state])
 
 
-def live_login_for_email(db: Session, email: str) -> Any:
-    """The login (not deleted) this email signs in, or None."""
+def logins_for_email(db: Session, email: str) -> list[Any]:
+    """Every login (not deleted) whose email or sign-in name is
+    ``email``, oldest first."""
     from sqlalchemy import func, or_
     from api.Modules.Tenancy.Models import User
     clean = (email or "").strip().lower()
     if not clean:
-        return None
-    return (
+        return []
+    return list(
         db.query(User)
         .filter(
             User.deleted_at.is_(None),
@@ -112,8 +122,19 @@ def live_login_for_email(db: Session, email: str) -> Any:
                 func.lower(User.username) == clean),
         )
         .order_by(User.id.asc())
-        .first()
+        .all()
     )
+
+
+def live_login_for_email(db: Session, email: str) -> Any:
+    """The login (not deleted) this email signs in, or None."""
+    found = logins_for_email(db, email)
+    return found[0] if found else None
+
+
+def _email_of(user: Any) -> str:
+    from api.Modules.Auth.Services.identity import normalize_email
+    return normalize_email(getattr(user, "email", "") or "")
 
 
 def works_at(db: Session, user: Any, store_id: int) -> bool:
@@ -158,11 +179,14 @@ def create_invite(
         saved = _saved_role(db, store_id, role, store_role_id)
     except RoleNotFoundError:
         raise InviteError(404, "Role not found", field="role")
-    existing = live_login_for_email(db, clean)
-    if existing is not None and works_at(db, existing, store_id):
+    holders = logins_for_email(db, clean)
+    if any(works_at(db, u, store_id) for u in holders):
         raise InviteError(
             409, "This person already works at this store.", field="email",
         )
+    existing = holders[0] if holders else None
+    # The bell's login: only when exactly one login has the address.
+    bound = holders[0] if len(holders) == 1 else None
     now = _now()
     for old in pending_store_invites(db, store_id, email=clean):
         old.cancelled_at = now
@@ -171,6 +195,7 @@ def create_invite(
         store_id=int(store_id), email=clean, role=role,
         store_role_id=(int(saved.id) if saved is not None else None),
         token_hash=hash_token(raw), invited_by=invited_by,
+        invited_user_id=(int(bound.id) if bound is not None else None),
         created_at=now, expires_at=now + timedelta(days=INVITE_DAYS),
     )
     db.add(invite)
@@ -234,17 +259,19 @@ def cancel_invites_for_role(db: Session, store_id: int, role_id: int) -> int:
 
 
 def my_invites(db: Session, user: Any) -> list[Any]:
-    """Open, unexpired invites to this person's email from stores they
-    are not in yet. Empty for a login that cannot join a store."""
-    from api.Modules.Auth.Services.identity import normalize_email
+    """Open, unexpired invites made to this login (it was the one
+    login with the address then, and its email still is that
+    address), from stores it is not in yet. Empty for a login that
+    cannot join a store."""
     from api.Modules.Auth.Services.members import can_be_member
     from api.Modules.Tenancy.Models import StoreInvite
-    email = normalize_email(getattr(user, "email", "") or "")
+    email = _email_of(user)
     if not email or not can_be_member(user):
         return []
     rows = (
         db.query(StoreInvite)
         .filter(
+            StoreInvite.invited_user_id == int(user.id),
             StoreInvite.email == email,
             StoreInvite.accepted_at.is_(None),
             StoreInvite.declined_at.is_(None),
@@ -258,25 +285,45 @@ def my_invites(db: Session, user: Any) -> list[Any]:
 
 
 def _mine(db: Session, invite_id: int, user: Any) -> Any:
-    """The invite, when it was sent to this person's email. Anyone
-    else gets the same 404 as for an id that does not exist."""
-    from api.Modules.Auth.Services.identity import normalize_email
+    """The invite, when it was made to this login (``my_invites``).
+    Anyone else gets the same 404 as for an id that does not exist."""
     from api.Modules.Tenancy.Models import StoreInvite
     invite = db.get(StoreInvite, int(invite_id))
-    email = normalize_email(getattr(user, "email", "") or "")
-    if invite is None or not email or invite.email != email:
+    email = _email_of(user)
+    if (invite is None or not email or invite.email != email
+            or invite.invited_user_id is None
+            or int(invite.invited_user_id) != int(user.id)):
         raise InviteError(404, "Invite not found.")
     return invite
 
 
 def accept_invite(db: Session, invite_id: int, user: Any) -> Any:
-    """The signed-in person accepts: they become a member of the
-    store with the invite's role. Returns the invite."""
+    """The signed-in person accepts from the bell / ``/invites``:
+    they become a member of the store with the invite's role."""
+    return _accept(db, _mine(db, invite_id, user), user)
+
+
+def accept_invite_link(db: Session, raw_token: str, user: Any) -> Any:
+    """The signed-in person accepts with the email's link. The token
+    proves the mailbox; the login's email must be the invite's too, so
+    an invite never lands on a login the store did not mean."""
+    invite = invite_by_token(db, raw_token)
+    if invite is None:
+        raise InviteError(404, "This invite link is not valid.")
+    if _email_of(user) != invite.email:
+        raise InviteError(
+            403,
+            "This invite is for another email. Sign in with the login "
+            "that uses it.",
+        )
+    return _accept(db, invite, user)
+
+
+def _accept(db: Session, invite: Any, user: Any) -> Any:
     from api.Modules.Admin.Services.roles import RoleNotFoundError
     from api.Modules.Auth.Services.members import (
         MemberError, add_member, give_member_role,
     )
-    invite = _mine(db, invite_id, user)
     _require_pending(invite)
     try:
         saved = _saved_role(db, int(invite.store_id), str(invite.role),
@@ -366,8 +413,9 @@ def join_with_new_login(
 
 __all__ = [
     "INVITE_DAYS", "InviteError", "InviteStatus", "ROLE_DELETED",
-    "SentInvite", "accept_invite", "cancel_invite",
+    "SentInvite", "accept_invite", "accept_invite_link", "cancel_invite",
     "cancel_invites_for_role", "create_invite", "decline_invite",
     "invite_by_token", "join_with_new_login", "live_login_for_email",
+    "logins_for_email",
     "my_invites", "pending_store_invites", "status_of", "works_at",
 ]

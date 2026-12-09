@@ -498,7 +498,7 @@ export const CHECK_NAV: NavGroup[] = [
 // Pages that belong to the person, not to either app: they keep
 // the view the person was in.
 const PERSONAL_PREFIXES = [
-  "/account", "/settings/profile", "/settings/security",
+  "/account", "/settings/profile", "/settings/security", "/invites",
 ];
 
 /** Which app a URL belongs to; `null` for the person's own pages. */

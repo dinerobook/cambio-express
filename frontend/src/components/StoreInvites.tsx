@@ -11,9 +11,8 @@ import { apiErrorMessage } from "../lib/api";
 import { formatDate } from "../lib/datetime";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { useT } from "../i18n";
-import {
-  choiceFromPick, pickFromChoice, StoreRolePicker, type RolePick,
-} from "./StoreRolePicker";
+import { choiceFromPick, pickFromChoice, type RolePick } from "../lib/rolePick";
+import { StoreRolePicker } from "./StoreRolePicker";
 import {
   Alert, Button, Card, ConfirmDialog, DataTable, Modal, ModalActions, Pill,
   RowActions, Section, useToast, type DataColumn,

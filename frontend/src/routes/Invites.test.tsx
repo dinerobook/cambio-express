@@ -31,6 +31,8 @@ const api = vi.hoisted(() => ({
   changeMemberRole: vi.fn(),
   removeMember: vi.fn(),
   acceptInvite: vi.fn(),
+  acceptInviteLink: vi.fn(),
+  switchStore: vi.fn(),
   declineInvite: vi.fn(),
   lookUpInvite: vi.fn(),
   joinWithInvite: vi.fn(),
@@ -46,12 +48,18 @@ vi.mock("../api/invites", async (importOriginal) => ({
   changeMemberRole: (...a: unknown[]) => api.changeMemberRole(...a),
   removeMember: (...a: unknown[]) => api.removeMember(...a),
   acceptInvite: (...a: unknown[]) => api.acceptInvite(...a),
+  acceptInviteLink: (...a: unknown[]) => api.acceptInviteLink(...a),
   declineInvite: (...a: unknown[]) => api.declineInvite(...a),
   lookUpInvite: (...a: unknown[]) => api.lookUpInvite(...a),
   joinWithInvite: (...a: unknown[]) => api.joinWithInvite(...a),
   useMyInvites: () => api.myInvites(),
   useStoreInvites: () => api.storeInvites(),
   useStoreMembers: () => api.storeMembers(),
+}));
+
+vi.mock("../api/switchStore", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/switchStore")>()),
+  switchStore: (...a: unknown[]) => api.switchStore(...a),
 }));
 
 vi.mock("../api/roles", async (importOriginal) => ({
@@ -234,7 +242,7 @@ describe("The sign-up link", () => {
     await user.type(screen.getByLabelText(/^Full name/), "New Person");
     await user.type(screen.getByLabelText(/^Phone/), "5551234567");
     await user.type(screen.getByLabelText(/^Password/), "longpass1");
-    await user.type(screen.getByLabelText(/^Confirm new password/), "longpass1");
+    await user.type(screen.getByLabelText(/^Confirm password/), "longpass1");
     await user.click(screen.getByRole("button", { name: "Create my login" }));
     await waitFor(() => expect(api.joinWithInvite).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -251,17 +259,39 @@ describe("The sign-up link", () => {
     await screen.findByText("Join Tienda Sol");
     await user.type(screen.getByLabelText(/^Full name/), "New Person");
     await user.type(screen.getByLabelText(/^Password/), "longpass1");
-    await user.type(screen.getByLabelText(/^Confirm new password/), "longpass2");
+    await user.type(screen.getByLabelText(/^Confirm password/), "longpass2");
     await user.click(screen.getByRole("button", { name: "Create my login" }));
     expect(api.joinWithInvite).not.toHaveBeenCalled();
   });
 
   it("sends an email that has a login to sign in", async () => {
+    window.localStorage.clear(); // not signed in on this browser
     api.lookUpInvite.mockResolvedValue({ ...LOOKUP, has_login: true });
     const user = userEvent.setup();
     wrap(<JoinStore />, "/join?token=tok1");
     await user.click(await screen.findByRole("button", { name: "Sign in to accept" }));
     expect(await screen.findByText("login page")).toBeInTheDocument();
+  });
+
+  it("accepts with the link once signed in and opens the store", async () => {
+    api.lookUpInvite.mockResolvedValue({ ...LOOKUP, has_login: true });
+    api.acceptInviteLink.mockResolvedValue({ store_id: 9, store_name: "Tienda Sol" });
+    api.switchStore.mockResolvedValue({ role: "employee", permissions: [] });
+    const user = userEvent.setup();
+    wrap(<JoinStore />, "/join?token=tok1");
+    await user.click(await screen.findByRole("button", { name: "Accept the invite" }));
+    await waitFor(() => expect(api.acceptInviteLink).toHaveBeenCalledWith("tok1"));
+    expect(api.switchStore).toHaveBeenCalledWith(9);
+  });
+
+  it("shows why the link did not accept", async () => {
+    api.lookUpInvite.mockResolvedValue({ ...LOOKUP, has_login: true });
+    api.acceptInviteLink.mockRejectedValue(new ApiError(403, "This invite is for another email.", null));
+    const user = userEvent.setup();
+    wrap(<JoinStore />, "/join?token=tok1");
+    await user.click(await screen.findByRole("button", { name: "Accept the invite" }));
+    expect(await screen.findByText("This invite is for another email.")).toBeInTheDocument();
+    expect(api.switchStore).not.toHaveBeenCalled();
   });
 
   it("says why a used or expired link does not work", async () => {

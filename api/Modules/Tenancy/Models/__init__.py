@@ -506,11 +506,13 @@ class StoreInvite(Base):
     honga"; "agar already existing user ha toh bell AUR link dono
     jaye").
 
-    An email that already has a login: the person sees it in the bell
-    and in an email, signs in and accepts; accepting makes a
-    ``StoreMember`` row. Any other email gets a sign-up link: the
-    person makes their own login, which lands in this store with the
-    role.
+    Every invite email carries the sign-up link (``/join?token=…``):
+    an email with no login makes its login there, which lands in this
+    store with the role; a login signs in and accepts there (the
+    token proves the mailbox). The login the email belonged to when
+    the invite was made (``invited_user_id``) also sees it in the bell
+    and accepts on ``/invites``. Accepting makes a ``StoreMember``
+    row.
 
     The link's token is stored only as its sha256 (``token_hash``),
     like a password reset. An invite is single use and lasts
@@ -535,6 +537,13 @@ class StoreInvite(Base):
     token_hash = Column(String(64), nullable=False)
     # Who sent it (a user id; provenance only, not a FK).
     invited_by = Column(Integer, nullable=True)
+    # The one login this email belonged to when the invite was made
+    # (a user id, not a FK). Only that login sees the invite in its
+    # bell and accepts it without the link: an email on a login is
+    # not verified, so a login that types someone else's address
+    # later must not pick their invite up. NULL (no login, or more
+    # than one with the address): only the link's token accepts.
+    invited_user_id = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=utc_now, nullable=False)
     expires_at = Column(DateTime, nullable=False)
     accepted_at = Column(DateTime, nullable=True)

@@ -21,7 +21,9 @@ import { navWord } from "../i18n/navWords";
 
 // /app/invites — other stores' invites to the signed-in person (owner,
 // 2026-12-04: "agar already existing user ha toh bell AUR link dono
-// jaye"). The bell item and the invite email both open this page.
+// jaye"). The bell item opens this page; the email's link opens
+// /join, which accepts with its token (JoinStore). Only invites made
+// to this login show here (Auth INVARIANTS "Store invites").
 // Accepting adds the store to the person's list (top-bar store switch);
 // their own store and this session stay as they are.
 

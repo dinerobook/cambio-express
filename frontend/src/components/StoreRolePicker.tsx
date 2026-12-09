@@ -1,24 +1,9 @@
 import { useAdminUsers } from "../api/admin";
-import type { RoleChoice } from "../api/invites";
+import type { RolePick } from "../lib/rolePick";
 import { useAccessRoles } from "../api/roles";
 import { useT } from "../i18n";
 import { Field, Select } from "./ui";
 
-/** The picker's value: "admin", `saved:<id>`, or "" (nothing yet). */
-export type RolePick = "" | "admin" | `saved:${number}`;
-
-export function pickFromChoice(c: RoleChoice): RolePick {
-  if (c.role === "admin") return "admin";
-  return c.store_role_id != null ? `saved:${c.store_role_id}` : "";
-}
-
-export function choiceFromPick(pick: RolePick): RoleChoice | null {
-  if (pick === "admin") return { role: "admin", store_role_id: null };
-  if (pick.startsWith("saved:")) {
-    return { role: "employee", store_role_id: Number(pick.slice("saved:".length)) };
-  }
-  return null;
-}
 
 /** The role someone gets at this store when they come from outside
  *  it (an invite, a person from another store): the store's Admin or

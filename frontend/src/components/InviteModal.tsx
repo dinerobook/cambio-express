@@ -5,9 +5,8 @@ import { sendInvite } from "../api/invites";
 import { apiErrorMessage } from "../lib/api";
 import { serverFieldErrors } from "../lib/loginFields";
 import { useT } from "../i18n";
-import {
-  choiceFromPick, StoreRolePicker, type RolePick,
-} from "./StoreRolePicker";
+import { choiceFromPick, type RolePick } from "../lib/rolePick";
+import { StoreRolePicker } from "./StoreRolePicker";
 import { Alert, Button, Field, Input, Modal, ModalActions, useToast } from "./ui";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
