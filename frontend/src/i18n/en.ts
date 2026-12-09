@@ -4116,6 +4116,7 @@ export const en = {
   "saDrill.deleteUserFailed": "Could not delete this person.",
   "saDrill.noRole": "No role",
   "saDrill.roleGiven": "{name} now has the role {role}.",
+  "saDrill.madeAdmin": "{name} is now an Admin of this store.",
   "saDrill.roleTaken": "{name} has no role now. Their access stays as it was.",
   "saDrill.assignFailed": "Could not change the role.",
   "saDrill.compEndedResumed": "Comp ended — billing resumed on the {plan} plan.",

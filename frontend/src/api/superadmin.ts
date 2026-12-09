@@ -584,12 +584,16 @@ export async function deleteStoreUser(
 }
 
 /** Give an Employee a saved role, or take it away (`null`). */
+/** What one of the store's own logins holds: `{ role: "admin" }`
+ *  makes them its Admin, `{ role: "employee", role_id }` gives a saved
+ *  role (an Admin then stops being one, never the store's last), and
+ *  `{ role_id: null }` takes a saved role off. */
 export async function assignStoreRole(
-  storeId: number, userId: number, roleId: number | null,
+  storeId: number, userId: number, body: Schemas["SuperadminStoreRoleRequest"],
 ): Promise<Schemas["SuperadminStoreRoleAssignResponse"]> {
   return api<Schemas["SuperadminStoreRoleAssignResponse"]>(
     `/api/v2/superadmin/stores/${storeId}/users/${userId}/role`,
-    { method: "PUT", json: { role_id: roleId } },
+    { method: "PUT", json: body },
   );
 }
 

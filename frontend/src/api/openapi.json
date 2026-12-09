@@ -26028,6 +26028,41 @@
         "title": "SuperadminStoreRoleAssignResponse",
         "type": "object"
       },
+      "SuperadminStoreRoleRequest": {
+        "additionalProperties": false,
+        "description": "PUT body for /superadmin/stores/{id}/users/{uid}/role: what one\nof the store's own logins holds there (owner, 2026-12-09: Admin\nin the picker too). ``role: admin`` makes them the store's Admin;\n``role: employee`` with ``role_id`` gives one of the store's saved\nroles (an Admin who gets one stops being an Admin, never the\nstore's last); no ``role`` keeps the old meaning: ``role_id`` for\nan Employee, ``null`` takes their saved role off.",
+        "properties": {
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "admin",
+                  "employee"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "role_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Id"
+          }
+        },
+        "title": "SuperadminStoreRoleRequest",
+        "type": "object"
+      },
       "SuperadminStoreRow": {
         "additionalProperties": false,
         "description": "One store on the platform-wide stores list. Fields chosen to\ncover the legacy `/superadmin/stores` table view: identity,\nplan, trial state, retention timer, and Stripe linkage.",
@@ -59337,7 +59372,7 @@
     },
     "/superadmin/stores/{store_id}/users/{user_id}/role": {
       "put": {
-        "description": "Give one of the store's Employees a saved role, or take a role\naway from anyone of the store (``role_id: null``; their access\nstays as it is). Only an Employee is given one: the Admin holds\nevery box of the store's modules and an Accountant's access is\nfixed. A role the store itself gave its Admin can still be taken\noff here, so it never blocks deleting the role.",
+        "description": "What one of the store's own logins holds there.\n\n* ``role: admin``: they become the store's Admin (owner,\n  2026-12-09: \"admin ka bhi role dikhao\"); a saved role or grid\n  they carried goes, the Admin follows the store's modules.\n* ``role: employee`` + ``role_id``: one of the store's saved\n  roles. An Admin who gets one stops being an Admin (\"kisi ko\n  admin se hatana bhi ho\"), but never the store's last (\"ek admin\n  hona zaruri ha\"): that is a 409.\n* no ``role``: ``role_id`` gives an Employee a saved role,\n  ``null`` takes a saved role off anyone (their access stays), so\n  a role never blocks its own deletion.\n\nEvery change ends the person's sessions and is audited.",
         "operationId": "superadmin_assign_store_role_route_superadmin_stores__store_id__users__user_id__role_put",
         "parameters": [
           {
@@ -59397,7 +59432,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AssignRoleRequest"
+                "$ref": "#/components/schemas/SuperadminStoreRoleRequest"
               }
             }
           },

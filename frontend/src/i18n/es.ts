@@ -4120,6 +4120,7 @@ export const es: Record<MessageKey, string> = {
   "saDrill.deleteUserFailed": "No se pudo eliminar a esta persona.",
   "saDrill.noRole": "Sin rol",
   "saDrill.roleGiven": "{name} ahora tiene el rol {role}.",
+  "saDrill.madeAdmin": "{name} ahora es Administrador de esta tienda.",
   "saDrill.roleTaken": "{name} ya no tiene rol. Su acceso queda como estaba.",
   "saDrill.assignFailed": "No se pudo cambiar el rol.",
   "saDrill.compEndedResumed": "Cortesía terminada: el cobro se reanudó en el plan {plan}.",

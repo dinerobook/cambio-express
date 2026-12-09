@@ -709,3 +709,51 @@ def test_never_leaves_another_store_without_its_admin(client, sa, test_store_id)
     with db_session():
         assert db.session.get(User, uid).deleted_at is None
         assert db.session.query(StoreMember).filter_by(user_id=uid).count() == 1
+
+
+# ── Admin in the picker (owner, 2026-12-09) ──────────────────────
+
+
+def _role_of(user_id):
+    from api.Modules.Tenancy.Models import User
+    with db_session():
+        u = db.session.get(User, user_id)
+        return u.role, u.store_role_id
+
+
+def test_the_superadmin_makes_an_admin_and_takes_admin_away(
+    client, sa, test_store_id, test_admin_id,
+):
+    """"admin ka bhi role dikhao agar kisi ko admin bana na ho" and
+    "kisi ko admin se hatana bhi ho toh woo bhi kar sake"."""
+    from api.Core.Permissions import user_has_custom_permissions
+    rid = _make_role(client, sa, test_store_id)
+    uid = _user(test_store_id, "promote@x.com")
+    assert client.put(_assign_url(test_store_id, uid), headers=sa,
+                      json={"role_id": rid}).status_code == 200
+    # Made Admin: the saved role and its grid go.
+    r = client.put(_assign_url(test_store_id, uid), headers=sa, json={"role": "admin"})
+    assert r.status_code == 200, r.text
+    assert _role_of(uid) == ("admin", None)
+    assert not user_has_custom_permissions(uid, test_store_id)
+    # Two Admins now: either can be moved to a saved role.
+    r = client.put(_assign_url(test_store_id, test_admin_id), headers=sa,
+                   json={"role": "employee", "role_id": rid})
+    assert r.status_code == 200, r.text
+    assert _role_of(test_admin_id) == ("employee", rid)
+    assert r.json()["store_role_name"] == "Teller"
+    assert len(_audit("assign_store_role", test_store_id)) >= 3
+
+
+def test_the_last_admin_keeps_admin(client, sa, test_store_id, test_admin_id):
+    """"agar ek admin ha uska role change karu toh bole k ek admin hona
+    zaruri ha"."""
+    rid = _make_role(client, sa, test_store_id)
+    r = client.put(_assign_url(test_store_id, test_admin_id), headers=sa,
+                   json={"role": "employee", "role_id": rid})
+    assert r.status_code == 409
+    assert "at least one Admin" in r.json()["detail"]
+    assert _role_of(test_admin_id)[0] == "admin"
+    # An employee role needs a role.
+    assert client.put(_assign_url(test_store_id, test_admin_id), headers=sa,
+                      json={"role": "employee"}).status_code == 422

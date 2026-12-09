@@ -6787,12 +6787,20 @@ export interface paths {
         get?: never;
         /**
          * Superadmin Assign Store Role Route
-         * @description Give one of the store's Employees a saved role, or take a role
-         *     away from anyone of the store (``role_id: null``; their access
-         *     stays as it is). Only an Employee is given one: the Admin holds
-         *     every box of the store's modules and an Accountant's access is
-         *     fixed. A role the store itself gave its Admin can still be taken
-         *     off here, so it never blocks deleting the role.
+         * @description What one of the store's own logins holds there.
+         *
+         *     * ``role: admin``: they become the store's Admin (owner,
+         *       2026-12-09: "admin ka bhi role dikhao"); a saved role or grid
+         *       they carried goes, the Admin follows the store's modules.
+         *     * ``role: employee`` + ``role_id``: one of the store's saved
+         *       roles. An Admin who gets one stops being an Admin ("kisi ko
+         *       admin se hatana bhi ho"), but never the store's last ("ek admin
+         *       hona zaruri ha"): that is a 409.
+         *     * no ``role``: ``role_id`` gives an Employee a saved role,
+         *       ``null`` takes a saved role off anyone (their access stays), so
+         *       a role never blocks its own deletion.
+         *
+         *     Every change ends the person's sessions and is audited.
          */
         put: operations["superadmin_assign_store_role_route_superadmin_stores__store_id__users__user_id__role_put"];
         post?: never;
@@ -18656,6 +18664,22 @@ export interface components {
             store_role_name: string | null;
             /** User Id */
             user_id: number;
+        };
+        /**
+         * SuperadminStoreRoleRequest
+         * @description PUT body for /superadmin/stores/{id}/users/{uid}/role: what one
+         *     of the store's own logins holds there (owner, 2026-12-09: Admin
+         *     in the picker too). ``role: admin`` makes them the store's Admin;
+         *     ``role: employee`` with ``role_id`` gives one of the store's saved
+         *     roles (an Admin who gets one stops being an Admin, never the
+         *     store's last); no ``role`` keeps the old meaning: ``role_id`` for
+         *     an Employee, ``null`` takes their saved role off.
+         */
+        SuperadminStoreRoleRequest: {
+            /** Role */
+            role?: ("admin" | "employee") | null;
+            /** Role Id */
+            role_id?: number | null;
         };
         /**
          * SuperadminStoreRow
@@ -33730,7 +33754,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AssignRoleRequest"];
+                "application/json": components["schemas"]["SuperadminStoreRoleRequest"];
             };
         };
         responses: {
