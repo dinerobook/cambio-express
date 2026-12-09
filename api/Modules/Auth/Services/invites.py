@@ -44,7 +44,7 @@ from typing import Any, Literal
 
 from sqlalchemy.orm import Session
 
-INVITE_DAYS = 7
+INVITE_DAYS = 3  # owner, 2026-12-09: "invitation 3 din bad expire ho jaye"
 
 InviteStatus = Literal["pending", "expired", "accepted", "declined", "cancelled"]
 
@@ -78,6 +78,23 @@ class SentInvite:
 def _now() -> datetime:
     from api.Core.Clock import utc_now
     return utc_now()
+
+
+# Platform logins: an invite they send says it is from DineroBook.
+_PLATFORM_ROLES = ("superadmin", "staff")
+
+
+def inviter_label(user: Any) -> str:
+    """Who an invite says it is from, on the store's list, the
+    person's Invites page and the email: the inviter's name, or
+    "DineroBook" when the superadmin or platform staff sent it from
+    the store's page (their own names mean nothing to a store's
+    people). Empty when the inviter's login is gone."""
+    if user is None:
+        return ""
+    if str(user.role or "") in _PLATFORM_ROLES:
+        return "DineroBook"
+    return str(user.full_name or user.username or f"#{user.id}")[:80]
 
 
 def status_of(invite: Any, now: datetime | None = None) -> InviteStatus:
@@ -413,6 +430,7 @@ def join_with_new_login(
 
 __all__ = [
     "INVITE_DAYS", "InviteError", "InviteStatus", "ROLE_DELETED",
+    "inviter_label",
     "SentInvite", "accept_invite", "accept_invite_link", "cancel_invite",
     "cancel_invites_for_role", "create_invite", "decline_invite",
     "invite_by_token", "join_with_new_login", "live_login_for_email",

@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   cancelInvite, changeMemberRole, removeMember, sendInvite,
   useStoreInvites, useStoreMembers,
-  type StoreInviteRow, type StoreMemberRow,
+  againBody, type StoreInviteRow, type StoreMemberRow,
 } from "../api/invites";
 import { roleLabel } from "../api/roles";
 import { apiErrorMessage } from "../lib/api";
@@ -24,6 +24,59 @@ import {
 
 function roleWords(row: { role: string; role_name: string }): string {
   return row.role === "admin" ? roleLabel("admin") : row.role_name;
+}
+
+/** A store's open invites, expired ones included: who, the role,
+ *  who sent it, until when, and Invite again / Cancel (under `perm`).
+ *  The store's Employees page and the superadmin's store page both
+ *  list them with this table. */
+export function InviteTable({ rows, busy, perm, onAgain, onCancel }: {
+  rows: StoreInviteRow[] | undefined;
+  busy: boolean;
+  perm: string;
+  onAgain: (row: StoreInviteRow) => void;
+  onCancel: (row: StoreInviteRow) => void;
+}) {
+  const t = useT();
+  const columns: DataColumn<StoreInviteRow>[] = [
+    { key: "email", header: t("common.email"), render: (r) => <strong>{r.email}</strong> },
+    { key: "role", header: t("employee.role"), render: (r) => <Pill tone="neutral">{roleWords(r)}</Pill> },
+    { key: "by", header: t("invite.sentBy"), render: (r) => r.invited_by_name || "—" },
+    {
+      key: "status", header: t("common.status"),
+      render: (r) => (r.status === "expired"
+        ? <Pill tone="neutral">{t("invite.expired")}</Pill>
+        : (
+          <>
+            <Pill tone="warning">{t("invite.pending")}</Pill>{" "}
+            <span className="ds-muted">{t("invite.until", { date: formatDate(r.expires_at) })}</span>
+          </>
+        )),
+    },
+    {
+      key: "actions", header: "", label: "", align: "right",
+      render: (r) => (
+        <RowActions
+          title={r.email}
+          actions={[
+            { label: t("invite.again"), perm, disabled: busy, onClick: () => onAgain(r) },
+            {
+              label: t("invite.cancel"), perm, tone: "danger",
+              disabled: busy, onClick: () => onCancel(r),
+            },
+          ]}
+        />
+      ),
+    },
+  ];
+  return (
+    <DataTable
+      columns={columns}
+      rows={rows}
+      rowKey={(r) => r.id}
+      emptyTitle={t("invite.listEmpty")}
+    />
+  );
 }
 
 export function StoreInvites() {
@@ -56,51 +109,6 @@ export function StoreInvites() {
       setBusy(false);
     }
   }
-
-  const inviteColumns: DataColumn<StoreInviteRow>[] = [
-    { key: "email", header: t("common.email"), render: (r) => <strong>{r.email}</strong> },
-    { key: "role", header: t("employee.role"), render: (r) => <Pill tone="neutral">{roleWords(r)}</Pill> },
-    { key: "by", header: t("invite.sentBy"), render: (r) => r.invited_by_name || "—" },
-    {
-      key: "status", header: t("common.status"),
-      render: (r) => (r.status === "expired"
-        ? <Pill tone="neutral">{t("invite.expired")}</Pill>
-        : (
-          <>
-            <Pill tone="warning">{t("invite.pending")}</Pill>{" "}
-            <span className="ds-muted">{t("invite.until", { date: formatDate(r.expires_at) })}</span>
-          </>
-        )),
-    },
-    {
-      key: "actions", header: "", label: "", align: "right",
-      render: (r) => (
-        <RowActions
-          title={r.email}
-          actions={[
-            {
-              label: t("invite.again"), perm: "users.create", disabled: busy,
-              onClick: () => {
-                void run(
-                  () => sendInvite({
-                    email: r.email,
-                    role: r.role === "admin" ? "admin" : "employee",
-                    store_role_id: r.store_role_id ?? null,
-                  }),
-                  t("invite.sent", { email: r.email }),
-                  t("invite.sendFailed"),
-                );
-              },
-            },
-            {
-              label: t("invite.cancel"), perm: "users.create", tone: "danger",
-              disabled: busy, onClick: () => setCancelRow(r),
-            },
-          ]}
-        />
-      ),
-    },
-  ];
 
   const memberColumns: DataColumn<StoreMemberRow>[] = [
     { key: "name", header: t("common.name"), render: (r) => <strong>{r.name}</strong> },
@@ -141,11 +149,18 @@ export function StoreInvites() {
       {inviteRows.length > 0 && (
         <Section title={t("invite.listTitle")}>
           <Card>
-            <DataTable
-              columns={inviteColumns}
+            <InviteTable
               rows={inviteRows}
-              rowKey={(r) => r.id}
-              emptyTitle={t("invite.listEmpty")}
+              busy={busy}
+              perm="users.create"
+              onAgain={(r) => {
+                void run(
+                  () => sendInvite(againBody(r)),
+                  t("invite.sent", { email: r.email }),
+                  t("invite.sendFailed"),
+                );
+              }}
+              onCancel={setCancelRow}
             />
           </Card>
         </Section>

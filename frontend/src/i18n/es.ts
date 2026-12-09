@@ -4069,6 +4069,8 @@ export const es: Record<MessageKey, string> = {
   "saDrill.modulesOnKpi": "Módulos activos",
   "saDrill.modulesOn": "{on} de {total} activos",
   "saDrill.ownLogins": "Usuarios de esta tienda ({count})",
+  "saDrill.invitesN": "Invitaciones ({count})",
+  "saDrill.invitesHint": "Enviadas por la tienda o desde aquí. Cada enlace sirve 3 días; Invitar de nuevo envía uno nuevo.",
   "saDrill.holderFrom": "{name} (de {store})",
   "saDrill.heldBy": "Lo tienen",
   "saDrill.nobodyHolds": "Nadie tiene este rol.",

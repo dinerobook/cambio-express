@@ -11,7 +11,7 @@ Auth: requires JWT principal with role="superadmin". Subsequent
 PRs add the controls dashboard, anomaly feed, discounts/
 announcements/feature-flag CRUD, and impersonation.
 """
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -21,6 +21,7 @@ from api.Core.Address import (
     format_address, set_address, update_address,
 )
 from api.Core.Database import get_db
+from api.Core.RateLimit import limiter as _rate_limiter
 from api.Core.Pagination import (
     PaginationParams, paginate, paginate_list, pagination_dep,
 )
@@ -36,6 +37,9 @@ from api.Modules.Staff.Services import platform_user, require_platform
 from api.Modules.Admin.Requests.responses import (
     AccessRoleDeleteResponse, AccessRoleListResponse, AccessRoleRow,
     AccessRoleUpdateResponse,
+)
+from api.Modules.Admin.Requests.invites import (
+    InviteCreateRequest, StoreInviteListResponse, StoreInviteRow,
 )
 from api.Modules.Admin.Requests.roles import (
     AssignRoleRequest, RoleCreateRequest, RoleUpdateRequest,
@@ -1234,6 +1238,139 @@ def store_member_delete_route(
         ),
     )
     return _member_rows(db, store_id)
+
+
+# ── A store's invites, from its page (owner, 2026-12-09) ─────────
+#
+# "user bana sake store page k ander jese role ban raha ha phir user
+# banate waqt role aur email invitation": the superadmin (or staff
+# with Users Edit) invites an email to the store with the store's
+# Admin or one of its saved roles, the same invite the store sends
+# from its Employees page (Auth/Services/invites.py). Nobody types a
+# password: the person accepts from the email, or approves it in
+# their bell when they already have a login. The invite says it is
+# from DineroBook (``inviter_label``).
+
+
+def _invite_store(db: Session, store_id: int) -> Any:
+    from api.Modules.Tenancy.Models import Store
+    store = db.get(Store, store_id)
+    if store is None:
+        raise HTTPException(status_code=404, detail="Store not found")
+    return store
+
+
+@router.get(
+    "/stores/{store_id}/invites",
+    response_model=StoreInviteListResponse,
+)
+def store_invites_route(
+    store_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> StoreInviteListResponse:
+    """The store's open invites, expired ones included, newest
+    first: whoever sent them, the store or the platform."""
+    from api.Modules.Admin.Controllers.invites import invite_row, role_names
+    from api.Modules.Auth.Services.invites import pending_store_invites
+    _gate(db, claims, "sa_users", "read")
+    _invite_store(db, store_id)
+    names = role_names(db, store_id)
+    return StoreInviteListResponse(rows=[
+        invite_row(db, i, names) for i in pending_store_invites(db, store_id)
+    ])
+
+
+@router.post(
+    "/stores/{store_id}/invites",
+    response_model=StoreInviteRow, status_code=201,
+)
+@_rate_limiter.limit("60/hour;300/day")
+def store_invite_create_route(
+    request: Request,
+    body: InviteCreateRequest,
+    store_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> StoreInviteRow:
+    """Invite an email to the store with its Admin or one of its
+    saved roles. Same answer whether or not the email has a login; a
+    person already working there is a 409; a new invite to the same
+    email replaces the open one."""
+    from api.Core.Jobs import enqueue
+    from api.Modules.Admin.Controllers.invites import (
+        invite_http_error, invite_row, role_names,
+    )
+    from api.Modules.Admin.Services.roles import RoleNotFoundError, get_role
+    from api.Modules.Auth.Services.invites import InviteError, create_invite
+    from api.Modules.Notifications.Services.store_invite import (
+        send_store_invite_email,
+    )
+    actor = _gate(db, claims, "sa_users", "update")
+    store = _invite_store(db, store_id)
+    if body.role == "employee":
+        if body.store_role_id is None:
+            raise HTTPException(
+                status_code=422,
+                detail={"message": "Choose a role.",
+                        "field_errors": {"role": "Choose a role."}},
+            )
+        try:
+            get_role(db, store_id, int(body.store_role_id))
+        except RoleNotFoundError:
+            raise HTTPException(status_code=404, detail="Role not found")
+    try:
+        sent = create_invite(
+            db, store_id=store_id, email=body.email, role=body.role,
+            store_role_id=body.store_role_id, invited_by=int(actor.id),
+        )
+    except InviteError as exc:
+        raise invite_http_error(exc)
+    row = invite_row(db, sent.invite, role_names(db, store_id))
+    _audit_and_commit(
+        db, actor, "store_invite_sent",
+        target_id=str(store_id),
+        details=(
+            f"invited {row.email} to store {store.slug} as "
+            f"{row.role_name or 'Admin'}"
+        ),
+    )
+    try:
+        enqueue(send_store_invite_email, int(sent.invite.id), sent.raw_token)
+    except Exception:  # pragma: no cover — the invite stands; invite again
+        import logging
+        logging.getLogger(__name__).exception(
+            "store invite %s: email not queued", sent.invite.id,
+        )
+    return row
+
+
+@router.delete(
+    "/stores/{store_id}/invites/{invite_id}",
+    response_model=OkResponse,
+)
+def store_invite_cancel_route(
+    store_id: int = Path(..., ge=1),
+    invite_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> OkResponse:
+    """Cancel an open invite to the store: its link and its bell
+    item stop."""
+    from api.Modules.Admin.Controllers.invites import invite_http_error
+    from api.Modules.Auth.Services.invites import InviteError, cancel_invite
+    actor = _gate(db, claims, "sa_users", "update")
+    store = _invite_store(db, store_id)
+    try:
+        invite = cancel_invite(db, store_id, invite_id)
+    except InviteError as exc:
+        raise invite_http_error(exc)
+    _audit_and_commit(
+        db, actor, "store_invite_cancelled",
+        target_id=str(store_id),
+        details=f"cancelled the invite to {invite.email} at store {store.slug}",
+    )
+    return OkResponse(ok=True)
 
 
 @router.patch(

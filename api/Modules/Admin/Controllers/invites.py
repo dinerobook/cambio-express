@@ -44,15 +44,17 @@ def _iso(value: Any) -> str:
     return value.isoformat() if value is not None else ""
 
 
-def _role_names(db: Session, store_id: int) -> dict[int, str]:
+def role_names(db: Session, store_id: int) -> dict[int, str]:
     from api.Modules.Admin.Services.roles import list_roles
     return {int(r.id): str(r.name) for r in list_roles(db, store_id)}
 
 
-def _invite_row(
+def invite_row(
     db: Session, invite: Any, names: dict[int, str],
 ) -> StoreInviteRow:
-    from api.Modules.Auth.Services.invites import status_of
+    """One open invite as the store's list shows it; the superadmin's
+    store page lists them the same way."""
+    from api.Modules.Auth.Services.invites import inviter_label, status_of
     from api.Modules.Tenancy.Models import User
     inviter = (
         db.get(User, int(invite.invited_by))
@@ -66,14 +68,14 @@ def _invite_row(
             names.get(int(invite.store_role_id), "")
             if invite.store_role_id is not None else ""
         ),
-        invited_by_name=_name(inviter),
+        invited_by_name=inviter_label(inviter),
         created_at=_iso(invite.created_at),
         expires_at=_iso(invite.expires_at),
         status="expired" if state == "expired" else "pending",
     )
 
 
-def _http(exc: Any) -> HTTPException:
+def invite_http_error(exc: Any) -> HTTPException:
     """An ``InviteError`` / ``MemberError`` as the route's answer; a
     refusal tied to a form box names it (``field_errors``)."""
     field = getattr(exc, "field", None)
@@ -126,9 +128,9 @@ def list_invites_route(
     from api.Modules.Auth.Services.invites import pending_store_invites
     require_permission(claims, "users", "read")
     store_id = resolve_store_scope(claims)
-    names = _role_names(db, store_id)
+    names = role_names(db, store_id)
     return StoreInviteListResponse(rows=[
-        _invite_row(db, i, names)
+        invite_row(db, i, names)
         for i in pending_store_invites(db, store_id)
     ])
 
@@ -162,9 +164,9 @@ def create_invite_route(
             invited_by=int(sub) if sub is not None else None,
         )
     except InviteError as exc:
-        raise _http(exc)
-    names = _role_names(db, store_id)
-    row = _invite_row(db, sent.invite, names)
+        raise invite_http_error(exc)
+    names = role_names(db, store_id)
+    row = invite_row(db, sent.invite, names)
     _audit_admin_action(
         db, claims=claims, action="invite_sent", target_type="invite",
         target_id=str(sent.invite.id), target_label=row.email,
@@ -198,7 +200,7 @@ def cancel_invite_route(
     try:
         invite = cancel_invite(db, store_id, invite_id)
     except InviteError as exc:
-        raise _http(exc)
+        raise invite_http_error(exc)
     _audit_admin_action(
         db, claims=claims, action="invite_cancelled", target_type="invite",
         target_id=str(invite.id), target_label=str(invite.email),
@@ -234,7 +236,7 @@ def list_members_route(
     )
     require_permission(claims, "users", "read")
     store_id = resolve_store_scope(claims)
-    names = _role_names(db, store_id)
+    names = role_names(db, store_id)
     admins = store_admin_ids(db, store_id)
     return StoreMemberListResponse(rows=[
         StoreMemberRow(
@@ -303,7 +305,7 @@ def change_member_role_route(
     try:
         give_member_role(db, row, role=body.role, saved_role=saved)
     except MemberError as exc:
-        raise _http(exc)
+        raise invite_http_error(exc)
     revoke_refresh_tokens(db, user_id=int(user.id))
     _audit_admin_action(
         db, claims=claims, action="member_role_changed",

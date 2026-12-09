@@ -30,7 +30,7 @@ def send_store_invite_email(invite_id: int, raw_token: str) -> int:
     from api.Core.Database import SessionLocal
     from api.Core.Urls import get_base_url
     from api.Modules.Auth.Services.invites import (
-        INVITE_DAYS, live_login_for_email, status_of,
+        INVITE_DAYS, inviter_label, live_login_for_email, status_of,
     )
     from api.Modules.Notifications.Services.email_text import (
         email_language, email_t,
@@ -58,10 +58,7 @@ def send_store_invite_email(invite_id: int, raw_token: str) -> int:
             saved = db.get(StoreRole, int(invite.store_role_id))
             role_name = str(saved.name) if saved is not None else ""
         store_name = str(getattr(store, "name", "") or "DineroBook")
-        inviter_name = str(
-            (inviter.full_name or inviter.username) if inviter is not None
-            else store_name
-        )
+        inviter_name = inviter_label(inviter) or store_name
         url = invite_url(get_base_url(), raw_token)
         fields = {
             "store": store_name, "inviter": inviter_name, "role": role_name,

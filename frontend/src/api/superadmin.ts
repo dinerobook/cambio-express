@@ -483,6 +483,38 @@ export async function changeStoreMemberRole(
   );
 }
 
+// ── A store's invites, from its page (owner, 2026-12-09) ───────
+// The platform invites an email to the store with its Admin or one of
+// its saved roles: the same invite the store sends from its Employees
+// page. The person accepts; nobody types a password.
+
+export function storeInvitesKey(storeId: number | undefined) {
+  return ["superadmin", "store", storeId, "invites"] as const;
+}
+
+export function useSuperadminStoreInvites(storeId: number | undefined) {
+  return useQuery<Schemas["StoreInviteListResponse"]>({
+    enabled: storeId != null && canDo("sa_users.read"),
+    queryKey: storeInvitesKey(storeId),
+    queryFn: () => api<Schemas["StoreInviteListResponse"]>(
+      `/api/v2/superadmin/stores/${storeId}/invites`,
+    ),
+  });
+}
+
+export async function sendStoreInvite(
+  storeId: number, body: Schemas["InviteCreateRequest"],
+): Promise<Schemas["StoreInviteRow"]> {
+  return api<Schemas["StoreInviteRow"]>(
+    `/api/v2/superadmin/stores/${storeId}/invites`,
+    { method: "POST", json: body },
+  );
+}
+
+export async function cancelStoreInvite(storeId: number, inviteId: number): Promise<void> {
+  await api(`/api/v2/superadmin/stores/${storeId}/invites/${inviteId}`, { method: "DELETE" });
+}
+
 // ── A store's roles, from its page (owner, 2026-12-08) ─────────
 // The superadmin makes the store's saved roles on its Roles tab (only
 // the boxes of the modules switched on) and gives one to an Employee.

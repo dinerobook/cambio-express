@@ -84,7 +84,7 @@ def my_invites_route(
 ) -> MyInvitesResponse:
     """Open invites to the signed-in person's email from stores they
     are not in yet."""
-    from api.Modules.Auth.Services.invites import my_invites
+    from api.Modules.Auth.Services.invites import inviter_label, my_invites
     from api.Modules.Tenancy.Models import User
     user = _signed_in_user(db, claims)
     rows = []
@@ -97,10 +97,7 @@ def my_invites_route(
             id=int(invite.id),
             store_name=_store_name(db, int(invite.store_id)),
             role=str(invite.role), role_name=_role_name(db, invite),
-            invited_by_name=(
-                str(inviter.full_name or inviter.username or "")
-                if inviter is not None else ""
-            ),
+            invited_by_name=inviter_label(inviter),
             expires_at=invite.expires_at.isoformat(),
         ))
     return MyInvitesResponse(rows=rows)

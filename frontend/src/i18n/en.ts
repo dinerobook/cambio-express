@@ -4065,6 +4065,8 @@ export const en = {
   "saDrill.modulesOnKpi": "Modules on",
   "saDrill.modulesOn": "{on} of {total} on",
   "saDrill.ownLogins": "This store's logins ({count})",
+  "saDrill.invitesN": "Invites ({count})",
+  "saDrill.invitesHint": "Sent by the store or from here. Each link works for 3 days; Invite again sends a new one.",
   "saDrill.holderFrom": "{name} (from {store})",
   "saDrill.heldBy": "Held by",
   "saDrill.nobodyHolds": "Nobody has this role.",
