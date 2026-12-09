@@ -4,9 +4,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   adminCreateEntry, adminDeleteEntry, adminUpdateEntry,
   TIMECLOCK_STATUS_TONES, timeClockStatusLabel, useAdminTimeClock, useTimeClockHistory,
+  useTimeClockRoster,
   type TimeClockEntryRow, type TimeClockStatus,
 } from "../api/timeclock";
-import { useEmployees } from "../api/transfers";
 import { updateStoreInfo, useStoreInfo } from "../api/account";
 import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
@@ -52,7 +52,7 @@ type ModalState =
 
 export default function AdminTimeClock() {
   const queryClient   = useQueryClient();
-  const roster        = useEmployees();
+  const roster        = useTimeClockRoster();
   const { data: storeInfo } = useStoreInfo();
 
   // Default window: today and the prior 13 days (a typical

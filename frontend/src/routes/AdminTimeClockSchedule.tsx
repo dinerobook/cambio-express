@@ -5,10 +5,9 @@ import {
   createShift,
   deleteShift,
   updateShift,
-  useShifts,
+  useShifts, useTimeClockRoster,
   type ShiftRow,
 } from "../api/timeclock";
-import { useEmployees } from "../api/transfers";
 import { apiErrorMessage } from "../lib/api";
 import {
   Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, FormActions,
@@ -36,7 +35,7 @@ import { navWord } from "../i18n/navWords";
 
 export default function AdminTimeClockSchedule() {
   const queryClient = useQueryClient();
-  const roster      = useEmployees();
+  const roster      = useTimeClockRoster();
   // The week's Monday as YYYY-MM-DD; weekEnd is the exclusive end
   // (the next Monday), as the shifts API takes it.
   const [weekStart, setWeekStart] = useState(() => mondayOfIso(todayIso()));
