@@ -1067,13 +1067,22 @@ function StoreRolesTab({ storeId, team }: { storeId: number; team: TeamRow[] }) 
   );
 }
 
-/** What a role opens, read-only: each area it touches with the
- *  actions it gives there, in the grid's group order. */
+// View, Add, Edit, Delete: the grid's column order.
+const ACTION_ORDER = ["read", "create", "update", "delete"];
+function actionRank(action: string): number {
+  const i = ACTION_ORDER.indexOf(action);
+  return i < 0 ? ACTION_ORDER.length : i;
+}
+
+/** What a role opens, read-only: each area it touches, by name,
+ *  with the actions it gives there in the grid's column order. */
 function RoleBoxes({ matrix }: { matrix: StoreRole["matrix"] }) {
   const t = useT();
   const areas = Object.entries(matrix)
     .map(([res, row]) => ({
-      res, acts: Object.entries(row).filter(([, on]) => on).map(([a]) => a),
+      res,
+      acts: Object.entries(row).filter(([, on]) => on).map(([a]) => a)
+        .sort((a, b) => actionRank(a) - actionRank(b)),
     }))
     .filter((a) => a.acts.length > 0)
     .sort((a, b) => resourceLabel(a.res).localeCompare(resourceLabel(b.res)));
@@ -1180,7 +1189,9 @@ function StoreUsersTab({ storeId, team, signInBusy, onSignInAs }: {
       key: "role", header: t("employee.role"),
       render: (u) => (
         <div className={styles.roleCell}>
-          <RolePill role={u.role} />
+          {/* An Employee's role is the saved one in the picker; the
+              account type pill would only repeat it. */}
+          {!(canRead && canEdit && u.role === "employee") && <RolePill role={u.role} />}
           {canRead && u.role === "employee" && (
             canEdit ? (
               <Select
@@ -1477,23 +1488,25 @@ function StoreMembersSection({ storeId, roleList }: {
       options.push({ id: r.store_role_id, name: r.store_role_name });
     }
     return (
-      <Select
-        className={styles.roleSelect}
-        aria-label={t("saDrill.memberRoleOf", { name })}
-        value={pick}
-        disabled={busy}
-        onChange={(e) => { void changeRole(r, e.target.value as RolePick); }}
-      >
-        {pick === "" && <option value="">{t("userForm.chooseRole")}</option>}
-        <option value="admin">{roleLabel("admin")}</option>
-        {options.length > 0 && (
-          <optgroup label={t("userForm.yourRoles")}>
-            {options.map((x) => (
-              <option key={x.id} value={`saved:${x.id}`}>{x.name}</option>
-            ))}
-          </optgroup>
-        )}
-      </Select>
+      <div className={styles.roleCell}>
+        <Select
+          className={styles.roleSelect}
+          aria-label={t("saDrill.memberRoleOf", { name })}
+          value={pick}
+          disabled={busy}
+          onChange={(e) => { void changeRole(r, e.target.value as RolePick); }}
+        >
+          {pick === "" && <option value="">{t("userForm.chooseRole")}</option>}
+          <option value="admin">{roleLabel("admin")}</option>
+          {options.length > 0 && (
+            <optgroup label={t("userForm.yourRoles")}>
+              {options.map((x) => (
+                <option key={x.id} value={`saved:${x.id}`}>{x.name}</option>
+              ))}
+            </optgroup>
+          )}
+        </Select>
+      </div>
     );
   }
 
