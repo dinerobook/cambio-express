@@ -37,7 +37,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   refetch.mockReset();
   storeInfo = { store: { plan: "trial" } };
-  identity = { user_id: 1, role: "admin" };
+  identity = { user_id: 1, role: "admin", permissions: ["dashboard.read", "dashboard_overview.read"] };
 });
 
 afterEach(() => {

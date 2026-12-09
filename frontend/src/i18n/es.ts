@@ -1192,6 +1192,8 @@ export const es: Record<MessageKey, string> = {
   "userForm.thisRole": "este rol",
 
   // ── Permission grid ─────────────────────────────────────────
+  "perm.resDashboard": "Panel: mi día",
+  "perm.resDashboardOverview": "Panel: las cifras de la tienda",
   "perm.resTransfers": "Envíos de dinero",
   "perm.resCustomers": "Clientes",
   "perm.resDailyBook": "Libro diario de servicios de dinero",
@@ -1205,7 +1207,8 @@ export const es: Record<MessageKey, string> = {
   "perm.resReturnChecks": "Cheques devueltos",
   "perm.resLottery": "Lotería",
   "perm.resDayClose": "Libro diario",
-  "perm.resCatalog": "Lista de precios y compras",
+  "perm.resCatalog": "Lista de precios",
+  "perm.resPurchases": "Facturas de compra",
   "perm.resDayLock": "Cerrar / reabrir días",
   "perm.resBankDismiss": "Descartar movimientos bancarios",
   "perm.resDepartments": "Administrar departamentos",

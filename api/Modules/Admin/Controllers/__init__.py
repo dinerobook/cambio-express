@@ -164,8 +164,9 @@ def _sees_referrals(claims: dict[str, Any]) -> bool:
     """The referral code and the $100 badge go with the Billing box
     (they were the store admin's alone before it existed). Employees
     can hold ``settings.read`` for store info, which is not enough.
-    Mirrors ``/settings/referrals`` in ``frontend/src/lib/access.ts``."""
-    return claims.get("role") in ("admin", "employee") and has_permission(
+    Mirrors ``/settings/referrals`` in ``frontend/src/lib/access.ts``.
+    A store login only (the token carries a store)."""
+    return claims.get("store_id") is not None and has_permission(
         claims, "billing", "update",
     )
 
@@ -1702,6 +1703,26 @@ def reset_store_permissions_route(
     """Reset a role's permissions to global defaults (delete all overrides)."""
     require_permission(claims, "roles", "update")
     sid = resolve_store_scope(claims)
+    # A reset puts the global defaults back: never more than the
+    # caller holds, nor than the store's Admin (the same caps as a
+    # save; owner 2026-12-08, the box decides who may reset).
+    if body.role in _editable_roles_for(claims):
+        from api.Core.Permissions import _global_grants
+        defaults = _global_grants(body.role)
+        _require_within_ceiling(claims, sid, grants=defaults)
+        from api.Core.Permissions import _resolve_grants
+        from api.Core.Permissions.ranks import grants_beyond_admin
+        beyond = grants_beyond_admin(
+            sid, defaults, kept=_resolve_grants(body.role, sid),
+        )
+        if beyond:
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "Only the store Admin's permissions can be given. "
+                    "Not available at this store: " + ", ".join(beyond)
+                ),
+            )
     apply_matrix_reset(
         db, store_id=sid, role=body.role,
         editable_roles=_editable_roles_for(claims),
@@ -1727,11 +1748,11 @@ def _require_roles_list(claims: dict[str, Any]) -> None:
 
 def _editable_roles_for(claims: dict) -> list[str]:
     """Which built-in roles the caller may edit at this store: the
-    Employee row, for a store admin holding Roles & access Edit.
-    Superadmin edits a store through
-    ``/superadmin/stores/{id}/permissions``, never here, and an
-    employee never edits the built-in row they are in."""
-    if claims.get("role") != "admin":
+    Employee row, for whoever holds Roles & access Edit (owner,
+    2026-12-08: the box decides, not the role's name). What they can
+    give stays capped at what they hold themselves
+    (``_require_within_ceiling``) and at the store Admin's boxes."""
+    if claims.get("store_id") is None:
         return []
     return ["employee"] if has_permission(claims, "roles", "update") else []
 

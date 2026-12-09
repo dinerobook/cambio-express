@@ -131,7 +131,9 @@ def test_to_reconcile_is_null_for_an_admin_who_cannot_tag_bank_rows(
     from api.Core.Permissions import clear_user_permissions, set_user_permissions
     _seed_bank_rows(test_store_id)
     uid = _mk_user(test_store_id, "tile_admin_nobank", "admin")
-    set_user_permissions(test_store_id, uid, {"monthly": {"read": True}})
+    set_user_permissions(test_store_id, uid, {
+        "monthly": {"read": True}, "dashboard_overview": {"read": True},
+    })
     try:
         h = _h(login_employee(client, test_store_id, "tile_admin_nobank",
                               password="emppass1234"))
@@ -145,12 +147,14 @@ def test_to_reconcile_is_null_for_an_admin_who_cannot_tag_bank_rows(
 def test_admin_whose_access_removes_the_pl_gets_no_tile(client, test_store_id):
     from api.Core.Permissions import clear_user_permissions, set_user_permissions
     uid = _mk_user(test_store_id, "tile_admin_nopl", "admin")
-    set_user_permissions(test_store_id, uid, {"users": {"read": True}})
+    set_user_permissions(test_store_id, uid, {
+        "users": {"read": True}, "dashboard_overview": {"read": True},
+    })
     try:
         h = _h(login_employee(client, test_store_id, "tile_admin_nopl",
                               password="emppass1234"))
         summary = client.get(SUMMARY, headers=h).get_json()
-        assert summary["role"] == "admin"
+        assert summary["view"] == "overview"
         assert summary["pl_month"] is None
     finally:
         clear_user_permissions(test_store_id, uid)
@@ -165,7 +169,9 @@ def test_revoking_the_pl_takes_the_tile_away_live(client, test_store_id):
                           password="emppass1234"))
     try:
         assert client.get(SUMMARY, headers=h).get_json()["pl_month"] is not None
-        set_user_permissions(test_store_id, uid, {"users": {"read": True}})
+        set_user_permissions(test_store_id, uid, {
+            "users": {"read": True}, "dashboard_overview": {"read": True},
+        })
         resp = client.get(SUMMARY, headers=h)
         if resp.status_code == 200:
             assert resp.get_json()["pl_month"] is None
@@ -188,12 +194,13 @@ def test_employee_never_gets_the_tile_even_with_the_pl_granted(
     set_user_permissions(test_store_id, uid, {
         "monthly": {"read": True}, "reports": {"read": True},
         "bank_sync": {"read": True, "update": True},
+        "dashboard": {"read": True},
     })
     try:
         h = _h(login_employee(client, test_store_id, "tile_emp_pl",
                               password="emppass1234"))
         summary = client.get(SUMMARY, headers=h).get_json()
-        assert summary["role"] == "employee"
+        assert summary["view"] == "day"
         assert "pl_month" not in summary
         assert "net_profit" not in str(summary)
     finally:

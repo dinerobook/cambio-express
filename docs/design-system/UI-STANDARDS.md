@@ -946,8 +946,11 @@ This is enforced by the kit, not by per-page checks:
     top-right user menu ("Settings", `UserMenu.tsx`) and nowhere in
     the sidebar (owner, 2026-12-04): one way in, for every role.
   - A new page joins the group its job belongs to, in the one order
-    above. A group that exists for one role only (the work groups)
-    names its roles; a shared group names the roles on each item.
+    above. A group that exists for one side only (store or platform)
+    names its roles; a store page inside it is offered to every store
+    login (`STORE_LOGIN_ROLES`) and its `perm` in `lib/access.ts`
+    decides, never a role's name (owner, 2026-12-08: "jis ki
+    permission duga woo dikhega").
   - The URLs did not move with the groups (Departments is still
     `/account/departments`); the trail follows the sidebar.
 

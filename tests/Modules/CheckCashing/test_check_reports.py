@@ -136,8 +136,13 @@ class TestReport:
         assert client.get(CHECKS, headers=h).status_code == 403  # the desk is locked
         assert client.get(REPORT, headers=h).status_code == 200
 
-    def test_cashier_reads_it(self, client, cashier, activity):
-        assert client.get(REPORT, headers=cashier).status_code == 200
+    def test_a_cashier_needs_reports_too(self, client, cashier, activity):
+        # A report: check cashing alone no longer opens it (owner,
+        # 2026-12-08: the box decides). Reports is not an Employee
+        # default.
+        resp = client.get(REPORT, headers=cashier)
+        assert resp.status_code == 403
+        assert "reports.read" in resp.text
 
     def test_sibling_stores_and_one_store(self, client, admin, on, party):
         cust, comp = party

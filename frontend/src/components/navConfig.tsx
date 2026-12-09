@@ -1,4 +1,4 @@
-import { canAccessWith } from "../lib/access";
+import { STORE_LOGIN_ROLES, canAccessWith } from "../lib/access";
 import type { NavGroup, NavItem } from "./SlimSidebar";
 
 // Single source of truth for the SPA's primary navigation.  Both
@@ -79,35 +79,35 @@ export const NAV: NavGroup[] = [
     items: [
       {
         to: "/daily", label: "MSB daily book",
-        roles: ["admin", "employee"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconDaily(),
         desc: "MSB cash ledger and daily close-out.",
       },
       {
         to: "/transfers", label: "Transfers",
         flag: "module_money_services",
-        roles: ["admin", "employee"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconTransfers(),
         desc: "Log and review money transfers.",
       },
       {
         to: "/customers", label: "Customers",
         flag: "module_money_services",
-        roles: ["admin", "employee"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconCustomers(),
         desc: "Sender and recipient records.",
       },
       {
         to: "/batches", label: "ACH batches",
         flag: "module_money_services",
-        roles: ["admin"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconBatches(),
         desc: "Group transfers into ACH runs.",
       },
       {
         to: "/return-checks", label: "Returned checks",
         flag: "module_check_cashing",
-        roles: ["admin", "employee"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconReturnChecks(),
         desc: "Track bounced checks and recovery.",
       },
@@ -118,7 +118,7 @@ export const NAV: NavGroup[] = [
         // opens it, like the top-bar switch (see "Workspaces").
         to: CHECK_HOME, label: "Check cashing",
         flag: CHECK_DESK_FLAG,
-        roles: ["admin", "employee"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconCheckCashing(),
         desc: "Open the check cashing app.",
       },
@@ -126,7 +126,7 @@ export const NAV: NavGroup[] = [
         // Each business carries its own reports (owner, 2026-11-19).
         // The accountant sees this one too: it is their landing page.
         to: "/reports", label: "MSB reports",
-        roles: ["admin", "accountant"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconReports(),
         desc: "Money-services analytics and exports.",
       },
@@ -135,7 +135,7 @@ export const NAV: NavGroup[] = [
         // desk itself is the separate app above).
         to: "/reports/check-cashing", label: "Check cashing report",
         flag: CHECK_DESK_FLAG,
-        roles: ["admin"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconCheckCashing(),
         desc: "Checks cashed, fees and bad checks.",
       },
@@ -154,7 +154,7 @@ export const NAV: NavGroup[] = [
         // group's book stays "MSB daily book", so the two never share
         // a name.
         to: "/store-book", label: "Daily book",
-        roles: ["admin", "employee"],
+        roles: STORE_LOGIN_ROLES,
         flag: "module_day_close",
         icon: iconRegister(),
         desc: "Sales, tenders, deposits, and the day's over/short.",
@@ -163,7 +163,7 @@ export const NAV: NavGroup[] = [
         // Gallons by grade: sold (the register), delivered and the
         // closing stick (typed), the book inventory and over / short.
         to: "/fuel", label: "Fuel",
-        roles: ["admin", "employee"],
+        roles: STORE_LOGIN_ROLES,
         flag: FUEL_FLAG,
         icon: iconFuel(),
         desc: "Gallons sold, delivered and in the tanks.",
@@ -173,35 +173,35 @@ export const NAV: NavGroup[] = [
         // right as the store daily book it belongs beside — a
         // cashier looking up a customer's ticket needs no more.
         to: "/transactions", label: "Transactions",
-        roles: ["admin", "employee"],
+        roles: STORE_LOGIN_ROLES,
         flag: "module_day_close",
         icon: iconReceipt(),
         desc: "Every register ticket, item by item.",
       },
       {
         to: "/lottery", label: "Lottery",
-        roles: ["admin", "employee"],
+        roles: STORE_LOGIN_ROLES,
         flag: "module_lottery",
         icon: iconLottery(),
         desc: "Games, packs, and day-close counts.",
       },
       {
         to: "/price-book", label: "Price book",
-        roles: ["admin", "employee"],
+        roles: STORE_LOGIN_ROLES,
         flag: "module_price_book",
         icon: iconPriceBook(),
         desc: "Items, prices, and vendors.",
       },
       {
         to: "/purchase-invoices", label: "Purchases",
-        roles: ["admin"],
+        roles: STORE_LOGIN_ROLES,
         flag: "module_price_book",
         icon: iconInvoice(),
         desc: "Vendor invoices and costs.",
       },
       {
         to: "/store-reports", label: "Store reports",
-        roles: ["admin", "accountant"],
+        roles: STORE_LOGIN_ROLES,
         flag: "module_day_close",
         icon: iconReports(),
         desc: "Back-office reports for the storefront.",
@@ -235,37 +235,37 @@ export const NAV: NavGroup[] = [
     items: [
       {
         to: "/employees", label: "Employees",
-        roles: ["admin"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconCustomers(),
         desc: "Profile, payroll, and login for everyone here.",
       },
       {
         to: "/team/roles", label: "Roles & access",
-        roles: ["admin"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconShield(),
         desc: "Roles, and what each one can do.",
       },
       {
         to: "/timeclock", label: "Time clock",
-        roles: ["admin", "employee"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconClock(),
         desc: "Clock in and out of shifts.",
       },
       {
         to: "/admin/timeclock", label: "Payroll",
-        roles: ["admin"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconReports(),
         desc: "Shift history and hours worked.",
       },
       {
         to: "/admin/timeclock/schedule", label: "Schedule",
-        roles: ["admin"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconCalendarStar(),
         desc: "Plan upcoming employee shifts.",
       },
       {
         to: "/admin/timeclock/credentials", label: "Punch credentials",
-        roles: ["admin"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconClock(),
         desc: "PINs employees use to punch.",
       },
@@ -280,9 +280,9 @@ export const NAV: NavGroup[] = [
     title: "Money",
     icon: iconBank(),
     items: [
-      { to: "/bank",               label: "Bank accounts",     roles: ["admin"], icon: iconBank(),    desc: "Connect and reconcile accounts." },
-      { to: "/bank-transactions",  label: "Bank transactions", roles: ["admin"], icon: iconBank(),    desc: "Categorize imported transactions." },
-      { to: "/bank/rules",         label: "Bank rules",        roles: ["admin"], icon: iconRules(),   desc: "Auto-categorize and book transactions." },
+      { to: "/bank",               label: "Bank accounts",     roles: STORE_LOGIN_ROLES, icon: iconBank(),    desc: "Connect and reconcile accounts." },
+      { to: "/bank-transactions",  label: "Bank transactions", roles: STORE_LOGIN_ROLES, icon: iconBank(),    desc: "Categorize imported transactions." },
+      { to: "/bank/rules",         label: "Bank rules",        roles: STORE_LOGIN_ROLES, icon: iconRules(),   desc: "Auto-categorize and book transactions." },
       { to: "/superadmin/billing", label: "Billing",           roles: ["superadmin", "staff"], alt: ["/superadmin/discounts"], icon: iconBank(), desc: "Subscriptions, trials, deletions and discounts." },
     ],
   },
@@ -322,7 +322,7 @@ export const NAV: NavGroup[] = [
       // some of them lands on the first they may open (`alt`).
       {
         to: "/settings/general", label: "Store settings",
-        roles: ["admin", "employee"],
+        roles: STORE_LOGIN_ROLES,
         alt: ["/settings/money-services", "/settings/billing", "/settings/referrals"],
         also: ["/settings/money-services", "/settings/billing", "/settings/referrals"],
         icon: iconSettings(),
@@ -334,7 +334,7 @@ export const NAV: NavGroup[] = [
       // permission check but has no store.
       {
         to: "/account/departments", label: "Departments",
-        roles: ["admin", "employee"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconPriceBook(),
         desc: "Register numbers, types, tax and age limits.",
       },
@@ -343,7 +343,7 @@ export const NAV: NavGroup[] = [
       // who may edit the book.
       {
         to: "/account/chart-of-accounts", label: "Chart of accounts",
-        roles: ["admin"],
+        roles: STORE_LOGIN_ROLES,
         flag: REGISTER_DAY_FLAG,
         icon: iconAccounts(),
         desc: "Which register figure fills which daily book line.",
@@ -351,7 +351,7 @@ export const NAV: NavGroup[] = [
       // The customer-facing screens the store runs: the TV rate board.
       {
         to: "/tv-display", label: "TV display",
-        roles: ["admin"],
+        roles: STORE_LOGIN_ROLES,
         icon: iconDevice(),
         desc: "In-store rate board and pairing.",
       },

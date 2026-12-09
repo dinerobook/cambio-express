@@ -33,6 +33,7 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   lottery: "perm.resLottery",
   day_close: "perm.resDayClose",
   catalog: "perm.resCatalog",
+  purchases: "perm.resPurchases",
   // One switch for both daily books' Lock / Unlock buttons. Only
   // bites alongside Edit on that book.
   day_lock: "perm.resDayLock",
@@ -51,6 +52,8 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   payroll: "perm.resPayroll",
   billing: "perm.resBilling",
   support_tickets: "perm.resSupportTickets",
+  dashboard: "perm.resDashboard",
+  dashboard_overview: "perm.resDashboardOverview",
   // Platform staff areas (api/Modules/Staff): every superadmin
   // feature, on the staff role editor only.
   sa_dashboard: "perm.sa_dashboard",

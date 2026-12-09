@@ -3595,10 +3595,12 @@ export interface paths {
         };
         /**
          * Dashboard Summary
-         * @description Role-shaped landing payload for /app/dashboard.
-         *
-         *     Returns `{role, ...payload}` so the SPA can branch on `role`
-         *     and render the matching component without a second round-trip.
+         * @description The landing payload for /app/dashboard, chosen by box, never
+         *     by the login's role name (owner, 2026-12-08): the store's
+         *     numbers (``dashboard_overview.read``) or "my day"
+         *     (``dashboard.read``). Returns ``{view, ...payload}`` so the SPA
+         *     renders the matching panel without a second round-trip. Each
+         *     section inside is gated on its own box too.
          */
         get: operations["dashboard_summary_dashboard_summary_get"];
         put?: never;
@@ -4885,7 +4887,8 @@ export interface paths {
          *       * ``store`` — the retail back-office center (day close,
          *         lottery, price book, store accounting).
          *
-         *     Auth: any logged-in caller scoped to a store.
+         *     Auth: the router's ``reports.read`` (whatever the role is
+         *     called, owner 2026-12-08).
          */
         get: operations["list_reports_route_reports_get"];
         put?: never;
@@ -7643,8 +7646,8 @@ export interface components {
             recent_transfers: components["schemas"]["DashboardTransferRow"][];
             register: components["schemas"]["RegisterActivityBlock"] | null;
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
+             * Role
+             * @constant
              */
             role: "admin";
             sales: components["schemas"]["SalesBlock"] | null;
@@ -7653,6 +7656,11 @@ export interface components {
             /** Today */
             today: string;
             transfers_rollup: components["schemas"]["TransfersRollup"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            view: "overview";
         };
         /** AdminDashboardKpis */
         AdminDashboardKpis: {
@@ -11032,7 +11040,8 @@ export interface components {
         };
         /**
          * DashboardPLMonth
-         * @description The Monthly P&L tile (store Admins only).
+         * @description The Monthly P&L tile (the store's numbers view, with the
+         *     Monthly P&L box).
          */
         DashboardPLMonth: {
             /** Days Entered */
@@ -11609,8 +11618,8 @@ export interface components {
             modules: string[];
             register: components["schemas"]["RegisterActivityBlock"] | null;
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
+             * Role
+             * @constant
              */
             role: "employee";
             /** Today */
@@ -11618,6 +11627,11 @@ export interface components {
             /** Today Transfers */
             today_transfers: components["schemas"]["EmployeeTodayRow"][];
             totals: components["schemas"]["EmployeeTotals"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            view: "day";
         };
         /** EmployeeLinkRequest */
         EmployeeLinkRequest: {
@@ -13989,6 +14003,11 @@ export interface components {
          *         admins only.
          */
         NotificationsResponse: {
+            /**
+             * Billing Box
+             * @default false
+             */
+            billing_box: boolean;
             /** Daily Summary Applies */
             daily_summary_applies: boolean;
             /**

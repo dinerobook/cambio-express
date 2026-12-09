@@ -547,14 +547,8 @@ def list_reports_route(
       * ``store`` — the retail back-office center (day close,
         lottery, price book, store accounting).
 
-    Auth: any logged-in caller scoped to a store."""
-    if claims.get("role") not in (
-        "admin", "employee", "accountant", "superadmin",
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="Sign in as a store user to view reports.",
-        )
+    Auth: the router's ``reports.read`` (whatever the role is
+    called, owner 2026-12-08)."""
     if collection == "store":
         from api.Modules.Reports.Services.categories import (
             STORE_REPORT_CATEGORIES, resolved_categories,

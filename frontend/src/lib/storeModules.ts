@@ -37,7 +37,7 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
     key: "retail",
     title: "perm.groupRetail",
     resources: [
-      "day_close", "lottery", "catalog", "departments",
+      "day_close", "lottery", "catalog", "purchases", "departments",
       "chart_of_accounts", "fuel_setup", "register_connection",
     ],
     features: [
@@ -56,7 +56,7 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
     title: "perm.groupStore",
     resources: [
       "users", "roles", "time_clock", "payroll", "settings", "billing",
-      "support_tickets", "reports",
+      "support_tickets", "reports", "dashboard", "dashboard_overview",
     ],
     features: ["notification_bell"],
   },

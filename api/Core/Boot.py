@@ -91,6 +91,7 @@ LATER_RESOURCES: tuple[str, ...] = (
     "departments", "chart_of_accounts", "fuel_setup",
     "register_connection", "tv_display", "roles", "payroll",
     "billing", "support_tickets",
+    "dashboard", "dashboard_overview", "purchases",
 )
 
 _SEED_MARKER = "casbin_seeded:{resource}"
@@ -124,6 +125,38 @@ def seed_new_resources(
     if seeded and log is not None:
         log.info("Casbin: seeded defaults for new resources %s", seeded)
     return seeded
+
+
+_DASHBOARD_COPY_MARKER = "dashboard_box:saved_roles"
+
+
+def copy_dashboard_into_saved_roles(
+    session: "Session", log: logging.Logger | None = None,
+) -> int:
+    """Once per database: every saved store role that does not
+    mention the dashboard gets "my day" (``dashboard.read``). A saved
+    role lists every box it gives and its members' grids are written
+    from that list, so without this its members would lose the
+    dashboard the next time the role is edited or given (owner,
+    2026-12-08: nobody's access changes). Returns the roles touched."""
+    from api.Modules.Superadmin.Models import get_setting, set_setting
+    from api.Modules.Tenancy.Models import StoreRole, StoreRolePermission
+    if get_setting(session, _DASHBOARD_COPY_MARKER) == "1":
+        return 0
+    touched = 0
+    for role in session.query(StoreRole).order_by(StoreRole.id).all():
+        if any(str(p.resource) in ("dashboard", "dashboard_overview")
+               for p in role.permissions):
+            continue
+        session.add(StoreRolePermission(
+            store_id=role.store_id, role_id=role.id,
+            resource="dashboard", action="read",
+        ))
+        touched += 1
+    set_setting(session, _DASHBOARD_COPY_MARKER, "1")
+    if touched and log is not None:
+        log.info("Dashboard box: gave 'my day' to %d saved roles", touched)
+    return touched
 
 
 def init_db(logger: Optional[logging.Logger] = None) -> None:
@@ -211,6 +244,7 @@ def init_db(logger: Optional[logging.Logger] = None) -> None:
             )
             split_store_boxes(session, log)
             seed_new_resources(session, log)
+            copy_dashboard_into_saved_roles(session, log)
         except Exception as exc:
             log.warning("Casbin seed skipped: %s", exc)
 

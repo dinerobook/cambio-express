@@ -71,10 +71,12 @@ describe("accountant page access", () => {
     }
   });
 
-  it("lands on Reports; everyone else on the dashboard", () => {
+  it("lands on Reports; everyone else on the dashboard when they hold it", () => {
     expect(homePathFor(accountant)).toBe("/reports");
-    expect(homePathFor({ role: "admin", permissions: [] })).toBe("/dashboard");
-    expect(homePathFor(null)).toBe("/dashboard");
+    expect(homePathFor({ role: "admin", permissions: ["dashboard.read"] })).toBe("/dashboard");
+    // Without the dashboard box: the first store page they may open.
+    expect(homePathFor({ role: "employee", permissions: ["transfers.read"] })).toBe("/transfers");
+    expect(homePathFor({ role: "employee", permissions: [] })).toBe("/settings/profile");
   });
 });
 

@@ -1,7 +1,8 @@
 // Dashboard summary client. Hits /api/v2/dashboard/summary,
-// which returns a role-shaped payload — the route component
-// branches on `role` and the TS discriminated union below
-// narrows the payload accordingly.
+// which returns a payload shaped by the caller's box — the route
+// component branches on `view` ("overview" = the store's numbers,
+// "day" = my day) and the TS discriminated union below narrows the
+// payload accordingly.
 
 import { useQuery } from "@tanstack/react-query";
 

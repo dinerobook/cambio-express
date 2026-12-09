@@ -1188,6 +1188,8 @@ export const en = {
   "userForm.thisRole": "this role",
 
   // ── Permission grid ─────────────────────────────────────────
+  "perm.resDashboard": "Dashboard: my day",
+  "perm.resDashboardOverview": "Dashboard: the store's numbers",
   "perm.resTransfers": "Money transfers",
   "perm.resCustomers": "Customers",
   "perm.resDailyBook": "MSB daily book",
@@ -1201,7 +1203,8 @@ export const en = {
   "perm.resReturnChecks": "Returned checks",
   "perm.resLottery": "Lottery",
   "perm.resDayClose": "Daily book",
-  "perm.resCatalog": "Price book & purchases",
+  "perm.resCatalog": "Price book",
+  "perm.resPurchases": "Purchase invoices",
   "perm.resDayLock": "Lock / unlock days",
   "perm.resBankDismiss": "Dismiss bank transactions",
   "perm.resDepartments": "Manage departments",

@@ -102,7 +102,7 @@ describe("filterNavForRole → section-hub resolution", () => {
       expect(t.map((x) => order.indexOf(x))).toEqual([...t.map((x) => order.indexOf(x))].sort((a, b) => a - b));
     const admin = titles("admin", [
       "daily_book.read", "day_close.read", "users.read", "bank_sync.read",
-      "settings.read", "reports.read",
+      "settings.read", "reports.read", "dashboard.read",
     ]);
     expect(admin).toEqual(["Dashboard", "MSB", "Retail", "People", "Money", "Setup", "Account"]);
     expect(titles("superadmin", [])).toEqual(
@@ -184,7 +184,7 @@ describe("filterNavForRole → section-hub resolution", () => {
   });
 
   it("Dashboard is its own direct-link entry above MSB and Retail", () => {
-    const groups = filterNavForRole("admin", ["daily_book.read", "day_close.read"]);
+    const groups = filterNavForRole("admin", ["daily_book.read", "day_close.read", "dashboard.read"]);
     const titles = groups.map((g) => g.title);
     expect(titles.slice(0, 3)).toEqual(["Dashboard", "MSB", "Retail"]);
     const dash = groups.find((g) => g.title === "Dashboard");
@@ -203,7 +203,7 @@ describe("filterNavForRole → section-hub resolution", () => {
   it("splits the store's work into MSB and Retail hubs", () => {
     const perms = [
       "transfers.read", "customers.read", "daily_book.read",
-      "return_checks.read", "day_close.read", "lottery.read", "catalog.read",
+      "return_checks.read", "day_close.read", "lottery.read", "catalog.read", "purchases.read",
     ];
     const groups = filterNavForRole("admin", perms);
     const msb = groups.find((g) => sectionSlug(g.title) === "msb");
@@ -286,20 +286,53 @@ describe("filterNavForRole → section-hub resolution", () => {
     expect(setup("employee")).toContain("Departments");
   });
 
-  it("Purchases follows the price-book flag, admin only", () => {
+  it("Purchases follows the price-book flag and its box, whatever the role is called", () => {
     const on = filterNavForRole(
-      "admin", ["catalog.read"], ["module_price_book"],
+      "admin", ["catalog.read", "purchases.read"], ["module_price_book"],
     ).flatMap((g) => g.items.map((i) => i.label));
     expect(on).toContain("Purchases");
     const off = filterNavForRole(
-      "admin", ["catalog.read"], [],
+      "admin", ["catalog.read", "purchases.read"], [],
     ).flatMap((g) => g.items.map((i) => i.label));
     expect(off).not.toContain("Purchases");
+    // Owner, 2026-12-08: "jis ki permission duga woo dikhega bhale
+    // uska k role ka naam kuch bhi ho". The box decides, not the name.
     const employee = filterNavForRole(
+      "employee", ["catalog.read", "purchases.read"], ["module_price_book"],
+    ).flatMap((g) => g.items.map((i) => i.label));
+    expect(employee).toContain("Purchases");
+    expect(employee).toContain("Price book");
+    const noBox = filterNavForRole(
+      "employee", [], ["module_price_book"],
+    ).flatMap((g) => g.items.map((i) => i.label));
+    expect(noBox).not.toContain("Purchases");
+    // Price book View alone is not Purchases (vendor costs are their
+    // own box, owner 2026-12-08).
+    const priceBookOnly = filterNavForRole(
       "employee", ["catalog.read"], ["module_price_book"],
     ).flatMap((g) => g.items.map((i) => i.label));
-    expect(employee).not.toContain("Purchases");
-    expect(employee).toContain("Price book");
+    expect(priceBookOnly).toContain("Price book");
+    expect(priceBookOnly).not.toContain("Purchases");
+  });
+
+  it("every store page in the sidebar follows its box, never the role's name", () => {
+    // An Employee given a box sees the page; an Admin without it
+    // does not.
+    const links = (role: string, perms: string[]) => filterNavForRole(role, perms)
+      .flatMap((g) => [g.to, ...g.items.map((i) => i.to)]).filter(Boolean);
+    for (const [to, perm] of [
+      ["/batches", "batches.read"],
+      ["/bank", "bank_sync.read"],
+      ["/employees", "users.read"],
+      ["/team/roles", "roles.read"],
+      ["/reports", "reports.read"],
+      ["/store-reports", "reports.read"],
+      ["/tv-display", "tv_display.read"],
+      ["/dashboard", "dashboard.read"],
+    ]) {
+      expect(links("employee", [perm]), to).toContain(to);
+      expect(links("admin", []), to).not.toContain(to);
+    }
   });
 });
 

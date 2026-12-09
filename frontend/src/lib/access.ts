@@ -41,11 +41,20 @@ export interface RouteAccess {
   /** React Router pattern, leading slash, no `/app` basename. */
   path: string;
   perm?: string;
+  /** Open when the person holds ANY of these (the dashboard: "my
+   *  day" or the store's numbers). */
+  anyPerm?: string[];
   roles?: string[];
   open?: true;
 }
 
 const STORE_ROLES = ["admin", "employee"];
+/** Every store login, whatever its role is called. In the sidebar a
+ *  store page is offered to all of them, and its box (the `perm`
+ *  below) decides who sees it (owner, 2026-12-08: "jis ki permission
+ *  duga woo dikhega bhale uska k role ka naam kuch bhi ho"). It only
+ *  keeps the platform's logins off the store's pages. */
+export const STORE_LOGIN_ROLES = ["admin", "employee", "accountant"];
 /** Who works on the platform side: the superadmin, platform staff
  *  (a staff role says what each may do) and the tickets-only
  *  support login. */
@@ -77,8 +86,16 @@ export function homePathFor(identity: IdentityLike): string {
     // A staff login lands on the first platform page its role opens.
     return STAFF_HOMES.find((p) => canAccessWith(identity, p)) ?? "/settings/profile";
   }
-  return identity?.role === ACCOUNTANT_ROLE ? "/reports" : "/dashboard";
+  if (identity?.role === ACCOUNTANT_ROLE) return "/reports";
+  // The dashboard is a box now: someone without it lands on the
+  // first store page they may open.
+  return STORE_HOMES.find((p) => canAccessWith(identity, p)) ?? "/settings/profile";
 }
+
+const STORE_HOMES = [
+  "/dashboard", "/daily", "/store-book", "/transfers", "/customers",
+  "/timeclock", "/reports", "/settings/profile",
+];
 
 const STAFF_HOMES = [
   "/superadmin/dashboard", "/superadmin/stores", "/superadmin/users",
@@ -95,7 +112,8 @@ const STORE_LOGINS = ["admin", "employee"];
 
 export const ROUTE_ACCESS: RouteAccess[] = [
   // ── Landing + hubs ─────────────────────────────────────────
-  { path: "/dashboard", open: true },
+  // "My day" or the store's numbers (dashboard / dashboard_overview).
+  { path: "/dashboard", anyPerm: ["dashboard.read", "dashboard_overview.read"] },
   { path: "/hub/:key", open: true },
 
   // ── Money services ─────────────────────────────────────────
@@ -158,12 +176,15 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   // routes to everyone but that superadmin (api/Modules/Developer).
   { path: "/developer/files", roles: ["admin", "employee"] },
   { path: "/developer/files/:id", roles: ["admin", "employee"] },
-  { path: "/purchase-invoices", perm: "catalog.read" },
-  { path: "/purchase-invoices/new", perm: "catalog.update" },
-  { path: "/purchase-invoices/:id", perm: "catalog.update" },
+  // Purchase invoices are their own box (vendor costs), not the
+  // price book's.
+  { path: "/purchase-invoices", perm: "purchases.read" },
+  { path: "/purchase-invoices/new", perm: "purchases.create" },
+  { path: "/purchase-invoices/:id", perm: "purchases.update" },
 
   // ── Reports ────────────────────────────────────────────────
-  { path: "/reports/check-cashing", perm: "check_cashing.read" },
+  // A report: Reports AND check cashing View, as the server asks.
+  { path: "/reports/check-cashing", perm: "reports.read", anyPerm: ["check_cashing.read"] },
   { path: "/reports", perm: "reports.read" },
   { path: "/reports/*", perm: "reports.read" },
   { path: "/store-reports", perm: "reports.read" },
@@ -290,6 +311,10 @@ export function canAccessWith(identity: IdentityLike, to: string): boolean {
     const [resource, action] = rule.perm.split(".", 2);
     if (!hasPermissionWith(identity, resource, action)) return false;
   }
+  if (rule.anyPerm && !rule.anyPerm.some((p) => {
+    const [resource, action] = p.split(".", 2);
+    return hasPermissionWith(identity, resource, action);
+  })) return false;
   return true;
 }
 

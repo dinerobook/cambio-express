@@ -2,14 +2,18 @@
 
 Mounts at `/api/v2/dashboard/*`. Single read-only endpoint:
 
-    GET /dashboard/summary  → role-shaped landing payload
+    GET /dashboard/summary  → the landing payload, shaped by box
 
-The payload branches on the caller's JWT role:
+The payload follows the boxes the caller holds, never the role's
+name (owner, 2026-12-08):
 
-  - admin    → KPIs, company-of-month rollup, recent transfers/
-               batches, bank-account peek, today/this-month report
-               status.
-  - employee → today's transfers + same-day totals.
+  - ``dashboard_overview.read`` → "overview": KPIs, company-of-month
+    rollup, recent transfers / batches, bank-account peek,
+    today / this-month report status.
+  - ``dashboard.read``          → "day": today's transfers +
+    same-day totals.
+
+Every block inside is gated on its own box as well.
 
 A platform login (superadmin, staff, support) has no store here: its
 dashboard is ``GET /superadmin/dashboard``.
@@ -491,12 +495,10 @@ def _pl_month_block(
     line for line), the days entered, and how many bank rows still
     need a person.
 
-    Store Admins only (owner, 2026-11-27): the caller is already an
-    admin here, and an Admin whose access overlay takes away the
-    Monthly P&L gets nothing. Employees never reach this builder,
-    custom roles are overlays on an employee, and accountants have
-    no store dashboard, so the figures never leave
-    the server for anyone else. ``to_reconcile`` is None unless the
+    Only on the store's numbers view (``dashboard_overview.read``)
+    and only for someone who also holds the Monthly P&L
+    (``monthly.read``); anyone else gets nothing, so the figures
+    never leave the server for them. ``to_reconcile`` is None unless the
     person can tag bank rows and the store has bank sync on (the
     bell's bank item asks the same two things)."""
     from api.Modules.Auth.Services.principal import has_permission
@@ -505,8 +507,6 @@ def _pl_month_block(
     )
     from api.Modules.BankSync.Services.reconcile import to_reconcile_count
 
-    if claims.get("role") != "admin":
-        return None
     if not has_permission(claims, "monthly", "read"):
         return None
     to_reconcile = (
@@ -574,10 +574,11 @@ def _admin_summary(
             db.query(Transfer)
             .filter_by(store_id=store_id, send_date=today).count()
         )
+        # ACH batches are their own box (Batches), not Transfers.
         pending_ach = (
             db.query(ACHBatch)
             .filter_by(store_id=store_id, reconciled=False).count()
-        )
+        ) if _can("batches") else 0
         recent_transfers = (
             db.query(Transfer).filter_by(store_id=store_id)
             .order_by(Transfer.created_at.desc()).limit(8).all()
@@ -585,7 +586,7 @@ def _admin_summary(
         recent_batches = (
             db.query(ACHBatch).filter_by(store_id=store_id)
             .order_by(ACHBatch.ach_date.desc()).limit(5).all()
-        )
+        ) if _can("batches") else []
 
         from sqlalchemy import func
         co_q = (db.query(
@@ -630,7 +631,7 @@ def _admin_summary(
     )
     purchases = (
         _purchases_block(db, store_id, today)
-        if "module_price_book" in modules and _can("catalog")
+        if "module_price_book" in modules and _can("purchases")
         else None
     )
     clocked_in = (
@@ -820,29 +821,33 @@ def dashboard_summary(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ):
-    """Role-shaped landing payload for /app/dashboard.
-
-    Returns `{role, ...payload}` so the SPA can branch on `role`
-    and render the matching component without a second round-trip.
-    """
-    role = claims.get("role")
+    """The landing payload for /app/dashboard, chosen by box, never
+    by the login's role name (owner, 2026-12-08): the store's
+    numbers (``dashboard_overview.read``) or "my day"
+    (``dashboard.read``). Returns ``{view, ...payload}`` so the SPA
+    renders the matching panel without a second round-trip. Each
+    section inside is gated on its own box too."""
+    from api.Modules.Auth.Services.principal import has_permission
     store_id = claims.get("store_id")
     if not store_id:
         raise HTTPException(
             status_code=400,
             detail="No store context — sign in to a store first.",
         )
-    if role == "admin":
+    if has_permission(claims, "dashboard_overview", "read"):
         return {
+            "view": "overview",
+            # The SPA before this release read ``role``; kept one
+            # release so an open tab keeps working, then dropped.
             "role": "admin",
             **_admin_summary(db, int(store_id), claims),
         }
-    if role == "employee":
+    if has_permission(claims, "dashboard", "read"):
         return {
+            "view": "day",
             "role": "employee",
             **_employee_summary(db, int(store_id), claims),
         }
     raise HTTPException(
-        status_code=403,
-        detail=f"Dashboard not available for role={role!r}.",
+        status_code=403, detail="Missing permission: dashboard.read",
     )

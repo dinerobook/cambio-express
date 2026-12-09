@@ -129,7 +129,7 @@ def test_boot_seeds_a_new_resource_once(restore_global):
             "check_cashing", "check_cashing_manage",
             "departments", "chart_of_accounts", "fuel_setup",
             "register_connection", "tv_display", "roles", "payroll",
-            "billing", "support_tickets",
+            "billing", "support_tickets", "dashboard", "dashboard_overview", "purchases",
         ]
     m = get_global_matrix()["matrix"]["employee"]
     m["lottery"] = {a: False for a in ("create", "read", "update", "delete")}

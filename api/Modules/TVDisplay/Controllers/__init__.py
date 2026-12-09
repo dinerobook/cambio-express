@@ -59,15 +59,13 @@ router = APIRouter()
 def _require_tv_store(
     claims: dict[str, Any], db: Session, action: str = "read",
 ):
-    """Store-scoped JWT, admin or employee role, the tv_display
+    """Store-scoped JWT, the tv_display
     add-on active (a 409 the page turns into "turn it on"), and the
     store's ``tv_display.<action>`` right (the page and its buttons are
     gated on the same right, so the API refuses what the UI hides).
     The add-on comes first: the Admin's TV display box follows it."""
     sid = claims.get("store_id")
     if sid is None:
-        raise HTTPException(status_code=404, detail="Not found")
-    if claims.get("role") not in ("admin", "employee"):
         raise HTTPException(status_code=404, detail="Not found")
     from api.Modules.Billing.Services import store_has_addon
     from api.Modules.Tenancy.Models import Store

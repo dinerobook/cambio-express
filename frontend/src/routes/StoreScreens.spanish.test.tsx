@@ -123,7 +123,7 @@ vi.mock("../api/returnChecks", async (importOriginal) => {
 });
 
 const ADMIN_DASH = {
-  role: "admin", today: "2026-11-05", modules: ["module_money_services"],
+  view: "overview", role: "admin", today: "2026-11-05", modules: ["module_money_services"],
   sales: {
     today: 500, yesterday: 400, month_to_date: 2000, d7: 1, d15: 2, d30: 3,
     trend: [], hourly: null,
@@ -162,7 +162,7 @@ const ADMIN_DASH = {
 } as unknown as AdminDashboard;
 
 const EMPLOYEE_DASH = {
-  role: "employee", today: "2026-11-05", modules: ["module_money_services"],
+  view: "day", role: "employee", today: "2026-11-05", modules: ["module_money_services"],
   day_close: null, lottery: null, register: null,
   today_transfers: [{
     id: 1, created_at: null, sender_name: "Ana", company: "Intermex",

@@ -121,7 +121,8 @@ class AdminDashboardKpis(_Strict):
 
 
 class DashboardPLMonth(_Strict):
-    """The Monthly P&L tile (store Admins only)."""
+    """The Monthly P&L tile (the store's numbers view, with the
+    Monthly P&L box)."""
     year: int
     month: int
     total_income: float
@@ -168,6 +169,9 @@ class DashboardBankAccount(_Strict):
 
 
 class AdminDashboard(_Strict):
+    # The store's numbers (``dashboard_overview.read``).
+    view: Literal["overview"]
+    # Read by the SPA before ``view``; one release, then dropped.
     role: Literal["admin"]
     today: str
     modules: list[str]
@@ -215,6 +219,9 @@ class EmployeeTotals(_Strict):
 
 
 class EmployeeDashboard(_Strict):
+    # "My day" (``dashboard.read``).
+    view: Literal["day"]
+    # Read by the SPA before ``view``; one release, then dropped.
     role: Literal["employee"]
     today: str
     modules: list[str]
@@ -229,5 +236,5 @@ class EmployeeDashboard(_Strict):
 
 DashboardSummaryResponse = Annotated[
     AdminDashboard | EmployeeDashboard,
-    Field(discriminator="role"),
+    Field(discriminator="view"),
 ]

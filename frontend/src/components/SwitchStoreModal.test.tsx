@@ -262,6 +262,8 @@ describe("store member switch popup", () => {
       ] } },
       "POST /api/v2/auth/switch-store": { body: {
         ...SWITCHED_TO_BETA, role: "admin", user_id: 7, refresh_jti: null,
+        // An Admin holds both dashboard boxes; /dashboard needs one.
+        permissions: ["dashboard.read", "dashboard_overview.read"],
       } },
     });
     renderModal();

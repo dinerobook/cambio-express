@@ -453,7 +453,7 @@ def list_invoices_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> InvoiceListResponse:
     sid = resolve_store_scope(claims)
-    require_permission(claims, "catalog", "read")
+    require_permission(claims, "purchases", "read")
     payload = paginate(
         invoices_query(
             db, sid, vendor_id=vendor_id, status=status, q=q,
@@ -477,7 +477,7 @@ def get_invoice_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> InvoiceResponse:
     sid = resolve_store_scope(claims)
-    require_permission(claims, "catalog", "read")
+    require_permission(claims, "purchases", "read")
     invoice = (
         db.query(PurchaseInvoice)
           .filter_by(id=invoice_id, store_id=sid)
@@ -498,7 +498,7 @@ def create_invoice_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> InvoiceResponse:
     sid = resolve_store_scope(claims)
-    require_permission(claims, "catalog", "update")
+    require_permission(claims, "purchases", "create")
     try:
         invoice, updated = create_invoice(
             db, sid, _invoice_dates_or_422(body),
@@ -532,7 +532,7 @@ def update_invoice_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> InvoiceResponse:
     sid = resolve_store_scope(claims)
-    require_permission(claims, "catalog", "update")
+    require_permission(claims, "purchases", "update")
     try:
         invoice, updated = update_invoice(
             db, sid, invoice_id, _invoice_dates_or_422(body),

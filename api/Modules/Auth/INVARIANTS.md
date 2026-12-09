@@ -271,6 +271,39 @@ area or on the login's role:
 | `payroll` | update | payroll history, edits, planned shifts, paystubs, passkeys | Time clock Edit |
 | `billing` | update | subscription, add-ons, referral code | role admin |
 | `support_tickets` | create, read, update | file / follow / reply (create, read), status (update) | everyone; status was role admin |
+| `dashboard` | read | "my day" on the dashboard: today's register, lottery, transfers | every employee (role name) |
+| `dashboard_overview` | read | the store's numbers on the dashboard: the month, bank, batches | role admin |
+| `purchases` | create, read, update | purchase invoices (vendor costs) | Price book Add / Edit (View alone does not carry over: the owner closed vendor costs to cashiers, 2026-12-08) |
+
+**Access comes from the boxes, never from the role's name** (owner,
+2026-12-08: "jis ki permission duga woo dikhega bhale uska k role ka
+naam kuch bhi ho. warna faida kya"). No store route, page, sidebar
+link or email alert asks `role == "admin"` / `"employee"` to decide
+who may see or do something:
+- the dashboard's view is `dashboard_overview` or `dashboard` (either
+  opens `/dashboard`); each block inside asks its own box (batches:
+  `batches.read`, purchases: `purchases.read`);
+- the Employee row is edited, and reset to the defaults, by whoever
+  holds Roles & access Edit, capped at what they hold and at the
+  store's Admin;
+- referrals go with Billing, the TV display with its box, the report
+  list and the check cashing report with `reports.read`;
+- each store email alert needs its box (trial: Billing; locked days:
+  Daily book Edit + Lock / unlock; daily summary: Reports; missed
+  shifts: Payroll) and that toggle on (`store_email_recipients`,
+  `Auth/Services/notifications.py`). The one place a role name still
+  decides: for now an alert goes only to the store's Admins, because
+  the toggles start ON for every login and sending to every holder
+  would start mail nobody chose. Who else gets alerts is the owner's
+  call;
+- in the SPA a store page is offered to every store login and its
+  `perm` decides (`STORE_LOGIN_ROLES`, `lib/access.ts`).
+
+Role names remain only where they are identity, not access: the
+store Admin's boxes follow its modules, the last-Admin rule, the
+rank ceiling, the accountant's fixed set (until it becomes a role),
+and keeping platform logins off store pages. Pinned by
+`tests/Core/test_everything_on_a_box.py`.
 
 - `split_resources.split_store_boxes` copied each old area's access
   into its new box ONCE per database (marker

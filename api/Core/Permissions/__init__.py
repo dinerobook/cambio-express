@@ -56,6 +56,14 @@ RBAC_RESOURCES = [
     "departments", "chart_of_accounts", "fuel_setup",
     "register_connection", "tv_display", "roles", "payroll",
     "billing", "support_tickets",
+    # The dashboard (owner, 2026-12-08: "jis ki permission duga woo
+    # dikhega bhale uska k role ka naam kuch bhi ho"): it was chosen
+    # by the login's role name. Now "my day" (today's work) and the
+    # store's numbers are boxes like everything else.
+    "dashboard", "dashboard_overview",
+    # Purchase invoices (vendor costs) were behind the price book's
+    # box, so every cashier who looks items up could reach them.
+    "purchases",
 ]
 RBAC_ACTIONS = ["create", "read", "update", "delete"]
 
@@ -93,6 +101,14 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     # File, read and reply to the store's own tickets (create /
     # read); change a ticket's status (update). No delete.
     "support_tickets": ["create", "read", "update"],
+    # "My day" on the dashboard: today's register, lottery and
+    # transfers. Everyone at a store had it before it was a box.
+    "dashboard": ["read"],
+    # The store's numbers on the dashboard: the month, bank, batches.
+    # The store Admin's alone before it was a box.
+    "dashboard_overview": ["read"],
+    # Purchase invoices: list and open (read), add, change. No delete.
+    "purchases": ["create", "read", "update"],
 }
 
 
@@ -133,6 +149,9 @@ RBAC_DEFAULTS: dict[str, list[str]] = {
         # Anyone at the store could file and follow a ticket before
         # it was a box; changing its status stays with the Admin.
         "support_tickets.create", "support_tickets.read",
+        # Every employee had "my day" on the dashboard; the store's
+        # numbers stay with the Admin.
+        "dashboard.read",
     ],
 }
 

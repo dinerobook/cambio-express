@@ -59,8 +59,8 @@ import {
 } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 
-// Role-shaped dashboard. /api/v2/dashboard/summary returns one
-// payload tagged by role; we render the matching panel. Platform
+// /api/v2/dashboard/summary returns one payload tagged by `view`
+// (the box the person holds); we render the matching panel. Platform
 // logins have their own dashboard and are sent there.
 export default function Dashboard() {
   const t = useT();
@@ -91,7 +91,9 @@ export default function Dashboard() {
     return <Navigate to={homePathFor(identity)} replace />;
   }
 
-  const title = identity?.role === "employee" ? t("dash.myTitle") : t("dash.title");
+  // "My day" or the store's numbers: which one comes from the box the
+  // person holds (the payload's `view`), never the role's name.
+  const title = data?.view === "day" ? t("dash.myTitle") : t("dash.title");
 
   return (
     <PageShell>
@@ -143,8 +145,8 @@ export default function Dashboard() {
 
 function Body({ summary }: { summary: DashboardSummary }) {
   const t = useT();
-  if (summary.role === "admin") return <AdminPanel d={summary} />;
-  if (summary.role === "employee") return <EmployeePanel d={summary} />;
+  if (summary.view === "overview") return <AdminPanel d={summary} />;
+  if (summary.view === "day") return <EmployeePanel d={summary} />;
   // A superadmin is sent to /superadmin/dashboard before this
   // renders; their platform figures live on Platform → Controls.
   return <ErrorState message={t("dash.unknownRole")} />;

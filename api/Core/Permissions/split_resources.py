@@ -26,6 +26,14 @@ could hand it to someone whose own rows had turned the old area off.
 
 Runs once per database (a ``platform_setting`` marker), at boot,
 before the new areas' shipped defaults are seeded.
+
+A later wave (``LATER_WAVES``) runs the same copy with its own marker:
+
+- Purchase invoices (2026-12-08) came from the Price book. Whoever
+  could add or change invoices (Price book Add / Edit) keeps that
+  through Purchases; View alone does NOT carry over, on purpose:
+  vendor costs were readable by every cashier who looks items up,
+  and the owner chose to close that (Admin keeps it).
 """
 from __future__ import annotations
 
@@ -50,13 +58,27 @@ SPLITS: dict[str, tuple[str, dict[str, tuple[str, ...]]]] = {
 }
 
 
-def split_grants(grants: set[tuple[str, str]]) -> dict[str, set[str]]:
+Splits = dict[str, tuple[str, dict[str, tuple[str, ...]]]]
+
+# Later waves: (marker, splits), each run once like the first.
+LATER_WAVES: tuple[tuple[str, Splits], ...] = (
+    ("casbin_split:purchases", {
+        "purchases": ("catalog", {
+            "create": ("create",), "update": ("update",),
+        }),
+    }),
+)
+
+
+def split_grants(
+    grants: set[tuple[str, str]], splits: Splits = SPLITS,
+) -> dict[str, set[str]]:
     """The new areas' actions a grant set implies (View with any
     write, as everywhere), for every new area whose old area the set
     holds any action of."""
     from api.Core.Permissions import actions_for
     out: dict[str, set[str]] = {}
-    for new, (old, mapping) in SPLITS.items():
+    for new, (old, mapping) in splits.items():
         if not any(resource == old for resource, _ in grants):
             continue
         actions = {
@@ -71,16 +93,18 @@ def split_grants(grants: set[tuple[str, str]]) -> dict[str, set[str]]:
     return out
 
 
-def split_rows(rows: list[tuple[str, str]]) -> list[tuple[str, str]]:
+def split_rows(
+    rows: list[tuple[str, str]], splits: Splits = SPLITS,
+) -> list[tuple[str, str]]:
     """One Casbin subject's rows in one domain, with the new areas
     added where the old area is mentioned and the new one is not.
     A new area with nothing granted is written as ``__none__``."""
     from api.Core.Permissions import _RESOURCE_NONE
     mentioned = {resource for resource, _ in rows}
     grants = {(r, a) for r, a in rows if a != _RESOURCE_NONE}
-    implied = split_grants(grants)
+    implied = split_grants(grants, splits)
     added: list[tuple[str, str]] = []
-    for new, (old, _mapping) in SPLITS.items():
+    for new, (old, _mapping) in splits.items():
         if old not in mentioned or new in mentioned:
             continue
         actions = implied.get(new, set())
@@ -91,7 +115,7 @@ def split_rows(rows: list[tuple[str, str]]) -> list[tuple[str, str]]:
     return rows + added
 
 
-def _split_casbin(session: Session) -> int:
+def _split_casbin(session: Session, splits: Splits) -> int:
     from casbin_sqlalchemy_adapter import CasbinRule
 
     from api.Core.Permissions import _OVERRIDE_SENTINEL, _replace_subject_rows
@@ -104,7 +128,7 @@ def _split_casbin(session: Session) -> int:
     for (subject, domain), rows in sorted(by_subject.items()):
         if any(r == _OVERRIDE_SENTINEL for r, _ in rows):
             continue  # a legacy all-off save: nothing to copy
-        new_rows = split_rows(rows)
+        new_rows = split_rows(rows, splits)
         if len(new_rows) == len(rows):
             continue
         _replace_subject_rows(domain, {subject: new_rows}, session=session)
@@ -112,24 +136,26 @@ def _split_casbin(session: Session) -> int:
     return changed
 
 
-def _added(have: set[tuple[str, str]]) -> set[tuple[str, str]]:
+def _added(
+    have: set[tuple[str, str]], splits: Splits,
+) -> set[tuple[str, str]]:
     """Grant pairs to add to a grants-only set (a saved store role):
     only grants are stored there, so a missing area is already off."""
     mentioned = {resource for resource, _ in have}
     return {
         (new, action)
-        for new, actions in split_grants(have).items()
+        for new, actions in split_grants(have, splits).items()
         if new not in mentioned
         for action in actions
     }
 
 
-def _split_store_roles(session: Session) -> int:
+def _split_store_roles(session: Session, splits: Splits) -> int:
     from api.Modules.Tenancy.Models import StoreRole, StoreRolePermission
     changed = 0
     for role in session.query(StoreRole).order_by(StoreRole.id).all():
         have = {(str(p.resource), str(p.action)) for p in role.permissions}
-        add = _added(have)
+        add = _added(have, splits)
         for resource, action in sorted(add):
             session.add(StoreRolePermission(
                 store_id=role.store_id, role_id=role.id,
@@ -140,28 +166,41 @@ def _split_store_roles(session: Session) -> int:
     return changed
 
 
-def split_store_boxes(
-    session: Session, log: logging.Logger | None = None,
+def _run_wave(
+    session: Session, marker: str, splits: Splits,
+    log: logging.Logger | None,
 ) -> bool:
-    """Copy the old areas' access into the new boxes, once. Returns
-    True when it ran on this call."""
     from api.Core.Permissions import reload_policy
     from api.Modules.Superadmin.Models import get_setting, set_setting
-    if get_setting(session, MARKER) == "1":
+    if get_setting(session, marker) == "1":
         return False
     try:
-        rows = _split_casbin(session)
-        roles = _split_store_roles(session)
-        set_setting(session, MARKER, "1")  # commits it all together
+        rows = _split_casbin(session, splits)
+        roles = _split_store_roles(session, splits)
+        set_setting(session, marker, "1")  # commits it all together
     except Exception:
         session.rollback()
         raise
     reload_policy()
     (log or logging.getLogger("dinerobook")).info(
-        "Store permission boxes: copied into %d permission sets, %d "
-        "store roles", rows, roles,
+        "Store permission boxes (%s): copied into %d permission sets, "
+        "%d store roles", marker, rows, roles,
     )
     return True
 
 
-__all__ = ["MARKER", "SPLITS", "split_grants", "split_rows", "split_store_boxes"]
+def split_store_boxes(
+    session: Session, log: logging.Logger | None = None,
+) -> bool:
+    """Copy the old areas' access into the new boxes, once per wave.
+    Returns True when any wave ran on this call."""
+    ran = _run_wave(session, MARKER, SPLITS, log)
+    for marker, splits in LATER_WAVES:
+        ran = _run_wave(session, marker, splits, log) or ran
+    return ran
+
+
+__all__ = [
+    "LATER_WAVES", "MARKER", "SPLITS", "split_grants", "split_rows",
+    "split_store_boxes",
+]
