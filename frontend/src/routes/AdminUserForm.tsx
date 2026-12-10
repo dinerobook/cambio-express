@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { addressBody, addressOf, EMPTY_ADDRESS, type AddressParts } from "../lib/address";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -19,8 +18,8 @@ import {
   useToast,
 } from "../components/ui";
 import { PermissionMatrixTable } from "../components/PermissionMatrixTable";
-import { LoginFields } from "../components/LoginFields";
-import { loginFieldErrors, serverFieldErrors } from "../lib/loginFields";
+import { serverFieldErrors } from "../lib/loginFields";
+import { useEmployees } from "../api/employees";
 import {
   assignAccessRole, roleLabel, useAccessRoles, useBuiltinRoles,
 } from "../api/roles";
@@ -28,7 +27,7 @@ import { areasGranted, emptyMatrix } from "../lib/roleTemplates";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./AdminUserForm.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { useT } from "../i18n";
+import { tNodes, useT } from "../i18n";
 
 // What this person can do — ONE picker. "role" = no overlay: they
 // follow the built-in role of their account type. `saved:<id>` =
@@ -43,17 +42,14 @@ function savedRoleId(mode: AccessMode): number | null {
     ? Number(mode.slice("saved:".length)) : null;
 }
 
-interface UserDraft extends AddressParts {
-  // Identity. New logins are created with email and/or phone (L-2);
-  // `username` is the stored identifier, shown read-only on edit and
-  // never typed by hand. The address is its US parts (lib/address).
+interface UserDraft {
+  // What this page edits: the role (and custom access) and whether
+  // the login is on. The person's name, email, phone, address and
+  // password are on their employee page (owner, 2026-12-09: the two
+  // pages showed the same fields). `username` is shown, not edited.
   username:  string;
-  email:     string;
-  phone:     string;
-  full_name: string;
   role:      string;
   is_active: boolean;
-  password:  string;
   // R-1/R-2 custom access: access="role" → no overlay; anything
   // else carries the resource×action matrix in `perm`.
   access:    AccessMode;
@@ -62,9 +58,7 @@ interface UserDraft extends AddressParts {
 
 function makeBlankUser(): UserDraft {
   return {
-    username: "", email: "", phone: "", ...EMPTY_ADDRESS,
-    full_name: "", role: "employee", is_active: true,
-    password: "",
+    username: "", role: "employee", is_active: true,
     access: "role", perm: null,
   };
 }
@@ -97,6 +91,10 @@ export default function AdminUserForm() {
   const identity    = getCurrentIdentity();
 
   const detail  = useAdminUser(uid);
+  // The person's employee record: their name, email, phone, address
+  // and password are edited there.
+  const employees = useEmployees();
+  const record = employees.data?.rows.find((r) => r.login?.user_id === uid) ?? null;
   // The roster carries which account types the viewer may hand
   // out (rank rule) — the picker never offers one the server
   // would refuse.
@@ -123,13 +121,8 @@ export default function AdminUserForm() {
     const u = detail.data.user;
     const fields = {
       username:  u.username,
-      email:     u.email ?? "",
-      phone:     u.phone ?? "",
-      ...addressOf(u),
-      full_name: u.full_name,
       role:      u.role || "employee",
       is_active: u.is_active,
-      password:  "",
     };
     // Merge (don't replace) so the perms effect below and this one
     // can hydrate independently in either order.
@@ -293,19 +286,6 @@ export default function AdminUserForm() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    // The same check every new-login form makes; the server repeats it.
-    const local = loginFieldErrors(
-      {
-        full_name: draft.full_name, email: draft.email, phone: draft.phone,
-        ...addressOf(draft), password: draft.password,
-      },
-      { edit: true, emailLocked: true },
-    );
-    if (Object.keys(local).length) {
-      setFieldErrors(local as Record<string, string>);
-      setServerError(null);
-      return;
-    }
     setBusy(true);
     setServerError(null);
     setFieldErrors({});
@@ -318,12 +298,9 @@ export default function AdminUserForm() {
       const wantsCustom =
         savedRole == null && draft.access !== "role" && draft.perm != null;
       const body: AdminUserUpdateBody = {
-        full_name: draft.full_name,
-        ...addressBody(draft),
         role:      draft.role,
         is_active: draft.is_active,
       };
-      if (draft.password) body.password = draft.password;
       await updateAdminUser(uid, body);
       // Custom access saves through the R-1 overlay endpoints —
       // only when it actually changed (each write revokes the
@@ -385,21 +362,25 @@ export default function AdminUserForm() {
           noValidate
           style={{ display: "flex", flexDirection: "column", gap: space.lg, marginTop: space.lg }}
         >
-          {/* The same five fields as every new login (owner,
-              2026-12-06). An existing login keeps its sign-in name. */}
-          <LoginFields
-            value={{
-              full_name: draft.full_name, email: draft.email,
-              phone: draft.phone, ...addressOf(draft),
-              password: draft.password,
-            }}
-            onChange={(next, key) => set(key, next[key])}
-            errors={fieldErrors}
-            disabled={busy}
-            edit
-            emailLocked
-            signInName={draft.username}
-          />
+          {/* Who this is, and where the rest of them is edited: the
+              person's employee page (one person, one record). */}
+          <div className={styles.profileNote}>
+            <div>
+              <span className="ds-muted">{t("userForm.signsInWith")}</span>{" "}
+              <strong>{draft.username}</strong>
+            </div>
+            <p className="ds-muted" style={{ margin: 0 }}>
+              {record
+                ? tNodes("userForm.profileOnRecord", {
+                    link: (
+                      <AppLink to={`/employees/${record.id}/edit`}>
+                        {t("userForm.openRecord", { name: record.name })}
+                      </AppLink>
+                    ),
+                  })
+                : t("userForm.noRecord")}
+            </p>
+          </div>
 
           {/* ONE picker (owner, 2026-12-08): the store's Admin, one of
               the store's roles (Employee, Accountant and any it made)

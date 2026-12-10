@@ -352,9 +352,13 @@ before it writes:
   can never change the role of, or switch off, the store's only
   active Admin (own admin logins plus member Admins,
   `members.store_admin_ids`): `PATCH /admin/users/{id}` answers 409
-  and the roster's `is_last_admin` hides those controls. Only the
-  superadmin can. Removing one of several Admins writes a "removed
-  Admin" line in the activity log.
+  and the roster's `is_last_admin` hides those controls. The
+  superadmin's store page does not take Admin from the only Admin
+  either (owner, 2026-12-09: "ek admin hona zaruri ha"): its role
+  picker (`PUT /superadmin/stores/{id}/users/{uid}/role`, Admin or a
+  saved role) and its member change answer 409 "A store must keep at
+  least one Admin"; make someone else Admin first. Removing one of
+  several Admins writes a "removed Admin" line in the activity log.
 - **A saved role still given to someone is never deleted** (409
   naming them, `RoleInUseError`); the page lists who has it instead
   of offering Delete.
