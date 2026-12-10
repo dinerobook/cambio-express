@@ -846,21 +846,21 @@ tests: `tests/Modules/Auth/test_store_members.py`.
   invites" below), sent by the store or, from the store's page, by
   the platform (owner, 2026-12-09). The superadmin never adds anyone
   directly (owner, 2026-12-06: "super admin k Ander store k Liya user
-  bana rae woo nahi banani"). The superadmin, or staff with `sa_users` update,
-  still lists, changes the role of and removes a member on the
-  store's page (`/superadmin/stores/{id}/members`), audited; the
-  store itself does the same on its Employees page
-  (`/admin/members`, Users View / Edit, the rank rule judged by
-  what the person holds THERE, never the store's last Admin).
+  bana rae woo nahi banani"). The platform (`sa_users` read) only
+  lists them (`/superadmin/stores/{id}/members`: the store page's
+  People count and who holds a role); the store page has no card
+  for them and changes nobody (owner, 2026-12-10: "hata do card aur
+  uska code"). The store changes the role of and removes a member
+  on its Employees page (`/admin/members`, Users View / Edit,
+  audited, the rank rule judged by what the person holds THERE,
+  never the store's last Admin).
 - **The role there.** An Admin member follows the store's modules
   (no saved role, no grid). An employee member holds one of the
   store's saved roles (`StoreMember.store_role_id`), written as
   their overlay in that store's domain only
-  (`members.give_member_role`, the ONE writer: the store's
-  `/admin/members/{uid}` and the superadmin's
-  `/superadmin/stores/{id}/members/{uid}` both take Admin or a saved
-  role, never a bare `employee`, and both end the person's
-  sessions). Such a member counts as holding
+  (`members.give_member_role`, the ONE writer, behind the store's
+  `/admin/members/{uid}`: it takes Admin or a saved role, never a
+  bare `employee`, and ends the person's sessions). Such a member counts as holding
   the role: it cannot be deleted while they hold it, an edit
   rewrites their overlay and signs them out, and the role editor's
   rank check covers them (`roles.member_holders`). Removing a

@@ -1,516 +1,59 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
 
-import {
-  clearAdminUserPermissions, setAdminUserPermissions,
-  updateAdminUser, useAdminUser, useAdminUserPermissions, useAdminUsers,
-  type AdminUserUpdateBody, type PermMatrix,
-} from "../api/admin";
-import { apiErrorMessage } from "../lib/api";
-import {
-  adminBoxes, areasWithBoxes, hasPermission, toggleMatrixCell,
-} from "../lib/permissions";
-import { getCurrentIdentity } from "../lib/auth";
-import {
-  Alert, AppLink, Button, Card, Checkbox, ErrorState, Field,
-  FormActions, PageHeader, PageShell, PageSkeleton, Select, space,
-  useToast,
-} from "../components/ui";
-import { PermissionMatrixTable } from "../components/PermissionMatrixTable";
-import { serverFieldErrors } from "../lib/loginFields";
 import { useEmployees } from "../api/employees";
-import {
-  assignAccessRole, roleLabel, useAccessRoles, useBuiltinRoles,
-} from "../api/roles";
-import { areasGranted, emptyMatrix } from "../lib/roleTemplates";
-import { useUnsavedGuard } from "../lib/useUnsavedGuard";
-import styles from "./AdminUserForm.module.css";
+import { LoginAccessForm } from "../components/LoginAccessForm";
+import { AppLink, Card, PageHeader, PageShell } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { tNodes, useT } from "../i18n";
+import styles from "./AdminUserForm.module.css";
 
-// What this person can do — ONE picker. "role" = no overlay: they
-// follow the built-in role of their account type. `saved:<id>` =
-// one of the store's saved roles. "custom" = a grid for this one
-// person. Roles themselves are built and edited on Team → Roles &
-// access; this form only picks one, so it stays short however many
-// areas the product grows (the grid only renders for "custom").
-type AccessMode = "role" | "custom" | `saved:${number}`;
-
-function savedRoleId(mode: AccessMode): number | null {
-  return mode.startsWith("saved:")
-    ? Number(mode.slice("saved:".length)) : null;
-}
-
-interface UserDraft {
-  // What this page edits: the role (and custom access) and whether
-  // the login is on. The person's name, email, phone, address and
-  // password are on their employee page (owner, 2026-12-09: the two
-  // pages showed the same fields). `username` is shown, not edited.
-  username:  string;
-  role:      string;
-  is_active: boolean;
-  // R-1/R-2 custom access: access="role" → no overlay; anything
-  // else carries the resource×action matrix in `perm`.
-  access:    AccessMode;
-  perm:      PermMatrix | null;
-}
-
-function makeBlankUser(): UserDraft {
-  return {
-    username: "", role: "employee", is_active: true,
-    access: "role", perm: null,
-  };
-}
-
-// Fallbacks only while the live lists load — the permission
-// endpoints return the authoritative resources/actions.
-const FALLBACK_RESOURCES = [
-  "transfers", "customers", "daily_book", "monthly", "batches",
-  "bank_sync", "reports", "settings", "users", "time_clock",
-  "return_checks", "lottery", "day_close", "catalog",
-];
-const FALLBACK_ACTIONS = ["create", "read", "update", "delete"];
-
-// /app/admin/users/:uid/edit — a login's sign-in and access: the
-// role picker, active, and a new password. Nobody makes
-// a login here any more (owner, 2026-12-09: invitation only, never a
-// typed password): a person is added on Employees, with "Can sign in"
-// sending the invite. The old /admin/users/new opens that popup.
-// Field-level errors come back as 422 with `field_errors` (mirroring
-// the Settings profile-tab pattern).
+// /app/admin/users/:uid/edit — a login's role and active on a page of
+// its own, for an old bookmark. The employee page opens the same
+// LoginAccessForm in a popup from its Login & access tab (owner,
+// 2026-12-10). Nobody makes a login here (owner, 2026-12-09:
+// invitation only): a person is added on Employees, with "Can sign
+// in" sending the invite.
 
 export default function AdminUserForm() {
   const { uid: uidStr } = useParams();
   const uid = Number(uidStr);
-
-  const queryClient = useQueryClient();
-  const navigate    = useNavigate();
-  const toast = useToast();
+  const navigate = useNavigate();
   const t = useT();
-  const identity    = getCurrentIdentity();
-
-  const detail  = useAdminUser(uid);
   // The person's employee record: their name, email, phone, address
   // and password are edited there.
   const employees = useEmployees();
   const record = employees.data?.rows.find((r) => r.login?.user_id === uid) ?? null;
-  // The roster carries which account types the viewer may hand
-  // out (rank rule) — the picker never offers one the server
-  // would refuse.
-  const roster  = useAdminUsers();
-  const assignableRoles = roster.data?.assignable_roles ?? ["admin", "employee"];
-  const userPerms = useAdminUserPermissions(uid);
-  const accessRoles = useAccessRoles();
-  // Built-in role matrices seed the "Custom" editor on create and
-  // feed the "N of M areas" summary under the picker.
-  // The endpoint needs settings.read; ask by permission, not by
-  // account type (a custom role can hold users.* without it).
-  const storePerms = useBuiltinRoles(hasPermission("settings", "read"));
-
-  // Form state — the detail response hydrates it.
-  const [draft, setDraft] = useState<UserDraft>(makeBlankUser);
-  // Baseline = last server-synced (or blank) draft; drives the guard.
-  const [baseline, setBaseline] = useState<UserDraft>(makeBlankUser);
-  const [busy, setBusy]   = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    if (!detail.data) return;
-    const u = detail.data.user;
-    const fields = {
-      username:  u.username,
-      role:      u.role || "employee",
-      is_active: u.is_active,
-    };
-    // Merge (don't replace) so the perms effect below and this one
-    // can hydrate independently in either order.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate local editable draft + dirty baseline from server-fetched user record on edit
-    setDraft((d) => ({ ...d, ...fields }));
-    setBaseline((b) => ({ ...b, ...fields }));
-  }, [detail.data]);
-
-  useEffect(() => {
-    if (!userPerms.data) return;
-    // A user already in a saved role must show as that role, not
-    // as "Custom" — otherwise a plain Save would push their matrix
-    // through the overlay route and silently DETACH them.
-    const savedId = detail.data?.user?.store_role_id ?? null;
-    const p = savedId != null
-      ? {
-          access: `saved:${savedId}` as AccessMode,
-          perm: structuredClone(userPerms.data.matrix),
-        }
-      : userPerms.data.has_custom
-      ? {
-          access: "custom" as const,
-          perm: structuredClone(userPerms.data.matrix),
-        }
-      : { access: "role" as const, perm: null };
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate the custom-access half of the draft from the R-1 overlay endpoint
-    setDraft((d) => ({ ...d, ...p }));
-    setBaseline((b) => ({ ...b, ...p }));
-  }, [userPerms.data, detail.data]);
-
-  const isDirty = JSON.stringify(draft) !== JSON.stringify(baseline);
-  const guard = useUnsavedGuard(isDirty && !busy, {
-    message: t("userForm.unsavedMessage"),
-  });
-
-  const isSelf = useMemo(() => {
-    if (!detail.data || !identity) return false;
-    return detail.data.user.id === identity.user_id;
-  }, [detail.data, identity]);
-  // The store's only Admin: only the platform can change their role
-  // or switch their login off (owner, 2026-12-04).
-  const isLastAdmin = detail.data?.user.is_last_admin === true;
-
-  function set<K extends keyof typeof draft>(
-    key: K, value: (typeof draft)[K],
-  ) {
-    setDraft((d) => ({ ...d, [key]: value }));
-    if (fieldErrors[key as string]) {
-      setFieldErrors((e) => {
-        const next = { ...e }; delete next[key as string]; return next;
-      });
-    }
-  }
-
-  const allResources =
-    userPerms.data?.resources
-    ?? storePerms.data?.resources
-    ?? FALLBACK_RESOURCES;
-  const actions =
-    userPerms.data?.actions
-    ?? storePerms.data?.actions
-    ?? FALLBACK_ACTIONS;
-  // Only the store Admin's boxes are offered (owner, 2026-12-06).
-  const allowed = adminBoxes(accessRoles.data?.admin_grants);
-  const resources = areasWithBoxes(allResources, actions, allowed);
-
-  function seedCustomMatrix(): PermMatrix {
-    // Start "Custom" from what the user can do TODAY: their resolved
-    // matrix, else their role's store matrix.
-    if (userPerms.data) {
-      return structuredClone(userPerms.data.matrix);
-    }
-    const roleMatrix = storePerms.data?.matrix?.[draft.role];
-    if (roleMatrix) return structuredClone(roleMatrix);
-    return emptyMatrix(resources, actions);
-  }
-
-  function setAccess(mode: AccessMode) {
-    setDraft((d) => {
-      let perm = d.perm;
-      const saved = savedRoleId(mode);
-      if (saved != null) {
-        // Show the saved role's matrix read-only: it is the role
-        // that decides, and pretending otherwise would let someone
-        // tick a box that the next role edit silently reverts.
-        const role = accessRoles.data?.roles.find((r) => r.id === saved);
-        perm = role ? structuredClone(role.matrix) : perm;
-      } else if (mode === "custom") perm = perm ?? seedCustomMatrix();
-      else perm = null;
-      return { ...d, access: mode, perm };
-    });
-  }
-
-  // The one Role picker's value: "admin", a saved role, "custom", or
-  // "" for a login that follows no role yet (only shown while it is
-  // the current state; a new login must choose).
-  const pick: string = draft.role === "admin"
-    ? "admin"
-    : draft.access === "role" ? "" : draft.access;
-
-  function pickRole(value: string) {
-    if (fieldErrors.role) {
-      setFieldErrors((e) => {
-        const next = { ...e }; delete next.role; return next;
-      });
-    }
-    if (value === "admin") {
-      setDraft((d) => ({ ...d, role: "admin", access: "role", perm: null }));
-      return;
-    }
-    if (value === "") return;
-    setDraft((d) => ({ ...d, role: "employee" }));
-    setAccess(value as AccessMode);
-  }
-
-  function togglePerm(resource: string, action: string) {
-    setDraft((d) => {
-      if (!d.perm) return d;
-      const perm = structuredClone(d.perm);
-      perm[resource] = toggleMatrixCell(perm[resource], action, resource);
-      // Hand-editing any box means the matrix is theirs now.
-      return { ...d, access: "custom", perm };
-    });
-  }
-
-  if (detail.isLoading) {
-    return (
-      <PageShell maxWidth="36rem">
-        <PageHeader title={t("userForm.editUser")} />
-        <PageSkeleton header={false} />
-      </PageShell>
-    );
-  }
-  if (detail.isError || !detail.data) {
-    return (
-      <PageShell maxWidth="36rem">
-        <PageHeader title={t("userForm.editUser")} />
-        <ErrorState
-          message={`${t("userForm.loadFailed")} ${apiErrorMessage(detail.error, "")}`.trimEnd()}
-          onRetry={() => { void detail.refetch(); }}
-        />
-      </PageShell>
-    );
-  }
-  if (detail.data.user.can_manage === false) {
-    // Rank rule: this login outranks the viewer (the owner's own
-    // account seen by a store admin). Nothing here is editable,
-    // so there is no form to show.
-    return (
-      <PageShell maxWidth="36rem">
-        <PageCrumbs under="/employees" current={t("userForm.editLogin")} />
-        <PageHeader title={t("userForm.editUser")} />
-        <Alert tone="info">
-          {t("userForm.outranks", {
-            name: detail.data.user.full_name || detail.data.user.username,
-          })}
-        </Alert>
-      </PageShell>
-    );
-  }
-
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setServerError(null);
-    setFieldErrors({});
-    try {
-      const savedRole = savedRoleId(draft.access);
-      // A saved role is applied through the role endpoint. Sending
-      // its matrix to the per-user overlay route instead would
-      // immediately DETACH the user from the role they were just
-      // put in (R-3's hand-edit rule).
-      const wantsCustom =
-        savedRole == null && draft.access !== "role" && draft.perm != null;
-      const body: AdminUserUpdateBody = {
-        role:      draft.role,
-        is_active: draft.is_active,
-      };
-      await updateAdminUser(uid, body);
-      // Custom access saves through the R-1 overlay endpoints —
-      // only when it actually changed (each write revokes the
-      // user's sessions, so no-op saves shouldn't log them out).
-      if (!isSelf && savedRole !== savedRoleId(baseline.access)) {
-        await assignAccessRole(uid, savedRole);
-      }
-      if (!isSelf && savedRole == null) {
-        const hadCustom =
-          baseline.access !== "role"
-          && savedRoleId(baseline.access) == null;
-        const permChanged =
-          wantsCustom !== hadCustom
-          || (wantsCustom
-              && JSON.stringify(draft.perm)
-                 !== JSON.stringify(baseline.perm));
-        if (permChanged && wantsCustom && draft.perm) {
-          await setAdminUserPermissions(uid, draft.perm);
-        } else if (permChanged && !wantsCustom && hadCustom) {
-          await clearAdminUserPermissions(uid);
-        }
-      }
-      // Invalidate roster + this user's detail cache so the next
-      // visit to /admin/users shows the updated row.
-      queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
-      toast({
-        message: t("userForm.loginUpdated"),
-        tone: "success",
-      });
-      guard.proceed(() => navigate("/employees"));
-    } catch (err) {
-      const fields = serverFieldErrors(err);
-      if (fields) setFieldErrors(fields);
-      else setServerError(apiErrorMessage(err, t("common.networkError")));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <PageShell maxWidth="36rem">
-
       <PageCrumbs under="/employees" current={t("userForm.editLogin")} />
-
       <PageHeader title={t("userForm.editTitle")} />
-
       <Card>
-        <div className={styles.cardHeader}>
-          <span className={styles.cardHeaderText}>
-            {t("userForm.updateAccount")}
-          </span>
-        </div>
-
-        {serverError && <Alert tone="error">{serverError}</Alert>}
-
-        <form
-          onSubmit={onSubmit}
-          autoComplete="off"
-          noValidate
-          style={{ display: "flex", flexDirection: "column", gap: space.lg, marginTop: space.lg }}
-        >
-          {/* Who this is, and where the rest of them is edited: the
-              person's employee page (one person, one record). */}
-          <div className={styles.profileNote}>
-            <div>
-              <span className="ds-muted">{t("userForm.signsInWith")}</span>{" "}
-              <strong>{draft.username}</strong>
+        <LoginAccessForm
+          uid={uid}
+          top={(user) => (
+            <div className={styles.profileNote}>
+              <div>
+                <span className="ds-muted">{t("userForm.signsInWith")}</span>{" "}
+                <strong>{user.username}</strong>
+              </div>
+              <p className="ds-muted" style={{ margin: 0 }}>
+                {record
+                  ? tNodes("userForm.profileOnRecord", {
+                      link: (
+                        <AppLink to={`/employees/${record.id}/edit`}>
+                          {t("userForm.openRecord", { name: record.name })}
+                        </AppLink>
+                      ),
+                    })
+                  : t("userForm.noRecord")}
+              </p>
             </div>
-            <p className="ds-muted" style={{ margin: 0 }}>
-              {record
-                ? tNodes("userForm.profileOnRecord", {
-                    link: (
-                      <AppLink to={`/employees/${record.id}/edit`}>
-                        {t("userForm.openRecord", { name: record.name })}
-                      </AppLink>
-                    ),
-                  })
-                : t("userForm.noRecord")}
-            </p>
-          </div>
-
-          {/* ONE picker (owner, 2026-12-08): the store's Admin, one of
-              the store's roles (Employee, Accountant and any it made)
-              or access for this one person. What the person may do
-              comes from the role's boxes, whatever it is called. */}
-          <Field
-            label={t("employee.role")}
-            required
-            error={fieldErrors.role}
-            hint={
-              isSelf ? t("userForm.selfRole")
-                : isLastAdmin ? t("userForm.lastAdmin")
-                  : t("userForm.roleHint")
-            }
-          >
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-              <Select
-                value={pick}
-                onChange={(e) => pickRole(e.target.value)}
-                disabled={busy || isSelf || isLastAdmin}
-              >
-                {pick === "" && <option value="">{t("userForm.chooseRole")}</option>}
-                {(assignableRoles.includes("admin") || draft.role === "admin") && (
-                  <option value="admin">{t("userForm.adminFull")}</option>
-                )}
-                {(accessRoles.data?.roles ?? []).length > 0 && (
-                  <optgroup label={t("userForm.yourRoles")}>
-                    {(accessRoles.data?.roles ?? []).map((r) => (
-                      <option key={r.id} value={`saved:${r.id}`}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                <option value="custom">{t("userForm.customOnly")}</option>
-              </Select>
-              {pick !== "" && pick !== "custom" && (
-                <RoleSummary
-                  name={
-                    savedRoleId(draft.access) != null
-                      ? accessRoles.data?.roles.find(
-                          (r) => r.id === savedRoleId(draft.access),
-                        )?.name
-                      : roleLabel("admin")
-                  }
-                  to={
-                    savedRoleId(draft.access) != null
-                      ? `/team/roles/${savedRoleId(draft.access)}`
-                      : "/team/roles/admin"
-                  }
-                  granted={areasGranted(
-                    savedRoleId(draft.access) != null
-                      ? draft.perm ?? undefined
-                      : storePerms.data?.matrix.admin,
-                  )}
-                  total={resources.length}
-                />
-              )}
-                {draft.access === "custom" && draft.perm && (
-                  <>
-                    <Alert tone="info">
-                      {t("userForm.customNote")}
-                    </Alert>
-                    <PermissionMatrixTable
-                      resources={resources}
-                      actions={actions}
-                      available={allowed}
-                      checked={(resource, action) => draft.perm?.[resource]?.[action] ?? false}
-                      onToggle={togglePerm}
-                      disabled={busy}
-                      resourceHeader={t("userForm.area")}
-                      grouped
-                    />
-                  </>
-                )}
-            </div>
-          </Field>
-
-          <Field
-              label=""
-              error={fieldErrors.is_active}
-              hint={
-                isSelf ? t("userForm.selfActive")
-                  : isLastAdmin ? t("userForm.lastAdmin")
-                    : undefined
-              }
-            >
-              <Checkbox
-                checked={draft.is_active}
-                onChange={(v) => set("is_active", v)}
-                disabled={busy || isSelf || isLastAdmin}
-              >
-                {t("userForm.accountActive")}
-              </Checkbox>
-            </Field>
-
-          <FormActions guard={guard}>
-            <Button
-              type="button"
-              tone="secondary"
-              onClick={() => guard.confirmLeave(() => navigate("/employees"))}
-              disabled={busy}
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button type="submit" busy={busy} disabled={busy}>
-              {busy ? t("common.saving") : t("common.saveChanges")}
-            </Button>
-          </FormActions>
-        </form>
+          )}
+          onSaved={() => navigate("/employees")}
+          onCancel={() => navigate("/employees")}
+        />
       </Card>
     </PageShell>
-  );
-}
-
-/** One line under the role picker in place of the grid: how much
- *  the role covers, and where to see or change it. */
-function RoleSummary({
-  name, to, granted, total,
-}: {
-  name: string | undefined;
-  to: string;
-  granted: number;
-  total: number;
-}) {
-  const t = useT();
-  return (
-    <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--db-text-muted)" }}>
-      {total > 0 && <>{t("userForm.canUse", { granted, total })} </>}
-      <AppLink to={to}>{t("userForm.seeRole", { name: name ?? t("userForm.thisRole") })}</AppLink>
-    </p>
   );
 }

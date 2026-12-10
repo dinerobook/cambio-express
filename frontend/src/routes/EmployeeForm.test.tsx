@@ -35,10 +35,27 @@ vi.mock("../api/roles", async (importOriginal) => ({
   useAccessRoles: () => ({ data: { roles: [{ id: 5, name: "Cashier" }] } }),
 }));
 const updateAdminUser = vi.fn();
+const { adminDetail, adminPerms } = vi.hoisted(() => ({
+  adminDetail: {
+    data: { user: {
+      id: 9, username: "ana@x.com", full_name: "Ana Ruiz", role: "employee",
+      is_active: true, created_at: "", email: "ana@x.com",
+      has_custom_permissions: false, store_role_id: 5,
+      store_role_name: "Cashier", can_manage: true, is_last_admin: false,
+    } },
+    isLoading: false, isError: false, refetch: () => undefined,
+  },
+  adminPerms: {
+    data: { matrix: {}, has_custom: false, resources: [], actions: [] },
+  },
+}));
 vi.mock("../api/admin", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/admin")>()),
   useAdminUsers: () => ({ data: { rows: [], assignable_roles: ["admin", "employee"] } }),
   updateAdminUser: (...a: unknown[]) => updateAdminUser(...a),
+  // Fixed objects: the form hydrates from them in an effect.
+  useAdminUser: () => adminDetail,
+  useAdminUserPermissions: () => adminPerms,
 }));
 
 const ANA = {
@@ -220,5 +237,49 @@ describe("EmployeeForm: a new password on the Profile card", () => {
   it("is not shown for a record with no login, or a login the viewer cannot manage", () => {
     renderEdit();
     expect(screen.queryByLabelText(/^New password/)).toBeNull();
+  });
+});
+
+describe("EmployeeForm: Login & access opens its popup at once", () => {
+  // Owner, 2026-12-10: "wapis Login Aur Access Per Q click karna pharta
+  // ha woo direct popup show hona. aur ushi card k uper unlink bhi aye".
+  const LOGIN = {
+    user_id: 9, username: "ana@x.com", role: "employee", is_active: true,
+    has_custom_permissions: false, store_role_name: "Cashier", can_manage: true,
+  };
+  beforeEach(() => {
+    window.localStorage.setItem("db.identity", JSON.stringify({
+      user_id: 1, username: "boss@x.com", full_name: "Boss", role: "admin",
+      store_id: 3, permissions: ["users.create", "users.update", "users.read"],
+    }));
+    useEmployees.mockReturnValue({
+      data: { rows: [{ ...ANA, email: "ana@x.com", login: LOGIN }], login_only: [] },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+  });
+
+  it("opens the role and access popup on the tab's first click, with Unlink on it", async () => {
+    const user = userEvent.setup();
+    renderEdit();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Login & access" }));
+    const popup = await screen.findByRole("dialog", { name: "Edit login & access" });
+    expect(within(popup).getByText("ana@x.com")).toBeInTheDocument();
+    expect(within(popup).getByLabelText(/^Role/)).toHaveValue("saved:5");
+
+    await user.click(within(popup).getByRole("button", { name: "Unlink login" }));
+    expect(await screen.findByRole("dialog", { name: "Unlink this login?" })).toBeInTheDocument();
+  });
+
+  it("opens straight from Manage access, and Edit brings it back once closed", async () => {
+    const user = userEvent.setup();
+    renderRouteWithGuard(<EmployeeForm />, {
+      path: "/employees/:id/edit", at: "/employees/4/edit?tab=login",
+    });
+    const popup = await screen.findByRole("dialog", { name: "Edit login & access" });
+    await user.click(within(popup).getByRole("button", { name: "Cancel" }));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Edit login & access" }));
+    expect(await screen.findByRole("dialog", { name: "Edit login & access" })).toBeInTheDocument();
   });
 });

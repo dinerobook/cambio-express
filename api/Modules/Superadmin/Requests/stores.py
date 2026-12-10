@@ -171,17 +171,6 @@ class SuperadminStoreRoleRequest(BaseModel):
     role_id: int | None = Field(None, ge=1)
 
 
-class SuperadminStoreMemberUpdateRequest(BaseModel):
-    """PATCH body for /superadmin/stores/{id}/members/{user_id}: the
-    store's Admin, or an employee holding one of the store's saved
-    roles (``store_role_id``, required then), the same pick as the
-    store's own member change."""
-    model_config = ConfigDict(extra="forbid")
-
-    role: Literal["admin", "employee"]
-    store_role_id: int | None = Field(default=None, ge=1)
-
-
 class SuperadminStoreUpdateRequest(BaseModel):
     """PATCH body for /superadmin/stores/{id}.
 

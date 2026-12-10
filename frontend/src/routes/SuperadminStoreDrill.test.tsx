@@ -27,8 +27,6 @@ const compStore = vi.fn();
 const endComp = vi.fn();
 const creditStore = vi.fn();
 const toggleStoreActive = vi.fn();
-const changeStoreMemberRole = vi.fn();
-const removeStoreMember = vi.fn();
 const createStoreRole = vi.fn();
 const updateStoreRole = vi.fn();
 const deleteStoreRole = vi.fn();
@@ -77,8 +75,6 @@ vi.mock("../api/superadmin", async (importOriginal) => {
     isSuccess: true, error: null, refetch: vi.fn(),
   }),
   storeMembersKey: (id: unknown) => ["superadmin", "store", id, "members"],
-  changeStoreMemberRole: (...args: unknown[]) => changeStoreMemberRole(...args),
-  removeStoreMember: (...args: unknown[]) => removeStoreMember(...args),
   creditStore: (...args: unknown[]) => creditStore(...args),
   emailStore: vi.fn(), extendTrial: vi.fn(),
   freezeStore: vi.fn(),
@@ -238,8 +234,6 @@ beforeEach(() => {
   inviteRows = [];
   sendStoreInvite.mockReset();
   cancelStoreInvite.mockReset();
-  changeStoreMemberRole.mockReset();
-  removeStoreMember.mockReset();
   for (const f of [
     createStoreRole, updateStoreRole, deleteStoreRole, assignStoreRole,
     unassignStoreRole, deleteStoreUser, setStoreOverride, clearStoreOverride,
@@ -762,7 +756,6 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
 });
 
 describe("<SuperadminStoreDrill> people from other stores", () => {
-  // They are on the Users tab, under the store's own logins.
   const pedro = {
     user_id: 41, username: "pedro@x.com", full_name: "Pedro Ruiz",
     email: "pedro@x.com", role: "employee", is_active: true,
@@ -770,48 +763,16 @@ describe("<SuperadminStoreDrill> people from other stores", () => {
     home_store_id: 3, home_store_name: "Downtown Gas", added_at: "",
   };
 
-  it("lists them with their own store and offers no Add", async () => {
-    // The superadmin no longer adds people to a store (owner,
-    // 2026-12-06): a store's people are made by its own Admin.
+  it("has no card for them: where else someone works is not the platform's business", async () => {
+    // Owner, 2026-12-10: "yeh wala card dikhane ki zarurat hi nahi ha".
+    // The store changes or removes them from its own Employees page.
     memberRows = [pedro];
     renderPage("/superadmin/stores/7?tab=users");
-    expect(await screen.findByText("Pedro Ruiz")).toBeInTheDocument();
-    expect(screen.getByText("From other stores (1)")).toBeInTheDocument();
-    expect(screen.getByText(/From Downtown Gas/)).toBeInTheDocument();
-    expect(screen.queryByLabelText("Username or email")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
-  });
-
-  it("gives Admin or one of the store's roles, and asks before removing", async () => {
-    memberRows = [pedro];
-    rolesData = { ...ROLES, roles: [cashier, nightShift] };
-    changeStoreMemberRole
-      .mockResolvedValueOnce({ rows: [{ ...pedro, role: "admin", store_role_id: null, store_role_name: "" }] })
-      .mockResolvedValueOnce({ rows: [{ ...pedro, store_role_id: 4, store_role_name: "Night shift" }] });
-    removeStoreMember.mockResolvedValue({ rows: [] });
-    renderPage("/superadmin/stores/7?tab=users");
-    await screen.findByText("Pedro Ruiz");
-    const pick = () => screen.getByLabelText("Role of Pedro Ruiz at this store");
-    await waitFor(() => expect([...(pick() as HTMLSelectElement).options].map((o) => o.textContent))
-      .toEqual(["Admin", "Cashier", "Night shift"]));
-    expect(pick()).toHaveValue("saved:3");
-    await userEvent.selectOptions(pick(), "admin");
-    await waitFor(() => expect(changeStoreMemberRole).toHaveBeenCalledWith(
-      7, 41, { role: "admin", store_role_id: null },
-    ));
-    await userEvent.selectOptions(pick(), "saved:4");
-    await waitFor(() => expect(changeStoreMemberRole).toHaveBeenCalledWith(
-      7, 41, { role: "employee", store_role_id: 4 },
-    ));
-
-    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
-    let dialog = await screen.findByRole("dialog", { name: "Remove Pedro Ruiz from this store?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(removeStoreMember).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
-    dialog = await screen.findByRole("dialog", { name: "Remove Pedro Ruiz from this store?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(removeStoreMember).toHaveBeenCalledWith(7, 41));
+    expect(await screen.findByText("Maria Lopez")).toBeInTheDocument();
+    expect(screen.queryByText(/From other stores/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Nobody from another store/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Pedro Ruiz")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Downtown Gas/)).not.toBeInTheDocument();
   });
 });
 

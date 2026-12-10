@@ -157,10 +157,13 @@ and its invite sent (`store_employee_id`), and the person sets their
 own password from the email. The same invite is on the person's page,
 Sign-in tab, while they have no sign-in. No store form types a
 password for someone else: `/admin/users/new` opens Add employee. A
-login's page (`AdminUserForm`) holds only what is the login's own: the
-role picker, custom access and the active switch, with the sign-in
-shown and a link to the person's page (owner, 2026-12-09: the two
-pages showed the same fields). The record's name, email, phone and
+login's access (`LoginAccessForm`) holds only what is the login's own:
+the role picker, custom access and the active switch, with the sign-in
+shown (owner, 2026-12-09: the two pages showed the same fields). It is
+a popup that opens the moment the person's "Login & access" tab does,
+with Unlink login beside the sign-in (owner, 2026-12-10: "direct popup
+show hona", never a second click to a page); `/admin/users/:uid/edit`
+shows the same form on a page for an old bookmark. The record's name, email, phone and
 address are the login's too (the server keeps both rows in step,
 `api/Modules/Admin/Services/employees.py`), and the person's Profile
 card carries the login's new password (blank keeps it).

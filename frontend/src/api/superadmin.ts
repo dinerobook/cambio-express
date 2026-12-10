@@ -452,10 +452,7 @@ export async function bulkStoreAction(
 // ── Store members: a person from another store works here too ──
 // One login, more than one store (Auth INVARIANTS "Store members").
 
-export type SuperadminStoreMemberRow = Schemas["SuperadminStoreMemberRow"];
 type SuperadminStoreMemberListResponse = Schemas["SuperadminStoreMemberListResponse"];
-/** Admin, or an employee holding one of the store's saved roles. */
-export type StoreMemberChoice = Schemas["SuperadminStoreMemberUpdateRequest"];
 
 function storeMembersKey(storeId: number | undefined) {
   return ["superadmin", "store", storeId, "members"] as const;
@@ -473,15 +470,6 @@ export function useStoreMembers(storeId: number | undefined) {
 }
 
 export { storeMembersKey };
-
-export async function changeStoreMemberRole(
-  storeId: number, userId: number, choice: StoreMemberChoice,
-): Promise<SuperadminStoreMemberListResponse> {
-  return api<SuperadminStoreMemberListResponse>(
-    `/api/v2/superadmin/stores/${storeId}/members/${userId}`,
-    { method: "PATCH", json: choice },
-  );
-}
 
 // ── A store's invites, from its page (owner, 2026-12-09) ───────
 // The platform invites an email to the store with its Admin or one of
@@ -594,14 +582,5 @@ export async function assignStoreRole(
   return api<Schemas["SuperadminStoreRoleAssignResponse"]>(
     `/api/v2/superadmin/stores/${storeId}/users/${userId}/role`,
     { method: "PUT", json: body },
-  );
-}
-
-export async function removeStoreMember(
-  storeId: number, userId: number,
-): Promise<SuperadminStoreMemberListResponse> {
-  return api<SuperadminStoreMemberListResponse>(
-    `/api/v2/superadmin/stores/${storeId}/members/${userId}`,
-    { method: "DELETE" },
   );
 }

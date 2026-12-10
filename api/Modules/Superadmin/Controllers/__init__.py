@@ -80,7 +80,6 @@ from api.Modules.Superadmin.Requests import (
     SuperadminAuditRow,
     SuperadminStoreMemberListResponse,
     SuperadminStoreMemberRow,
-    SuperadminStoreMemberUpdateRequest,
     SuperadminStoreRoleRequest,
     SuperadminStoreCreateRequest,
     SuperadminStoreCreditRequest,
@@ -1087,9 +1086,10 @@ def create_store_route(
 # One login, more than one store (owner, 2026-12-04). The person's
 # own store stays theirs; these rows are the further stores, each
 # with the role they have there (api/Modules/Auth/Services/members.py).
-# The superadmin lists them, changes the role and removes them, but
-# never adds anyone: a store's people are made by its own Admin
-# (owner, 2026-12-06).
+# The platform only lists them (the store page's People count and who
+# holds a role): changing or removing one is the store's own Employees
+# page (owner, 2026-12-10: "hata do card aur uska code"), and nobody
+# here adds anyone (owner, 2026-12-06).
 
 
 def _member_rows(
@@ -1135,14 +1135,6 @@ def _member_store(db: Session, store_id: int) -> Any:
     return store
 
 
-def _member_or_404(db: Session, store_id: int, user_id: int) -> Any:
-    from api.Modules.Auth.Services.members import member_row
-    row = member_row(db, user_id, store_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Member not found")
-    return row
-
-
 @router.get(
     "/stores/{store_id}/members",
     response_model=SuperadminStoreMemberListResponse,
@@ -1155,97 +1147,6 @@ def store_members_route(
     """People who work at this store besides their own store."""
     _gate(db, claims, "sa_users", "read")
     _member_store(db, store_id)
-    return _member_rows(db, store_id)
-
-
-@router.patch(
-    "/stores/{store_id}/members/{user_id}",
-    response_model=SuperadminStoreMemberListResponse,
-)
-def store_member_update_route(
-    store_id: int = Path(..., ge=1),
-    user_id: int = Path(..., ge=1),
-    body: SuperadminStoreMemberUpdateRequest = ...,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> SuperadminStoreMemberListResponse:
-    """Change what the person holds at this store: its Admin, or one
-    of its saved roles (whose boxes become their grid here only).
-    Their sessions end, since the token carries the old boxes; their
-    own store is untouched."""
-    from api.Modules.Admin.Services.roles import RoleNotFoundError, get_role
-    from api.Modules.Auth.Services.members import MemberError, give_member_role
-    actor = _gate(db, claims, "sa_users", "update")
-    store = _member_store(db, store_id)
-    row = _member_or_404(db, store_id, user_id)
-    target = db.get(User, user_id)
-    if target is not None:
-        _require_store_login_for_staff(actor, target)
-    old = str(row.role or "")
-    if old == "admin" and body.role != "admin":
-        from api.Modules.Auth.Services.members import is_last_admin
-        if is_last_admin(db, store_id, int(user_id)):
-            raise HTTPException(
-                status_code=409,
-                detail="A store must keep at least one Admin. Make "
-                       "someone else Admin first.",
-            )
-    saved = None
-    if body.role == "employee":
-        if body.store_role_id is None:
-            raise HTTPException(
-                status_code=422,
-                detail={"field": "role", "message": "Choose a role."},
-            )
-        try:
-            saved = get_role(db, store_id, int(body.store_role_id))
-        except RoleNotFoundError:
-            raise HTTPException(status_code=404, detail="Role not found.")
-    try:
-        give_member_role(db, row, role=body.role, saved_role=saved)
-    except MemberError as exc:
-        raise HTTPException(status_code=exc.status, detail=exc.message)
-    revoke_refresh_tokens(db, user_id=int(user_id))
-    _audit_and_commit(
-        db, actor, "change_store_member_role",
-        target_id=str(store_id),
-        details=(
-            f"user {target.username if target else user_id} at store "
-            f"{store.slug}: {old} -> "
-            f"{saved.name if saved is not None else 'admin'}"
-        ),
-    )
-    return _member_rows(db, store_id)
-
-
-@router.delete(
-    "/stores/{store_id}/members/{user_id}",
-    response_model=SuperadminStoreMemberListResponse,
-)
-def store_member_delete_route(
-    store_id: int = Path(..., ge=1),
-    user_id: int = Path(..., ge=1),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> SuperadminStoreMemberListResponse:
-    """The person stops working at this store. Their own store and
-    login are untouched; a session here ends on its next call."""
-    from api.Modules.Auth.Services.members import remove_member
-    actor = _gate(db, claims, "sa_users", "update")
-    store = _member_store(db, store_id)
-    row = _member_or_404(db, store_id, user_id)
-    target = db.get(User, user_id)
-    if target is not None:
-        _require_store_login_for_staff(actor, target)
-    remove_member(db, row)
-    _audit_and_commit(
-        db, actor, "remove_store_member",
-        target_id=str(store_id),
-        details=(
-            f"user {target.username if target else user_id} -x- store "
-            f"{store.slug}"
-        ),
-    )
     return _member_rows(db, store_id)
 
 

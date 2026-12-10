@@ -1,36 +1,10 @@
-/* Page-specific styles for AdminUserForm.tsx.
- *
- * Everything that maps to a shared primitive (page shell, card,
- * field, input, button, alert) goes through `components/ui`
- * instead — this file only holds what's truly specific to this
- * page's layout. See CLAUDE.md → "Forms" / "Inline styles".
- */
-
-.cardHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 1.25rem;
-  gap: 0.5rem;
-}
-
-.cardHeaderText {
-  font-weight: 600;
-  font-size: 0.98rem;
-  font-family: var(--db-font-display);
-}
-
-/* The R-2 custom-access matrix renders through the shared
- * components/PermissionMatrixTable — its styles live there. */
+/* Page-specific styles for AdminUserForm.tsx: the old login page,
+ * whose form is the shared components/LoginAccessForm (its styles
+ * live there). See CLAUDE.md -> "Forms" / "Inline styles". */
 
 /* Who the login is, and where the rest of the person is edited. */
 .profileNote {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--db-border);
-  border-radius: 0.75rem;
-  background: var(--db-fill-subtle);
-  overflow-wrap: anywhere;
 }

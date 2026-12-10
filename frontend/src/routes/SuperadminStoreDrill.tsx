@@ -7,13 +7,12 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   compStore, creditStore, emailStore, endComp, extendTrial, freezeStore,
   toggleStoreActive, unfreezeStore, useStoreFeatures,
-  changeStoreMemberRole, removeStoreMember, storeMembersKey,
+  storeMembersKey,
   useStoreMembers, assignStoreRole, createStoreRole, deleteStoreRole,
   storeRolesKey, updateStoreRole, useStoreRoles, unassignStoreRole,
   deleteStoreUser, cancelStoreInvite, sendStoreInvite, storeInvitesKey,
   useSuperadminStoreInvites,
   type StoreFeatureRow, type StoreRole,
-  type SuperadminStoreMemberRow,
 } from "../api/superadmin";
 import { roleLabel } from "../api/roles";
 import { billingCycleLabel, planLabel, planTone } from "../api/billing";
@@ -21,7 +20,6 @@ import { RolePill } from "../components/RolePill";
 import { clearStoreOverride, setStoreOverride } from "../api/featureFlags";
 import { canDo } from "../lib/access";
 import { startImpersonation } from "../lib/impersonation";
-import { choiceFromPick, pickFromChoice, type RolePick } from "../lib/rolePick";
 import { againBody, type StoreInviteRow } from "../api/invites";
 import { InviteModal } from "../components/InviteModal";
 import { InviteTable } from "../components/StoreInvites";
@@ -946,14 +944,13 @@ function StoreRolesTab({ storeId, team }: { storeId: number; team: TeamRow[] }) 
   }
 
   // Who holds a role, by name: the store's own logins, then people
-  // from other stores with the store they come from.
+  // who also work at another store (where else is not shown, owner
+  // 2026-12-10).
   const holdersOf = (roleId: number): string[] => [
     ...team.filter((u) => u.store_role_id === roleId)
       .map((u) => u.full_name || u.username),
     ...(members.data?.rows ?? []).filter((m) => m.store_role_id === roleId)
-      .map((m) => t("saDrill.holderFrom", {
-        name: m.full_name || m.username, store: m.home_store_name,
-      })),
+      .map((m) => m.full_name || m.username),
   ];
   const roleList = roles.data?.roles ?? [];
   return (
@@ -1309,9 +1306,6 @@ function StoreUsersTab({ storeId, team, signInBusy, onSignInAs }: {
         />
       </Accordion>
 
-      {canDo("sa_users.read") && (
-        <StoreMembersSection storeId={storeId} roleList={roleList} />
-      )}
       {canDo("sa_users.read") && <StoreInvitesSection storeId={storeId} />}
       {inviting && (
         <InviteModal
@@ -1469,166 +1463,6 @@ function StoreRoleModal({
 /** People whose own store is elsewhere and who also work here. The
  *  role is the store's Admin or one of its saved roles, the same
  *  pick the store makes on its own Employees page. */
-function StoreMembersSection({ storeId, roleList }: {
-  storeId: number;
-  roleList: StoreRole[];
-}) {
-  const members = useStoreMembers(storeId);
-  const t = useT();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const toastApiError = useApiErrorToast();
-  const [busy, setBusy] = useState(false);
-  const [removing, setRemoving] =
-    useState<{ userId: number; name: string } | null>(null);
-  const [removeError, setRemoveError] = useState<string | null>(null);
-  const canEdit = canDo("sa_users.update");
-
-  function show(rows: SuperadminStoreMemberRow[]) {
-    qc.setQueryData(storeMembersKey(storeId), { rows });
-    // A member's saved role counts on the Roles tab.
-    void qc.invalidateQueries({ queryKey: storeRolesKey(storeId) });
-  }
-
-  async function changeRole(row: SuperadminStoreMemberRow, pick: RolePick) {
-    const choice = choiceFromPick(pick);
-    if (choice == null) return;
-    setBusy(true);
-    try {
-      show((await changeStoreMemberRole(storeId, row.user_id, choice)).rows);
-      toast({ message: t("saDrill.memberRoleChanged"), tone: "success" });
-    } catch (err) {
-      toastApiError(err, t("saDrill.memberRoleFailed"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function remove() {
-    if (removing == null) return;
-    setBusy(true); setRemoveError(null);
-    try {
-      show((await removeStoreMember(storeId, removing.userId)).rows);
-      toast({
-        message: t("saDrill.memberRemoved", { name: removing.name }),
-        tone: "success",
-      });
-      setRemoving(null);
-    } catch (err) {
-      setRemoveError(apiErrorMessage(err, t("saDrill.memberRemoveFailed")));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function roleCell(r: SuperadminStoreMemberRow) {
-    const name = r.full_name || r.username;
-    const pick = pickFromChoice({ role: r.role === "admin" ? "admin" : "employee", store_role_id: r.store_role_id });
-    if (!canEdit) {
-      return r.role === "admin"
-        ? <RolePill role="admin" />
-        : <Pill tone="neutral">{r.store_role_name || t("saDrill.noRole")}</Pill>;
-    }
-    // The member's own role stays listed even when the roles list
-    // could not be read (a staff login without Roles View).
-    const options = roleList.map((x) => ({ id: x.id, name: x.name }));
-    if (r.store_role_id != null && !options.some((x) => x.id === r.store_role_id)) {
-      options.push({ id: r.store_role_id, name: r.store_role_name });
-    }
-    return (
-      <div className={styles.roleCell}>
-        <Select
-          className={styles.roleSelect}
-          aria-label={t("saDrill.memberRoleOf", { name })}
-          value={pick}
-          disabled={busy}
-          onChange={(e) => { void changeRole(r, e.target.value as RolePick); }}
-        >
-          {pick === "" && <option value="">{t("userForm.chooseRole")}</option>}
-          <option value="admin">{roleLabel("admin")}</option>
-          {options.length > 0 && (
-            <optgroup label={t("userForm.yourRoles")}>
-              {options.map((x) => (
-                <option key={x.id} value={`saved:${x.id}`}>{x.name}</option>
-              ))}
-            </optgroup>
-          )}
-        </Select>
-      </div>
-    );
-  }
-
-  const columns: DataColumn<SuperadminStoreMemberRow>[] = [
-    {
-      key: "name", header: t("common.name"),
-      render: (r) => (
-        <div className={styles.personCell}>
-          <div className={styles.teamName}>{r.full_name || r.username}</div>
-          <div className={styles.teamMeta}>
-            {r.username} · {t("saDrill.memberFrom", { store: r.home_store_name })}
-          </div>
-        </div>
-      ),
-    },
-    { key: "role", header: t("employee.role"), render: roleCell },
-    {
-      key: "status", header: t("common.status"),
-      render: (r) => (
-        <Pill tone={r.is_active ? "accent" : "neutral"}>
-          {r.is_active ? t("common.active") : t("common.inactive")}
-        </Pill>
-      ),
-    },
-    {
-      key: "actions", header: "", label: "", align: "right",
-      render: (r) => (
-        <RowActions
-          title={r.full_name || r.username}
-          actions={[{
-            label: t("saDrill.memberRemove"),
-            tone: "danger", disabled: busy, perm: "sa_users.update",
-            onClick: () => {
-              setRemoveError(null);
-              setRemoving({ userId: r.user_id, name: r.full_name || r.username });
-            },
-          }]}
-        />
-      ),
-    },
-  ];
-
-  const rows = members.data?.rows;
-  return (
-    <Accordion
-      defaultOpen
-      title={t("saDrill.membersN", { count: fmtNumber(rows?.length ?? 0) })}
-      subtitle={t("saDrill.membersHint")}
-    >
-      <DataTable
-        columns={columns}
-        rows={rows}
-        rowKey={(r) => r.user_id}
-        isLoading={members.isLoading}
-        isError={members.isError}
-        error={members.error}
-        onRetry={() => { void members.refetch(); }}
-        emptyTitle={t("saDrill.noMembers")}
-      />
-      <ConfirmDialog
-        open={removing != null}
-        title={t("saDrill.memberRemoveTitle", { name: removing?.name ?? "" })}
-        message={t("saDrill.memberRemoveMsg")}
-        confirmLabel={t("saDrill.memberRemove")}
-        confirmTone="danger"
-        busy={busy}
-        error={removeError}
-        onConfirm={() => { void remove(); }}
-        onCancel={() => setRemoving(null)}
-      />
-    </Accordion>
-  );
-}
-
 
 /** The store's open invites, from the store or the platform, with
  *  Invite again and Cancel. Shown only while there is one. */
