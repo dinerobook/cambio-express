@@ -42,7 +42,7 @@ from api.Modules.Admin.Requests.invites import (
     InviteCreateRequest, StoreInviteListResponse, StoreInviteRow,
 )
 from api.Modules.Admin.Requests.roles import (
-    AssignRoleRequest, RoleCreateRequest, RoleUpdateRequest,
+    RoleCreateRequest, RoleUpdateRequest,
 )
 from api.Modules.Superadmin.Requests.responses import (
     SuperadminBillingOverviewResponse,
@@ -81,6 +81,7 @@ from api.Modules.Superadmin.Requests import (
     SuperadminStoreMemberListResponse,
     SuperadminStoreMemberRow,
     SuperadminStoreMemberUpdateRequest,
+    SuperadminStoreRoleRequest,
     SuperadminStoreCreateRequest,
     SuperadminStoreCreditRequest,
     SuperadminStoreCreditResponse,
@@ -1181,6 +1182,14 @@ def store_member_update_route(
     if target is not None:
         _require_store_login_for_staff(actor, target)
     old = str(row.role or "")
+    if old == "admin" and body.role != "admin":
+        from api.Modules.Auth.Services.members import is_last_admin
+        if is_last_admin(db, store_id, int(user_id)):
+            raise HTTPException(
+                status_code=409,
+                detail="A store must keep at least one Admin. Make "
+                       "someone else Admin first.",
+            )
     saved = None
     if body.role == "employee":
         if body.store_role_id is None:
@@ -2241,18 +2250,26 @@ def superadmin_delete_store_role_route(
     responses={200: {"model": SuperadminStoreRoleAssignResponse}},
 )
 def superadmin_assign_store_role_route(
-    body: AssignRoleRequest,
+    body: SuperadminStoreRoleRequest,
     store_id: int = Path(..., ge=1),
     user_id: int = Path(..., ge=1),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """Give one of the store's Employees a saved role, or take a role
-    away from anyone of the store (``role_id: null``; their access
-    stays as it is). Only an Employee is given one: the Admin holds
-    every box of the store's modules and an Accountant's access is
-    fixed. A role the store itself gave its Admin can still be taken
-    off here, so it never blocks deleting the role."""
+    """What one of the store's own logins holds there.
+
+    * ``role: admin``: they become the store's Admin (owner,
+      2026-12-09: "admin ka bhi role dikhao"); a saved role or grid
+      they carried goes, the Admin follows the store's modules.
+    * ``role: employee`` + ``role_id``: one of the store's saved
+      roles. An Admin who gets one stops being an Admin ("kisi ko
+      admin se hatana bhi ho"), but never the store's last ("ek admin
+      hona zaruri ha"): that is a 409.
+    * no ``role``: ``role_id`` gives an Employee a saved role,
+      ``null`` takes a saved role off anyone (their access stays), so
+      a role never blocks its own deletion.
+
+    Every change ends the person's sessions and is audited."""
     sa = _gate(db, claims, "sa_store_permissions", "update")
     store = _store_or_404(db, store_id)
     from api.Modules.Tenancy.Models import User as _User
@@ -2262,7 +2279,25 @@ def superadmin_assign_store_role_route(
         or user.store_id != store_id
     ):
         raise HTTPException(status_code=404, detail="User not found")
-    if body.role_id is not None and (user.role or "") != "employee":
+    if body.role == "admin":
+        return _make_store_admin(db, sa, store, user)
+    if body.role == "employee":
+        if body.role_id is None:
+            raise HTTPException(
+                status_code=422,
+                detail={"message": "Choose a role.",
+                        "field_errors": {"role": "Choose a role."}},
+            )
+        if (user.role or "") == "admin":
+            from api.Modules.Auth.Services.members import is_last_admin
+            if is_last_admin(db, store_id, int(user.id)):
+                raise HTTPException(
+                    status_code=409,
+                    detail="A store must keep at least one Admin. Make "
+                           "someone else Admin first.",
+                )
+            user.role = "employee"
+    elif body.role_id is not None and (user.role or "") != "employee":
         raise HTTPException(
             status_code=422, detail="Only an Employee can be given a role.",
         )
@@ -2284,6 +2319,29 @@ def superadmin_assign_store_role_route(
         "user_id": int(user.id),
         "store_role_id": user.store_role_id,
         "store_role_name": role.name if role is not None else None,
+    }
+
+
+def _make_store_admin(db: Session, sa: Any, store: Any, user: Any) -> dict[str, Any]:
+    """The store's own login becomes its Admin: the Admin holds every
+    box of the store's modules, so a saved role or grid they carried
+    goes (a later move back starts from the role given then)."""
+    from api.Core.Permissions import clear_user_permissions
+    from api.Modules.Admin.Services.roles import detach_member
+    was = str(user.role or "")
+    if was != "admin":
+        user.role = "admin"
+        clear_user_permissions(int(store.id), int(user.id), session=db)
+        detach_member(db, user)
+        revoke_refresh_tokens(db, user_id=user.id)
+        _audit_and_commit(
+            db, sa, "assign_store_role", target_id=str(store.id),
+            details=f"made {user.username!r} an Admin at store '{store.name}' (was {was})",
+        )
+    return {
+        "user_id": int(user.id),
+        "store_role_id": user.store_role_id,
+        "store_role_name": None,
     }
 
 

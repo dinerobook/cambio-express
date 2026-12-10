@@ -10,6 +10,8 @@ import {
   againBody, cancelInvite, sendInvite, useStoreInvites, type StoreInviteRow,
 } from "../api/invites";
 import { canDo } from "../lib/access";
+import { updateAdminUser } from "../api/admin";
+import { MIN_PASSWORD } from "../lib/loginFields";
 import { choiceFromPick, type RolePick } from "../lib/rolePick";
 import { StoreRolePicker } from "../components/StoreRolePicker";
 import { InviteTable } from "../components/StoreInvites";
@@ -17,7 +19,7 @@ import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { accountTypeLabel } from "../lib/permissions";
 import {
-  Alert, Button, ButtonLink, Card, ConfirmDialog, ErrorState, Field,
+  Alert, Button, ButtonLink, Card, ConfirmDialog, ErrorState, Field, Input,
   FormActions, Loading, PageHeader, PageShell, Pill, Section, Select,
   TabsBar, TabsButton, useToast,
 } from "../components/ui";
@@ -126,7 +128,13 @@ export default function EmployeeForm() {
     setBaseline(hydrated);
   }, [existing]);
 
-  const isDirty = JSON.stringify(draft) !== JSON.stringify(baseline);
+  // A new password for the person's login, on the Profile card
+  // (owner, 2026-12-09); blank keeps theirs.
+  const [password, setPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const canSetPassword = existing?.login != null
+    && existing.login.can_manage !== false && canDo("users.update");
+  const isDirty = JSON.stringify(draft) !== JSON.stringify(baseline) || password !== "";
   const guard = useUnsavedGuard(isDirty && !busy, {
     message: t("employee.unsavedMessage"),
   });
@@ -152,6 +160,12 @@ export default function EmployeeForm() {
       return;
     }
     setNameError(null);
+    if (password && password.length < MIN_PASSWORD) {
+      setPasswordError(t("employee.passwordShort", { n: String(MIN_PASSWORD) }));
+      goTab("profile");
+      return;
+    }
+    setPasswordError(null);
     const badAddress = draftAddressErrors(draft);
     setAddressErrors(badAddress);
     if (Object.keys(badAddress).length) {
@@ -175,6 +189,10 @@ export default function EmployeeForm() {
       if (draft.date_of_birth) body.date_of_birth = draft.date_of_birth;
       else body.clear_date_of_birth = true;
       await updateEmployee(empId, body);
+      if (password && existing?.login) {
+        await updateAdminUser(existing.login.user_id, { password });
+        setPassword("");
+      }
       toast({ message: t("employee.updated"), tone: "success" });
       refresh();
       guard.proceed(() => navigate("/employees"));
@@ -319,6 +337,23 @@ export default function EmployeeForm() {
               }}
               showActive
             />
+            {canSetPassword && (
+              <Field
+                label={t("employee.newPassword")}
+                error={passwordError ?? undefined}
+                hint={t("employee.newPasswordHint", { n: String(MIN_PASSWORD) })}
+              >
+                <Input
+                  type="password" autoComplete="new-password" maxLength={128}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (passwordError) setPasswordError(null);
+                  }}
+                  disabled={busy}
+                />
+              </Field>
+            )}
           </Card>
         )}
 
