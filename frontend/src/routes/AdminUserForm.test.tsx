@@ -26,6 +26,7 @@ function routes(extra: Record<string, MockHandler> = {}) {
       body: { roles: [], editable_roles: [], resources: [], actions: [], matrix: {}, has_overrides: [] },
     },
     "GET /api/v2/admin/users/9": { body: { user: LUIS } },
+    "GET /api/v2/admin/employees": { body: { rows: [], login_only: [] } },
     "GET /api/v2/admin/users/9/permissions": {
       body: { matrix: {}, has_overrides: false, resources: [], actions: [] },
     },
@@ -48,21 +49,39 @@ const renderEdit = () => renderRouteWithGuard(<AdminUserForm />, {
 });
 
 describe("AdminUserForm — a login's page", () => {
-  it("saves and returns to Employees without asking", async () => {
+  it("shows the sign-in and only the role and active: the rest is on the person's page", async () => {
+    mockFetch(routes({
+      "GET /api/v2/admin/employees": { body: { rows: [{
+        id: 12, name: "Luis Paz", login: { user_id: 9 },
+      }], login_only: [] } },
+    }));
+    renderEdit();
+    expect(await screen.findByText("luis@example.com")).toBeInTheDocument();
+    // Owner, 2026-12-09: the two pages showed the same fields.
+    for (const label of [/^Full name/, /^Email/, /^Phone/, /^New password/, /^Address line 1/]) {
+      expect(screen.queryByLabelText(label)).toBeNull();
+    }
+    expect(screen.getByLabelText(/^Role/)).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Luis Paz's employee page" }))
+      .toHaveAttribute("href", "/employees/12/edit");
+  });
+
+  it("saves the account active switch and returns to Employees without asking", async () => {
     const calls = mockFetch(routes({
-      "PATCH /api/v2/admin/users/9": { body: { ...LUIS, full_name: "Luis P. Paz" } },
+      "PATCH /api/v2/admin/users/9": { body: { ...LUIS, is_active: false } },
     }));
     const user = userEvent.setup();
     renderEdit();
-    const name = await screen.findByDisplayValue("Luis Paz");
-    await user.clear(name);
-    await user.type(name, "Luis P. Paz");
+    const active = await screen.findByRole("checkbox", { name: "Account is active" });
+    await user.click(active);
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Navigated to /employees")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Leave" })).toBeNull();
     const body = callsTo(calls, "PATCH /api/v2/admin/users/9")[0].body as Record<string, unknown>;
-    expect(body).toMatchObject({ full_name: "Luis P. Paz", role: "employee" });
+    expect(body).toMatchObject({ role: "employee", is_active: false });
+    expect(body).not.toHaveProperty("full_name");
+    expect(body).not.toHaveProperty("password");
   });
 
   it("keeps the form and shows the server's refusal", async () => {
@@ -71,11 +90,10 @@ describe("AdminUserForm — a login's page", () => {
     }));
     const user = userEvent.setup();
     renderEdit();
-    const name = await screen.findByDisplayValue("Luis Paz");
-    await user.type(name, " Jr");
+    await user.click(await screen.findByRole("checkbox", { name: "Account is active" }));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Try again later.")).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Full name/)).toHaveValue("Luis Paz Jr");
+    expect(screen.getByRole("checkbox", { name: "Account is active" })).not.toBeChecked();
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
   });
 
@@ -83,10 +101,10 @@ describe("AdminUserForm — a login's page", () => {
     mockFetch(routes());
     const user = userEvent.setup();
     const { router } = renderEdit();
-    await user.type(await screen.findByDisplayValue("Luis Paz"), "!");
+    await user.click(await screen.findByRole("checkbox", { name: "Account is active" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     await user.click(await screen.findByRole("button", { name: "Keep editing" }));
-    expect(screen.getByLabelText(/^Full name/)).toHaveValue("Luis Paz!");
+    expect(screen.getByRole("checkbox", { name: "Account is active" })).not.toBeChecked();
     act(() => { void router.navigate("/dashboard"); });
     await user.click(await screen.findByRole("button", { name: "Leave" }));
     expect(await screen.findByText("Navigated to /dashboard")).toBeInTheDocument();
@@ -107,7 +125,7 @@ describe("AdminUserForm in Spanish", () => {
       "GET /api/v2/admin/users/9": { body: { user: { ...LUIS, store_role_name: "Cajero" } } },
     }));
     renderEdit();
-    expect(await screen.findByDisplayValue("Luis Paz")).toBeInTheDocument();
+    expect(await screen.findByText("luis@example.com")).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Administrador (acceso total)" })).toHaveValue("admin");
     expect(await screen.findByRole("group", { name: "Roles de esta tienda" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["userForm.", "loginFields.", "common.", "role."])).toEqual([]);
@@ -131,7 +149,7 @@ describe("AdminUserForm — the store's only Admin", () => {
     renderRouteWithGuard(<AdminUserForm />, {
       path: "/admin/users/:uid/edit", at: "/admin/users/7/edit",
     });
-    expect(await screen.findByDisplayValue("Boss")).toBeInTheDocument();
+    expect(await screen.findByText("boss@x.com")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Role/)).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: "Account is active" })).toBeDisabled();
     expect(screen.getAllByText(/This is the store's only Admin\./).length)

@@ -157,6 +157,20 @@ class SuperadminStoreMemberListResponse(BaseModel):
     rows: list[SuperadminStoreMemberRow]
 
 
+class SuperadminStoreRoleRequest(BaseModel):
+    """PUT body for /superadmin/stores/{id}/users/{uid}/role: what one
+    of the store's own logins holds there (owner, 2026-12-09: Admin
+    in the picker too). ``role: admin`` makes them the store's Admin;
+    ``role: employee`` with ``role_id`` gives one of the store's saved
+    roles (an Admin who gets one stops being an Admin, never the
+    store's last); no ``role`` keeps the old meaning: ``role_id`` for
+    an Employee, ``null`` takes their saved role off."""
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["admin", "employee"] | None = None
+    role_id: int | None = Field(None, ge=1)
+
+
 class SuperadminStoreMemberUpdateRequest(BaseModel):
     """PATCH body for /superadmin/stores/{id}/members/{user_id}: the
     store's Admin, or an employee holding one of the store's saved

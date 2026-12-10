@@ -213,6 +213,7 @@ describe("giving a login the Accountant role", () => {
       "POST /api/v2/auth/refresh": { status: 401, body: {} },
       "PATCH /api/v2/admin/users/31": { body: PAT },
       "PUT /api/v2/admin/users/31/role": { body: { user_id: 31, store_role_id: 7, store_role_name: "Accountant" } },
+      "GET /api/v2/admin/employees": { body: { rows: [], login_only: [] } },
     };
   }
   const renderPat = () => renderRouteWithGuard(<AdminUserForm />, {
@@ -223,7 +224,7 @@ describe("giving a login the Accountant role", () => {
     const calls = mockFetch(routes(["admin", "employee"]));
     const user = userEvent.setup();
     renderPat();
-    await screen.findByDisplayValue("Pat Books");
+    await screen.findByText("cpa@example.com");
     const picker = screen.getByLabelText(/^Role/);
     await screen.findByRole("option", { name: "Accountant" });
     await user.selectOptions(picker, "saved:7");

@@ -668,28 +668,51 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
     expect(await screen.findByText("Role Night shift deleted.")).toBeInTheDocument();
   });
 
-  it("gives an Employee a role and takes it away; an Admin has no picker", async () => {
+  it("gives a saved role, makes someone Admin, and takes a role away", async () => {
+    // Owner, 2026-12-09: "admin ka bhi role dikhao".
     assignStoreRole
       .mockResolvedValueOnce({ user_id: 43, store_role_id: 4, store_role_name: "Night shift" })
+      .mockResolvedValueOnce({ user_id: 43, store_role_id: null, store_role_name: null })
       .mockResolvedValueOnce({ user_id: 44, store_role_id: null, store_role_name: null });
     renderPage("/superadmin/stores/7?tab=users");
     await usersWithRoles();
-    expect(screen.queryByLabelText("Role for Maria Lopez")).toBeNull();
-    expect(within(personRow("Maria Lopez")).queryByRole("combobox")).toBeNull();
+    const maria = screen.getByLabelText("Role for Maria Lopez");
+    expect(maria).toHaveValue("admin");
+    expect([...(maria as HTMLSelectElement).options].map((o) => o.textContent))
+      .toEqual(["Admin", "Cashier", "Night shift"]);
 
     const luis = screen.getByLabelText("Role for Luis Perez");
     expect(luis).toHaveValue("");
     expect([...(luis as HTMLSelectElement).options].map((o) => o.textContent))
-      .toEqual(["No role", "Cashier", "Night shift"]);
-    await userEvent.selectOptions(luis, "4");
-    await waitFor(() => expect(assignStoreRole).toHaveBeenCalledWith(7, 43, 4));
+      .toEqual(["No role", "Admin", "Cashier", "Night shift"]);
+    await userEvent.selectOptions(luis, "saved:4");
+    await waitFor(() => expect(assignStoreRole).toHaveBeenCalledWith(
+      7, 43, { role: "employee", role_id: 4 },
+    ));
     expect(await screen.findByText("Luis Perez now has the role Night shift.")).toBeInTheDocument();
+    await userEvent.selectOptions(luis, "admin");
+    await waitFor(() => expect(assignStoreRole).toHaveBeenCalledWith(7, 43, { role: "admin" }));
+    expect(await screen.findByText("Luis Perez is now an Admin of this store.")).toBeInTheDocument();
 
     const ana = screen.getByLabelText("Role for Ana Diaz");
-    expect(ana).toHaveValue("3");
+    expect(ana).toHaveValue("saved:3");
     await userEvent.selectOptions(ana, "");
-    await waitFor(() => expect(assignStoreRole).toHaveBeenCalledWith(7, 44, null));
+    await waitFor(() => expect(assignStoreRole).toHaveBeenCalledWith(7, 44, { role_id: null }));
     expect(await screen.findByText(/Ana Diaz has no role now/)).toBeInTheDocument();
+  });
+
+  it("taking Admin from the store's only Admin shows the server's refusal", async () => {
+    const { ApiError } = await import("../lib/api");
+    assignStoreRole.mockRejectedValue(new ApiError(
+      409, "A store must keep at least one Admin. Make someone else Admin first.", null,
+    ));
+    renderPage("/superadmin/stores/7?tab=users");
+    await usersWithRoles();
+    await userEvent.selectOptions(screen.getByLabelText("Role for Maria Lopez"), "saved:3");
+    await waitFor(() => expect(assignStoreRole).toHaveBeenCalledWith(
+      7, MARIA.id, { role: "employee", role_id: 3 },
+    ));
+    expect(await screen.findByText(/A store must keep at least one Admin/)).toBeInTheDocument();
   });
 
   it("a held role is unassigned first: its Delete waits, Unassign names who has it", async () => {
@@ -724,16 +747,16 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
     expect(await screen.findByText("Luis Perez deleted.")).toBeInTheDocument();
   });
 
-  it("a role the store gave its Admin can be taken off, never given", async () => {
+  it("a role the store once gave its Admin shows and can be taken off", async () => {
     teamRows = [{ ...MARIA, store_role_id: 3, store_role_name: "Cashier" }, LUIS];
     assignStoreRole.mockResolvedValue({ user_id: MARIA.id, store_role_id: null, store_role_name: null });
     renderPage("/superadmin/stores/7?tab=users");
     await usersWithRoles();
     const row = personRow("Maria Lopez");
-    expect(within(row).queryByRole("combobox")).toBeNull();
-    expect(within(row).getByText("Cashier")).toBeInTheDocument();
+    expect(within(row).getByRole("combobox")).toHaveValue("admin");
+    expect(within(row).getByText("Cashier", { selector: "span" })).toBeInTheDocument();
     await userEvent.click(within(row).getByRole("button", { name: "Remove role" }));
-    await waitFor(() => expect(assignStoreRole).toHaveBeenCalledWith(7, MARIA.id, null));
+    await waitFor(() => expect(assignStoreRole).toHaveBeenCalledWith(7, MARIA.id, { role_id: null }));
   });
 });
 

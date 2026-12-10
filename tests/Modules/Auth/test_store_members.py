@@ -194,6 +194,8 @@ def test_removing_the_member_row_ends_that_store_at_once(
 def test_changing_the_role_there_ends_the_old_token(client, test_store_id):
     other = _make_store("member-role", "Role Store")
     uid = _make_login(test_store_id, "lucia@x.com")
+    # The store has its own Admin, so the member is not its last.
+    _make_login(other, "boss-role@x.com", role="admin")
     sa = login_superadmin(client)
     assert _add(client, sa, other, "lucia@x.com", role="admin").status_code == 201
     home = login_employee(client, test_store_id, "lucia@x.com")
@@ -231,6 +233,7 @@ def test_the_superadmin_gives_a_member_a_saved_role_or_admin(
     )
     other = _make_store("member-saved", "Saved Store")
     stranger = _make_store("member-saved-x", "Stranger Store")
+    _make_login(other, "boss-saved@x.com", role="admin")
     uid = _make_login(test_store_id, "nora@x.com")
     sa = login_superadmin(client)
     assert _add(client, sa, other, "nora@x.com", role="admin").status_code == 201
@@ -414,3 +417,21 @@ def test_signed_in_as_a_member_the_switch_keeps_the_impersonation(
     assert client.get("/api/v2/auth/session-status",
                       headers=_h(switched.json()["access_token"]),
                       ).json()["impersonation"] is not None
+
+
+def test_the_last_admin_of_a_store_keeps_admin_as_a_member(client, test_store_id):
+    """Owner, 2026-12-09: "ek admin hona zaruri ha". A member who is the
+    store's only Admin cannot be moved to another role."""
+    from api.Modules.Admin.Services.roles import create_role
+    other = _make_store("member-last", "Last Store")
+    uid = _make_login(test_store_id, "only@x.com")
+    sa = login_superadmin(client)
+    assert _add(client, sa, other, "only@x.com", role="admin").status_code == 201
+    with db_session():
+        rid = create_role(db.session, other, name="Teller",
+                          matrix={"reports": {"read": True}}, created_by=None).id
+        db.session.commit()
+    r = client.patch(f"/api/v2/superadmin/stores/{other}/members/{uid}",
+                     headers=_h(sa), json={"role": "employee", "store_role_id": rid})
+    assert r.status_code == 409
+    assert "at least one Admin" in r.json()["detail"]

@@ -1116,6 +1116,18 @@ function RoleBoxes({ matrix }: { matrix: StoreRole["matrix"] }) {
 // "Store members"). The superadmin never ADDS anyone: a store's
 // people are made or invited by its own Admin (owner, 2026-12-06).
 
+/** An own login the picker can move: the store's Admin or one of its
+ *  Employees (a leftover accountant login keeps its pill). */
+function pickable(u: TeamRow): boolean {
+  return u.role === "admin" || u.role === "employee";
+}
+
+/** The picker's value for an own login. */
+function pickOf(u: TeamRow): string {
+  if (u.role === "admin") return "admin";
+  return u.store_role_id != null ? `saved:${u.store_role_id}` : "";
+}
+
 function StoreUsersTab({ storeId, team, signInBusy, onSignInAs }: {
   storeId: number;
   team: TeamRow[];
@@ -1144,17 +1156,24 @@ function StoreUsersTab({ storeId, team, signInBusy, onSignInAs }: {
     void qc.invalidateQueries({ queryKey: ["superadmin", "store-drill", storeId] });
   }
 
+  // The picker's value: "admin", `saved:<id>`, or "" (no saved role).
   async function giveRole(user: TeamRow, value: string) {
-    const roleId = value ? Number(value) : null;
+    const body = value === "admin"
+      ? { role: "admin" as const }
+      : value.startsWith("saved:")
+        ? { role: "employee" as const, role_id: Number(value.slice("saved:".length)) }
+        : { role_id: null };
     setBusyUser(user.id);
     try {
-      const res = await assignStoreRole(storeId, user.id, roleId);
+      const res = await assignStoreRole(storeId, user.id, body);
       refresh();
       const name = user.full_name || user.username;
       toast({
-        message: res.store_role_name
-          ? t("saDrill.roleGiven", { name, role: res.store_role_name })
-          : t("saDrill.roleTaken", { name }),
+        message: value === "admin"
+          ? t("saDrill.madeAdmin", { name })
+          : res.store_role_name
+            ? t("saDrill.roleGiven", { name, role: res.store_role_name })
+            : t("saDrill.roleTaken", { name }),
         tone: "success",
       });
     } catch (e) {
@@ -1196,30 +1215,35 @@ function StoreUsersTab({ storeId, team, signInBusy, onSignInAs }: {
       key: "role", header: t("employee.role"),
       render: (u) => (
         <div className={styles.roleCell}>
-          {/* An Employee's role is the saved one in the picker; the
-              account type pill would only repeat it. */}
-          {!(canRead && canEdit && u.role === "employee") && <RolePill role={u.role} />}
-          {canRead && u.role === "employee" && (
-            canEdit ? (
-              <Select
-                className={styles.roleSelect}
-                aria-label={t("saDrill.roleFor", { name: u.full_name || u.username })}
-                value={u.store_role_id != null ? String(u.store_role_id) : ""}
-                disabled={busyUser === u.id || roles.isLoading || roles.isError}
-                onChange={(e) => { void giveRole(u, e.target.value); }}
-              >
-                <option value="">{t("saDrill.noRole")}</option>
-                {roleList.map((r) => (
-                  <option key={r.id} value={r.id}>{r.name}</option>
-                ))}
-              </Select>
-            ) : (
-              u.store_role_name && <Pill tone="neutral">{u.store_role_name}</Pill>
-            )
+          {/* ONE picker (owner, 2026-12-09): the store's Admin or one
+              of its roles, so the platform makes someone Admin or
+              takes Admin away ("ek admin hona zaruri ha": the server
+              refuses the last one). */}
+          {!(canRead && canEdit && pickable(u)) && <RolePill role={u.role} />}
+          {canRead && canEdit && pickable(u) ? (
+            <Select
+              className={styles.roleSelect}
+              aria-label={t("saDrill.roleFor", { name: u.full_name || u.username })}
+              value={pickOf(u)}
+              disabled={busyUser === u.id || roles.isLoading || roles.isError}
+              onChange={(e) => { void giveRole(u, e.target.value); }}
+            >
+              {u.role === "employee" && <option value="">{t("saDrill.noRole")}</option>}
+              <option value="admin">{roleLabel("admin")}</option>
+              {roleList.length > 0 && (
+                <optgroup label={t("userForm.yourRoles")}>
+                  {roleList.map((r) => (
+                    <option key={r.id} value={`saved:${r.id}`}>{r.name}</option>
+                  ))}
+                </optgroup>
+              )}
+            </Select>
+          ) : (
+            u.store_role_name && <Pill tone="neutral">{u.store_role_name}</Pill>
           )}
-          {/* A role the store gave someone who is not an Employee
-              (its Admin) shows, and can be taken off below. */}
-          {u.role !== "employee" && u.store_role_name && (
+          {/* A role the store once gave its Admin shows; Remove role
+              takes it off. */}
+          {canRead && canEdit && u.role === "admin" && u.store_role_name && (
             <Pill tone="neutral">{u.store_role_name}</Pill>
           )}
         </div>
