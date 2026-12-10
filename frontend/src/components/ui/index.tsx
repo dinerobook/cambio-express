@@ -73,6 +73,7 @@ export { TableStates } from "./TableStates";
 export { Empty, EmptyState } from "./Empty";
 export { ErrorState } from "./ErrorState";
 export { Loading } from "./Loading";
+export { InfoList, InfoRow } from "./InfoList";
 export { PageSkeleton } from "./PageSkeleton";
 export { Pager } from "./Pager";
 export {

@@ -146,13 +146,6 @@
   border-radius: 0.5rem;
 }
 
-.infoRow {
-  display: flex;
-  justify-content: space-between;
-  padding: 0.4rem 0;
-  border-bottom: 1px solid var(--db-border-subtle);
-}
-
 .monoSm {
   font-family: var(--db-font-mono);
   font-size: 0.85rem;

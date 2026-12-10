@@ -39,6 +39,7 @@ import {
   PageShell, SectionTitle, Select, space, Switch, TabsBar, TabsLink,
   useToast,
   PasswordInput, PasswordRules,
+  InfoList, InfoRow,
 } from "../components/ui";
 import styles from "./Settings.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -357,14 +358,16 @@ function ProfileCard() {
 
         <hr className={styles.profileHr} />
 
-        <div className={styles.profileReadOnlyGrid}>
+        {/* What the person cannot change here: facts, not disabled
+            boxes (PaceUI study, owner 2026-12-09). */}
+        <InfoList>
           {!loginIsEmail && (
-            <ProfileReadOnly label={t("profile.username")} value={data.username} />
+            <InfoRow label={t("profile.username")} value={data.username || "—"} mono />
           )}
-          <ProfileReadOnly label={t("employee.role")} value={roleLabel(data.role)} />
-          <ProfileReadOnly label={t("profile.memberSince")} value={memberSince} />
-          <ProfileReadOnly label={t("profile.lastSignIn")} value={lastLogin} />
-        </div>
+          <InfoRow label={t("employee.role")} value={roleLabel(data.role) || "—"} />
+          <InfoRow label={t("profile.memberSince")} value={memberSince || "—"} mono />
+          <InfoRow label={t("profile.lastSignIn")} value={lastLogin || "—"} mono />
+        </InfoList>
 
         <FormActions guard={guard}>
           <Button type="submit" busy={busy} disabled={busy || !isDirty}>
@@ -373,17 +376,6 @@ function ProfileCard() {
         </FormActions>
       </form>
     </Card>
-  );
-}
-
-function ProfileReadOnly({ label, value }: { label: string; value: string }) {
-  return (
-    <Field label={label}>
-      <Input
-        type="text" disabled value={value || "—"}
-        style={{ opacity: 0.7, cursor: "not-allowed" }}
-      />
-    </Field>
   );
 }
 

@@ -10,7 +10,7 @@ import {
 import { apiErrorMessage } from "../lib/api";
 import { AppLink,
   Alert, Button, ButtonLink, Card, ConfirmDialog, ErrorState, Loading,
-  Pill, Empty, SectionTitle,
+  Pill, Empty, SectionTitle, InfoList, InfoRow,
 } from "../components/ui";
 import styles from "./AdminSubscription.module.css";
 import { t as translate, tn, tNodes, useT } from "../i18n";
@@ -155,6 +155,7 @@ export default function AdminSubscription() {
 
         <Card>
           <h3 className={styles.cardH3}>{t("adminSub.account")}</h3>
+          <InfoList>
           <InfoRow label={t("adminSub.store")} value={store.name || "—"} />
           <InfoRow label={t("adminSub.billingEmail")} value={store.email || "—"} />
           <InfoRow
@@ -167,7 +168,8 @@ export default function AdminSubscription() {
             value={store.stripe_subscription_id || "—"}
             mono
           />
-          <InfoRow label={t("adminSub.activeAddons")} value={String(data.active_addon_count)} />
+          <InfoRow label={t("adminSub.activeAddons")} value={String(data.active_addon_count)} mono />
+          </InfoList>
         </Card>
       </div>
 
@@ -259,17 +261,6 @@ export default function AdminSubscription() {
         onConfirm={() => handlePortal("cancel")}
         onCancel={() => setShowCancel(false)}
       />
-    </div>
-  );
-}
-
-function InfoRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
-  return (
-    <div className={styles.infoRow}>
-      <span className={styles.muted}>{label}</span>
-      <span className={mono ? styles.monoSm : undefined}>
-        {value}
-      </span>
     </div>
   );
 }
