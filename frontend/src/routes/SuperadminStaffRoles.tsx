@@ -10,7 +10,7 @@ import {
   PageHeader, PageShell, Pill, RowActions, useToast,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { UsersTabs } from "../components/UsersTabs";
+import { TeamTabs } from "../components/TeamTabs";
 import { apiErrorMessage } from "../lib/api";
 import { fmtNumber } from "../lib/formatters";
 import { useT } from "../i18n";
@@ -40,8 +40,8 @@ export default function SuperadminStaffRoles() {
   const head = (
     <>
       <PageCrumbs />
-      <PageHeader title={navWord("Users")} subtitle={t("staffRoles.subtitle")} actions={newButton} />
-      <UsersTabs />
+      <PageHeader title={navWord("Team")} subtitle={t("staffRoles.subtitle")} actions={newButton} />
+      <TeamTabs />
     </>
   );
 

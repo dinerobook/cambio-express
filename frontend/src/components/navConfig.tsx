@@ -219,6 +219,9 @@ export const NAV: NavGroup[] = [
     roles: ["superadmin", "staff"],
     icon: iconPlatform(),
     items: [
+      // Users (store logins) sits above Stores (owner, 2026-12-09:
+      // "user ka tab ha usko customer k ander dal do store k uper").
+      { to: "/superadmin/users",   label: "Users",   icon: iconCustomers(), desc: "Every store's logins." },
       { to: "/superadmin/stores",  label: "Stores",  icon: iconPlatform(), desc: "Every store on the platform." },
     ],
   },
@@ -269,10 +272,6 @@ export const NAV: NavGroup[] = [
         icon: iconClock(),
         desc: "PINs employees use to punch.",
       },
-      // One Users page (owner, 2026-12-05): store logins, the team and
-      // the team's roles are its tabs (UsersTabs). Someone who may not
-      // open the store logins lands on the first tab they may.
-      { to: "/superadmin/users",       label: "Users",              roles: ["superadmin", "staff"], alt: ["/superadmin/staff", "/superadmin/staff/roles"], also: ["/superadmin/staff"], icon: iconCustomers(), desc: "Store logins, your team and what each may do." },
     ],
   },
   {
@@ -406,6 +405,10 @@ export const NAV: NavGroup[] = [
     roles: ["superadmin", "staff"],
     icon: iconSystem(),
     items: [
+      // The platform's own people (owner, 2026-12-09: "system k ander
+      // team ka bana do tab"): Team and Team roles are the page's two
+      // tabs (TeamTabs). Someone with only Team roles lands on it.
+      { to: "/superadmin/staff",         label: "Team",          alt: ["/superadmin/staff/roles"], also: ["/superadmin/staff/roles"], icon: iconShield(), desc: "Your team and what each role may do." },
       { to: "/superadmin/tickets",       label: "Tickets",       icon: iconSupport(),     desc: "Support tickets from stores." },
       { to: "/superadmin/audit-log",     label: "Audit log",     icon: iconAudit(),       desc: "Who did what on the platform." },
       { to: "/superadmin/announcements", label: "Announcements", icon: iconBanner(),      desc: "Banners and emails to stores." },

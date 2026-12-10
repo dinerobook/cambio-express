@@ -72,6 +72,7 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "Transactions": "Transacciones",
   "Transfers": "Envíos",
   "Users": "Usuarios",
+  "Team": "Equipo",
 };
 
 /** A NAV title or label in the current language. */

@@ -3,12 +3,13 @@
 > Loaded automatically when Claude reads a file in this folder. The
 > SPA side is `frontend/src/routes/SuperadminStaff.tsx`,
 > `SuperadminStaffRoles.tsx`, `SuperadminStaffRoleEdit.tsx` and
-> `frontend/src/api/staff.ts`. Staff and their roles are two tabs of
-> the superadmin's ONE Users page (owner, 2026-12-05): Stores
-> (`/superadmin/users`, store logins only), Team (`/superadmin/staff`)
-> and Team roles (`/superadmin/staff/roles`), one tab bar
-> (`components/UsersTabs.tsx`), one sidebar item. Never a second page
-> or sidebar item for the team. This is an auth change: read
+> `frontend/src/api/staff.ts`. Staff and their roles are the two tabs
+> of the superadmin's ONE Team page, System → Team (owner,
+> 2026-12-09): Team (`/superadmin/staff`) and Team roles
+> (`/superadmin/staff/roles`), one tab bar (`components/TeamTabs.tsx`),
+> one sidebar item. Store logins are their own page, Customers → Users
+> (`/superadmin/users`). Never a second page or sidebar item for the
+> team. This is an auth change: read
 > `api/Modules/Auth/INVARIANTS.md` before touching it, and give a PR
 > here an explicit auth review header.
 

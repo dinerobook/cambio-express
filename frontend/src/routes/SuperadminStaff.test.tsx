@@ -64,6 +64,25 @@ beforeEach(() => {
 afterEach(() => setLanguage("en"));
 
 describe("SuperadminStaff", () => {
+  it("is System → Team, with Team and Team roles as its tabs", async () => {
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Team" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Team" })).toHaveAttribute("href", "/superadmin/staff");
+    expect(screen.getByRole("tab", { name: "Team roles" })).toHaveAttribute("href", "/superadmin/staff/roles");
+    // Store logins are Customers → Users now, not a tab here.
+    expect(screen.queryByRole("tab", { name: "Users" })).not.toBeInTheDocument();
+  });
+
+  it("names the page and its tabs in Spanish", async () => {
+    setLanguage("es");
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Equipo" })).toBeInTheDocument();
+    for (const name of ["Equipo", "Roles del equipo"]) {
+      expect(screen.getByRole("tab", { name })).toBeInTheDocument();
+    }
+    expect(englishLeftovers(document.body, ["users.tab."])).toEqual([]);
+  });
+
   it("lists each staff login with its role and who added it", async () => {
     renderPage();
     const row = within((await screen.findByText("Ali Khan")).closest("tr") as HTMLElement);
