@@ -182,3 +182,39 @@ describe("api() on 401 — a store member's further store", () => {
     expect(window.localStorage.getItem("db.owner_active_store")).toBeNull();
   });
 });
+
+// Owner, 2026-12-09: a failed request says what happened in words a
+// person understands, never "Request failed (502)" or "Failed to fetch".
+describe("api() when the server fails or can't be reached", () => {
+  const text = (status: number) => new Response("Bad Gateway", {
+    status, headers: { "Content-Type": "text/html" },
+  });
+
+  it.each([502, 503, 504])("a %i from the host says the app is updating or busy", async (status) => {
+    fetchMock.mockResolvedValueOnce(text(status));
+    const err = await api("/api/v2/transfers").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(status);
+    expect((err as ApiError).message).toMatch(/updating or busy/);
+  });
+
+  it("a 500 with no reason says it went wrong on our side", async () => {
+    fetchMock.mockResolvedValueOnce(text(500));
+    const err = await api("/api/v2/transfers").catch((e: unknown) => e);
+    expect((err as ApiError).message).toMatch(/went wrong on our side/);
+  });
+
+  it("a 5xx that gives its own reason keeps it", async () => {
+    fetchMock.mockResolvedValueOnce(json(503, { detail: "Maintenance until 3 PM." }));
+    const err = await api("/api/v2/transfers").catch((e: unknown) => e);
+    expect((err as ApiError).message).toBe("Maintenance until 3 PM.");
+  });
+
+  it("no answer at all says to check the connection", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const err = await api("/api/v2/transfers").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(0);
+    expect((err as ApiError).message).toMatch(/Can't reach DineroBook/);
+  });
+});

@@ -19,6 +19,7 @@ import {
   persistLoginResponse,
 } from "./auth";
 import { translateServerMessage } from "../i18n/serverMessages";
+import { t } from "../i18n";
 
 export class ApiError extends Error {
   status: number;
@@ -54,6 +55,26 @@ export function apiErrorMessage(
   }
   if (anyError && err instanceof Error && err.message) return err.message;
   return fallback;
+}
+
+/** What a failed request says when the server gave no reason of its
+ *  own (owner, 2026-12-09: proper pages for 500 / 502), in the
+ *  person's language. These are the app's own words, not the
+ *  server's, so they are not in `i18n/serverMessages.ts`. */
+export function noConnectionMessage(): string {
+  return t("status.noConnection");
+}
+
+/** 502 / 503 / 504 come from the host while the app restarts (every
+ *  deploy) or is overloaded; any other 5xx is our own failure. */
+export function serverFailureMessage(status: number): string {
+  return status === 502 || status === 503 || status === 504
+    ? t("status.serverBusy") : t("status.serverFailed");
+}
+
+function hasDetail(parsed: unknown): boolean {
+  return typeof parsed === "object" && parsed !== null && "detail" in parsed
+    && typeof (parsed as Record<string, unknown>).detail === "string";
 }
 
 interface ApiOptions extends Omit<RequestInit, "body"> {
@@ -206,7 +227,14 @@ export async function api<T = unknown>(
     init.body = JSON.stringify(options.json);
   }
 
-  const resp = await fetch(path, init);
+  let resp: Response;
+  try {
+    resp = await fetch(path, init);
+  } catch (err) {
+    // No answer at all: offline, or the server is restarting. Said
+    // plainly, never "Failed to fetch".
+    throw new ApiError(0, noConnectionMessage(), { cause: String(err) });
+  }
 
   // 204 No Content has no body — skip parsing entirely.
   if (resp.status === 204) return undefined as T;
@@ -257,6 +285,9 @@ export async function api<T = unknown>(
           (detail as Record<string, unknown>).message,
         );
       }
+    }
+    if (resp.status >= 500 && !hasDetail(parsed)) {
+      message = serverFailureMessage(resp.status);
     }
     throw new ApiError(resp.status, message, parsed);
   }

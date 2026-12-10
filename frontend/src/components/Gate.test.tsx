@@ -7,6 +7,8 @@ import RequireAuth from "./RequireAuth";
 import { getCurrentIdentity } from "../lib/auth";
 import { mockFetch } from "../test/fetchMock";
 import { signInAs } from "../test/renderRoute";
+import { filterNavForRole } from "./navConfig";
+import { isStorePageForPlatform } from "../lib/access";
 
 // The two route guards. <Gate> reads lib/access.ts for every authed
 // route; <RequireAuth> recovers a session from the refresh cookie
@@ -44,31 +46,71 @@ describe("Gate", () => {
     expect(screen.getByText("Protected page")).toBeInTheDocument();
   });
 
-  it("bounces a person without the permission to the dashboard", () => {
+  // Owner, 2026-12-09: a refused page says why, with the way home,
+  // instead of a silent jump to the dashboard.
+  it("shows the no-access page to a person without the permission", () => {
     signInAs({ without: ["transfers.read"] });
     renderGuard("gate", "/transfers");
-    expect(screen.getByText("At /dashboard")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "You don't have access to this page" }))
+      .toBeInTheDocument();
+    expect(screen.getByText("403")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to my home page" }))
+      .toHaveAttribute("href", "/dashboard");
     expect(screen.queryByText("Protected page")).not.toBeInTheDocument();
   });
 
   it("payroll needs its own box: time clock rights alone don't open it", () => {
     signInAs({ role: "employee", without: ["payroll.update"] });
     renderGuard("gate", "/admin/timeclock");
-    expect(screen.getByText("At /dashboard")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "You don't have access to this page" }))
+      .toBeInTheDocument();
   });
 
-  it("lets the superadmin past a permission rule but not a store-only role rule", () => {
+  it("tells a superadmin with no store that a store page belongs to a store", () => {
     signInAs({ role: "superadmin", store_id: null, permissions: [] });
-    const { unmount } = renderGuard("gate", "/transfers");
+    for (const path of ["/transfers", "/transfers/12", "/settings/billing", "/daily"]) {
+      const { unmount } = renderGuard("gate", path);
+      expect(screen.getByRole("heading", { name: "This page belongs to a store" }))
+        .toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Open Stores" }))
+        .toHaveAttribute("href", "/superadmin/stores");
+      expect(screen.queryByText("Protected page")).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("still lets a superadmin open the platform's own pages and their personal ones", () => {
+    signInAs({ role: "superadmin", store_id: null, permissions: [] });
+    for (const path of ["/superadmin/stores", "/settings/profile", "/admin/audit-log"]) {
+      const { unmount } = renderGuard("gate", path);
+      expect(screen.getByText("Protected page")).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("sends a superadmin on /dashboard to the platform dashboard", () => {
+    signInAs({ role: "superadmin", store_id: null, permissions: [] });
+    render(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <Routes>
+          <Route path="/superadmin/dashboard" element={<Where />} />
+          <Route path="*" element={<Gate><p>Protected page</p></Gate>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText("At /superadmin/dashboard")).toBeInTheDocument();
+  });
+
+  it("a superadmin signed in as a store opens its pages as before", () => {
+    signInAs({ role: "superadmin", store_id: 7, permissions: [] });
+    renderGuard("gate", "/transfers");
     expect(screen.getByText("Protected page")).toBeInTheDocument();
-    unmount();
-    renderGuard("gate", "/settings/billing");
-    expect(screen.getByText("At /dashboard")).toBeInTheDocument();
   });
 
   it("refuses a route missing from the access table (fail closed)", () => {
     renderGuard("gate", "/not-a-real-page");
-    expect(screen.getByText("At /dashboard")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "You don't have access to this page" }))
+      .toBeInTheDocument();
   });
 
   it("sends a signed-out visitor to login", () => {
@@ -115,5 +157,16 @@ describe("RequireAuth", () => {
     mockFetch({ "POST /api/v2/auth/refresh": { body: { ok: true } } });
     renderGuard("auth", "/daily");
     expect(await screen.findByText("At /login from /daily")).toBeInTheDocument();
+  });
+});
+
+describe("the store-page notice never blocks a platform sidebar link", () => {
+  it.each(["superadmin", "staff"])("every %s sidebar link opens", (role) => {
+    const identity = { role, store_id: null, permissions: [] as string[] };
+    const links = filterNavForRole(role, [], undefined, "backoffice", false)
+      .flatMap((g) => [g.to, ...g.items.map((i) => i.to)])
+      .filter((to): to is string => typeof to === "string");
+    expect(links.length).toBeGreaterThan(0);
+    expect(links.filter((to) => isStorePageForPlatform(identity, to))).toEqual([]);
   });
 });

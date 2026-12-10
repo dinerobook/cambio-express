@@ -205,7 +205,7 @@ describe("SuperadminBilling", () => {
   it("offers a retry on a failed load", async () => {
     mockFetch({ "GET /api/v2/superadmin/billing-overview": { status: 500, body: {} } });
     renderRoute(<SuperadminBilling />);
-    expect(await screen.findByText("Request failed (500)")).toBeInTheDocument();
+    expect(await screen.findByText(/went wrong on our side/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 });
