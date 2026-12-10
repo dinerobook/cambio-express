@@ -29,7 +29,7 @@ import type { AdminDashboard, EmployeeDashboard } from "../api/dashboard";
 
 const AREAS = [
   "dash.", "customer.", "batch.", "returnCheck.", "register.", "gate.",
-  "impersonation.", "notFound.", "common.", "transfer.status", "unsaved.",
+  "impersonation.", "notFound.", "status.", "common.", "transfer.status", "unsaved.",
 ];
 
 const useDashboardSummary = vi.fn();
@@ -305,7 +305,8 @@ describe("step 4a screens in Spanish", () => {
     );
     expect(screen.getByText("Cuenta suspendida")).toBeInTheDocument();
     expect(screen.getByText("La Mar", { selector: "strong" })).toBeInTheDocument();
-    expect(screen.getByText("Esa página todavía no existe.")).toBeInTheDocument();
+    expect(screen.getByText("Página no encontrada")).toBeInTheDocument();
+    expect(screen.getByText("Puede que el enlace sea viejo o esté mal escrito.")).toBeInTheDocument();
     expect(englishLeftovers(document.body, AREAS)).toEqual([]);
   });
 });

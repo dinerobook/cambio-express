@@ -82,6 +82,7 @@ export const ACCOUNTANT_PAGES: string[] = [
 /** Where a signed-in person lands, and where a refused page sends
  *  them. An accountant has no dashboard: Reports is their home. */
 export function homePathFor(identity: IdentityLike): string {
+  if (identity?.role === "superadmin") return "/superadmin/dashboard";
   if (identity?.role === "staff") {
     // A staff login lands on the first platform page its role opens.
     return STAFF_HOMES.find((p) => canAccessWith(identity, p)) ?? "/settings/profile";
@@ -340,4 +341,23 @@ export function isAppPath(href: string): boolean {
     && !href.startsWith("/api/")
     && !href.startsWith("/static/")
   );
+}
+
+/** A platform login (superadmin, staff) with no store, on a page that
+ *  shows one store's data: there is nothing to show until they sign
+ *  in as a store, so <Gate> says so instead of letting the page fail
+ *  to load. A store page is any listed page outside /superadmin that
+ *  is neither open to everyone nor listed for a platform role. */
+export function isStorePageForPlatform(
+  identity: (IdentityLike & { store_id?: number | null }) | null,
+  to: string,
+): boolean {
+  if (!identity || !PLATFORM_ROLES.includes(identity.role)) return false;
+  if (identity.store_id != null) return false;
+  const path = normalisePath(to);
+  if (path === "/superadmin" || path.startsWith("/superadmin/")) return false;
+  const rule = findAccess(path);
+  if (!rule || rule.open) return false;
+  if (rule.roles?.some((r) => PLATFORM_ROLES.includes(r))) return false;
+  return true;
 }

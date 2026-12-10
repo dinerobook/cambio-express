@@ -2,7 +2,7 @@ import { Component } from "react";
 import type { ErrorInfo, ReactNode } from "react";
 
 import { captureException } from "../lib/sentry";
-import { ErrorState } from "./ui";
+import { CrashPage } from "./ErrorPages";
 
 // React render-error boundary scoped to a single route.
 //
@@ -14,7 +14,8 @@ import { ErrorState } from "./ui";
 //
 // We hand-roll a tiny class component here rather than reach for
 // `Sentry.ErrorBoundary` because:
-//   - we want the fallback to use the design-system `<ErrorState>`
+//   - we want the fallback to be the shared `<CrashPage>` (the
+//     whole-page state every error page uses, in both languages)
 //   - the user must be able to retry without a full reload, so the
 //     fallback wires an onReset that clears the captured error
 //   - keeping the boundary independent of Sentry's runtime means
@@ -69,31 +70,11 @@ export class RouteErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.error) {
-      return (
-        <main style={fallbackStyle}>
-          <ErrorState
-            message={
-              "This page hit an unexpected error. " +
-              "The team has been notified — try again, or pick " +
-              "another page from the sidebar."
-            }
-            onRetry={this.reset}
-          />
-        </main>
-      );
+      return <CrashPage onRetry={this.reset} />;
     }
     return this.props.children;
   }
 }
-
-const fallbackStyle: React.CSSProperties = {
-  flex: 1,
-  padding: "2rem 1.5rem",
-  maxWidth: "60rem",
-  width: "100%",
-  margin: "0 auto",
-  boxSizing: "border-box",
-};
 
 // Recognise the family of errors that mean "the chunk hash this
 // build remembers no longer exists on the server" — i.e. a deploy

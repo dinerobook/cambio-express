@@ -91,6 +91,8 @@ draws the rest, the same on every screen:
 | A page's tab strip on a phone | scrolls sideways, and `<TabsBar>` scrolls the open tab into view, so Settings → Billing never opens with "Billing" off-screen (QA, 2026-12-03) |
 | The round help button (bottom-right) | nothing the person needs sits under it: `PageShell` leaves 5.5rem at the bottom of every page and a pinned `<FormActions>` bar keeps its right end clear |
 | Form has edits that are not saved | the unsaved-changes guard — see "Unsaved changes" below |
+| A page that can't be shown | the ONE whole-page state, `<StatusPage>` (`src/components/StatusPage.tsx`): a big code, a title, one sentence and the way out, the sidebar still around it. Never a silent redirect, a blank page or a lone "Retry" (owner, 2026-12-09). The pages: unknown address → 404 (`routes/NotFound.tsx`, back to the person's own home page); a page their access doesn't include → `<NoAccessPage>` (403, from `<Gate>`); a platform login with no store on one store's page → `<StorePageForPlatform>` (Open Stores, where Sign in as is; `isStorePageForPlatform` in `lib/access.ts`); a page that threw while drawing → `<CrashPage>` (Retry + Reload, from `RouteErrorBoundary`) |
+| The server failed or can't be reached | `api()` turns it into words: no answer → "Can't reach DineroBook…" (status 0); 502 / 503 / 504 → "DineroBook is updating or busy…"; any other 5xx with no reason → "Something went wrong on our side…". A reason the server gives is kept. Both languages (`i18n/serverMessages.ts`). Never "Request failed (502)" or "Failed to fetch" |
 
 ### Popup or page — Add opens a popup
 

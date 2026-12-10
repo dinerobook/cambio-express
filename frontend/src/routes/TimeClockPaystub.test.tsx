@@ -99,7 +99,7 @@ describe("Paystub", () => {
         : { body: PAYSTUB }),
     }));
     renderRoute(<TimeClockPaystub />, { path: PATH, at: AT });
-    expect(await screen.findByText("Request failed (500)")).toBeInTheDocument();
+    expect(await screen.findByText(/went wrong on our side/)).toBeInTheDocument();
     fail = false;
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Ana Pérez")).toBeInTheDocument();

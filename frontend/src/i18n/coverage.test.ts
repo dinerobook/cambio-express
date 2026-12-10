@@ -257,6 +257,8 @@ export const COVERED_FILES = [
   "components/ui/Input.tsx",
   "components/StoreGate.tsx",
   "components/RouteErrorBoundary.tsx",
+  "components/ErrorPages.tsx",
+  "components/StatusPage.tsx",
   "components/CommandPalette.tsx",
   "components/HelpCenter.tsx",
   "components/AnnouncementBanner.tsx",

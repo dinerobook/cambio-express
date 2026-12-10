@@ -56,6 +56,28 @@ export function apiErrorMessage(
   return fallback;
 }
 
+/** The sentences a failed request shows when the server gave no reason
+ *  of its own (owner, 2026-12-09: proper pages for 500 / 502). Their
+ *  Spanish is in `i18n/serverMessages.ts`. */
+export const NO_CONNECTION =
+  "Can't reach DineroBook. Check your internet connection and try again.";
+export const SERVER_BUSY =
+  "DineroBook is updating or busy right now. Wait a minute and try again.";
+export const SERVER_FAILED =
+  "Something went wrong on our side. Try again; if it keeps happening, open a support ticket.";
+
+/** 502 / 503 / 504 come from the host while the app restarts (every
+ *  deploy) or is overloaded; any other 5xx is our own failure. */
+export function serverFailureMessage(status: number): string {
+  return status === 502 || status === 503 || status === 504
+    ? SERVER_BUSY : SERVER_FAILED;
+}
+
+function hasDetail(parsed: unknown): boolean {
+  return typeof parsed === "object" && parsed !== null && "detail" in parsed
+    && typeof (parsed as Record<string, unknown>).detail === "string";
+}
+
 interface ApiOptions extends Omit<RequestInit, "body"> {
   // JSON-serializable body. Use `null` (or omit) for GET/DELETE.
   json?: unknown;
@@ -206,7 +228,14 @@ export async function api<T = unknown>(
     init.body = JSON.stringify(options.json);
   }
 
-  const resp = await fetch(path, init);
+  let resp: Response;
+  try {
+    resp = await fetch(path, init);
+  } catch (err) {
+    // No answer at all: offline, or the server is restarting. Said
+    // plainly, never "Failed to fetch".
+    throw new ApiError(0, NO_CONNECTION, { cause: String(err) });
+  }
 
   // 204 No Content has no body — skip parsing entirely.
   if (resp.status === 204) return undefined as T;
@@ -257,6 +286,9 @@ export async function api<T = unknown>(
           (detail as Record<string, unknown>).message,
         );
       }
+    }
+    if (resp.status >= 500 && !hasDetail(parsed)) {
+      message = serverFailureMessage(resp.status);
     }
     throw new ApiError(resp.status, message, parsed);
   }

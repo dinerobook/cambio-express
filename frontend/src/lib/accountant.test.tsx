@@ -85,7 +85,7 @@ function Where() {
 }
 
 describe("Gate for an accountant", () => {
-  it("sends a refused page to Reports, never to a dashboard that would bounce again", () => {
+  it("points a refused page home to Reports, never to a dashboard that would refuse again", () => {
     signInAccountant();
     render(
       <MemoryRouter initialEntries={["/transfers"]}>
@@ -96,7 +96,10 @@ describe("Gate for an accountant", () => {
         </Routes>
       </MemoryRouter>,
     );
-    expect(screen.getByText("At /reports")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "You don't have access to this page" }))
+      .toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to my home page" }))
+      .toHaveAttribute("href", "/reports");
     expect(screen.queryByText("Protected page")).not.toBeInTheDocument();
   });
 
