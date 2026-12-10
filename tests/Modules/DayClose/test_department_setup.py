@@ -17,7 +17,6 @@ and the NACS product code. Pins:
 """
 import ast
 import pathlib
-import typing
 
 from tests._app import db, db_session
 from tests.conftest import login_admin, make_employee_client
@@ -203,7 +202,18 @@ def test_migration_imports_no_application_code():
             assert not any(a.name.startswith("api") for a in node.names)
 
 
-def test_request_type_list_matches_the_model():
-    from api.Modules.DayClose.Models import DEPARTMENT_TYPES
-    from api.Modules.DayClose.Requests import DepartmentType
-    assert tuple(typing.get_args(DepartmentType)) == DEPARTMENT_TYPES
+def test_the_migration_seeds_the_starting_types_the_code_lists():
+    """The type list is a table the superadmin edits (owner,
+    2026-12-10); its starting rows are spelled out in the migration,
+    which never imports the app. The two stay equal."""
+    import importlib.util
+    import pathlib
+    from api.Modules.DayClose.Models import DEFAULT_DEPARTMENT_TYPES
+    path = (pathlib.Path(__file__).resolve().parents[3] / "alembic" / "versions"
+            / "d5f1b8c3a7e9_department_types_table.py")
+    text = path.read_text(encoding="utf-8")
+    assert "from api" not in text and "import api" not in text
+    spec = importlib.util.spec_from_file_location("dtypes_migration", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module._SEED == DEFAULT_DEPARTMENT_TYPES

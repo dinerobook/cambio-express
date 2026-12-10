@@ -149,6 +149,7 @@ Library-owned, not renamed: `alembic_version`, `casbin_rule`.
 |---|---|---|---|---|---|
 | `retail_department` | `Department` | `DayClose` | store | `retail_department.id`, `tenancy_store.id` | — |
 | `retail_department_sale` | `DepartmentSale` | `DayClose` | store | `retail_department.id`, `retail_register_close.id`, `tenancy_store.id` | — |
+| `retail_department_type` | `DepartmentType` | `DayClose` | global | — | — |
 | `retail_fuel_blend_part` | `FuelBlendPart` | `Fuel` | store | `retail_fuel_grade.id`, `tenancy_store.id` | — |
 | `retail_fuel_day` | `FuelDay` | `Fuel` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_fuel_day_line` | `FuelDayLine` | `Fuel` | store | `retail_fuel_day.id`, `retail_fuel_grade.id`, `tenancy_store.id` | — |

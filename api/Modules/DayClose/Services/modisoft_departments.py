@@ -146,8 +146,14 @@ def guess_type(group: str, name: str) -> str:
     return GROUP_TYPES.get(group, ("merchandise",))[0]
 
 
-def group_of(department_type: str) -> str:
-    for group, types in GROUP_TYPES.items():
+def group_of(
+    department_type: str,
+    groups: dict[str, tuple[str, ...]] | None = None,
+) -> str:
+    """The picker group of a type: from the superadmin's list when
+    given (``department_types.keys_by_group``), else the starting
+    types' groups."""
+    for group, types in (groups or GROUP_TYPES).items():
         if department_type in types:
             return group
     return ""
@@ -408,8 +414,10 @@ def _changes(store: _Store, dept: Department, want: _Wanted) -> list[str]:
 
 def check_file(db: Session, store_id: int, data: bytes) -> CheckReport:
     """Read the export and plan each row. Writes nothing."""
+    from api.Modules.DayClose.Services.department_types import keys_by_group
     rows, report = read_file(data)
     store = _load_store(db, store_id)
+    groups = keys_by_group(db)
     seen_names: set[str] = set()
     seen_codes: set[str] = set()
     for row in rows:
@@ -447,7 +455,7 @@ def check_file(db: Session, store_id: int, data: bytes) -> CheckReport:
         planned.existing_name = target.name or ""
         planned.existing_type = target.department_type or "merchandise"
         # A type the store already chose within the same group stays.
-        if row.group and group_of(planned.existing_type) == row.group:
+        if row.group and group_of(planned.existing_type, groups) == row.group:
             planned.department_type = want.department_type = planned.existing_type
             planned.type_sure = True
         planned.changes = _changes(store, target, want)

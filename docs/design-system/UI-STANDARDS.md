@@ -944,6 +944,19 @@ This is enforced by the kit, not by per-page checks:
   department leaves every list and picker; the days it sold on keep
   their numbers; adding the same name brings it back. A register
   number no department holds is the bell's `departments.missing`.
+- **Department types are the superadmin's one list** (owner,
+  2026-12-10, retail only). System → Department types
+  (`SuperadminDepartmentTypes`, `sa_department_types`) holds every
+  type with its group, how its sales count, its commission and four
+  rules; every store's type picker is that list
+  (`DepartmentTypeOptions`, `useDepartmentTypes`). A department's form
+  follows its type: no Taxable box where the type is never taxed, the
+  Negative sales box only where it allows them, the margin only where
+  it has one, Track inventory starting from the type. A starting
+  type's name shows in the person's language (`typeName`); a type the
+  superadmin made or renamed shows the name typed. "Add starter
+  departments" opens a list to tick, never adds all at once, and an
+  empty list offers "+ Add department" beside it.
 - **The store's Admin role is the platform's to edit** (owner,
   2026-12-10). The superadmin store page's Roles tab lists Admin
   first, with what it opens and an Edit popup (the shared

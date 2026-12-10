@@ -287,6 +287,10 @@ def seed_test_data():
     # resets every table — we rebuild them here so picker UI tests
     # see the same canonical 12 + 34 entries production does.
     seed_catalogs(db.session)
+    # The retail department types a live database got from its
+    # migration (d5f1b8c3a7e9); the tests build tables without one.
+    from api.Modules.DayClose.Services.department_types import seed_default_types
+    seed_default_types(db.session)
     if not db.session.query(User).filter_by(username="superadmin", store_id=None).first():
         # Pre-enrol the seeded superadmin so SPA login returns a real
         # access_token directly via the TOTP exchange step. The flow

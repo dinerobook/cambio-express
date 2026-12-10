@@ -1,5 +1,6 @@
 import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { seedTypesQuery } from "../test/departmentTypes";
 
 import Departments from "./Departments";
 import { renderRoute } from "../test/renderRoute";
@@ -14,6 +15,7 @@ import { englishLeftovers } from "../test/i18n";
 
 vi.mock("../api/dayclose", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/dayclose")>()),
+  useDepartmentTypes: () => seedTypesQuery(),
   useDepartments: () => ({
     data: {
       departments: [{

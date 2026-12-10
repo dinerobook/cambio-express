@@ -1,0 +1,36 @@
+// The starting department types every store has, as the server sends
+// them (`/dayclose/department-types`), for tests that mock the day close
+// API. Same rows as `DEFAULT_DEPARTMENT_TYPES` in
+// api/Modules/DayClose/Models.
+import type { DepartmentTypeInfo } from "../api/dayclose";
+
+type Seed = [string, string, DepartmentTypeInfo["group_key"], DepartmentTypeInfo["revenue_mode"], boolean, boolean, boolean, boolean];
+
+const SEED: Seed[] = [
+  ["merchandise", "Merchandise", "merchandise", "full_sale", true, true, false, true],
+  ["fuel", "Fuel", "fuel", "full_sale", true, true, false, false],
+  ["lottery_sell", "Lottery sales", "lottery", "commission_only", false, false, false, false],
+  ["lottery_cash", "Lottery cashed", "lottery", "commission_only", false, false, true, false],
+  ["lotto_sell", "Lotto sales", "lottery", "commission_only", false, false, false, false],
+  ["lotto_cash", "Lotto cashed", "lottery", "commission_only", false, false, true, false],
+  ["money_order", "Money order", "services", "pass_through", false, false, false, false],
+  ["money_order_fee", "Money order fee", "services", "full_sale", false, false, false, false],
+  ["money_transfer", "Money transfer", "services", "pass_through", false, false, false, false],
+  ["money_transfer_fee", "Money transfer fee", "services", "full_sale", false, false, false, false],
+  ["check_cash_fee", "Check cashing fee", "services", "full_sale", false, false, false, false],
+  ["service", "Other service", "services", "full_sale", true, false, false, false],
+  ["misc", "Misc", "misc", "full_sale", true, false, true, false],
+];
+
+export const SEED_TYPES: DepartmentTypeInfo[] = SEED.map(
+  ([key, name, group_key, revenue_mode, allow_tax, inv, neg, margin], i) => ({
+    id: i + 1, key, name, group_key, revenue_mode, commission_rate: null,
+    allow_tax, default_track_inventory: inv, allow_negative_sales: neg,
+    enable_margin: margin, sort_order: (i + 1) * 10, department_count: 0,
+  }),
+);
+
+/** What `useDepartmentTypes()` answers in a test. */
+export const seedTypesQuery = () => ({
+  data: { types: SEED_TYPES }, isLoading: false, isError: false,
+});

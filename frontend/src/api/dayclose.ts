@@ -19,6 +19,20 @@ export type DepartmentUpdate = components["schemas"]["DepartmentUpdateRequest"];
 type DepartmentListResponse = components["schemas"]["DepartmentListResponse"];
 type DepartmentResponse = components["schemas"]["DepartmentResponse"];
 
+// The superadmin's department types and their rules (owner,
+// 2026-12-10): one list for every retail store.
+export type DepartmentTypeInfo = components["schemas"]["DepartmentTypeRow"];
+type DepartmentTypeListResponse = components["schemas"]["DepartmentTypeListResponse"];
+
+export function useDepartmentTypes() {
+  return useQuery<DepartmentTypeListResponse>({
+    queryKey: ["dayclose", "department-types"],
+    queryFn: () =>
+      api<DepartmentTypeListResponse>("/api/v2/dayclose/department-types"),
+    staleTime: 5 * 60_000,
+  });
+}
+
 export function useDepartments(includeInactive = false) {
   const qs = includeInactive ? "?include_inactive=1" : "";
   return useQuery<DepartmentListResponse>({

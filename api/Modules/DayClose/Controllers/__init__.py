@@ -60,6 +60,8 @@ from api.Modules.DayClose.Requests import (
     DepartmentRow,
     DepartmentSaleRow,
     DepartmentTotalRow,
+    DepartmentTypeListResponse,
+    DepartmentTypeRow,
     DepartmentUpdateRequest,
     DepartmentWriteRequest,
     RegisterCloseRow,
@@ -80,6 +82,10 @@ from api.Modules.DayClose.Services import (
     pos_codes_by_department,
     update_department,
     upsert_register_close,
+)
+from api.Modules.DayClose.Services.department_types import (
+    DepartmentTypeError,
+    list_types,
 )
 from api.Modules.DayClose.Services.modisoft_departments import (
     ImportFileError,
@@ -104,6 +110,34 @@ def _department_row(d: Department, pos_codes: list[str]) -> DepartmentRow:
         min_age=int(d.min_age) if d.min_age else None,
         nacs_code=d.nacs_code or "",
         pos_codes=pos_codes,
+        track_inventory=bool(d.track_inventory),
+        is_negative_sales=bool(d.is_negative_sales),
+        is_ebt=bool(d.is_ebt),
+        retail_margin=float(d.retail_margin) if d.retail_margin else None,
+        min_ring_cents=int(d.min_ring_cents) if d.min_ring_cents is not None else None,
+        max_ring_cents=int(d.max_ring_cents) if d.max_ring_cents is not None else None,
+        age_time_restricted=bool(d.age_time_restricted),
+        import_to_deli=bool(d.import_to_deli),
+        pos_icon=d.pos_icon or "",
+    )
+
+
+def _extras(body: Any) -> dict[str, Any]:
+    from api.Modules.DayClose.Services import EXTRA_FIELDS
+    return {key: getattr(body, key) for key in EXTRA_FIELDS}
+
+
+def type_row(t: Any, department_count: int = 0) -> DepartmentTypeRow:
+    return DepartmentTypeRow(
+        id=int(t.id), key=str(t.key), name=str(t.name or ""),
+        group_key=t.group_key, revenue_mode=t.revenue_mode,
+        commission_rate=float(t.commission_rate) if t.commission_rate else None,
+        allow_tax=bool(t.allow_tax),
+        default_track_inventory=bool(t.default_track_inventory),
+        allow_negative_sales=bool(t.allow_negative_sales),
+        enable_margin=bool(t.enable_margin),
+        sort_order=int(t.sort_order or 0),
+        department_count=int(department_count),
     )
 
 
@@ -148,6 +182,20 @@ def _close_row(c: RegisterClose) -> RegisterCloseRow:
 # ── Departments ────────────────────────────────────────────
 
 
+@router.get("/department-types", response_model=DepartmentTypeListResponse)
+def list_department_types_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> DepartmentTypeListResponse:
+    """The superadmin's type list with its rules, for the department
+    form and picker (owner, 2026-12-10)."""
+    resolve_store_scope(claims)
+    require_permission(claims, "day_close", "read")
+    return DepartmentTypeListResponse(
+        types=[type_row(t) for t in list_types(db)],
+    )
+
+
 @router.get("/departments", response_model=DepartmentListResponse)
 def list_departments_route(
     include_inactive: bool = Query(False),
@@ -182,7 +230,10 @@ def create_department_route(
             min_age=body.min_age,
             nacs_code=body.nacs_code,
             pos_codes=body.pos_codes,
+            **_extras(body),
         )
+    except DepartmentTypeError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message)
     except DayCloseNotFoundError:
         raise HTTPException(
             status_code=404, detail="Parent department not found",
@@ -224,7 +275,10 @@ def update_department_route(
             min_age=body.min_age,
             nacs_code=body.nacs_code,
             pos_codes=body.pos_codes,
+            **_extras(body),
         )
+    except DepartmentTypeError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message)
     except DayCloseNotFoundError:
         raise HTTPException(status_code=404, detail="Department not found")
     except DayCloseStateError as exc:
@@ -341,6 +395,9 @@ def import_departments_route(
     can_edit = has_permission(claims, "departments", "update")
     try:
         result = apply_rows(db, sid, [r.model_dump() for r in body.rows])
+    except DepartmentTypeError as exc:
+        db.rollback()
+        raise HTTPException(status_code=exc.status, detail=exc.message)
     except DayCloseStateError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail=str(exc))
