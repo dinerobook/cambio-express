@@ -16,6 +16,7 @@ import {
   type ProfileUpdateBody,
   type StoreHourEntry,
   SESSION_STATUS_KEY,
+  useSessionStatus,
 } from "../api/account";
 import { ApiError, apiErrorMessage, downloadFile } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
@@ -412,6 +413,7 @@ function StoreInfoCard() {
   const [baseline, setBaseline] = useState<string>("");
   const toast = useToast();
   const t = useT();
+  const receiptOn = useSessionStatus().data?.features?.includes("transfer_receipt") ?? false;
 
   // Serialize every editable field into one comparable snapshot. Same
   // key order here + at hydrate so the dirty compare is stable.
@@ -672,14 +674,36 @@ function StoreInfoCard() {
               disabled={!canEdit} />
           </Field>
         </div>
-        {/* Receipt customization fields are intentionally hidden —
-           DineroBook is a ledger, not a money-transmitter, so
-           customer-facing receipts don't belong here. The columns
-           still live on Store and the state hooks above still
-           hydrate / send them (empty strings round-trip cleanly)
-           so re-enabling is a single-file revert. See App.tsx
-           lazy-import comment for the matching route hide. */}
       </Card>
+
+      {/* The printed transfer receipt's logo, footer and tax ID: only
+         while the superadmin has switched ``transfer_receipt`` on. */}
+      {receiptOn && (
+        <Card>
+          <SectionTitle>
+            {t("store.receiptTitle")}
+            <InfoTip text={t("store.receiptTip")} />
+          </SectionTitle>
+          <div className={styles.storeGrid}>
+            <Field label={t("store.receiptLogoUrl")} hint={t("store.receiptLogoHint")}>
+              <Input type="url" value={receiptLogoUrl}
+                maxLength={500}
+                onChange={(e) => setReceiptLogoUrl(e.target.value)}
+                disabled={!canEdit} />
+            </Field>
+            <Field label={t("store.receiptTaxId")}>
+              <Input type="text" value={receiptTaxId} maxLength={40}
+                onChange={(e) => setReceiptTaxId(e.target.value)}
+                disabled={!canEdit} />
+            </Field>
+            <Field label={t("store.receiptFooter")} hint={t("store.receiptFooterHint")}>
+              <Input type="text" value={receiptFooter} maxLength={500}
+                onChange={(e) => setReceiptFooter(e.target.value)}
+                disabled={!canEdit} />
+            </Field>
+          </div>
+        </Card>
+      )}
 
       <Card>
         <SectionTitle>

@@ -30,7 +30,7 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
     ],
     features: [
       "module_money_services", "module_check_cashing", "check_desk",
-      "addon_tv_display",
+      "addon_tv_display", "transfer_receipt",
     ],
   },
   {

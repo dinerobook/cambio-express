@@ -150,6 +150,17 @@ DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
      "The Retail Fuel page: each grade's gallons sold from the "
      "register, deliveries and the closing stick typed, the book "
      "inventory and the day's over / short in gallons.", False),
+    # Off until a store is switched on (owner, 2026-12-09: "on off ka
+    # switch"): the printable transfer receipt. On for a store, each
+    # transfer's page gets "Print receipt" and Settings → General the
+    # receipt's logo, footer and tax ID. Resolved with
+    # ``opt_in_flag_enabled`` — never fails open; the receipt route
+    # answers 403 while it is off.
+    ("transfer_receipt", "Transfer receipt",
+     "A Print receipt button on each money transfer: a paper receipt "
+     "for the customer with the store's name, the transfer, the fee, "
+     "the tax and what they paid. Its logo, footer and tax ID are set "
+     "in Settings → General.", False),
     # Module flags. The business-type bundle decides these per
     # store (``_BUSINESS_TYPE_MODULE_DEFAULTS``); the rows exist so
     # the superadmin store page can set a PER-STORE override

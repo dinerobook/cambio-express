@@ -315,6 +315,8 @@ def test_page_amount_leaves_payouts_out(client, test_store_id, admin, three_kind
 
 
 def test_receipt_carries_the_payment_method(client, test_store_id, admin, emp_id):
+    from tests.Modules.Transfers.test_receipt_endpoint import set_receipt_flag
+    set_receipt_flag(test_store_id, True)
     tid = client.post("/api/v2/transfers", headers=admin, json=_body(
         emp_id, payment_method="debit_card",
     )).get_json()["transfer"]["id"]
