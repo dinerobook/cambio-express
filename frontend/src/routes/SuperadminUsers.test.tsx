@@ -12,6 +12,7 @@ import { TEST_ADMIN } from "../test/setup";
 import type { SuperadminUserRow } from "../api/superadmin";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { clickRowAction } from "../test/rowActions";
 
 // Platform user admin: every account-level lever a superadmin has
 // (disable, reset password / 2FA, impersonate, revoke sessions).
@@ -83,7 +84,7 @@ function renderPage(at = "/superadmin/users") {
 const rowOf = (name: string) => screen.getByText(name).closest("tr")!;
 
 async function pick(rowName: string, action: string) {
-  await userEvent.click(within(rowOf(rowName)).getByRole("button", { name: action }));
+  await clickRowAction(rowOf(rowName), action);
   return screen.findByRole("dialog");
 }
 

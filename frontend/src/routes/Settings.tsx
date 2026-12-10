@@ -38,6 +38,7 @@ import {
   ErrorState, Field, FormActions, InfoTip, Input, Loading, PageHeader,
   PageShell, SectionTitle, Select, space, Switch, TabsBar, TabsLink,
   useToast,
+  PasswordInput, PasswordRules,
 } from "../components/ui";
 import styles from "./Settings.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -777,8 +778,7 @@ function ChangePasswordCard() {
       <SectionTitle>{t("password.title")}</SectionTitle>
       <form onSubmit={onSubmit} className={styles.passwordForm}>
         <Field label={t("password.current")}>
-          <Input
-            type="password"
+          <PasswordInput
             autoComplete="current-password"
             required
             value={current}
@@ -786,8 +786,7 @@ function ChangePasswordCard() {
           />
         </Field>
         <Field label={t("password.new")}>
-          <Input
-            type="password"
+          <PasswordInput
             autoComplete="new-password"
             required
             minLength={8}
@@ -796,8 +795,7 @@ function ChangePasswordCard() {
           />
         </Field>
         <Field label={t("password.confirm")}>
-          <Input
-            type="password"
+          <PasswordInput
             autoComplete="new-password"
             required
             minLength={8}
@@ -805,6 +803,7 @@ function ChangePasswordCard() {
             onChange={(e) => setConfirm(e.target.value)}
           />
         </Field>
+        <PasswordRules value={next} confirm={confirm} />
         {error && <Alert tone="error">{error}</Alert>}
         <Button
           type="submit"

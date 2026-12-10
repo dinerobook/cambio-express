@@ -65,6 +65,14 @@ draws the rest, the same on every screen:
   `$` + input frame (`.ds-money:focus-within`), a Switch on its track.
 - **A date box shows its calendar mark** (`DateInput`), so it reads as
   a picker, not a text box.
+- **A password box has an eye** (owner, 2026-12-09, after the PaceUI
+  study): every password is the kit `<PasswordInput>` (show / hide,
+  `aria-pressed`), never a bare `<Input type="password">`
+  (`consistencyGuards.test.ts`; the check-cashing TIN box is a masked
+  ID, not a password). A NEW password has `<PasswordRules value
+  confirm>` under it: the server's real rule (8 characters) and, with a
+  second box, "Both passwords match", ticked off live. Never list a
+  rule the server does not enforce.
 - A checkbox inside a `<Field>` in a row of boxes sits on the boxes'
   text line (`.ds-field .ds-checkbox`).
 
@@ -482,9 +490,10 @@ keyboard navigation ourselves (that's where a11y bugs breed):
 |---|---|---|
 | Modal / confirm | `@radix-ui/react-dialog` | `<Modal>` / `<ConfirmDialog>` |
 | Bottom sheet (mobile row actions) | Radix Dialog | `<RowActions>` |
+| A row's "⋯" menu (3+ actions, desktop) | `@radix-ui/react-dropdown-menu` | `<RowActions>` |
 | Dropdown / popover menu | `@radix-ui/react-dropdown-menu` | `UserMenu` (pattern) |
 | Tooltip | `@radix-ui/react-tooltip` | `<Tooltip>` / `<InfoTip>` |
-| Command palette | `cmdk` | `CommandPalette` |
+| Command palette | `cmdk` | `CommandPalette`, opened by Ctrl / ⌘ K or the top bar's `SearchButton` ("Search pages", with the key cap; the magnifier alone on a phone) |
 | Date picker | `react-day-picker` | `<DateInput>` / `<DateRangePicker>` (one calendar look: `ui/dayPicker.css`) |
 | Type-ahead list under a field | `@radix-ui/react-popover` (portal) | `SenderAutocomplete` (pattern) |
 | Form boolean controls | **native `<input>`** (deliberate — best form-library + a11y compat; do NOT swap for Radix Switch/Checkbox) | `<Checkbox>` / `<Switch>` |
@@ -555,7 +564,7 @@ Known shared components, and what they own:
 | `PermissionMatrixTable` | a per-route permission grid. `grouped` draws one card per part of the store (MSB, Retail, Money, Store, then the platform staff groups), each with its own header row, its "N of M on" count and columns that line up card to card (owner, 2026-12-04); never section rows inside one long table |
 | `STORE_MODULE_GROUPS` / `storeModuleOf` (`lib/storeModules.ts`) | a second list of which permission area or module belongs where. A store's work has four parts, the way its sidebar groups it: MSB, Retail, Money (bank and P&L, used by both) and Store (people, settings, reports). Every permission grid's sections and the superadmin store page's Modules tab (one tile per module, in an accordion per part) read this one table; a new area or flag joins a part here, and one no part names shows under Store (owner, 2026-12-04) |
 | `RolePill` (`components/RolePill.tsx`), `roleLabel` (`api/roles.ts`) | `<Pill tone={roleTone(r)}>{r}</Pill>` (it printed "admin" in lower case), a page-local `{ admin: "Admin", … }` map or an inline role-name ternary |
-| `RowActions` | inline row buttons (it handles the mobile sheet) |
+| `RowActions` | inline row buttons (it handles the mobile sheet). One or two actions show inline; three or more keep the first non-destructive one as a button and put the rest behind "⋯" (`ROW_ACTIONS_OVERFLOW_AT`), destructive ones last in red under a line (owner, 2026-12-09: four buttons on every row read as noise). Tests reach any of them with `clickRowAction` (`src/test/rowActions.ts`) |
 | `TabsBar` / `TabsLink` / `TabsButton` | a hand-built tab strip |
 | `ConfirmDialog` | `window.confirm` |
 | `ModalActions` | a `.modalActions` CSS class or an inline right-aligned button row inside a popup |

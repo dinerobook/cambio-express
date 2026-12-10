@@ -10,6 +10,7 @@ import { setCurrentIdentity } from "../lib/auth";
 import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { clickRowAction } from "../test/rowActions";
 
 // Bank rules (BankSync INVARIANTS: AND conditions, first match wins
 // in priority order, create may apply to existing rows, the apply
@@ -226,9 +227,7 @@ describe("Bank rule actions", () => {
       rule: ruleOne, applied: { tagged: 5, booked: 3, locked_skipped: 1 },
     });
     renderPage();
-    await userEvent.click(
-      within(rowFor("Remote deposits")).getByRole("button", { name: "Apply now" }),
-    );
+    await clickRowAction(rowFor("Remote deposits"), "Apply now");
     expect(applyRule).toHaveBeenCalledWith(1);
     expect(await screen.findByText(
       "Rule applied. 5 tagged, 3 booked on the daily book, 1 skipped (day locked).",
@@ -244,9 +243,7 @@ describe("Bank rule actions", () => {
 
   it("toggles a rule", async () => {
     renderPage();
-    await userEvent.click(
-      within(rowFor("WIRE FEE")).getByRole("button", { name: "Enable" }),
-    );
+    await clickRowAction(rowFor("WIRE FEE"), "Enable");
     expect(toggleRule).toHaveBeenCalledWith(2, true);
     expect(await screen.findByText("Rule enabled.")).toBeInTheDocument();
   });
@@ -254,17 +251,13 @@ describe("Bank rule actions", () => {
   it("shows the server's reason when applying fails", async () => {
     applyRule.mockRejectedValue(new ApiError(500, "Bank feed down.", null));
     renderPage();
-    await userEvent.click(
-      within(rowFor("Remote deposits")).getByRole("button", { name: "Apply now" }),
-    );
+    await clickRowAction(rowFor("Remote deposits"), "Apply now");
     expect(await screen.findByText("Bank feed down.")).toBeInTheDocument();
   });
 
   it("asks before deleting, and deletes on confirm", async () => {
     renderPage();
-    await userEvent.click(
-      within(rowFor("Remote deposits")).getByRole("button", { name: "Delete" }),
-    );
+    await clickRowAction(rowFor("Remote deposits"), "Delete");
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(/Delete rule/);
     expect(dialog).toHaveTextContent(/Transactions it already tagged keep their category/);
@@ -276,9 +269,7 @@ describe("Bank rule actions", () => {
 
   it("keeps the rule when the delete prompt is cancelled", async () => {
     renderPage();
-    await userEvent.click(
-      within(rowFor("Remote deposits")).getByRole("button", { name: "Delete" }),
-    );
+    await clickRowAction(rowFor("Remote deposits"), "Delete");
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(deleteRule).not.toHaveBeenCalled();
@@ -287,9 +278,7 @@ describe("Bank rule actions", () => {
   it("reports a refused delete instead of failing silently", async () => {
     deleteRule.mockRejectedValue(new ApiError(403, "Not allowed.", null));
     renderPage();
-    await userEvent.click(
-      within(rowFor("Remote deposits")).getByRole("button", { name: "Delete" }),
-    );
+    await clickRowAction(rowFor("Remote deposits"), "Delete");
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     expect(await screen.findByText("Not allowed.")).toBeInTheDocument();
@@ -466,7 +455,7 @@ describe("Bank rules in Spanish", () => {
     renderPage();
     const li = [...document.querySelectorAll<HTMLElement>("tbody tr")]
       .find((el) => el.textContent?.includes("Remote deposits"))!;
-    await userEvent.click(within(li).getByRole("button", { name: "Eliminar" }));
+    await clickRowAction(li, "Eliminar");
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("¿Eliminar la regla «Remote deposits: si descripción contiene");
     expect(englishLeftovers(dialog, ["rules.", "rule."])).toEqual([]);

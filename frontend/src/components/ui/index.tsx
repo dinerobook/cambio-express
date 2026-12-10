@@ -59,6 +59,7 @@ export { Accordion } from "./Accordion";
 export { Section, SectionTitle } from "./Section";
 export { Field } from "./Field";
 export { Input } from "./Input";
+export { PasswordInput, PasswordRules } from "./PasswordInput";
 export { CopyButton, CopyField } from "./CopyField";
 export { DateInput } from "./DateInput";
 export { DateRangePicker } from "./DateRangePicker";

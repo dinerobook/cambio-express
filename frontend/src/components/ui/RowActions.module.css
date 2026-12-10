@@ -16,6 +16,76 @@
   display: flex;
   gap: 0.4rem;
   flex-wrap: wrap;
+  align-items: center;
+}
+
+/* The "⋯" that opens the rest of a row's actions (3 or more). Same
+   height as a small button so the row never jumps. */
+.moreTrigger {
+  width: 2rem;
+  height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--db-border);
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--db-text-muted);
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
+}
+
+.moreTrigger:hover,
+.moreTrigger[data-state="open"] {
+  color: var(--db-text);
+  background: var(--db-surface-3);
+}
+
+.moreTrigger:focus-visible {
+  outline: 2px solid var(--db-accent);
+  outline-offset: 1px;
+}
+
+.menu {
+  min-width: 12rem;
+  background: var(--db-surface-2);
+  border: 1px solid var(--db-border);
+  border-radius: 0.6rem;
+  padding: 0.35rem;
+  z-index: 60;
+  box-shadow: var(--db-shadow-pop);
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.menuItem {
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.4rem;
+  font-size: 0.88rem;
+  color: var(--db-text);
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+
+.menuItem[data-highlighted] {
+  background: var(--db-surface-3);
+}
+
+.menuItem[data-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.menuItemDanger {
+  color: var(--db-negative);
+}
+
+.menuSeparator {
+  height: 1px;
+  background: var(--db-border-subtle);
+  margin: 0.2rem 0.15rem;
 }
 
 .mobileTrigger {

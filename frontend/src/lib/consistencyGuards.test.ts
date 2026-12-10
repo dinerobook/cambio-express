@@ -473,3 +473,19 @@ describe("Add opens a popup, not a page", () => {
     expect(pages.filter((p) => !PAGE_KEPT_ADD_FORMS.has(p))).toEqual([]);
   });
 });
+
+describe("one password box", () => {
+  it("draws every password field with the kit PasswordInput (show / hide)", () => {
+    // Owner, 2026-12-09 (PaceUI study): every password can be shown
+    // before it is saved. The check-cashing TIN box is a masked ID,
+    // not a password, and keeps its own input.
+    const allowed = new Set([
+      "../components/ui/PasswordInput.tsx",
+      "../components/CtrDetails.tsx",
+    ]);
+    const bad = Object.entries(sources)
+      .filter(([f, src]) => !allowed.has(f) && /type="password"/.test(src))
+      .map(([f]) => f);
+    expect(bad).toEqual([]);
+  });
+});

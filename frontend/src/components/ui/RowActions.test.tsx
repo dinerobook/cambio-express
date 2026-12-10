@@ -73,3 +73,47 @@ describe("<RowActions>", () => {
     expect(await screen.findByRole("dialog", { name: "Actions" })).toBeInTheDocument();
   });
 });
+
+// Owner, 2026-12-09 (PaceUI study): three or more actions keep one
+// button and move the rest behind "⋯", destructive ones last.
+describe("<RowActions> with three or more actions", () => {
+  const four = (onReset = vi.fn(), onDelete = vi.fn()) => (
+    <RowActions actions={[
+      { label: "Delete", onClick: onDelete, tone: "danger" },
+      { label: "Edit", onClick: () => {} },
+      { label: "Reset password", onClick: onReset },
+      { label: "Revoke sessions", onClick: () => {} },
+    ]} />
+  );
+
+  it("keeps the first safe action as a button and the rest under More actions", async () => {
+    render(four());
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reset password" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent))
+      .toEqual(["Reset password", "Revoke sessions", "Delete"]);
+  });
+
+  it("runs the picked item and closes the menu", async () => {
+    const onReset = vi.fn();
+    render(four(onReset));
+    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Reset password" }));
+    expect(onReset).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("leaves one or two actions inline, with no menu", () => {
+    render(
+      <RowActions actions={[
+        { label: "Edit", onClick: () => {} },
+        { label: "Delete", onClick: () => {}, tone: "danger" },
+      ]} />,
+    );
+    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "More actions" })).not.toBeInTheDocument();
+  });
+});

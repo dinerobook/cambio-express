@@ -9,6 +9,7 @@ import { ToastProvider } from "../components/ui";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 import { actionLabel, resourceLabel } from "../components/PermissionMatrixTable";
+import { clickRowAction } from "../test/rowActions";
 
 // The superadmin store page (roles plan part 7): the header acts on
 // the whole store (email, edit, freeze, disable); five tabs below it.
@@ -487,7 +488,7 @@ describe("<SuperadminStoreDrill> Modules tab", () => {
     await userEvent.click(screen.getByLabelText("Bank matched to daily book for this store"));
     await waitFor(() => expect(setStoreOverride).toHaveBeenCalledWith("bank_matching", 7, true));
 
-    await userEvent.click(within(part("Store")).getByRole("button", { name: "Reset to default" }));
+    await clickRowAction(part("Store"), "Reset to default");
     await waitFor(() => expect(clearStoreOverride).toHaveBeenCalledWith("notification_bell", 7));
   });
 
@@ -602,7 +603,7 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
     updateStoreRole.mockResolvedValue({ ...cashier, name: "Head cashier", affected_members: [] });
     renderPage("/superadmin/stores/7?tab=roles");
     const roles = await rolesSection();
-    await userEvent.click(within(roleRow(roles, "Cashier")).getByRole("button", { name: "Edit" }));
+    await clickRowAction(roleRow(roles, "Cashier"), "Edit");
     const dialog = await screen.findByRole("dialog", { name: "Edit role" });
     const name = within(dialog).getByRole("textbox", { name: /Role name/ });
     expect(name).toHaveValue("Cashier");
@@ -616,7 +617,7 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
     const confirm = await screen.findByRole("dialog", { name: "Change this role's access?" });
     expect(confirm).toHaveTextContent("1 person has this role.");
     expect(updateStoreRole).not.toHaveBeenCalled();
-    await userEvent.click(within(confirm).getByRole("button", { name: "Save role" }));
+    await clickRowAction(confirm, "Save role");
     await waitFor(() => expect(updateStoreRole).toHaveBeenCalledWith(7, 3, {
       name: "Head cashier", matrix: { transfers: { read: true, create: true } },
     }));
@@ -628,7 +629,7 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
     updateStoreRole.mockResolvedValue({ ...cashier, name: "Till", affected_members: [] });
     renderPage("/superadmin/stores/7?tab=roles");
     const roles = await rolesSection();
-    await userEvent.click(within(roleRow(roles, "Cashier")).getByRole("button", { name: "Edit" }));
+    await clickRowAction(roleRow(roles, "Cashier"), "Edit");
     const dialog = await screen.findByRole("dialog", { name: "Edit role" });
     const name = within(dialog).getByRole("textbox", { name: /Role name/ });
     await userEvent.clear(name);
@@ -644,7 +645,7 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
     deleteStoreRole.mockRejectedValue(new Error("nope"));
     renderPage("/superadmin/stores/7?tab=roles");
     const roles = await rolesSection();
-    await userEvent.click(within(roleRow(roles, "Night shift")).getByRole("button", { name: "Delete" }));
+    await clickRowAction(roleRow(roles, "Night shift"), "Delete");
     const dialog = await screen.findByRole("dialog", { name: "Delete Night shift?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     expect(await screen.findByText(/Could not delete the role\.|nope/)).toBeInTheDocument();
@@ -656,12 +657,12 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
     deleteStoreRole.mockResolvedValue({ ok: true });
     renderPage("/superadmin/stores/7?tab=roles");
     const roles = await rolesSection();
-    await userEvent.click(within(roleRow(roles, "Night shift")).getByRole("button", { name: "Delete" }));
+    await clickRowAction(roleRow(roles, "Night shift"), "Delete");
     let dialog = await screen.findByRole("dialog", { name: "Delete Night shift?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(deleteStoreRole).not.toHaveBeenCalled();
 
-    await userEvent.click(within(roleRow(roles, "Night shift")).getByRole("button", { name: "Delete" }));
+    await clickRowAction(roleRow(roles, "Night shift"), "Delete");
     dialog = await screen.findByRole("dialog", { name: "Delete Night shift?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(deleteStoreRole).toHaveBeenCalledWith(7, 4));
@@ -722,7 +723,7 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
     const row = roleRow(roles, "Cashier");
     expect(within(row).getByRole("button", { name: "Delete" })).toBeDisabled();
     expect(row).toHaveTextContent("Unassign it before deleting.");
-    await userEvent.click(within(row).getByRole("button", { name: "Unassign" }));
+    await clickRowAction(row, "Unassign");
     const dialog = await screen.findByRole("dialog", { name: "Take Cashier off everyone?" });
     expect(dialog).toHaveTextContent("Ana Diaz");
     expect(unassignStoreRole).not.toHaveBeenCalled();
@@ -735,14 +736,14 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
     deleteStoreUser.mockResolvedValue({ deleted: "luis" });
     renderPage("/superadmin/stores/7?tab=users");
     await usersWithRoles();
-    await userEvent.click(within(personRow("Luis Perez")).getByRole("button", { name: "Delete" }));
+    await clickRowAction(personRow("Luis Perez"), "Delete");
     const dialog = await screen.findByRole("dialog", { name: "Delete Luis Perez?" });
     expect(dialog).toHaveTextContent(/role is taken off first/);
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(deleteStoreUser).not.toHaveBeenCalled();
-    await userEvent.click(within(personRow("Luis Perez")).getByRole("button", { name: "Delete" }));
+    await clickRowAction(personRow("Luis Perez"), "Delete");
     const again = await screen.findByRole("dialog", { name: "Delete Luis Perez?" });
-    await userEvent.click(within(again).getByRole("button", { name: "Delete" }));
+    await clickRowAction(again, "Delete");
     await waitFor(() => expect(deleteStoreUser).toHaveBeenCalledWith(7, 43));
     expect(await screen.findByText("Luis Perez deleted.")).toBeInTheDocument();
   });
@@ -755,7 +756,7 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
     const row = personRow("Maria Lopez");
     expect(within(row).getByRole("combobox")).toHaveValue("admin");
     expect(within(row).getByText("Cashier", { selector: "span" })).toBeInTheDocument();
-    await userEvent.click(within(row).getByRole("button", { name: "Remove role" }));
+    await clickRowAction(row, "Remove role");
     await waitFor(() => expect(assignStoreRole).toHaveBeenCalledWith(7, MARIA.id, { role_id: null }));
   });
 });
@@ -918,20 +919,20 @@ describe("<SuperadminStoreDrill> in Spanish", () => {
     await userEvent.click(screen.getByRole("button", { name: "Dar crédito" }));
     const credit = await screen.findByRole("dialog", { name: "Crédito para Cambio Express" });
     await userEvent.type(within(credit).getByRole("textbox", { name: /Monto/ }), "5000.01");
-    await userEvent.click(within(credit).getByRole("button", { name: "Dar crédito" }));
+    await clickRowAction(credit, "Dar crédito");
     expect(await within(credit).findByText("Un solo crédito no puede pasar de $5,000.")).toBeInTheDocument();
-    await userEvent.click(within(credit).getByRole("button", { name: "Cancelar" }));
+    await clickRowAction(credit, "Cancelar");
 
     await userEvent.click(screen.getByRole("button", { name: "Plan de cortesía" }));
     const comp = await screen.findByRole("dialog", { name: "Cortesía para Cambio Express" });
     expect(englishLeftovers(comp, ["saDrill.", "common.", "plan."])).toEqual([]);
-    await userEvent.click(within(comp).getByRole("button", { name: "Dar la cortesía" }));
+    await clickRowAction(comp, "Dar la cortesía");
     expect(await screen.findByText("Cortesía en Basic: el cobro de Stripe está en pausa.")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Desactivar" }));
     const confirm = await screen.findByRole("dialog", { name: "¿Desactivar esta tienda?" });
     expect(confirm).toHaveTextContent("Todos los usuarios de Cambio Express quedan bloqueados");
-    await userEvent.click(within(confirm).getByRole("button", { name: "Desactivar la tienda" }));
+    await clickRowAction(confirm, "Desactivar la tienda");
     expect(await screen.findByText("Tienda desactivada.")).toBeInTheDocument();
   });
 });
@@ -1047,13 +1048,13 @@ describe("<SuperadminStoreDrill> invites from the store page", () => {
     expect(await screen.findByText("Invites (1)")).toBeInTheDocument();
     const row = screen.getByText("rosa@x.com").closest("tr")!;
     expect(row).toHaveTextContent("DineroBook");
-    await userEvent.click(within(row).getByRole("button", { name: "Invite again" }));
+    await clickRowAction(row, "Invite again");
     await waitFor(() => expect(sendStoreInvite).toHaveBeenCalledWith(7, {
       email: "rosa@x.com", role: "employee", store_role_id: 3,
     }));
-    await userEvent.click(within(row).getByRole("button", { name: "Cancel invite" }));
+    await clickRowAction(row, "Cancel invite");
     const confirm = await screen.findByRole("dialog", { name: "Cancel this invite?" });
-    await userEvent.click(within(confirm).getByRole("button", { name: "Cancel invite" }));
+    await clickRowAction(confirm, "Cancel invite");
     await waitFor(() => expect(cancelStoreInvite).toHaveBeenCalledWith(7, 21));
   });
 

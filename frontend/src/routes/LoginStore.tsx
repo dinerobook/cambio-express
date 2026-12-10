@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { lookupStoreBySlug, type StoreLookup } from "../api/account";
 import { AuthChrome, StatusPill } from "../components/AuthChrome";
-import { Alert, Button, Field, Input, Loading } from "../components/ui";
+import { Alert, Button, Field, Input, Loading, PasswordInput } from "../components/ui";
 import { api, apiErrorMessage } from "../lib/api";
 import { setAccessToken } from "../lib/auth";
 import { BRAND_NAME } from "../lib/brand";
@@ -117,8 +117,7 @@ export default function LoginStore() {
               />
             </Field>
             <Field label={t("login.password")}>
-              <Input
-                type="password"
+              <PasswordInput
                 placeholder="••••••••"
                 autoComplete="current-password"
                 value={password}

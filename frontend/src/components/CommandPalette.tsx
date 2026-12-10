@@ -10,6 +10,10 @@ import styles from "./CommandPalette.module.css";
 import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
+/** The window event that opens the palette (the top bar's
+ *  `SearchButton`); Ctrl / ⌘ K still toggles it. */
+export const OPEN_COMMAND_PALETTE = "db:open-command-palette";
+
 /** The key cap, printed as on the keyboard in every language. */
 const ESC_KEY = "esc";
 
@@ -86,8 +90,13 @@ export function CommandPalette() {
       }
       if (e.key === "Escape") setOpen(false);
     }
+    function onOpen() { setOpen(true); }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener(OPEN_COMMAND_PALETTE, onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener(OPEN_COMMAND_PALETTE, onOpen);
+    };
   }, []);
 
   function go(to: string) {

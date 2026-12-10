@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { AuthChrome, StatusPill } from "../components/AuthChrome";
-import { Alert, Button, ButtonLink, Field, Input } from "../components/ui";
+import { Alert, Button, ButtonLink, Field, PasswordInput, PasswordRules } from "../components/ui";
 import { resetPassword } from "../api/account";
 import { apiErrorMessage } from "../lib/api";
 import styles from "./auth.module.css";
@@ -89,8 +89,7 @@ export default function ResetPassword() {
             {error && <Alert tone="error">{error}</Alert>}
 
             <Field label={t("reset.newPassword")}>
-              <Input
-                type="password"
+              <PasswordInput
                 autoComplete="new-password"
                 minLength={8}
                 placeholder={t("reset.newPasswordPlaceholder")}
@@ -102,8 +101,7 @@ export default function ResetPassword() {
               />
             </Field>
             <Field label={t("reset.confirmPassword")}>
-              <Input
-                type="password"
+              <PasswordInput
                 autoComplete="new-password"
                 minLength={8}
                 placeholder={t("reset.confirmPlaceholder")}
@@ -113,6 +111,7 @@ export default function ResetPassword() {
                 required
               />
             </Field>
+            <PasswordRules value={pw} confirm={confirm} />
             <Button
               type="submit"
               tone="primary"
