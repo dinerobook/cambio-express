@@ -36,6 +36,13 @@ export async function createDepartment(
   });
 }
 
+/** Delete a department (owner, 2026-12-10: no Active / Inactive).
+ *  The days it sold on keep their numbers; its register numbers,
+ *  Daily book line, sub-departments and items are freed. */
+export async function deleteDepartment(id: number): Promise<void> {
+  await api(`/api/v2/dayclose/departments/${id}`, { method: "DELETE" });
+}
+
 // PATCH-style: an omitted field is left unchanged. parent_id 0 and
 // min_age 0 clear the value; pos_codes is the complete new list.
 export async function updateDepartment(

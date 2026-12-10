@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  createDepartment, updateDepartment, useDepartments,
+  createDepartment, deleteDepartment, updateDepartment, useDepartments,
   type Department, type DepartmentType,
 } from "../api/dayclose";
 import { ApiError, apiErrorMessage } from "../lib/api";
@@ -10,8 +10,8 @@ import { canDo } from "../lib/access";
 import { fmtNumber } from "../lib/formatters";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import {
-  Alert, Button, Checkbox, DataTable, EmptyState, ErrorState, Field,
-  InfoTip, Input, Loading, Modal, ModalActions, Pill, RowActions, Section,
+  Alert, Button, Checkbox, ConfirmDialog, DataTable, EmptyState, ErrorState, Field,
+  InfoTip, Input, Loading, Modal, ModalActions, RowActions, Section,
   Select, useToast,
   type DataColumn,
 } from "./ui";
@@ -30,7 +30,12 @@ import { t, tn, useT, type MessageKey } from "../i18n";
 // mapping itself, so setting it here is what tells the import which
 // department a sale belongs to.
 
+// Add (and import), Edit and Delete are three boxes (owner,
+// 2026-12-10). A store's Admin has Add and Edit; Delete only once the
+// platform gives it, from the store page's Admin role.
+const ADD_PERM = "departments.create";
 const EDIT_PERM = "departments.update";
+const DELETE_PERM = "departments.delete";
 
 // Offered as a one-click prefill on the empty catalog — never
 // auto-seeded. The operator owns the catalog (HANDOFF.md §2 product
@@ -76,8 +81,7 @@ type SortKey = "pos" | "name" | "type";
 
 export default function DepartmentsManager() {
   useT(); // re-render on a language switch
-  const [showInactive, setShowInactive] = useState(false);
-  const departments = useDepartments(showInactive);
+  const departments = useDepartments();
   const qc = useQueryClient();
   const toast = useToast();
   const toastApiError = useApiErrorToast();
@@ -85,6 +89,8 @@ export default function DepartmentsManager() {
   const [editing, setEditing] = useState<Department | null>(null);
   const [seeding, setSeeding] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [deleting, setDeleting] = useState<Department | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<"" | DepartmentType>("");
   const [sort, setSort] = useState<{ key: SortKey; direction: "asc" | "desc" }>(
@@ -140,12 +146,18 @@ export default function DepartmentsManager() {
     }
   }
 
-  async function toggleActive(d: Department) {
+  async function onDelete() {
+    if (deleting == null) return;
+    setDeleteBusy(true);
     try {
-      await updateDepartment(d.id, { is_active: !d.is_active });
+      await deleteDepartment(deleting.id);
+      toast({ message: t("dept.deleted", { name: deleting.name }), tone: "success" });
+      setDeleting(null);
       refresh();
     } catch (err) {
-      toastApiError(err, t("dept.updateFailed"));
+      toastApiError(err, t("dept.deleteFailed"));
+    } finally {
+      setDeleteBusy(false);
     }
   }
 
@@ -192,24 +204,21 @@ export default function DepartmentsManager() {
         : <span className="ds-muted">—</span>),
     },
     {
-      key: "status", header: t("common.status"), label: t("common.status"),
-      render: (d) => (
-        <Pill tone={d.is_active ? "accent" : "neutral"}>
-          {d.is_active ? t("dept.active") : t("dept.inactive")}
-        </Pill>
-      ),
-    },
-    {
       key: "actions", header: "", label: "", align: "right",
       render: (d) => (
         <RowActions
           title={d.name}
           actions={[
             {
-              label: d.is_active ? t("dept.deactivate") : t("dept.reactivate"),
+              label: t("common.edit"),
               perm: EDIT_PERM,
-              tone: d.is_active ? "warning" : "primary",
-              onClick: () => toggleActive(d),
+              onClick: () => setEditing(d),
+            },
+            {
+              label: t("common.delete"),
+              perm: DELETE_PERM,
+              tone: "danger",
+              onClick: () => setDeleting(d),
             },
           ]}
         />
@@ -224,18 +233,12 @@ export default function DepartmentsManager() {
       actions={
         <div className={styles.actions}>
           <Button
-            size="sm" tone="secondary"
-            onClick={() => setShowInactive((v) => !v)}
-          >
-            {showInactive ? t("dept.hideInactive") : t("dept.showInactive")}
-          </Button>
-          <Button
-            size="sm" tone="secondary" perm={EDIT_PERM}
+            size="sm" tone="secondary" perm={ADD_PERM}
             onClick={() => setImporting(true)}
           >
             {t("deptImport.open")}
           </Button>
-          <Button size="sm" perm={EDIT_PERM} onClick={() => setAdding(true)}>
+          <Button size="sm" perm={ADD_PERM} onClick={() => setAdding(true)}>
             {t("dept.add")}
           </Button>
         </div>
@@ -254,13 +257,13 @@ export default function DepartmentsManager() {
           body={t("dept.emptyBody")}
           cta={
             <div className={styles.actions}>
-              <Button size="sm" perm={EDIT_PERM} busy={seeding} disabled={seeding}
+              <Button size="sm" perm={ADD_PERM} busy={seeding} disabled={seeding}
                 onClick={() => { void addStarterSet(); }}
               >
                 {t("dept.addStarter")}
               </Button>
               <Button
-                size="sm" tone="secondary" perm={EDIT_PERM} disabled={seeding}
+                size="sm" tone="secondary" perm={ADD_PERM} disabled={seeding}
                 onClick={() => setImporting(true)}
               >
                 {t("deptImport.open")}
@@ -318,6 +321,16 @@ export default function DepartmentsManager() {
         open={importing}
         onClose={() => setImporting(false)}
         onDone={() => { setImporting(false); refresh(); }}
+      />
+      <ConfirmDialog
+        open={deleting != null}
+        title={t("dept.deleteTitle", { name: deleting?.name ?? "" })}
+        message={t("dept.deleteBody")}
+        confirmLabel={t("common.delete")}
+        confirmTone="danger"
+        busy={deleteBusy}
+        onConfirm={() => { void onDelete(); }}
+        onCancel={() => setDeleting(null)}
       />
     </Section>
   );

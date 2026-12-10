@@ -335,7 +335,13 @@ class _Store:
 
 
 def _load_store(db: Session, store_id: int) -> _Store:
-    depts = db.query(Department).filter(Department.store_id == store_id).all()
+    # Deleted departments are not matched: a row with a deleted one's
+    # name is added, which brings that department back.
+    depts = (
+        db.query(Department)
+        .filter(Department.store_id == store_id, Department.is_active == True)  # noqa: E712
+        .all()
+    )
     by_id = {d.id: d for d in depts}
     codes = pos_codes_by_department(db, store_id)
     by_code = {

@@ -21,6 +21,7 @@ import { englishLeftovers } from "../test/i18n";
 
 const createDepartment = vi.fn();
 const updateDepartment = vi.fn();
+const deleteDepartment = vi.fn();
 let departments: unknown[] = [];
 
 vi.mock("../api/dayclose", async (importOriginal) => ({
@@ -28,6 +29,7 @@ vi.mock("../api/dayclose", async (importOriginal) => ({
   useDepartments: () => ({ data: { departments }, isLoading: false, isError: false, refetch: vi.fn() }),
   createDepartment: (...a: unknown[]) => createDepartment(...a),
   updateDepartment: (...a: unknown[]) => updateDepartment(...a),
+  deleteDepartment: (...a: unknown[]) => deleteDepartment(...a),
 }));
 
 const BASE = {
@@ -62,6 +64,7 @@ beforeEach(() => {
   setCurrentIdentity(TEST_ADMIN);
   createDepartment.mockReset().mockResolvedValue({});
   updateDepartment.mockReset().mockResolvedValue({});
+  deleteDepartment.mockReset().mockResolvedValue(undefined);
   departments = [];
 });
 
@@ -78,11 +81,39 @@ describe("<DepartmentsManager>", () => {
     expect(createDepartment).toHaveBeenLastCalledWith({ name: "Other", sort_order: 80 });
   });
 
-  it("deactivates a department instead of deleting it", async () => {
+  // Owner, 2026-12-10: no Active / Inactive; Add, Edit and Delete,
+  // with Delete off for a store's Admin until the platform gives it.
+  it("has no Delete without the Delete box, and no Active switch", () => {
     departments = [TOBACCO];
     renderManager();
-    await userEvent.click(screen.getByRole("button", { name: "Deactivate" }));
-    await waitFor(() => expect(updateDepartment).toHaveBeenCalledWith(4, { is_active: false }));
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Deactivate|Show inactive/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+  });
+
+  it("deletes a department after asking, with the Delete box", async () => {
+    setCurrentIdentity({
+      ...TEST_ADMIN,
+      permissions: [...(TEST_ADMIN.permissions ?? []), "departments.delete"],
+    });
+    departments = [TOBACCO];
+    renderManager();
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const ask = await screen.findByRole("dialog", { name: "Delete Tobacco?" });
+    await userEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(deleteDepartment).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const again = await screen.findByRole("dialog", { name: "Delete Tobacco?" });
+    await userEvent.click(within(again).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteDepartment).toHaveBeenCalledWith(4));
+  });
+
+  it("adds with the Add box alone, and opens no editor without Edit", () => {
+    setCurrentIdentity({ ...TEST_ADMIN, permissions: ["day_close.read", "departments.create"] });
+    departments = [TOBACCO];
+    renderManager();
+    expect(screen.getByRole("button", { name: "+ Add department" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   });
 
   it("shows a refused save inside the popup", async () => {
@@ -99,7 +130,7 @@ describe("<DepartmentsManager>", () => {
     departments = [TOBACCO, LOTTERY];
     renderManager();
     expect(screen.getAllByRole("columnheader").map((h) => (h.textContent ?? "").replace(/[↕▲▼]/g, ""))).toEqual(
-      ["POS no", "Department", "Type", "Tax", "Min age", "NACS", "Status", ""],
+      ["POS no", "Department", "Type", "Tax", "Min age", "NACS", ""],
     );
     const lottery = screen.getByText("LOTTERY").closest("tr")!;
     expect(within(lottery).getByText("14")).toBeInTheDocument();
@@ -249,9 +280,9 @@ describe("<DepartmentsManager>", () => {
     departments = [TOBACCO];
     renderManager();
     expect(screen.getAllByRole("columnheader").map((h) => (h.textContent ?? "").replace(/[↕▲▼]/g, ""))).toEqual(
-      ["N.º POS", "Departamento", "Tipo", "Impuesto", "Edad mín.", "NACS", "Estado", ""],
+      ["N.º POS", "Departamento", "Tipo", "Impuesto", "Edad mín.", "NACS", ""],
     );
-    expect(screen.getByText("activo")).toBeInTheDocument();
+    expect(within(screen.getByText("Tobacco").closest("tr")!).getByRole("button", { name: "Editar" })).toBeInTheDocument();
     const row = screen.getByText("Tobacco").closest("tr")!;
     expect(within(row).getByText("Mercancía")).toBeInTheDocument();
     expect(within(row).getByText("Gravable")).toBeInTheDocument();

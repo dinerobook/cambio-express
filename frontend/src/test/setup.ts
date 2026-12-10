@@ -52,7 +52,10 @@ export const TEST_ADMIN = {
     "day_lock.update",
     "bank_dismiss.update",
     // The single-switch store boxes (lib/permissions.ts).
-    "departments.update", "chart_of_accounts.update", "fuel_setup.update",
+    // Departments: Add and Edit; Delete is off for a store Admin until
+    // the platform gives it (owner, 2026-12-10).
+    "departments.create", "departments.update",
+    "chart_of_accounts.update", "fuel_setup.update",
     "register_connection.update", "payroll.update", "billing.update",
     "tv_display.read", "tv_display.update",
     "support_tickets.create", "support_tickets.read", "support_tickets.update",

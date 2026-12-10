@@ -11,7 +11,8 @@ import {
   useStoreMembers, assignStoreRole, createStoreRole, deleteStoreRole,
   storeRolesKey, updateStoreRole, useStoreRoles, unassignStoreRole,
   deleteStoreUser, cancelStoreInvite, sendStoreInvite, storeInvitesKey,
-  useSuperadminStoreInvites,
+  useSuperadminStoreInvites, saveStoreAdminRole, storeAdminRoleKey,
+  useStoreAdminRole, type StoreAdminRole,
   type StoreFeatureRow, type StoreRole,
 } from "../api/superadmin";
 import { roleLabel } from "../api/roles";
@@ -962,6 +963,7 @@ function StoreRolesTab({ storeId, team }: { storeId: number; team: TeamRow[] }) 
         ) : undefined}
       >
         <p className={styles.permIntro}>{t("saDrill.rolesIntro")}</p>
+        <StoreAdminRoleCard storeId={storeId} onSaved={refresh} />
         {roles.isLoading && <Loading />}
         {roles.isError && (
           <ErrorState
@@ -1065,6 +1067,143 @@ function StoreRolesTab({ storeId, team }: { storeId: number; team: TeamRow[] }) 
         onCancel={() => setDeleting(null)}
       />
     </div>
+  );
+}
+
+/** The store's Admin role (owner, 2026-12-10: "admin ka bolo ya owner
+ *  ka role bolo toh woo super admin edit kar sake"). Its boxes follow
+ *  the store's modules; the platform turns any of them on or off for
+ *  this store, and Departments Delete starts off everywhere. No store
+ *  login edits it. */
+function StoreAdminRoleCard({ storeId, onSaved }: {
+  storeId: number;
+  onSaved: () => void;
+}) {
+  const t = useT();
+  const role = useStoreAdminRole(storeId);
+  const [editing, setEditing] = useState(false);
+  const canEdit = canDo("sa_store_permissions.update");
+  if (role.isLoading) return <Loading />;
+  if (role.isError || !role.data) {
+    return (
+      <ErrorState
+        message={apiErrorMessage(role.error, t("saDrill.adminRoleFailed"))}
+        onRetry={() => { void role.refetch(); }}
+      />
+    );
+  }
+  const data = role.data;
+  return (
+    <>
+      <Accordion
+        title={roleLabel("admin")}
+        meta={data.changed.length > 0 ? (
+          <Pill tone="warning">
+            {tn("saDrill.adminRoleChanged", data.changed.length, fmtNumber)}
+          </Pill>
+        ) : undefined}
+      >
+        <div className={styles.roleBody}>
+          <p className={styles.permIntro}>{t("saDrill.adminRoleIntro")}</p>
+          {canEdit && (
+            <div className={styles.roleActions}>
+              <Button size="sm" tone="secondary" onClick={() => setEditing(true)}>
+                {t("common.edit")}
+              </Button>
+            </div>
+          )}
+          <div>
+            <div className={styles.subhead}>{t("saDrill.opens")}</div>
+            <RoleBoxes matrix={matrixOf(data.held)} />
+          </div>
+        </div>
+      </Accordion>
+      {editing && (
+        <StoreAdminRoleModal
+          storeId={storeId}
+          role={data}
+          onClose={() => setEditing(false)}
+          onSaved={() => { setEditing(false); onSaved(); }}
+        />
+      )}
+    </>
+  );
+}
+
+/** ``["res.act", ...]`` as a role grid. */
+function matrixOf(grants: string[]): StoreRole["matrix"] {
+  const out: StoreRole["matrix"] = {};
+  for (const g of grants) {
+    const [res, act] = g.split(".");
+    out[res] = { ...(out[res] ?? {}), [act]: true };
+  }
+  return out;
+}
+
+function StoreAdminRoleModal({ storeId, role, onClose, onSaved }: {
+  storeId: number;
+  role: StoreAdminRole;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const t = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [matrix, setMatrix] = useState<StoreRole["matrix"]>(
+    () => matrixOf(role.held),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const allowed = adminBoxes(role.open);
+  const actions = ["read", "create", "update", "delete"];
+  const shown = areasWithBoxes(role.resources, actions, allowed);
+  const title = t("saDrill.adminRoleEdit");
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    const grants = Object.entries(matrix).flatMap(([res, row]) => (
+      Object.entries(row).filter(([act, on]) => on && allowed?.(res, act))
+        .map(([act]) => `${res}.${act}`)
+    ));
+    try {
+      const saved = await saveStoreAdminRole(storeId, grants);
+      qc.setQueryData(storeAdminRoleKey(storeId), saved);
+      toast({ message: t("saDrill.adminRoleSaved"), tone: "success" });
+      onSaved();
+    } catch (e) {
+      setError(apiErrorMessage(e, t("saDrill.adminRoleSaveFailed")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title={title} size="lg">
+      <div className={styles.roleForm}>
+        {error && <Alert tone="error">{error}</Alert>}
+        <p className={styles.permIntro}>{t("saDrill.adminRoleNote")}</p>
+        <PermissionMatrixTable
+          resources={shown}
+          actions={actions}
+          available={allowed}
+          checked={(r, a) => matrix[r]?.[a] ?? false}
+          onToggle={(r, a) => setMatrix((m) => ({ ...m, [r]: toggleMatrixCell(m[r], a, r) }))}
+          disabled={busy}
+          resourceHeader={t("userForm.area")}
+          ariaContext={roleLabel("admin")}
+          grouped
+        />
+      </div>
+      <ModalActions>
+        <Button tone="secondary" type="button" disabled={busy} onClick={onClose}>
+          {t("common.cancel")}
+        </Button>
+        <Button type="button" busy={busy} disabled={busy} onClick={() => { void save(); }}>
+          {busy ? t("common.saving") : t("common.saveChanges")}
+        </Button>
+      </ModalActions>
+    </Modal>
   );
 }
 

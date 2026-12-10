@@ -145,6 +145,19 @@ class SuperadminStoreUserDeleteResponse(_Strict):
     deleted: str
 
 
+class SuperadminStoreAdminRoleResponse(_Strict):
+    """The store Admin's boxes: what the store's modules open (the
+    grid's rows), what the Admin holds, and which of those differ
+    from every store's default."""
+    resources: list[str]
+    # Every resource's own actions (a single switch lists one).
+    actions: dict[str, list[str]]
+    open: list[str]
+    held: list[str]
+    off_by_default: list[str]
+    changed: list[str]
+
+
 class SuperadminStoreRoleAssignResponse(_Strict):
     user_id: int
     store_role_id: int | None

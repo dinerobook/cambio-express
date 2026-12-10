@@ -34,6 +34,14 @@ A later wave (``LATER_WAVES``) runs the same copy with its own marker:
   through Purchases; View alone does NOT carry over, on purpose:
   vendor costs were readable by every cashier who looks items up,
   and the owner chose to close that (Admin keeps it).
+
+An area can also gain an action (``ACTION_WAVES``), each once with
+its own marker:
+
+- Departments (2026-12-10) got Add and Delete beside Edit. Whoever
+  could edit departments (the old single box, which also added and
+  imported) keeps adding through the new Add box. Delete is given to
+  nobody: the owner turns it on store by store.
 """
 from __future__ import annotations
 
@@ -189,6 +197,82 @@ def _run_wave(
     return True
 
 
+# Area gains an action: (marker, {(area, held action): actions added}).
+ActionWave = dict[tuple[str, str], tuple[str, ...]]
+ACTION_WAVES: tuple[tuple[str, ActionWave], ...] = (
+    ("casbin_actions:departments_create", {
+        ("departments", "update"): ("create",),
+    }),
+)
+
+
+def added_actions(
+    rows: list[tuple[str, str]], wave: ActionWave,
+) -> list[tuple[str, str]]:
+    """The rows one subject gains: each new action of an area whose
+    held action the rows grant, unless the rows already grant it."""
+    have = set(rows)
+    out: list[tuple[str, str]] = []
+    for (resource, held), news in wave.items():
+        if (resource, held) not in have:
+            continue
+        out.extend(
+            (resource, action) for action in news
+            if (resource, action) not in have
+        )
+    return out
+
+
+def _run_action_wave(
+    session: Session, marker: str, wave: ActionWave,
+    log: logging.Logger | None,
+) -> bool:
+    from casbin_sqlalchemy_adapter import CasbinRule
+
+    from api.Core.Permissions import _OVERRIDE_SENTINEL, _replace_subject_rows, reload_policy
+    from api.Modules.Superadmin.Models import get_setting, set_setting
+    from api.Modules.Tenancy.Models import StoreRole, StoreRolePermission
+    if get_setting(session, marker) == "1":
+        return False
+    try:
+        by_subject: dict[tuple[str, str], list[tuple[str, str]]] = defaultdict(list)
+        for rule in session.query(CasbinRule).filter(CasbinRule.ptype == "p"):
+            by_subject[(str(rule.v0), str(rule.v1))].append(
+                (str(rule.v2), str(rule.v3)),
+            )
+        rows_changed = 0
+        for (subject, domain), rows in sorted(by_subject.items()):
+            if any(r == _OVERRIDE_SENTINEL for r, _ in rows):
+                continue
+            add = added_actions(rows, wave)
+            if add:
+                _replace_subject_rows(
+                    domain, {subject: rows + add}, session=session,
+                )
+                rows_changed += 1
+        roles_changed = 0
+        for role in session.query(StoreRole).order_by(StoreRole.id).all():
+            have = [(str(p.resource), str(p.action)) for p in role.permissions]
+            add = added_actions(have, wave)
+            for resource, action in add:
+                session.add(StoreRolePermission(
+                    store_id=role.store_id, role_id=role.id,
+                    resource=resource, action=action,
+                ))
+            roles_changed += bool(add)
+        session.flush()
+        set_setting(session, marker, "1")  # commits it all together
+    except Exception:
+        session.rollback()
+        raise
+    reload_policy()
+    (log or logging.getLogger("dinerobook")).info(
+        "Store permission actions (%s): added to %d permission sets, "
+        "%d store roles", marker, rows_changed, roles_changed,
+    )
+    return True
+
+
 def split_store_boxes(
     session: Session, log: logging.Logger | None = None,
 ) -> bool:
@@ -197,6 +281,8 @@ def split_store_boxes(
     ran = _run_wave(session, MARKER, SPLITS, log)
     for marker, splits in LATER_WAVES:
         ran = _run_wave(session, marker, splits, log) or ran
+    for marker, wave in ACTION_WAVES:
+        ran = _run_action_wave(session, marker, wave, log) or ran
     return ran
 
 

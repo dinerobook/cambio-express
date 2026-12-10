@@ -203,8 +203,14 @@ def test_departments_need_their_box_not_day_close_edit(client, test_store_id):
                   {"day_close": {"read": True, "update": True}})
     assert client.post("/api/v2/dayclose/departments", headers=h,
                        json=body).status_code == 403
+    # Adding is the Departments Add box (owner, 2026-12-10: Add, Edit
+    # and Delete); Edit alone does not add.
     h = _employee(client, test_store_id, "box.dept@test.com",
                   {"day_close": {"read": True}, "departments": {"update": True}})
+    assert client.post("/api/v2/dayclose/departments", headers=h,
+                       json=body).status_code == 403
+    h = _employee(client, test_store_id, "box.dept2@test.com",
+                  {"day_close": {"read": True}, "departments": {"create": True}})
     assert client.post("/api/v2/dayclose/departments", headers=h,
                        json=body).status_code == 201
 

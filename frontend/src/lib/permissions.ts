@@ -40,7 +40,9 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   check_cashing_manage: ["update"],
   // Every store capability its own box (owner, 2026-12-02); the
   // server's RBAC_RESOURCE_ACTIONS. Roles & access has all four.
-  departments: ["update"],
+  // Departments: Add (and import), Edit, Delete (owner, 2026-12-10);
+  // the list itself is read with Day close.
+  departments: ["create", "update", "delete"],
   chart_of_accounts: ["update"],
   fuel_setup: ["update"],
   register_connection: ["update"],

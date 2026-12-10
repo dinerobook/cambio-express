@@ -935,6 +935,20 @@ This is enforced by the kit, not by per-page checks:
   `lib/access.ts` row), never the area it used to ride on and never
   `identity.role` (Auth INVARIANTS "Every store capability is its
   own box").
+- **Departments: Add, Edit, Delete; never Active / Inactive**
+  (owner, 2026-12-10). The Departments page shows Add (and Import)
+  for `departments.create`, a row's Edit for `departments.update`
+  and Delete (asked first, `confirmTone="danger"`) for
+  `departments.delete`. A store's Admin holds Delete only once the
+  platform turns it on from the store page's Admin role. A deleted
+  department leaves every list and picker; the days it sold on keep
+  their numbers; adding the same name brings it back. A register
+  number no department holds is the bell's `departments.missing`.
+- **The store's Admin role is the platform's to edit** (owner,
+  2026-12-10). The superadmin store page's Roles tab lists Admin
+  first, with what it opens and an Edit popup (the shared
+  `PermissionMatrixTable`, only the boxes of the store's open
+  modules). A store page never shows an editor for its own Admin.
 - **A role grid offers only the store Admin's boxes** (owner,
   2026-12-06). Every editor of a store's roles or a person's access
   (Roles & access, a role's page, the user form, the superadmin's

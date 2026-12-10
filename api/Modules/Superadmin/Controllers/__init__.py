@@ -52,6 +52,7 @@ from api.Modules.Superadmin.Requests.responses import (
     SuperadminImpersonateResponse,
     SuperadminRetentionDryRunResponse,
     SuperadminRevokeSessionsResponse,
+    SuperadminStoreAdminRoleResponse,
     SuperadminStoreRoleAssignResponse,
     SuperadminStoreUserDeleteResponse,
     SuperadminStoreDrillResponse,
@@ -80,6 +81,7 @@ from api.Modules.Superadmin.Requests import (
     SuperadminAuditRow,
     SuperadminStoreMemberListResponse,
     SuperadminStoreMemberRow,
+    SuperadminStoreAdminRoleRequest,
     SuperadminStoreRoleRequest,
     SuperadminStoreCreateRequest,
     SuperadminStoreCreditRequest,
@@ -2144,6 +2146,110 @@ def superadmin_delete_store_role_route(
         details=f"role {name!r} at store '{store.name}'",
     )
     return {"deleted": name}
+
+
+# ── The store's Admin role (owner, 2026-12-10) ───────────────────
+#
+# "admin ka bolo ya owner ka role bolo toh woo super admin edit kar
+# sake": the platform turns the store Admin's boxes on or off, store by
+# store (``Store.admin_boxes``, read by ``admin_modules.admin_grants``).
+# Only boxes of an area the store's modules open; a module that is off
+# still takes its boxes away. No store login ever changes it.
+
+
+def _admin_role_answer(store_id: int) -> dict[str, Any]:
+    from api.Core.Permissions import RBAC_RESOURCES, actions_for
+    from api.Core.Permissions.admin_modules import (
+        ADMIN_OFF_BY_DEFAULT, admin_boxes_open, admin_grants,
+        store_admin_boxes,
+    )
+    open_boxes = admin_boxes_open(store_id, RBAC_RESOURCES)
+    names = sorted(f"{r}.{a}" for r, a in open_boxes)
+    return {
+        "resources": RBAC_RESOURCES,
+        "actions": {r: actions_for(r) for r in RBAC_RESOURCES},
+        "open": names,
+        "held": sorted(
+            f"{r}.{a}" for r, a in admin_grants(store_id, RBAC_RESOURCES)
+        ),
+        "off_by_default": sorted(f"{r}.{a}" for r, a in ADMIN_OFF_BY_DEFAULT),
+        "changed": sorted(
+            k for k in store_admin_boxes(store_id) if k in set(names)
+        ),
+    }
+
+
+@router.get(
+    "/stores/{store_id}/admin-role", response_model=None,
+    responses={200: {"model": SuperadminStoreAdminRoleResponse}},
+)
+def superadmin_store_admin_role_route(
+    store_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> dict[str, Any]:
+    """The boxes the store's Admin holds, for the Admin role's grid."""
+    _gate(db, claims, "sa_store_permissions", "read")
+    _store_or_404(db, store_id)
+    return _admin_role_answer(store_id)
+
+
+@router.put(
+    "/stores/{store_id}/admin-role", response_model=None,
+    responses={200: {"model": SuperadminStoreAdminRoleResponse}},
+)
+def superadmin_store_admin_role_update_route(
+    body: SuperadminStoreAdminRoleRequest,
+    store_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> dict[str, Any]:
+    """Save the store Admin's boxes. Only what differs from every
+    store's default is kept, so a later default reaches the store;
+    what was saved for an area that is off now is kept for the day
+    its module comes back. Audited."""
+    from api.Core.Permissions import RBAC_RESOURCES
+    from api.Core.Permissions.admin_modules import (
+        ADMIN_OFF_BY_DEFAULT, admin_boxes_open, clean_admin_boxes,
+        forget_store_modules,
+    )
+    sa = _gate(db, claims, "sa_store_permissions", "update")
+    store = _store_or_404(db, store_id)
+    open_boxes = admin_boxes_open(store_id, RBAC_RESOURCES)
+    open_names = {f"{r}.{a}" for r, a in open_boxes}
+    wanted = {str(g) for g in body.grants}
+    unknown = sorted(wanted - open_names)
+    if unknown:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Not a box this store's modules open: {', '.join(unknown)}.",
+        )
+    default_off = {f"{r}.{a}" for r, a in ADMIN_OFF_BY_DEFAULT}
+    saved = {
+        k: v for k, v in clean_admin_boxes(store.admin_boxes).items()
+        if k not in open_names
+    }
+    for name in sorted(open_names):
+        on = name in wanted
+        if on != (name not in default_off):
+            saved[name] = on
+    before = clean_admin_boxes(store.admin_boxes)
+    store.admin_boxes = saved or None
+    turned = sorted(
+        f"{k} {'on' if v else 'off'}" for k, v in saved.items()
+        if before.get(k) != v
+    ) + sorted(
+        f"{k} back to default" for k in before if k not in saved
+    )
+    _audit_and_commit(
+        db, sa, "update_store_admin_role", target_id=str(store_id),
+        details=(
+            f"Admin role at store '{store.name}': "
+            + (", ".join(turned) if turned else "no change")
+        ),
+    )
+    forget_store_modules(store_id)
+    return _admin_role_answer(store_id)
 
 
 @router.put(

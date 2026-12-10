@@ -511,6 +511,35 @@ export type StoreRolesResponse = Schemas["AccessRoleListResponse"];
 export type StoreRole = Schemas["AccessRoleRow"];
 type StoreRoleMatrix = StoreRole["matrix"];
 
+// ── The store's Admin role (owner, 2026-12-10) ─────────────────
+// "admin ka bolo ya owner ka role bolo toh woo super admin edit kar
+// sake": the boxes the store's Admin holds, of the areas its modules
+// open. Departments Delete is off for every store until turned on.
+
+export type StoreAdminRole = Schemas["SuperadminStoreAdminRoleResponse"];
+
+export function storeAdminRoleKey(storeId: number | undefined) {
+  return ["superadmin", "store", storeId, "admin-role"] as const;
+}
+
+export function useStoreAdminRole(storeId: number | undefined) {
+  return useQuery<StoreAdminRole>({
+    enabled: storeId != null && canDo("sa_store_permissions.read"),
+    queryKey: storeAdminRoleKey(storeId),
+    queryFn: () =>
+      api<StoreAdminRole>(`/api/v2/superadmin/stores/${storeId}/admin-role`),
+  });
+}
+
+export async function saveStoreAdminRole(
+  storeId: number, grants: string[],
+): Promise<StoreAdminRole> {
+  return api<StoreAdminRole>(
+    `/api/v2/superadmin/stores/${storeId}/admin-role`,
+    { method: "PUT", json: { grants } },
+  );
+}
+
 export function storeRolesKey(storeId: number | undefined) {
   return ["superadmin", "store", storeId, "roles"] as const;
 }

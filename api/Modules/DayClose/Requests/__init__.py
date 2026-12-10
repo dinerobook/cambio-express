@@ -53,7 +53,8 @@ class DepartmentUpdateRequest(BaseModel):
 
     name:       str | None = Field(None, min_length=1, max_length=80)
     sort_order: int | None = Field(None, ge=0, le=10000)
-    is_active:  bool | None = None
+    # No is_active: a department is deleted, never switched off
+    # (owner, 2026-12-10).
     # 0 clears the parent link (None = leave unchanged — see the
     # PATCH-style semantics in update_department).
     parent_id:  int | None = Field(None, ge=0)

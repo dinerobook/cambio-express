@@ -83,9 +83,11 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     # is a single switch, Admin by default.
     "check_cashing": ["create", "read", "update"],
     "check_cashing_manage": ["update"],
-    # Manage: add, edit and import departments (the list itself is
-    # read with Day close / Price book).
-    "departments": ["update"],
+    # Add (and import), edit and delete departments; the list itself
+    # is read with Day close / Price book. Delete is off for a store's
+    # Admin until the platform turns it on (owner, 2026-12-10,
+    # ``admin_modules.ADMIN_OFF_BY_DEFAULT``).
+    "departments": ["create", "update", "delete"],
     # The department -> daily book line page (Retail, opt-in).
     "chart_of_accounts": ["update"],
     # Fuel grades (the daily fuel entry stays with Day close).

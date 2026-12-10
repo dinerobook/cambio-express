@@ -3821,7 +3821,8 @@ export interface paths {
          * @description Create or update the rows the person kept after the check, each
          *     with the type they chose. All or nothing: one refused row (a
          *     register number another department holds, a name taken) is a 409
-         *     and nothing is saved.
+         *     and nothing is saved. Adding needs Departments Add; a row that
+         *     changes a department the store has also needs Edit.
          */
         post: operations["import_departments_route_dayclose_departments_import_modisoft_post"];
         delete?: never;
@@ -3862,7 +3863,12 @@ export interface paths {
         /** Update Department Route */
         put: operations["update_department_route_dayclose_departments__department_id__put"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete Department Route
+         * @description Delete a department: gone from every list, picker and new day;
+         *     the days it sold on keep their numbers (``delete_department``).
+         */
+        delete: operations["delete_department_route_dayclose_departments__department_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6208,6 +6214,33 @@ export interface paths {
          *     timer reset, etc.).
          */
         patch: operations["update_store_route_superadmin_stores__store_id__patch"];
+        trace?: never;
+    };
+    "/superadmin/stores/{store_id}/admin-role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Superadmin Store Admin Role Route
+         * @description The boxes the store's Admin holds, for the Admin role's grid.
+         */
+        get: operations["superadmin_store_admin_role_route_superadmin_stores__store_id__admin_role_get"];
+        /**
+         * Superadmin Store Admin Role Update Route
+         * @description Save the store Admin's boxes. Only what differs from every
+         *     store's default is kept, so a later default reaches the store;
+         *     what was saved for an area that is off now is kept for the day
+         *     its module comes back. Audited.
+         */
+        put: operations["superadmin_store_admin_role_update_route_superadmin_stores__store_id__admin_role_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/superadmin/stores/{store_id}/clear-retention": {
@@ -9264,7 +9297,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "daily_book.unlocked" | "daily_book.due_back" | "bank.to_check" | "return_checks.pending" | "check_cashing.ctr_due" | "store_invite.pending";
+            kind: "daily_book.unlocked" | "daily_book.due_back" | "bank.to_check" | "return_checks.pending" | "check_cashing.ctr_due" | "departments.missing" | "store_invite.pending";
             /**
              * Urgency
              * @enum {string}
@@ -11527,8 +11560,6 @@ export interface components {
         DepartmentUpdateRequest: {
             /** Department Type */
             department_type?: ("merchandise" | "fuel" | "lottery_sell" | "lottery_cash" | "lotto_sell" | "lotto_cash" | "money_order" | "money_order_fee" | "money_transfer" | "money_transfer_fee" | "check_cash_fee" | "service" | "misc") | null;
-            /** Is Active */
-            is_active?: boolean | null;
             /** Is Taxable */
             is_taxable?: boolean | null;
             /** Min Age */
@@ -18119,6 +18150,39 @@ export interface components {
             ok: boolean;
             /** Revoked Count */
             revoked_count: number;
+        };
+        /**
+         * SuperadminStoreAdminRoleRequest
+         * @description PUT body for /superadmin/stores/{id}/admin-role: every box the
+         *     store's Admin should hold (``resource.action``), of the areas the
+         *     store's modules open (owner, 2026-12-10: the superadmin edits the
+         *     Admin role).
+         */
+        SuperadminStoreAdminRoleRequest: {
+            /** Grants */
+            grants?: string[];
+        };
+        /**
+         * SuperadminStoreAdminRoleResponse
+         * @description The store Admin's boxes: what the store's modules open (the
+         *     grid's rows), what the Admin holds, and which of those differ
+         *     from every store's default.
+         */
+        SuperadminStoreAdminRoleResponse: {
+            /** Actions */
+            actions: {
+                [key: string]: string[];
+            };
+            /** Changed */
+            changed: string[];
+            /** Held */
+            held: string[];
+            /** Off By Default */
+            off_by_default: string[];
+            /** Open */
+            open: string[];
+            /** Resources */
+            resources: string[];
         };
         /**
          * SuperadminStoreCreateRequest
@@ -27397,6 +27461,41 @@ export interface operations {
             };
         };
     };
+    delete_department_route_dayclose_departments__department_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                department_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_files_route_developer_files_get: {
         parameters: {
             query?: {
@@ -32556,6 +32655,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminStoreDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_store_admin_role_route_superadmin_stores__store_id__admin_role_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuperadminStoreAdminRoleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_store_admin_role_update_route_superadmin_stores__store_id__admin_role_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuperadminStoreAdminRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuperadminStoreAdminRoleResponse"];
                 };
             };
             /** @description Validation Error */

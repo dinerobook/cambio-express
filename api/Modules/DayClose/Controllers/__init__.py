@@ -4,9 +4,12 @@ Mounts at `/api/v2/dayclose/*`:
 
   GET    /departments              list departments (?include_inactive=1)
   POST   /departments              create department
-  PUT    /departments/{id}         rename / reorder / deactivate, and the
-                                   setup fields (type, taxable, min age,
+  PUT    /departments/{id}         rename / reorder, and the setup
+                                   fields (type, taxable, min age,
                                    NACS code, register numbers)
+  DELETE /departments/{id}         delete (Departments Delete: off for
+                                   a store's Admin until the platform
+                                   gives it, owner 2026-12-10)
   POST   /departments/import/modisoft/check
                                    read a Modisoft departments export
                                    and plan each row (writes nothing)
@@ -20,9 +23,10 @@ Mounts at `/api/v2/dayclose/*`:
 
 Cashiers (employees) hold day_close.create/read so they can submit
 their own shift close; a day locked on the store daily book refuses
-both writes (409) until it is unlocked; department catalog + deletions need admin
-update rights. Every mutation records an operator-audit row
-(invariant #7).
+both writes (409) until it is unlocked. Departments are added (and
+imported), edited and deleted with the Departments Add / Edit / Delete
+boxes; deleting a register close needs Day close Edit. Every mutation
+records an operator-audit row (invariant #7).
 """
 from datetime import date
 from typing import Any
@@ -34,9 +38,11 @@ from api.Core.Audit import audit_operator
 from api.Core.Clock import parse_iso_day
 from api.Core.Database import get_db
 from api.Core.Money import to_dollars
+from api.Core.Responses import OkResponse
 from api.Core.Uploads import decode_base64
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import (
+    has_permission,
     require_permission,
     resolve_store_scope,
 )
@@ -68,6 +74,7 @@ from api.Modules.DayClose.Services import (
     DayCloseStateError,
     create_department,
     day_summary,
+    delete_department,
     delete_register_close,
     list_departments,
     pos_codes_by_department,
@@ -164,7 +171,7 @@ def create_department_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> DepartmentResponse:
     sid = resolve_store_scope(claims)
-    require_permission(claims, "departments", "update")
+    require_permission(claims, "departments", "create")
     try:
         dept = create_department(
             db, sid, name=body.name.strip(), sort_order=body.sort_order,
@@ -210,7 +217,6 @@ def update_department_route(
             db, sid, department_id,
             name=body.name.strip() if body.name is not None else None,
             sort_order=body.sort_order,
-            is_active=body.is_active,
             parent_id=body.parent_id,
             department_type=body.department_type,
             is_taxable=body.is_taxable,
@@ -231,6 +237,29 @@ def update_department_route(
     )
     db.commit()
     return DepartmentResponse(department=row)
+
+
+@router.delete("/departments/{department_id}", response_model=OkResponse)
+def delete_department_route(
+    department_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> OkResponse:
+    """Delete a department: gone from every list, picker and new day;
+    the days it sold on keep their numbers (``delete_department``)."""
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "departments", "delete")
+    try:
+        dept = delete_department(db, sid, department_id)
+    except DayCloseNotFoundError:
+        raise HTTPException(status_code=404, detail="Department not found")
+    audit_operator(
+        db, claims, action="delete_department",
+        target_type="department", target_id=str(dept.id),
+        summary=f"department {dept.name} deleted",
+    )
+    db.commit()
+    return OkResponse(ok=True)
 
 
 # ── Modisoft department import ─────────────────────────────
@@ -268,7 +297,7 @@ def check_department_import_route(
     """Read a Modisoft departments export and plan every row against
     the store's departments. Writes nothing."""
     sid = resolve_store_scope(claims)
-    require_permission(claims, "departments", "update")
+    require_permission(claims, "departments", "create")
     data = decode_base64(
         body.content_base64, detail="Could not read the uploaded file.",
     )
@@ -303,14 +332,24 @@ def import_departments_route(
     """Create or update the rows the person kept after the check, each
     with the type they chose. All or nothing: one refused row (a
     register number another department holds, a name taken) is a 409
-    and nothing is saved."""
+    and nothing is saved. Adding needs Departments Add; a row that
+    changes a department the store has also needs Edit."""
     sid = resolve_store_scope(claims)
-    require_permission(claims, "departments", "update")
+    require_permission(claims, "departments", "create")
+    # Asked before anything is written: the permission read must not
+    # share the import's transaction.
+    can_edit = has_permission(claims, "departments", "update")
     try:
         result = apply_rows(db, sid, [r.model_dump() for r in body.rows])
     except DayCloseStateError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail=str(exc))
+    if result.updated and not can_edit:
+        db.rollback()
+        raise HTTPException(
+            status_code=403,
+            detail="Changing departments you have needs Departments Edit.",
+        )
     audit_operator(
         db, claims, action="import_departments",
         target_type="department", target_id=str(sid),

@@ -41,6 +41,14 @@ class DayCloseStateError(DayCloseError):
 # ── Departments ────────────────────────────────────────────
 
 
+# A department is never switched off and on any more (owner,
+# 2026-12-10: "yeh active aur inactive wala chakkar nahi chiya"): it
+# is deleted. ``is_active`` False now means deleted: the row stays so
+# the days it sold on keep their numbers and its name, but it is in
+# no list, picker or new day. Rows that were Inactive before read as
+# deleted too.
+
+
 def list_departments(
     db: Session, store_id: int, include_inactive: bool = False,
 ) -> list[Department]:
@@ -50,9 +58,9 @@ def list_departments(
     return q.order_by(Department.sort_order, Department.name).all()
 
 
-def _department_name_taken(
+def _department_named(
     db: Session, store_id: int, name: str, exclude_id: int | None = None,
-) -> bool:
+) -> Department | None:
     # Case-insensitive EQUALITY. ``ilike`` treated ``_`` / ``%`` in
     # the name as wildcards, so "A_B" was refused when "AXB" existed.
     q = db.query(Department).filter(
@@ -61,7 +69,13 @@ def _department_name_taken(
     )
     if exclude_id is not None:
         q = q.filter(Department.id != exclude_id)
-    return q.first() is not None
+    return q.first()
+
+
+def _department_name_taken(
+    db: Session, store_id: int, name: str, exclude_id: int | None = None,
+) -> bool:
+    return _department_named(db, store_id, name, exclude_id) is not None
 
 
 def _resolve_parent(
@@ -134,6 +148,8 @@ def _set_pos_codes(
     A number already tied to ANOTHER department is refused (409), never
     moved silently: the register import books that number's sales to
     whichever department holds it, so a quiet move would re-route money.
+    A number still tied to a deleted department (one that was Inactive
+    before deleting existed) is free: it moves here.
     """
     from api.Modules.PosImport.Models import PosMerchandiseMap
 
@@ -150,6 +166,7 @@ def _set_pos_codes(
                 PosMerchandiseMap.store_id == store_id,
                 PosMerchandiseMap.merchandise_code.in_(wanted),
                 PosMerchandiseMap.department_id != dept.id,
+                Department.is_active == True,  # noqa: E712
             )
             .first()
         )
@@ -157,6 +174,17 @@ def _set_pos_codes(
             raise DayCloseStateError(
                 f"POS dept no {taken[0]} already belongs to {taken[1]!r}.",
             )
+        for held in (
+            db.query(PosMerchandiseMap)
+            .filter(
+                PosMerchandiseMap.store_id == store_id,
+                PosMerchandiseMap.merchandise_code.in_(wanted),
+                PosMerchandiseMap.department_id != dept.id,
+            )
+            .all()
+        ):
+            db.delete(held)
+        db.flush()
     mine = (
         db.query(PosMerchandiseMap)
         .filter_by(store_id=store_id, department_id=dept.id)
@@ -185,7 +213,8 @@ def create_department(
     nacs_code: str = "",
     pos_codes: list[str] | None = None,
 ) -> Department:
-    if _department_name_taken(db, store_id, name):
+    same = _department_named(db, store_id, name)
+    if same is not None and same.is_active:
         raise DayCloseStateError(
             f"A department named {name!r} already exists.",
         )
@@ -193,8 +222,8 @@ def create_department(
         _resolve_parent(db, store_id, parent_id)
         if parent_id is not None else None
     )
-    dept = Department(
-        store_id=store_id, name=name, sort_order=sort_order,
+    fields = dict(
+        name=name, sort_order=sort_order,
         parent_id=resolved_parent,
         department_type=_check_department_type(department_type),
         is_taxable=bool(is_taxable),
@@ -202,7 +231,16 @@ def create_department(
         min_age=min_age or None,
         nacs_code=(nacs_code or "").strip(),
     )
-    db.add(dept)
+    if same is not None:
+        # A deleted department of this name comes back as this one:
+        # its old days are the same department's (one name, one row).
+        dept = same
+        for key, value in fields.items():
+            setattr(dept, key, value)
+        dept.is_active = True
+    else:
+        dept = Department(store_id=store_id, **fields)
+        db.add(dept)
     db.flush()
     if pos_codes:
         _set_pos_codes(db, store_id, dept, pos_codes)
@@ -212,7 +250,6 @@ def create_department(
 def update_department(
     db: Session, store_id: int, department_id: int, *,
     name: str | None = None, sort_order: int | None = None,
-    is_active: bool | None = None,
     parent_id: int | None = None,
     department_type: str | None = None,
     is_taxable: bool | None = None,
@@ -222,7 +259,7 @@ def update_department(
     pos_codes: list[str] | None = None,
 ) -> Department:
     dept = db.get(Department, department_id)
-    if dept is None or dept.store_id != store_id:
+    if dept is None or dept.store_id != store_id or not dept.is_active:
         raise DayCloseNotFoundError("Department not found")
     if name is not None:
         if _department_name_taken(db, store_id, name, exclude_id=dept.id):
@@ -232,8 +269,6 @@ def update_department(
         dept.name = name
     if sort_order is not None:
         dept.sort_order = int(sort_order)
-    if is_active is not None:
-        dept.is_active = bool(is_active)
     # parent_id: None = leave unchanged, 0 = clear, else re-link.
     if parent_id is not None:
         dept.parent_id = (
@@ -259,6 +294,44 @@ def update_department(
         dept.nacs_code = nacs_code.strip()
     if pos_codes is not None:
         _set_pos_codes(db, store_id, dept, pos_codes)
+    db.flush()
+    return dept
+
+
+def delete_department(
+    db: Session, store_id: int, department_id: int,
+) -> Department:
+    """Delete a department (owner, 2026-12-10). The row stays, marked
+    deleted, so the days it sold on keep their numbers and its name;
+    nothing points at it from now on:
+
+    - its register numbers are freed, so a sale on one shows as a
+      department that is not set up (the bell says so);
+    - its Daily book line (chart of accounts) goes;
+    - its sub-departments become top-level;
+    - price-book items in it have no department.
+    """
+    from api.Modules.Catalog.Models import PriceBookItem
+    from api.Modules.PosImport.Models import PosMerchandiseMap
+    from api.Modules.StoreBook.Models import StoreBookAccount
+
+    dept = db.get(Department, department_id)
+    if dept is None or dept.store_id != store_id or not dept.is_active:
+        raise DayCloseNotFoundError("Department not found")
+    db.query(PosMerchandiseMap).filter_by(
+        store_id=store_id, department_id=dept.id,
+    ).delete(synchronize_session=False)
+    db.query(StoreBookAccount).filter_by(
+        store_id=store_id, department_id=dept.id,
+    ).delete(synchronize_session=False)
+    db.query(Department).filter_by(
+        store_id=store_id, parent_id=dept.id,
+    ).update({Department.parent_id: None}, synchronize_session=False)
+    db.query(PriceBookItem).filter_by(
+        store_id=store_id, department_id=dept.id,
+    ).update({PriceBookItem.department_id: None}, synchronize_session=False)
+    dept.is_active = False
+    dept.parent_id = None
     db.flush()
     return dept
 
