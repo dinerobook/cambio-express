@@ -48,7 +48,7 @@ const SAME_IN_BOTH: MessageKey[] = [
   "transfer.total", "returnCheck.methodZelle", "roles.tabRoles", "saDrill.tabRoles", "roles.no", "payroll.no",
   // An industry code name and a bare "18+" age.
   "dept.colNacs", "dept.agePlus",
-  "settings.tabGeneral", "store.planPro", "notify.colControl",
+  "settings.tabGeneral", "store.planPro",
   "common.no", "plan.basic", "plan.pro", "saStores.colPlan",
   "saAnn.lvl.error", "perm.groupMsb",
   "saUsers.col2fa", "checkCashing.statusNormal", "checkCashing.idMatricula",

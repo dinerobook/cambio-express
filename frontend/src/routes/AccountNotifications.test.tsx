@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import AccountNotifications from "./AccountNotifications";
 import { ApiError } from "../lib/api";
 import { renderRouteWithGuard } from "../test/renderRoute";
+import { setLanguage } from "../i18n";
+import { englishLeftovers } from "../test/i18n";
 
 // Account → Notifications (per-person email / push switches). It had
 // no tests. Pinned: the switches load from the server, an edit shows
@@ -57,7 +59,7 @@ beforeEach(() => {
 });
 
 const announcementEmail = () =>
-  screen.getByRole("checkbox", { name: "Email — Platform announcements" });
+  screen.getByRole("switch", { name: "Email — Platform announcements" });
 
 function renderPage() {
   return renderRouteWithGuard(<AccountNotifications />, { path: "/account/notifications" });
@@ -67,7 +69,7 @@ describe("AccountNotifications", () => {
   it("loads each switch from the server, clean", () => {
     renderPage();
     expect(announcementEmail()).not.toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Push — Platform announcements" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Push — Platform announcements" })).toBeChecked();
     expect(screen.queryByText("Unsaved changes")).toBeNull();
   });
 
@@ -104,8 +106,8 @@ describe("AccountNotifications", () => {
 
   it("the new sign-in alert loads from the server and saves when switched off", async () => {
     renderPage();
-    const email = screen.getByRole("checkbox", { name: "Email — New sign-in alert" });
-    const push = screen.getByRole("checkbox", { name: "Push — New sign-in alert" });
+    const email = screen.getByRole("switch", { name: "Email — New sign-in alert" });
+    const push = screen.getByRole("switch", { name: "Push — New sign-in alert" });
     expect(email).toBeChecked();
     expect(push).toBeChecked();
     await userEvent.click(email);
@@ -121,7 +123,7 @@ describe("AccountNotifications", () => {
       isLoading: false, isError: false, error: null, refetch,
     });
     renderPage();
-    const email = screen.getByRole("checkbox", { name: "Email — New sign-in alert" });
+    const email = screen.getByRole("switch", { name: "Email — New sign-in alert" });
     expect(email).not.toBeChecked();
     expect(email).toBeEnabled();
     await userEvent.click(email);
@@ -137,5 +139,55 @@ describe("AccountNotifications", () => {
     expect(screen.queryByRole("button", { name: "Save preferences" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(refetch).toHaveBeenCalled();
+  });
+
+  // Redesign after the PaceUI study (owner, 2026-12-09).
+  it("groups the alerts under Your account and Your store, each with Email and Push", () => {
+    renderPage();
+    const account = screen.getByRole("region", { name: "Your account" });
+    expect(within(account).getByText("New sign-in alert")).toBeInTheDocument();
+    expect(within(account).getByText("Support-ticket updates")).toBeInTheDocument();
+    expect(within(account).getByText("Platform announcements")).toBeInTheDocument();
+    const store = screen.getByRole("region", { name: "Your store" });
+    for (const title of [
+      "Daily book close-out digest", "Daily summary", "High over/short alert",
+      "Store inactivity alert", "Trial-ending reminder",
+    ]) {
+      expect(within(store).getByText(title)).toBeInTheDocument();
+      expect(within(store).getByRole("switch", { name: `Email — ${title}` })).toBeInTheDocument();
+      expect(within(store).getByRole("switch", { name: `Push — ${title}` })).toBeInTheDocument();
+    }
+    // The old reference table is gone; what is always sent is a short list.
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByText(/A password reset email/)).toBeInTheDocument();
+  });
+
+  it("leaves out an alert that cannot reach this person", () => {
+    useNotifications.mockReturnValue({
+      data: {
+        ...PREFS, trial_toggle_applies: false, locked_day_digest_applies: false,
+        daily_summary_applies: false, high_variance_applies: false,
+        store_offline_applies: false,
+      },
+      isLoading: false, isError: false, error: null, refetch,
+    });
+    renderPage();
+    expect(screen.queryByText("Trial-ending reminder")).toBeNull();
+    expect(screen.queryByText("Daily summary")).toBeNull();
+    // No store alert left: no empty "Your store" group either.
+    expect(screen.queryByRole("region", { name: "Your store" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Your account" })).toBeInTheDocument();
+  });
+
+  it("reads in Spanish", () => {
+    setLanguage("es");
+    try {
+      renderPage();
+      expect(screen.getByText("Su cuenta")).toBeInTheDocument();
+      expect(screen.getByText("Siempre se envían")).toBeInTheDocument();
+      expect(englishLeftovers(document.body, ["notify."])).toEqual([]);
+    } finally {
+      setLanguage("en");
+    }
   });
 });

@@ -174,12 +174,14 @@ describe("AccountActivity", () => {
 
 describe("AccountNotifications", () => {
 
-  it("disables the toggles that don't apply to the role", async () => {
+  it("leaves out the alerts that can't reach this role", async () => {
+    // Owner, 2026-12-09 (PaceUI study): an alert that does not apply
+    // disappears instead of showing a disabled switch and a note.
     mockFetch({ "GET /api/v2/auth/notifications": { body: PREFS } });
     renderRoute(<AccountNotifications />);
-    expect(await screen.findByLabelText("Email — Trial-ending reminder")).toBeDisabled();
-    expect(screen.getByLabelText("Email — Daily summary")).toBeDisabled();
-    expect(screen.getByLabelText("Email — Platform announcements")).toBeEnabled();
+    expect(await screen.findByLabelText("Email — Platform announcements")).toBeEnabled();
+    expect(screen.queryByLabelText("Email — Trial-ending reminder")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Email — Daily summary")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Email — High over/short alert")).not.toBeInTheDocument();
     expect(screen.getByText(/doesn't support push notifications/)).toBeInTheDocument();
   });
@@ -368,7 +370,7 @@ describe("Account pages in Spanish", () => {
     });
     renderRoute(<AccountNotifications />);
     expect(await screen.findByLabelText("Correo — Anuncios de la plataforma")).toBeEnabled();
-    expect(screen.getByText("Sus preferencias")).toBeInTheDocument();
+    expect(screen.getByText("Avisos por correo y notificación")).toBeInTheDocument();
     expect(screen.getByText(/Su navegador no admite notificaciones/)).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["notify."])).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Guardar preferencias" }));

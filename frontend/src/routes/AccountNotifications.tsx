@@ -18,9 +18,8 @@ import {
   unsubscribeBrowser,
 } from "../lib/push";
 import {
-  Alert, Button, Card, Checkbox, ErrorState, FormActions, InfoTip, Loading,
-  PageHeader, PageShell, Pill, Section, Table, tdStyle, thStyle, tokens,
-  useToast,
+  Alert, Button, Card, ErrorState, FormActions, Loading,
+  PageHeader, PageShell, Section, SectionTitle, Switch, useToast,
 } from "../components/ui";
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./AccountNotifications.module.css";
@@ -30,14 +29,14 @@ import { fmtNumber } from "../lib/formatters";
 import { tn, useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
-// /app/account/notifications — per-user boolean toggles.
+// /app/account/notifications — per-user email and push switches.
 //
-// Trial-reminder toggle is interactive only when the user's role
-// + store make it relevant (admin of an actively-trialing
-// store). For everyone else (employees, paid stores, superadmin)
-// it renders disabled with an inline "not applicable" note —
-// matches the legacy Jinja behavior so users see the full
-// preference surface.
+// Redesigned after the PaceUI study (owner, 2026-12-09): one card of
+// switch rows grouped into "Your account" and "Your store", each row
+// a title, one short line and its Email / Push switches. An alert
+// that cannot reach this person (no trial, a role without the
+// digest) is not shown. The browser's own push and the two messages
+// that are always sent sit beside it.
 
 export default function AccountNotifications() {
   const queryClient = useQueryClient();
@@ -125,14 +124,34 @@ export default function AccountNotifications() {
     );
   }
 
-  const trialApplies = data.trial_toggle_applies;
-  // Holding Billing (not the role's name) makes the reminder theirs;
-  // then it is off only because the store is not on a trial.
-  const trialNotApplicableNote = data.billing_box
-    ? t("notify.trialNaPaid")
-    : t("notify.trialNaRole");
-  const digestApplies = data.locked_day_digest_applies;
-  const summaryApplies = data.daily_summary_applies;
+  // A row shows only when the alert can reach this person (UI-STANDARDS
+  // §1: a field that does not apply disappears). Grouped the way a
+  // person thinks of them: about me, about my store.
+  type Pair = [keyof NotificationsUpdateBody, keyof NotificationsUpdateBody];
+  const row = (title: MessageKey, body: MessageKey, [email, push]: Pair) => (
+    <PrefRow
+      key={email}
+      title={t(title)}
+      body={t(body)}
+      disabled={busy}
+      email={draft[email] ?? false}
+      onEmail={(v) => set(email, v)}
+      push={draft[push] ?? false}
+      onPush={(v) => set(push, v)}
+    />
+  );
+  const accountRows = [
+    row("notify.signInTitle", "notify.signInBody", ["notify_new_sign_in", "notify_new_sign_in_push"]),
+    row("notify.ticketTitle", "notify.ticketBody", ["notify_ticket_updates", "notify_ticket_updates_push"]),
+    row("notify.announceTitle", "notify.announceBody", ["notify_announcement_email", "notify_announcement_push"]),
+  ];
+  const storeRows = [
+    data.locked_day_digest_applies && row("notify.digestTitle", "notify.digestBody", ["notify_locked_day_digest", "notify_locked_day_digest_push"]),
+    data.daily_summary_applies && row("notify.summaryTitle", "notify.summaryBody", ["notify_daily_summary", "notify_daily_summary_push"]),
+    data.high_variance_applies && row("notify.varianceTitle", "notify.varianceBody", ["notify_high_variance", "notify_high_variance_push"]),
+    data.store_offline_applies && row("notify.offlineTitle", "notify.offlineBody", ["notify_store_offline", "notify_store_offline_push"]),
+    data.trial_toggle_applies && row("notify.trialTitle", "notify.trialBody", ["notify_trial_reminders", "notify_trial_reminders_push"]),
+  ].filter(Boolean);
 
   return (
     <PageShell>
@@ -141,284 +160,97 @@ export default function AccountNotifications() {
 
       <PageHeader title={navWord("Notifications")} subtitle={t("notify.subtitle")} />
 
-      <div className={styles.grid}>
-        <Section title={t("notify.yourPrefs")}>
-          <Card>
+      <div className={styles.layout}>
+        <Card>
+          <form onSubmit={onSubmit} autoComplete="off" className={styles.form}>
+            <div className={styles.cardHead}>
+              <SectionTitle>{t("notify.alertsTitle")}</SectionTitle>
+              <p className={styles.cardSub}>{t("notify.alertsSub")}</p>
+            </div>
             {serverError && <Alert tone="error">{serverError}</Alert>}
 
-            <form onSubmit={onSubmit} autoComplete="off">
-              <div className={styles.kindHeader}>
-                <span />
-                <span className={styles.channelLabel}>{t("notify.email")}</span>
-                <span className={styles.channelLabel}>{t("notify.push")}</span>
-              </div>
+            <PrefGroup title={t("notify.groupAccount")}>{accountRows}</PrefGroup>
+            {storeRows.length > 0 && (
+              <PrefGroup title={t("notify.groupStore")}>{storeRows}</PrefGroup>
+            )}
 
-              <PrefKindRow
-                title={t("notify.trialTitle")}
-                disabled={busy || !trialApplies}
-                emailChecked={draft.notify_trial_reminders ?? false}
-                emailOnChange={(v) => set("notify_trial_reminders", v)}
-                pushChecked={draft.notify_trial_reminders_push ?? false}
-                pushOnChange={(v) => set("notify_trial_reminders_push", v)}
-              >
-                {t("notify.trialBody")}
-                {!trialApplies && (
-                  <>
-                    <br />
-                    <em className={styles.notApplicable}>
-                      {trialNotApplicableNote}
-                    </em>
-                  </>
-                )}
-              </PrefKindRow>
+            <FormActions guard={guard}>
+              <Button type="submit" busy={busy} disabled={busy}>
+                {busy ? t("common.saving") : t("notify.save")}
+              </Button>
+            </FormActions>
+          </form>
+        </Card>
 
-              <PrefKindRow
-                title={t("notify.announceTitle")}
-                disabled={busy}
-                emailChecked={draft.notify_announcement_email ?? false}
-                emailOnChange={(v) => set("notify_announcement_email", v)}
-                pushChecked={draft.notify_announcement_push ?? false}
-                pushOnChange={(v) => set("notify_announcement_push", v)}
-              >
-                {t("notify.announceBody")}
-              </PrefKindRow>
-
-              <PrefKindRow
-                title={t("notify.digestTitle")}
-                disabled={busy || !digestApplies}
-                emailChecked={draft.notify_locked_day_digest ?? false}
-                emailOnChange={(v) => set("notify_locked_day_digest", v)}
-                pushChecked={draft.notify_locked_day_digest_push ?? false}
-                pushOnChange={(v) => set("notify_locked_day_digest_push", v)}
-              >
-                {t("notify.digestBody")}
-                {!digestApplies && (
-                  <>
-                    <br />
-                    <em className={styles.notApplicable}>
-                      {t("notify.digestNa")}
-                    </em>
-                  </>
-                )}
-              </PrefKindRow>
-
-              <PrefKindRow
-                title={t("notify.summaryTitle")}
-                disabled={busy || !summaryApplies}
-                emailChecked={draft.notify_daily_summary ?? false}
-                emailOnChange={(v) => set("notify_daily_summary", v)}
-                pushChecked={draft.notify_daily_summary_push ?? false}
-                pushOnChange={(v) => set("notify_daily_summary_push", v)}
-              >
-                {t("notify.summaryBody")}
-                {!summaryApplies && (
-                  <>
-                    <br />
-                    <em className={styles.notApplicable}>
-                      {t("notify.digestNa")}
-                    </em>
-                  </>
-                )}
-              </PrefKindRow>
-
-              <PrefKindRow
-                title={t("notify.ticketTitle")}
-                disabled={busy}
-                emailChecked={draft.notify_ticket_updates ?? false}
-                emailOnChange={(v) => set("notify_ticket_updates", v)}
-                pushChecked={draft.notify_ticket_updates_push ?? false}
-                pushOnChange={(v) => set("notify_ticket_updates_push", v)}
-              >
-                {t("notify.ticketBody")}
-              </PrefKindRow>
-
-              <PrefKindRow
-                title={t("notify.signInTitle")}
-                disabled={busy}
-                emailChecked={draft.notify_new_sign_in ?? false}
-                emailOnChange={(v) => set("notify_new_sign_in", v)}
-                pushChecked={draft.notify_new_sign_in_push ?? false}
-                pushOnChange={(v) => set("notify_new_sign_in_push", v)}
-              >
-                {t("notify.signInBody")}
-              </PrefKindRow>
-
-              {data.high_variance_applies && (
-                <PrefKindRow
-                  title={t("notify.varianceTitle")}
-                  disabled={busy}
-                  emailChecked={draft.notify_high_variance ?? false}
-                  emailOnChange={(v) => set("notify_high_variance", v)}
-                  pushChecked={draft.notify_high_variance_push ?? false}
-                  pushOnChange={(v) => set("notify_high_variance_push", v)}
-                >
-                  {t("notify.varianceBody")}
-                </PrefKindRow>
-              )}
-
-              {data.store_offline_applies && (
-                <PrefKindRow
-                  title={t("notify.offlineTitle")}
-                  disabled={busy}
-                  emailChecked={draft.notify_store_offline ?? false}
-                  emailOnChange={(v) => set("notify_store_offline", v)}
-                  pushChecked={draft.notify_store_offline_push ?? false}
-                  pushOnChange={(v) => set("notify_store_offline_push", v)}
-                >
-                  {t("notify.offlineBody")}
-                </PrefKindRow>
-              )}
-
-              <FormActions guard={guard}>
-                <Button type="submit" busy={busy} disabled={busy}>
-                  {busy ? t("common.saving") : t("notify.save")}
-                </Button>
-              </FormActions>
-            </form>
-          </Card>
-        </Section>
-
-        <Section title={t("notify.browserTitle")}>
-          <BrowserPushCard />
-        </Section>
-
-        <Section
-          title={
-            <>
-              {t("notify.whatWeSend", { brand: BRAND_NAME })}
-              <InfoTip text={t("notify.whatWeSendTip")} />
-            </>
-          }
-        >
-          <Card>
-            <Table>
-              <thead>
-                <tr>
-                  {[t("notify.colChannel"), t("notify.colWhat"), t("notify.colControl")].map((h) => (
-                    <th key={h} style={thStyle}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                <Row
-                  channel="notify.chEmail" what="notify.wReset"
-                  control="notify.cAlwaysOn"
-                  muted
-                />
-                <Row
-                  channel="notify.chEmail" what="notify.wTrial"
-                  control="notify.cToggle"
-                />
-                <Row
-                  channel="notify.chEmail"
-                  what="notify.wAnnounce"
-                  control="notify.cToggle"
-                />
-                <Row
-                  channel="notify.chEmail"
-                  what="notify.wDigest"
-                  control="notify.cToggle"
-                />
-                <Row
-                  channel="notify.chEmail"
-                  what="notify.wSummary"
-                  control="notify.cToggle"
-                />
-                <Row
-                  channel="notify.chEmailPush"
-                  what="notify.wTicket"
-                  control="notify.cToggle"
-                />
-                <Row
-                  channel="notify.chEmailPush"
-                  what="notify.wSignIn"
-                  control="notify.cToggle"
-                />
-                <Row
-                  channel="notify.chBrowserPush"
-                  what="notify.wBrowser"
-                  control="notify.cBrowser"
-                />
-                <Row
-                  channel="notify.chBanner"
-                  what="notify.wBanner"
-                  control="notify.cBanner"
-                  muted
-                />
-              </tbody>
-            </Table>
-          </Card>
-        </Section>
+        <div className={styles.side}>
+          <Section title={t("notify.browserTitle")}>
+            <BrowserPushCard />
+          </Section>
+          <Section title={t("notify.alwaysTitle")}>
+            <Card>
+              <ul className={styles.always}>
+                <li>{t("notify.alwaysReset")}</li>
+                <li>{t("notify.alwaysBanner", { brand: BRAND_NAME })}</li>
+              </ul>
+            </Card>
+          </Section>
+        </div>
       </div>
     </PageShell>
   );
 }
 
 
-function PrefKindRow({
-  title, disabled,
-  emailChecked, emailOnChange,
-  pushChecked,  pushOnChange,
-  children,
-}: {
-  title:         string;
-  disabled:      boolean;
-  emailChecked:  boolean;
-  emailOnChange: (v: boolean) => void;
-  pushChecked:   boolean;
-  pushOnChange:  (v: boolean) => void;
-  children:      React.ReactNode;
-}) {
-  const t = useT();
+/** A titled block of alert rows ("Your account", "Your store"). */
+function PrefGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className={styles.kindRow}>
-      <div className={styles.prefBody}>
-        <div className={styles.prefTitleRow}>
-          <span className={styles.prefTitle}>{title}</span>
-          <ChannelStatusBadge
-            disabled={disabled}
-            emailOn={emailChecked}
-            pushOn={pushChecked}
-          />
-        </div>
-        <div className={styles.prefDesc}>{children}</div>
-      </div>
-      <div className={styles.channelCell}>
-        <Checkbox
-          checked={emailChecked}
-          disabled={disabled}
-          onChange={emailOnChange}
-          aria-label={t("notify.emailAria", { title })}
-        />
-      </div>
-      <div className={styles.channelCell}>
-        <Checkbox
-          checked={pushChecked}
-          disabled={disabled}
-          onChange={pushOnChange}
-          aria-label={t("notify.pushAria", { title })}
-        />
-      </div>
-    </div>
+    <section className={styles.group} aria-label={title}>
+      <h3 className={styles.groupTitle}>{title}</h3>
+      <div className={styles.rows}>{children}</div>
+    </section>
   );
 }
 
 
-function Row({
-  channel, what, control, muted,
+/** One alert: what it is on the left, its Email and Push switches on
+ *  the right (under it on a phone). */
+function PrefRow({
+  title, body, disabled, email, onEmail, push, onPush,
 }: {
-  channel: MessageKey; what: MessageKey; control: MessageKey; muted?: boolean;
+  title:    string;
+  body:     string;
+  disabled: boolean;
+  email:    boolean;
+  onEmail:  (v: boolean) => void;
+  push:     boolean;
+  onPush:   (v: boolean) => void;
 }) {
   const t = useT();
-  const ctrlStyle: React.CSSProperties = muted
-    ? { ...tdStyle, color: tokens.textMuted }
-    : tdStyle;
   return (
-    <tr>
-      <td style={tdStyle}>{t(channel)}</td>
-      <td style={tdStyle}>{t(what)}</td>
-      <td style={ctrlStyle}>{t(control)}</td>
-    </tr>
+    <div className={styles.row}>
+      <div className={styles.rowText}>
+        <div className={styles.rowTitle}>{title}</div>
+        <div className={styles.rowBody}>{body}</div>
+      </div>
+      <div className={styles.rowSwitches}>
+        <Switch
+          checked={email}
+          disabled={disabled}
+          onChange={onEmail}
+          aria-label={t("notify.emailAria", { title })}
+        >
+          <span className={styles.switchLabel}>{t("notify.email")}</span>
+        </Switch>
+        <Switch
+          checked={push}
+          disabled={disabled}
+          onChange={onPush}
+          aria-label={t("notify.pushAria", { title })}
+        >
+          <span className={styles.switchLabel}>{t("notify.push")}</span>
+        </Switch>
+      </div>
+    </div>
   );
 }
 
@@ -569,31 +401,5 @@ function BrowserPushCard() {
         </p>
       </div>
     </Card>
-  );
-}
-
-
-/** Inline pill on each notification kind summarizing which
- *  channels are active.  Helps users see "I'll get this as
- *  push only" without parsing two adjacent checkboxes.
- *
- *  Suppressed when the row is disabled (inapplicable kind) —
- *  showing "Both off" on an irrelevant row reads as a problem
- *  to fix, but it's actually correct + intentional. */
-function ChannelStatusBadge({
-  disabled, emailOn, pushOn,
-}: { disabled: boolean; emailOn: boolean; pushOn: boolean }) {
-  const t = useT();
-  if (disabled) return null;
-  const both = emailOn && pushOn;
-  const none = !emailOn && !pushOn;
-  let label: MessageKey;
-  let kind: "on" | "off" | "mixed";
-  if (both)        { label = "notify.badgeBoth";  kind = "on"; }
-  else if (none)   { label = "notify.badgeOff";   kind = "off"; }
-  else if (emailOn){ label = "notify.badgeEmail"; kind = "mixed"; }
-  else             { label = "notify.badgePush";  kind = "mixed"; }
-  return (
-    <Pill tone={kind === "on" ? "accent" : "neutral"}>{t(label)}</Pill>
   );
 }
