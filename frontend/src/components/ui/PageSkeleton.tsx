@@ -1,4 +1,5 @@
 import { useT } from "../../i18n";
+import { PageShell } from "./PageShell";
 import styles from "./PageSkeleton.module.css";
 
 /** A grey outline of a page while it loads (owner, 2026-12-09, after
@@ -8,11 +9,13 @@ import styles from "./PageSkeleton.module.css";
  *  a lone "Loading…" in the corner.
  *
  *  - The shell shows it while a page's code loads (App.tsx).
- *  - A page that has drawn its own title passes `header={false}`.
+ *  - A page that has drawn its own title passes `header={false}`: the
+ *    outline then sits in that page's PageShell, with no padding of
+ *    its own; with the title it brings its own PageShell.
  *  Small in-card waits keep the kit `<Loading />`. */
 export function PageSkeleton({ header = true }: { header?: boolean }) {
   const t = useT();
-  return (
+  const body = (
     <div className={styles.page} aria-busy="true" role="status">
       <span className={styles.srOnly}>{t("common.loading")}</span>
       {header && (
@@ -43,4 +46,5 @@ export function PageSkeleton({ header = true }: { header?: boolean }) {
       </div>
     </div>
   );
+  return header ? <PageShell>{body}</PageShell> : body;
 }
