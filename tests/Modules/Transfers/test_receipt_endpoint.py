@@ -9,7 +9,36 @@ take.
 """
 from datetime import date
 
+import pytest
+
 from tests._app import db, db_session
+
+
+def set_receipt_flag(store_id, enabled):
+    """Switch the store's ``transfer_receipt`` opt-in on or off, as
+    the superadmin's Modules tab does."""
+    from api.Modules.Billing.Models import StoreFeatureOverride
+    with db_session():
+        row = (
+            db.session.query(StoreFeatureOverride)
+              .filter_by(store_id=store_id, flag_key="transfer_receipt")
+              .first()
+        )
+        if row is None:
+            db.session.add(StoreFeatureOverride(
+                store_id=store_id, flag_key="transfer_receipt",
+                enabled=enabled,
+            ))
+        else:
+            row.enabled = enabled
+        db.session.commit()
+
+
+@pytest.fixture(autouse=True)
+def _receipts_on(test_store_id):
+    # Receipts are off until the superadmin switches them on
+    # (owner, 2026-12-09); these tests are about a store that has.
+    set_receipt_flag(test_store_id, True)
 
 
 def _login_admin(client, store_id):
@@ -210,3 +239,33 @@ def test_receipt_route_does_not_shadow_transfer_detail(
     # NOT ``{store, transfer}``.
     assert "transfer" in body
     assert "store" not in body
+
+
+def test_receipt_is_refused_while_the_switch_is_off(client, test_store_id):
+    """Off is the default: the store gets a 403, never the receipt."""
+    set_receipt_flag(test_store_id, False)
+    with db_session():
+        tid = _seed_transfer(test_store_id)
+    token = _login_admin(client, test_store_id)
+    resp = client.get(
+        f"/api/v2/transfers/{tid}/receipt?store_ids={test_store_id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 403
+    assert "off" in resp.get_json()["detail"].lower()
+
+
+def test_the_switch_reaches_the_session_features(client, test_store_id):
+    """The SPA shows Print receipt from the session's ``features``."""
+    token = _login_admin(client, test_store_id)
+    on = client.get(
+        "/api/v2/auth/session-status",
+        headers={"Authorization": f"Bearer {token}"},
+    ).get_json()
+    assert "transfer_receipt" in on["features"]
+    set_receipt_flag(test_store_id, False)
+    off = client.get(
+        "/api/v2/auth/session-status",
+        headers={"Authorization": f"Bearer {token}"},
+    ).get_json()
+    assert "transfer_receipt" not in off["features"]

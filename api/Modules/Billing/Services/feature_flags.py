@@ -46,7 +46,10 @@ MODULE_FLAG_KEYS = (
 # fails open).
 # ``register_day_book``: the Chart of accounts page (Retail).
 # ``fuel_book``: the Fuel page (Retail).
-OPT_IN_NAV_FLAG_KEYS = ("check_desk", "register_day_book", "fuel_book")
+# ``transfer_receipt``: Print receipt on a money transfer (MSB).
+OPT_IN_NAV_FLAG_KEYS = (
+    "check_desk", "register_day_book", "fuel_book", "transfer_receipt",
+)
 
 _BUSINESS_TYPE_MODULE_DEFAULTS: dict[str, dict[str, bool]] = {
     # module_money_services: money-transfer ledger + ACH batches +

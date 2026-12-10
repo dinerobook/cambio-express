@@ -121,6 +121,7 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/transfers/new", perm: "transfers.create" },
   { path: "/transfers/:id", perm: "transfers.read" },
   { path: "/transfers/:id/edit", perm: "transfers.update" },
+  { path: "/transfers/:id/receipt", perm: "transfers.read" },
   { path: "/customers", perm: "customers.read" },
   { path: "/batches", perm: "batches.read" },
   { path: "/batches/new", perm: "batches.create" },

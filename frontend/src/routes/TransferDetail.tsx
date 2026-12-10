@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { deleteTransfer, useTransfer } from "../api/transfers";
+import { useSessionStatus } from "../api/account";
 import { fmtMoney2 } from "../lib/formatters";
 import { formatDate } from "../lib/datetime";
 import { apiErrorMessage } from "../lib/api";
@@ -28,6 +29,7 @@ import { useT } from "../i18n";
 // store admins by default) clears a mistaken entry after a confirm.
 export default function TransferDetail() {
   const t = useT();
+  const receiptOn = useSessionStatus().data?.features?.includes("transfer_receipt") ?? false;
   const params = useParams<{ id: string }>();
   const id = params.id ? Number(params.id) : undefined;
   const identity = getCurrentIdentity();
@@ -110,6 +112,11 @@ export default function TransferDetail() {
         )}
         actions={(
           <>
+            {receiptOn && (
+              <ButtonLink to={`/transfers/${row.id}/receipt`} tone="secondary" size="sm">
+                {t("transfer.printReceipt")}
+              </ButtonLink>
+            )}
             <ButtonLink to={`/transfers/${row.id}/edit`} tone="secondary" size="sm">
               {t("transfer.edit")}
             </ButtonLink>

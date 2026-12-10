@@ -390,6 +390,14 @@ def get_receipt_route(
         # The transfer's FK target vanished — exceedingly rare but
         # 404 is still the right answer ("can't render the receipt").
         raise HTTPException(status_code=404, detail="Store not found")
+    # A store prints receipts only once the superadmin switches them on
+    # (``transfer_receipt``, owner 2026-12-09).
+    from api.Modules.Billing.Services.feature_flags import opt_in_flag_enabled
+    if not opt_in_flag_enabled(db, int(store.id), "transfer_receipt"):
+        raise HTTPException(
+            status_code=403,
+            detail="Transfer receipts are off for this store.",
+        )
     return TransferReceiptResponse(
         store=ReceiptStore(
             name=store.name or "",

@@ -136,12 +136,9 @@ const TransactionDetail = lazy(
 );
 const TimeClockPaystub = lazy(() => import("./routes/TimeClockPaystub"));
 const TransferDetail = lazy(() => import("./routes/TransferDetail"));
-// Receipt printing surface is hidden until we decide we need it —
-// this is a ledger-only product, so customer-facing receipts don't
-// belong here. The route + backend stay in place so re-enabling is
-// a one-line revert. Import kept as a side-effect-free reference so
-// the lazy chunk gets tree-shaken out of the build.
-// const TransferReceipt = lazy(() => import("./routes/TransferReceipt"));
+// The printable receipt opens only for a store whose superadmin
+// switched on ``transfer_receipt`` (the server answers 403 otherwise).
+const TransferReceipt = lazy(() => import("./routes/TransferReceipt"));
 const Transfers = lazy(() => import("./routes/Transfers"));
 const TVDisplayAdmin = lazy(() => import("./routes/TVDisplayAdmin"));
 const TVDisplayOverview = lazy(
@@ -246,6 +243,7 @@ export default function App() {
           <Route path="transfers/new"      element={<Gate><NewTransfer /></Gate>} />
           <Route path="transfers/:id"         element={<Gate><TransferDetail /></Gate>} />
           <Route path="transfers/:id/edit"    element={<Gate><EditTransfer /></Gate>} />
+          <Route path="transfers/:id/receipt" element={<Gate><TransferReceipt /></Gate>} />
           {/* Receipt printing surface hidden — see lazy-import comment above. */}
           <Route path="customers"        element={<Gate><Customers /></Gate>} />
           <Route path="daily"            element={<Gate><DailyBook /></Gate>} />

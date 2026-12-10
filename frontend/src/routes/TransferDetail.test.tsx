@@ -29,6 +29,12 @@ vi.mock("../api/transfers", async (importOriginal) => {
   };
 });
 
+const useSessionStatus = vi.fn();
+vi.mock("../api/account", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/account")>()),
+  useSessionStatus: () => useSessionStatus(),
+}));
+
 const transfer = {
   id: 12, send_date: "2026-10-03", company: "Intermex",
   service_type: "Money Transfer", sender_name: "Maria Lopez",
@@ -62,9 +68,20 @@ describe("TransferDetail", () => {
   beforeEach(() => {
     useTransfer.mockReset();
     deleteTransfer.mockReset();
+    useSessionStatus.mockReturnValue({ data: { features: [] } });
     useTransfer.mockReturnValue({
       data: { transfer }, isLoading: false, isError: false, refetch: vi.fn(),
     });
+  });
+
+  it("offers Print receipt only while the store's receipt switch is on", () => {
+    const { unmount } = renderPage();
+    expect(screen.queryByRole("link", { name: "Print receipt" })).toBeNull();
+    unmount();
+    useSessionStatus.mockReturnValue({ data: { features: ["transfer_receipt"] } });
+    renderPage();
+    expect(screen.getByRole("link", { name: "Print receipt" }))
+      .toHaveAttribute("href", "/transfers/12/receipt");
   });
 
   it("shows the amounts with total = send amount + fee + federal tax", () => {
