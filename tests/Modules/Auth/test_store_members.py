@@ -4,10 +4,11 @@ What is pinned (``api/Modules/Auth/INVARIANTS.md``, "Store members"):
 
 * a further store is added with the members service (the superadmin
   no longer adds anyone: owner, 2026-12-06, a store's people are made
-  by its own Admin; invites come later); the superadmin changes the
-  role and removes the row, both audited; refusals (not a store admin
-  / employee, own store, already a member, unknown store or role)
-  write nothing;
+  by its own Admin); the platform only lists them, and the store
+  changes the role and removes the row on its Employees page, both
+  audited (the platform's change / remove went, owner 2026-12-10);
+  refusals (not a store admin / employee, own store, already a
+  member, unknown store or role) write nothing;
 * ``/auth/my-stores`` lists the person's own store and their further
   stores; ``/auth/switch-store`` mints a token for the SAME user at
   the chosen store with the role they hold THERE, and it works there;
@@ -85,6 +86,13 @@ def _add(client, sa, store_id, identifier, role="admin"):
             return _Added(e.status)
         db.session.commit()
         return _Added(201)
+
+
+def _store_admin(client, store_id, username):
+    """A signed-in Admin of the store, who changes or removes the
+    people from other stores on its Employees page."""
+    _make_login(store_id, username, role="admin")
+    return login_employee(client, store_id, username)
 
 
 def _saved_role(store_id, name="Cashier"):
@@ -165,6 +173,7 @@ def test_removing_the_member_row_ends_that_store_at_once(
 ):
     other = _make_store("member-gone", "Gone Store")
     uid = _make_login(test_store_id, "pedro@x.com")
+    boss = _store_admin(client, other, "boss-gone@x.com")
     sa = login_superadmin(client)
     assert _add(client, sa, other, "pedro@x.com").status_code == 201
 
@@ -174,10 +183,10 @@ def test_removing_the_member_row_ends_that_store_at_once(
     assert client.get("/api/v2/auth/session-status",
                       headers=_h(there)).status_code == 200
 
-    resp = client.delete(
-        f"/api/v2/superadmin/stores/{other}/members/{uid}", headers=_h(sa),
-    )
-    assert resp.status_code == 200 and resp.json()["rows"] == []
+    resp = client.delete(f"/api/v2/admin/members/{uid}", headers=_h(boss))
+    assert resp.status_code == 200, resp.text
+    assert client.get(f"/api/v2/superadmin/stores/{other}/members",
+                      headers=_h(sa)).json()["rows"] == []
 
     # The other store's token is dead on its next call …
     assert client.get("/api/v2/auth/session-status",
@@ -195,7 +204,7 @@ def test_changing_the_role_there_ends_the_old_token(client, test_store_id):
     other = _make_store("member-role", "Role Store")
     uid = _make_login(test_store_id, "lucia@x.com")
     # The store has its own Admin, so the member is not its last.
-    _make_login(other, "boss-role@x.com", role="admin")
+    boss = _store_admin(client, other, "boss-role@x.com")
     sa = login_superadmin(client)
     assert _add(client, sa, other, "lucia@x.com", role="admin").status_code == 201
     home = login_employee(client, test_store_id, "lucia@x.com")
@@ -204,61 +213,64 @@ def test_changing_the_role_there_ends_the_old_token(client, test_store_id):
 
     role_id = _saved_role(other)
     resp = client.patch(
-        f"/api/v2/superadmin/stores/{other}/members/{uid}", headers=_h(sa),
+        f"/api/v2/admin/members/{uid}", headers=_h(boss),
         json={"role": "employee", "store_role_id": role_id},
     )
-    assert resp.status_code == 200
-    row = resp.json()["rows"][0]
+    assert resp.status_code == 200, resp.text
+    row = client.get(f"/api/v2/superadmin/stores/{other}/members",
+                     headers=_h(sa)).json()["rows"][0]
     assert row["role"] == "employee"
     assert row["store_role_id"] == role_id
     assert row["store_role_name"] == "Cashier"
     assert client.get("/api/v2/auth/session-status",
                       headers=_h(there)).status_code == 401
-    # Every session ends (the token carries the old boxes, like the
-    # store's own member change); signed in again, the new role holds.
+    # Every session ends (the token carries the old boxes); signed in
+    # again, the new role holds.
     home = login_employee(client, test_store_id, "lucia@x.com")
     again = client.post("/api/v2/auth/switch-store", headers=_h(home),
                         json={"store_id": other})
     assert again.status_code == 200 and again.json()["role"] == "employee"
 
 
-def test_the_superadmin_gives_a_member_a_saved_role_or_admin(
-    client, test_store_id,
-):
+def test_a_member_gets_a_saved_role_or_admin(client, test_store_id):
     """The member change takes the store's Admin or one of its saved
-    roles, like the store's own: the role's boxes become the person's
-    grid at that store only, and Admin clears them."""
+    roles: the role's boxes become the person's grid at that store
+    only, and Admin clears them."""
     from api.Core.Permissions import (
         resolve_user_grants, user_has_custom_permissions,
     )
     other = _make_store("member-saved", "Saved Store")
     stranger = _make_store("member-saved-x", "Stranger Store")
-    _make_login(other, "boss-saved@x.com", role="admin")
+    boss = _store_admin(client, other, "boss-saved@x.com")
     uid = _make_login(test_store_id, "nora@x.com")
     sa = login_superadmin(client)
     assert _add(client, sa, other, "nora@x.com", role="admin").status_code == 201
-    url = f"/api/v2/superadmin/stores/{other}/members/{uid}"
+    url = f"/api/v2/admin/members/{uid}"
+
+    def held():
+        return client.get(f"/api/v2/superadmin/stores/{other}/members",
+                          headers=_h(sa)).json()["rows"][0]
 
     # An employee needs a role, and only one of THIS store's.
-    assert client.patch(url, headers=_h(sa),
+    assert client.patch(url, headers=_h(boss),
                         json={"role": "employee"}).status_code == 422
     foreign = _saved_role(stranger, "Elsewhere")
-    assert client.patch(url, headers=_h(sa), json={
+    assert client.patch(url, headers=_h(boss), json={
         "role": "employee", "store_role_id": foreign,
-    }).status_code == 404
+    }).status_code in (404, 422)
 
     role_id = _saved_role(other)
-    resp = client.patch(url, headers=_h(sa), json={
+    resp = client.patch(url, headers=_h(boss), json={
         "role": "employee", "store_role_id": role_id,
     })
-    assert resp.status_code == 200
-    assert resp.json()["rows"][0]["store_role_name"] == "Cashier"
+    assert resp.status_code == 200, resp.text
+    assert held()["store_role_name"] == "Cashier"
     assert ("transfers", "read") in resolve_user_grants(uid, "employee", other)
     assert not user_has_custom_permissions(uid, test_store_id)
 
-    back = client.patch(url, headers=_h(sa), json={"role": "admin"})
-    assert back.status_code == 200
-    row = back.json()["rows"][0]
+    back = client.patch(url, headers=_h(boss), json={"role": "admin"})
+    assert back.status_code == 200, back.text
+    row = held()
     assert row["role"] == "admin" and row["store_role_id"] is None
     assert not user_has_custom_permissions(uid, other)
 
@@ -321,32 +333,31 @@ def test_add_refusals_write_nothing(client, test_store_id):
 
 
 def test_member_changes_are_audited(client, test_store_id):
-    from api.Modules.Audit.Models import SuperadminAuditLog
+    from api.Modules.Audit.Models import OperatorAuditLog
     other = _make_store("member-audit", "Audit Store")
     uid = _make_login(test_store_id, "audit@x.com")
+    boss = _store_admin(client, other, "boss-audit@x.com")
     sa = login_superadmin(client)
     assert _add(client, sa, other, "audit@x.com").status_code == 201
     assert client.patch(
-        f"/api/v2/superadmin/stores/{other}/members/{uid}", headers=_h(sa),
+        f"/api/v2/admin/members/{uid}", headers=_h(boss),
         json={"role": "admin"},
     ).status_code == 200
     assert client.delete(
-        f"/api/v2/superadmin/stores/{other}/members/{uid}", headers=_h(sa),
+        f"/api/v2/admin/members/{uid}", headers=_h(boss),
     ).status_code == 200
     with db_session():
-        actions = [
-            r.action for r in db.session.query(SuperadminAuditLog)
-            .filter(SuperadminAuditLog.action.in_((
-                "add_store_member", "change_store_member_role",
-                "remove_store_member",
-            ))).all()
-        ]
-    assert sorted(actions) == [
-        "change_store_member_role", "remove_store_member",
-    ]
+        actions = sorted(
+            r.action for r in db.session.query(OperatorAuditLog)
+            .filter(OperatorAuditLog.store_id == other,
+                    OperatorAuditLog.action.in_((
+                        "member_role_changed", "member_removed",
+                    ))).all()
+        )
+    assert actions == ["member_removed", "member_role_changed"]
 
 
-def test_only_the_platform_manages_members(client, test_store_id):
+def test_only_the_platform_lists_a_stores_members(client, test_store_id):
     other = _make_store("member-gate", "Gate Store")
     _make_login(test_store_id, "gate@x.com")
     admin = login_admin(client, test_store_id)
@@ -370,6 +381,23 @@ def test_the_superadmin_no_longer_adds_people_to_a_store(
     )
     assert resp.status_code == 405
     assert _member_count() == 0
+
+
+def test_the_platform_no_longer_changes_or_removes_a_member(
+    client, test_store_id,
+):
+    """Owner, 2026-12-10: "hata do card aur uska code". The store page's
+    "From other stores" card went with its change and remove; the
+    store does both on its own Employees page."""
+    other = _make_store("member-nochange", "No Change Store")
+    uid = _make_login(test_store_id, "nochange@x.com")
+    sa = login_superadmin(client)
+    assert _add(client, sa, other, "nochange@x.com").status_code == 201
+    url = f"/api/v2/superadmin/stores/{other}/members/{uid}"
+    assert client.patch(url, headers=_h(sa),
+                        json={"role": "admin"}).status_code in (404, 405)
+    assert client.delete(url, headers=_h(sa)).status_code in (404, 405)
+    assert _member_count() == 1
 
 
 def test_retention_purge_clears_member_rows_both_ways(test_store_id):
@@ -417,21 +445,3 @@ def test_signed_in_as_a_member_the_switch_keeps_the_impersonation(
     assert client.get("/api/v2/auth/session-status",
                       headers=_h(switched.json()["access_token"]),
                       ).json()["impersonation"] is not None
-
-
-def test_the_last_admin_of_a_store_keeps_admin_as_a_member(client, test_store_id):
-    """Owner, 2026-12-09: "ek admin hona zaruri ha". A member who is the
-    store's only Admin cannot be moved to another role."""
-    from api.Modules.Admin.Services.roles import create_role
-    other = _make_store("member-last", "Last Store")
-    uid = _make_login(test_store_id, "only@x.com")
-    sa = login_superadmin(client)
-    assert _add(client, sa, other, "only@x.com", role="admin").status_code == 201
-    with db_session():
-        rid = create_role(db.session, other, name="Teller",
-                          matrix={"reports": {"read": True}}, created_by=None).id
-        db.session.commit()
-    r = client.patch(f"/api/v2/superadmin/stores/{other}/members/{uid}",
-                     headers=_h(sa), json={"role": "employee", "store_role_id": rid})
-    assert r.status_code == 409
-    assert "at least one Admin" in r.json()["detail"]

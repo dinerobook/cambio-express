@@ -14,13 +14,14 @@ import { updateAdminUser } from "../api/admin";
 import { MIN_PASSWORD } from "../lib/loginFields";
 import { choiceFromPick, type RolePick } from "../lib/rolePick";
 import { StoreRolePicker } from "../components/StoreRolePicker";
+import { LoginAccessForm } from "../components/LoginAccessForm";
 import { InviteTable } from "../components/StoreInvites";
 import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { accountTypeLabel } from "../lib/permissions";
 import {
-  Alert, Button, ButtonLink, Card, ConfirmDialog, ErrorState, Field,
-  FormActions, PageHeader, PageShell, PageSkeleton, PasswordInput,
+  Alert, Button, Card, ConfirmDialog, ErrorState, Field,
+  FormActions, Modal, PageHeader, PageShell, PageSkeleton, PasswordInput,
   Pill, Section, Select, TabsBar, TabsButton, useToast,
 } from "../components/ui";
 import {
@@ -44,9 +45,10 @@ import { useT } from "../i18n";
 // fields (components/EmployeeFields.tsx). Split across tabs (E-3) so
 // one person's record doesn't read as one endless form: Profile
 // (who they are), Payroll (what they cost), Login & access (how
-// they sign in). Editing credentials + role + custom access stays
-// on the dedicated login form (/admin/users/:uid/edit) so the R-2
-// access UI has exactly one home.
+// they sign in). A person with a login gets its role and access in a
+// popup the moment the Login & access tab opens (owner, 2026-12-10:
+// "direct popup show hona", Unlink on it too): the shared
+// LoginAccessForm, also behind the old /admin/users/:uid/edit page.
 //
 // The tab lives in `?tab=` rather than component state so the
 // Employees list can deep-link straight at a person's access
@@ -99,11 +101,17 @@ export default function EmployeeForm() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = resolveEmployeeTab(searchParams.get("tab"), true);
 
+  // The access popup opens whenever the Login & access tab does
+  // (a click, or "Manage access" on the list): closing it only hides
+  // it until the tab, or its Edit button, is picked again.
+  const [accessClosed, setAccessClosed] = useState(false);
+
   function goTab(next: EmployeeTabKey) {
     const p = new URLSearchParams(searchParams);
     if (next === "profile") p.delete("tab");
     else p.set("tab", next);
     setSearchParams(p, { replace: true });
+    if (next === "login") setAccessClosed(false);
   }
 
   useEffect(() => {
@@ -276,6 +284,7 @@ export default function EmployeeForm() {
     try {
       await unlinkEmployeeLogin(empId);
       toast({ message: t("employee.loginUnlinked"), tone: "success" });
+      setAccessClosed(true);
       refresh();
     } catch (err) {
       toastApiError(err, t("employee.unlinkFailed"));
@@ -387,12 +396,13 @@ export default function EmployeeForm() {
                     {/* Rank rule: an account above the viewer's
                         own (the owner's) is shown, not edited. */}
                     {existing.login.can_manage !== false && (
-                      <ButtonLink
-                        to={`/admin/users/${existing.login.user_id}/edit`}
-                        tone="secondary" size="sm"
+                      <Button
+                        type="button" tone="secondary" size="sm"
+                        perm="users.update"
+                        onClick={() => setAccessClosed(false)}
                       >
                         {t("employee.editLogin")}
-                      </ButtonLink>
+                      </Button>
                     )}
                     <Button
                       type="button" tone="secondary" size="sm"
@@ -501,6 +511,41 @@ export default function EmployeeForm() {
         onConfirm={() => { if (cancelRow) void onCancelInvite(cancelRow); }}
         onCancel={() => setCancelRow(null)}
       />
+      {existing?.login && (
+        <Modal
+          open={
+            tab === "login" && !accessClosed && !confirmUnlink
+            && existing.login.can_manage !== false && canDo("users.update")
+          }
+          onClose={() => setAccessClosed(true)}
+          title={t("employee.editLogin")}
+          size="lg"
+        >
+          <LoginAccessForm
+            key={existing.login.user_id}
+            uid={existing.login.user_id}
+            inPopup
+            top={(user) => (
+              <>
+                <span>
+                  <span className="ds-muted">{t("userForm.signsInWith")}</span>{" "}
+                  <strong>{user.username}</strong>
+                </span>
+                <Button
+                  type="button" tone="secondary" size="sm"
+                  perm="users.update"
+                  onClick={() => setConfirmUnlink(true)}
+                  disabled={busy}
+                >
+                  {t("employee.unlinkLogin")}
+                </Button>
+              </>
+            )}
+            onSaved={() => setAccessClosed(true)}
+            onCancel={() => setAccessClosed(true)}
+          />
+        </Modal>
+      )}
       <ConfirmDialog
         open={confirmUnlink}
         title={t("employee.unlinkTitle")}
