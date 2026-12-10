@@ -579,18 +579,18 @@ by `tests/Modules/Support/test_support_role.py`.
 
 ## The `staff` platform role — what its staff role allows
 
-A store-less platform login made on Superadmin → Users → Team
+A store-less platform login made on Superadmin → System → Team
 (`api/Modules/Staff/CLAUDE.md` holds the detail). It is the only
 role besides the superadmin that passes a `/superadmin` route, and
 only through `require_platform(db, claims, area, action)`. That gate
 reads its staff role's grants from the database on every call, so
 there is no Casbin row and nothing baked in the token that matters.
 
-- **Never a target.** Every user action on the Users page's Users
-  tab (enable/disable, reset 2FA, password, end
-  sessions, impersonate) refuses a superadmin target, and that tab
+- **Never a target.** Every user action on Customers → Users
+  (enable/disable, reset 2FA, password, end
+  sessions, impersonate) refuses a superadmin target, and that page
   lists store logins only, for everyone. Staff logins are managed on
-  its Team tab, downward only (the staff the caller made, and those
+  System → Team, downward only (the staff the caller made, and those
   below).
 - **Ceiling.** A staff user hands out only the grants they hold.
   Editing a role keeps the boxes they do not hold. Nobody edits

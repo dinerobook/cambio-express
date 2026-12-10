@@ -943,20 +943,23 @@ This is enforced by the kit, not by per-page checks:
   | Group | Store (admin, employee) | Platform (superadmin, staff) |
   |---|---|---|
   | **Dashboard** | a direct link | a direct link |
-  | The work | **MSB**, **Retail** | **Customers**: Stores |
-  | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | Users, Staff |
+  | The work | **MSB**, **Retail** | **Customers**: Users (store logins), Stores |
+  | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | — |
   | **Money** | Bank accounts, Bank transactions, Bank rules | Billing |
   | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | — |
   | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | — |
-  | **Account** / **System** | Account: Notifications, My activity, Devices | System: Tickets, Audit log, Announcements, Maintenance, Devices |
+  | **Account** / **System** | Account: Notifications, My activity, Devices | System: Team (tabs Team, Team roles), Tickets, Audit log, Announcements, Maintenance, Devices |
 
   There is no owner column: no owner role, no Owner overview (owner,
   2026-12-04, "a to z"). Whoever owns a store is its Admin.
 
   The rules behind it:
   - **People** is where whoever signs in, and what each may do,
-    lives for every role: logins, staff and every roles or
-    permissions page. Never a role grid under Setup or the work.
+    lives for a store: logins and every roles or permissions page.
+    Never a role grid under Setup or the work. The platform has no
+    People group (owner, 2026-12-09): the stores' logins are
+    Customers → Users, above Stores, and the platform's own team and
+    its roles are System → Team (`TeamTabs`).
   - **Setup** is how the store is set up; **Account** is the
     person's own pages only. A store setting never goes in Account.
   - **System** is a platform login's last group, in Account's place

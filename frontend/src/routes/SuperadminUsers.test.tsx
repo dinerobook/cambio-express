@@ -212,16 +212,11 @@ describe("SuperadminUsers", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("is the Users tab of the one Users page, beside Team and Team roles", () => {
+  it("is store logins only: the team is its own page, System → Team", () => {
     renderPage();
     expect(screen.getByRole("heading", { name: "Users" })).toBeInTheDocument();
-    for (const [name, to] of [
-      ["Users", "/superadmin/users"],
-      ["Team", "/superadmin/staff"],
-      ["Team roles", "/superadmin/staff/roles"],
-    ]) {
-      expect(screen.getByRole("tab", { name })).toHaveAttribute("href", to);
-    }
+    // Owner, 2026-12-09: Users moved to Customers, Team to System.
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     // No separate support login any more (owner, 2026-12-05).
     expect(screen.queryByRole("button", { name: /support/i })).not.toBeInTheDocument();
   });
@@ -259,13 +254,6 @@ describe("SuperadminUsers", () => {
       expect(await screen.findByText("Se cerró 1 sesión activa.")).toBeInTheDocument();
     });
 
-    it("names the tabs in Spanish", () => {
-      renderPage();
-      for (const name of ["Usuarios", "Equipo", "Roles del equipo"]) {
-        expect(screen.getByRole("tab", { name })).toBeInTheDocument();
-      }
-      expect(englishLeftovers(document.body, ["users.tab."])).toEqual([]);
-    });
   });
 });
 
@@ -291,10 +279,8 @@ describe("SuperadminUsers as platform staff", () => {
     expect(within(row).queryByRole("button", { name: "Impersonate" })).not.toBeInTheDocument();
   });
 
-  it("shows only the tabs the staff role opens", () => {
+  it("shows no Team tabs to a staff role", () => {
     renderPage();
-    expect(screen.getByRole("tab", { name: "Users" })).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Team" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Team roles" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
   });
 });

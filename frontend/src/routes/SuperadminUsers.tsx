@@ -29,7 +29,6 @@ import {
 } from "../components/ui";
 import styles from "./SuperadminUsers.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { UsersTabs } from "../components/UsersTabs";
 import { fmtNumber } from "../lib/formatters";
 import { t as translate, tn, useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
@@ -140,7 +139,6 @@ export default function SuperadminUsers() {
         title={navWord("Users")}
         subtitle={data ? tn("saUsers.users", data.total, fmtNumber) : "—"}
       />
-      <UsersTabs />
 
       {error && <Alert tone="error">{error}</Alert>}
 

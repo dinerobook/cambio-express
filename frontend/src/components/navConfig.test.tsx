@@ -113,27 +113,33 @@ describe("filterNavForRole → section-hub resolution", () => {
       "dashboard_overview.read",
     ]);
     expect(admin).toEqual(["Dashboard", "MSB", "Retail", "People", "Money", "Setup", "Account"]);
+    // The platform has no People group (owner, 2026-12-09): store
+    // logins are Customers → Users, the team is System → Team.
     expect(titles("superadmin", [])).toEqual(
-      ["Dashboard", "Customers", "People", "Money", "System"],
+      ["Dashboard", "Customers", "Money", "System"],
     );
     inOrder(titles("employee", ["daily_book.read", "day_close.read"]));
     inOrder(titles("accountant", ["reports.read"]));
   });
 
   it("a page that is a tab of another stays reachable from the sidebar", () => {
-    // Team and Team roles are tabs of Users: a staff role with only
-    // one of them gets the Users item pointing at that tab, never no
-    // way in.
-    const people = filterNavForRole("staff", ["sa_staff_roles.read"])
-      .find((g) => g.title === "People")!;
-    expect(people.items.map((i) => [i.label, i.to])).toEqual([["Users", "/superadmin/staff/roles"]]);
-    const team = filterNavForRole("staff", ["sa_staff.read", "sa_staff_roles.read"])
-      .find((g) => g.title === "People")!;
-    expect(team.items.map((i) => [i.label, i.to])).toEqual([["Users", "/superadmin/staff"]]);
-    // Someone who may open the page itself keeps the page.
-    const full = filterNavForRole("staff", ["sa_users.read", "sa_staff.read"])
-      .find((g) => g.title === "People")!;
-    expect(full.items.find((i) => i.label === "Users")!.to).toBe("/superadmin/users");
+    // Team roles is a tab of Team: a staff role with only it gets the
+    // Team item pointing at that tab, never no way in.
+    const system = (perms: string[]) => filterNavForRole("staff", perms)
+      .find((g) => g.title === "System")!.items.map((i) => [i.label, i.to]);
+    expect(system(["sa_staff_roles.read"])).toContainEqual(["Team", "/superadmin/staff/roles"]);
+    expect(system(["sa_staff.read", "sa_staff_roles.read"])).toContainEqual(["Team", "/superadmin/staff"]);
+  });
+
+  it("puts store logins above Stores in Customers and the team in System", () => {
+    const sa = filterNavForRole("superadmin", []);
+    expect(sa.find((g) => g.title === "Customers")!.items.map((i) => i.label))
+      .toEqual(["Users", "Stores"]);
+    expect(sa.find((g) => g.title === "System")!.items.map((i) => i.label)[0]).toBe("Team");
+    // A staff login without store logins never sees Users.
+    const staff = filterNavForRole("staff", ["sa_stores.read"]);
+    expect(staff.find((g) => g.title === "Customers")!.items.map((i) => i.label))
+      .toEqual(["Stores"]);
   });
 
   it("filing a ticket is a store person's; platform logins answer them", () => {
@@ -158,8 +164,8 @@ describe("filterNavForRole → section-hub resolution", () => {
     const group = (role: string, title: string, perms: string[] = []) => filterNavForRole(role, perms)
       .find((g) => g.title === title)?.items.map((i) => i.label);
     expect(group("superadmin", "System"))
-      .toEqual(["Tickets", "Audit log", "Announcements", "Maintenance", "Devices"]);
-    expect(group("superadmin", "Customers")).toEqual(["Stores"]);
+      .toEqual(["Team", "Tickets", "Audit log", "Announcements", "Maintenance", "Devices"]);
+    expect(group("superadmin", "Customers")).toEqual(["Users", "Stores"]);
     // A tickets-only login lands in System, with nothing under Customers.
     expect(group("staff", "System", ["sa_tickets.read"])).toEqual(["Tickets", "Devices"]);
     expect(group("staff", "Customers", ["sa_tickets.read"])).toBeUndefined();
@@ -188,7 +194,7 @@ describe("filterNavForRole → section-hub resolution", () => {
       .toEqual(expect.arrayContaining(["Employees", "Roles & access"]));
     // Roles & access is its own box (owner, 2026-12-02).
     expect(people("admin", ["users.read"])).not.toContain("Roles & access");
-    expect(people("superadmin")).toEqual(["Users"]);
+    expect(filterNavForRole("superadmin", []).find((g) => g.title === "People")).toBeUndefined();
   });
 
   it("Dashboard is its own direct-link entry above MSB and Retail", () => {
@@ -430,11 +436,12 @@ describe("navTrail", () => {
       .toEqual(["People", "Employees"]);
   });
 
-  it("puts the Team and Team roles tabs under the one Users page", () => {
+  it("puts the Team and Team roles tabs under System → Team, store logins under Customers", () => {
     const sa = filterNavForRole("superadmin", []);
     for (const path of ["/superadmin/staff", "/superadmin/staff/roles", "/superadmin/staff/roles/3"]) {
-      expect(navTrail(path, sa).map((c) => c.label)).toEqual(["People", "Users"]);
+      expect(navTrail(path, sa).map((c) => c.label)).toEqual(["System", "Team"]);
     }
+    expect(navTrail("/superadmin/users", sa).map((c) => c.label)).toEqual(["Customers", "Users"]);
   });
 
   it("returns a direct-link section on its own", () => {
