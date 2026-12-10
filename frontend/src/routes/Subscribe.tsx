@@ -10,8 +10,9 @@ import { getCurrentIdentity } from "../lib/auth";
 import { formatDate } from "../lib/datetime";
 import { fmtMoney, fmtMoney2 } from "../lib/formatters";
 import { tn, useT, type MessageKey, type Translate } from "../i18n";
-import { AppLink,
-  Alert, Button, Card, Empty, ErrorState, Loading, PageHeader, PageShell, Pill,
+import {
+  Alert, AppLink, Button, Card, Empty, ErrorState, PageHeader,
+  PageShell, PageSkeleton, Pill,
 } from "../components/ui";
 import styles from "./Subscribe.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -114,7 +115,7 @@ export default function Subscribe() {
     return (
       <PageShell maxWidth="62rem">
         <PageHeader title={t("subscribe.choosePlan")} />
-        <Loading />
+        <PageSkeleton header={false} />
       </PageShell>
     );
   }

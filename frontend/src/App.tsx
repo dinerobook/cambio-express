@@ -7,7 +7,7 @@ import Gate from "./components/Gate";
 import { NavigateToAdd } from "./components/NavigateToAdd";
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary";
 import { UnsavedChangesHost } from "./components/UnsavedChangesHost";
-import { Loading, ToastProvider } from "./components/ui";
+import { Loading, PageSkeleton, ToastProvider } from "./components/ui";
 import Home from "./routes/Home";
 // Static, not lazy: the site root renders sign-in, so Home already
 // pulls Login into the first bundle.
@@ -452,7 +452,12 @@ function AuthedShell() {
                 on the PageShell inside each route. The shell
                 (sidebar + topbar) stays mounted. */}
             <div key={location.pathname} className="app-route">
-              <Outlet />
+              {/* Inside the keyed div: each page gets its own boundary,
+                  so the shell stays and the page's outline shows while
+                  its code loads (PaceUI study, owner 2026-12-09). */}
+              <Suspense fallback={<PageSkeleton />}>
+                <Outlet />
+              </Suspense>
             </div>
           </RouteErrorBoundary>
         </AppShell>

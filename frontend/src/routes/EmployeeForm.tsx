@@ -20,9 +20,8 @@ import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { accountTypeLabel } from "../lib/permissions";
 import {
   Alert, Button, ButtonLink, Card, ConfirmDialog, ErrorState, Field,
-  FormActions, Loading, PageHeader, PageShell, Pill, Section, Select,
-  TabsBar, TabsButton, useToast,
-  PasswordInput,
+  FormActions, PageHeader, PageShell, PageSkeleton, PasswordInput,
+  Pill, Section, Select, TabsBar, TabsButton, useToast,
 } from "../components/ui";
 import {
   EmployeePayrollFields, EmployeeProfileFields,
@@ -290,7 +289,7 @@ export default function EmployeeForm() {
     return (
       <PageShell maxWidth="44rem">
         <PageHeader title={t("employee.editTitle")} />
-        <Loading />
+        <PageSkeleton header={false} />
       </PageShell>
     );
   }

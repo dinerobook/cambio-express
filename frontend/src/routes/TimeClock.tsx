@@ -15,9 +15,9 @@ import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { getCurrentCoordinates } from "../lib/geolocation";
 import { passkeysSupported, performPasskeyAssert } from "../lib/webauthn";
 import {
-  Button, Card, EmptyState, Empty, ErrorState, Field, InfoTip, Input,
-  Loading, PageHeader, PageShell, Select, Table, tdStyle, thStyle,
-  useToast, SectionTitle,
+  Button, Card, Empty, EmptyState, ErrorState, Field, InfoTip, Input,
+  Loading, PageHeader, PageShell, PageSkeleton, SectionTitle, Select,
+  Table, tdStyle, thStyle, useToast,
 } from "../components/ui";
 import styles from "./TimeClock.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -142,7 +142,7 @@ export default function TimeClock() {
     return (
       <PageShell maxWidth="56rem">
         <PageHeader title={navWord("Time clock")} />
-        <Loading />
+        <PageSkeleton header={false} />
       </PageShell>
     );
   }

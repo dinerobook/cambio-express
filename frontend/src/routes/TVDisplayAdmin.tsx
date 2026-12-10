@@ -14,9 +14,9 @@ import { ApiError, apiErrorMessage } from "../lib/api";
 import { formatTimestamp } from "../lib/datetime";
 import {
   Alert, AppLink, Button, ButtonLink, Card, ConfirmDialog, CopyField,
-  EmptyState, ErrorState, Field, FormActions, IconButton, Input, KpiCard,
-  KpiGrid, Loading, PageHeader, PageShell, Pill, Section, Select, Switch,
-  TabsBar, TabsLink, useToast, SectionTitle,
+  EmptyState, ErrorState, Field, FormActions, IconButton, Input,
+  KpiCard, KpiGrid, PageHeader, PageShell, PageSkeleton, Pill,
+  Section, SectionTitle, Select, Switch, TabsBar, TabsLink, useToast,
 } from "../components/ui";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
@@ -106,7 +106,7 @@ export default function TVDisplayAdmin() {
       <PageShell gap="1.25rem">
         <PageCrumbs />
         <PageHeader title={navWord("TV display")} />
-        <Loading />
+        <PageSkeleton header={false} />
       </PageShell>
     );
   }
