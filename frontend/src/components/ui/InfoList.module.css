@@ -1,0 +1,45 @@
+/* InfoList: read-only label / value rows. */
+.list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--db-border-subtle);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.label {
+  margin: 0;
+  color: var(--db-text-muted);
+  font-size: 0.88rem;
+  flex-shrink: 0;
+}
+
+.value {
+  margin: 0;
+  color: var(--db-text);
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  composes: value;
+  font-family: var(--db-font-mono);
+}
+
+.emphasis {
+  composes: mono;
+  font-weight: 600;
+  color: var(--db-accent);
+}

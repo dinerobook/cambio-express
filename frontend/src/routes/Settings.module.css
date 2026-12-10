@@ -177,12 +177,6 @@
   margin: 1.5rem 0 1rem;
 }
 
-.profileReadOnlyGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
-  gap: 0.6rem 1rem;
-}
-
 /* The store's address block spans the store grid. */
 .wide {
   grid-column: 1 / -1;

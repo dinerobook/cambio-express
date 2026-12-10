@@ -148,7 +148,7 @@ describe("Settings → Profile in Spanish", () => {
     renderTab();
     expect(screen.getByText("Datos personales")).toBeInTheDocument();
     expect(screen.getByLabelText(/Nombre para mostrar/)).toHaveValue("Ana Ruiz");
-    expect(screen.getByDisplayValue("Administrador")).toBeInTheDocument();
+    expect(screen.getByText("Administrador")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Guardar perfil" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["profile.", "role."])).toEqual([]);
   });

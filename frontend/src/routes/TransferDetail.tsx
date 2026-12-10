@@ -11,9 +11,8 @@ import { getCurrentIdentity } from "../lib/auth";
 import {
   Button,
   ButtonLink, Card, ConfirmDialog, Empty, ErrorState, Loading, PageHeader,
-  PageShell, Section, tokens, useToast,
+  PageShell, Section, tokens, useToast, InfoList, InfoRow,
 } from "../components/ui";
-import styles from "./TransferDetail.module.css";
 import TransferKindPill from "../components/TransferKindPill";
 import {
   isDebitCard, isPayout, serviceLabel, statusLabel, transferWording,
@@ -132,45 +131,52 @@ export default function TransferDetail() {
 
       <Section title={words.customer}>
         <Card padding="1.25rem 1.5rem">
-          <DetailRow label={t("transfer.name")} value={row.sender_name || "—"} />
+          <InfoList>
+            <InfoRow label={t("transfer.name")} value={row.sender_name || "—"} />
+          </InfoList>
         </Card>
       </Section>
 
       <Section title={words.other}>
         <Card padding="1.25rem 1.5rem">
-          <DetailRow label={t("transfer.name")} value={row.recipient_name || "—"} />
-          <DetailRow label={words.country} value={row.country || "—"} />
+          <InfoList>
+            <InfoRow label={t("transfer.name")} value={row.recipient_name || "—"} />
+            <InfoRow label={words.country} value={row.country || "—"} />
+          </InfoList>
         </Card>
       </Section>
 
       <Section title={t("transfer.amounts")}>
         <Card padding="1.25rem 1.5rem">
-          <DetailRow label={words.amount} value={fmtMoney2(row.send_amount)} mono />
-          {!isPayout(row.service_type) && (
-            <>
-              <DetailRow label={t("transfer.fee")} value={fmtMoney2(row.fee)} mono />
-              <DetailRow label={t("transfer.federalTax")} value={fmtMoney2(row.federal_tax)} mono />
-              <DetailRow
-                label={t("transfer.paidBy")}
-                value={isDebitCard(row.payment_method) ? t("transfer.debitCard") : t("transfer.cash")}
-              />
-            </>
-          )}
-          <DetailRow
-            label={words.total}
-            value={fmtMoney2(row.total_collected)}
-            mono
-            emphasis
-          />
+          <InfoList>
+            <InfoRow label={words.amount} value={fmtMoney2(row.send_amount)} mono />
+            {!isPayout(row.service_type) && (
+              <>
+                <InfoRow label={t("transfer.fee")} value={fmtMoney2(row.fee)} mono />
+                <InfoRow label={t("transfer.federalTax")} value={fmtMoney2(row.federal_tax)} mono />
+                <InfoRow
+                  label={t("transfer.paidBy")}
+                  value={isDebitCard(row.payment_method) ? t("transfer.debitCard") : t("transfer.cash")}
+                />
+              </>
+            )}
+            <InfoRow
+              label={words.total}
+              value={fmtMoney2(row.total_collected)}
+              emphasis
+            />
+          </InfoList>
         </Card>
       </Section>
 
       <Section title={t("transfer.statusRefs")}>
         <Card padding="1.25rem 1.5rem">
-          <DetailRow label={t("transfer.status")} value={statusLabel(row.status)} />
-          <DetailRow label={t("transfer.confirmNumber")} value={row.confirm_number || "—"} mono />
-          <DetailRow label={t("transfer.batchId")} value={row.batch_id || "—"} mono />
-          <DetailRow label={t("transfer.employee")} value={row.employee_name || "—"} />
+          <InfoList>
+            <InfoRow label={t("transfer.status")} value={statusLabel(row.status)} />
+            <InfoRow label={t("transfer.confirmNumber")} value={row.confirm_number || "—"} mono />
+            <InfoRow label={t("transfer.batchId")} value={row.batch_id || "—"} mono />
+            <InfoRow label={t("transfer.employee")} value={row.employee_name || "—"} />
+          </InfoList>
         </Card>
       </Section>
 
@@ -193,26 +199,4 @@ export default function TransferDetail() {
     </PageShell>
   );
 }
-
-function DetailRow({
-  label, value, mono, emphasis,
-}: {
-  label: string;
-  value: React.ReactNode;
-  mono?: boolean;
-  emphasis?: boolean;
-}) {
-  const valueClass = emphasis
-    ? styles.rowValueEmphasis
-    : mono
-      ? styles.rowValueMono
-      : styles.rowValue;
-  return (
-    <div className={styles.row}>
-      <span className="ds-muted">{label}</span>
-      <span className={valueClass}>{value}</span>
-    </div>
-  );
-}
-
 
