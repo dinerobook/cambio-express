@@ -11,6 +11,7 @@ import { setCurrentIdentity } from "../lib/auth";
 import { addDaysIso, todayIso } from "../lib/datetime";
 import { TEST_ADMIN } from "../test/setup";
 import type { LineItemRow, OpenSettlement } from "../api/dailybook";
+import { clickRowAction, rowActionNames } from "../test/rowActions";
 
 // Money that comes back, in the daily book:
 //   - "Owed to us" lists open Cash Out entries, "We owe" open Cash In
@@ -210,7 +211,7 @@ describe("CashFlowWidget", () => {
     const { onChange } = renderWidget();
     const dialog = await openList("Owed to us");
     const row = within(dialog).getByText("Store #2 (Raj)").closest("tr")!;
-    await userEvent.click(within(row).getByRole("button", { name: "Record return" }));
+    await clickRowAction(row, "Record return");
 
     const form = screen.getAllByRole("dialog").at(-1)!;
     const amount = within(form).getByLabelText(/Amount/);
@@ -245,7 +246,7 @@ describe("CashFlowWidget", () => {
     renderWidget();
     const dialog = await openList("Owed to us");
     const row = within(dialog).getByText("Maria").closest("tr")!;
-    await userEvent.click(within(row).getByRole("button", { name: "Record return" }));
+    await clickRowAction(row, "Record return");
     const form = screen.getAllByRole("dialog").at(-1)!;
     const amount = within(form).getByLabelText(/Amount/);
     await userEvent.clear(amount);
@@ -262,7 +263,7 @@ describe("CashFlowWidget", () => {
     renderWidget();
     const dialog = await openList("Owed to us");
     const row = within(dialog).getByText("Maria").closest("tr")!;
-    await userEvent.click(within(row).getByRole("button", { name: "Record return" }));
+    await clickRowAction(row, "Record return");
     const form = screen.getAllByRole("dialog").at(-1)!;
     await userEvent.click(within(form).getByRole("button", { name: "Record return" }));
     expect(await within(form).findByText(/Daily report is locked/)).toBeInTheDocument();
@@ -273,10 +274,10 @@ describe("CashFlowWidget", () => {
     const { onChange } = renderWidget();
     const dialog = await openList("Owed to us");
     const row = within(dialog).getByText("Maria").closest("tr")!;
-    await userEvent.click(within(row).getByRole("button", { name: "Close" }));
+    await clickRowAction(row, "Close");
     const confirm = screen.getAllByRole("dialog").at(-1)!;
     expect(confirm).toHaveTextContent("Nothing already booked changes.");
-    await userEvent.click(within(confirm).getByRole("button", { name: "Close" }));
+    await clickRowAction(confirm, "Close");
     await waitFor(() => expect(updateLineItem).toHaveBeenCalledWith(
       1, 12, { expects_settlement: false },
     ));
@@ -290,9 +291,9 @@ describe("CashFlowWidget", () => {
     renderWidget();
     const dialog = await openList("Owed to us");
     const row = within(dialog).getByText("Maria").closest("tr")!;
-    await userEvent.click(within(row).getByRole("button", { name: "Close" }));
+    await clickRowAction(row, "Close");
     const confirm = screen.getAllByRole("dialog").at(-1)!;
-    await userEvent.click(within(confirm).getByRole("button", { name: "Close" }));
+    await clickRowAction(confirm, "Close");
     expect(await within(confirm).findByText(/unlock it before editing/)).toBeInTheDocument();
   });
 
@@ -322,7 +323,7 @@ describe("CashFlowWidget", () => {
       .not.toBeInTheDocument();
     expect(lockedRow).toHaveTextContent("is locked. Unlock it to change the date or close this entry.");
     const openRow = within(dialog).getByText("Maria").closest("tr")!;
-    expect(within(openRow).getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(await rowActionNames(openRow)).toContain("Close");
     expect(openRow).not.toHaveTextContent("is locked");
   });
 
@@ -331,7 +332,7 @@ describe("CashFlowWidget", () => {
     const { onChange } = renderWidget();
     const dialog = await openList("Owed to us");
     const row = within(dialog).getByText("Store #2 (Raj)").closest("tr")!;
-    await userEvent.click(within(row).getByRole("button", { name: "Change date" }));
+    await clickRowAction(row, "Change date");
     const form = screen.getByRole("dialog", { name: "Change date" });
     const input = within(form).getByLabelText("Settle by");
     expect(input).toHaveValue(lent.settle_by);
@@ -343,12 +344,12 @@ describe("CashFlowWidget", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalled());
 
     updateLineItem.mockClear();
-    await userEvent.click(within(row).getByRole("button", { name: "Change date" }));
+    await clickRowAction(row, "Change date");
     const again = screen.getByRole("dialog", { name: "Change date" });
     const field = within(again).getByLabelText("Settle by");
     await userEvent.clear(field);
     await userEvent.type(field, "2030-01-15");
-    await userEvent.click(within(again).getByRole("button", { name: "Save" }));
+    await clickRowAction(again, "Save");
     await waitFor(() => expect(updateLineItem).toHaveBeenCalledWith(
       1, 11, { settle_by: "2030-01-15" },
     ));
@@ -361,7 +362,7 @@ describe("CashFlowWidget", () => {
     renderWidget();
     const dialog = await openList("Owed to us");
     const row = within(dialog).getByText("Maria").closest("tr")!;
-    await userEvent.click(within(row).getByRole("button", { name: "Change date" }));
+    await clickRowAction(row, "Change date");
     const form = screen.getByRole("dialog", { name: "Change date" });
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     expect(await within(form).findByText(/can't be before/)).toBeInTheDocument();
@@ -440,7 +441,7 @@ describe("SettlementsList — Checks on hand", () => {
     const { onChange } = renderList();
     const dialog = screen.getByRole("table");
     const tr = within(dialog).getByText("ABC Construction").closest("tr")!;
-    await userEvent.click(within(tr).getByRole("button", { name: "Deposit" }));
+    await clickRowAction(tr, "Deposit");
     const form = screen.getAllByRole("dialog").at(-1)!;
     expect(form).toHaveTextContent("Check Deposits (from hold)");
     expect(form).toHaveTextContent("No effect on cash or over/short");
@@ -459,7 +460,7 @@ describe("SettlementsList — Checks on hand", () => {
   it("refuses depositing more than is on hand without calling the server", async () => {
     const { container: dialog } = renderList();
     const tr = within(dialog).getByText("Lopez Roofing").closest("tr")!;
-    await userEvent.click(within(tr).getByRole("button", { name: "Deposit" }));
+    await clickRowAction(tr, "Deposit");
     const form = screen.getAllByRole("dialog").at(-1)!;
     const amount = within(form).getByLabelText(/Amount/);
     await userEvent.clear(amount);

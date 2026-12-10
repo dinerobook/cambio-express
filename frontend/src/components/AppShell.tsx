@@ -18,6 +18,7 @@ import { CommandPalette } from "./CommandPalette";
 import { HelpCenter } from "./HelpCenter";
 import { InstallAppButton } from "./InstallAppButton";
 import { NotificationBell } from "./NotificationBell";
+import { SearchButton } from "./SearchButton";
 import {
   CHECK_HOME, filterNavForRole, SUPPORT_LINK, workspaceForPath, type Workspace,
 } from "./navConfig";
@@ -270,6 +271,7 @@ function Topbar({
         <StoreSwitchChip />
       )}
       {workspace && <WorkspaceSwitch current={workspace} placement="topbar" />}
+      <SearchButton />
       <span style={topbarSpacer} />
       <TrialChip />
       {referralCode && <ReferralBadge code={referralCode} />}

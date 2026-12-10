@@ -1,5 +1,5 @@
 import { AddressFields } from "./AddressFields";
-import { Field, Input } from "./ui";
+import { Field, Input, PasswordInput } from "./ui";
 import { t, useT } from "../i18n";
 import styles from "./LoginFields.module.css";
 import {
@@ -107,8 +107,7 @@ export function LoginFields({
           : t("loginFields.passwordHint", { n: String(MIN_PASSWORD) })}
         error={errors.password ?? undefined}
       >
-        <Input
-          type="password"
+        <PasswordInput
           value={value.password}
           maxLength={200}
           autoComplete="new-password"

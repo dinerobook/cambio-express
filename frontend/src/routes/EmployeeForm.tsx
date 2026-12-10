@@ -19,9 +19,10 @@ import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { accountTypeLabel } from "../lib/permissions";
 import {
-  Alert, Button, ButtonLink, Card, ConfirmDialog, ErrorState, Field, Input,
+  Alert, Button, ButtonLink, Card, ConfirmDialog, ErrorState, Field,
   FormActions, Loading, PageHeader, PageShell, Pill, Section, Select,
   TabsBar, TabsButton, useToast,
+  PasswordInput,
 } from "../components/ui";
 import {
   EmployeePayrollFields, EmployeeProfileFields,
@@ -343,8 +344,8 @@ export default function EmployeeForm() {
                 error={passwordError ?? undefined}
                 hint={t("employee.newPasswordHint", { n: String(MIN_PASSWORD) })}
               >
-                <Input
-                  type="password" autoComplete="new-password" maxLength={128}
+                <PasswordInput
+                  autoComplete="new-password" maxLength={128}
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);

@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 
 import { canDo } from "../../lib/access";
 import { useT } from "../../i18n";
@@ -31,11 +32,20 @@ export interface RowActionItem {
   perm?:    string;
 }
 
+/** A row with this many actions or more keeps one button and puts
+ *  the rest behind "⋯" on desktop (owner, 2026-12-09, after the
+ *  PaceUI study: four buttons on every row read as noise). */
+export const ROW_ACTIONS_OVERFLOW_AT = 3;
+
 /** Per-row action row that collapses into a bottom-sheet on
  *  narrow viewports. Use anywhere a table or list has 2+ row
  *  actions — keeps mobile UX consistent across the SPA.
  *
- *  Desktop: inline ``<Button size="sm">`` row.
+ *  Desktop: one or two actions are inline ``<Button size="sm">``s.
+ *  Three or more: the first action that is not destructive stays a
+ *  button and the rest open from a "⋯" menu (Radix DropdownMenu:
+ *  keyboard, Escape, focus return), destructive ones last, in red,
+ *  under a line.
  *  Mobile (≤36rem): single "Actions" button that opens a
  *  bottom sheet rendered through ``createPortal(..., document.body)``
  *  so ``position: fixed`` pins to the viewport even when the
@@ -62,10 +72,17 @@ export function RowActions({
   const visible = actions.filter((a) => !a.hidden && (!a.perm || canDo(a.perm)));
   if (visible.length === 0) return null;
 
+  const overflow = visible.length >= ROW_ACTIONS_OVERFLOW_AT;
+  const lead = overflow ? (visible.find((a) => a.tone !== "danger") ?? visible[0]) : null;
+  const inline = overflow ? [lead!] : visible;
+  const rest = overflow ? visible.filter((a) => a !== lead) : [];
+  const menuSafe = rest.filter((a) => a.tone !== "danger");
+  const menuDanger = rest.filter((a) => a.tone === "danger");
+
   return (
     <>
       <div className={styles.desktopRow}>
-        {visible.map((a) => (
+        {inline.map((a) => (
           <Button
             key={a.label}
             size="sm"
@@ -77,6 +94,37 @@ export function RowActions({
             {a.label}
           </Button>
         ))}
+        {overflow && (
+          <DropdownMenu.Root modal={false}>
+            <DropdownMenu.Trigger asChild>
+              <button
+                type="button"
+                className={styles.moreTrigger}
+                aria-label={t("common.moreActions")}
+                title={t("common.moreActions")}
+              >
+                <MoreIcon />
+              </button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                className={`${styles.menu} ds-popover`}
+                align="end"
+                sideOffset={6}
+              >
+                {menuSafe.map((a) => (
+                  <MenuItem key={a.label} action={a} />
+                ))}
+                {menuSafe.length > 0 && menuDanger.length > 0 && (
+                  <DropdownMenu.Separator className={styles.menuSeparator} />
+                )}
+                {menuDanger.map((a) => (
+                  <MenuItem key={a.label} action={a} />
+                ))}
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        )}
       </div>
 
       <div className={styles.mobileTrigger}>
@@ -131,6 +179,28 @@ export function RowActions({
         </Dialog.Portal>
       </Dialog.Root>
     </>
+  );
+}
+
+function MenuItem({ action: a }: { action: RowActionItem }) {
+  return (
+    <DropdownMenu.Item
+      className={`${styles.menuItem} ${a.tone === "danger" ? styles.menuItemDanger : ""}`}
+      disabled={a.disabled || a.busy}
+      onSelect={() => { void a.onClick(); }}
+    >
+      {a.busy ? `${a.label}…` : a.label}
+    </DropdownMenu.Item>
+  );
+}
+
+function MoreIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.8" />
+      <circle cx="12" cy="12" r="1.8" />
+      <circle cx="19" cy="12" r="1.8" />
+    </svg>
   );
 }
 

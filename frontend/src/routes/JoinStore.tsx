@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { AuthChrome, StatusPill } from "../components/AuthChrome";
 import { LoginFields } from "../components/LoginFields";
-import { Alert, Button, Field, Input, Loading } from "../components/ui";
+import { Alert, Button, Field, Loading, PasswordInput, PasswordRules } from "../components/ui";
 import {
   acceptInviteLink, joinWithInvite, lookUpInvite, type InviteLookup,
 } from "../api/invites";
@@ -194,8 +194,8 @@ export default function JoinStore() {
             emailLockedHint={t("join.emailHint")}
           />
           <Field label={t("join.confirmPassword")} required error={errors.confirm_password}>
-            <Input
-              type="password" autoComplete="new-password" value={confirm}
+            <PasswordInput
+              autoComplete="new-password" value={confirm}
               onChange={(e) => {
                 setConfirm(e.target.value);
                 if (errors.confirm_password) setErrors((prev) => { const n = { ...prev }; delete n.confirm_password; return n; });
@@ -203,6 +203,7 @@ export default function JoinStore() {
               disabled={busy}
             />
           </Field>
+          <PasswordRules value={login.password} confirm={confirm} />
           <Button type="submit" tone="primary" size="lg" busy={busy} disabled={busy} style={{ width: "100%" }}>
             {t("join.submit")}
           </Button>

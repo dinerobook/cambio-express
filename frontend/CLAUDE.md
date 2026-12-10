@@ -153,7 +153,8 @@ Non-negotiables:
   with its `useQuery` hook) or `allRows`. The kit owns the button,
   the paging walk, store-time dates, plain-number money, formula
   defusing and the `reports.read` gate.
-- **Per-row actions** use `<RowActions>`: inline buttons on desktop, a
+- **Per-row actions** use `<RowActions>`: inline buttons on desktop
+  (three or more: one button and a "⋯" menu, destructive last), a
   bottom-sheet menu on narrow viewports (`@media (max-width: 36rem)`).
   The sheet renders through `createPortal` so `position: fixed` pins to
   the viewport (the `.ds-page` entry animation otherwise traps it in the

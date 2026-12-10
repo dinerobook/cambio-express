@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { AuthChrome } from "../components/AuthChrome";
 import { LoginShowcase } from "../components/LoginShowcase";
-import { Alert, Button, Checkbox, Field, Input, Pill } from "../components/ui";
+import { Alert, Button, Checkbox, Field, Input, PasswordInput, Pill } from "../components/ui";
 import { api, apiErrorMessage } from "../lib/api";
 import { persistLoginResponse } from "../lib/auth";
 import { afterMemberLogin } from "../api/switchStore";
@@ -226,8 +226,7 @@ function PrimaryForm({
             </span>
           }
         >
-          <Input
-            type="password"
+          <PasswordInput
             placeholder="••••••••"
             required
             autoComplete="current-password"
