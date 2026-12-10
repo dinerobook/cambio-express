@@ -365,8 +365,8 @@ function ProfileCard() {
             <InfoRow label={t("profile.username")} value={data.username || "—"} mono />
           )}
           <InfoRow label={t("employee.role")} value={roleLabel(data.role) || "—"} />
-          <InfoRow label={t("profile.memberSince")} value={memberSince || "—"} />
-          <InfoRow label={t("profile.lastSignIn")} value={lastLogin || "—"} />
+          <InfoRow label={t("profile.memberSince")} value={memberSince || "—"} mono />
+          <InfoRow label={t("profile.lastSignIn")} value={lastLogin || "—"} mono />
         </InfoList>
 
         <FormActions guard={guard}>
