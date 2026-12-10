@@ -9,11 +9,8 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   changePassword,
-  deletePasskey,
-  registerPasskey,
   updateProfile,
   updateStoreInfo,
-  usePasskeys,
   useProfile,
   useStoreInfo,
   type ProfileUpdateBody,
@@ -26,7 +23,6 @@ import { formatDate, formatTimestamp } from "../lib/datetime";
 import { timezoneForState, timezoneFromAddress } from "../lib/timezoneFromAddress";
 import { getCurrentIdentity } from "../lib/auth";
 import { hasPermission } from "../lib/permissions";
-import { passkeysSupported } from "../lib/webauthn";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
   getLanguage, isLanguage, LANGUAGE_NAMES, LANGUAGES, setLanguage, t as translate,
@@ -37,7 +33,7 @@ import { navWord } from "../i18n/navWords";
 import { roleLabel } from "../api/roles";
 import { weekdayNameLong } from "../lib/datetime";
 import {
-  Alert, Button, Card, Checkbox, ConfirmDialog, Empty,
+  Alert, Button, Card, Checkbox,
   ErrorState, Field, FormActions, InfoTip, Input, Loading, PageHeader,
   PageShell, SectionTitle, Select, space, Switch, TabsBar, TabsLink,
   useToast,
@@ -122,7 +118,6 @@ export function SettingsSecurity() {
   return (
     <>
       <ChangePasswordCard />
-      <PasskeysCard />
       <DataExportCard />
     </>
   );
@@ -387,164 +382,6 @@ function ProfileReadOnly({ label, value }: { label: string; value: string }) {
         style={{ opacity: 0.7, cursor: "not-allowed" }}
       />
     </Field>
-  );
-}
-
-function PasskeysCard() {
-  const queryClient = useQueryClient();
-  const identity = getCurrentIdentity();
-  const { data, isLoading, isError, refetch } = usePasskeys();
-  const [busyId, setBusyId] = useState<number | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [addBusy, setAddBusy] = useState(false);
-  const [newName, setNewName] = useState("");
-  // Pending passkey staged for removal — null when no confirm
-  // is showing.  Holds id + label so the dialog can reference
-  // both without re-resolving from the list.
-  const [pendingRemove, setPendingRemove] =
-    useState<{ id: number; label: string } | null>(null);
-  const supported = passkeysSupported();
-  const t = useT();
-
-  if (identity == null) return null;
-
-  function refresh() {
-    queryClient.invalidateQueries({ queryKey: ["account", "passkeys"] });
-  }
-
-  async function doRemove() {
-    if (!pendingRemove) return;
-    const { id } = pendingRemove;
-    setErr(null); setBusyId(id);
-    try {
-      await deletePasskey(id);
-      refresh();
-      setPendingRemove(null);
-    } catch (e) {
-      setErr(apiErrorMessage(e, t("passkeys.removeFailed")));
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function add() {
-    setErr(null); setAddBusy(true);
-    try {
-      await registerPasskey(newName.trim());
-      setAdding(false);
-      setNewName("");
-      refresh();
-    } catch (e) {
-      // navigator.credentials.create() rejects on cancel / wrong
-      // device / etc. with browser-specific messages — surface
-      // them as-is so users see the actual reason.
-      const msg = apiErrorMessage(e, t("passkeys.createFailed"), { anyError: true });
-      setErr(msg);
-    } finally {
-      setAddBusy(false);
-    }
-  }
-
-  return (
-    <Card>
-      <div className={styles.sectionHead}>
-        <div style={{ flex: 1 }}>
-          <SectionTitle>{t("passkeys.title")}</SectionTitle>
-        </div>
-        {supported && !adding && (
-          <Button
-            tone="secondary" size="sm"
-            onClick={() => { setAdding(true); setErr(null); }}
-          >
-            {t("passkeys.add")}
-          </Button>
-        )}
-      </div>
-      <p className={styles.helpText}>
-        {t("passkeys.help")}
-      </p>
-      {!supported && (
-        <Alert tone="info">
-          {t("passkeys.unsupported")}
-        </Alert>
-      )}
-      {adding && (
-        <div className={styles.addInset}>
-          <Field label={t("passkeys.nickname")}>
-            <Input
-              type="text" value={newName} maxLength={120}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder={t("passkeys.nicknamePlaceholder")}
-              autoFocus disabled={addBusy}
-            />
-          </Field>
-          <div className={styles.addInsetActions}>
-            <Button onClick={add} busy={addBusy} disabled={addBusy} size="sm">
-              {addBusy ? t("passkeys.creating") : t("passkeys.create")}
-            </Button>
-            <Button
-              tone="secondary" size="sm"
-              onClick={() => { setAdding(false); setNewName(""); setErr(null); }}
-              disabled={addBusy}
-            >
-              {t("common.cancel")}
-            </Button>
-          </div>
-        </div>
-      )}
-      {isLoading && <Loading />}
-      {isError && (
-        <ErrorState
-          message={t("passkeys.loadFailed")}
-          onRetry={() => { void refetch(); }}
-        />
-      )}
-      {data && data.passkeys.length === 0 && !isLoading && (
-        <Empty>{t("passkeys.none")}</Empty>
-      )}
-      {data && data.passkeys.length > 0 && (
-        <ul className={styles.list}>
-          {data.passkeys.map((p) => (
-            <li key={p.id} className={styles.row}>
-              <span className={styles.rowBody}>
-                <div className={styles.rowTitle}>
-                  {p.name || t("passkeys.unnamed")}
-                </div>
-                <div className={styles.rowMeta}>
-                  {p.last_used_at
-                    ? t("passkeys.addedUsed", {
-                        date: formatDate(p.created_at), used: formatDate(p.last_used_at),
-                      })
-                    : t("passkeys.added", { date: formatDate(p.created_at) })}
-                </div>
-              </span>
-              <Button
-                tone="secondary" size="sm"
-                onClick={() => setPendingRemove({ id: p.id, label: p.name })}
-                busy={busyId === p.id}
-                disabled={busyId === p.id}
-              >
-                {busyId === p.id ? t("passkeys.removing") : t("passkeys.remove")}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {err && <Alert tone="error">{err}</Alert>}
-      <ConfirmDialog
-        open={pendingRemove != null}
-        title={t("passkeys.removeTitle")}
-        message={t("passkeys.removeBody", {
-          name: pendingRemove?.label || t("passkeys.thisDevice"),
-        })}
-        confirmLabel={t("passkeys.remove")}
-        confirmTone="danger"
-        busy={busyId != null}
-        onConfirm={() => { void doRemove(); }}
-        onCancel={() => setPendingRemove(null)}
-      />
-    </Card>
   );
 }
 

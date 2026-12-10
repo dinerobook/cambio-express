@@ -924,21 +924,6 @@
             "title": "Full Name",
             "type": "string"
           },
-          "module_access": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "maxItems": 20,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Module Access"
-          },
           "password": {
             "maxLength": 200,
             "minLength": 8,
@@ -1103,20 +1088,6 @@
             "title": "Is Last Admin",
             "type": "boolean"
           },
-          "module_access": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Module Access"
-          },
           "phone": {
             "default": "",
             "title": "Phone",
@@ -1163,8 +1134,7 @@
           "full_name",
           "role",
           "is_active",
-          "created_at",
-          "module_access"
+          "created_at"
         ],
         "title": "AdminUserRow",
         "type": "object"
@@ -1231,21 +1201,6 @@
               }
             ],
             "title": "Is Active"
-          },
-          "module_access": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "maxItems": 20,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Module Access"
           },
           "password": {
             "anyOf": [
@@ -17403,57 +17358,6 @@
         "title": "PackRow",
         "type": "object"
       },
-      "PasskeyCreated": {
-        "additionalProperties": false,
-        "properties": {
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "last_used_at": {
-            "title": "Last Used At",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "created_at",
-          "last_used_at"
-        ],
-        "title": "PasskeyCreated",
-        "type": "object"
-      },
-      "PasskeyListResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "passkeys": {
-            "items": {
-              "$ref": "#/components/schemas/PasskeyRow"
-            },
-            "title": "Passkeys",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "passkeys",
-          "total"
-        ],
-        "title": "PasskeyListResponse",
-        "type": "object"
-      },
       "PasskeyRegisterBeginResponse": {
         "additionalProperties": false,
         "description": "Step one of a WebAuthn registration: the browser options (a\nJSON string for ``navigator.credentials.create()``) and the\nsigned token the client echoes back on ``/register/finish``.",
@@ -17472,58 +17376,6 @@
           "register_token"
         ],
         "title": "PasskeyRegisterBeginResponse",
-        "type": "object"
-      },
-      "PasskeyRegisterFinishResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "passkey": {
-            "$ref": "#/components/schemas/PasskeyCreated"
-          }
-        },
-        "required": [
-          "passkey"
-        ],
-        "title": "PasskeyRegisterFinishResponse",
-        "type": "object"
-      },
-      "PasskeyRow": {
-        "additionalProperties": false,
-        "properties": {
-          "aaguid": {
-            "title": "Aaguid",
-            "type": "string"
-          },
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "last_used_at": {
-            "title": "Last Used At",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "transports": {
-            "title": "Transports",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "created_at",
-          "last_used_at",
-          "aaguid",
-          "transports"
-        ],
-        "title": "PasskeyRow",
         "type": "object"
       },
       "PaystubResponse": {
@@ -34673,284 +34525,6 @@
         ]
       }
     },
-    "/auth/passkeys": {
-      "get": {
-        "description": "List the authenticated user's registered passkeys.\nReturns only the metadata the SPA renders \u2014 never the raw\ncredential_id or public_key (those stay server-side).",
-        "operationId": "list_passkeys_route_auth_passkeys_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PasskeyListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Passkeys Route",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/auth/passkeys/register/begin": {
-      "post": {
-        "description": "Mint a WebAuthn registration challenge for the authed\nuser. Returns the challenge-options JSON that the SPA passes\nto `navigator.credentials.create()`, plus a `register_token`\nthe SPA echoes back on `/passkeys/register/finish` so the\nserver can verify the credential against the same challenge.",
-        "operationId": "passkey_register_begin_route_auth_passkeys_register_begin_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PasskeyRegisterBeginResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Passkey Register Begin Route",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/auth/passkeys/register/finish": {
-      "post": {
-        "description": "Verify the credential the browser produced + the still-valid\nregister_token, then persist the new Passkey row. Returns the\nnew passkey's metadata (matches the GET /passkeys row shape so\nthe SPA can append it client-side without a refetch).",
-        "operationId": "passkey_register_finish_route_auth_passkeys_register_finish_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PasskeyRegisterFinishResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Passkey Register Finish Route",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/auth/passkeys/{passkey_id}": {
-      "delete": {
-        "description": "Remove one of the authenticated user's passkeys. 404 if it\ndoesn't belong to them \u2014 never confirms existence of a passkey\nthe caller doesn't own.",
-        "operationId": "delete_passkey_route_auth_passkeys__passkey_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "passkey_id",
-            "required": true,
-            "schema": {
-              "title": "Passkey Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Delete Passkey Route",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
     "/auth/profile": {
       "get": {
         "description": "Full Profile-page payload for the authed user. Includes\neditable fields (full_name, email, phone, timezone), read-only\nmetadata (role, created_at, last_login_at), and the timezone\ndropdown options. Powers /app/account/profile.",
@@ -35461,7 +35035,7 @@
     },
     "/auth/session-status": {
       "get": {
-        "description": "Store-gate status for the authed user's SPA shell (PR C).\n\nEvery authed role calls this on app load so the chrome can decide\nwhether to gate the user out of the app to a \"re-subscribe\" /\n\"suspended\" screen. Read-only \u2014 no login/token logic, no writes.\n\nReturns ``{gated, reason, plan, store_name}``:\n  * ``gated``  \u2014 True when the store is frozen or its subscription\n    has fully lapsed (see ``store_gate_status``).\n  * ``reason`` \u2014 \"frozen\" | \"subscription\" | \"\".\n  * ``plan``   \u2014 the store's plan slug (for the re-subscribe copy).\n  * ``store_name`` \u2014 shown on the gate screen.\n\nA superadmin (no ``store_id``) is never gated \u2014 they operate the\nplatform, not a store.\n\nAlso carries the store's ``business_type`` and the module flags\ncurrently ON (``features``) so the shell can decide which nav\nsections and routes to render \u2014 a convenience store doesn't see\nthe money-transfer ledger it never uses. Store-less principals\n(the platform's logins) get every module.\n\n``features`` is further intersected with the user's per-user\n``module_access`` grants (U-3) \u2014 an admin/employee restricted\nto specific modules sees only those. The superadmin is never\nrestricted.\n\n``timezone`` is the IANA zone every date and time in the SPA\nrenders in, and the zone \"today\" is read in: the store's\n(Settings \u2192 General), else the person's own (store-less\nprincipals: the platform's logins), else \"\" \u2014 the\ndevice's zone.\n\n``permissions`` is the principal's LIVE effective list \u2014 the\nsame resolution ``permissions_for`` bakes into a token at login,\nread from Casbin now. The SPA gates its nav and routes on the\n``perms`` claim cached at login, and an access token outlives a\npermission change by up to its TTL (the overlay write revokes\nthe refresh row, not the access token \u2014 ``get_principal`` is\ndeliberately DB-free). The API already enforces live, so this\nis how the chrome catches up on the next shell load instead of\nshowing a page the API will 403.",
+        "description": "Store-gate status for the authed user's SPA shell (PR C).\n\nEvery authed role calls this on app load so the chrome can decide\nwhether to gate the user out of the app to a \"re-subscribe\" /\n\"suspended\" screen. Read-only \u2014 no login/token logic, no writes.\n\nReturns ``{gated, reason, plan, store_name}``:\n  * ``gated``  \u2014 True when the store is frozen or its subscription\n    has fully lapsed (see ``store_gate_status``).\n  * ``reason`` \u2014 \"frozen\" | \"subscription\" | \"\".\n  * ``plan``   \u2014 the store's plan slug (for the re-subscribe copy).\n  * ``store_name`` \u2014 shown on the gate screen.\n\nA superadmin (no ``store_id``) is never gated \u2014 they operate the\nplatform, not a store.\n\nAlso carries the store's ``business_type`` and the module flags\ncurrently ON (``features``) so the shell can decide which nav\nsections and routes to render \u2014 a convenience store doesn't see\nthe money-transfer ledger it never uses. Store-less principals\n(the platform's logins) get every module.\n\n``timezone`` is the IANA zone every date and time in the SPA\nrenders in, and the zone \"today\" is read in: the store's\n(Settings \u2192 General), else the person's own (store-less\nprincipals: the platform's logins), else \"\" \u2014 the\ndevice's zone.\n\n``permissions`` is the principal's LIVE effective list \u2014 the\nsame resolution ``permissions_for`` bakes into a token at login,\nread from Casbin now. The SPA gates its nav and routes on the\n``perms`` claim cached at login, and an access token outlives a\npermission change by up to its TTL (the overlay write revokes\nthe refresh row, not the access token \u2014 ``get_principal`` is\ndeliberately DB-free). The API already enforces live, so this\nis how the chrome catches up on the next shell load instead of\nshowing a page the API will 403.",
         "operationId": "session_status_route_auth_session_status_get",
         "parameters": [
           {

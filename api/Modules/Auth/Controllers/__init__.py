@@ -24,10 +24,6 @@ from api.Core.Permissions.accountant import (
 from api.Core.Database import get_db
 from api.Core.RateLimit import limiter as _rate_limiter
 from api.Modules.Auth.Models import User
-from api.Modules.Auth.Requests.passkeys import (
-    PasskeyListResponse, PasskeyRegisterBeginResponse,
-    PasskeyRegisterFinishResponse,
-)
 from api.Modules.Auth.Requests.session import (
     MeResponse, SessionStatusResponse, StatusOkResponse,
 )
@@ -1104,11 +1100,6 @@ def session_status_route(
     the money-transfer ledger it never uses. Store-less principals
     (the platform's logins) get every module.
 
-    ``features`` is further intersected with the user's per-user
-    ``module_access`` grants (U-3) — an admin/employee restricted
-    to specific modules sees only those. The superadmin is never
-    restricted.
-
     ``timezone`` is the IANA zone every date and time in the SPA
     renders in, and the zone "today" is read in: the store's
     (Settings → General), else the person's own (store-less
@@ -1127,7 +1118,7 @@ def session_status_route(
     from api.Core.Permissions import permissions_for as _live_perms
     from api.Modules.Billing.Services import store_gate_status
     from api.Modules.Billing.Services.feature_flags import (
-        enabled_module_flags_for_user,
+        enabled_module_flags,
     )
     from api.Core.Clock import display_timezone
     from api.Modules.Billing.Services.trial import trial_banner
@@ -1159,7 +1150,7 @@ def session_status_route(
             (store.business_type or "msb_hybrid")
             if store is not None else ""
         ),
-        "features": enabled_module_flags_for_user(db, store, user),
+        "features": enabled_module_flags(db, store),
         "permissions": _live_perms(
             str(claims.get("role") or ""),
             store_id=int(store_id) if store_id is not None else None,
@@ -1863,243 +1854,6 @@ def reset_password_route(
     revoke_refresh_tokens(db, user_id=user.id)
     db.commit()
     return {"status": "ok"}
-
-
-# ── Passkey management (list + register + delete) ───────────
-#
-# Passkeys are a registered factor on the user account today,
-# not a login factor — the SPA settings page enrolls and lists
-# them, but a passkey-LOGIN flow has not been built. See
-# `api/Modules/Auth/INVARIANTS.md` :: "Passkey carve-out" for
-# the forward invariant if/when that flow lands.
-#
-# The WebAuthn challenge bridges between begin + finish via a
-# short-lived signed JWT (`purpose: passkey-register`) since
-# FastAPI doesn't share Flask's `session` dict (Flask removed
-# in PR #550).
-
-@router.post(
-    "/passkeys/register/begin", response_model=None,
-    responses={200: {"model": PasskeyRegisterBeginResponse}},
-)
-def passkey_register_begin_route(
-    request: Request,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict[str, Any]:
-    """Mint a WebAuthn registration challenge for the authed
-    user. Returns the challenge-options JSON that the SPA passes
-    to `navigator.credentials.create()`, plus a `register_token`
-    the SPA echoes back on `/passkeys/register/finish` so the
-    server can verify the credential against the same challenge.
-    """
-    from webauthn import generate_registration_options, options_to_json
-    from webauthn.helpers import bytes_to_base64url
-    from webauthn.helpers.structs import (
-        AuthenticatorSelectionCriteria,
-        ResidentKeyRequirement,
-        UserVerificationRequirement,
-    )
-    from api.Modules.Auth.Services import (
-        is_enrolled, issue_passkey_register_token, needs_totp,
-        passkey_exclude_credentials, passkey_is_eligible,
-        passkey_rp_id, passkey_rp_name,
-    )
-
-    sub = claims.get("sub")
-    if sub is None:
-        raise HTTPException(status_code=401, detail="JWT missing sub claim")
-    user = db.get(User, int(sub))
-    if user is None or not passkey_is_eligible(user):
-        raise HTTPException(
-            status_code=403,
-            detail="Passkeys aren't enabled for this account.",
-        )
-    # Mirrors legacy `_passkey_eligible`: superadmin must be 2FA-
-    # enrolled before adding a passkey, since a passkey skips TOTP.
-    if needs_totp(user) and not is_enrolled(user):
-        raise HTTPException(
-            status_code=403,
-            detail="Enroll TOTP before adding a passkey.",
-        )
-
-    host = request.url.netloc
-    options = generate_registration_options(
-        rp_id=passkey_rp_id(host),
-        rp_name=passkey_rp_name(),
-        user_id=str(user.id).encode("utf-8"),
-        user_name=user.username,
-        user_display_name=user.full_name or user.username,
-        exclude_credentials=passkey_exclude_credentials(db, user),
-        authenticator_selection=AuthenticatorSelectionCriteria(
-            resident_key=ResidentKeyRequirement.REQUIRED,
-            user_verification=UserVerificationRequirement.PREFERRED,
-        ),
-    )
-    challenge_b64 = bytes_to_base64url(options.challenge)
-    return {
-        "options_json":   options_to_json(options),
-        "register_token": issue_passkey_register_token(
-            user.id, challenge_b64,
-        ),
-    }
-
-
-@router.post(
-    "/passkeys/register/finish", response_model=None,
-    responses={200: {"model": PasskeyRegisterFinishResponse}},
-)
-def passkey_register_finish_route(
-    body: dict[str, Any],
-    request: Request,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict[str, Any]:
-    """Verify the credential the browser produced + the still-valid
-    register_token, then persist the new Passkey row. Returns the
-    new passkey's metadata (matches the GET /passkeys row shape so
-    the SPA can append it client-side without a refetch)."""
-    import jwt as _jwt
-    from api.Modules.Auth.Models import Passkey
-    from webauthn import verify_registration_response
-    from webauthn.helpers import base64url_to_bytes
-    from api.Modules.Auth.Services import (
-        decode_passkey_register_token,
-        passkey_is_eligible, passkey_origin, passkey_rp_id,
-    )
-
-    sub = claims.get("sub")
-    if sub is None:
-        raise HTTPException(status_code=401, detail="JWT missing sub claim")
-    user = db.get(User, int(sub))
-    if user is None or not passkey_is_eligible(user):
-        raise HTTPException(
-            status_code=403,
-            detail="Passkeys aren't enabled for this account.",
-        )
-
-    register_token = (body or {}).get("register_token") or ""
-    credential = (body or {}).get("credential")
-    name = ((body or {}).get("name") or "").strip()[:120] or "Passkey"
-    if not register_token or credential is None:
-        raise HTTPException(status_code=400, detail="Missing register_token or credential.")
-    try:
-        reg_claims = decode_passkey_register_token(register_token)
-    except _jwt.InvalidTokenError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail=str(exc) or "register_token invalid or expired",
-        )
-    # Belt + suspenders: token MUST belong to the authed user.
-    if int(reg_claims.get("sub") or 0) != user.id:
-        raise HTTPException(status_code=400, detail="register_token does not match this user.")
-
-    host = request.url.netloc
-    try:
-        verification = verify_registration_response(
-            credential=credential,
-            expected_challenge=base64url_to_bytes(reg_claims["challenge"]),
-            expected_origin=passkey_origin(request.url.scheme, host),
-            expected_rp_id=passkey_rp_id(host),
-            require_user_verification=False,
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Passkey could not be verified ({type(exc).__name__}).",
-        )
-
-    p = Passkey(
-        user_id=user.id,
-        credential_id=verification.credential_id,
-        public_key=verification.credential_public_key,
-        sign_count=verification.sign_count,
-        name=name,
-        aaguid=str(verification.aaguid or ""),
-    )
-    db.add(p); db.commit(); db.refresh(p)
-    return {
-        "passkey": {
-            "id":            p.id,
-            "name":          p.name or "",
-            "created_at":    p.created_at.isoformat() if p.created_at else "",
-            "last_used_at":  p.last_used_at.isoformat() if p.last_used_at else "",
-        }
-    }
-
-
-# ── Passkey management (list + delete) ──────────────────────
-#
-# A passkey-LOGIN flow has not been built — passkeys are a
-# registered factor only. See `api/Modules/Auth/INVARIANTS.md`
-# :: "Passkey carve-out" for the forward invariant if/when
-# that flow lands. The list + delete routes here power the
-# SPA settings page (`/app/settings/security`).
-
-
-@router.get(
-    "/passkeys", response_model=None,
-    responses={200: {"model": PasskeyListResponse}},
-)
-def list_passkeys_route(
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> dict[str, Any]:
-    """List the authenticated user's registered passkeys.
-    Returns only the metadata the SPA renders — never the raw
-    credential_id or public_key (those stay server-side)."""
-    sub = claims.get("sub")
-    if sub is None:
-        raise HTTPException(status_code=401, detail="JWT missing sub claim")
-    from api.Modules.Auth.Models import Passkey
-    rows = (
-        db.query(Passkey)
-          .filter(Passkey.user_id == int(sub))
-          .order_by(Passkey.created_at.desc())
-          .all()
-    )
-    return {
-        "passkeys": [
-            {
-                "id":            p.id,
-                "name":          p.name or "",
-                "aaguid":        p.aaguid or "",
-                "transports":    p.transports or "",
-                "created_at":    p.created_at.isoformat() if p.created_at else "",
-                "last_used_at":  p.last_used_at.isoformat() if p.last_used_at else "",
-            }
-            for p in rows
-        ],
-        "total": len(rows),
-    }
-
-
-@router.delete("/passkeys/{passkey_id}", status_code=204)
-def delete_passkey_route(
-    passkey_id: int,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> None:
-    """Remove one of the authenticated user's passkeys. 404 if it
-    doesn't belong to them — never confirms existence of a passkey
-    the caller doesn't own."""
-    sub = claims.get("sub")
-    if sub is None:
-        raise HTTPException(status_code=401, detail="JWT missing sub claim")
-    from api.Modules.Auth.Models import Passkey
-    p = (
-        db.query(Passkey)
-          .filter(
-              Passkey.id == passkey_id,
-              Passkey.user_id == int(sub),
-          )
-          .one_or_none()
-    )
-    if p is None:
-        raise HTTPException(status_code=404, detail="Passkey not found")
-    db.delete(p)
-    db.commit()
-    return None
 
 
 # ── Active sessions / devices ───────────────────────────────

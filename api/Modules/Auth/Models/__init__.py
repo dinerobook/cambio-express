@@ -77,6 +77,11 @@ class RecoveryCode(Base):
 class Passkey(Base):
     """A WebAuthn credential (passkey) registered to a user.
 
+    Unused since 2026-12-09: the Settings → Security card that
+    registered these went (no sign-in ever used them). The table is
+    kept (a running database never drops one); a passkey login would
+    bring registration back.
+
     One user can have many passkeys (laptop Touch ID, phone, hardware
     key). ``credential_id`` is the unique identifier the browser
     presents at login; ``public_key`` is the CBOR-encoded COSE key

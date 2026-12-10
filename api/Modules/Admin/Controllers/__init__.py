@@ -1139,14 +1139,6 @@ def _user_row(
     u, claims: dict[str, Any] | None = None,
     last_admin_id: int | None = None,
 ) -> AdminUserRow:
-    # module_access CSV → list: NULL = None (all store modules),
-    # "" = [] (none of the optional modules) — see U-3 semantics
-    # on the User model.
-    raw_access = getattr(u, "module_access", None)
-    module_access = (
-        None if raw_access is None
-        else [k for k in raw_access.split(",") if k]
-    )
     from api.Core.Permissions import user_has_custom_permissions
     return AdminUserRow(
         id=u.id,
@@ -1158,7 +1150,6 @@ def _user_row(
         role=u.role or "employee",
         is_active=bool(u.is_active),
         created_at=u.created_at.isoformat() if u.created_at else "",
-        module_access=module_access,
         has_custom_permissions=(
             user_has_custom_permissions(u.id, u.store_id)
             if u.store_id is not None else False
@@ -1330,7 +1321,6 @@ def create_user_route(
             password=body.password,
             full_name=body.full_name,
             role=body.role,
-            module_access=body.module_access,
         )
     except NewLoginError as exc:
         raise HTTPException(
@@ -1420,11 +1410,6 @@ def update_user_route(
     actor_id = int(actor_id_raw) if actor_id_raw is not None else None
     standing_before = (user.role, bool(user.is_active))
     try:
-        update_kwargs: dict[str, Any] = {}
-        if "module_access" in fields:
-            # PATCH semantics: only forward when the client sent
-            # the field — omitted must not clear an existing grant.
-            update_kwargs["module_access"] = fields["module_access"]
         update_store_user(
             db, user,
             full_name=fields.get("full_name"),
@@ -1437,7 +1422,6 @@ def update_user_route(
             is_active=fields.get("is_active"),
             password=fields.get("password"),
             actor_id=actor_id,
-            **update_kwargs,
         )
     except SelfDemotionError as exc:
         # Surface as a field error — SPA renders inline next to
@@ -1546,8 +1530,7 @@ def _refuse_removing_last_admin(
 #
 # Custom access for ONE user — a Casbin overlay above their
 # role's grants (see api/Core/Permissions "Per-user overlay").
-# This is a SECURITY boundary, unlike module_access which only
-# hides nav. Guards on every write: opaque cross-store 404,
+# This is a SECURITY boundary. Guards on every write: opaque cross-store 404,
 # no self-edit (can't lock yourself out — or quietly grant
 # yourself more), audit entry, and the target's live sessions
 # are revoked so old JWT perms die with the change.

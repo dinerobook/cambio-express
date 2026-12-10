@@ -7,10 +7,8 @@ from api.Modules.Auth.Services.jwt_issuer import (
     DEFAULT_PENDING_2FA_TTL_SECONDS,
     JWTIssuer,
     decode_access_token,
-    decode_passkey_register_token,
     decode_pending_2fa_token,
     issue_access_token,
-    issue_passkey_register_token,
     issue_pending_2fa_token,
 )
 from api.Modules.Auth.Services.login import (
@@ -32,14 +30,6 @@ from api.Modules.Auth.Services.password_change import (
     MIN_PASSWORD_LENGTH,
     admin_set_password,
     change_password,
-)
-from api.Modules.Auth.Services.passkey import (
-    RP_NAME as PASSKEY_RP_NAME,
-    exclude_credentials as passkey_exclude_credentials,
-    is_eligible as passkey_is_eligible,
-    origin as passkey_origin,
-    rp_id as passkey_rp_id,
-    rp_name as passkey_rp_name,
 )
 from api.Modules.Auth.Services.notifications import (
     get_notifications_payload,
@@ -98,7 +88,6 @@ __all__ = [
     "LoginPendingResult",
     "LoginResult",
     "MIN_PASSWORD_LENGTH",
-    "PASSKEY_RP_NAME",
     "ProfileValidationError",
     "RECOVERY_CODES_PER_USER",
     "SignupConflictError",
@@ -114,7 +103,6 @@ __all__ = [
     "consume_recovery_code",
     "create_store_and_admin",
     "decode_access_token",
-    "decode_passkey_register_token",
     "decode_pending_2fa_token",
     "delete_push_subscription",
     "finalize_2fa_with_recovery_code",
@@ -131,16 +119,10 @@ __all__ = [
     "hash_token",
     "is_enrolled",
     "issue_access_token",
-    "issue_passkey_register_token",
     "issue_password_reset_token",
     "issue_pending_2fa_token",
     "needs_totp",
     "start_totp_enrollment",
-    "passkey_exclude_credentials",
-    "passkey_is_eligible",
-    "passkey_origin",
-    "passkey_rp_id",
-    "passkey_rp_name",
     "has_permission",
     "permissions_for",
     "require_permission",

@@ -191,7 +191,7 @@ describe("giving a login the Accountant role", () => {
   } };
   const PAT = {
     id: 31, username: "cpa@example.com", full_name: "Pat Books", role: "employee",
-    is_active: true, created_at: "", module_access: null, email: "cpa@example.com",
+    is_active: true, created_at: "", email: "cpa@example.com",
     has_custom_permissions: false, store_role_id: null,
     store_role_name: "", can_manage: true, is_last_admin: false,
   };

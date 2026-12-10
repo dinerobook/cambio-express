@@ -1505,97 +1505,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/passkeys": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Passkeys Route
-         * @description List the authenticated user's registered passkeys.
-         *     Returns only the metadata the SPA renders — never the raw
-         *     credential_id or public_key (those stay server-side).
-         */
-        get: operations["list_passkeys_route_auth_passkeys_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/passkeys/register/begin": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Passkey Register Begin Route
-         * @description Mint a WebAuthn registration challenge for the authed
-         *     user. Returns the challenge-options JSON that the SPA passes
-         *     to `navigator.credentials.create()`, plus a `register_token`
-         *     the SPA echoes back on `/passkeys/register/finish` so the
-         *     server can verify the credential against the same challenge.
-         */
-        post: operations["passkey_register_begin_route_auth_passkeys_register_begin_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/passkeys/register/finish": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Passkey Register Finish Route
-         * @description Verify the credential the browser produced + the still-valid
-         *     register_token, then persist the new Passkey row. Returns the
-         *     new passkey's metadata (matches the GET /passkeys row shape so
-         *     the SPA can append it client-side without a refetch).
-         */
-        post: operations["passkey_register_finish_route_auth_passkeys_register_finish_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/passkeys/{passkey_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Delete Passkey Route
-         * @description Remove one of the authenticated user's passkeys. 404 if it
-         *     doesn't belong to them — never confirms existence of a passkey
-         *     the caller doesn't own.
-         */
-        delete: operations["delete_passkey_route_auth_passkeys__passkey_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/auth/profile": {
         parameters: {
             query?: never;
@@ -1786,11 +1695,6 @@ export interface paths {
          *     sections and routes to render — a convenience store doesn't see
          *     the money-transfer ledger it never uses. Store-less principals
          *     (the platform's logins) get every module.
-         *
-         *     ``features`` is further intersected with the user's per-user
-         *     ``module_access`` grants (U-3) — an admin/employee restricted
-         *     to specific modules sees only those. The superadmin is never
-         *     restricted.
          *
          *     ``timezone`` is the IANA zone every date and time in the SPA
          *     renders in, and the zone "today" is read in: the store's
@@ -8030,8 +7934,6 @@ export interface components {
             email: string;
             /** Full Name */
             full_name: string;
-            /** Module Access */
-            module_access?: string[] | null;
             /** Password */
             password: string;
             /** Permissions */
@@ -8128,8 +8030,6 @@ export interface components {
              * @default false
              */
             is_last_admin: boolean;
-            /** Module Access */
-            module_access: string[] | null;
             /**
              * Phone
              * @default
@@ -8178,8 +8078,6 @@ export interface components {
             full_name?: string | null;
             /** Is Active */
             is_active?: boolean | null;
-            /** Module Access */
-            module_access?: string[] | null;
             /** Password */
             password?: string | null;
             /** Role */
@@ -14928,24 +14826,6 @@ export interface components {
             /** Tickets Per Pack */
             tickets_per_pack: number;
         };
-        /** PasskeyCreated */
-        PasskeyCreated: {
-            /** Created At */
-            created_at: string;
-            /** Id */
-            id: number;
-            /** Last Used At */
-            last_used_at: string;
-            /** Name */
-            name: string;
-        };
-        /** PasskeyListResponse */
-        PasskeyListResponse: {
-            /** Passkeys */
-            passkeys: components["schemas"]["PasskeyRow"][];
-            /** Total */
-            total: number;
-        };
         /**
          * PasskeyRegisterBeginResponse
          * @description Step one of a WebAuthn registration: the browser options (a
@@ -14957,25 +14837,6 @@ export interface components {
             options_json: string;
             /** Register Token */
             register_token: string;
-        };
-        /** PasskeyRegisterFinishResponse */
-        PasskeyRegisterFinishResponse: {
-            passkey: components["schemas"]["PasskeyCreated"];
-        };
-        /** PasskeyRow */
-        PasskeyRow: {
-            /** Aaguid */
-            aaguid: string;
-            /** Created At */
-            created_at: string;
-            /** Id */
-            id: number;
-            /** Last Used At */
-            last_used_at: string;
-            /** Name */
-            name: string;
-            /** Transports */
-            transports: string;
         };
         /**
          * PaystubResponse
@@ -22881,144 +22742,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["NotificationsResponse"];
                 };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_passkeys_route_auth_passkeys_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PasskeyListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    passkey_register_begin_route_auth_passkeys_register_begin_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PasskeyRegisterBeginResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    passkey_register_finish_route_auth_passkeys_register_finish_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PasskeyRegisterFinishResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_passkey_route_auth_passkeys__passkey_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                passkey_id: number;
-            };
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Validation Error */
             422: {

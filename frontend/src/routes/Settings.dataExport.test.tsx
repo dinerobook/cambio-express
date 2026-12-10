@@ -15,8 +15,7 @@ import { ToastProvider } from "../components/ui";
 vi.mock("../api/account", () => ({
   useProfile: () => ({ data: undefined, isLoading: true }),
   useStoreInfo: () => ({ data: undefined }),
-  usePasskeys: () => ({ data: { passkeys: [] }, isLoading: false }),
-  changePassword: vi.fn(), deletePasskey: vi.fn(), registerPasskey: vi.fn(),
+  changePassword: vi.fn(),
   updateProfile: vi.fn(), updateStoreInfo: vi.fn(),
 }));
 
