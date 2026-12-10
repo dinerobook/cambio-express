@@ -10,8 +10,9 @@ import {
 } from "../api/timeclock";
 import { apiErrorMessage } from "../lib/api";
 import {
-  Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, FormActions,
-  Input, Loading, PageHeader, PageShell, PeriodStepper, Select, useToast,
+  Button, Card, ConfirmDialog, EmptyState, ErrorState, Field,
+  FormActions, Input, Loading, PageHeader, PageShell, PageSkeleton,
+  PeriodStepper, Select, useToast,
 } from "../components/ui";
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./AdminTimeClockSchedule.module.css";
@@ -73,7 +74,7 @@ export default function AdminTimeClockSchedule() {
     return (
       <PageShell>
         <PageHeader title={navWord("Schedule")} />
-        <Loading />
+        <PageSkeleton header={false} />
       </PageShell>
     );
   }

@@ -18,8 +18,8 @@ import {
   unsubscribeBrowser,
 } from "../lib/push";
 import {
-  Alert, Button, Card, ErrorState, FormActions, Loading,
-  PageHeader, PageShell, Section, SectionTitle, Switch, useToast,
+  Alert, Button, Card, ErrorState, FormActions, Loading, PageHeader,
+  PageShell, PageSkeleton, Section, SectionTitle, Switch, useToast,
 } from "../components/ui";
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./AccountNotifications.module.css";
@@ -108,7 +108,7 @@ export default function AccountNotifications() {
     return (
       <PageShell>
         <PageHeader title={navWord("Notifications")} />
-        <Loading />
+        <PageSkeleton header={false} />
       </PageShell>
     );
   }

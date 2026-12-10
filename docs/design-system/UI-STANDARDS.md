@@ -85,7 +85,7 @@ draws the rest, the same on every screen:
 | Save succeeded, navigating away | toast FIRST, then navigate (see `StoreFormModal`: it closes, then opens the new store) |
 | Fetch failed (page/table data) | `<ErrorState message onRetry>` — always with retry; never `EmptyState` |
 | Mutation/form failed | `<Alert tone="error">` (root) + `<Field error>` (per-field) |
-| Data loading | list/table routes: `<TableStates>` (skeleton→error→empty); everything else: `<Loading />`. Never bare "Loading…" text, never an info Alert |
+| Data loading | list/table routes: `<TableStates>` (skeleton→error→empty); a whole page waiting for its data: `<PageSkeleton header={false} />` under its own title (a grey outline of figure cards and a table); a page's code loading: the shell's `<PageSkeleton />` (App.tsx, the sidebar and top bar stay); a small wait inside a card: `<Loading />`. Never bare "Loading…" text, never an info Alert, never a lone spinner for a whole page (owner, 2026-12-09, after the PaceUI study) |
 | Zero rows (whole region: table, tab pane, page section) | `<EmptyState title body>` — never an ad-hoc muted `<p>` |
 | Zero rows (small in-card sub-list) or permission/scope gate | `<Empty>` |
 | Destructive action | `<ConfirmDialog>` — never `window.confirm` / `alert()`. The title asks the question ("Delete this rule?", "Disconnect this bank?"), the confirm button repeats the verb ("Delete", "Disconnect"), and a destructive verb (Delete, Remove, Disconnect, Revoke, Deactivate, Unlink, Unpair) gets `confirmTone="danger"` (red) |

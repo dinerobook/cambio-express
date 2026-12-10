@@ -13,9 +13,10 @@ import { formatDayLabel } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
-  Alert, Button, ButtonLink, Card, EmptyState, ErrorState, FormActions,
-  InfoTip, Input, Loading, PageHeader, PageShell, Pill, Section,
-  SegmentedControl, Select, TabsBar, TabsButton, useToast,
+  Alert, Button, ButtonLink, Card, EmptyState, ErrorState,
+  FormActions, InfoTip, Input, PageHeader, PageShell, PageSkeleton,
+  Pill, Section, SegmentedControl, Select, TabsBar, TabsButton,
+  useToast,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import StoreBookLinesSetup from "../components/StoreBookLinesSetup";
@@ -233,7 +234,7 @@ export default function StoreBookAccounts() {
       <PageShell>
         <PageCrumbs />
         <PageHeader title={title} />
-        <Loading />
+        <PageSkeleton header={false} />
       </PageShell>
     );
   }

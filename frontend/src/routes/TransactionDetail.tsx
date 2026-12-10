@@ -5,7 +5,8 @@ import {
   cashierLabel, eventDetailLabel, ticketKindLabel, useTransaction,
 } from "../api/posimport";
 import {
-  Button, Card, ErrorState, Loading, PageHeader, PageShell, Pill, Section,
+  Button, Card, ErrorState, PageHeader, PageShell, PageSkeleton,
+  Pill, Section,
 } from "../components/ui";
 import { Receipt } from "../components/Receipt";
 import { TicketNotes } from "../components/ReceiptPanel";
@@ -40,7 +41,7 @@ export default function TransactionDetail() {
     return (
       <PageShell>
         <PageHeader title={t("posTx.title")} />
-        <Loading />
+        <PageSkeleton header={false} />
       </PageShell>
     );
   }

@@ -9,9 +9,9 @@ import {
 } from "../api/account";
 import { apiErrorMessage } from "../lib/api";
 import {
-  Alert, Button, Card, ConfirmDialog, ErrorState, InfoTip, Loading,
-  PageHeader, PageShell, Pill, Section, space, DataTable,
-  useToast, type DataColumn,
+  Alert, Button, Card, ConfirmDialog, DataTable, ErrorState, InfoTip,
+  PageHeader, PageShell, PageSkeleton, Pill, Section, space,
+  type DataColumn, useToast,
 } from "../components/ui";
 import styles from "./AccountSessions.module.css";
 import { formatDate, formatShortDate, parseTimestamp } from "../lib/datetime";
@@ -81,7 +81,7 @@ export default function AccountSessions() {
     return (
       <PageShell>
         <PageHeader title={navWord("Devices")} />
-        <Loading />
+        <PageSkeleton header={false} />
       </PageShell>
     );
   }

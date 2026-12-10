@@ -14,7 +14,7 @@ import {
 import { getCurrentIdentity } from "../lib/auth";
 import {
   Alert, AppLink, Button, Card, Checkbox, ErrorState, Field,
-  FormActions, Loading, PageHeader, PageShell, Select, space,
+  FormActions, PageHeader, PageShell, PageSkeleton, Select, space,
   useToast,
 } from "../components/ui";
 import { PermissionMatrixTable } from "../components/PermissionMatrixTable";
@@ -252,7 +252,7 @@ export default function AdminUserForm() {
     return (
       <PageShell maxWidth="36rem">
         <PageHeader title={t("userForm.editUser")} />
-        <Loading />
+        <PageSkeleton header={false} />
       </PageShell>
     );
   }
