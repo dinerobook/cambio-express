@@ -5,9 +5,19 @@ retail ka nahi ha toh admin ko srif msb ki permission milegi aur baki
 jo msb se link nahi jese users ya team jo bhi tha". A store's Admin
 holds every action of every permission area whose module the store
 has, plus every area that belongs to no module (people, settings,
-reports, the Monthly P&L, locking days). Nothing is stored for it: no
-store override, no global row and no editor changes it; turning a
-module on or off for the store changes the Admin at once.
+reports, the Monthly P&L, locking days); turning a module on or off
+for the store changes the Admin at once.
+
+Two exceptions (owner, 2026-12-10: "admin ka bolo ya owner ka role
+bolo toh woo super admin edit kar sake"; departments "add aur edit ki
+permission dengay bs delete ki nahi"):
+
+- a box in ``ADMIN_OFF_BY_DEFAULT`` is off for every store's Admin
+  until the platform turns it on;
+- the platform (store page, Roles tab, Admin) may turn any box of an
+  open area on or off for one store: ``Store.admin_boxes``. No store
+  login, Admin included, ever changes it. A module that is off still
+  takes all its boxes away, whatever is saved.
 
 ``RESOURCE_MODULE`` is the one map from a permission area to the
 module switch it belongs to (the same parts the SPA draws in
@@ -51,6 +61,12 @@ RESOURCE_MODULE: dict[str, str] = {
     # (``addon_tv_display`` only shows the add-on for sale).
 }
 
+# Boxes a store's Admin does NOT hold until the platform turns them
+# on for that store (owner, 2026-12-10).
+ADMIN_OFF_BY_DEFAULT: frozenset[tuple[str, str]] = frozenset({
+    ("departments", "delete"),
+})
+
 # Switches that are off until someone turns them on (never fail open):
 # the module still being built and the Retail pages a superadmin opens
 # per store (``OPT_IN_NAV_FLAG_KEYS``).
@@ -60,7 +76,7 @@ _OPT_IN = frozenset({"check_desk", "register_day_book", "fuel_book"})
 # copy (2 s), so a permission check does not read the flags on every
 # call. The tests set 0.
 _TTL = float(os.environ.get("ADMIN_MODULES_CACHE_SECONDS", "2"))
-_cache: dict[int, tuple[float, frozenset[str]]] = {}
+_cache: dict[int, tuple[float, frozenset[str], dict[str, bool]]] = {}
 _lock = threading.Lock()
 
 
@@ -75,7 +91,18 @@ def forget_store_modules(store_id: int | None = None) -> None:
             _cache.pop(int(store_id), None)
 
 
-def _read_open_modules(store_id: int) -> frozenset[str]:
+def clean_admin_boxes(raw: object) -> dict[str, bool]:
+    """``Store.admin_boxes`` as {"resource.action": bool}; anything
+    else in the column is ignored."""
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        str(k): bool(v) for k, v in raw.items()
+        if isinstance(k, str) and "." in k and isinstance(v, bool)
+    }
+
+
+def _read_store(store_id: int) -> tuple[frozenset[str], dict[str, bool]]:
     from api.Core.Database import SessionLocal
     from api.Modules.Billing.Services.feature_flags import (
         opt_in_flag_enabled, store_feature_enabled,
@@ -84,7 +111,7 @@ def _read_open_modules(store_id: int) -> frozenset[str]:
     with SessionLocal() as db:
         store = db.get(Store, int(store_id))
         if store is None:
-            return frozenset()
+            return frozenset(), {}
         keys = set(RESOURCE_MODULE.values())
         return frozenset(
             key for key in keys
@@ -93,27 +120,37 @@ def _read_open_modules(store_id: int) -> frozenset[str]:
                 if key in _OPT_IN
                 else store_feature_enabled(db, store, key)
             )
-        )
+        ), clean_admin_boxes(store.admin_boxes)
 
 
-def store_open_modules(store_id: int) -> frozenset[str]:
-    """The module switches that are on for the store."""
+def _store_entry(store_id: int) -> tuple[frozenset[str], dict[str, bool]]:
     now = time.monotonic()
     with _lock:
         hit = _cache.get(int(store_id))
         if hit is not None and now - hit[0] < _TTL:
-            return hit[1]
-    value = _read_open_modules(int(store_id))
+            return hit[1], hit[2]
+    modules, boxes = _read_store(int(store_id))
     with _lock:
-        _cache[int(store_id)] = (now, value)
-    return value
+        _cache[int(store_id)] = (now, modules, boxes)
+    return modules, boxes
 
 
-def admin_grants(
+def store_open_modules(store_id: int) -> frozenset[str]:
+    """The module switches that are on for the store."""
+    return _store_entry(int(store_id))[0]
+
+
+def store_admin_boxes(store_id: int) -> dict[str, bool]:
+    """The Admin boxes the platform changed for the store."""
+    return dict(_store_entry(int(store_id))[1])
+
+
+def admin_boxes_open(
     store_id: int, resources: list[str],
 ) -> set[tuple[str, str]]:
     """Every action of every area the store's modules open, plus the
-    areas that belong to no module."""
+    areas that belong to no module: what the platform may give the
+    store's Admin."""
     from api.Core.Permissions import actions_for
     open_modules = store_open_modules(int(store_id))
     return {
@@ -125,7 +162,27 @@ def admin_grants(
     }
 
 
+def admin_grants(
+    store_id: int, resources: list[str],
+) -> set[tuple[str, str]]:
+    """What the store's Admin holds: the open boxes less those off by
+    default, then the platform's changes for this store."""
+    open_boxes = admin_boxes_open(int(store_id), resources)
+    held = open_boxes - ADMIN_OFF_BY_DEFAULT
+    for key, on in store_admin_boxes(int(store_id)).items():
+        resource, _, action = key.partition(".")
+        box = (resource, action)
+        if box not in open_boxes:
+            continue
+        if on:
+            held.add(box)
+        else:
+            held.discard(box)
+    return held
+
+
 __all__ = [
-    "RESOURCE_MODULE", "admin_grants", "forget_store_modules",
-    "store_open_modules",
+    "ADMIN_OFF_BY_DEFAULT", "RESOURCE_MODULE", "admin_boxes_open",
+    "admin_grants", "clean_admin_boxes", "forget_store_modules",
+    "store_admin_boxes", "store_open_modules",
 ]

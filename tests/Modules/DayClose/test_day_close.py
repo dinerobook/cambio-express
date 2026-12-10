@@ -57,11 +57,22 @@ def test_department_crud_roundtrip(client, test_store_id):
 
     resp = client.put(
         f"/api/v2/dayclose/departments/{dept['id']}", headers=h,
-        json={"name": "Tobacco & Vape", "is_active": False},
+        json={"name": "Tobacco & Vape"},
     )
     assert resp.status_code == 200
     assert resp.json()["department"]["name"] == "Tobacco & Vape"
-    # Inactive departments drop out of the default list.
+    # Deleted (the Admin needs Delete from the platform first,
+    # owner 2026-12-10), it drops out of the default list; the row
+    # stays for the days it sold on.
+    from api.Modules.Tenancy.Models import Store
+    with db_session():
+        db.session.get(Store, test_store_id).admin_boxes = {
+            "departments.delete": True,
+        }
+        db.session.commit()
+    assert client.delete(
+        f"/api/v2/dayclose/departments/{dept['id']}", headers=h,
+    ).status_code == 200
     assert client.get(
         "/api/v2/dayclose/departments", headers=h,
     ).json()["departments"] == []

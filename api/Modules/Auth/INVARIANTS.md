@@ -177,6 +177,23 @@ the superadmin store edit) calls `forget_store_modules`. A per-user
 overlay on an Admin still applies. Tests:
 `tests/Core/test_admin_follows_modules.py`.
 
+**The platform edits a store's Admin role** (owner, 2026-12-10:
+"admin ka bolo ya owner ka role bolo toh woo super admin edit kar
+sake"). Two exceptions to the rule above, both in `admin_modules`:
+- a box in `ADMIN_OFF_BY_DEFAULT` is off for every store's Admin
+  until the platform turns it on (today Departments Delete: "add aur
+  edit ki permission dengay bs delete ki nahi");
+- the store page's Roles tab → Admin (`GET` / `PUT
+  /superadmin/stores/{id}/admin-role`, `sa_store_permissions`,
+  audited `update_store_admin_role`) turns any box of an open area on
+  or off for that store. Only what differs from the default is kept,
+  in `Store.admin_boxes`; a box of an area whose module is off is
+  never held, whatever is saved, and comes back with the module. No
+  store login, its Admin included, reads or writes it. Because a role
+  grid offers only the Admin's boxes, a box the Admin lacks is a box
+  no role at that store can be given. Tests:
+  `tests/Modules/DayClose/test_department_delete.py`.
+
 **Seed once.** `api.Core.Boot.seed_new_resources` adds a later
 resource's default rows ONCE per database and records it in
 `platform_setting` (`casbin_seeded:<resource>`); a superadmin's

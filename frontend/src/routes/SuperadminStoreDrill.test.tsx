@@ -38,6 +38,23 @@ const clearStoreOverride = vi.fn();
 let featureRows: unknown[] = [];
 let memberRows: unknown[] = [];
 let inviteRows: unknown[] = [];
+// The store's Admin role (owner, 2026-12-10): Departments Delete is
+// open but off by default.
+const adminRole = {
+  resources: ["departments", "users"],
+  actions: { departments: ["create", "update", "delete"], users: ["create", "read", "update", "delete"] },
+  open: [
+    "departments.create", "departments.delete", "departments.update",
+    "users.create", "users.delete", "users.read", "users.update",
+  ],
+  held: [
+    "departments.create", "departments.update",
+    "users.create", "users.delete", "users.read", "users.update",
+  ],
+  off_by_default: ["departments.delete"],
+  changed: [] as string[],
+};
+const saveStoreAdminRole = vi.fn();
 const sendStoreInvite = vi.fn();
 const cancelStoreInvite = vi.fn();
 
@@ -55,6 +72,11 @@ vi.mock("../api/superadmin", async (importOriginal) => {
   return {
   useStoreRoles: real.useStoreRoles,
   storeRolesKey: real.storeRolesKey,
+  storeAdminRoleKey: real.storeAdminRoleKey,
+  useStoreAdminRole: () => ({
+    data: adminRole, isLoading: false, isError: false, error: null, refetch: vi.fn(),
+  }),
+  saveStoreAdminRole: (...args: unknown[]) => saveStoreAdminRole(...args),
   createStoreRole: (...args: unknown[]) => createStoreRole(...args),
   updateStoreRole: (...args: unknown[]) => updateStoreRole(...args),
   deleteStoreRole: (...args: unknown[]) => deleteStoreRole(...args),
@@ -1029,5 +1051,36 @@ describe("<SuperadminStoreDrill> invites from the store page", () => {
     await screen.findByText("Maria Lopez");
     expect(screen.queryByText(/^Invites \(/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+  });
+});
+
+describe("<SuperadminStoreDrill> the store's Admin role", () => {
+  // Owner, 2026-12-10: "admin ka bolo ya owner ka role bolo toh woo
+  // super admin edit kar sake"; departments Delete off until given.
+  it("shows the Admin role on the Roles tab and saves its boxes", async () => {
+    saveStoreAdminRole.mockReset().mockResolvedValue({
+      ...adminRole,
+      held: [...adminRole.held, "departments.delete"],
+      changed: ["departments.delete"],
+    });
+    const user = userEvent.setup();
+    renderPage("/superadmin/stores/7?tab=roles");
+    const section = await rolesSection();
+    const admin = roleRow(section, "Admin");
+    // What it opens, read off the boxes the Admin holds.
+    expect(admin).toHaveTextContent(resourceLabel("departments"));
+    await user.click(within(admin).getByText("Admin"));
+    await user.click(within(admin).getByRole("button", { name: "Edit" }));
+    const popup = await screen.findByRole("dialog", { name: "Edit the Admin role" });
+    const del = within(popup).getByRole("checkbox", {
+      name: new RegExp(`^${actionLabel("delete")} — ${resourceLabel("departments")}`),
+    });
+    expect(del).not.toBeChecked();
+    await user.click(del);
+    await user.click(within(popup).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(saveStoreAdminRole).toHaveBeenCalled());
+    const [storeId, grants] = saveStoreAdminRole.mock.calls[0] as [number, string[]];
+    expect(storeId).toBe(7);
+    expect([...grants].sort()).toEqual([...adminRole.held, "departments.delete"].sort());
   });
 });

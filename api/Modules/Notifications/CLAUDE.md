@@ -64,6 +64,13 @@ superadmin "Sign in as" may read the bell but not dismiss (403,
    tomorrow. `test_bell_registry.py` checks the registry, the SPA
    table and the migration for you.
 
+**Departments missing** (`departments.missing`, owner 2026-12-10:
+"missing department ka unko show ho agar koi delete kar deta ha"):
+the register's day report sold under a department number in the last
+30 store days and no department holds that number (never set up, or
+its department was deleted, which frees its numbers). One item for
+all such numbers; needs Departments Add and the day close module.
+
 **Personal items** (`PERSONAL_SOURCES`, `PersonalSource`): an item
 about the PERSON rather than the store they are in, today only
 `store_invite.pending` (another store invited them,

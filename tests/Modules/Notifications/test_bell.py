@@ -622,3 +622,105 @@ class TestSignInAs:
         resp = fresh.post(UNDISMISS, json={"key": "daily_book.unlocked"},
                           headers=headers)
         assert resp.status_code == 403
+
+
+def _sold_under(store_id, code, *, day, cents=1_000, seq=1):
+    """The register's day report sold ``cents`` under department
+    number ``code`` on ``day``."""
+    from datetime import time as _time
+    from api.Modules.PosImport.Models import PosMerchandiseCodeMovement
+    with db_session():
+        db.session.add(PosMerchandiseCodeMovement(
+            store_id=store_id, source_file="report.xml",
+            report_sequence_number=1, primary_report_period=2,
+            secondary_report_period=0, business_date=day,
+            begin_date=day, begin_time=_time(23, 59, 45),
+            end_date=day + timedelta(days=1), end_time=_time(23, 59, 18),
+            detail_seq=seq, merchandise_code=code, description="X",
+            sales_amount_cents=cents, sales_quantity=1.0, transaction_count=1,
+        ))
+        db.session.commit()
+
+
+def _department_for(store_id, code, name="Snacks"):
+    from api.Modules.DayClose.Models import Department
+    from api.Modules.PosImport.Models import PosMerchandiseMap
+    with db_session():
+        dept = Department(store_id=store_id, name=name)
+        db.session.add(dept)
+        db.session.flush()
+        db.session.add(PosMerchandiseMap(
+            store_id=store_id, merchandise_code=code, department_id=dept.id,
+        ))
+        db.session.commit()
+        return dept.id
+
+
+class TestDepartmentsMissing:
+    """Owner, 2026-12-10: "missing department ka unko show ho agar koi
+    delete kar deta ha"."""
+
+    @pytest.fixture
+    def on(self, on):
+        """The bell's store with Retail's day close (departments)."""
+        _override(on, "module_day_close", True)
+        return on
+
+    def test_numbers_sold_with_no_department_show_as_one_item(
+        self, client, admin, on,
+    ):
+        _sold_under(on, "7", day=TODAY - timedelta(days=3))
+        _sold_under(on, "9", day=TODAY - timedelta(days=1), seq=2)
+        _sold_under(on, "9", day=TODAY - timedelta(days=2), seq=3)
+        item = _item(client, admin, "departments.missing")
+        assert item["count"] == 2
+        assert item["day"] == (TODAY - timedelta(days=3)).isoformat()
+        assert item["urgency"] == "overdue"
+
+    def test_gone_once_a_department_holds_the_number(self, client, admin, on):
+        _sold_under(on, "7", day=TODAY - timedelta(days=1))
+        _department_for(on, "7")
+        assert "departments.missing" not in _kinds(client, admin)
+
+    def test_back_when_its_department_is_deleted(self, client, admin, on):
+        from api.Modules.Tenancy.Models import Store
+        dept_id = _department_for(on, "7")
+        _sold_under(on, "7", day=TODAY - timedelta(days=1))
+        assert "departments.missing" not in _kinds(client, admin)
+        with db_session():
+            db.session.get(Store, on).admin_boxes = {"departments.delete": True}
+            db.session.commit()
+        assert client.delete(f"/api/v2/dayclose/departments/{dept_id}",
+                             headers=admin).status_code == 200
+        assert _item(client, admin, "departments.missing")["count"] == 1
+
+    def test_old_or_zero_sales_do_not_count(self, client, admin, on):
+        _sold_under(on, "7", day=TODAY - timedelta(days=31))
+        _sold_under(on, "8", day=TODAY - timedelta(days=1), cents=0, seq=2)
+        assert "departments.missing" not in _kinds(client, admin)
+
+    def test_hidden_without_departments_add(self, client, on):
+        _sold_under(on, "7", day=TODAY - timedelta(days=1))
+        _c, jwt_ = make_employee_client(on)
+        assert "departments.missing" not in _kinds(client, _h(jwt_))
+        _c, jwt_ = make_employee_client(on, permissions={
+            "day_close": {"read": True}, "departments": {"create": True},
+        })
+        assert "departments.missing" in _kinds(client, _h(jwt_))
+
+    def test_hidden_when_day_close_module_is_off(self, client, admin, on):
+        from api.Core.Permissions.admin_modules import forget_store_modules
+        from api.Modules.Billing.Models import StoreFeatureOverride
+        _sold_under(on, "7", day=TODAY - timedelta(days=1))
+        with db_session():
+            db.session.query(StoreFeatureOverride).filter_by(
+                store_id=on, flag_key="module_day_close",
+            ).one().enabled = False
+            db.session.commit()
+        forget_store_modules(on)
+        assert "departments.missing" not in _kinds(client, admin)
+
+    def test_another_stores_numbers_never_show(self, client, admin, on):
+        other = _second_store()
+        _sold_under(other, "7", day=TODAY - timedelta(days=1))
+        assert "departments.missing" not in _kinds(client, admin)

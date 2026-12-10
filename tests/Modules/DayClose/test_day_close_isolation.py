@@ -207,14 +207,19 @@ def test_department_validation_and_rename_conflict(client, test_store_id):
                       json={"name": "Z"}).status_code == 404
 
 
-def test_deactivated_department_hidden_unless_requested(
+def test_deleted_department_hidden_unless_requested(
     client, test_store_id,
 ):
+    from api.Modules.Tenancy.Models import Store
     h = _h(login_admin(client, test_store_id))
     d = _dept(client, h, "Seasonal")
-    assert client.put(f"/api/v2/dayclose/departments/{d['id']}",
-                      headers=h, json={"is_active": False}
-                      ).status_code == 200
+    with db_session():
+        db.session.get(Store, test_store_id).admin_boxes = {
+            "departments.delete": True,
+        }
+        db.session.commit()
+    assert client.delete(f"/api/v2/dayclose/departments/{d['id']}",
+                         headers=h).status_code == 200
     assert client.get("/api/v2/dayclose/departments",
                       headers=h).json()["departments"] == []
     assert len(client.get("/api/v2/dayclose/departments?include_inactive=1",

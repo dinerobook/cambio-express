@@ -190,6 +190,12 @@ class Store(Base):
     # 09:00-18:00 / Sun closed) so the operator can save in one
     # click.
     store_hours      = Column(JSON, nullable=True)
+    # The store Admin's boxes the platform changed (owner, 2026-12-10:
+    # "admin ka role ... super admin edit kar sake"): {"resource.action":
+    # true | false}. NULL / missing = the default, which is every box
+    # of the store's modules except ``ADMIN_OFF_BY_DEFAULT``
+    # (api/Core/Permissions/admin_modules.py).
+    admin_boxes      = Column(JSON, nullable=True)
     # When True, the transfer create / update endpoints refuse
     # saves outside the configured ``store_hours`` window. The
     # soft yellow warning on the New Transfer form fires

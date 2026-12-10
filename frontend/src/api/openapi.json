@@ -3436,6 +3436,7 @@
               "bank.to_check",
               "return_checks.pending",
               "check_cashing.ctr_due",
+              "departments.missing",
               "store_invite.pending"
             ],
             "title": "Kind",
@@ -8901,17 +8902,6 @@
               }
             ],
             "title": "Department Type"
-          },
-          "is_active": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Active"
           },
           "is_taxable": {
             "anyOf": [
@@ -25170,6 +25160,83 @@
           "revoked_count"
         ],
         "title": "SuperadminRevokeSessionsResponse",
+        "type": "object"
+      },
+      "SuperadminStoreAdminRoleRequest": {
+        "additionalProperties": false,
+        "description": "PUT body for /superadmin/stores/{id}/admin-role: every box the\nstore's Admin should hold (``resource.action``), of the areas the\nstore's modules open (owner, 2026-12-10: the superadmin edits the\nAdmin role).",
+        "properties": {
+          "grants": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Grants",
+            "type": "array"
+          }
+        },
+        "title": "SuperadminStoreAdminRoleRequest",
+        "type": "object"
+      },
+      "SuperadminStoreAdminRoleResponse": {
+        "additionalProperties": false,
+        "description": "The store Admin's boxes: what the store's modules open (the\ngrid's rows), what the Admin holds, and which of those differ\nfrom every store's default.",
+        "properties": {
+          "actions": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Actions",
+            "type": "object"
+          },
+          "changed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "held": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Held",
+            "type": "array"
+          },
+          "off_by_default": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Off By Default",
+            "type": "array"
+          },
+          "open": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Open",
+            "type": "array"
+          },
+          "resources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Resources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "resources",
+          "actions",
+          "open",
+          "held",
+          "off_by_default",
+          "changed"
+        ],
+        "title": "SuperadminStoreAdminRoleResponse",
         "type": "object"
       },
       "SuperadminStoreCreateRequest": {
@@ -44711,7 +44778,7 @@
     },
     "/dayclose/departments/import/modisoft": {
       "post": {
-        "description": "Create or update the rows the person kept after the check, each\nwith the type they chose. All or nothing: one refused row (a\nregister number another department holds, a name taken) is a 409\nand nothing is saved.",
+        "description": "Create or update the rows the person kept after the check, each\nwith the type they chose. All or nothing: one refused row (a\nregister number another department holds, a name taken) is a 409\nand nothing is saved. Adding needs Departments Add; a row that\nchanges a department the store has also needs Edit.",
         "operationId": "import_departments_route_dayclose_departments_import_modisoft_post",
         "parameters": [
           {
@@ -44862,6 +44929,80 @@
       }
     },
     "/dayclose/departments/{department_id}": {
+      "delete": {
+        "description": "Delete a department: gone from every list, picker and new day;\nthe days it sold on keep their numbers (``delete_department``).",
+        "operationId": "delete_department_route_dayclose_departments__department_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "department_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Department Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Department Route",
+        "tags": [
+          "dayclose"
+        ]
+      },
       "put": {
         "operationId": "update_department_route_dayclose_departments__department_id__put",
         "parameters": [
@@ -57002,6 +57143,166 @@
           }
         },
         "summary": "Update Store Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/stores/{store_id}/admin-role": {
+      "get": {
+        "description": "The boxes the store's Admin holds, for the Admin role's grid.",
+        "operationId": "superadmin_store_admin_role_route_superadmin_stores__store_id__admin_role_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Store Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuperadminStoreAdminRoleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Store Admin Role Route",
+        "tags": [
+          "superadmin"
+        ]
+      },
+      "put": {
+        "description": "Save the store Admin's boxes. Only what differs from every\nstore's default is kept, so a later default reaches the store;\nwhat was saved for an area that is off now is kept for the day\nits module comes back. Audited.",
+        "operationId": "superadmin_store_admin_role_update_route_superadmin_stores__store_id__admin_role_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Store Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuperadminStoreAdminRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuperadminStoreAdminRoleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Store Admin Role Update Route",
         "tags": [
           "superadmin"
         ]

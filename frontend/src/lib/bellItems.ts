@@ -98,6 +98,14 @@ export const BELL_ITEMS: Record<BellKind, BellItemSpec> = {
     detail: (i, c) => t("bell.ctrDue", { day: dayWords(i.day, c.storeDay) }),
     to: () => "/check-cashing/compliance",
   },
+  // The register sold under a department number no department holds
+  // (never set up, or its department was deleted; owner, 2026-12-10).
+  "departments.missing": {
+    icon: "book",
+    title: (i) => counted(i.count, "bell.deptMissingOne", "bell.deptMissingMany"),
+    detail: (i, c) => t("bell.deptMissingSince", { day: dayWords(i.day, c.storeDay) }),
+    to: () => "/account/departments",
+  },
   "store_invite.pending": {
     icon: "invite",
     title: (i) => counted(i.count, "bell.inviteOne", "bell.inviteMany"),

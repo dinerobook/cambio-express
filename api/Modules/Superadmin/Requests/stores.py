@@ -171,6 +171,16 @@ class SuperadminStoreRoleRequest(BaseModel):
     role_id: int | None = Field(None, ge=1)
 
 
+class SuperadminStoreAdminRoleRequest(BaseModel):
+    """PUT body for /superadmin/stores/{id}/admin-role: every box the
+    store's Admin should hold (``resource.action``), of the areas the
+    store's modules open (owner, 2026-12-10: the superadmin edits the
+    Admin role)."""
+    model_config = ConfigDict(extra="forbid")
+
+    grants: list[str] = Field(default_factory=list, max_length=500)
+
+
 class SuperadminStoreUpdateRequest(BaseModel):
     """PATCH body for /superadmin/stores/{id}.
 
