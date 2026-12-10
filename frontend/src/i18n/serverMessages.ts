@@ -12,10 +12,6 @@
 import { getLanguage, t, type MessageKey } from "./index";
 
 export const SERVER_MESSAGES: Record<string, MessageKey> = {
-  // lib/api.ts: no answer, or a server failure with no reason given.
-  "Can't reach DineroBook. Check your internet connection and try again.": "status.noConnection",
-  "DineroBook is updating or busy right now. Wait a minute and try again.": "status.serverBusy",
-  "Something went wrong on our side. Try again; if it keeps happening, open a support ticket.": "status.serverFailed",
   "Invalid username or password": "login.invalidCredentials",
   "This store has been disabled. Contact support.": "login.storeDisabled",
   "Invalid verification code": "login.invalidVerificationCode",

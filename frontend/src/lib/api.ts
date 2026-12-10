@@ -19,6 +19,7 @@ import {
   persistLoginResponse,
 } from "./auth";
 import { translateServerMessage } from "../i18n/serverMessages";
+import { t } from "../i18n";
 
 export class ApiError extends Error {
   status: number;
@@ -56,21 +57,19 @@ export function apiErrorMessage(
   return fallback;
 }
 
-/** The sentences a failed request shows when the server gave no reason
- *  of its own (owner, 2026-12-09: proper pages for 500 / 502). Their
- *  Spanish is in `i18n/serverMessages.ts`. */
-export const NO_CONNECTION =
-  "Can't reach DineroBook. Check your internet connection and try again.";
-export const SERVER_BUSY =
-  "DineroBook is updating or busy right now. Wait a minute and try again.";
-export const SERVER_FAILED =
-  "Something went wrong on our side. Try again; if it keeps happening, open a support ticket.";
+/** What a failed request says when the server gave no reason of its
+ *  own (owner, 2026-12-09: proper pages for 500 / 502), in the
+ *  person's language. These are the app's own words, not the
+ *  server's, so they are not in `i18n/serverMessages.ts`. */
+export function noConnectionMessage(): string {
+  return t("status.noConnection");
+}
 
 /** 502 / 503 / 504 come from the host while the app restarts (every
  *  deploy) or is overloaded; any other 5xx is our own failure. */
 export function serverFailureMessage(status: number): string {
   return status === 502 || status === 503 || status === 504
-    ? SERVER_BUSY : SERVER_FAILED;
+    ? t("status.serverBusy") : t("status.serverFailed");
 }
 
 function hasDetail(parsed: unknown): boolean {
@@ -234,7 +233,7 @@ export async function api<T = unknown>(
   } catch (err) {
     // No answer at all: offline, or the server is restarting. Said
     // plainly, never "Failed to fetch".
-    throw new ApiError(0, NO_CONNECTION, { cause: String(err) });
+    throw new ApiError(0, noConnectionMessage(), { cause: String(err) });
   }
 
   // 204 No Content has no body — skip parsing entirely.

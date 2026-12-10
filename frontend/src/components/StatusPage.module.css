@@ -27,7 +27,7 @@
 }
 
 .code {
-  font-family: var(--db-font-mono, "JetBrains Mono", monospace);
+  font-family: var(--db-font-mono);
   font-size: clamp(2.5rem, 8vw, 3.5rem);
   font-weight: 600;
   line-height: 1;
@@ -41,7 +41,7 @@
 
 .title {
   margin: 0;
-  font-family: var(--db-font-display, "Space Grotesk", sans-serif);
+  font-family: var(--db-font-display);
   font-size: 1.35rem;
   line-height: 1.25;
   color: var(--db-text);
