@@ -3789,6 +3789,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dayclose/department-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Department Types Route
+         * @description The superadmin's type list with its rules, for the department
+         *     form and picker (owner, 2026-12-10).
+         */
+        get: operations["list_department_types_route_dayclose_department_types_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dayclose/departments": {
         parameters: {
             query?: never;
@@ -5884,6 +5905,53 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/department-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Superadmin Department Types Route
+         * @description Every department type, its rules and how many departments use it.
+         */
+        get: operations["superadmin_department_types_route_superadmin_department_types_get"];
+        put?: never;
+        /** Superadmin Create Department Type Route */
+        post: operations["superadmin_create_department_type_route_superadmin_department_types_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/department-types/{type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Superadmin Update Department Type Route
+         * @description Change a type's name, group or rules. The rules reach every
+         *     store's departments of the type at once (a type that stops
+         *     allowing tax takes tax off them).
+         */
+        put: operations["superadmin_update_department_type_route_superadmin_department_types__type_id__put"];
+        post?: never;
+        /**
+         * Superadmin Delete Department Type Route
+         * @description Delete a type no department has (409 names how many have it).
+         */
+        delete: operations["superadmin_delete_department_type_route_superadmin_department_types__type_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -11392,17 +11460,14 @@ export interface components {
         DepartmentImportCheckRow: {
             /** Changes */
             changes: ("name" | "type" | "tax" | "age" | "nacs" | "pos")[];
-            /**
-             * Department Type
-             * @enum {string}
-             */
-            department_type: "merchandise" | "fuel" | "lottery_sell" | "lottery_cash" | "lotto_sell" | "lotto_cash" | "money_order" | "money_order_fee" | "money_transfer" | "money_transfer_fee" | "check_cash_fee" | "service" | "misc";
+            /** Department Type */
+            department_type: string;
             /** Existing Id */
             existing_id: number | null;
             /** Existing Name */
             existing_name: string;
             /** Existing Type */
-            existing_type: ("merchandise" | "fuel" | "lottery_sell" | "lottery_cash" | "lotto_sell" | "lotto_cash" | "money_order" | "money_order_fee" | "money_transfer" | "money_transfer_fee" | "check_cash_fee" | "service" | "misc") | null;
+            existing_type: string | null;
             /** Include */
             include: boolean;
             /** Is Taxable */
@@ -11474,11 +11539,8 @@ export interface components {
          *     None leaves a matched department's value alone.
          */
         DepartmentImportRow: {
-            /**
-             * Department Type
-             * @enum {string}
-             */
-            department_type: "merchandise" | "fuel" | "lottery_sell" | "lottery_cash" | "lotto_sell" | "lotto_cash" | "money_order" | "money_order_fee" | "money_transfer" | "money_transfer_fee" | "check_cash_fee" | "service" | "misc";
+            /** Department Type */
+            department_type: string;
             /** Is Taxable */
             is_taxable?: boolean | null;
             /** Min Age */
@@ -11503,19 +11565,28 @@ export interface components {
         };
         /** DepartmentRow */
         DepartmentRow: {
-            /**
-             * Department Type
-             * @enum {string}
-             */
-            department_type: "merchandise" | "fuel" | "lottery_sell" | "lottery_cash" | "lotto_sell" | "lotto_cash" | "money_order" | "money_order_fee" | "money_transfer" | "money_transfer_fee" | "check_cash_fee" | "service" | "misc";
+            /** Age Time Restricted */
+            age_time_restricted: boolean;
+            /** Department Type */
+            department_type: string;
             /** Id */
             id: number;
+            /** Import To Deli */
+            import_to_deli: boolean;
             /** Is Active */
             is_active: boolean;
+            /** Is Ebt */
+            is_ebt: boolean;
+            /** Is Negative Sales */
+            is_negative_sales: boolean;
             /** Is Taxable */
             is_taxable: boolean;
+            /** Max Ring Cents */
+            max_ring_cents: number | null;
             /** Min Age */
             min_age: number | null;
+            /** Min Ring Cents */
+            min_ring_cents: number | null;
             /** Nacs Code */
             nacs_code: string;
             /** Name */
@@ -11526,10 +11597,16 @@ export interface components {
             parent_name: string;
             /** Pos Codes */
             pos_codes: string[];
+            /** Pos Icon */
+            pos_icon: string;
+            /** Retail Margin */
+            retail_margin: number | null;
             /** Sort Order */
             sort_order: number;
             /** Tax Rate */
             tax_rate: number | null;
+            /** Track Inventory */
+            track_inventory: boolean;
         };
         /** DepartmentSaleLine */
         DepartmentSaleLine: {
@@ -11556,14 +11633,93 @@ export interface components {
             /** Department Name */
             department_name: string;
         };
+        /** DepartmentTypeListResponse */
+        DepartmentTypeListResponse: {
+            /** Types */
+            types: components["schemas"]["DepartmentTypeRow"][];
+        };
+        /** DepartmentTypeResponse */
+        DepartmentTypeResponse: {
+            type: components["schemas"]["DepartmentTypeRow"];
+        };
+        /** DepartmentTypeRow */
+        DepartmentTypeRow: {
+            /** Allow Negative Sales */
+            allow_negative_sales: boolean;
+            /** Allow Tax */
+            allow_tax: boolean;
+            /** Commission Rate */
+            commission_rate: number | null;
+            /** Default Track Inventory */
+            default_track_inventory: boolean;
+            /** Department Count */
+            department_count: number;
+            /** Enable Margin */
+            enable_margin: boolean;
+            /**
+             * Group Key
+             * @enum {string}
+             */
+            group_key: "merchandise" | "fuel" | "lottery" | "services" | "misc";
+            /** Id */
+            id: number;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Revenue Mode
+             * @enum {string}
+             */
+            revenue_mode: "full_sale" | "commission_only" | "pass_through" | "offset_expense";
+            /** Sort Order */
+            sort_order: number;
+        };
+        /**
+         * DepartmentTypeWriteRequest
+         * @description A type and its rules (superadmin). On an edit, an omitted field
+         *     is left as it is; ``commission_rate`` 0 clears it.
+         */
+        DepartmentTypeWriteRequest: {
+            /** Allow Negative Sales */
+            allow_negative_sales?: boolean | null;
+            /** Allow Tax */
+            allow_tax?: boolean | null;
+            /** Commission Rate */
+            commission_rate?: number | null;
+            /** Default Track Inventory */
+            default_track_inventory?: boolean | null;
+            /** Enable Margin */
+            enable_margin?: boolean | null;
+            /** Group Key */
+            group_key?: ("merchandise" | "fuel" | "lottery" | "services" | "misc") | null;
+            /** Name */
+            name?: string | null;
+            /** Revenue Mode */
+            revenue_mode?: ("full_sale" | "commission_only" | "pass_through" | "offset_expense") | null;
+            /** Sort Order */
+            sort_order?: number | null;
+        };
         /** DepartmentUpdateRequest */
         DepartmentUpdateRequest: {
+            /** Age Time Restricted */
+            age_time_restricted?: boolean | null;
             /** Department Type */
-            department_type?: ("merchandise" | "fuel" | "lottery_sell" | "lottery_cash" | "lotto_sell" | "lotto_cash" | "money_order" | "money_order_fee" | "money_transfer" | "money_transfer_fee" | "check_cash_fee" | "service" | "misc") | null;
+            department_type?: string | null;
+            /** Import To Deli */
+            import_to_deli?: boolean | null;
+            /** Is Ebt */
+            is_ebt?: boolean | null;
+            /** Is Negative Sales */
+            is_negative_sales?: boolean | null;
             /** Is Taxable */
             is_taxable?: boolean | null;
+            /** Max Ring Cents */
+            max_ring_cents?: number | null;
             /** Min Age */
             min_age?: number | null;
+            /** Min Ring Cents */
+            min_ring_cents?: number | null;
             /** Nacs Code */
             nacs_code?: string | null;
             /** Name */
@@ -11572,26 +11728,43 @@ export interface components {
             parent_id?: number | null;
             /** Pos Codes */
             pos_codes?: string[] | null;
+            /** Pos Icon */
+            pos_icon?: string | null;
+            /** Retail Margin */
+            retail_margin?: number | null;
             /** Sort Order */
             sort_order?: number | null;
             /** Tax Rate */
             tax_rate?: number | null;
+            /** Track Inventory */
+            track_inventory?: boolean | null;
         };
         /** DepartmentWriteRequest */
         DepartmentWriteRequest: {
+            /** Age Time Restricted */
+            age_time_restricted?: boolean | null;
             /**
              * Department Type
              * @default merchandise
-             * @enum {string}
              */
-            department_type: "merchandise" | "fuel" | "lottery_sell" | "lottery_cash" | "lotto_sell" | "lotto_cash" | "money_order" | "money_order_fee" | "money_transfer" | "money_transfer_fee" | "check_cash_fee" | "service" | "misc";
+            department_type: string;
+            /** Import To Deli */
+            import_to_deli?: boolean | null;
+            /** Is Ebt */
+            is_ebt?: boolean | null;
+            /** Is Negative Sales */
+            is_negative_sales?: boolean | null;
             /**
              * Is Taxable
              * @default true
              */
             is_taxable: boolean;
+            /** Max Ring Cents */
+            max_ring_cents?: number | null;
             /** Min Age */
             min_age?: number | null;
+            /** Min Ring Cents */
+            min_ring_cents?: number | null;
             /**
              * Nacs Code
              * @default
@@ -11603,6 +11776,10 @@ export interface components {
             parent_id?: number | null;
             /** Pos Codes */
             pos_codes?: string[];
+            /** Pos Icon */
+            pos_icon?: string | null;
+            /** Retail Margin */
+            retail_margin?: number | null;
             /**
              * Sort Order
              * @default 0
@@ -11610,6 +11787,8 @@ export interface components {
             sort_order: number;
             /** Tax Rate */
             tax_rate?: number | null;
+            /** Track Inventory */
+            track_inventory?: boolean | null;
         };
         /** DevFileDetailResponse */
         DevFileDetailResponse: {
@@ -27276,6 +27455,39 @@ export interface operations {
             };
         };
     };
+    list_department_types_route_dayclose_department_types_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentTypeListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_departments_route_dayclose_departments_get: {
         parameters: {
             query?: {
@@ -31903,6 +32115,150 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminDashboardResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_department_types_route_superadmin_department_types_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentTypeListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_create_department_type_route_superadmin_department_types_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentTypeWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentTypeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_update_department_type_route_superadmin_department_types__type_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                type_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentTypeWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentTypeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_delete_department_type_route_superadmin_department_types__type_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                type_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
                 };
             };
             /** @description Validation Error */

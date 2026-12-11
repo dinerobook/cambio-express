@@ -19,7 +19,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from api.Modules.DayClose.Models import (
-    DEPARTMENT_TYPES,
+    DepartmentType,
     Department,
     DepartmentSale,
     RegisterClose,
@@ -112,12 +112,40 @@ def _resolve_parent(
     return parent.id
 
 
-def _check_department_type(department_type: str) -> str:
-    if department_type not in DEPARTMENT_TYPES:
+def _check_department_type(db: Session, department_type: str) -> DepartmentType:
+    """The type, from the superadmin's list (owner, 2026-12-10)."""
+    from api.Modules.DayClose.Services.department_types import require_type
+    return require_type(db, str(department_type or ""))
+
+
+# A department's own settings (owner, 2026-12-10). None leaves one as
+# it is; for the margin and the ring limits 0 clears it.
+EXTRA_FIELDS: tuple[str, ...] = (
+    "track_inventory", "is_negative_sales", "is_ebt", "retail_margin",
+    "min_ring_cents", "max_ring_cents", "age_time_restricted",
+    "import_to_deli", "pos_icon",
+)
+_CLEAR_ON_ZERO = frozenset({"retail_margin", "min_ring_cents", "max_ring_cents"})
+
+
+def _set_extras(dept: Department, extras: dict[str, object]) -> None:
+    for key in EXTRA_FIELDS:
+        value = extras.get(key)
+        if value is None:
+            continue
+        if key in _CLEAR_ON_ZERO:
+            setattr(dept, key, value or None)
+        elif key == "pos_icon":
+            setattr(dept, key, str(value).strip())
+        else:
+            setattr(dept, key, bool(value))
+    if (
+        dept.min_ring_cents is not None and dept.max_ring_cents is not None
+        and int(dept.min_ring_cents) > int(dept.max_ring_cents)
+    ):
         raise DayCloseStateError(
-            f"Unknown department type {department_type!r}.",
+            "The smallest ring can't be more than the largest.",
         )
-    return department_type
 
 
 def pos_codes_by_department(db: Session, store_id: int) -> dict[int, list[str]]:
@@ -212,7 +240,9 @@ def create_department(
     min_age: int | None = None,
     nacs_code: str = "",
     pos_codes: list[str] | None = None,
+    **extras: object,
 ) -> Department:
+    from api.Modules.DayClose.Services.department_types import apply_type_rules
     same = _department_named(db, store_id, name)
     if same is not None and same.is_active:
         raise DayCloseStateError(
@@ -222,10 +252,11 @@ def create_department(
         _resolve_parent(db, store_id, parent_id)
         if parent_id is not None else None
     )
+    typ = _check_department_type(db, department_type)
     fields = dict(
         name=name, sort_order=sort_order,
         parent_id=resolved_parent,
-        department_type=_check_department_type(department_type),
+        department_type=typ.key,
         is_taxable=bool(is_taxable),
         tax_rate=float(tax_rate) if is_taxable and tax_rate else None,
         min_age=min_age or None,
@@ -241,6 +272,11 @@ def create_department(
     else:
         dept = Department(store_id=store_id, **fields)
         db.add(dept)
+    if extras.get("track_inventory") is None:
+        # A new department starts with its type's default.
+        dept.track_inventory = bool(typ.default_track_inventory)
+    _set_extras(dept, extras)
+    apply_type_rules(dept, typ)
     db.flush()
     if pos_codes:
         _set_pos_codes(db, store_id, dept, pos_codes)
@@ -257,7 +293,9 @@ def update_department(
     min_age: int | None = None,
     nacs_code: str | None = None,
     pos_codes: list[str] | None = None,
+    **extras: object,
 ) -> Department:
+    from api.Modules.DayClose.Services.department_types import apply_type_rules
     dept = db.get(Department, department_id)
     if dept is None or dept.store_id != store_id or not dept.is_active:
         raise DayCloseNotFoundError("Department not found")
@@ -277,8 +315,10 @@ def update_department(
                 db, store_id, int(parent_id), child_id=dept.id,
             )
         )
-    if department_type is not None:
-        dept.department_type = _check_department_type(department_type)
+    typ = _check_department_type(
+        db, department_type if department_type is not None else dept.department_type,
+    )
+    dept.department_type = typ.key
     if is_taxable is not None:
         dept.is_taxable = bool(is_taxable)
     # tax_rate: None = leave unchanged, 0 = clear. A department that is
@@ -292,6 +332,8 @@ def update_department(
         dept.min_age = int(min_age) or None
     if nacs_code is not None:
         dept.nacs_code = nacs_code.strip()
+    _set_extras(dept, extras)
+    apply_type_rules(dept, typ)
     if pos_codes is not None:
         _set_pos_codes(db, store_id, dept, pos_codes)
     db.flush()

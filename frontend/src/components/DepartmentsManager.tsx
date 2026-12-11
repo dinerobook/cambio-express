@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   createDepartment, deleteDepartment, updateDepartment, useDepartments,
+  useDepartmentTypes, type DepartmentTypeInfo,
   type Department, type DepartmentType,
 } from "../api/dayclose";
 import { ApiError, apiErrorMessage } from "../lib/api";
@@ -18,7 +19,7 @@ import {
 import styles from "./DepartmentsManager.module.css";
 import { DepartmentImportModal } from "./DepartmentImportModal";
 import { DepartmentTypeOptions } from "./DepartmentTypeOptions";
-import { ratePercentText, TYPE_HINT, TYPE_LABEL } from "../lib/departmentTypes";
+import { ratePercentText, typeHint, typeName } from "../lib/departmentTypes";
 import { t, tn, useT, type MessageKey } from "../i18n";
 
 // The store's department setup (Account → Departments, the one place
@@ -82,6 +83,7 @@ type SortKey = "pos" | "name" | "type";
 export default function DepartmentsManager() {
   useT(); // re-render on a language switch
   const departments = useDepartments();
+  const types = useDepartmentTypes().data?.types;
   const qc = useQueryClient();
   const toast = useToast();
   const toastApiError = useApiErrorToast();
@@ -89,6 +91,7 @@ export default function DepartmentsManager() {
   const [editing, setEditing] = useState<Department | null>(null);
   const [seeding, setSeeding] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [deleting, setDeleting] = useState<Department | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [query, setQuery] = useState("");
@@ -109,7 +112,7 @@ export default function DepartmentsManager() {
         d.name.toLowerCase().includes(q)
         || d.parent_name.toLowerCase().includes(q)
         || d.pos_codes.some((c) => c.toLowerCase().includes(q))
-        || t(TYPE_LABEL[d.department_type]).toLowerCase().includes(q)
+        || typeName(d.department_type, types).toLowerCase().includes(q)
       );
     });
     const dir = sort.direction === "asc" ? 1 : -1;
@@ -117,25 +120,30 @@ export default function DepartmentsManager() {
       let cmp = 0;
       if (sort.key === "pos") cmp = posSortValue(a) - posSortValue(b);
       else if (sort.key === "type") {
-        cmp = t(TYPE_LABEL[a.department_type]).localeCompare(t(TYPE_LABEL[b.department_type]));
+        cmp = typeName(a.department_type, types).localeCompare(typeName(b.department_type, types));
       }
       if (cmp === 0 || Number.isNaN(cmp)) cmp = a.name.localeCompare(b.name);
       return cmp * dir;
     });
-  }, [all, query, typeFilter, sort]);
+  }, [all, query, typeFilter, sort, types]);
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: ["dayclose"] });
   }
 
-  async function addStarterSet() {
+  // The starter set opens as a list to pick from (owner, 2026-12-10:
+  // "add starter department karta hu toh sare ajate ha … ek ek kar k
+  // banane ka option ho"): only the ticked ones are made.
+  async function addStarterSet(picked: number[]) {
     setSeeding(true);
     try {
-      for (const [i, item] of STARTER_DEPARTMENTS.entries()) {
+      for (const i of picked) {
+        const item = STARTER_DEPARTMENTS[i];
         await createDepartment({
           name: t(item.name), sort_order: (i + 1) * 10, ...item.extra,
         });
       }
+      setPicking(false);
       refresh();
       toast({ message: t("dept.starterAdded"), tone: "success" });
     } catch (err) {
@@ -181,7 +189,7 @@ export default function DepartmentsManager() {
     },
     {
       key: "type", header: t("dept.colType"), label: t("dept.colType"), sortKey: "type",
-      render: (d) => t(TYPE_LABEL[d.department_type]),
+      render: (d) => typeName(d.department_type, types),
     },
     {
       key: "tax", header: t("dept.colTax"), label: t("dept.colTax"),
@@ -257,8 +265,11 @@ export default function DepartmentsManager() {
           body={t("dept.emptyBody")}
           cta={
             <div className={styles.actions}>
-              <Button size="sm" perm={ADD_PERM} busy={seeding} disabled={seeding}
-                onClick={() => { void addStarterSet(); }}
+              <Button size="sm" perm={ADD_PERM} onClick={() => setAdding(true)}>
+                {t("dept.add")}
+              </Button>
+              <Button size="sm" tone="secondary" perm={ADD_PERM} disabled={seeding}
+                onClick={() => setPicking(true)}
               >
                 {t("dept.addStarter")}
               </Button>
@@ -322,6 +333,13 @@ export default function DepartmentsManager() {
         onClose={() => setImporting(false)}
         onDone={() => { setImporting(false); refresh(); }}
       />
+      {picking && (
+        <StarterPicker
+          busy={seeding}
+          onClose={() => setPicking(false)}
+          onAdd={(picked) => { void addStarterSet(picked); }}
+        />
+      )}
       <ConfirmDialog
         open={deleting != null}
         title={t("dept.deleteTitle", { name: deleting?.name ?? "" })}
@@ -380,6 +398,63 @@ function parseRatePercent(text: string): number | null {
   return Number((pct / 100).toFixed(6));
 }
 
+/** The starter departments as a list to tick (none ticked at first). */
+function StarterPicker({ busy, onClose, onAdd }: {
+  busy: boolean;
+  onClose: () => void;
+  onAdd: (picked: number[]) => void;
+}) {
+  useT();
+  const [picked, setPicked] = useState<number[]>([]);
+  const all = STARTER_DEPARTMENTS.map((_, i) => i);
+  function toggle(i: number) {
+    setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i].sort((a, b) => a - b)));
+  }
+  return (
+    <Modal open onClose={onClose} title={t("dept.starterTitle")}>
+      <p className={styles.note}>{t("dept.starterIntro")}</p>
+      <div className={styles.starterList}>
+        <Checkbox
+          checked={picked.length === all.length}
+          onChange={(on) => setPicked(on ? all : [])}
+          disabled={busy}
+        >
+          {t("dept.starterAll")}
+        </Checkbox>
+        {STARTER_DEPARTMENTS.map((item, i) => (
+          <Checkbox
+            key={item.name}
+            checked={picked.includes(i)}
+            onChange={() => toggle(i)}
+            disabled={busy}
+          >
+            {t(item.name)}
+          </Checkbox>
+        ))}
+      </div>
+      <ModalActions>
+        <Button type="button" tone="secondary" onClick={onClose} disabled={busy}>
+          {t("common.cancel")}
+        </Button>
+        <Button
+          type="button" busy={busy} disabled={busy || picked.length === 0}
+          onClick={() => onAdd(picked)}
+        >
+          {tn("dept.starterAdd", picked.length, fmtNumber)}
+        </Button>
+      </ModalActions>
+    </Modal>
+  );
+}
+
+/** Dollars a person typed ("12.50") as cents; "" is none, NaN is bad. */
+function parseMoneyCents(text: string): number | null {
+  const v = text.trim().replace(/[$,]/g, "");
+  if (!v) return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(v)) return Number.NaN;
+  return Math.round(Number(v) * 100);
+}
+
 function DepartmentForm({
   existing, departments, onClose, onDone,
 }: {
@@ -392,6 +467,29 @@ function DepartmentForm({
   const [name, setName] = useState(existing?.name ?? "");
   const [posText, setPosText] = useState(existing?.pos_codes.join(", ") ?? "");
   const [type, setType] = useState<DepartmentType>(existing?.department_type ?? "merchandise");
+  // The type's rules (owner, 2026-12-10): what the form offers follows
+  // the superadmin's list. Until it loads, everything is offered.
+  const typeList = useDepartmentTypes().data?.types;
+  const rules: DepartmentTypeInfo | undefined = typeList?.find((x) => x.key === type);
+  const allowTax = rules?.allow_tax ?? true;
+  const allowNegative = rules?.allow_negative_sales ?? false;
+  const allowMargin = rules?.enable_margin ?? false;
+  const [trackInventory, setTrackInventory] = useState(existing?.track_inventory ?? true);
+  const [negative, setNegative] = useState(existing?.is_negative_sales ?? false);
+  const [ebt, setEbt] = useState(existing?.is_ebt ?? false);
+  const [deli, setDeli] = useState(existing?.import_to_deli ?? false);
+  const [ageTimed, setAgeTimed] = useState(existing?.age_time_restricted ?? false);
+  const [marginText, setMarginText] = useState(
+    existing?.retail_margin != null ? ratePercentText(existing.retail_margin) : "",
+  );
+  const [minRingText, setMinRingText] = useState(
+    existing?.min_ring_cents != null ? (existing.min_ring_cents / 100).toFixed(2) : "",
+  );
+  const [maxRingText, setMaxRingText] = useState(
+    existing?.max_ring_cents != null ? (existing.max_ring_cents / 100).toFixed(2) : "",
+  );
+  const [posIcon, setPosIcon] = useState(existing?.pos_icon ?? "");
+  const [extraError, setExtraError] = useState<string | null>(null);
   const [taxable, setTaxable] = useState(existing?.is_taxable ?? true);
   // A new department follows its type's usual tax setting until the
   // person ticks the box themselves; a saved one keeps what it has.
@@ -424,7 +522,10 @@ function DepartmentForm({
 
   function onTypeChange(next: DepartmentType) {
     setType(next);
-    if (!taxTouched) setTaxable(next === "merchandise");
+    const nextRules = typeList?.find((x) => x.key === next);
+    if (!taxTouched) setTaxable((nextRules?.allow_tax ?? true) && next === "merchandise");
+    // A new department starts with the type's inventory setting.
+    if (!existing && nextRules) setTrackInventory(nextRules.default_track_inventory);
   }
 
   function checkPos(text: string): string | null {
@@ -444,21 +545,37 @@ function DepartmentForm({
     e.preventDefault();
     const pErr = checkPos(posText);
     const nErr = NACS_CODE.test(nacs.trim()) ? null : t("dept.nacsInvalid");
-    const rate = taxable ? parseRatePercent(rateText) : null;
+    const isTaxable = allowTax && taxable;
+    const rate = isTaxable ? parseRatePercent(rateText) : null;
     const rErr = rate != null && Number.isNaN(rate) ? t("dept.taxRateInvalid") : null;
+    const margin = allowMargin ? parseRatePercent(marginText) : null;
+    const minRing = parseMoneyCents(minRingText);
+    const maxRing = parseMoneyCents(maxRingText);
+    const xErr = (margin != null && Number.isNaN(margin))
+      || Number.isNaN(minRing ?? 0) || Number.isNaN(maxRing ?? 0)
+      ? t("dept.settingsInvalid")
+      : minRing != null && maxRing != null && minRing > maxRing
+        ? t("dept.ringOrder") : null;
     setPosError(pErr);
     setNacsError(nErr);
     setRateError(rErr);
-    if (pErr || nErr || rErr) return;
+    setExtraError(xErr);
+    if (pErr || nErr || rErr || xErr) return;
     setBusy(true);
     setError(null);
     const common = {
       name: name.trim(),
       sort_order: Number.parseInt(sortOrder, 10) || 0,
       department_type: type,
-      is_taxable: taxable,
+      is_taxable: isTaxable,
       nacs_code: nacs.trim(),
       pos_codes: parsePosCodes(posText),
+      track_inventory: trackInventory,
+      is_negative_sales: allowNegative && negative,
+      is_ebt: ebt,
+      import_to_deli: deli,
+      age_time_restricted: ageTimed,
+      pos_icon: posIcon.trim(),
     };
     try {
       if (existing) {
@@ -469,6 +586,10 @@ function DepartmentForm({
           parent_id: parentId === "" ? 0 : Number(parentId),
           min_age: minAge === "" ? 0 : Number(minAge),
           tax_rate: rate ?? 0,
+          // 0 clears the margin and the ring limits (PATCH semantics).
+          retail_margin: margin ?? 0,
+          min_ring_cents: minRing ?? 0,
+          max_ring_cents: maxRing ?? 0,
         });
       } else {
         await createDepartment({
@@ -476,6 +597,9 @@ function DepartmentForm({
           parent_id: parentId === "" ? null : Number(parentId),
           min_age: minAge === "" ? null : Number(minAge),
           tax_rate: rate,
+          retail_margin: margin,
+          min_ring_cents: minRing,
+          max_ring_cents: maxRing,
         });
       }
       onDone();
@@ -522,7 +646,7 @@ function DepartmentForm({
             onBlur={() => setPosError(checkPos(posText))}
           />
         </Field>
-        <Field label={t("dept.typeLabel")} hint={t(TYPE_HINT[type])}>
+        <Field label={t("dept.typeLabel")} hint={typeHint(type)}>
           <Select
             value={type}
             onChange={(e) => onTypeChange(e.target.value as DepartmentType)}
@@ -534,6 +658,7 @@ function DepartmentForm({
         <p className={styles.groupTitle}>{t("dept.salesRules")}</p>
         {/* Taxable and its rate share one row, so ticking the box shows
             the rate beside it without moving the fields below. */}
+        {allowTax ? (
         <div className={styles.taxCheck}>
           <Checkbox
             checked={taxable}
@@ -546,7 +671,10 @@ function DepartmentForm({
             {t("dept.taxableLabel")}
           </Checkbox>
         </div>
-        {taxable ? (
+        ) : (
+          <p className={styles.taxCheck}>{t("dept.noTaxForType")}</p>
+        )}
+        {allowTax && taxable ? (
           <Field
             label={t("dept.taxRate")}
             hint={rateError ? undefined : t("dept.taxRateHint")}
@@ -574,6 +702,13 @@ function DepartmentForm({
             ))}
           </Select>
         </Field>
+        {minAge !== "" && (
+          <div className={styles.taxCheck}>
+            <Checkbox checked={ageTimed} onChange={setAgeTimed}>
+              {t("dept.ageTimed")}
+            </Checkbox>
+          </div>
+        )}
         <Field
           label={
             <>
@@ -587,6 +722,52 @@ function DepartmentForm({
             type="text" inputMode="numeric" value={nacs} maxLength={10}
             className={styles.code}
             onChange={(e) => { setNacs(e.target.value); setNacsError(null); }}
+          />
+        </Field>
+
+        <p className={styles.groupTitle}>{t("dept.moreSettings")}</p>
+        {extraError && (
+          <div className={styles.full}><Alert tone="error">{extraError}</Alert></div>
+        )}
+        <div className={styles.checkList}>
+          <Checkbox checked={trackInventory} onChange={setTrackInventory}>
+            {t("dept.trackInventory")}
+          </Checkbox>
+          {allowNegative && (
+            <Checkbox checked={negative} onChange={setNegative}>
+              {t("dept.negativeSales")}
+            </Checkbox>
+          )}
+          <Checkbox checked={ebt} onChange={setEbt}>{t("dept.ebt")}</Checkbox>
+          <Checkbox checked={deli} onChange={setDeli}>{t("dept.importToDeli")}</Checkbox>
+        </div>
+        {allowMargin && (
+          <Field label={t("dept.retailMargin")} hint={t("dept.retailMarginHint")}>
+            <Input
+              type="text" inputMode="decimal" value={marginText} maxLength={8}
+              className={styles.code}
+              onChange={(e) => { setMarginText(e.target.value); setExtraError(null); }}
+            />
+          </Field>
+        )}
+        <Field label={t("dept.minRing")}>
+          <Input
+            type="text" inputMode="decimal" value={minRingText} maxLength={12}
+            className={styles.code}
+            onChange={(e) => { setMinRingText(e.target.value); setExtraError(null); }}
+          />
+        </Field>
+        <Field label={t("dept.maxRing")}>
+          <Input
+            type="text" inputMode="decimal" value={maxRingText} maxLength={12}
+            className={styles.code}
+            onChange={(e) => { setMaxRingText(e.target.value); setExtraError(null); }}
+          />
+        </Field>
+        <Field label={t("dept.posIcon")}>
+          <Input
+            type="text" value={posIcon} maxLength={40}
+            onChange={(e) => setPosIcon(e.target.value)}
           />
         </Field>
 

@@ -35,7 +35,7 @@ from __future__ import annotations
 
 from sqlalchemy import (
     BigInteger, Boolean, Column, Date, DateTime, Float, ForeignKey,
-    Integer, String, UniqueConstraint, true,
+    Integer, String, UniqueConstraint, false, true,
 )
 from sqlalchemy.orm import relationship
 
@@ -44,20 +44,78 @@ from api.Core.Money import DollarView, to_cents, to_dollars
 from api.Core.Clock import utc_now
 
 
-# What kind of sales a department holds. The daily paperwork reads
-# it to put each department's register total on the right line
-# (lottery sales, lotto payouts, money order fees…), so the values
-# match the owner's daily-entry design. Shown to the operator grouped
-# the way Modisoft groups them (Merchandise, Fuel, Lottery, Services,
-# Misc). Not a DB enum: a new type lands without a migration.
-DEPARTMENT_TYPES: tuple[str, ...] = (
-    "merchandise",
-    "fuel",
-    "lottery_sell", "lottery_cash", "lotto_sell", "lotto_cash",
-    "money_order", "money_order_fee", "money_transfer",
-    "money_transfer_fee", "check_cash_fee", "service",
-    "misc",
+# The types every database starts with (seeded by the migration that
+# made ``retail_department_type``). The list a store picks from is that
+# table, which the superadmin edits (owner, 2026-12-10: "Department
+# Types … no hardcoded enums"). These keys stay meaningful in code
+# only where the daily book still places a type's sales by its key
+# (``StoreBook/Services/accounts.TYPE_LINES``) until the chart of
+# accounts takes that over.
+# key, name, group, revenue mode, allow tax, track inventory by
+# default, negative sales, margin, sort order. The migration
+# ``d5f1b8c3a7e9`` spells the same rows out (a test keeps the two equal).
+DEFAULT_DEPARTMENT_TYPES: tuple[tuple[str, str, str, str, bool, bool, bool, bool, int], ...] = (
+    ("merchandise", "Merchandise", "merchandise", "full_sale", True, True, False, True, 10),
+    ("fuel", "Fuel", "fuel", "full_sale", True, True, False, False, 20),
+    ("lottery_sell", "Lottery sales", "lottery", "commission_only", False, False, False, False, 30),
+    ("lottery_cash", "Lottery cashed", "lottery", "commission_only", False, False, True, False, 40),
+    ("lotto_sell", "Lotto sales", "lottery", "commission_only", False, False, False, False, 50),
+    ("lotto_cash", "Lotto cashed", "lottery", "commission_only", False, False, True, False, 60),
+    ("money_order", "Money order", "services", "pass_through", False, False, False, False, 70),
+    ("money_order_fee", "Money order fee", "services", "full_sale", False, False, False, False, 80),
+    ("money_transfer", "Money transfer", "services", "pass_through", False, False, False, False, 90),
+    ("money_transfer_fee", "Money transfer fee", "services", "full_sale", False, False, False, False, 100),
+    ("check_cash_fee", "Check cashing fee", "services", "full_sale", False, False, False, False, 110),
+    ("service", "Other service", "services", "full_sale", True, False, False, False, 120),
+    ("misc", "Misc", "misc", "full_sale", True, False, True, False, 130),
 )
+DEPARTMENT_TYPES: tuple[str, ...] = tuple(row[0] for row in DEFAULT_DEPARTMENT_TYPES)
+
+
+# How a type's sales count (owner, 2026-12-10). The Retail P&L reads it.
+REVENUE_MODES: tuple[str, ...] = (
+    # Every dollar sold is revenue; cost comes from inventory or the
+    # department's retail margin.
+    "full_sale",
+    # Sales pass through; only the commission % is revenue (lottery).
+    "commission_only",
+    # The principal is owed to someone else; only fee departments are
+    # revenue (money orders, transfers).
+    "pass_through",
+    # A store expense, coupon or adjustment.
+    "offset_expense",
+)
+
+# The groups the department picker and the Modisoft import sort types
+# into (Modisoft's own five).
+TYPE_GROUPS: tuple[str, ...] = ("merchandise", "fuel", "lottery", "services", "misc")
+
+
+class DepartmentType(Base):
+    """A kind of department and its rules, one list for every retail
+    store, edited by the superadmin (owner, 2026-12-10). A department
+    keeps its type's ``key``, which never changes once made."""
+
+    __tablename__ = "retail_department_type"
+    id          = Column(Integer, primary_key=True)
+    key         = Column(String(30), nullable=False, unique=True)
+    name        = Column(String(60), nullable=False)
+    group_key   = Column(String(20), nullable=False, default="misc")
+    revenue_mode = Column(String(20), nullable=False, default="full_sale")
+    # The commission a COMMISSION_ONLY type earns, as a fraction
+    # (0.06 = 6 %); NULL = not set.
+    commission_rate = Column(Float, nullable=True)
+    allow_tax   = Column(Boolean, nullable=False, default=True, server_default=true())
+    default_track_inventory = Column(
+        Boolean, nullable=False, default=False, server_default=false(),
+    )
+    allow_negative_sales = Column(
+        Boolean, nullable=False, default=False, server_default=false(),
+    )
+    enable_margin = Column(Boolean, nullable=False, default=False, server_default=false())
+    sort_order  = Column(Integer, nullable=False, default=0)
+    created_at  = Column(DateTime, default=utc_now)
+    updated_at  = Column(DateTime, default=utc_now, onupdate=utc_now)
 
 
 class Department(Base):
@@ -91,8 +149,27 @@ class Department(Base):
         Integer, ForeignKey("retail_department.id"), nullable=True, index=True,
     )
     sort_order = Column(Integer, nullable=False, default=0)
-    # Deactivate instead of delete — historical sales lines keep
-    # their FK when a department is retired.
+    # The department's own settings (owner, 2026-12-10; the register
+    # holds them too, DineroBook keeps them for its books and formulas).
+    # Track inventory: starts from the type's default.
+    track_inventory = Column(Boolean, nullable=False, default=False, server_default=false())
+    # Sales arrive as a minus (a payout): shown as a plus on its line.
+    # Only where the type allows negative sales.
+    is_negative_sales = Column(Boolean, nullable=False, default=False, server_default=false())
+    is_ebt     = Column(Boolean, nullable=False, default=False, server_default=false())
+    # Default retail margin as a fraction (0.30 = 30 %), where the
+    # type has margins. NULL = not set.
+    retail_margin = Column(Float, nullable=True)
+    # The register's smallest and largest amount one ring may be, in
+    # cents. NULL = no limit.
+    min_ring_cents = Column(BigInteger, nullable=True)
+    max_ring_cents = Column(BigInteger, nullable=True)
+    # Age limit only at certain hours (Modisoft's "21 Time Restriction").
+    age_time_restricted = Column(Boolean, nullable=False, default=False, server_default=false())
+    import_to_deli = Column(Boolean, nullable=False, default=False, server_default=false())
+    pos_icon   = Column(String(40), nullable=False, default="", server_default="")
+    # False = deleted (owner, 2026-12-10): the row stays so the days it
+    # sold on keep their numbers.
     is_active  = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime, default=utc_now)
     __table_args__ = (UniqueConstraint("store_id", "name"),)
@@ -222,6 +299,6 @@ class HourlySale(Base):
 
 
 __all__ = [
-    "DEPARTMENT_TYPES", "Department", "DepartmentSale", "HourlySale",
-    "RegisterClose",
+    "DEFAULT_DEPARTMENT_TYPES", "DEPARTMENT_TYPES", "Department", "DepartmentSale", "DepartmentType",
+    "HourlySale", "REVENUE_MODES", "RegisterClose", "TYPE_GROUPS",
 ]

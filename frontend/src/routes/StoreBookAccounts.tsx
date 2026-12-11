@@ -8,7 +8,8 @@ import {
 } from "../api/storebook";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
-import { TYPE_LABEL } from "../lib/departmentTypes";
+import { typeName } from "../lib/departmentTypes";
+import { useDepartmentTypes } from "../api/dayclose";
 import { formatDayLabel } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
@@ -22,7 +23,6 @@ import { PageCrumbs } from "../components/PageCrumbs";
 import StoreBookLinesSetup from "../components/StoreBookLinesSetup";
 import { useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
-import type { DepartmentType } from "../api/dayclose";
 import styles from "./StoreBookAccounts.module.css";
 
 // /app/store-book/accounts — the chart of accounts.
@@ -456,7 +456,8 @@ function DepartmentRow({
   const t = useT();
   const onLine = isLine(choice.line);
   const sold = d.last_amount_cents;
-  const typeKey = TYPE_LABEL[d.department_type as DepartmentType];
+  const types = useDepartmentTypes().data?.types;
+  const typeText = d.department_type ? typeName(d.department_type, types) : "";
   // A line the sheet dropped since this was saved still shows, so the
   // person sees what is stored instead of a silently different value.
   const knownLine = !onLine || lineNames.has(choice.line);
@@ -473,7 +474,7 @@ function DepartmentRow({
         <span className={styles.name}>{d.name}</span>
         <span className={styles.meta}>
           {t("coa.number", { numbers: d.pos_codes.join(", ") })}
-          {typeKey ? ` · ${t(typeKey)}` : ""}
+          {typeText ? ` · ${typeText}` : ""}
         </span>
         <span className={styles.tags}>
           {!d.is_active && <Pill tone="neutral">{t("coa.inactive")}</Pill>}

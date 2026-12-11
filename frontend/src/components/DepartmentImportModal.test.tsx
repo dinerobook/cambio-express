@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { seedTypesQuery } from "../test/departmentTypes";
 
 import { DepartmentImportModal } from "./DepartmentImportModal";
 import { ToastProvider } from "./ui";
@@ -21,6 +22,7 @@ const importDepartments = vi.fn();
 
 vi.mock("../api/dayclose", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/dayclose")>()),
+  useDepartmentTypes: () => seedTypesQuery(),
   checkModisoftDepartments: (...a: unknown[]) => checkModisoftDepartments(...a),
   importDepartments: (...a: unknown[]) => importDepartments(...a),
 }));

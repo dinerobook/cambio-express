@@ -1,0 +1,35 @@
+/* Superadmin → System → Department types. */
+.intro {
+  margin: 0 0 0.75rem;
+  color: var(--db-text-muted);
+  font-size: 0.9rem;
+}
+
+.group + .group {
+  margin-top: 1.25rem;
+}
+
+.groupTitle {
+  margin: 0 0 0.5rem;
+  font-family: var(--db-font-display);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}

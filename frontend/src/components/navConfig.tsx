@@ -413,6 +413,9 @@ export const NAV: NavGroup[] = [
       { to: "/superadmin/audit-log",     label: "Audit log",     icon: iconAudit(),       desc: "Who did what on the platform." },
       { to: "/superadmin/announcements", label: "Announcements", icon: iconBanner(),      desc: "Banners and emails to stores." },
       { to: "/superadmin/maintenance",   label: "Maintenance",   icon: iconMaintenance(), desc: "Maintenance mode and its message." },
+      // Retail department types and their rules, one list for every
+      // store (owner, 2026-12-10).
+      { to: "/superadmin/department-types", label: "Department types", icon: iconSystem(), desc: "Retail department types and their rules." },
       { to: "/account/sessions",         label: "Devices",       icon: iconDevice(),      desc: "Signed-in devices and sessions." },
     ],
   },

@@ -164,7 +164,7 @@ describe("filterNavForRole → section-hub resolution", () => {
     const group = (role: string, title: string, perms: string[] = []) => filterNavForRole(role, perms)
       .find((g) => g.title === title)?.items.map((i) => i.label);
     expect(group("superadmin", "System"))
-      .toEqual(["Team", "Tickets", "Audit log", "Announcements", "Maintenance", "Devices"]);
+      .toEqual(["Team", "Tickets", "Audit log", "Announcements", "Maintenance", "Department types", "Devices"]);
     expect(group("superadmin", "Customers")).toEqual(["Users", "Stores"]);
     // A tickets-only login lands in System, with nothing under Customers.
     expect(group("staff", "System", ["sa_tickets.read"])).toEqual(["Tickets", "Devices"]);

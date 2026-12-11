@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { seedTypesQuery } from "../test/departmentTypes";
 
 import DepartmentsManager from "./DepartmentsManager";
 import { ToastProvider } from "./ui";
@@ -26,6 +27,7 @@ let departments: unknown[] = [];
 
 vi.mock("../api/dayclose", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/dayclose")>()),
+  useDepartmentTypes: () => seedTypesQuery(),
   useDepartments: () => ({ data: { departments }, isLoading: false, isError: false, refetch: vi.fn() }),
   createDepartment: (...a: unknown[]) => createDepartment(...a),
   updateDepartment: (...a: unknown[]) => updateDepartment(...a),
@@ -55,8 +57,19 @@ function renderManager() {
   );
 }
 
+// The starter set is a list to tick (owner, 2026-12-10).
+async function pickAllStarters(
+  all = "All of them", add = /^Add 8 departments$/, open = /starter/i,
+) {
+  await userEvent.click(screen.getByRole("button", { name: open }));
+  const picker = await screen.findByRole("dialog");
+  await userEvent.click(within(picker).getByRole("checkbox", { name: all }));
+  await userEvent.click(within(picker).getByRole("button", { name: add }));
+}
+
 async function openAdd() {
-  await userEvent.click(screen.getByRole("button", { name: "+ Add department" }));
+  // An empty list offers it in its card too; the header's is first.
+  await userEvent.click(screen.getAllByRole("button", { name: "+ Add department" })[0]);
   return screen.findByRole("dialog", { name: "Add a department" });
 }
 
@@ -71,7 +84,7 @@ beforeEach(() => {
 describe("<DepartmentsManager>", () => {
   it("adds the starter set on an empty catalog, in order", async () => {
     renderManager();
-    await userEvent.click(screen.getByRole("button", { name: "Add starter departments" }));
+    await pickAllStarters();
     await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(8));
     expect(createDepartment).toHaveBeenNthCalledWith(1, { name: "Grocery", sort_order: 10 });
     expect(createDepartment).toHaveBeenNthCalledWith(7, {
@@ -83,6 +96,21 @@ describe("<DepartmentsManager>", () => {
 
   // Owner, 2026-12-10: no Active / Inactive; Add, Edit and Delete,
   // with Delete off for a store's Admin until the platform gives it.
+  it("adds only the starter departments ticked, and offers one at a time too", async () => {
+    // Owner, 2026-12-10: "add starter department karta hu toh sare
+    // ajate ha … ek ek kar k banane ka option ho".
+    departments = [];
+    renderManager();
+    expect(screen.getAllByRole("button", { name: "+ Add department" })).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: "Add starter departments" }));
+    const picker = await screen.findByRole("dialog", { name: "Add starter departments" });
+    expect(within(picker).getByRole("button", { name: /^Add 0 departments$/ })).toBeDisabled();
+    await userEvent.click(within(picker).getByRole("checkbox", { name: "Snacks & Candy" }));
+    await userEvent.click(within(picker).getByRole("button", { name: "Add 1 department" }));
+    await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(1));
+    expect(createDepartment).toHaveBeenCalledWith({ name: "Snacks & Candy", sort_order: 30 });
+  });
+
   it("has no Delete without the Delete box, and no Active switch", () => {
     departments = [TOBACCO];
     renderManager();
@@ -160,20 +188,22 @@ describe("<DepartmentsManager>", () => {
     const dialog = await openAdd();
     await userEvent.type(within(dialog).getByLabelText("Name"), "LOTTO");
     await userEvent.type(within(dialog).getByLabelText(/^POS dept no/), "13");
-    const taxable = within(dialog).getByRole("checkbox", { name: "Taxable (sales tax applies)" });
-    expect(taxable).toBeChecked();
+    expect(within(dialog).getByRole("checkbox", { name: "Taxable (sales tax applies)" })).toBeChecked();
     await userEvent.selectOptions(within(dialog).getByLabelText(/^Type/), "lotto_sell");
-    // A new lotto department follows its type: not taxable.
-    expect(taxable).not.toBeChecked();
+    // Lotto is never taxed (its type's rule, owner 2026-12-10): no box.
+    expect(within(dialog).queryByRole("checkbox", { name: "Taxable (sales tax applies)" })).toBeNull();
+    expect(within(dialog).getByText("This type is never taxed.")).toBeInTheDocument();
     expect(within(dialog).getByText("Lotto (draw game) tickets sold.")).toBeInTheDocument();
     await userEvent.selectOptions(within(dialog).getByLabelText("Minimum age"), "18");
     await userEvent.type(within(dialog).getByLabelText(/^NACS product code/), "510");
     await userEvent.click(within(dialog).getByRole("button", { name: "Add department" }));
-    await waitFor(() => expect(createDepartment).toHaveBeenCalledWith({
+    await waitFor(() => expect(createDepartment).toHaveBeenCalledWith(expect.objectContaining({
       name: "LOTTO", sort_order: 0, department_type: "lotto_sell",
       is_taxable: false, nacs_code: "510", pos_codes: ["13"],
       parent_id: null, min_age: 18, tax_rate: null,
-    }));
+      // Lotto keeps no inventory by default and has no margin.
+      track_inventory: false, is_negative_sales: false, retail_margin: null,
+    })));
   });
 
   it("catches a register number another department already has", async () => {
@@ -213,11 +243,13 @@ describe("<DepartmentsManager>", () => {
     await userEvent.type(pos, ", 27");
     await userEvent.selectOptions(within(dialog).getByLabelText("Minimum age"), "");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(updateDepartment).toHaveBeenCalledWith(4, {
+    await waitFor(() => expect(updateDepartment).toHaveBeenCalledWith(4, expect.objectContaining({
       name: "Tobacco", sort_order: 10, department_type: "merchandise",
       is_taxable: true, nacs_code: "400", pos_codes: ["9", "27"],
       parent_id: 0, min_age: 0, tax_rate: 0,
-    }));
+      // 0 clears the margin and the ring limits.
+      retail_margin: 0, min_ring_cents: 0, max_ring_cents: 0,
+    })));
   });
 
   // Owner, 2026-11-20: ticking Taxable shows an empty "Tax rate (%)"
@@ -272,7 +304,7 @@ describe("<DepartmentsManager>", () => {
     const { unmount } = renderManager();
     expect(screen.getByText("Todavía no hay departamentos")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["dept."])).toEqual([]);
-    await userEvent.click(screen.getByRole("button", { name: "Agregar departamentos iniciales" }));
+    await pickAllStarters("Todos", /^Agregar 8 departamentos$/, /iniciales/i);
     await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(8));
     expect(createDepartment).toHaveBeenNthCalledWith(1, { name: "Abarrotes", sort_order: 10 });
     unmount();

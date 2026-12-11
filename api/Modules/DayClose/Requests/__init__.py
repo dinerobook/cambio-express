@@ -11,16 +11,79 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from api.Core.Uploads import b64_len
 
-# Same values as ``DEPARTMENT_TYPES`` in the Models (a test keeps the
-# two in step); spelled out so the SPA gets a typed union.
-DepartmentType = Literal[
-    "merchandise",
-    "fuel",
-    "lottery_sell", "lottery_cash", "lotto_sell", "lotto_cash",
-    "money_order", "money_order_fee", "money_transfer",
-    "money_transfer_fee", "check_cash_fee", "service",
-    "misc",
+# A department type's key. The list is the superadmin's
+# (``retail_department_type``, owner 2026-12-10), so it is checked
+# against the table, not spelled out here.
+DepartmentType = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^[a-z0-9_]{1,30}$"),
 ]
+RevenueMode = Literal["full_sale", "commission_only", "pass_through", "offset_expense"]
+TypeGroupKey = Literal["merchandise", "fuel", "lottery", "services", "misc"]
+
+
+class DepartmentTypeRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    key: str
+    name: str
+    group_key: TypeGroupKey
+    revenue_mode: RevenueMode
+    commission_rate: float | None
+    allow_tax: bool
+    default_track_inventory: bool
+    allow_negative_sales: bool
+    enable_margin: bool
+    sort_order: int
+    # How many of the stores' departments have it (superadmin list
+    # only; 0 on the store's own read).
+    department_count: int
+
+
+class DepartmentTypeListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    types: list[DepartmentTypeRow]
+
+
+class DepartmentTypeResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: DepartmentTypeRow
+
+
+class DepartmentTypeWriteRequest(BaseModel):
+    """A type and its rules (superadmin). On an edit, an omitted field
+    is left as it is; ``commission_rate`` 0 clears it."""
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    name: str | None = Field(None, min_length=1, max_length=60)
+    group_key: TypeGroupKey | None = None
+    revenue_mode: RevenueMode | None = None
+    # A fraction (0.06 = 6 %), only for commission_only.
+    commission_rate: float | None = Field(None, ge=0, le=1)
+    allow_tax: bool | None = None
+    default_track_inventory: bool | None = None
+    allow_negative_sales: bool | None = None
+    enable_margin: bool | None = None
+    sort_order: int | None = Field(None, ge=0, le=10000)
+
+
+class _DepartmentExtras(BaseModel):
+    """A department's own settings (owner, 2026-12-10). None leaves one
+    as it is; 0 clears the margin and the ring limits."""
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    track_inventory: bool | None = None
+    is_negative_sales: bool | None = None
+    is_ebt: bool | None = None
+    # A fraction (0.30 = 30 %).
+    retail_margin: float | None = Field(None, ge=0, le=1)
+    min_ring_cents: int | None = Field(None, ge=0, le=100_000_000)
+    max_ring_cents: int | None = Field(None, ge=0, le=100_000_000)
+    age_time_restricted: bool | None = None
+    import_to_deli: bool | None = None
+    pos_icon: str | None = Field(None, max_length=40)
 
 # The register's department number ("POS Dept No"): digits as the
 # register sends them, kept as text so leading zeros survive.
@@ -32,8 +95,7 @@ NacsCode = Annotated[
 ]
 
 
-class DepartmentWriteRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+class DepartmentWriteRequest(_DepartmentExtras):
 
     name:       str = Field(..., min_length=1, max_length=80)
     sort_order: int = Field(0, ge=0, le=10000)
@@ -48,8 +110,7 @@ class DepartmentWriteRequest(BaseModel):
     pos_codes:  list[PosCode] = Field(default_factory=list, max_length=20)
 
 
-class DepartmentUpdateRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+class DepartmentUpdateRequest(_DepartmentExtras):
 
     name:       str | None = Field(None, min_length=1, max_length=80)
     sort_order: int | None = Field(None, ge=0, le=10000)
@@ -86,6 +147,15 @@ class DepartmentRow(BaseModel):
     min_age: int | None
     nacs_code: str
     pos_codes: list[str]
+    track_inventory: bool
+    is_negative_sales: bool
+    is_ebt: bool
+    retail_margin: float | None
+    min_ring_cents: int | None
+    max_ring_cents: int | None
+    age_time_restricted: bool
+    import_to_deli: bool
+    pos_icon: str
 
 
 class DepartmentListResponse(BaseModel):
