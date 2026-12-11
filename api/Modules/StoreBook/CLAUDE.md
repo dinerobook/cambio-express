@@ -195,3 +195,50 @@ its own daily book fields; two of their stores show different sets.
   `apply_import`, `restore_original`, `column_totals` (so the month
   page and over/short count them). The monthly P&L does NOT read a
   store's own lines yet (`BACKLOG.md`).
+
+## Every line is an account; formulas
+`Services/formulas.py`, migration `a3d8f1c6e9b2` (phase 3 of the
+owner's retail engine, 2026-12-10). The Lines tab's one form
+(`frontend/src/components/StoreBookLineForm.tsx`) adds and edits.
+
+- **A code** names each line in a formula: a built-in line's key in
+  capitals (`BUILTIN_CODES`, fixed), a store's own line its own
+  (`StoreBookLine.code`, unique in the store, made from the name when
+  left empty, never a built-in code or a formula word, `RESERVED`).
+- **A category** (revenue, liability, asset, expense, cogs, tender,
+  equity) for the Retail P&L; a built-in line's is fixed
+  (`BUILTIN_CATEGORY`). `cogs` (Cost of goods, owner 2026-12-11) is
+  what the goods sold cost, so the P&L can show gross profit; the
+  register's Purchases line is one, as Modisoft keeps Cash Purchases.
+- **In the total**: a store's own line may be a subtotal (`in_total`
+  false): shown, never added into its column.
+- **A fourth column, `hidden`** (Hidden, P&L only): on no column of
+  the cash count; the day page shows it last, "Not in the cash count".
+- **Where its figure comes from** (`source`): `entry` (typed, or its
+  departments), `formula`, or `carry` (another line's figure on the
+  store's previous day: an opening check is yesterday's closing check;
+  only a typed / register line can be carried).
+- **A formula** is `+ - * / ( )` over codes, `SUM_SECTION(IN|OUT|
+  DEPOSIT)` (the column's in-total lines, never itself),
+  `SALES_TAX_RATE` (Store info) and `COMMISSION(<type>)` (Department
+  types). Rates come from settings, never typed (owner); a plain number
+  is allowed for what no setting holds (`* 100`). Figures read as
+  dollars, the result is rounded half up to the cent; a division by
+  zero is 0.
+- **Worked figures are never stored**: `worked_day` works them out on
+  every read, and `column_totals(entry, worked.totals)` /
+  `over_short_cents` / `month_summary` count them. Nothing a person
+  typed is touched. A worked line cannot be typed (422), the register
+  never fills one (`store_targets` leaves it out).
+- **Checked when saved** (`check_chart`, 422 in words): an unknown
+  code or type, a line using itself, two formulas using each other, a
+  line in a column's total that adds that column up. A line another
+  line's formula names keeps its code and cannot be deleted
+  (`used_by`). A line holding figures or departments (or made for a
+  type) stays in its column and cannot become a worked one.
+- The owner's three examples are `tests/Modules/StoreBook/
+  test_formulas.py`. Example 3's stated totals do not add up; the test
+  holds what its listed lines add up to (owner: check on a real store).
+- Not yet: the Daily book drawn from the chart (phase 4), the Retail
+  P&L reading categories and hidden lines (phase 5), a department's
+  Primary / Tax COA.

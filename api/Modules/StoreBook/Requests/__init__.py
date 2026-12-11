@@ -25,6 +25,9 @@ class StoreBookFieldSpec(BaseModel):
     default_off: bool = False
     # False: shown, never added into the column total.
     in_total: bool = True
+    # Worked out from other lines (a formula, a carried figure): shown,
+    # never typed.
+    worked: bool = False
 
 
 class StoreBookSectionSpec(BaseModel):
@@ -224,6 +227,13 @@ class StoreBookAccountLastClose(BaseModel):
     counts: dict[str, float]
 
 
+LineColumn = Literal["sales", "tenders", "deposit", "hidden"]
+AccountCategory = Literal[
+    "revenue", "liability", "asset", "expense", "cogs", "tender", "equity",
+]
+LineSource = Literal["entry", "formula", "carry"]
+
+
 class StoreBookLineRow(BaseModel):
     """One line of the store's daily book on the setup page.
 
@@ -238,13 +248,21 @@ class StoreBookLineRow(BaseModel):
     column. `type_key`: the department type the line was made for;
     `type_payout`: it is that type's payout line (its negative
     departments).
+
+    The chart of accounts: `code` is what a formula names the line by
+    (a built-in line's key in capitals), `category` what kind of money
+    it holds, `source` where its figure comes from (`entry`: typed or
+    its departments; `formula`; `carry`: `carry_from`'s figure on the
+    day before). `used_by` names a line whose formula uses this one
+    (then it cannot be deleted or lose its code). Column `hidden` is on
+    no column of the cash count.
     """
     model_config = ConfigDict(extra="forbid")
 
     key: str
     name: str
     section: str
-    column: Literal["sales", "tenders", "deposit"]
+    column: LineColumn
     custom: bool
     hidden: bool
     in_use: bool
@@ -252,6 +270,12 @@ class StoreBookLineRow(BaseModel):
     in_total: bool
     type_key: str | None
     type_payout: bool
+    code: str
+    category: AccountCategory
+    source: LineSource
+    formula: str | None
+    carry_from: str | None
+    used_by: str | None
 
 
 class StoreBookAccountsResponse(BaseModel):
@@ -291,21 +315,42 @@ LineName = Annotated[
 ]
 
 
+LineCode = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30),
+]
+Formula = Annotated[str, StringConstraints(max_length=500)]
+
+
 class StoreBookLineCreateRequest(BaseModel):
-    """Add a line of the store's own to one column of the sheet."""
+    """Add a line of the store's own to one column of the sheet. A code
+    left out is made from the name; a category left out is the
+    column's."""
     model_config = ConfigDict(extra="forbid")
 
     name: LineName
-    column: Literal["sales", "tenders", "deposit"]
+    column: LineColumn
+    code: LineCode | None = None
+    category: AccountCategory | None = None
+    in_total: bool = True
+    source: LineSource = "entry"
+    formula: Formula | None = None
+    carry_from: LineCode | None = None
 
 
 class StoreBookLineUpdateRequest(BaseModel):
-    """Rename the store's own line, or hide / show any line. A field
-    left out is left alone."""
+    """Change the store's own line (name and account), or hide / show
+    any line. A field left out is left alone."""
     model_config = ConfigDict(extra="forbid")
 
     name: LineName | None = None
     hidden: bool | None = None
+    code: LineCode | None = None
+    category: AccountCategory | None = None
+    in_total: bool | None = None
+    column: LineColumn | None = None
+    source: LineSource | None = None
+    formula: Formula | None = None
+    carry_from: LineCode | None = None
 
 
 __all__ = [

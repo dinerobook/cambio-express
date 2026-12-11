@@ -15,7 +15,7 @@ from api.Core.Clock import utc_now
 from api.Modules.StoreBook.Models import (
     COUNT_FIELDS, FIELD_COLUMN, FIELD_COMPANION, MONEY_FIELDS,
     NOT_IN_TOTAL_FIELDS, StoreBookLine, StoreDailyEntry, StoreDailyEntryOriginal,
-    StoreDailyLineValue, line_id_of,
+    StoreDailyLineValue, WORKED_SOURCES, line_id_of,
 )
 
 
@@ -58,6 +58,18 @@ def store_line_ids(db: Session, store_id: int) -> set[int]:
     }
 
 
+def worked_line_ids(db: Session, store_id: int) -> set[int]:
+    """The store's own lines worked out from others (a formula, a
+    carried figure): never typed, never filled by the register."""
+    return {
+        int(i) for (i,) in db.query(StoreBookLine.id).filter(
+            StoreBookLine.store_id == store_id,
+            StoreBookLine.builtin_key.is_(None),
+            StoreBookLine.source.in_(tuple(WORKED_SOURCES)),
+        )
+    }
+
+
 def is_money_key(db: Session, store_id: int, key: str) -> bool:
     """A built-in money line, or a line this store added."""
     if key in FIELD_COLUMN:
@@ -95,8 +107,14 @@ def set_cents(entry: StoreDailyEntry, key: str, cents: int) -> None:
     ))
 
 
-def column_totals(entry: StoreDailyEntry) -> dict[str, int]:
+def column_totals(
+    entry: StoreDailyEntry, worked: dict[str, int] | None = None,
+) -> dict[str, int]:
     """The three running totals, in cents.
+
+    ``worked`` is what the day's worked-out lines (formulas, carried
+    figures) add to each column (``formulas.worked_day(...).totals``):
+    they are never stored, so the caller works them out.
 
     Each column is the plain sum of its own fields, the store's own
     lines included, except the lines shown only for information
@@ -114,13 +132,24 @@ def column_totals(entry: StoreDailyEntry) -> dict[str, int]:
             getattr(entry, f"{key}_cents", 0) or 0,
         )
     for value in entry.line_values:
-        column = str(value.line.column or "")
+        line = value.line
+        if str(line.source or "entry") in WORKED_SOURCES:
+            continue
+        if line.in_total is False:
+            # A subtotal: shown, never added in.
+            continue
+        column = str(line.column or "")
         if column in totals:
             totals[column] += int(value.amount_cents or 0)
+    for column, cents in (worked or {}).items():
+        if column in totals:
+            totals[column] += int(cents)
     return totals
 
 
-def over_short_cents(entry: StoreDailyEntry) -> int:
+def over_short_cents(
+    entry: StoreDailyEntry, worked: dict[str, int] | None = None,
+) -> int:
     """Tenders minus sales — the number the whole sheet is for.
 
     Positive means more was accounted for than the register says
@@ -128,7 +157,7 @@ def over_short_cents(entry: StoreDailyEntry) -> int:
     subtraction of the two column totals, so it always agrees with
     what the operator can add up on screen.
     """
-    totals = column_totals(entry)
+    totals = column_totals(entry, worked)
     return totals["tenders"] - totals["sales"]
 
 
@@ -177,7 +206,12 @@ def update_entry(
     money = set(MONEY_FIELDS)
     counts = set(COUNT_FIELDS)
     own = store_line_ids(db, int(entry.store_id))
+    worked = worked_line_ids(db, int(entry.store_id))
     for key, raw in values.items():
+        if line_id_of(key) in worked:
+            raise StoreBookError(
+                "That line is worked out by its formula; it cannot be typed.",
+            )
         if key in money:
             setattr(entry, f"{key}_cents", int(raw or 0))
         elif line_id_of(key) in own:
@@ -353,9 +387,11 @@ def month_summary(
         .order_by(StoreDailyEntry.entry_date.asc())
         .all()
     )
+    # Imported here: ``formulas`` reads this module.
+    from api.Modules.StoreBook.Services.formulas import worked_day
     out = []
     for entry in rows:
-        totals = column_totals(entry)
+        totals = column_totals(entry, worked_day(db, store_id, entry).totals)
         out.append({
             "entry_date": entry.entry_date.isoformat(),
             "sales_cents": totals["sales"],
@@ -372,7 +408,7 @@ __all__ = [
     "DayLockedError", "StoreBookError", "apply_import",
     "assert_day_writable", "column_totals", "get_cents",
     "get_or_create_entry", "is_day_locked", "is_locked", "is_money_key",
-    "set_cents", "store_line_ids",
+    "set_cents", "store_line_ids", "worked_line_ids",
     "month_summary", "originals_for", "over_short_cents",
     "restore_original", "set_lock", "update_entry",
 ]

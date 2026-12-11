@@ -114,6 +114,10 @@ function linesOf(layout: typeof LAYOUT, over: Record<string, Record<string, unkn
       key: f.key, name: f.label, section: section.key, column: column.column,
       custom: section.key === "store_lines", hidden: false, in_use: true,
       always_on: false, in_total: true, type_key: null, type_payout: false,
+      code: f.key.startsWith("line:")
+        ? f.label.toUpperCase().replace(/[^A-Z0-9]+/g, "_") : f.key.toUpperCase(),
+      category: column.column === "tenders" ? "tender" : "revenue",
+      source: "entry", formula: null, carry_from: null, used_by: null,
       ...over[f.key],
     }))));
 }
@@ -499,34 +503,67 @@ describe("Chart of accounts: the store's own lines", () => {
     expect(screen.queryByRole("switch", { name: "Taxable on the daily book" }))
       .not.toBeInTheDocument();
     expect(screen.getByText("Not in the total")).toBeInTheDocument();
-    // Deposit & balance has no line: it is still offered, and says so.
-    expect(screen.getByText("No lines in this column yet.")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Deposit & balance" })).toBeInTheDocument();
+    // Deposit & balance and Hidden have no line: they are still
+    // shown, and say so.
+    expect(screen.getAllByText("No lines in this column yet.")).toHaveLength(2);
+    expect(screen.getByRole("heading", { name: "Hidden (P&L only)" })).toBeInTheDocument();
+    // Every line shows its code.
+    expect(screen.getByText("TAXABLE_SALES")).toBeInTheDocument();
   });
 
-  it("adds a line with its name and column", async () => {
-    addStoreBookLine.mockResolvedValue(OWN);
+  async function openAdd() {
     renderPage("/account/chart-of-accounts?tab=lines");
     await screen.findByRole("tab", { name: "Lines", selected: true });
-    const add = screen.getByRole("button", { name: "Add line" });
+    await userEvent.click(screen.getByRole("button", { name: "Add line" }));
+    return within(await screen.findByRole("dialog"));
+  }
+
+  it("adds a line with its name, column and account", async () => {
+    addStoreBookLine.mockResolvedValue(OWN);
+    const dialog = await openAdd();
+    const add = dialog.getByRole("button", { name: "Add line" });
     expect(add).toBeDisabled();
-    await userEvent.type(screen.getByLabelText(/^Name/), "  Club Citgo ");
-    await userEvent.selectOptions(screen.getByLabelText("Column"), "tenders");
+    await userEvent.type(dialog.getByLabelText(/^Name/), "  Club Citgo ");
+    // The code the server will make, shown before it is typed.
+    expect(dialog.getByLabelText(/^Code/)).toHaveAttribute("placeholder", "CLUB_CITGO");
+    await userEvent.selectOptions(dialog.getByLabelText("Column"), "tenders");
+    // The category follows the column until somebody picks one.
+    expect(dialog.getByLabelText(/^Category/)).toHaveValue("tender");
     await userEvent.click(add);
-    await waitFor(() => expect(addStoreBookLine).toHaveBeenCalledWith("Club Citgo", "tenders"));
+    await waitFor(() => expect(addStoreBookLine).toHaveBeenCalledWith({
+      name: "Club Citgo", column: "tenders", code: undefined, category: "tender",
+      in_total: true, source: "entry", formula: undefined, carry_from: undefined,
+    }));
     expect(await screen.findByText("Club Citgo added to the daily book.")).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Name/)).toHaveValue("");
+  });
+
+  it("builds a formula from the lines, signs and settings", async () => {
+    addStoreBookLine.mockResolvedValue(OWN);
+    const dialog = await openAdd();
+    await userEvent.type(dialog.getByLabelText(/^Name/), "Total merchandise");
+    await userEvent.selectOptions(
+      dialog.getByLabelText("Where its figure comes from"), "formula",
+    );
+    await userEvent.click(dialog.getByRole("checkbox", { name: /Count in the column total/ }));
+    await userEvent.selectOptions(dialog.getByLabelText("Put in a line"), "TAXABLE_SALES");
+    await userEvent.click(dialog.getByRole("button", { name: "Put + in the formula" }));
+    await userEvent.selectOptions(dialog.getByLabelText("Put in a line"), "NON_TAXABLE_SALES");
+    expect(dialog.getByLabelText(/^Formula/)).toHaveValue("TAXABLE_SALES + NON_TAXABLE_SALES");
+    await userEvent.click(dialog.getByRole("button", { name: "Add line" }));
+    await waitFor(() => expect(addStoreBookLine).toHaveBeenCalledWith(expect.objectContaining({
+      name: "Total merchandise", source: "formula", in_total: false,
+      formula: "TAXABLE_SALES + NON_TAXABLE_SALES",
+    })));
   });
 
   it("says why a line could not be added", async () => {
     addStoreBookLine.mockRejectedValue(
-      new ApiError(422, "There is already a line named 'EBT'.", {}),
+      new ApiError(422, "Total: no line has the code NOPE.", {}),
     );
-    renderPage("/account/chart-of-accounts?tab=lines");
-    await screen.findByRole("tab", { name: "Lines", selected: true });
-    await userEvent.type(screen.getByLabelText(/^Name/), "ebt");
-    await userEvent.click(screen.getByRole("button", { name: "Add line" }));
-    expect(await screen.findByText("There is already a line named 'EBT'.")).toBeInTheDocument();
+    const dialog = await openAdd();
+    await userEvent.type(dialog.getByLabelText(/^Name/), "Total");
+    await userEvent.click(dialog.getByRole("button", { name: "Add line" }));
+    expect(await dialog.findByText("Total: no line has the code NOPE.")).toBeInTheDocument();
   });
 
   it("hides and shows a line at once", async () => {
@@ -545,14 +582,14 @@ describe("Chart of accounts: the store's own lines", () => {
       expect(updateStoreBookLine).toHaveBeenCalledWith("cards", { hidden: false }));
   });
 
-  it("renames the store's own line; a built-in one has no such action", async () => {
+  it("edits the store's own line; a built-in one has no such action", async () => {
     fetchAccounts.mockResolvedValue(OWN);
     updateStoreBookLine.mockResolvedValue(OWN);
     renderPage("/account/chart-of-accounts?tab=lines");
     const club = within(
       (await screen.findByText("Club Citgo")).closest("li") as HTMLElement,
     );
-    await userEvent.click(club.getByRole("button", { name: "Rename" }));
+    await userEvent.click(club.getByRole("button", { name: "Edit" }));
     const dialog = await screen.findByRole("dialog");
     const box = within(dialog).getByLabelText(/^Name/);
     expect(box).toHaveValue("Club Citgo");
@@ -560,9 +597,31 @@ describe("Chart of accounts: the store's own lines", () => {
     await userEvent.type(box, "Club Citgo points");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
     await waitFor(() =>
-      expect(updateStoreBookLine).toHaveBeenCalledWith("line:7", { name: "Club Citgo points" }));
+      expect(updateStoreBookLine).toHaveBeenCalledWith("line:7", expect.objectContaining({
+        name: "Club Citgo points", code: undefined, source: "entry",
+      })));
+    expect(await screen.findByText("Club Citgo points saved.")).toBeInTheDocument();
     const lottery = within(screen.getByText("Lottery sales").closest("li") as HTMLElement);
-    expect(lottery.queryByRole("button", { name: "Rename" })).not.toBeInTheDocument();
+    expect(lottery.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+  });
+
+  it("marks a worked-out line and keeps a line a formula uses", async () => {
+    fetchAccounts.mockResolvedValue({
+      ...OWN,
+      lines: linesOf(OWN_LAYOUT, {
+        "line:7": {
+          in_use: false, source: "formula", formula: "CARDS * 2",
+          used_by: "Commission",
+        },
+      }),
+    });
+    renderPage("/account/chart-of-accounts?tab=lines");
+    const club = within(
+      (await screen.findByText("Club Citgo")).closest("li") as HTMLElement,
+    );
+    expect(club.getByText("Formula")).toBeInTheDocument();
+    // Unused, but a formula names it: no Delete.
+    expect(club.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
   });
 
   it("deletes only an unused line of the store's own, after asking", async () => {
@@ -570,7 +629,8 @@ describe("Chart of accounts: the store's own lines", () => {
     deleteStoreBookLine.mockResolvedValue(page());
     renderPage("/account/chart-of-accounts?tab=lines");
     // EBT holds something: no Delete, only hiding.
-    const ebt = within((await screen.findByText("EBT")).closest("li") as HTMLElement);
+    // Its name and its code are both "EBT".
+    const ebt = within((await screen.findAllByText("EBT"))[0].closest("li") as HTMLElement);
     expect(ebt.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
     const club = within(screen.getByText("Club Citgo").closest("li") as HTMLElement);
     await userEvent.click(club.getByRole("button", { name: "Delete" }));
