@@ -92,6 +92,12 @@ before changing it; the short version:
   (`lines.off_lines`). Only safe loan, refunds and discounts had a
   figure on the three days checked; the rest are read from the tag
   names, unproven.
+- **Under each box the register fills, its figure** (owner,
+  2026-12-11: no second column): `register_day.lines`
+  (`register_lines`, the same rules as `register_day`) names those
+  lines, and each shows the register's figure, 0.00 when it sent
+  nothing; every other line shows nothing under its box. The fuel book
+  shows 0 under its sold boxes the same way.
 - The figures were checked to the cent on three days of ONE store.
   Check a second store against its current back office before
   switching the flag on widely (`BACKLOG.md`).
