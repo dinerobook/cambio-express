@@ -421,8 +421,12 @@ and a tick. Once the box differs: the negative colour, a "not equal"
 mark and a "Use" button that takes the figure back. The mark is an
 `<svg role="img">` with a name ("Matches the register." / "Different
 from the register.") and the caption is the box's `aria-describedby`,
-so the meaning never rests on colour. $0.00 on both sides shows no
-caption. Empty boxes are filled when the day opens; a number a person
+so the meaning never rests on colour. Every line the machine fills
+shows its figure, "$0.00" when it sent nothing or 0 (then there is no
+"Use": nothing to take back); a line it never fills (Opening balance,
+Closing cash, a line of the store's own with no department on it)
+shows no caption (owner, 2026-12-11). The server names those lines
+(`register_day.lines`). No second column. Empty boxes are filled when the day opens; a number a person
 typed is never replaced, on the page or on the server
 (`api/Modules/StoreBook/CLAUDE.md`).
 

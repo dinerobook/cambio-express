@@ -30,7 +30,7 @@ from api.Modules.StoreBook.Services.type_lines import (
 from api.Modules.StoreBook.Services.register_day import (
     PROBLEM_DEPARTMENTS, PROBLEM_TAX_SPLIT, PROBLEM_WAITING,
     REGISTER_DAY_FLAG, RegisterDayNotReady, is_pending,
-    pull_register_day, register_day, register_day_enabled,
+    pull_register_day, register_day, register_day_enabled, register_lines,
 )
 from tests._app import db, db_session
 from tests.conftest import login_admin
@@ -642,3 +642,54 @@ def test_the_register_route_writes_an_audit_row(client, test_store_id):
         )
         assert row is not None
         assert "register's day close" in row.summary
+
+
+# ── Which lines the register fills (the day page's 0.00) ────
+
+
+def test_register_lines_are_what_the_register_fills(test_store_id):
+    """The day page shows the register's figure, 0.00 when nothing
+    came, under exactly these lines (owner, 2026-12-11); a line the
+    register never fills shows nothing."""
+    from api.Modules.StoreBook.Services.lines import add_line, update_line
+    with db_session():
+        _setup_departments(test_store_id)
+        own = add_line(
+            db.session, test_store_id, name="Car wash", column="sales",
+            user_id=None,
+        )
+        update_line(
+            db.session, test_store_id, "safe_loan", hidden=False, user_id=None,
+        )
+        update_line(
+            db.session, test_store_id, "gas_pos_cards", hidden=True,
+            user_id=None,
+        )
+        db.session.commit()
+        lines = set(register_lines(db.session, test_store_id))
+        types = {_line(test_store_id, kind) for kind in TYPE_EXPECTED}
+        own_key = f"line:{own.id}"
+    # The register's totals, its fuel line and a line per type in use.
+    assert {
+        "taxable_sales", "non_taxable_sales", "sales_tax", "fuel_amount",
+        "cards", "paid_out_purchases", "safe_loan",
+    } <= lines
+    assert types <= lines
+    # Never: what a person counts, a line of the store's own with no
+    # department on it, a line switched off (or off by default).
+    for key in (
+        "opening_balance", "closing_cash", own_key, "gas_pos_cards",
+        "refunds", "house_account",
+    ):
+        assert key not in lines, key
+
+
+def test_the_day_page_lists_the_register_lines(client, test_store_id):
+    _ready_store(test_store_id)
+    with db_session():
+        _flag_on(test_store_id)
+    tok = login_admin(client, test_store_id)
+    body = client.get(f"/api/v2/storebook/{DAY_ISO}", headers=_h(tok)).get_json()
+    lines = body["register_day"]["lines"]
+    assert "taxable_sales" in lines and "cards" in lines
+    assert "opening_balance" not in lines and "closing_cash" not in lines

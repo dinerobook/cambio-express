@@ -400,8 +400,8 @@ function GradeRow({
         <RegisterCaption
           register={line.register_gallons}
           typed={typedGallons}
-          text={line.register_gallons == null ? "" : t("fuel.gal", {
-            gallons: fmtQuantity(line.register_gallons),
+          text={t("fuel.gal", {
+            gallons: fmtQuantity(line.register_gallons ?? 0),
           })}
           readOnly={readOnly}
           onUse={() => onUseRegister("gallons_sold")}
@@ -412,8 +412,7 @@ function GradeRow({
           register={line.register_amount_cents == null
             ? null : line.register_amount_cents / 100}
           typed={typedAmount}
-          text={line.register_amount_cents == null
-            ? "" : fmtMoney2(line.register_amount_cents / 100)}
+          text={fmtMoney2((line.register_amount_cents ?? 0) / 100)}
           readOnly={readOnly}
           onUse={() => onUseRegister("amount_sold")}
         />
@@ -500,8 +499,8 @@ function OverShort({ line, large }: { line: FuelDayLine; large: number }) {
 }
 
 /** Under a sold box: the register's figure (shared with the daily
- *  book), matching or not, with "Use". Nothing when the register sent
- *  nothing. */
+ *  book), matching or not, with "Use". 0 when the register sent
+ *  nothing (owner, 2026-12-11), with no "Use": nothing to take. */
 function RegisterCaption({
   register, typed, text, readOnly, onUse,
 }: {
@@ -511,14 +510,15 @@ function RegisterCaption({
   readOnly: boolean;
   onUse: () => void;
 }) {
-  if (register == null) return null;
-  const differs = typed == null || Math.abs(typed - register) > 0.0005;
+  const differs = register == null
+    ? typed != null && Math.abs(typed) > 0.0005
+    : typed == null || Math.abs(typed - register) > 0.0005;
   return (
     <RegisterFigure
       className={styles.reg}
       value={text}
       differs={differs}
-      onUse={readOnly ? undefined : onUse}
+      onUse={readOnly || register == null ? undefined : onUse}
     />
   );
 }

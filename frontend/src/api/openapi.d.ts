@@ -17487,6 +17487,8 @@ export interface components {
         StoreBookRegisterDay: {
             /** Has Data */
             has_data: boolean;
+            /** Lines */
+            lines: string[];
             /** Pending */
             pending: boolean;
             /** Period End */
