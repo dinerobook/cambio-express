@@ -27,6 +27,7 @@ export const SEED_TYPES: DepartmentTypeInfo[] = SEED.map(
     id: i + 1, key, name, group_key, revenue_mode, commission_rate: null,
     allow_tax, default_track_inventory: inv, allow_negative_sales: neg,
     enable_margin: margin, sort_order: (i + 1) * 10, department_count: 0,
+    book_side: key === "lottery_cash" || key === "lotto_cash" ? "out" : "in",
   }),
 );
 

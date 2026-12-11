@@ -52,16 +52,12 @@ _MSB_DERIVED: dict[str, str] = {
     "check_payroll":      "payroll_check",
     "check_cashing_fees": "check_cashing_fees",
 }
-# The Store daily book's twin of each derived line, where it has one:
-# its "Paid out" box is cash out of the register, its "Paid by check"
-# box is checks written.
+# The retail Daily book's twin of each derived line, where it has one:
+# its "Purchases" box is the register's payouts. Since 2026-12-10 the
+# book keeps only the register's own lines (StoreBook Models), so the
+# rest of a store's money reaches the Retail P&L from its own lines.
 _STORE_DERIVED: dict[str, str] = {
     "cash_purchases":     "paid_out_purchases",
-    "check_purchases":    "check_paid_purchases",
-    "cash_expenses":      "paid_out_expenses",
-    "check_expenses":     "check_paid_expenses",
-    "check_payroll":      "check_paid_payroll",
-    "check_cashing_fees": "check_fees",
 }
 
 DAILY_DERIVED_FIELDS: dict[str, tuple[Source, ...]] = {

@@ -3,12 +3,13 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   createDepartment, deleteDepartment, updateDepartment, useDepartments,
-  useDepartmentTypes, type DepartmentTypeInfo,
-  type Department, type DepartmentType,
+  useDepartmentTypes, useMissingDepartmentNumbers, type Department,
+  type DepartmentType, type DepartmentTypeInfo, type MissingDepartmentNumber,
 } from "../api/dayclose";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
-import { fmtNumber } from "../lib/formatters";
+import { fmtMoney2, fmtNumber } from "../lib/formatters";
+import { formatDate } from "../lib/datetime";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import {
   Alert, Button, Checkbox, ConfirmDialog, DataTable, EmptyState, ErrorState, Field,
@@ -88,6 +89,9 @@ export default function DepartmentsManager() {
   const toast = useToast();
   const toastApiError = useApiErrorToast();
   const [adding, setAdding] = useState(false);
+  // "Set up" on a number the register sold under: the form opens with
+  // the number and the register's own name for it.
+  const [prefill, setPrefill] = useState<MissingDepartmentNumber | null>(null);
   const [editing, setEditing] = useState<Department | null>(null);
   const [seeding, setSeeding] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -100,6 +104,8 @@ export default function DepartmentsManager() {
     { key: "name", direction: "asc" },
   );
   const canEdit = canDo(EDIT_PERM);
+  const canAdd = canDo(ADD_PERM);
+  const missing = useMissingDepartmentNumbers(canAdd).data?.numbers ?? [];
   const all = departments.data?.departments;
 
   const rows = useMemo(() => {
@@ -252,6 +258,12 @@ export default function DepartmentsManager() {
         </div>
       }
     >
+      {missing.length > 0 && (
+        <MissingNumbers
+          numbers={missing}
+          onSetUp={(m) => { setPrefill(m); setAdding(true); }}
+        />
+      )}
       {departments.isLoading && <Loading />}
       {departments.isError && (
         <ErrorState
@@ -324,9 +336,12 @@ export default function DepartmentsManager() {
       <DepartmentModal
         open={adding || editing != null}
         existing={editing}
+        prefill={editing ? null : prefill}
         departments={all ?? []}
-        onClose={() => { setAdding(false); setEditing(null); }}
-        onDone={() => { setAdding(false); setEditing(null); refresh(); }}
+        onClose={() => { setAdding(false); setEditing(null); setPrefill(null); }}
+        onDone={() => {
+          setAdding(false); setEditing(null); setPrefill(null); refresh();
+        }}
       />
       <DepartmentImportModal
         open={importing}
@@ -354,11 +369,52 @@ export default function DepartmentsManager() {
   );
 }
 
+/** The numbers the register sold under that no department holds,
+ *  each with "Set up" (owner, 2026-12-10: a store adds a service later
+ *  without a phone call; the bell counts them, this lists them). */
+function MissingNumbers({ numbers, onSetUp }: {
+  numbers: MissingDepartmentNumber[];
+  onSetUp: (m: MissingDepartmentNumber) => void;
+}) {
+  useT(); // re-render on a language switch
+  return (
+    <div className={styles.missing} role="region" aria-label={t("dept.missing.title")}>
+      <div className={styles.missingHead}>
+        <strong>{t("dept.missing.title")}</strong>
+        <span className={styles.missingBody}>{t("dept.missing.body")}</span>
+      </div>
+      <ul className={styles.missingRows}>
+        {numbers.map((m) => (
+          <li key={m.code} className={styles.missingRow}>
+            <span className={styles.code}>{m.code}</span>
+            <span className={styles.missingName}>
+              {m.name || t("dept.missing.noName")}
+            </span>
+            <span className={styles.missingSold}>
+              {t("dept.missing.sold", {
+                amount: fmtMoney2(m.last_amount), day: formatDate(m.last_day),
+              })}
+            </span>
+            <Button
+              size="sm" perm={ADD_PERM}
+              aria-label={t("dept.missing.setUpOf", { code: m.code })}
+              onClick={() => onSetUp(m)}
+            >
+              {t("dept.missing.setUp")}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function DepartmentModal({
-  open, existing, departments, onClose, onDone,
+  open, existing, prefill, departments, onClose, onDone,
 }: {
   open: boolean;
   existing: Department | null;
+  prefill: MissingDepartmentNumber | null;
   departments: Department[];
   onClose: () => void;
   onDone: () => void;
@@ -374,8 +430,9 @@ function DepartmentModal({
         // Keyed remount resets the form per open/target — prefill
         // via initializers, no state-sync effect needed.
         <DepartmentForm
-          key={existing?.id ?? "new"}
+          key={existing?.id ?? `new-${prefill?.code ?? ""}`}
           existing={existing}
+          prefill={prefill}
           departments={departments}
           onClose={onClose}
           onDone={onDone}
@@ -456,16 +513,19 @@ function parseMoneyCents(text: string): number | null {
 }
 
 function DepartmentForm({
-  existing, departments, onClose, onDone,
+  existing, prefill = null, departments, onClose, onDone,
 }: {
   existing: Department | null;
+  prefill?: MissingDepartmentNumber | null;
   departments: Department[];
   onClose: () => void;
   onDone: () => void;
 }) {
   useT(); // re-render on a language switch
-  const [name, setName] = useState(existing?.name ?? "");
-  const [posText, setPosText] = useState(existing?.pos_codes.join(", ") ?? "");
+  const [name, setName] = useState(existing?.name ?? prefill?.name ?? "");
+  const [posText, setPosText] = useState(
+    existing?.pos_codes.join(", ") ?? prefill?.code ?? "",
+  );
   const [type, setType] = useState<DepartmentType>(existing?.department_type ?? "merchandise");
   // The type's rules (owner, 2026-12-10): what the form offers follows
   // the superadmin's list. Until it loads, everything is offered.

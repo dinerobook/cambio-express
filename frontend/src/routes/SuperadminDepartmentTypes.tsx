@@ -100,6 +100,7 @@ export default function SuperadminDepartmentTypes() {
           {r.default_track_inventory && <Pill tone="neutral">{t("dtype.inventory")}</Pill>}
           {r.allow_negative_sales && <Pill tone="neutral">{t("dtype.negative")}</Pill>}
           {r.enable_margin && <Pill tone="neutral">{t("dtype.margin")}</Pill>}
+          {r.book_side === "out" && <Pill tone="neutral">{t("dtype.side.out")}</Pill>}
         </span>
       ),
     },
@@ -190,6 +191,7 @@ function TypeModal({ row, types, onClose, onSaved }: {
   const [inventory, setInventory] = useState(row?.default_track_inventory ?? false);
   const [negative, setNegative] = useState(row?.allow_negative_sales ?? false);
   const [margin, setMargin] = useState(row?.enable_margin ?? false);
+  const [side, setSide] = useState<"in" | "out">(row?.book_side ?? "in");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
@@ -211,6 +213,7 @@ function TypeModal({ row, types, onClose, onSaved }: {
       commission_rate: mode === "commission_only" && pct != null ? Number((pct / 100).toFixed(6)) : (row ? 0 : null),
       allow_tax: allowTax, default_track_inventory: inventory,
       allow_negative_sales: negative, enable_margin: margin,
+      book_side: side,
     };
     try {
       if (row) {
@@ -248,6 +251,13 @@ function TypeModal({ row, types, onClose, onSaved }: {
           <Select value={mode} disabled={busy}
             onChange={(e) => setMode(e.target.value as RevenueMode)}>
             {MODES.map((m) => <option key={m.key} value={m.key}>{t(m.label)}</option>)}
+          </Select>
+        </Field>
+        <Field label={t("dtype.side")} hint={t("dtype.sideHint")}>
+          <Select value={side} disabled={busy}
+            onChange={(e) => setSide(e.target.value as "in" | "out")}>
+            <option value="in">{t("dtype.side.in")}</option>
+            <option value="out">{t("dtype.side.out")}</option>
           </Select>
         </Field>
         {mode === "commission_only" && (

@@ -9,16 +9,21 @@ stores show different sets). So, per store:
   other, counts in its column, and a department can be put on it on
   the Chart of accounts page (Sales and Tenders lines only, like the
   built-in ones).
-* **Hide a line** it does not use, built-in or its own. A hidden line
-  still counts, and a day that holds money or a register figure on it
-  still shows it: hiding clears an empty box off the page, it never
-  hides money.
+* **Switch a line off** it does not use, built-in or its own. A day
+  that holds money or a register figure on it still shows it: hiding
+  clears an empty box off the page, it never hides money. The
+  register never fills a built-in line that is off (the store's
+  choice, like a report unticked on the register); a line of the
+  store's own still takes the departments put on it.
+* Built-in lines (``FIELD_GROUPS``): Opening balance and Closing cash
+  are always on, the register's extra day close lines start off
+  (``DEFAULT_OFF_FIELDS``), every other line starts on.
 * **Rename** its own line, and **delete** one that nothing uses yet
   (no money on any day, no register figure, no department on it).
   Anything else is hidden instead, so no figure loses its line.
 
-No row = the built-in sheet exactly as it was. Rows live in
-``StoreBookLine`` (``Models``).
+No row = a built-in line's default. Rows live in ``StoreBookLine``
+(``Models``); a line made for a department type is ``type_lines``.
 """
 from __future__ import annotations
 
@@ -28,10 +33,11 @@ from typing import Any
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from api.Modules.DayClose.Models import Department
 from api.Modules.StoreBook.Models import (
-    FIELD_COLUMN, FIELD_GROUPS, StoreBookAccount, StoreBookLine,
-    StoreDailyEntry, StoreDailyEntryOriginal, StoreDailyLineValue,
-    line_id_of, line_key,
+    ALWAYS_ON_FIELDS, DEFAULT_OFF_FIELDS, FIELD_COLUMN, FIELD_GROUPS,
+    NOT_IN_TOTAL_FIELDS, StoreBookAccount, StoreBookLine, StoreDailyEntry,
+    StoreDailyEntryOriginal, StoreDailyLineValue, line_id_of, line_key,
 )
 from api.Modules.StoreBook.Services import StoreBookError, get_cents
 
@@ -59,13 +65,22 @@ def own_lines(db: Session, store_id: int) -> list[StoreBookLine]:
     )
 
 
-def hidden_builtins(db: Session, store_id: int) -> set[str]:
-    return {
-        str(k) for (k,) in db.query(StoreBookLine.builtin_key).filter(
+def off_lines(db: Session, store_id: int) -> set[str]:
+    """The built-in lines this store has off: its own choice, else
+    the line's default (``DEFAULT_OFF_FIELDS``)."""
+    chosen = {
+        str(k): bool(h) for k, h in db.query(
+            StoreBookLine.builtin_key, StoreBookLine.hidden,
+        ).filter(
             StoreBookLine.store_id == store_id,
             StoreBookLine.builtin_key.isnot(None),
-            StoreBookLine.hidden.is_(True),
         )
+        if str(k) in FIELD_COLUMN
+    }
+    return {
+        key for key in FIELD_COLUMN
+        if key not in ALWAYS_ON_FIELDS
+        and chosen.get(key, key in DEFAULT_OFF_FIELDS)
     }
 
 
@@ -87,7 +102,7 @@ def layout_for(
     hidden line is kept for a day that holds something on it, and
     always with ``include_hidden`` (the setup page names every line).
     """
-    hidden = hidden_builtins(db, store_id)
+    hidden = off_lines(db, store_id)
     own = own_lines(db, store_id)
     layout: list[dict[str, Any]] = []
     for column in FIELD_GROUPS:
@@ -112,7 +127,10 @@ def layout_for(
                 "key": OWN_SECTION_KEY, "label": OWN_SECTION_LABEL,
                 "fields": mine,
             })
-        layout.append({**column, "sections": sections})
+        # Deposit & balance has no built-in line: it shows only with a
+        # line of the store's own in it.
+        if sections or column["column"] != "deposit":
+            layout.append({**column, "sections": sections})
     return layout
 
 
@@ -149,13 +167,23 @@ def _in_use(db: Session, store_id: int, line: StoreBookLine) -> bool:
             StoreBookAccount.line == key,
         ).scalar()
     )
-    return bool(money or figures or departments)
+    # Departments that land on it by their type.
+    typed = (
+        db.query(func.count(Department.id))
+        .filter(
+            Department.store_id == store_id,
+            Department.department_type == line.type_key,
+            Department.is_active.is_(True),
+        ).scalar()
+        if line.type_key else 0
+    )
+    return bool(money or figures or departments or typed)
 
 
 def lines_overview(db: Session, store_id: int) -> list[dict[str, Any]]:
     """Every line of the sheet for the setup page, in sheet order:
     built-in ones, then the store's own at the end of each column."""
-    hidden = hidden_builtins(db, store_id)
+    hidden = off_lines(db, store_id)
     own = own_lines(db, store_id)
     out: list[dict[str, Any]] = []
     for column in FIELD_GROUPS:
@@ -166,6 +194,9 @@ def lines_overview(db: Session, store_id: int) -> list[dict[str, Any]]:
                     "section": section["key"], "column": column["column"],
                     "custom": False, "hidden": field["key"] in hidden,
                     "in_use": True,
+                    "always_on": field["key"] in ALWAYS_ON_FIELDS,
+                    "in_total": field["key"] not in NOT_IN_TOTAL_FIELDS,
+                    "type_key": None,
                 })
         for line in own:
             if line.column == column["column"]:
@@ -175,6 +206,8 @@ def lines_overview(db: Session, store_id: int) -> list[dict[str, Any]]:
                     "column": column["column"], "custom": True,
                     "hidden": bool(line.hidden),
                     "in_use": _in_use(db, store_id, line),
+                    "always_on": False, "in_total": True,
+                    "type_key": line.type_key,
                 })
     return out
 
@@ -242,27 +275,30 @@ def update_line(
             raise StoreBookError("A built-in line keeps its name.")
         if hidden is None:
             return ""
+        if hidden and key in ALWAYS_ON_FIELDS:
+            raise StoreBookError("This line is always on.")
         row = (
             db.query(StoreBookLine)
             .filter_by(store_id=store_id, builtin_key=key).first()
         )
-        before = bool(row.hidden) if row is not None else False
+        default = key in DEFAULT_OFF_FIELDS
+        before = bool(row.hidden) if row is not None else default
         if hidden == before:
             return ""
-        if hidden:
-            if row is None:
-                db.add(StoreBookLine(
-                    store_id=store_id, builtin_key=key, hidden=True,
-                    updated_by=user_id,
-                ))
-            else:
-                row.hidden = True
-                row.updated_by = user_id
-        elif row is not None:
-            # Shown is the default: no row.
-            db.delete(row)
+        if hidden == default:
+            # The default is no row.
+            if row is not None:
+                db.delete(row)
+        elif row is None:
+            db.add(StoreBookLine(
+                store_id=store_id, builtin_key=key, hidden=hidden,
+                updated_by=user_id,
+            ))
+        else:
+            row.hidden = hidden
+            row.updated_by = user_id
         db.flush()
-        return f"{key}: {'hidden' if hidden else 'shown'}"
+        return f"{key}: {'off' if hidden else 'on'}"
 
     line = _own_line(db, store_id, key)
     changes: list[str] = []
@@ -303,6 +339,6 @@ def delete_line(db: Session, store_id: int, key: str) -> str:
 
 __all__ = [
     "COLUMNS", "LineNotFound", "OWN_SECTION_KEY", "add_line", "delete_line",
-    "hidden_builtins", "layout_for", "lines_overview", "own_lines",
+    "layout_for", "lines_overview", "off_lines", "own_lines",
     "own_values", "update_line",
 ]

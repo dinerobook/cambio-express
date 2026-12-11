@@ -280,6 +280,7 @@ def create_department(
     db.flush()
     if pos_codes:
         _set_pos_codes(db, store_id, dept, pos_codes)
+    _ensure_book_line(db, store_id, typ.key)
     return dept
 
 
@@ -337,7 +338,15 @@ def update_department(
     if pos_codes is not None:
         _set_pos_codes(db, store_id, dept, pos_codes)
     db.flush()
+    _ensure_book_line(db, store_id, typ.key)
     return dept
+
+
+def _ensure_book_line(db: Session, store_id: int, type_key: str) -> None:
+    """The store's Daily book line for this department type, made by
+    its first department (StoreBook ``type_lines``)."""
+    from api.Modules.StoreBook.Services.type_lines import ensure_type_line
+    ensure_type_line(db, store_id, type_key)
 
 
 def delete_department(

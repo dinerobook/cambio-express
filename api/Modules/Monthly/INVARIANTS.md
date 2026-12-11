@@ -131,12 +131,16 @@ the MSB daily book (`msb_daily_report`) and the Store daily book
 | `MonthlyFinancial` field | MSB `DailyReport` | Store `StoreDailyEntry` |
 |---|---|---|
 | `cash_purchases`     | `cash_purchases`     | `paid_out_purchases` |
-| `check_purchases`    | `check_purchases`    | `check_paid_purchases` |
-| `cash_expenses`      | `cash_expense` (singular — historic) | `paid_out_expenses` |
-| `check_expenses`     | `check_expense`      | `check_paid_expenses` |
+| `check_purchases`    | `check_purchases`    | — |
+| `cash_expenses`      | `cash_expense` (singular — historic) | — |
+| `check_expenses`     | `check_expense`      | — |
 | `cash_payroll`       | `payroll_expense`    | — |
-| `check_payroll`      | `payroll_check` (skips the daily book's totals by design) | `check_paid_payroll` |
-| `check_cashing_fees` | `check_cashing_fees` | `check_fees` |
+| `check_payroll`      | `payroll_check` (skips the daily book's totals by design) | — |
+| `check_cashing_fees` | `check_cashing_fees` | — |
+
+Since 2026-12-10 the retail Daily book keeps only the register's own
+lines (`StoreBook/CLAUDE.md`), so Purchases is its one derived line;
+a store's own lines reach the Retail P&L (phase 5), not this one.
 
 **These fields are NOT writable via the monthly PUT.** If you try
 to PUT them, the schema's `extra="forbid"` rejects with HTTP 422 —

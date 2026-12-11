@@ -86,7 +86,7 @@ def _create_vendor(client, h):
 
 def _patch_storebook(client, h):
     return client.patch("/api/v2/storebook/2026-08-02", headers=h, json={
-        "values": {"money_order": 1_000},
+        "values": {"taxable_sales": 1_000},
     })
 
 

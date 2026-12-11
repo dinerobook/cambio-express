@@ -158,6 +158,13 @@
   overflow-wrap: anywhere;
 }
 
+/* "Not in the total": a line shown only for information. */
+.rowNote {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--db-text-muted);
+}
+
 .rowInputs {
   display: flex;
   justify-content: flex-end;
@@ -172,22 +179,13 @@
   min-width: 0;
 }
 
-/* The "#" / gallons companion beside the money box. */
-.countBox,
+/* The gallons box beside the fuel amount. */
 .gallonsBox {
   flex: 0 0 auto;
   min-width: 0;
-}
-
-.countBox {
-  width: 4.5rem;
-}
-
-.gallonsBox {
   width: 6.25rem;
 }
 
-.countBox input,
 .gallonsBox input {
   text-align: right;
   font-family: var(--db-font-mono);

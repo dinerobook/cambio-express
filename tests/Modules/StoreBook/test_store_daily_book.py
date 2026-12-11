@@ -9,8 +9,9 @@ from datetime import date
 import pytest
 
 from api.Modules.StoreBook.Models import (
-    COUNT_FIELDS, FIELD_COLUMN, FIELD_GROUPS, MONEY_FIELDS,
-    StoreDailyEntry,
+    ALWAYS_ON_FIELDS, COUNT_FIELDS, DEFAULT_OFF_FIELDS, FIELD_COLUMN,
+    FIELD_GROUPS, MONEY_FIELDS, NOT_IN_TOTAL_FIELDS, RETIRED_COUNT_FIELDS,
+    RETIRED_FIELDS, StoreDailyEntry,
 )
 from api.Modules.StoreBook.Services import (
     DayLockedError, StoreBookError, apply_import, column_totals,
@@ -49,6 +50,31 @@ def test_field_keys_are_unique_across_the_sheet():
     assert not set(MONEY_FIELDS) & set(COUNT_FIELDS)
 
 
+def test_the_sheet_keeps_only_the_registers_own_lines():
+    """Owner, 2026-12-10: only what the register's day close fills,
+    plus Opening balance and Closing cash; the register's other day
+    close figures start off."""
+    assert set(MONEY_FIELDS) == {
+        "opening_balance", "taxable_sales", "non_taxable_sales",
+        "sales_tax", "fuel_amount", "pay_ins", "safe_loan", "refunds",
+        "discounts", "store_coupons", "closing_cash", "cards",
+        "gas_pos_cards", "house_account", "paid_out_purchases",
+        "safe_drop",
+    }
+    assert COUNT_FIELDS == ("fuel_gallons",)
+    assert ALWAYS_ON_FIELDS == {"opening_balance", "closing_cash"}
+    assert DEFAULT_OFF_FIELDS == {
+        "pay_ins", "safe_loan", "refunds", "discounts", "store_coupons",
+        "house_account", "safe_drop",
+    }
+    assert NOT_IN_TOTAL_FIELDS == {"refunds", "discounts", "store_coupons"}
+    assert not set(RETIRED_FIELDS) & set(MONEY_FIELDS)
+    assert not set(RETIRED_COUNT_FIELDS) & set(COUNT_FIELDS)
+    # The retired columns are no longer mapped.
+    for key in RETIRED_FIELDS:
+        assert not hasattr(StoreDailyEntry, f"{key}_cents"), key
+
+
 def test_every_field_belongs_to_exactly_one_column():
     for key in MONEY_FIELDS:
         assert FIELD_COLUMN[key] in ("sales", "tenders", "deposit")
@@ -67,10 +93,10 @@ def test_over_short_is_tenders_minus_sales():
         sid = _store("sdb-balance")
         e = get_or_create_entry(db.session, sid, DAY)
         update_entry(db.session, e, {
-            "gross_sales": 2_064_771,   # the whole sales column
+            "taxable_sales": 2_064_771,   # the whole sales column
             "cards": 1_208_534,
             "closing_cash": 780_900,
-            "lotto_paid_out": 54_800,
+            "safe_drop": 54_800,
             "paid_out_purchases": 23_000,
         })
         totals = column_totals(e)
@@ -84,7 +110,7 @@ def test_over_short_is_negative_when_short():
         sid = _store("sdb-short")
         e = get_or_create_entry(db.session, sid, DAY)
         update_entry(db.session, e, {
-            "gross_sales": 100_000, "closing_cash": 99_000,
+            "taxable_sales": 100_000, "closing_cash": 99_000,
         })
         assert over_short_cents(e) == -1_000
 
@@ -101,16 +127,33 @@ def test_empty_day_balances_at_zero():
 def test_column_totals_count_each_field_once():
     """Set every money field to $1 — each column total must equal
     its own field count exactly, catching a field summed twice or
-    into the wrong column."""
+    into the wrong column. Refunds, discounts and coupons are shown
+    only: never counted."""
     from collections import Counter
     with db_session():
         sid = _store("sdb-once")
         e = get_or_create_entry(db.session, sid, DAY)
         update_entry(db.session, e, {k: 100 for k in MONEY_FIELDS})
-        expected = Counter(FIELD_COLUMN.values())
+        expected = Counter(
+            column for key, column in FIELD_COLUMN.items()
+            if key not in NOT_IN_TOTAL_FIELDS
+        )
         totals = column_totals(e)
         for column, n in expected.items():
             assert totals[column] == n * 100, column
+
+
+def test_refunds_discounts_and_coupons_are_never_in_a_total():
+    """They are already taken off Taxable / Non tax: adding them to a
+    column would count the same money twice."""
+    with db_session():
+        sid = _store("sdb-info")
+        e = get_or_create_entry(db.session, sid, DAY)
+        update_entry(db.session, e, {
+            "refunds": 399, "discounts": 384, "store_coupons": 100,
+        })
+        assert column_totals(e) == {"sales": 0, "tenders": 0, "deposit": 0}
+        assert over_short_cents(e) == 0
 
 
 # ── Locking ─────────────────────────────────────────────────
@@ -122,7 +165,7 @@ def test_locked_day_rejects_operator_edits():
         e = get_or_create_entry(db.session, sid, DAY)
         set_lock(db.session, e, locked=True, user_id=None)
         with pytest.raises(DayLockedError):
-            update_entry(db.session, e, {"gross_sales": 500})
+            update_entry(db.session, e, {"taxable_sales": 500})
 
 
 def test_unlock_restores_editing():
@@ -131,8 +174,8 @@ def test_unlock_restores_editing():
         e = get_or_create_entry(db.session, sid, DAY)
         set_lock(db.session, e, locked=True, user_id=None)
         set_lock(db.session, e, locked=False, user_id=None)
-        update_entry(db.session, e, {"gross_sales": 500})
-        assert e.gross_sales_cents == 500
+        update_entry(db.session, e, {"taxable_sales": 500})
+        assert e.taxable_sales_cents == 500
 
 
 def test_import_still_lands_on_a_locked_day():
@@ -144,8 +187,8 @@ def test_import_still_lands_on_a_locked_day():
         sid = _store("sdb-lockimport")
         e = get_or_create_entry(db.session, sid, DAY)
         set_lock(db.session, e, locked=True, user_id=None)
-        apply_import(db.session, e, {"gross_sales": 9_999}, source="gilbarco")
-        assert e.gross_sales_cents == 9_999
+        apply_import(db.session, e, {"taxable_sales": 9_999}, source="gilbarco")
+        assert e.taxable_sales_cents == 9_999
 
 
 # ── Imported values vs operator edits ───────────────────────
@@ -156,10 +199,10 @@ def test_import_records_the_original_and_fills_the_field():
         sid = _store("sdb-import")
         e = get_or_create_entry(db.session, sid, DAY)
         apply_import(
-            db.session, e, {"lottery_sales": 24_900}, source="gilbarco",
+            db.session, e, {"sales_tax": 24_900}, source="gilbarco",
         )
-        assert e.lottery_sales_cents == 24_900
-        assert originals_for(e) == {"lottery_sales": 24_900}
+        assert e.sales_tax_cents == 24_900
+        assert originals_for(e) == {"sales_tax": 24_900}
 
 
 def test_operator_edit_survives_a_re_import():
@@ -170,17 +213,17 @@ def test_operator_edit_survives_a_re_import():
         sid = _store("sdb-override")
         e = get_or_create_entry(db.session, sid, DAY)
         apply_import(
-            db.session, e, {"lottery_sales": 24_900}, source="gilbarco",
+            db.session, e, {"sales_tax": 24_900}, source="gilbarco",
         )
-        update_entry(db.session, e, {"lottery_sales": 41_700})
+        update_entry(db.session, e, {"sales_tax": 41_700})
 
         apply_import(
-            db.session, e, {"lottery_sales": 24_900}, source="gilbarco",
+            db.session, e, {"sales_tax": 24_900}, source="gilbarco",
         )
         # Operator's number stands...
-        assert e.lottery_sales_cents == 41_700
+        assert e.sales_tax_cents == 41_700
         # ...and the register's is still on record beside it.
-        assert originals_for(e)["lottery_sales"] == 24_900
+        assert originals_for(e)["sales_tax"] == 24_900
 
 
 def test_untouched_field_follows_a_re_import():
@@ -189,9 +232,9 @@ def test_untouched_field_follows_a_re_import():
     with db_session():
         sid = _store("sdb-follow")
         e = get_or_create_entry(db.session, sid, DAY)
-        apply_import(db.session, e, {"gross_sales": 1_000}, source="gilbarco")
-        apply_import(db.session, e, {"gross_sales": 2_000}, source="gilbarco")
-        assert e.gross_sales_cents == 2_000
+        apply_import(db.session, e, {"taxable_sales": 1_000}, source="gilbarco")
+        apply_import(db.session, e, {"taxable_sales": 2_000}, source="gilbarco")
+        assert e.taxable_sales_cents == 2_000
 
 
 def test_restore_original_takes_the_register_number_back():
@@ -199,11 +242,11 @@ def test_restore_original_takes_the_register_number_back():
         sid = _store("sdb-restore")
         e = get_or_create_entry(db.session, sid, DAY)
         apply_import(
-            db.session, e, {"lottery_sales": 24_900}, source="gilbarco",
+            db.session, e, {"sales_tax": 24_900}, source="gilbarco",
         )
-        update_entry(db.session, e, {"lottery_sales": 41_700})
-        restore_original(db.session, e, "lottery_sales")
-        assert e.lottery_sales_cents == 24_900
+        update_entry(db.session, e, {"sales_tax": 41_700})
+        restore_original(db.session, e, "sales_tax")
+        assert e.sales_tax_cents == 24_900
 
 
 def test_restore_needs_an_imported_value():
@@ -211,7 +254,7 @@ def test_restore_needs_an_imported_value():
         sid = _store("sdb-norestore")
         e = get_or_create_entry(db.session, sid, DAY)
         with pytest.raises(StoreBookError):
-            restore_original(db.session, e, "gross_sales")
+            restore_original(db.session, e, "taxable_sales")
 
 
 # ── Unknown fields ──────────────────────────────────────────
@@ -245,10 +288,10 @@ def test_month_summary_lists_days_with_totals_and_lock_state():
     with db_session():
         sid = _store("sdb-month")
         e1 = get_or_create_entry(db.session, sid, date(2026, 8, 2))
-        update_entry(db.session, e1, {"gross_sales": 196_300})
+        update_entry(db.session, e1, {"taxable_sales": 196_300})
         set_lock(db.session, e1, locked=True, user_id=None)
         e2 = get_or_create_entry(db.session, sid, date(2026, 8, 5))
-        update_entry(db.session, e2, {"gross_sales": 50_000})
+        update_entry(db.session, e2, {"taxable_sales": 50_000})
         # A day in another month must not appear.
         get_or_create_entry(db.session, sid, date(2026, 9, 1))
         db.session.commit()
@@ -266,7 +309,7 @@ def test_month_summary_isolates_stores():
         theirs = _store("sdb-theirs")
         update_entry(
             db.session, get_or_create_entry(db.session, theirs, DAY),
-            {"gross_sales": 999_999},
+            {"taxable_sales": 999_999},
         )
         db.session.commit()
         assert month_summary(db.session, mine, 2026, 8) == []

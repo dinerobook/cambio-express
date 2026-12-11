@@ -113,6 +113,7 @@ function linesOf(layout: typeof LAYOUT, over: Record<string, Record<string, unkn
     section.fields.map((f) => ({
       key: f.key, name: f.label, section: section.key, column: column.column,
       custom: section.key === "store_lines", hidden: false, in_use: true,
+      always_on: false, in_total: true, type_key: null,
       ...over[f.key],
     }))));
 }
@@ -463,7 +464,7 @@ describe("Chart of accounts: the store's own lines", () => {
     const select = (await row("Grocery"))
       .getByLabelText("Daily book line for Grocery");
     expect(select).toHaveValue("cards");
-    expect(within(select).getByRole("option", { name: "Cards (hidden)" })).toBeInTheDocument();
+    expect(within(select).getByRole("option", { name: "Cards (off)" })).toBeInTheDocument();
   });
 
   it("opens the Lines tab from the address and lists every line by column", async () => {
@@ -473,12 +474,34 @@ describe("Chart of accounts: the store's own lines", () => {
     expect(screen.getByText("Club Citgo")).toBeInTheDocument();
     expect(screen.getAllByText("Yours")).toHaveLength(2);
     // Cards is hidden: marked, and its switch off.
-    expect(screen.getByRole("switch", { name: "Show Cards on the daily book" }))
+    expect(screen.getByRole("switch", { name: "Cards on the daily book" }))
       .not.toBeChecked();
-    expect(screen.getByText("Hidden")).toBeInTheDocument();
+    expect(screen.getByText("Off")).toBeInTheDocument();
     // Tenders: four lines plus EBT, Cards hidden. Sales: seven plus Club Citgo.
-    expect(screen.getByText("4 of 5 shown")).toBeInTheDocument();
-    expect(screen.getByText("8 of 8 shown")).toBeInTheDocument();
+    expect(screen.getByText("4 of 5 on")).toBeInTheDocument();
+    expect(screen.getByText("8 of 8 on")).toBeInTheDocument();
+  });
+
+  it("marks the lines a store cannot switch off, the ones out of the total and a type's line", async () => {
+    fetchAccounts.mockResolvedValue({
+      ...OWN,
+      lines: linesOf(OWN_LAYOUT, {
+        "line:7": { in_use: true, type_key: "lottery_cash" },
+        "taxable_sales": { always_on: true },
+        "sales_tax": { in_total: false },
+      }),
+    });
+    renderPage("/account/chart-of-accounts?tab=lines");
+    expect(await screen.findByText("For Lottery paid out")).toBeInTheDocument();
+    // A type's line is not tagged as typed by hand.
+    expect(screen.getAllByText("Yours")).toHaveLength(1);
+    expect(screen.getByText("Always on")).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Taxable on the daily book" }))
+      .not.toBeInTheDocument();
+    expect(screen.getByText("Not in the total")).toBeInTheDocument();
+    // Deposit & balance has no line: it is still offered, and says so.
+    expect(screen.getByText("No lines in this column yet.")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Deposit & balance" })).toBeInTheDocument();
   });
 
   it("adds a line with its name and column", async () => {
@@ -511,13 +534,13 @@ describe("Chart of accounts: the store's own lines", () => {
     updateStoreBookLine.mockResolvedValue(OWN);
     renderPage("/account/chart-of-accounts?tab=lines");
     await userEvent.click(await screen.findByRole("switch", {
-      name: "Show Lottery sales on the daily book",
+      name: "Lottery sales on the daily book",
     }));
     await waitFor(() =>
       expect(updateStoreBookLine).toHaveBeenCalledWith("lottery_sales", { hidden: true }));
-    expect(await screen.findByText("Lottery sales is hidden from the daily book."))
+    expect(await screen.findByText("Lottery sales is off the daily book."))
       .toBeInTheDocument();
-    await userEvent.click(screen.getByRole("switch", { name: "Show Cards on the daily book" }));
+    await userEvent.click(screen.getByRole("switch", { name: "Cards on the daily book" }));
     await waitFor(() =>
       expect(updateStoreBookLine).toHaveBeenCalledWith("cards", { hidden: false }));
   });

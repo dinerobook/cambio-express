@@ -3,6 +3,7 @@
 Mounts at `/api/v2/dayclose/*`:
 
   GET    /departments              list departments (?include_inactive=1)
+  GET    /departments/missing      register numbers no department holds
   POST   /departments              create department
   PUT    /departments/{id}         rename / reorder, and the setup
                                    fields (type, taxable, min age,
@@ -35,7 +36,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
 from api.Core.Audit import audit_operator
-from api.Core.Clock import parse_iso_day
+from api.Core.Clock import parse_iso_day, store_local_today
 from api.Core.Database import get_db
 from api.Core.Money import to_dollars
 from api.Core.Responses import OkResponse
@@ -56,6 +57,8 @@ from api.Modules.DayClose.Requests import (
     DepartmentImportRequest,
     DepartmentImportResponse,
     DepartmentListResponse,
+    MissingDepartmentNumber,
+    MissingDepartmentNumbersResponse,
     DepartmentResponse,
     DepartmentRow,
     DepartmentSaleRow,
@@ -136,6 +139,7 @@ def type_row(t: Any, department_count: int = 0) -> DepartmentTypeRow:
         default_track_inventory=bool(t.default_track_inventory),
         allow_negative_sales=bool(t.allow_negative_sales),
         enable_margin=bool(t.enable_margin),
+        book_side="out" if t.book_side == "out" else "in",
         sort_order=int(t.sort_order or 0),
         department_count=int(department_count),
     )
@@ -210,6 +214,32 @@ def list_departments_route(
             db, sid, include_inactive=include_inactive,
         )],
     )
+
+
+@router.get(
+    "/departments/missing", response_model=MissingDepartmentNumbersResponse,
+)
+def missing_department_numbers_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> MissingDepartmentNumbersResponse:
+    """The department numbers the register sold under in the last 30
+    days that no department holds (the bell's "not set up" item), with
+    the register's own name for each, for "Set up". Same box as the
+    bell: Add on departments."""
+    from api.Modules.DayClose.Services.missing_numbers import missing_numbers
+
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "departments", "create")
+    return MissingDepartmentNumbersResponse(numbers=[
+        MissingDepartmentNumber(
+            code=m.code, name=m.name,
+            first_day=m.first_day.isoformat(),
+            last_day=m.last_day.isoformat(),
+            last_amount=to_dollars(m.last_amount_cents),
+        )
+        for m in missing_numbers(db, sid, store_local_today(db, sid))
+    ])
 
 
 @router.post("/departments", response_model=DepartmentResponse, status_code=201)

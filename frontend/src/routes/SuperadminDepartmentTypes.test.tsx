@@ -63,13 +63,14 @@ describe("SuperadminDepartmentTypes", () => {
     await userEvent.selectOptions(within(dialog).getByLabelText(/^Group/), "services");
     await userEvent.selectOptions(within(dialog).getByLabelText(/^How sales count/), "commission_only");
     await userEvent.type(within(dialog).getByLabelText(/^Commission/), "6");
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^Daily book column/), "out");
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "May be taxed" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(callsTo(calls, "POST /api/v2/superadmin/department-types")).toHaveLength(1));
     expect(callsTo(calls, "POST /api/v2/superadmin/department-types")[0].body).toEqual({
       name: "Car wash", group_key: "services", revenue_mode: "commission_only",
       commission_rate: 0.06, allow_tax: false, default_track_inventory: false,
-      allow_negative_sales: false, enable_margin: false,
+      allow_negative_sales: false, enable_margin: false, book_side: "out",
     });
   });
 

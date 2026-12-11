@@ -55,6 +55,7 @@ const FIXED_SOURCE: Record<string, MessageKey> = {
   payment_types: "coa.fixed.payment_types",
   pay_at_pump: "coa.fixed.pay_at_pump",
   payouts: "coa.fixed.payouts",
+  day_close: "coa.fixed.day_close",
 };
 
 const PROBLEM: Record<string, MessageKey> = {

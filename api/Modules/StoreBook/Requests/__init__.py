@@ -17,11 +17,14 @@ class StoreBookFieldSpec(BaseModel):
 
     key: str
     label: str
-    # Paired "# / $" inputs: the integer companion beside the money
-    # box (money orders, transfers, bill pay, coupons, ATM).
-    count_field: str | None = None
     # Fuel carries gallons beside the amount.
     gallons_field: str | None = None
+    # Never switched off (Opening balance, Closing cash).
+    always_on: bool = False
+    # Off until the store switches it on.
+    default_off: bool = False
+    # False: shown, never added into the column total.
+    in_total: bool = True
 
 
 class StoreBookSectionSpec(BaseModel):
@@ -201,7 +204,7 @@ class StoreBookAccountFixed(BaseModel):
     line: str
     source: Literal[
         "tax_report_taxed", "tax_report_untaxed", "tax_collected",
-        "payment_types", "pay_at_pump", "payouts",
+        "payment_types", "pay_at_pump", "payouts", "day_close",
     ]
     detail: str
 
@@ -224,9 +227,12 @@ class StoreBookLineRow(BaseModel):
     `key` is a built-in line's key or `line:<id>` for one the store
     added (`custom`). `section` is the sheet section it sits in
     (`store_lines` for the store's own). A hidden line is off the day
-    page unless a day holds money or a register figure on it.
+    page unless a day holds money or a register figure on it, and the
+    register never fills a built-in line that is off.
     `in_use` says whether the store's own line can still be deleted
-    (always true for a built-in one).
+    (always true for a built-in one). `always_on`: it cannot be
+    switched off. `in_total` false: shown, never added into its
+    column. `type_key`: the department type the line was made for.
     """
     model_config = ConfigDict(extra="forbid")
 
@@ -237,6 +243,9 @@ class StoreBookLineRow(BaseModel):
     custom: bool
     hidden: bool
     in_use: bool
+    always_on: bool
+    in_total: bool
+    type_key: str | None
 
 
 class StoreBookAccountsResponse(BaseModel):

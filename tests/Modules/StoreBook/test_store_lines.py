@@ -12,19 +12,19 @@ import pytest
 from api.Modules.DayClose.Models import Department
 from api.Modules.PosImport.Models import PosMerchandiseCodeMovement
 from api.Modules.StoreBook.Models import (
-    FIELD_GROUPS, StoreBookLine, StoreDailyEntry, StoreDailyLineValue,
-    line_key,
+    DEFAULT_OFF_FIELDS, FIELD_GROUPS, StoreBookLine, StoreDailyEntry,
+    StoreDailyLineValue, line_key,
 )
 from api.Modules.StoreBook.Services import (
-    StoreBookError, column_totals, get_or_create_entry, month_summary,
-    originals_for, restore_original, update_entry,
+    StoreBookError, column_totals, get_cents, get_or_create_entry,
+    month_summary, originals_for, restore_original, update_entry,
 )
 from api.Modules.StoreBook.Services.accounts import (
     ADD, SUBTRACT, overview, save_changes, store_targets,
 )
 from api.Modules.StoreBook.Services.lines import (
     LineNotFound, OWN_SECTION_KEY, add_line, delete_line, layout_for,
-    lines_overview, update_line,
+    lines_overview, off_lines, update_line,
 )
 from api.Modules.StoreBook.Services.register_day import (
     PROBLEM_TAX_SPLIT, pull_register_day, register_day,
@@ -32,9 +32,10 @@ from api.Modules.StoreBook.Services.register_day import (
 from tests._app import db, db_session
 from tests.conftest import login_admin
 from tests.Modules.StoreBook.test_register_day import (
-    DAY, DAY_ISO, EXPECTED, _flag_on, _h, _ready_store, _seed_reports,
-    _setup_departments, _store,
+    BUILTIN_EXPECTED, DAY, DAY_ISO, _flag_on, _h, _ready_store,
+    _seed_reports, _setup_departments, _store,
 )
+from tests.Modules.StoreBook.test_register_day import _line as _type_line
 
 
 def _line(store_id, name, column="sales"):
@@ -65,12 +66,27 @@ def _keys(layout, column):
 # ── Adding, naming, hiding ──────────────────────────────────
 
 
-def test_a_store_that_adds_nothing_keeps_the_sheet_it_had():
+def test_a_store_that_adds_nothing_has_the_registers_lines():
+    """The register's extra day close lines start off, and Deposit &
+    balance (no built-in line) is not shown at all."""
     with db_session():
         sid = _store("sl-none")
-        assert layout_for(db.session, sid) == FIELD_GROUPS
-        assert all(not row["custom"] and not row["hidden"]
-                   for row in lines_overview(db.session, sid))
+        layout = layout_for(db.session, sid)
+        assert [c["column"] for c in layout] == ["sales", "tenders"]
+        shown = _keys(layout, "sales") + _keys(layout, "tenders")
+        assert shown == [
+            "opening_balance", "taxable_sales", "non_taxable_sales",
+            "sales_tax", "fuel_amount", "closing_cash", "cards",
+            "gas_pos_cards", "paid_out_purchases",
+        ]
+        assert off_lines(db.session, sid) == set(DEFAULT_OFF_FIELDS)
+        rows = lines_overview(db.session, sid)
+        assert not any(row["custom"] for row in rows)
+        assert {row["key"] for row in rows if row["hidden"]} == DEFAULT_OFF_FIELDS
+        # The setup page names every line, the ones that are off too.
+        everything = layout_for(db.session, sid, include_hidden=True)
+        assert [c["column"] for c in everything] == ["sales", "tenders"]
+        assert len(_keys(everything, "sales") + _keys(everything, "tenders")) == 16
 
 
 def test_an_added_line_sits_at_the_end_of_its_column():
@@ -85,6 +101,15 @@ def test_an_added_line_sits_at_the_end_of_its_column():
         last = sales["sections"][-1]
         assert last["key"] == OWN_SECTION_KEY
         assert last["fields"] == [{"key": club, "label": "Club Citgo"}]
+
+
+def test_a_deposit_line_of_the_stores_own_brings_the_column_back():
+    with db_session():
+        sid = _store("sl-deposit")
+        bank = _line(sid, "Bank deposit", "deposit")
+        layout = layout_for(db.session, sid)
+        assert [c["column"] for c in layout] == ["sales", "tenders", "deposit"]
+        assert _keys(layout, "deposit") == [bank]
 
 
 def test_a_name_is_trimmed_unique_and_required():
@@ -121,20 +146,20 @@ def test_one_stores_lines_are_its_own():
 def test_a_hidden_line_leaves_the_page_but_never_hides_money():
     with db_session():
         sid = _store("sl-hide")
-        update_line(db.session, sid, "atm_loads", hidden=True, user_id=None)
+        update_line(db.session, sid, "gas_pos_cards", hidden=True, user_id=None)
         own = _line(sid, "Givable", "tenders")
         update_line(db.session, sid, own, hidden=True, user_id=None)
         db.session.commit()
 
         empty = get_or_create_entry(db.session, sid, DAY)
         keys = _keys(layout_for(db.session, sid, empty), "tenders")
-        assert "atm_loads" not in keys and own not in keys
+        assert "gas_pos_cards" not in keys and own not in keys
 
         # A day that holds money on them still shows them, and counts it.
-        update_entry(db.session, empty, {"atm_loads": 2_500, own: 700})
+        update_entry(db.session, empty, {"gas_pos_cards": 2_500, own: 700})
         db.session.commit()
         keys = _keys(layout_for(db.session, sid, empty), "tenders")
-        assert "atm_loads" in keys and own in keys
+        assert "gas_pos_cards" in keys and own in keys
         assert column_totals(empty)["tenders"] == 3_200
 
         # The setup page names every line, hidden ones too.
@@ -144,11 +169,42 @@ def test_a_hidden_line_leaves_the_page_but_never_hides_money():
 def test_showing_a_line_again_leaves_no_row():
     with db_session():
         sid = _store("sl-show")
-        update_line(db.session, sid, "atm_loads", hidden=True, user_id=None)
+        update_line(db.session, sid, "gas_pos_cards", hidden=True, user_id=None)
         assert db.session.query(StoreBookLine).filter_by(store_id=sid).count() == 1
-        update_line(db.session, sid, "atm_loads", hidden=False, user_id=None)
+        update_line(db.session, sid, "gas_pos_cards", hidden=False, user_id=None)
         assert db.session.query(StoreBookLine).filter_by(store_id=sid).count() == 0
-        assert update_line(db.session, sid, "atm_loads", hidden=False, user_id=None) == ""
+        assert update_line(db.session, sid, "gas_pos_cards", hidden=False, user_id=None) == ""
+
+
+def test_a_line_that_starts_off_is_switched_on_and_back():
+    """Off is the default for the register's extra lines: switching
+    one on stores a row, switching it off again leaves none."""
+    with db_session():
+        sid = _store("sl-default-off")
+        assert "safe_drop" in off_lines(db.session, sid)
+        assert update_line(
+            db.session, sid, "safe_drop", hidden=False, user_id=None,
+        ) == "safe_drop: on"
+        assert "safe_drop" not in off_lines(db.session, sid)
+        row = db.session.query(StoreBookLine).filter_by(store_id=sid).one()
+        assert (row.builtin_key, row.hidden) == ("safe_drop", False)
+        assert "safe_drop" in _keys(layout_for(db.session, sid), "tenders")
+        assert update_line(
+            db.session, sid, "safe_drop", hidden=True, user_id=None,
+        ) == "safe_drop: off"
+        assert db.session.query(StoreBookLine).filter_by(store_id=sid).count() == 0
+        assert update_line(db.session, sid, "safe_drop", hidden=True, user_id=None) == ""
+
+
+def test_opening_balance_and_closing_cash_are_always_on():
+    with db_session():
+        sid = _store("sl-always")
+        for key in ("opening_balance", "closing_cash"):
+            with pytest.raises(StoreBookError):
+                update_line(db.session, sid, key, hidden=True, user_id=None)
+            # Switching on what is on already is no change.
+            assert update_line(db.session, sid, key, hidden=False, user_id=None) == ""
+        assert db.session.query(StoreBookLine).filter_by(store_id=sid).count() == 0
 
 
 def test_rename_own_line_but_never_a_built_in_one():
@@ -176,7 +232,7 @@ def test_a_typed_number_on_an_own_line_counts_in_its_column():
         deposit = _line(sid, "Safe drop", "deposit")
         entry = get_or_create_entry(db.session, sid, DAY)
         update_entry(db.session, entry, {
-            "lottery_sales": 10_000, fee: 2_500, ebt: 4_000, deposit: 900,
+            "taxable_sales": 10_000, fee: 2_500, ebt: 4_000, deposit: 900,
         })
         db.session.commit()
         assert column_totals(entry) == {
@@ -216,11 +272,11 @@ def test_two_departments_on_an_own_line_add_up():
         _put(sid, "Lottery Paid In", key)
         values = register_day(db.session, sid, DAY).values
         assert values[key] == 70_000
-        assert "money_order" not in values and "lottery_sales" not in values
+        assert _type_line(sid, "money_order") not in values
+        assert _type_line(sid, "lottery_sell") not in values
         # The money moved, none was added or lost.
-        assert values[key] + values["money_order_fee"] == (
-            EXPECTED["money_order"] + EXPECTED["lottery_sales"]
-            + EXPECTED["money_order_fee"]
+        assert values[key] + values[_type_line(sid, "money_order_fee")] == (
+            40_000 + 30_000 + 300
         )
 
 
@@ -233,7 +289,8 @@ def test_subtract_on_an_own_line_turns_a_paid_out_into_a_positive():
         _put(sid, "Lottery Paid Out", key, SUBTRACT)
         values = register_day(db.session, sid, DAY).values
         assert values[key] == 12_000          # the register sent -120.00
-        assert values["lotto_paid_out"] == 500  # Lotto Paid Out stays there
+        # Lotto Paid Out stays on its type's line.
+        assert values[_type_line(sid, "lotto_cash")] == 500
         _put(sid, "Lottery Paid Out", key, ADD)
         assert register_day(db.session, sid, DAY).values[key] == -12_000
 
@@ -256,7 +313,7 @@ def test_a_taxed_merchandise_department_comes_out_of_taxable():
         assert figures.ready, figures.problem
         assert figures.values[key] == 49_700
         assert figures.values["taxable_sales"] == 0
-        assert figures.values["non_taxable_sales"] == EXPECTED["non_taxable_sales"]
+        assert figures.values["non_taxable_sales"] == BUILTIN_EXPECTED["non_taxable_sales"]
 
 
 def test_a_department_set_up_as_taxable_that_was_not_taxed_is_refused():
@@ -291,15 +348,14 @@ def test_the_register_fills_an_own_line_and_never_over_a_typed_number():
         db.session.commit()
         assert originals_for(entry)[key] == 8_000
         assert column_totals(entry)["sales"] >= 8_000
-        values = {v.line_id: v.amount_cents for v in entry.line_values}
-        assert list(values.values()) == [8_000]
+        assert get_cents(entry, key) == 8_000
 
         update_entry(db.session, entry, {key: 9_999})
         pull_register_day(db.session, entry)
         db.session.commit()
-        assert [v.amount_cents for v in entry.line_values] == [9_999]
+        assert get_cents(entry, key) == 9_999
         restore_original(db.session, entry, key)
-        assert [v.amount_cents for v in entry.line_values] == [8_000]
+        assert get_cents(entry, key) == 8_000
 
 
 def test_moving_a_department_off_an_own_line_empties_it():
@@ -315,8 +371,8 @@ def test_moving_a_department_off_an_own_line_empties_it():
         _put(sid, "Lotto Paid In", None)  # back to its type: Lotto sales
         pull_register_day(db.session, entry)
         db.session.commit()
-        assert entry.lotto_sales_cents == 8_000
-        assert [v.amount_cents for v in entry.line_values] == [0]
+        assert get_cents(entry, _type_line(sid, "lotto_sell")) == 8_000
+        assert get_cents(entry, key) == 0
         assert key not in originals_for(entry)
 
 
@@ -348,6 +404,26 @@ def test_an_unused_own_line_can_be_deleted_a_used_one_is_hidden_instead():
         assert rows[money] and rows[mapped] and rows["cards"]
 
 
+def test_a_type_line_with_departments_of_its_type_is_in_use():
+    """Lotto Paid In lands on the Lotto sales line by its type: the
+    line cannot be deleted while a department of the type is there."""
+    with db_session():
+        sid = _store("sl-type-in-use")
+        _setup_departments(sid)
+        lotto = _type_line(sid, "lotto_sell")
+        with pytest.raises(StoreBookError):
+            delete_line(db.session, sid, lotto)
+        db.session.rollback()
+        rows = {r["key"]: r for r in lines_overview(db.session, sid)}
+        assert rows[lotto]["in_use"] is True
+        assert rows[lotto]["type_key"] == "lotto_sell"
+        # Its department deleted, nothing holds it any more.
+        dept = db.session.get(Department, _dept_id(sid, "Lotto Paid In"))
+        dept.is_active = False
+        db.session.commit()
+        assert delete_line(db.session, sid, lotto) == "Lotto sales"
+
+
 # ── Routes ──────────────────────────────────────────────────
 
 
@@ -371,17 +447,18 @@ def test_a_store_adds_hides_renames_and_deletes_lines(client, test_store_id):
     r = client.post(URL, headers=h, json={"name": " Club Citgo ", "column": "sales"})
     assert r.status_code == 200, r.text
     body = r.json()
-    mine = [row for row in body["lines"] if row["custom"]]
+    # The store's departments made a line per type; this one is typed.
+    mine = [row for row in body["lines"] if row["custom"] and not row["type_key"]]
     assert [(x["name"], x["column"], x["in_use"]) for x in mine] == [
         ("Club Citgo", "sales", False),
     ]
     key = mine[0]["key"]
     assert key in body["targets"]
     sales = next(c for c in body["layout"] if c["column"] == "sales")
-    assert sales["sections"][-1]["fields"] == [{
-        "key": key, "label": "Club Citgo", "count_field": None,
-        "gallons_field": None,
-    }]
+    assert sales["sections"][-1]["fields"][-1] == {
+        "key": key, "label": "Club Citgo", "gallons_field": None,
+        "always_on": False, "default_off": False, "in_total": True,
+    }
 
     # The day page shows it, the box takes money, the totals count it.
     day = client.get(f"/api/v2/storebook/{DAY_ISO}", headers=h).json()
@@ -395,18 +472,18 @@ def test_a_store_adds_hides_renames_and_deletes_lines(client, test_store_id):
     r = client.patch(f"{URL}/{key}", headers=h, json={"name": "Club Citgo points"})
     assert r.status_code == 200
     assert next(x for x in r.json()["lines"] if x["key"] == key)["name"] == "Club Citgo points"
-    r = client.patch(f"{URL}/atm_loads", headers=h, json={"hidden": True})
-    assert next(x for x in r.json()["lines"] if x["key"] == "atm_loads")["hidden"]
+    r = client.patch(f"{URL}/gas_pos_cards", headers=h, json={"hidden": True})
+    assert next(x for x in r.json()["lines"] if x["key"] == "gas_pos_cards")["hidden"]
     day = client.get(f"/api/v2/storebook/{DAY_ISO}", headers=h).json()
     tenders = next(c for c in day["layout"] if c["column"] == "tenders")
-    assert "atm_loads" not in [f["key"] for s in tenders["sections"] for f in s["fields"]]
+    assert "gas_pos_cards" not in [f["key"] for s in tenders["sections"] for f in s["fields"]]
 
     # In use (1,500 on a day): refused, hidden instead.
     assert client.delete(f"{URL}/{key}", headers=h).status_code == 409
     client.patch(f"/api/v2/storebook/{DAY_ISO}", headers=h, json={"values": {key: 0}})
     r = client.delete(f"{URL}/{key}", headers=h)
     assert r.status_code == 200
-    assert not any(x["custom"] for x in r.json()["lines"])
+    assert not any(x["custom"] and not x["type_key"] for x in r.json()["lines"])
 
     with db_session():
         summaries = [
@@ -417,7 +494,7 @@ def test_a_store_adds_hides_renames_and_deletes_lines(client, test_store_id):
     assert summaries == [
         "added the daily book line 'Club Citgo' (sales)",
         "daily book line Club Citgo points: renamed 'Club Citgo' to 'Club Citgo points'",
-        "daily book line atm_loads: hidden",
+        "daily book line gas_pos_cards: off",
         "deleted the daily book line 'Club Citgo points'",
     ]
 
@@ -430,6 +507,8 @@ def test_a_store_adds_hides_renames_and_deletes_lines(client, test_store_id):
     ("patch", f"{URL}/Cards", {"hidden": True}),
     ("patch", f"{URL}/line:x", {"hidden": True}),
     ("patch", f"{URL}/cards", {"name": "Renamed"}),
+    ("patch", f"{URL}/opening_balance", {"hidden": True}),
+    ("patch", f"{URL}/closing_cash", {"hidden": True}),
 ])
 def test_a_bad_line_request_is_refused(client, test_store_id, method, path, body):
     with db_session():
@@ -488,7 +567,12 @@ def test_the_chart_of_accounts_lists_the_stores_lines(client, test_store_id):
     assert row == {
         "key": key, "name": "EBT", "section": "store_lines",
         "column": "tenders", "custom": True, "hidden": False, "in_use": False,
+        "always_on": False, "in_total": True, "type_key": None,
     }
+    by_key = {x["key"]: x for x in body["lines"]}
+    assert by_key["closing_cash"]["always_on"] is True
+    assert by_key["refunds"]["in_total"] is False
+    assert by_key["refunds"]["hidden"] is True
     assert sum(1 for x in body["lines"] if not x["custom"]) == sum(
         len(s["fields"]) for c in FIELD_GROUPS for s in c["sections"]
     )

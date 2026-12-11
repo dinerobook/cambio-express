@@ -24,11 +24,13 @@ const createDepartment = vi.fn();
 const updateDepartment = vi.fn();
 const deleteDepartment = vi.fn();
 let departments: unknown[] = [];
+let missing: unknown[] = [];
 
 vi.mock("../api/dayclose", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/dayclose")>()),
   useDepartmentTypes: () => seedTypesQuery(),
   useDepartments: () => ({ data: { departments }, isLoading: false, isError: false, refetch: vi.fn() }),
+  useMissingDepartmentNumbers: () => ({ data: { numbers: missing } }),
   createDepartment: (...a: unknown[]) => createDepartment(...a),
   updateDepartment: (...a: unknown[]) => updateDepartment(...a),
   deleteDepartment: (...a: unknown[]) => deleteDepartment(...a),
@@ -75,6 +77,7 @@ async function openAdd() {
 
 beforeEach(() => {
   setCurrentIdentity(TEST_ADMIN);
+  missing = [];
   createDepartment.mockReset().mockResolvedValue({});
   updateDepartment.mockReset().mockResolvedValue({});
   deleteDepartment.mockReset().mockResolvedValue(undefined);
@@ -204,6 +207,36 @@ describe("<DepartmentsManager>", () => {
       // Lotto keeps no inventory by default and has no margin.
       track_inventory: false, is_negative_sales: false, retail_margin: null,
     })));
+  });
+
+  it("lists a number the register sold under and sets it up from it", async () => {
+    departments = [TOBACCO];
+    missing = [{
+      code: "4", name: "MONEY ORDER", first_day: "2026-12-01",
+      last_day: "2026-12-09", last_amount: 371,
+    }];
+    renderManager();
+    const region = screen.getByRole("region", { name: "Sold on the register, not set up" });
+    expect(within(region).getByText("MONEY ORDER")).toBeInTheDocument();
+    expect(within(region).getByText("$371.00 on Dec 9, 2026")).toBeInTheDocument();
+    await userEvent.click(within(region).getByRole("button", { name: "Set up department number 4" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a department" });
+    // The register's number and name are filled in; the store picks the type.
+    expect(within(dialog).getByLabelText("Name")).toHaveValue("MONEY ORDER");
+    expect(within(dialog).getByLabelText(/^POS dept no/)).toHaveValue("4");
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^Type/), "money_order");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add department" }));
+    await waitFor(() => expect(createDepartment).toHaveBeenCalledWith(expect.objectContaining({
+      name: "MONEY ORDER", department_type: "money_order", pos_codes: ["4"],
+    })));
+  });
+
+  it("shows no such list without the Add box", () => {
+    setCurrentIdentity({ ...TEST_ADMIN, permissions: ["day_close.read", "departments.update"] });
+    missing = [{ code: "4", name: "X", first_day: "2026-12-01", last_day: "2026-12-09", last_amount: 1 }];
+    departments = [TOBACCO];
+    renderManager();
+    expect(screen.queryByRole("button", { name: "Set up department number 4" })).toBeNull();
   });
 
   it("catches a register number another department already has", async () => {

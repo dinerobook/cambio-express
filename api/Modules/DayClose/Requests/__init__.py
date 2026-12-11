@@ -19,6 +19,8 @@ DepartmentType = Annotated[
 ]
 RevenueMode = Literal["full_sale", "commission_only", "pass_through", "offset_expense"]
 TypeGroupKey = Literal["merchandise", "fuel", "lottery", "services", "misc"]
+# Which Daily book column a store's line for the type sits in.
+BookSide = Literal["in", "out"]
 
 
 class DepartmentTypeRow(BaseModel):
@@ -34,6 +36,7 @@ class DepartmentTypeRow(BaseModel):
     default_track_inventory: bool
     allow_negative_sales: bool
     enable_margin: bool
+    book_side: BookSide
     sort_order: int
     # How many of the stores' departments have it (superadmin list
     # only; 0 on the store's own read).
@@ -66,6 +69,9 @@ class DepartmentTypeWriteRequest(BaseModel):
     default_track_inventory: bool | None = None
     allow_negative_sales: bool | None = None
     enable_margin: bool | None = None
+    # Sales (money in) or Tenders (money paid out). Decides where a
+    # store's line for the type is made; a line made already stays.
+    book_side: BookSide | None = None
     sort_order: int | None = Field(None, ge=0, le=10000)
 
 
@@ -162,6 +168,25 @@ class DepartmentListResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     departments: list[DepartmentRow]
+
+
+class MissingDepartmentNumber(BaseModel):
+    """A department number the register sold under that no department
+    holds. `name` is the register's own name for it; `last_amount` is
+    what it sold on `last_day` (dollars, after refunds and promotions)."""
+    model_config = ConfigDict(extra="forbid")
+
+    code: str
+    name: str
+    first_day: str
+    last_day: str
+    last_amount: float
+
+
+class MissingDepartmentNumbersResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    numbers: list[MissingDepartmentNumber]
 
 
 class DepartmentResponse(BaseModel):
