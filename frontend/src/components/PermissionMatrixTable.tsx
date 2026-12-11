@@ -123,7 +123,9 @@ export function actionShort(action: string): string {
  *  missing here still renders, under "Other". `title` is a
  *  translator key. */
 export const RESOURCE_GROUPS: { title: MessageKey; resources: string[] }[] = [
-  ...STORE_MODULE_GROUPS.map(({ title, resources }) => ({ title, resources })),
+  ...STORE_MODULE_GROUPS
+    .filter(({ resources }) => resources.length > 0)
+    .map(({ title, resources }) => ({ title, resources })),
   // Platform staff areas, in the server's order (STAFF_AREA_GROUPS).
   {
     title: "perm.groupSaStores",

@@ -26234,7 +26234,8 @@
             "enum": [
               "module",
               "addon",
-              "flag"
+              "flag",
+              "email"
             ],
             "title": "Kind",
             "type": "string"

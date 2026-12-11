@@ -18704,7 +18704,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "module" | "addon" | "flag";
+            kind: "module" | "addon" | "flag" | "email";
             /** Label */
             label: string;
             /** Override */

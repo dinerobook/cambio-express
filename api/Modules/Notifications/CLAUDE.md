@@ -110,3 +110,24 @@ so a person who never chose gets exactly what they got before.
   translated templates (`TRANSLATED`); a template joins that list when
   it is translated and never leaves it.
 
+
+## A switch per store email (owner, 2026-12-11)
+
+"Module ki terha card mein dal k switch laga do k chahiye k nahi":
+every email a store gets has its own switch on the superadmin store
+page, Modules tab → **Emails** (`lib/storeModules.ts`, kind `email`).
+
+* The switches are `email_*` flags in `DEFAULT_FEATURE_FLAGS`, **on by
+  default**, resolved with `store_feature_enabled`: nothing changes
+  until the superadmin turns one off for a store.
+* `store_email_recipients(..., email_flag=...)` returns nobody when
+  the store's switch is off (`store_email_allowed`); the daily
+  summary, locked-day digest, missed-shift digest and trial reminders
+  go through it. Support replies ask `store_email_allowed` for the
+  ticket's store (the push keeps the person's own switch);
+  announcements leave out the people of a store with them off.
+* A person's own switches (Account → Notifications) still apply on
+  top. Password reset, invites and the new sign-in alert are an
+  account's own mail: no store switch.
+* A new store email adds its `email_*` flag, passes it, and joins the
+  Emails group (`tests/Modules/Notifications/test_recipients.py`).

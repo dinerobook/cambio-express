@@ -178,10 +178,19 @@ def send_ticket_update_to_user(
         subject = email_t(lang, "ticket.userSubject", subject=ticket.subject or "")
         detail_block = f"{shown_detail}\n\n" if shown_detail else ""
 
+        from api.Modules.Notifications.Services.recipients import (
+            store_email_allowed,
+        )
+        from api.Modules.Tenancy.Models import Store
         wants_email = (
             bool(user.email)
             and bool(getattr(user, "notify_ticket_updates", True))
             and user.email_bounced_at is None
+            # The store's switch for support emails (owner,
+            # 2026-12-11); push has the person's own switch.
+            and store_email_allowed(
+                db, db.get(Store, ticket.store_id), "email_ticket_updates",
+            )
         )
         if wants_email:
             body = email_t(

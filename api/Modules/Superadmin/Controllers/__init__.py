@@ -889,6 +889,8 @@ def store_features_route(
             return "module"
         if key.startswith("addon_"):
             return "addon"
+        if key.startswith("email_"):
+            return "email"
         return "flag"
 
     rows: list[SuperadminStoreFeatureRow] = []
@@ -911,7 +913,7 @@ def store_features_route(
             override=overrides.get(key),
             effective=store_feature_enabled(db, store, key),
         ))
-    order = {"module": 0, "addon": 1, "flag": 2}
+    order = {"module": 0, "addon": 1, "flag": 2, "email": 3}
     rows.sort(key=lambda r: (order[r.kind], keys.index(r.key)))
     return SuperadminStoreFeatureListResponse(
         store_id=store.id,

@@ -338,7 +338,7 @@ export interface StoreFeatureRow {
   key: string;
   label: string;
   description: string;
-  kind: "module" | "addon" | "flag";
+  kind: "module" | "addon" | "flag" | "email";
   /** What the store gets with no override: the business-type
    *  bundle for modules, the global default otherwise. */
   default: boolean;

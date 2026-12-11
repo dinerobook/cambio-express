@@ -33,8 +33,8 @@ def test_each_email_switch_is_its_own():
         _user(s.id, "summary_only", notify_daily_summary=True, notify_locked_day_digest=False)
         _user(s.id, "digest_only", notify_daily_summary=False, notify_locked_day_digest=True)
         db.session.commit()
-        summary = {u.username for u in store_email_recipients(db.session, s, "notify_daily_summary", DAILY_SUMMARY_ALERT_BOXES)}
-        digest = {u.username for u in store_email_recipients(db.session, s, "notify_locked_day_digest", LOCKED_DAY_ALERT_BOXES)}
+        summary = {u.username for u in store_email_recipients(db.session, s, "notify_daily_summary", DAILY_SUMMARY_ALERT_BOXES, email_flag="email_daily_summary")}
+        digest = {u.username for u in store_email_recipients(db.session, s, "notify_locked_day_digest", LOCKED_DAY_ALERT_BOXES, email_flag="email_locked_day_digest")}
     assert summary == {"summary_only"}
     assert digest == {"digest_only"}
 
@@ -62,7 +62,7 @@ def test_own_and_member_admins_once_never_employees_inactive_bounced_or_blank():
               email_bounced_at=datetime(2026, 11, 1, tzinfo=timezone.utc))
         _user(other.id, "stranger", notify_daily_summary=True)
         db.session.commit()
-        got = [u.username for u in store_email_recipients(db.session, s, "notify_daily_summary", DAILY_SUMMARY_ALERT_BOXES)]
+        got = [u.username for u in store_email_recipients(db.session, s, "notify_daily_summary", DAILY_SUMMARY_ALERT_BOXES, email_flag="email_daily_summary")]
     assert sorted(got) == ["admin1", "partner1"]
 
 
@@ -89,8 +89,61 @@ def test_admins_only_and_only_with_the_alerts_box():
         with db_session():
             s = db.session.get(Store, sid)
             got = {u.username for u in store_email_recipients(
-                db.session, s, "notify_daily_summary", DAILY_SUMMARY_ALERT_BOXES)}
+                db.session, s, "notify_daily_summary", DAILY_SUMMARY_ALERT_BOXES,
+                email_flag="email_daily_summary")}
         assert got == {"kept_admin"}
     finally:
         clear_user_permissions(sid, gid)
         clear_user_permissions(sid, nid)
+
+
+def test_a_store_with_the_email_switched_off_gets_none():
+    """Owner, 2026-12-11: each store email has its own switch on the
+    superadmin store page (Modules → Emails). Off for the store, no
+    Admin gets it, whatever their own switch; another email and
+    another store are untouched."""
+    from api.Modules.Billing.Models import StoreFeatureOverride
+    with db_session():
+        s = _store("recip-store-off")
+        other = _store("recip-store-on")
+        _user(s.id, "off_admin", notify_daily_summary=True, notify_locked_day_digest=True)
+        _user(other.id, "on_admin", notify_daily_summary=True)
+        db.session.add(StoreFeatureOverride(
+            store_id=s.id, flag_key="email_daily_summary", enabled=False,
+        ))
+        db.session.commit()
+        off = store_email_recipients(
+            db.session, s, "notify_daily_summary", DAILY_SUMMARY_ALERT_BOXES,
+            email_flag="email_daily_summary")
+        digest = store_email_recipients(
+            db.session, s, "notify_locked_day_digest", LOCKED_DAY_ALERT_BOXES,
+            email_flag="email_locked_day_digest")
+        on = store_email_recipients(
+            db.session, other, "notify_daily_summary", DAILY_SUMMARY_ALERT_BOXES,
+            email_flag="email_daily_summary")
+    assert off == []
+    assert [u.username for u in digest] == ["off_admin"]
+    assert [u.username for u in on] == ["on_admin"]
+
+
+def test_every_store_email_names_its_switch():
+    """Each sender passes its own switch, and every switch is in the
+    flag registry, on by default (nothing changes until it is turned
+    off for a store)."""
+    import inspect
+    from api.Core.Bootstrap import DEFAULT_FEATURE_FLAGS
+    from api.Modules.Notifications.Services import (
+        broadcasts, daily_summary, locked_day_digest, missed_shifts,
+        ticket_updates, trial_reminders,
+    )
+    registry = {k: on for k, _l, _d, on in DEFAULT_FEATURE_FLAGS}
+    for mod, flag in [
+        (daily_summary, "email_daily_summary"),
+        (locked_day_digest, "email_locked_day_digest"),
+        (missed_shifts, "email_missed_shifts"),
+        (trial_reminders, "email_trial_reminders"),
+        (ticket_updates, "email_ticket_updates"),
+        (broadcasts, "email_announcements"),
+    ]:
+        assert f'"{flag}"' in inspect.getsource(mod), mod.__name__
+        assert registry[flag] is True

@@ -17,9 +17,19 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 
+def store_email_allowed(db: Session, store: Any, email_flag: str) -> bool:
+    """Whether ``store`` gets this kind of email at all: its own
+    switch on the superadmin store page (Modules tab, Emails; owner,
+    2026-12-11). On unless switched off for the store."""
+    if store is None:
+        return True
+    from api.Modules.Billing.Services.feature_flags import store_feature_enabled
+    return store_feature_enabled(db, store, email_flag)
+
+
 def store_email_recipients(
     db: Session, store: Any, toggle: str,
-    boxes: tuple[tuple[str, str], ...],
+    boxes: tuple[tuple[str, str], ...], *, email_flag: str,
 ) -> list[Any]:
     """The Admins of ``store`` whose ``User.<toggle>`` is on and who
     hold every one of ``boxes`` there: its own admin logins plus the
@@ -30,7 +40,12 @@ def store_email_recipients(
     now an alert still reaches only Admins: the toggles start ON for
     every login, so sending to every holder would start mail nobody
     chose (an accountant's daily summary, an employee's missed
-    shifts). Who else receives them is the owner's call."""
+    shifts). Who else receives them is the owner's call.
+
+    ``email_flag`` is the store's switch for this email
+    (``store_email_allowed``): off, nobody gets it."""
+    if not store_email_allowed(db, store, email_flag):
+        return []
     from api.Core.Permissions import resolve_user_grants
     from api.Modules.Tenancy.Models import StoreMember, User
 

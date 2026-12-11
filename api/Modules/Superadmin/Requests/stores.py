@@ -333,7 +333,7 @@ class SuperadminStoreFeatureRow(BaseModel):
     key:         str
     label:       str
     description: str
-    kind:        Literal["module", "addon", "flag"]
+    kind:        Literal["module", "addon", "flag", "email"]
     default:     bool
     override:    bool | None
     effective:   bool

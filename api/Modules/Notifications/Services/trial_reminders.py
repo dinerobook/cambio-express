@@ -69,7 +69,10 @@ def eligible_recipients(db: Session, store: Any) -> list[Any]:
     (``store_email_recipients``) with `email` set and
     `notify_trial_reminders=True`."""
     from api.Modules.Auth.Services.notifications import TRIAL_ALERT_BOXES
-    return store_email_recipients(db, store, "notify_trial_reminders", TRIAL_ALERT_BOXES)
+    return store_email_recipients(
+        db, store, "notify_trial_reminders", TRIAL_ALERT_BOXES,
+        email_flag="email_trial_reminders",
+    )
 
 
 def run(
