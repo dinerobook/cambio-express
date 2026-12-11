@@ -568,6 +568,7 @@ def test_the_chart_of_accounts_lists_the_stores_lines(client, test_store_id):
         "key": key, "name": "EBT", "section": "store_lines",
         "column": "tenders", "custom": True, "hidden": False, "in_use": False,
         "always_on": False, "in_total": True, "type_key": None,
+        "type_payout": False,
     }
     by_key = {x["key"]: x for x in body["lines"]}
     assert by_key["closing_cash"]["always_on"] is True

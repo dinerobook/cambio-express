@@ -125,3 +125,65 @@ def test_one_stores_type_lines_are_its_own():
         db.session.commit()
         assert _own_lines(b) == []
         assert type_line_targets(db.session, b) == {}
+
+
+def test_a_negative_department_lands_on_a_payout_line_in_tenders():
+    """The prompt: "Is Negative Sales: a minus POS value shows plus in
+    OUT". A negative Misc department pays money out whatever its type's
+    own column, so it gets the type's payout line, subtracting."""
+    with db_session():
+        sid = _store("tl-negative")
+        sale = create_department(db.session, sid, name="Bottle sale", department_type="misc")
+        refund = create_department(
+            db.session, sid, name="Bottle refund", department_type="misc",
+            is_negative_sales=True,
+        )
+        db.session.commit()
+        assert _own_lines(sid) == [
+            ("Misc", "sales", "misc"),
+            ("Misc payout", "tenders", "misc:out"),
+        ]
+        by_type = type_line_targets(db.session, sid)
+        targets = targets_for(db.session, sid, [sale, refund])
+        assert targets[int(sale.id)] == Target(by_type["misc"][0], ADD)
+        assert targets[int(refund.id)] == Target(by_type["misc:out"][0], SUBTRACT)
+
+
+def test_a_negative_department_of_a_payout_type_uses_the_types_own_line():
+    with db_session():
+        sid = _store("tl-negative-out")
+        create_department(
+            db.session, sid, name="Scratch PO", department_type="lottery_cash",
+            is_negative_sales=True,
+        )
+        db.session.commit()
+        assert _own_lines(sid) == [("Lottery cashed", "tenders", "lottery_cash")]
+
+
+def test_ticking_negative_later_moves_the_department_to_the_payout_line():
+    with db_session():
+        sid = _store("tl-negative-edit")
+        dept = create_department(db.session, sid, name="Returns", department_type="misc")
+        update_department(db.session, sid, int(dept.id), is_negative_sales=True)
+        db.session.commit()
+        by_type = type_line_targets(db.session, sid)
+        assert targets_for(db.session, sid, [dept])[int(dept.id)] == Target(
+            by_type["misc:out"][0], SUBTRACT,
+        )
+
+
+def test_a_payout_line_with_negative_departments_is_in_use():
+    from api.Modules.StoreBook.Services.lines import lines_overview
+    with db_session():
+        sid = _store("tl-negative-use")
+        create_department(
+            db.session, sid, name="Payout", department_type="misc",
+            is_negative_sales=True,
+        )
+        db.session.commit()
+        row = next(
+            r for r in lines_overview(db.session, sid) if r["name"] == "Misc payout"
+        )
+        assert row["in_use"] is True
+        assert row["type_key"] == "misc"
+        assert row["type_payout"] is True

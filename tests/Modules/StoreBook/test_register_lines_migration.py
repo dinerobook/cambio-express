@@ -52,21 +52,25 @@ def test_upgrade_empties_the_retired_lines_and_makes_a_line_per_type(
         # Store 1: lottery sold and cashed, money orders, merchandise,
         # fuel, a deleted check cashing department, and a line of its
         # own named like a type. Store 2: nothing but merchandise.
-        for i, (store, name, kind, active) in enumerate((
-            (1, "Lottery", "lottery_sell", True),
-            (1, "Lottery PO", "lottery_cash", True),
-            (1, "Scratch PO", "lottery_cash", True),
-            (1, "Money Order", "money_order", True),
-            (1, "Beer", "merchandise", True),
-            (1, "Regular", "fuel", True),
-            (1, "Check Cash", "check_cash_fee", False),
-            (2, "Grocery", "merchandise", True),
+        # A negative Misc department (a payout) gets the Misc payout
+        # line; a negative cashed one keeps its type's own line.
+        for i, (store, name, kind, active, negative) in enumerate((
+            (1, "Lottery", "lottery_sell", True, False),
+            (1, "Lottery PO", "lottery_cash", True, True),
+            (1, "Scratch PO", "lottery_cash", True, False),
+            (1, "Money Order", "money_order", True, False),
+            (1, "Beer", "merchandise", True, False),
+            (1, "Regular", "fuel", True, False),
+            (1, "Check Cash", "check_cash_fee", False, False),
+            (1, "Bottle refund", "misc", True, True),
+            (2, "Grocery", "merchandise", True, False),
         ), 1):
             conn.execute(text(
                 "INSERT INTO retail_department "
-                "(id, store_id, name, department_type, is_active, sort_order) "
-                "VALUES (:i, :s, :n, :k, :a, 0)"
-            ), {"i": i, "s": store, "n": name, "k": kind, "a": active})
+                "(id, store_id, name, department_type, is_active, sort_order, "
+                "is_negative_sales) "
+                "VALUES (:i, :s, :n, :k, :a, 0, :g)"
+            ), {"i": i, "s": store, "n": name, "k": kind, "a": active, "g": negative})
         conn.execute(text(
             "INSERT INTO retail_store_book_line "
             "(id, store_id, builtin_key, name, \"column\", hidden, sort_order) "
@@ -135,6 +139,7 @@ def test_upgrade_empties_the_retired_lines_and_makes_a_line_per_type(
     assert made == [
         ("Lottery cashed", "tenders", "lottery_cash"),
         ("Lottery sales", "sales", "lottery_sell"),
+        ("Misc payout", "tenders", "misc:out"),
     ]
     # No line for merchandise, fuel, a deleted department or store 2.
     assert all(r[0] == 1 for r in rows)

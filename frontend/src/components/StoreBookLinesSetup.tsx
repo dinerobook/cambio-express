@@ -165,9 +165,11 @@ export default function StoreBookLinesSetup({
                           )}
                           {line.type_key && (
                             <Pill tone="accent">
-                              {t("coa.lines.forType", {
-                                type: typeName(line.type_key, types?.types),
-                              })}
+                              {t(
+                                line.type_payout
+                                  ? "coa.lines.forTypePayout" : "coa.lines.forType",
+                                { type: typeName(line.type_key, types?.types) },
+                              )}
                             </Pill>
                           )}
                           {line.always_on && (

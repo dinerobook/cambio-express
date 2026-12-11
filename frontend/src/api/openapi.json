@@ -23096,7 +23096,7 @@
       },
       "StoreBookLineRow": {
         "additionalProperties": false,
-        "description": "One line of the store's daily book on the setup page.\n\n`key` is a built-in line's key or `line:<id>` for one the store\nadded (`custom`). `section` is the sheet section it sits in\n(`store_lines` for the store's own). A hidden line is off the day\npage unless a day holds money or a register figure on it, and the\nregister never fills a built-in line that is off.\n`in_use` says whether the store's own line can still be deleted\n(always true for a built-in one). `always_on`: it cannot be\nswitched off. `in_total` false: shown, never added into its\ncolumn. `type_key`: the department type the line was made for.",
+        "description": "One line of the store's daily book on the setup page.\n\n`key` is a built-in line's key or `line:<id>` for one the store\nadded (`custom`). `section` is the sheet section it sits in\n(`store_lines` for the store's own). A hidden line is off the day\npage unless a day holds money or a register figure on it, and the\nregister never fills a built-in line that is off.\n`in_use` says whether the store's own line can still be deleted\n(always true for a built-in one). `always_on`: it cannot be\nswitched off. `in_total` false: shown, never added into its\ncolumn. `type_key`: the department type the line was made for;\n`type_payout`: it is that type's payout line (its negative\ndepartments).",
         "properties": {
           "always_on": {
             "title": "Always On",
@@ -23149,6 +23149,10 @@
               }
             ],
             "title": "Type Key"
+          },
+          "type_payout": {
+            "title": "Type Payout",
+            "type": "boolean"
           }
         },
         "required": [
@@ -23161,7 +23165,8 @@
           "in_use",
           "always_on",
           "in_total",
-          "type_key"
+          "type_key",
+          "type_payout"
         ],
         "title": "StoreBookLineRow",
         "type": "object"

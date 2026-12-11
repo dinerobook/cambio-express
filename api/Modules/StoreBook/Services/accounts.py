@@ -50,7 +50,9 @@ from api.Modules.StoreBook.Models import (
     StoreBookAccount, StoreBookLine, line_key,
 )
 from api.Modules.StoreBook.Services import StoreBookError
-from api.Modules.StoreBook.Services.type_lines import type_line_targets
+from api.Modules.StoreBook.Services.type_lines import (
+    payout_key, type_line_targets,
+)
 
 MERCHANDISE = "merchandise"
 NONE = "none"
@@ -113,15 +115,22 @@ class Target:
 def default_target(
     department_type: str | None,
     by_type: dict[str, tuple[str, int]] | None = None,
+    *, negative: bool = False,
 ) -> Target:
     """Where a department goes when the store has not said: the tax
     report split, a built-in line, or the store's line for its type
-    (``by_type``, from ``type_line_targets``). ``none`` when the type
-    has no line yet."""
+    (``by_type``, from ``type_line_targets``). A negative department
+    (``is_negative_sales``) pays money out: it goes on its type's
+    payout line in Tenders when the type's own line is in Sales.
+    ``none`` when there is no line yet."""
     kind = str(department_type or MERCHANDISE_TYPE)
+    lines = by_type or {}
+    if negative and kind not in TYPE_LINES and payout_key(kind) in lines:
+        line, effect = lines[payout_key(kind)]
+        return Target(line, effect)
     if kind == MERCHANDISE_TYPE:
         return Target(MERCHANDISE)
-    found = TYPE_LINES.get(kind) or (by_type or {}).get(kind)
+    found = TYPE_LINES.get(kind) or lines.get(kind)
     if found is not None:
         line, effect = found
         return Target(line, effect)
@@ -155,7 +164,9 @@ def targets_for(
             chosen[int(row.department_id)] = target
     return {
         int(d.id): (
-            chosen.get(int(d.id)) or default_target(d.department_type, by_type)
+            chosen.get(int(d.id)) or default_target(
+                d.department_type, by_type, negative=bool(d.is_negative_sales),
+            )
         )
         for d in departments
     }
@@ -239,7 +250,9 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
     for d in departments:
         dept_codes = codes.get(int(d.id), [])
         target = targets[int(d.id)]
-        default = default_target(d.department_type, by_type)
+        default = default_target(
+            d.department_type, by_type, negative=bool(d.is_negative_sales),
+        )
         sold = [amounts[c] for c in dept_codes if c in amounts]
         rows.append({
             "department_id": int(d.id),
@@ -333,7 +346,10 @@ def save_changes(
             )
         seen.add(dept_id)
 
-        default = default_target(dept.department_type, by_type)
+        default = default_target(
+            dept.department_type, by_type,
+            negative=bool(dept.is_negative_sales),
+        )
         line = change.get("line")
         if line is None:
             wanted = default

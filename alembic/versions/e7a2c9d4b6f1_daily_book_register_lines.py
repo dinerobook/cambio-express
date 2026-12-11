@@ -22,6 +22,9 @@ lines.
   Every store gets one line per type its active departments use (not
   merchandise, not fuel, which have built-in lines); a line of the
   store's own with the type's name is linked instead of a second one.
+  A negative department (``is_negative_sales``) of a type whose line is
+  in Sales gets the type's payout line in Tenders instead ("<type>
+  payout", key ``<type>:out``).
 
 Idempotent. A migration never imports application code.
 
@@ -149,16 +152,26 @@ def upgrade() -> None:
 
 
 def _lines_for_types(bind) -> None:
-    """One line per store per department type in use, linked to it."""
+    """One line per store per department type in use, linked to it
+    (the type's payout line for its negative departments)."""
     builtin, params = _in_list("b", _BUILTIN_TYPES)
-    used = bind.execute(sa.text(
-        f"SELECT DISTINCT d.store_id, d.department_type, t.name, t.book_side "
+    rows = bind.execute(sa.text(
+        f"SELECT DISTINCT d.store_id, d.department_type, t.name, t.book_side, "
+        f"d.is_negative_sales "
         f"FROM {_DEPT} d JOIN {_TYPE} t ON t.key = d.department_type "
         f"WHERE d.is_active = :active AND d.department_type NOT IN {builtin} "
         f"ORDER BY d.store_id, t.name"
     ), {**params, "active": True}).fetchall()
+    used = []
+    for store_id, kind, type_name, side, negative in rows:
+        payout = bool(negative) and side != "out"
+        used.append((
+            store_id, f"{kind}:out" if payout else kind,
+            f"{type_name} payout" if payout else type_name,
+            "out" if payout else side,
+        ))
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    for store_id, type_key, type_name, side in used:
+    for store_id, type_key, type_name, side in sorted(set(used)):
         linked = bind.execute(sa.text(
             f"SELECT id FROM {_LINE} WHERE store_id = :s AND type_key = :k"
         ), {"s": store_id, "k": type_key}).first()

@@ -113,7 +113,7 @@ function linesOf(layout: typeof LAYOUT, over: Record<string, Record<string, unkn
     section.fields.map((f) => ({
       key: f.key, name: f.label, section: section.key, column: column.column,
       custom: section.key === "store_lines", hidden: false, in_use: true,
-      always_on: false, in_total: true, type_key: null,
+      always_on: false, in_total: true, type_key: null, type_payout: false,
       ...over[f.key],
     }))));
 }

@@ -127,6 +127,13 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   stays where it is when the type's side changes. Lottery and lotto
   payouts get a line each; a store that keeps one payout line puts
   both departments on it and switches the other off.
+- **A negative department** (`is_negative_sales`, the prompt: "a minus
+  POS value shows plus in OUT") pays money out whatever its type: it
+  lands on its type's own line when that line is in Tenders, else on the
+  type's **payout line** ("<type> payout" in Tenders, `type_key`
+  `<type>:out`, made by the first such department), subtracting. The
+  tick only records what Gilbarco's department setup does; the minus
+  amount comes from the register.
 - `effect` is +1 or -1. A paid-out department arrives as a minus
   amount; subtracting it leaves the positive figure its line holds,
   which is why the lottery cashed types default to -1.

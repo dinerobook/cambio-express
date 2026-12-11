@@ -17392,7 +17392,9 @@ export interface components {
          *     `in_use` says whether the store's own line can still be deleted
          *     (always true for a built-in one). `always_on`: it cannot be
          *     switched off. `in_total` false: shown, never added into its
-         *     column. `type_key`: the department type the line was made for.
+         *     column. `type_key`: the department type the line was made for;
+         *     `type_payout`: it is that type's payout line (its negative
+         *     departments).
          */
         StoreBookLineRow: {
             /** Always On */
@@ -17418,6 +17420,8 @@ export interface components {
             section: string;
             /** Type Key */
             type_key: string | null;
+            /** Type Payout */
+            type_payout: boolean;
         };
         /**
          * StoreBookLineUpdateRequest

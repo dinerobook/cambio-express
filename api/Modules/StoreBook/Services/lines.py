@@ -40,6 +40,7 @@ from api.Modules.StoreBook.Models import (
     StoreDailyEntryOriginal, StoreDailyLineValue, line_id_of, line_key,
 )
 from api.Modules.StoreBook.Services import StoreBookError, get_cents
+from api.Modules.StoreBook.Services.type_lines import split_type_key
 
 COLUMNS: tuple[str, ...] = ("sales", "tenders", "deposit")
 NAME_MAX = 40
@@ -167,16 +168,19 @@ def _in_use(db: Session, store_id: int, line: StoreBookLine) -> bool:
             StoreBookAccount.line == key,
         ).scalar()
     )
-    # Departments that land on it by their type.
-    typed = (
-        db.query(func.count(Department.id))
-        .filter(
+    # Departments that land on it by their type (a payout line: the
+    # type's negative departments).
+    typed = 0
+    if line.type_key:
+        kind, payout = split_type_key(str(line.type_key))
+        q = db.query(func.count(Department.id)).filter(
             Department.store_id == store_id,
-            Department.department_type == line.type_key,
+            Department.department_type == kind,
             Department.is_active.is_(True),
-        ).scalar()
-        if line.type_key else 0
-    )
+        )
+        if payout:
+            q = q.filter(Department.is_negative_sales.is_(True))
+        typed = int(q.scalar() or 0)
     return bool(money or figures or departments or typed)
 
 
@@ -196,7 +200,7 @@ def lines_overview(db: Session, store_id: int) -> list[dict[str, Any]]:
                     "in_use": True,
                     "always_on": field["key"] in ALWAYS_ON_FIELDS,
                     "in_total": field["key"] not in NOT_IN_TOTAL_FIELDS,
-                    "type_key": None,
+                    "type_key": None, "type_payout": False,
                 })
         for line in own:
             if line.column == column["column"]:
@@ -207,7 +211,13 @@ def lines_overview(db: Session, store_id: int) -> list[dict[str, Any]]:
                     "hidden": bool(line.hidden),
                     "in_use": _in_use(db, store_id, line),
                     "always_on": False, "in_total": True,
-                    "type_key": line.type_key,
+                    "type_key": (
+                        split_type_key(str(line.type_key))[0]
+                        if line.type_key else None
+                    ),
+                    "type_payout": bool(
+                        line.type_key and split_type_key(str(line.type_key))[1]
+                    ),
                 })
     return out
 

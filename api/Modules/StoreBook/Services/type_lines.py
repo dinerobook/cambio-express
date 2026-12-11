@@ -17,6 +17,12 @@ the store makes the department, picks its type, and the line follows:
 
 So "Lottery cashed" and "Lotto cashed" get a line each by default; a
 store that keeps one "Lotto payout" line puts both departments on it.
+
+**A negative department** (``Department.is_negative_sales``, the prompt:
+"a minus POS value shows plus in OUT") pays money out whatever its
+type, so it lands on a Tenders line: its type's own line when the type
+is already ``out``, else a second line for the type's payouts
+("<type> payout", key ``<type>:out``, ``payout_key``).
 """
 from __future__ import annotations
 
@@ -30,6 +36,27 @@ from api.Modules.StoreBook.Models import StoreBookLine, line_key
 # the tax report's split, fuel on the built-in fuel line.
 BUILTIN_TYPES: frozenset[str] = frozenset({"merchandise", "fuel"})
 _NAME_MAX = 40
+# ``StoreBookLine.type_key`` of the payout line of a type whose own line
+# is in Sales: where its negative departments land.
+PAYOUT_SUFFIX = ":out"
+
+
+def payout_key(type_key: str) -> str:
+    return f"{type_key}{PAYOUT_SUFFIX}"
+
+
+def split_type_key(stored: str) -> tuple[str, bool]:
+    """(the department type, whether it is the payout line)."""
+    if stored.endswith(PAYOUT_SUFFIX):
+        return stored[: -len(PAYOUT_SUFFIX)], True
+    return stored, False
+
+
+def line_type_key(type_key: str, *, negative: bool, side: str) -> str:
+    """The ``type_key`` of the line a department of ``type_key`` lands
+    on: the type's own line, or its payout line for a negative
+    department of a type whose own line is in Sales."""
+    return payout_key(type_key) if negative and side != "out" else type_key
 
 
 def type_lines(db: Session, store_id: int) -> dict[str, StoreBookLine]:
@@ -45,9 +72,9 @@ def type_lines(db: Session, store_id: int) -> dict[str, StoreBookLine]:
 
 
 def type_line_targets(db: Session, store_id: int) -> dict[str, tuple[str, int]]:
-    """``{type key: (line key, effect)}`` for the store's type lines.
-    A line in Tenders subtracts (money paid out arrives as a minus
-    amount), any other adds."""
+    """``{type key: (line key, effect)}`` for the store's type lines
+    (payout lines under ``<type>:out``). A line in Tenders subtracts
+    (money paid out arrives as a minus amount), any other adds."""
     return {
         kind: (line_key(int(line.id)), -1 if line.column == "tenders" else 1)
         for kind, line in type_lines(db, store_id).items()
@@ -72,23 +99,26 @@ def _free_name(db: Session, store_id: int, name: str) -> str:
 
 def ensure_type_line(
     db: Session, store_id: int, type_key: str | None, *,
-    user_id: int | None = None,
+    negative: bool = False, user_id: int | None = None,
 ) -> StoreBookLine | None:
-    """The store's line for ``type_key``, made now when it has none.
-    None for a type with a built-in place (merchandise, fuel) or one
-    that does not exist. A line of the store's own that carries the
-    type's name, made for no type, is linked instead of a second one.
-    The caller commits."""
+    """The store's line for a department of ``type_key`` (its payout
+    line when ``negative``), made now when it has none. None for a type
+    with a built-in place (merchandise, fuel) or one that does not
+    exist. A line of the store's own that carries the line's name, made
+    for no type, is linked instead of a second one. The caller commits."""
     kind = str(type_key or "")
     if not kind or kind in BUILTIN_TYPES:
         return None
-    existing = type_lines(db, store_id).get(kind)
-    if existing is not None:
-        return existing
     dtype = db.query(DepartmentType).filter_by(key=kind).first()
     if dtype is None:
         return None
-    name = str(dtype.name or kind)
+    side = "out" if dtype.book_side == "out" else "in"
+    key = line_type_key(kind, negative=negative, side=side)
+    existing = type_lines(db, store_id).get(key)
+    if existing is not None:
+        return existing
+    payout = key != kind
+    name = str(dtype.name or kind) + (" payout" if payout else "")
     same_name = db.query(StoreBookLine).filter(
         StoreBookLine.store_id == store_id,
         StoreBookLine.builtin_key.is_(None),
@@ -96,7 +126,7 @@ def ensure_type_line(
         func.lower(StoreBookLine.name) == name.lower(),
     ).first()
     if same_name is not None:
-        same_name.type_key = kind
+        same_name.type_key = key
         db.flush()
         return same_name
     last = (
@@ -105,8 +135,8 @@ def ensure_type_line(
     )
     line = StoreBookLine(
         store_id=store_id, name=_free_name(db, store_id, name),
-        column="tenders" if dtype.book_side == "out" else "sales",
-        type_key=kind, sort_order=int(last or 0) + 1, updated_by=user_id,
+        column="tenders" if side == "out" or payout else "sales",
+        type_key=key, sort_order=int(last or 0) + 1, updated_by=user_id,
     )
     db.add(line)
     db.flush()
@@ -114,5 +144,6 @@ def ensure_type_line(
 
 
 __all__ = [
-    "BUILTIN_TYPES", "ensure_type_line", "type_line_targets", "type_lines",
+    "BUILTIN_TYPES", "PAYOUT_SUFFIX", "ensure_type_line", "line_type_key",
+    "payout_key", "split_type_key", "type_line_targets", "type_lines",
 ]
