@@ -1492,6 +1492,12 @@ gaps. Ordered by "what I'd do next" at the top.
       -E 'main|pre-prod'`. No-op for production; tidies the
       branch picker only.
 
+- **Drop the four retired alert switch columns** (2026-12-11).
+  `tenancy_user.notify_high_variance(_push)` and
+  `notify_store_offline(_push)` left the `User` model when their two
+  alerts (never sent) were removed; a later revision drops them once
+  the release that still maps them is gone.
+
 - **Drop the retired retail Daily book columns** (2026-12-10). Migration
   `e7a2c9d4b6f1` emptied the 45 money columns and 6 count columns in
   `RETIRED_FIELDS` / `RETIRED_COUNT_FIELDS` (`api/Modules/StoreBook/Models`)

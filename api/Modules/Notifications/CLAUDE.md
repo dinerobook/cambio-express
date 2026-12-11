@@ -131,3 +131,12 @@ page, Modules tab → **Emails** (`lib/storeModules.ts`, kind `email`).
   account's own mail: no store switch.
 * A new store email adds its `email_*` flag, passes it, and joins the
   Emails group (`tests/Modules/Notifications/test_recipients.py`).
+
+Who gets a store alert (owner, 2026-12-11: "admin + store walay ka
+kardo switch on honga toh jayega"): every login of the store, any
+role, who holds the alert's boxes and has its own switch on
+(`store_email_recipients`). The Notifications page shows a person the
+rows they would get (`holds_at_own_store`). An alert with no sender
+has no switch either: "High over/short" and "Store inactivity" were
+removed for that (their four `tenancy_user` columns wait for a drop
+in BACKLOG).

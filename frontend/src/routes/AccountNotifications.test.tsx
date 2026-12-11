@@ -39,13 +39,10 @@ const PREFS = {
   notify_locked_day_digest: true, notify_daily_summary: true,
   notify_trial_reminders_push: false, notify_announcement_push: true,
   notify_locked_day_digest_push: false, notify_daily_summary_push: false,
-  notify_high_variance: false, notify_high_variance_push: false,
-  notify_store_offline: false, notify_store_offline_push: false,
   notify_ticket_updates: true, notify_ticket_updates_push: false,
   notify_new_sign_in: true, notify_new_sign_in_push: true,
   ticket_updates_applies: true, trial_toggle_applies: true,
   locked_day_digest_applies: true, daily_summary_applies: true,
-  high_variance_applies: true, store_offline_applies: true,
   role: "admin",
 };
 
@@ -150,13 +147,15 @@ describe("AccountNotifications", () => {
     expect(within(account).getByText("Platform announcements")).toBeInTheDocument();
     const store = screen.getByRole("region", { name: "Your store" });
     for (const title of [
-      "Daily book close-out digest", "Daily summary", "High over/short alert",
-      "Store inactivity alert", "Trial-ending reminder",
+      "Daily book close-out digest", "Daily summary", "Trial-ending reminder",
     ]) {
       expect(within(store).getByText(title)).toBeInTheDocument();
       expect(within(store).getByRole("switch", { name: `Email — ${title}` })).toBeInTheDocument();
       expect(within(store).getByRole("switch", { name: `Push — ${title}` })).toBeInTheDocument();
     }
+    // Two alerts nothing ever sent were removed (owner, 2026-12-11).
+    expect(screen.queryByText("High over/short alert")).toBeNull();
+    expect(screen.queryByText("Store inactivity alert")).toBeNull();
     // The old reference table is gone; what is always sent is a short list.
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.getByText(/A password reset email/)).toBeInTheDocument();
@@ -166,8 +165,7 @@ describe("AccountNotifications", () => {
     useNotifications.mockReturnValue({
       data: {
         ...PREFS, trial_toggle_applies: false, locked_day_digest_applies: false,
-        daily_summary_applies: false, high_variance_applies: false,
-        store_offline_applies: false,
+        daily_summary_applies: false,
       },
       isLoading: false, isError: false, error: null, refetch,
     });

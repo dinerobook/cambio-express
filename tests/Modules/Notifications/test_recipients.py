@@ -39,10 +39,12 @@ def test_each_email_switch_is_its_own():
     assert digest == {"digest_only"}
 
 
-def test_own_and_member_admins_once_never_employees_inactive_bounced_or_blank():
-    """The store's own admins plus the people who are Admin here from
-    another store (a member row); a member employee is not, and an
-    owner link alone no longer makes anyone a recipient."""
+def test_own_and_member_holders_once_never_inactive_bounced_or_blank():
+    """The store's own logins plus the people who belong here from
+    another store (a member row), when they hold the alert's box: the
+    Admins and the Accountant (Reports is theirs); an Employee without
+    the box is not, and an owner link alone makes nobody a
+    recipient."""
     with db_session():
         s = _store("recip-who")
         home = _store("recip-member-home")
@@ -56,6 +58,7 @@ def test_own_and_member_admins_once_never_employees_inactive_bounced_or_blank():
         db.session.add(StoreOwnerLink(owner_id=partner.id, store_id=other.id))
         _user(s.id, "admin1", notify_daily_summary=True)
         _user(s.id, "cashier", role="employee", notify_daily_summary=True)
+        _user(s.id, "bookkeeper", role="accountant", notify_daily_summary=True)
         _user(s.id, "gone", notify_daily_summary=True, is_active=False)
         _user(s.id, "noemail", email="", notify_daily_summary=True)
         _user(s.id, "bounced", notify_daily_summary=True,
@@ -63,27 +66,29 @@ def test_own_and_member_admins_once_never_employees_inactive_bounced_or_blank():
         _user(other.id, "stranger", notify_daily_summary=True)
         db.session.commit()
         got = [u.username for u in store_email_recipients(db.session, s, "notify_daily_summary", DAILY_SUMMARY_ALERT_BOXES, email_flag="email_daily_summary")]
-    assert sorted(got) == ["admin1", "partner1"]
+    assert sorted(got) == ["admin1", "bookkeeper", "partner1"]
 
 
-def test_admins_only_and_only_with_the_alerts_box():
-    """Owner, 2026-12-08: an alert needs its box. For now it still
-    reaches only Admins (who else gets alerts is the owner's call):
-    an Employee given Reports gets no daily summary; an Admin whose
-    own access takes Reports away gets none either; a deleted login
-    never does."""
+def test_admin_and_store_people_with_the_alerts_box():
+    """Owner, 2026-12-08: an alert needs its box; 2026-12-11: Admin and
+    the store's people alike. An Employee given Reports gets the daily
+    summary, and with their own switch off they do not; an Admin whose
+    own access takes Reports away gets none; a deleted login never
+    does."""
     from api.Core.Clock import utc_now
     from api.Core.Permissions import clear_user_permissions, set_user_permissions
     with db_session():
         s = _store("recip-box")
         _user(s.id, "kept_admin", notify_daily_summary=True)
         given = _user(s.id, "given_reports", role="employee", notify_daily_summary=True)
+        quiet = _user(s.id, "given_but_off", role="employee", notify_daily_summary=False)
         narrowed = _user(s.id, "no_reports_admin", notify_daily_summary=True)
         gone = _user(s.id, "deleted_admin", notify_daily_summary=True)
         gone.deleted_at = utc_now()
         db.session.commit()
-        sid, gid, nid = s.id, given.id, narrowed.id
+        sid, gid, nid, qid = s.id, given.id, narrowed.id, quiet.id
     set_user_permissions(sid, gid, {"reports": {"read": True}})
+    set_user_permissions(sid, qid, {"reports": {"read": True}})
     set_user_permissions(sid, nid, {"reports": {"read": False}})
     try:
         with db_session():
@@ -91,9 +96,10 @@ def test_admins_only_and_only_with_the_alerts_box():
             got = {u.username for u in store_email_recipients(
                 db.session, s, "notify_daily_summary", DAILY_SUMMARY_ALERT_BOXES,
                 email_flag="email_daily_summary")}
-        assert got == {"kept_admin"}
+        assert got == {"kept_admin", "given_reports"}
     finally:
         clear_user_permissions(sid, gid)
+        clear_user_permissions(sid, qid)
         clear_user_permissions(sid, nid)
 
 

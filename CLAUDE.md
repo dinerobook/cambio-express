@@ -172,9 +172,9 @@ is in the file named after the arrow.
     check or a broader area, and nobody at a store is given a box
     the store's Admin does not hold (Auth INVARIANTS). Access comes
     from the boxes, never from the role's name: no store route, page
-    or sidebar link asks `role == "admin"` to decide (email alerts
-    also need their box, and go to Admins only until the owner says
-    otherwise).
+    or sidebar link asks `role == "admin"` to decide (an email alert
+    goes to whoever at the store holds its box and has its switch
+    on, Admin or not).
     → `api/Modules/Auth/CLAUDE.md`
 19. **A store id from the client is a request, not a scope** — run it
     through `authorize_store_id(s)` (`api.Core.StoreScope`).

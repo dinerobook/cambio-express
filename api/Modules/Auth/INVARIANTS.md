@@ -312,11 +312,10 @@ who may see or do something:
 - each store email alert needs its box (trial: Billing; locked days:
   Daily book Edit + Lock / unlock; daily summary: Reports; missed
   shifts: Payroll) and that toggle on (`store_email_recipients`,
-  `Auth/Services/notifications.py`). The one place a role name still
-  decides: for now an alert goes only to the store's Admins, because
-  the toggles start ON for every login and sending to every holder
-  would start mail nobody chose. Who else gets alerts is the owner's
-  call;
+  `Auth/Services/notifications.py`), whatever the person's role
+  (owner, 2026-12-11: "admin + store walay ka kardo switch on honga
+  toh jayega"). The default Employee role holds none of these boxes,
+  so an employee gets an alert once the store gives them its box;
 - in the SPA a store page is offered to every store login and its
   `perm` decides (`STORE_LOGIN_ROLES`, `lib/access.ts`).
 
