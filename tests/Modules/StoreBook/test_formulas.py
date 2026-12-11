@@ -327,6 +327,9 @@ def test_the_routes_add_a_formula_line_and_the_day_shows_it(
     assert rows["Lottery"]["used_by"] == "Lottery commission"
     assert rows["Cards"]["code"] == "CARDS"
     assert rows["Cards"]["category"] == "tender"
+    # The register's Purchases line is the cost of goods (owner,
+    # 2026-12-11: the P&L shows gross profit).
+    assert rows["Purchases"]["category"] == "cogs"
 
     lottery = rows["Lottery"]["key"]
     r = client.patch(f"/api/v2/storebook/{DAY_ISO}", headers=h,
@@ -384,3 +387,17 @@ def test_the_commission_comes_from_the_department_type(client, test_store_id):
         "values": {by_name["Lottery"]: 271_300},
     }).json()
     assert body["values"][by_name["Commission"]] == 16_278   # 2,713.00 × 6 %
+
+
+def test_a_line_can_be_cost_of_goods(client, test_store_id):
+    with db_session():
+        _flag_on(test_store_id)
+    h = _h(login_admin(client, test_store_id))
+    r = client.post(URL, headers=h, json={
+        "name": "Check purchases", "column": "tenders", "category": "cogs",
+    })
+    assert r.status_code == 200, r.text
+    row = next(x for x in r.json()["lines"] if x["name"] == "Check purchases")
+    assert row["category"] == "cogs"
+    r = client.patch(f"{URL}/{row['key']}", headers=h, json={"category": "nope"})
+    assert r.status_code == 422

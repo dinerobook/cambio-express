@@ -190,7 +190,7 @@ BUILTIN_CODES: dict[str, str] = {key: key.upper() for key in FIELD_COLUMN}
 
 # What kind of money a line holds, for the Retail P&L (phase 5).
 ACCOUNT_CATEGORIES: tuple[str, ...] = (
-    "revenue", "liability", "asset", "expense", "tender", "equity",
+    "revenue", "liability", "asset", "expense", "cogs", "tender", "equity",
 )
 BUILTIN_CATEGORY: dict[str, str] = {
     "opening_balance": "asset",
@@ -207,7 +207,9 @@ BUILTIN_CATEGORY: dict[str, str] = {
     "closing_cash": "asset",
     "cards": "tender",
     "gas_pos_cards": "tender",
-    "paid_out_purchases": "expense",
+    # What the register paid vendors from the drawer: the cost of the
+    # goods sold, as Modisoft keeps its Cash Purchases.
+    "paid_out_purchases": "cogs",
     "safe_drop": "asset",
 }
 # A store's own line starts with the category its column suggests.

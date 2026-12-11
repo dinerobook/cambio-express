@@ -2957,6 +2957,7 @@ export const en = {
   "coa.cat.liability": "Liability",
   "coa.cat.asset": "Asset",
   "coa.cat.expense": "Expense",
+  "coa.cat.cogs": "Cost of goods",
   "coa.cat.tender": "Tender",
   "coa.cat.equity": "Equity",
   "coa.src.entry": "Typed, or from its departments",

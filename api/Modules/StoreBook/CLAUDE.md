@@ -205,8 +205,11 @@ owner's retail engine, 2026-12-10). The Lines tab's one form
   capitals (`BUILTIN_CODES`, fixed), a store's own line its own
   (`StoreBookLine.code`, unique in the store, made from the name when
   left empty, never a built-in code or a formula word, `RESERVED`).
-- **A category** (revenue, liability, asset, expense, tender, equity)
-  for the Retail P&L; a built-in line's is fixed (`BUILTIN_CATEGORY`).
+- **A category** (revenue, liability, asset, expense, cogs, tender,
+  equity) for the Retail P&L; a built-in line's is fixed
+  (`BUILTIN_CATEGORY`). `cogs` (Cost of goods, owner 2026-12-11) is
+  what the goods sold cost, so the P&L can show gross profit; the
+  register's Purchases line is one, as Modisoft keeps Cash Purchases.
 - **In the total**: a store's own line may be a subtotal (`in_total`
   false): shown, never added into its column.
 - **A fourth column, `hidden`** (Hidden, P&L only): on no column of

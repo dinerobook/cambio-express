@@ -229,7 +229,7 @@ class StoreBookAccountLastClose(BaseModel):
 
 LineColumn = Literal["sales", "tenders", "deposit", "hidden"]
 AccountCategory = Literal[
-    "revenue", "liability", "asset", "expense", "tender", "equity",
+    "revenue", "liability", "asset", "expense", "cogs", "tender", "equity",
 ]
 LineSource = Literal["entry", "formula", "carry"]
 

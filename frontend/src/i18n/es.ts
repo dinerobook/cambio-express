@@ -2961,6 +2961,7 @@ export const es: Record<MessageKey, string> = {
   "coa.cat.liability": "Pasivo",
   "coa.cat.asset": "Activo",
   "coa.cat.expense": "Gasto",
+  "coa.cat.cogs": "Costo de mercancía",
   "coa.cat.tender": "Forma de pago",
   "coa.cat.equity": "Capital",
   "coa.src.entry": "Escrita, o de sus departamentos",

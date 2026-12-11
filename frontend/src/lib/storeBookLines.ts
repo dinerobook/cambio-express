@@ -24,6 +24,7 @@ export const LINE_CATEGORIES: { key: StoreBookLineCategory; label: MessageKey }[
   { key: "liability", label: "coa.cat.liability" },
   { key: "asset", label: "coa.cat.asset" },
   { key: "expense", label: "coa.cat.expense" },
+  { key: "cogs", label: "coa.cat.cogs" },
   { key: "tender", label: "coa.cat.tender" },
   { key: "equity", label: "coa.cat.equity" },
 ];

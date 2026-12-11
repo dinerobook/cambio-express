@@ -23097,6 +23097,7 @@
                   "liability",
                   "asset",
                   "expense",
+                  "cogs",
                   "tender",
                   "equity"
                 ],
@@ -23197,6 +23198,7 @@
               "liability",
               "asset",
               "expense",
+              "cogs",
               "tender",
               "equity"
             ],
@@ -23339,6 +23341,7 @@
                   "liability",
                   "asset",
                   "expense",
+                  "cogs",
                   "tender",
                   "equity"
                 ],

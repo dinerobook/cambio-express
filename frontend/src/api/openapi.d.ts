@@ -17384,7 +17384,7 @@ export interface components {
             /** Carry From */
             carry_from?: string | null;
             /** Category */
-            category?: ("revenue" | "liability" | "asset" | "expense" | "tender" | "equity") | null;
+            category?: ("revenue" | "liability" | "asset" | "expense" | "cogs" | "tender" | "equity") | null;
             /** Code */
             code?: string | null;
             /**
@@ -17441,7 +17441,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "revenue" | "liability" | "asset" | "expense" | "tender" | "equity";
+            category: "revenue" | "liability" | "asset" | "expense" | "cogs" | "tender" | "equity";
             /** Code */
             code: string;
             /**
@@ -17486,7 +17486,7 @@ export interface components {
             /** Carry From */
             carry_from?: string | null;
             /** Category */
-            category?: ("revenue" | "liability" | "asset" | "expense" | "tender" | "equity") | null;
+            category?: ("revenue" | "liability" | "asset" | "expense" | "cogs" | "tender" | "equity") | null;
             /** Code */
             code?: string | null;
             /** Column */
