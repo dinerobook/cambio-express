@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import {
-  addStoreBookLine, deleteStoreBookLine, storeBookLabel,
-  updateStoreBookLine, type StoreBookAccounts, type StoreBookLineColumn,
+  addStoreBookLine, deleteStoreBookLine, updateStoreBookLine, type StoreBookAccounts, type StoreBookLineColumn,
   type StoreBookLineRow,
 } from "../api/storebook";
 import { apiErrorMessage } from "../lib/api";
@@ -11,23 +10,37 @@ import {
   Alert, Button, Card, ConfirmDialog, Field, Input, Modal, ModalActions,
   Pill, RowActions, Section, Select, Switch, useToast,
 } from "./ui";
-import { useT } from "../i18n";
+import { useT, type MessageKey } from "../i18n";
+import { useDepartmentTypes } from "../api/dayclose";
+import { typeName } from "../lib/departmentTypes";
 import styles from "./StoreBookLinesSetup.module.css";
 
 // The Chart of accounts page's Lines tab: the store's own daily book.
 //
 // The owner (2026-11-28): every store has its own daily book fields —
 // two of their stores, in the back office they use today, show
-// different sets. So a store adds lines (a name and a column), hides
-// the ones it does not use, renames or deletes its own. The rules
-// live on the server (`api/Modules/StoreBook/Services/lines.py`):
-// a hidden line comes back on a day that holds money on it, and only
-// an unused line of the store's own can be deleted.
+// different sets. So a store adds lines (a name and a column), switches
+// off the ones it does not use, renames or deletes its own. The
+// built-in lines are only what the register's day close fills, plus
+// Opening balance and Closing cash, which are always on; a line marked
+// "For <type>" was made by the first department of that type. The
+// rules live on the server (`api/Modules/StoreBook/Services/lines.py`):
+// the register leaves a line that is off empty, an off line comes back
+// on a day that holds money on it, and only an unused line of the
+// store's own can be deleted.
 //
 // Every change is saved at once (a switch is a setting) and the
 // server answers with the whole page, handed to `onChange`.
 
 const NAME_MAX = 40;
+
+// Every column, also Deposit & balance, which has no built-in line and
+// leaves the day page's layout until the store adds a line to it.
+const COLUMNS: { key: StoreBookLineColumn; label: MessageKey }[] = [
+  { key: "sales", label: "sb.col.sales" },
+  { key: "tenders", label: "sb.col.tenders" },
+  { key: "deposit", label: "sb.col.deposit" },
+];
 
 export default function StoreBookLinesSetup({
   data, names, onChange,
@@ -41,10 +54,8 @@ export default function StoreBookLinesSetup({
   const toast = useToast();
   const showError = useApiErrorToast();
 
-  const columns = data.layout.map((c) => ({
-    key: c.column as StoreBookLineColumn,
-    label: storeBookLabel(c.column, c.label, "column"),
-  }));
+  const { data: types } = useDepartmentTypes();
+  const columns = COLUMNS.map((c) => ({ key: c.key, label: t(c.label) }));
 
   const [name, setName] = useState("");
   const [column, setColumn] = useState<StoreBookLineColumn>("sales");
@@ -137,6 +148,9 @@ export default function StoreBookLinesSetup({
                     {t("coa.lines.count", { shown, total: lines.length })}
                   </span>
                 </div>
+                {lines.length === 0 && (
+                  <p className={styles.empty}>{t("coa.lines.empty")}</p>
+                )}
                 <ul className={styles.rows}>
                   {lines.map((line) => (
                     <li
@@ -146,8 +160,23 @@ export default function StoreBookLinesSetup({
                       <div className={styles.lineName}>
                         <span className={styles.name}>{nameOf(line)}</span>
                         <span className={styles.tags}>
-                          {line.custom && (
+                          {line.custom && !line.type_key && (
                             <Pill tone="accent">{t("coa.lines.yours")}</Pill>
+                          )}
+                          {line.type_key && (
+                            <Pill tone="accent">
+                              {t(
+                                line.type_payout
+                                  ? "coa.lines.forTypePayout" : "coa.lines.forType",
+                                { type: typeName(line.type_key, types?.types) },
+                              )}
+                            </Pill>
+                          )}
+                          {line.always_on && (
+                            <Pill tone="neutral">{t("coa.lines.alwaysOn")}</Pill>
+                          )}
+                          {!line.in_total && (
+                            <Pill tone="neutral">{t("coa.lines.notInTotal")}</Pill>
                           )}
                           {line.hidden && (
                             <Pill tone="neutral">{t("coa.lines.hidden")}</Pill>
@@ -155,12 +184,14 @@ export default function StoreBookLinesSetup({
                         </span>
                       </div>
                       <div className={styles.controls}>
-                        <Switch
-                          checked={!line.hidden}
-                          disabled={busyKey === line.key}
-                          aria-label={t("coa.lines.showOf", { name: nameOf(line) })}
-                          onChange={(next) => { void onShown(line, next); }}
-                        />
+                        {!line.always_on && (
+                          <Switch
+                            checked={!line.hidden}
+                            disabled={busyKey === line.key}
+                            aria-label={t("coa.lines.showOf", { name: nameOf(line) })}
+                            onChange={(next) => { void onShown(line, next); }}
+                          />
+                        )}
                         {line.custom && (
                           <RowActions
                             title={nameOf(line)}

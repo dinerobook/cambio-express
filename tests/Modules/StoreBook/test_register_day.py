@@ -19,10 +19,13 @@ from api.Modules.PosImport.Models import (
     PosMiscSummaryMovement,
     PosTaxLevelMovement,
 )
-from api.Modules.StoreBook.Models import FIELD_COLUMN
+from api.Modules.StoreBook.Models import FIELD_COLUMN, StoreBookLine, line_id_of
 from api.Modules.StoreBook.Services import (
-    DayLockedError, get_or_create_entry, originals_for, set_lock,
+    DayLockedError, get_cents, get_or_create_entry, originals_for, set_lock,
     update_entry,
+)
+from api.Modules.StoreBook.Services.type_lines import (
+    ensure_type_line, type_line_targets,
 )
 from api.Modules.StoreBook.Services.register_day import (
     PROBLEM_DEPARTMENTS, PROBLEM_TAX_SPLIT, PROBLEM_WAITING,
@@ -66,23 +69,53 @@ PAYMENT_TYPES = {
     "202": 34_000, "203": 20_000,
 }
 
-EXPECTED = {
+# The register's own lines.
+BUILTIN_EXPECTED = {
     "taxable_sales": 49_700,
     "non_taxable_sales": 4_000,
     "sales_tax": 4_100,
     "fuel_amount": 60_000,
-    "lottery_sales": 30_000,
-    "lotto_sales": 8_000,
-    "lotto_paid_out": 12_500,
-    "money_order": 40_000,
-    "money_order_fee": 300,
-    "money_transfer": 25_000,
-    "money_transfer_fee": 900,
-    "check_fees": 0,
     "paid_out_purchases": 20_000,
     "cards": 55_000,
     "gas_pos_cards": 54_000,
 }
+# The store's line for each department type (made by its first
+# department), keyed by type. The two cashed types have a line each,
+# in Tenders, as plus figures.
+TYPE_EXPECTED = {
+    "lottery_sell": 30_000,
+    "lotto_sell": 8_000,
+    "lottery_cash": 12_000,
+    "lotto_cash": 500,
+    "money_order": 40_000,
+    "money_order_fee": 300,
+    "money_transfer": 25_000,
+    "money_transfer_fee": 900,
+    "check_cash_fee": 0,
+}
+
+
+def _line(store_id, kind):
+    """The key of the store's line for department type ``kind``
+    (``line:<id>``), None when it has none."""
+    found = type_line_targets(db.session, store_id).get(kind)
+    return found[0] if found else None
+
+
+def expected(store_id):
+    """What the day close puts on the sheet of ``store_id``."""
+    return {
+        **BUILTIN_EXPECTED,
+        **{_line(store_id, kind): cents for kind, cents in TYPE_EXPECTED.items()},
+    }
+
+
+def column_of(key):
+    """``sales`` / ``tenders`` / ``deposit`` for a built-in or own line."""
+    line_id = line_id_of(key)
+    if line_id is None:
+        return FIELD_COLUMN[key]
+    return db.session.get(StoreBookLine, line_id).column
 
 
 def _store(slug):
@@ -119,6 +152,9 @@ def _setup_departments(store_id, *, skip=()):
             store_id=store_id, merchandise_code=number,
             department_id=dept.id,
         ))
+        # What saving a department does (DayClose create_department).
+        ensure_type_line(db.session, store_id, kind)
+    db.session.commit()
 
 
 def _seed_reports(store_id, *, families=("TLM", "MCM", "MSM", "FGM"), **kw):
@@ -192,11 +228,8 @@ def test_a_day_close_fills_every_register_line():
         _seed_reports(sid)
         figures = register_day(db.session, sid, DAY)
         assert figures.ready and figures.problem == ""
-        assert figures.values == EXPECTED
-        assert figures.counts == {
-            "money_order_count": 2.0, "money_transfer_count": 1.0,
-            "fuel_gallons": 200.0,
-        }
+        assert figures.values == expected(sid)
+        assert figures.counts == {"fuel_gallons": 200.0}
         assert figures.unmapped == []
 
 
@@ -208,8 +241,11 @@ def test_the_sales_lines_add_up_to_what_the_register_took():
         _setup_departments(sid)
         _seed_reports(sid)
         values = register_day(db.session, sid, DAY).values
-        sales = sum(v for k, v in values.items() if FIELD_COLUMN[k] == "sales")
-        assert sales == sum(PAYMENT_TYPES.values()) + values["lotto_paid_out"]
+        sales = sum(v for k, v in values.items() if column_of(k) == "sales")
+        paid_out = (
+            values[_line(sid, "lottery_cash")] + values[_line(sid, "lotto_cash")]
+        )
+        assert sales == sum(PAYMENT_TYPES.values()) + paid_out
 
 
 def test_taxable_comes_from_the_tax_report_not_the_departments():
@@ -254,12 +290,15 @@ def test_a_type_the_store_never_set_up_is_not_a_register_line():
         sid = _store("rd-types")
         _setup_departments(sid, skip=("38",))
         _seed_reports(sid)
-        assert "check_fees" not in register_day(db.session, sid, DAY).values
+        assert _line(sid, "check_cash_fee") is None
+        values = register_day(db.session, sid, DAY).values
+        assert len(values) == len(BUILTIN_EXPECTED) + len(TYPE_EXPECTED) - 1
     with db_session():
         sid = _store("rd-types-zero")
         _setup_departments(sid)
         _seed_reports(sid)
-        assert register_day(db.session, sid, DAY).values["check_fees"] == 0
+        values = register_day(db.session, sid, DAY).values
+        assert values[_line(sid, "check_cash_fee")] == 0
 
 
 def test_a_department_with_no_line_is_reported():
@@ -275,7 +314,8 @@ def test_a_department_with_no_line_is_reported():
         _seed_reports(sid)
         figures = register_day(db.session, sid, DAY)
         assert figures.ready
-        assert "money_order_fee" not in figures.values
+        # Its type's line has no department left on it.
+        assert _line(sid, "money_order_fee") not in figures.values
         assert [(i.kind, i.code, i.name, i.amount_cents) for i in figures.unplaced] == [
             ("department", "7", "Money Order Fee", 300),
             ("payment_type", "8", "", 500),
@@ -361,10 +401,9 @@ def test_pull_fills_empty_boxes_and_records_the_register_figure():
         entry = get_or_create_entry(db.session, sid, DAY)
         assert is_pending(entry, register_day(db.session, sid, DAY))
         pull_register_day(db.session, entry)
-        assert entry.lottery_sales_cents == 30_000
-        assert entry.money_order_count == 2
+        assert get_cents(entry, _line(sid, "lottery_sell")) == 30_000
         assert entry.fuel_gallons == 200.0
-        assert originals_for(entry) == EXPECTED
+        assert originals_for(entry) == expected(sid)
         assert not is_pending(entry, register_day(db.session, sid, DAY))
 
 
@@ -375,23 +414,23 @@ def test_pull_never_replaces_a_number_somebody_typed():
         sid = _store("rd-typed")
         _setup_departments(sid)
         _seed_reports(sid)
+        lottery, lotto = _line(sid, "lottery_sell"), _line(sid, "lotto_sell")
         entry = get_or_create_entry(db.session, sid, DAY)
         update_entry(db.session, entry, {
-            "lottery_sales": 31_000, "money_order": 41_000,
-            "money_order_count": 5,
+            lottery: 31_000, "fuel_amount": 61_000, "fuel_gallons": 5,
         })
         pull_register_day(db.session, entry)
-        assert entry.lottery_sales_cents == 31_000
-        assert originals_for(entry)["lottery_sales"] == 30_000
-        # The count belongs to the money box the operator kept.
-        assert entry.money_order_cents == 41_000
-        assert entry.money_order_count == 5
+        assert get_cents(entry, lottery) == 31_000
+        assert originals_for(entry)[lottery] == 30_000
+        # The gallons belong to the money box the operator kept.
+        assert entry.fuel_amount_cents == 61_000
+        assert entry.fuel_gallons == 5
         # A box nobody touched took the register's number.
-        assert entry.lotto_sales_cents == 8_000
+        assert get_cents(entry, lotto) == 8_000
 
-        update_entry(db.session, entry, {"lotto_sales": 9_000})
+        update_entry(db.session, entry, {lotto: 9_000})
         pull_register_day(db.session, entry)
-        assert entry.lotto_sales_cents == 9_000
+        assert get_cents(entry, lotto) == 9_000
 
 
 def test_a_report_sent_again_updates_untouched_boxes_only():
@@ -478,7 +517,9 @@ def test_a_store_without_the_feed_sees_no_register_block(client, test_store_id):
     r = client.post(f"/api/v2/storebook/{DAY_ISO}/register", headers=_h(tok))
     assert r.status_code == 404
     after = client.get(f"/api/v2/storebook/{DAY_ISO}", headers=_h(tok)).get_json()
-    assert after["values"]["lottery_sales"] == 0
+    with db_session():
+        lottery = _line(test_store_id, "lottery_sell")
+    assert after["values"][lottery] == 0
 
 
 def test_opening_a_day_reports_the_register_and_changes_nothing(
@@ -498,7 +539,9 @@ def test_opening_a_day_reports_the_register_and_changes_nothing(
     assert reg["period_start"] and reg["period_end"]
     # A GET never writes (CSRF: the cookie is SameSite=Lax).
     assert body["originals"] == {}
-    assert body["values"]["lottery_sales"] == 0
+    with db_session():
+        lottery = _line(test_store_id, "lottery_sell")
+    assert body["values"][lottery] == 0
 
 
 def test_the_register_route_fills_the_day(client, test_store_id):
@@ -509,8 +552,10 @@ def test_the_register_route_fills_the_day(client, test_store_id):
     r = client.post(f"/api/v2/storebook/{DAY_ISO}/register", headers=_h(tok))
     assert r.status_code == 200, r.text
     body = r.get_json()
-    assert body["originals"] == EXPECTED
-    assert body["values"]["money_order_fee"] == 300
+    with db_session():
+        assert body["originals"] == expected(test_store_id)
+        fee = _line(test_store_id, "money_order_fee")
+    assert body["values"][fee] == 300
     assert body["counts"]["fuel_gallons"] == 200.0
     assert body["register_day"]["pending"] is False
     assert body["totals"]["sales_cents"] == 222_000

@@ -169,3 +169,33 @@ def test_an_unknown_type_is_refused(client, test_store_id):
     h = _h(login_admin(client, test_store_id))
     resp = client.post(DEPTS, headers=h, json={"name": "X", "department_type": "groceries"})
     assert resp.status_code == 422
+
+
+def test_a_types_daily_book_side_round_trips(client, test_store_id):
+    """Where a store's line for the type sits: Sales (in) or Tenders
+    (out). The two cashed lottery types start out."""
+    sa = _sa(client)
+    rows = {r["key"]: r for r in client.get(TYPES, headers=sa).json()["types"]}
+    assert {k for k, r in rows.items() if r["book_side"] == "out"} == {
+        "lottery_cash", "lotto_cash",
+    }
+    made = client.post(TYPES, headers=sa, json={
+        "name": "Bill pay payout", "group_key": "services", "book_side": "out",
+    })
+    assert made.status_code == 201, made.text
+    assert made.json()["type"]["book_side"] == "out"
+    tid = made.json()["type"]["id"]
+    edited = client.put(f"{TYPES}/{tid}", headers=sa, json={"book_side": "in"})
+    assert edited.status_code == 200
+    assert edited.json()["type"]["book_side"] == "in"
+    # Left out on an edit: unchanged.
+    kept = client.put(f"{TYPES}/{tid}", headers=sa, json={"name": "Bill pay out"})
+    assert kept.json()["type"]["book_side"] == "in"
+    for bad in ("sideways", "", "OUT"):
+        assert client.put(
+            f"{TYPES}/{tid}", headers=sa, json={"book_side": bad},
+        ).status_code == 422
+    # The store's own read carries it for the form.
+    h = _h(login_admin(client, test_store_id))
+    store_rows = client.get(STORE_TYPES, headers=h).json()["types"]
+    assert next(r for r in store_rows if r["key"] == "lotto_cash")["book_side"] == "out"

@@ -9,7 +9,11 @@ commission rate, and four rules for the department form:
 - ``allow_tax`` false: a department of the type is never taxable;
 - ``default_track_inventory``: a new department starts with it;
 - ``allow_negative_sales`` false: "Is negative sales" stays off;
-- ``enable_margin`` false: no retail margin is kept.
+- ``enable_margin`` false: no retail margin is kept;
+- ``book_side``: whether a store's Daily book line for the type sits in
+  Sales (``in``) or Tenders (``out``). It decides where the line is
+  made (StoreBook ``type_lines``); a line made already stays where it
+  is, with its money.
 
 ``apply_type_rules`` is the one place a department is held to them.
 """
@@ -22,8 +26,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from api.Modules.DayClose.Models import (
-    DEFAULT_DEPARTMENT_TYPES, REVENUE_MODES, TYPE_GROUPS, Department,
-    DepartmentType,
+    BOOK_SIDES, DEFAULT_DEPARTMENT_TYPES, OUT_SIDE_TYPES, REVENUE_MODES,
+    TYPE_GROUPS, Department, DepartmentType,
 )
 
 
@@ -76,6 +80,8 @@ def _key_from_name(db: Session, name: str) -> str:
 def _check(fields: dict[str, Any]) -> None:
     if "group_key" in fields and fields["group_key"] not in TYPE_GROUPS:
         raise DepartmentTypeError(f"Unknown group {fields['group_key']!r}.", 422)
+    if "book_side" in fields and fields["book_side"] not in BOOK_SIDES:
+        raise DepartmentTypeError(f"Unknown side {fields['book_side']!r}.", 422)
     if "revenue_mode" in fields and fields["revenue_mode"] not in REVENUE_MODES:
         raise DepartmentTypeError(
             f"Unknown revenue mode {fields['revenue_mode']!r}.", 422,
@@ -183,6 +189,7 @@ def seed_default_types(db: Session) -> int:
             key=key, name=name, group_key=group, revenue_mode=mode,
             allow_tax=tax, default_track_inventory=inv,
             allow_negative_sales=neg, enable_margin=margin, sort_order=order,
+            book_side="out" if key in OUT_SIDE_TYPES else "in",
         ))
         added += 1
     db.flush()

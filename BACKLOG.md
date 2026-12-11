@@ -1491,3 +1491,10 @@ gaps. Ordered by "what I'd do next" at the top.
       reproducible with `git ls-remote --heads origin | grep -v
       -E 'main|pre-prod'`. No-op for production; tidies the
       branch picker only.
+
+- **Drop the retired retail Daily book columns** (2026-12-10). Migration
+  `e7a2c9d4b6f1` emptied the 45 money columns and 6 count columns in
+  `RETIRED_FIELDS` / `RETIRED_COUNT_FIELDS` (`api/Modules/StoreBook/Models`)
+  but left them in `retail_store_daily_entry`, so the server still running
+  the previous release could read them during the deploy. A later revision
+  drops them once that release is gone.

@@ -72,9 +72,16 @@ def test_day_is_created_on_first_open(client, test_store_id):
     assert body["is_locked"] is False
     assert body["totals"]["over_short_cents"] == 0
     # Layout ships with the data so the page can't hold a stale copy.
-    assert [c["column"] for c in body["layout"]] == [
-        "sales", "tenders", "deposit",
-    ]
+    # Deposit & balance has no built-in line: shown only with a line
+    # of the store's own in it.
+    assert [c["column"] for c in body["layout"]] == ["sales", "tenders"]
+    fields = {
+        f["key"]: f
+        for c in body["layout"] for sec in c["sections"] for f in sec["fields"]
+    }
+    assert fields["closing_cash"]["always_on"] is True
+    # The register's extra lines start off: not on a fresh day.
+    assert "safe_drop" not in fields and "refunds" not in fields
 
 
 def test_bad_date_is_rejected(client, test_store_id):
@@ -91,9 +98,9 @@ def test_patch_updates_values_and_recomputes_over_short(client, test_store_id):
     r = client.patch(
         f"/api/v2/storebook/{DAY}",
         json={"values": {
-            "gross_sales": 2_064_771,
+            "taxable_sales": 2_064_771,
             "cards": 1_208_534, "closing_cash": 780_900,
-            "lotto_paid_out": 54_800, "paid_out_purchases": 23_000,
+            "safe_drop": 54_800, "paid_out_purchases": 23_000,
         }},
         headers=_h(tok),
     )
@@ -109,17 +116,30 @@ def test_patch_accepts_counts_and_notes(client, test_store_id):
     r = client.patch(
         f"/api/v2/storebook/{DAY}",
         json={
-            "values": {"money_order": 83_800},
-            "counts": {"money_order_count": 7, "fuel_gallons": 463.51},
+            "values": {"fuel_amount": 83_800},
+            "counts": {"fuel_gallons": 463.51},
             "notes": "Pump 3 down after 6pm.",
         },
         headers=_h(tok),
     )
     assert r.status_code == 200
     body = r.get_json()
-    assert body["counts"]["money_order_count"] == 7
-    assert body["counts"]["fuel_gallons"] == 463.51
+    assert body["counts"] == {"fuel_gallons": 463.51}
+    assert body["values"]["fuel_amount"] == 83_800
     assert body["notes"] == "Pump 3 down after 6pm."
+
+
+def test_a_retired_line_is_refused(client, test_store_id):
+    """The lines the sheet had until 2026-12-10 are gone: writing one
+    is an unknown field, not a save that lands nowhere."""
+    tok = _admin(client, test_store_id)
+    for body in (
+        {"values": {"money_order": 100}},
+        {"values": {"gross_sales": 100}},
+        {"counts": {"money_order_count": 1}},
+    ):
+        r = client.patch(f"/api/v2/storebook/{DAY}", json=body, headers=_h(tok))
+        assert r.status_code == 422, body
 
 
 def test_unknown_field_is_422_not_a_silent_drop(client, test_store_id):
@@ -137,7 +157,7 @@ def test_patch_writes_an_audit_row(client, test_store_id):
     tok = _admin(client, test_store_id)
     client.patch(
         f"/api/v2/storebook/{DAY}",
-        json={"values": {"gross_sales": 1_000}}, headers=_h(tok),
+        json={"values": {"taxable_sales": 1_000}}, headers=_h(tok),
     )
     with db_session():
         rows = (
@@ -164,7 +184,7 @@ def test_lock_then_edit_is_409(client, test_store_id):
 
     blocked = client.patch(
         f"/api/v2/storebook/{DAY}",
-        json={"values": {"gross_sales": 1}}, headers=_h(tok),
+        json={"values": {"taxable_sales": 1}}, headers=_h(tok),
     )
     assert blocked.status_code == 409
 
@@ -175,7 +195,7 @@ def test_lock_then_edit_is_409(client, test_store_id):
     assert unlock.get_json()["is_locked"] is False
     assert client.patch(
         f"/api/v2/storebook/{DAY}",
-        json={"values": {"gross_sales": 1}}, headers=_h(tok),
+        json={"values": {"taxable_sales": 1}}, headers=_h(tok),
     ).status_code == 200
 
 
@@ -193,32 +213,32 @@ def test_restore_returns_the_register_number(client, test_store_id):
             db.session, test_store_id, _date(2026, 8, 2),
         )
         apply_import(
-            db.session, e, {"lottery_sales": 24_900}, source="gilbarco",
+            db.session, e, {"sales_tax": 24_900}, source="gilbarco",
         )
         db.session.commit()
 
     # Operator overrides it...
     over = client.patch(
         f"/api/v2/storebook/{DAY}",
-        json={"values": {"lottery_sales": 41_700}}, headers=_h(tok),
+        json={"values": {"sales_tax": 41_700}}, headers=_h(tok),
     ).get_json()
-    assert over["values"]["lottery_sales"] == 41_700
-    assert over["originals"]["lottery_sales"] == 24_900
+    assert over["values"]["sales_tax"] == 41_700
+    assert over["originals"]["sales_tax"] == 24_900
 
     # ...then takes the register's number back.
     back = client.post(
         f"/api/v2/storebook/{DAY}/restore",
-        json={"field_key": "lottery_sales"}, headers=_h(tok),
+        json={"field_key": "sales_tax"}, headers=_h(tok),
     )
     assert back.status_code == 200
-    assert back.get_json()["values"]["lottery_sales"] == 24_900
+    assert back.get_json()["values"]["sales_tax"] == 24_900
 
 
 def test_restore_without_an_import_is_422(client, test_store_id):
     tok = _admin(client, test_store_id)
     r = client.post(
         f"/api/v2/storebook/{DAY}/restore",
-        json={"field_key": "gross_sales"}, headers=_h(tok),
+        json={"field_key": "taxable_sales"}, headers=_h(tok),
     )
     assert r.status_code == 422
 
@@ -230,7 +250,7 @@ def test_month_lists_days_with_totals(client, test_store_id):
     tok = _admin(client, test_store_id)
     client.patch(
         "/api/v2/storebook/2026-08-02",
-        json={"values": {"gross_sales": 196_300, "fuel_amount": 50_000},
+        json={"values": {"taxable_sales": 196_300, "fuel_amount": 50_000},
               "counts": {"fuel_gallons": 100.5}},
         headers=_h(tok),
     )

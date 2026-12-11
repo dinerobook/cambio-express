@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from api.Core.Clock import utc_now
 from api.Modules.StoreBook.Models import (
     COUNT_FIELDS, FIELD_COLUMN, FIELD_COMPANION, MONEY_FIELDS,
-    StoreBookLine, StoreDailyEntry, StoreDailyEntryOriginal,
+    NOT_IN_TOTAL_FIELDS, StoreBookLine, StoreDailyEntry, StoreDailyEntryOriginal,
     StoreDailyLineValue, line_id_of,
 )
 
@@ -99,13 +99,17 @@ def column_totals(entry: StoreDailyEntry) -> dict[str, int]:
     """The three running totals, in cents.
 
     Each column is the plain sum of its own fields, the store's own
-    lines included. No field is counted twice and none is signed
+    lines included, except the lines shown only for information
+    (``NOT_IN_TOTAL_FIELDS``). No field is counted twice and none is signed
     specially: an operator reading the page must be able to add the
     column up by hand and get the same number, or they will stop
     trusting it.
     """
     totals = {"sales": 0, "tenders": 0, "deposit": 0}
     for key in MONEY_FIELDS:
+        if key in NOT_IN_TOTAL_FIELDS:
+            # Shown only: already taken off Taxable / Non tax.
+            continue
         totals[FIELD_COLUMN[key]] += int(
             getattr(entry, f"{key}_cents", 0) or 0,
         )

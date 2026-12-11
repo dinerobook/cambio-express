@@ -42,6 +42,24 @@ export function useDepartments(includeInactive = false) {
   });
 }
 
+// Register department numbers that sold in the last 30 days and no
+// department holds (the bell's "not set up" item), for "Set up".
+export type MissingDepartmentNumber =
+  components["schemas"]["MissingDepartmentNumber"];
+type MissingDepartmentNumbersResponse =
+  components["schemas"]["MissingDepartmentNumbersResponse"];
+
+export function useMissingDepartmentNumbers(enabled = true) {
+  return useQuery<MissingDepartmentNumbersResponse>({
+    enabled,
+    queryKey: ["dayclose", "departments", "missing"],
+    queryFn: () =>
+      api<MissingDepartmentNumbersResponse>(
+        "/api/v2/dayclose/departments/missing",
+      ),
+  });
+}
+
 export async function createDepartment(
   body: DepartmentWrite,
 ): Promise<DepartmentResponse> {

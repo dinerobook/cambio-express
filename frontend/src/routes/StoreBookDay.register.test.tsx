@@ -49,8 +49,11 @@ const LAYOUT = [
         { key: "lotto_sales", label: "Lotto sales" },
       ] },
       { key: "money_order", label: "Money order", fields: [
-        { key: "money_order", label: "Money order", count_field: "money_order_count" },
+        { key: "money_order", label: "Money order" },
         { key: "money_order_fee", label: "Money order fee" },
+      ] },
+      { key: "fuel_sales", label: "Fuel sales", fields: [
+        { key: "fuel_amount", label: "Fuel", gallons_field: "fuel_gallons" },
       ] },
       { key: "check_fees", label: "Check fees", fields: [
         { key: "check_fees", label: "Check fees" },
@@ -73,17 +76,17 @@ const REGISTER = {
 
 const ZERO = {
   lottery_sales: 0, lotto_sales: 0, money_order: 0, money_order_fee: 0,
-  check_fees: 0, cards: 0,
+  check_fees: 0, cards: 0, fuel_amount: 0,
 };
 // What the register reported, and the sheet once it has taken it.
 const FROM_REGISTER = {
   lottery_sales: 30_000, lotto_sales: 8_000, money_order: 40_000,
-  money_order_fee: 300, check_fees: 0, cards: 55_000,
+  money_order_fee: 300, check_fees: 0, cards: 55_000, fuel_amount: 12_000,
 };
 
 function sheet(over: Record<string, unknown> = {}) {
   return {
-    store_id: 1, entry_date: DAY, values: ZERO, counts: { money_order_count: 0 },
+    store_id: 1, entry_date: DAY, values: ZERO, counts: { fuel_gallons: 0 },
     originals: {}, notes: "", layout: LAYOUT, is_locked: false,
     locked_at: null, updated_at: null,
     totals: { sales_cents: 0, tenders_cents: 0, deposit_cents: 0, over_short_cents: 0 },
@@ -93,7 +96,7 @@ function sheet(over: Record<string, unknown> = {}) {
 }
 const TAKEN = sheet({
   values: FROM_REGISTER, originals: FROM_REGISTER,
-  counts: { money_order_count: 2 },
+  counts: { fuel_gallons: 2 },
 });
 const PENDING = sheet({ register_day: { ...REGISTER, pending: true } });
 
@@ -121,6 +124,33 @@ beforeEach(() => {
   restoreStoreBookField.mockReset();
 });
 
+describe("Store daily book: a line kept out of the total", () => {
+  it("shows refunds without adding them into the Sales column", async () => {
+    const layout = [
+      LAYOUT[0],
+      {
+        column: "tenders", label: "Tenders",
+        sections: [
+          { key: "taken_off_sales", label: "Taken off sales", fields: [
+            { key: "refunds", label: "Refunds", default_off: true, in_total: false },
+          ] },
+          { key: "cards", label: "Cards", fields: [{ key: "cards", label: "Cards" }] },
+        ],
+      },
+    ];
+    fetchDay.mockResolvedValue(sheet({
+      layout, register_day: null,
+      values: { ...ZERO, lottery_sales: 10_000, cards: 4_000, refunds: 2_500 },
+    }));
+    renderPage();
+    expect(await screen.findByLabelText("Refunds")).toHaveValue("25");
+    expect(screen.getByText("Not in the total")).toBeInTheDocument();
+    // Tenders: cards 40.00 only; refunds 25.00 is not added.
+    expect(screen.getByText("$40.00")).toBeInTheDocument();
+    expect(screen.getByText("$100.00")).toBeInTheDocument();
+  });
+});
+
 describe("Store daily book: taking the register's day close", () => {
   it("takes the register's numbers as the day opens, with nothing to press", async () => {
     fetchDay.mockResolvedValue(PENDING);
@@ -130,7 +160,7 @@ describe("Store daily book: taking the register's day close", () => {
     expect(pullStoreBookRegister).toHaveBeenCalledTimes(1);
     expect(pullStoreBookRegister).toHaveBeenCalledWith(DAY);
     expect(screen.getByLabelText("Lottery sales")).toHaveValue("300");
-    expect(screen.getByLabelText("Money order count")).toHaveValue(2);
+    expect(screen.getByLabelText("Gallons")).toHaveValue(2);
     // The page did it by itself: no toast about it.
     expect(screen.queryByText("Register numbers updated.")).not.toBeInTheDocument();
   });
@@ -405,21 +435,21 @@ describe("Store daily book: saving a line", () => {
     expect(await screen.findByText(/^Saved /)).toBeInTheDocument();
   });
 
-  it("saves the count with its money box, once, on leaving the line", async () => {
+  it("saves the gallons with their money box, once, on leaving the line", async () => {
     fetchDay.mockResolvedValue(TAKEN);
     updateStoreBookDay.mockResolvedValue(TAKEN);
     const user = userEvent.setup();
     renderPage();
-    const count = await screen.findByLabelText("Money order count");
-    await user.clear(count);
-    await user.type(count, "3");
-    // Count box → money box of the same line: not leaving the line.
+    const gallons = await screen.findByLabelText("Gallons");
+    await user.clear(gallons);
+    await user.type(gallons, "3");
+    // Gallons box → money box of the same line: not leaving the line.
     await user.tab();
     expect(updateStoreBookDay).not.toHaveBeenCalled();
     await user.tab();
     await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledTimes(1));
     expect(updateStoreBookDay).toHaveBeenCalledWith(DAY, {
-      values: { money_order: 40_000 }, counts: { money_order_count: 3 },
+      values: { fuel_amount: 12_000 }, counts: { fuel_gallons: 3 },
     });
   });
 

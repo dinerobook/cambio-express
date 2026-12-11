@@ -140,6 +140,8 @@ export default function StoreBookDay() {
     for (const column of data?.layout ?? []) {
       for (const section of column.sections) {
         for (const f of section.fields) {
+          // Refunds, discounts, coupons: shown, already off the sales.
+          if (f.in_total === false) continue;
           columns[column.column] = (columns[column.column] ?? 0)
             + dollarsToCents(money[f.key] ?? 0);
         }
@@ -189,10 +191,9 @@ export default function StoreBookDay() {
       values: { [f.key]: dollarsToCents(money[f.key] ?? 0) },
     };
     const c: Record<string, number> = {};
-    for (const companion of [f.count_field, f.gallons_field]) {
-      if (!companion) continue;
-      keys.push(companion);
-      c[companion] = Number(counts[companion] ?? 0) || 0;
+    if (f.gallons_field) {
+      keys.push(f.gallons_field);
+      c[f.gallons_field] = Number(counts[f.gallons_field] ?? 0) || 0;
     }
     if (Object.keys(c).length) body.counts = c;
     void save(keys, body);
@@ -403,9 +404,6 @@ export default function StoreBookDay() {
                             field={f}
                             readOnly={readOnly}
                             value={money[f.key] ?? 0}
-                            countValue={
-                              f.count_field ? counts[f.count_field] ?? "" : ""
-                            }
                             gallonsValue={
                               f.gallons_field
                                 ? counts[f.gallons_field] ?? "" : ""
@@ -463,16 +461,15 @@ export default function StoreBookDay() {
 
 
 /** One line of the sheet: its name on the left, the money box (with
- *  its count or gallons box) on the right, and under them the
+ *  the gallons box beside fuel) on the right, and under them the
  *  register's figure when the register reported one. */
 function BookRow({
-  field, readOnly, value, countValue, gallonsValue, original,
+  field, readOnly, value, gallonsValue, original,
   onMoney, onCompanion, onCommit, onRestore,
 }: {
   field: StoreBookField;
   readOnly: boolean;
   value: number;
-  countValue: string;
   gallonsValue: string;
   /** Cents the register reported; undefined on a hand-typed line. */
   original?: number;
@@ -493,29 +490,22 @@ function BookRow({
 
   return (
     <div className={styles.row}>
-      <span className={styles.rowLabel}>{label}</span>
+      <span className={styles.rowLabel}>
+        {label}
+        {field.in_total === false && (
+          <span className={styles.rowNote}>{t("sbDay.notInTotal")}</span>
+        )}
+      </span>
       <div
         className={styles.rowInputs}
         onBlur={(e) => {
-          // Moving between the count box and the money box of the
+          // Moving between the gallons box and the money box of the
           // same line is not leaving the line.
           if (!e.currentTarget.contains(e.relatedTarget)) onCommit();
         }}
       >
         {/* The kit input is as wide as its box, so each companion
             gets a box of its own width. */}
-        {field.count_field && (
-          <div className={styles.countBox}>
-            <Input
-              type="number" inputMode="numeric"
-              aria-label={t("sbDay.countOf", { label })}
-              placeholder="#"
-              value={countValue}
-              disabled={readOnly}
-              onChange={(e) => onCompanion(field.count_field!, e.target.value)}
-            />
-          </div>
-        )}
         {field.gallons_field && (
           <div className={styles.gallonsBox}>
             <Input

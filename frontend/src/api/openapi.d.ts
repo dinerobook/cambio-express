@@ -3873,6 +3873,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dayclose/departments/missing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Missing Department Numbers Route
+         * @description The department numbers the register sold under in the last 30
+         *     days that no department holds (the bell's "not set up" item), with
+         *     the register's own name for each, for "Set up". Same box as the
+         *     bell: Add on departments.
+         */
+        get: operations["missing_department_numbers_route_dayclose_departments_missing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dayclose/departments/{department_id}": {
         parameters: {
             query?: never;
@@ -11648,6 +11671,11 @@ export interface components {
             allow_negative_sales: boolean;
             /** Allow Tax */
             allow_tax: boolean;
+            /**
+             * Book Side
+             * @enum {string}
+             */
+            book_side: "in" | "out";
             /** Commission Rate */
             commission_rate: number | null;
             /** Default Track Inventory */
@@ -11685,6 +11713,8 @@ export interface components {
             allow_negative_sales?: boolean | null;
             /** Allow Tax */
             allow_tax?: boolean | null;
+            /** Book Side */
+            book_side?: ("in" | "out") | null;
             /** Commission Rate */
             commission_rate?: number | null;
             /** Default Track Inventory */
@@ -13766,6 +13796,29 @@ export interface components {
             id: number;
             /** Ticket Id */
             ticket_id: number;
+        };
+        /**
+         * MissingDepartmentNumber
+         * @description A department number the register sold under that no department
+         *     holds. `name` is the register's own name for it; `last_amount` is
+         *     what it sold on `last_day` (dollars, after refunds and promotions).
+         */
+        MissingDepartmentNumber: {
+            /** Code */
+            code: string;
+            /** First Day */
+            first_day: string;
+            /** Last Amount */
+            last_amount: number;
+            /** Last Day */
+            last_day: string;
+            /** Name */
+            name: string;
+        };
+        /** MissingDepartmentNumbersResponse */
+        MissingDepartmentNumbersResponse: {
+            /** Numbers */
+            numbers: components["schemas"]["MissingDepartmentNumber"][];
         };
         /** ModisoftImportRequest */
         ModisoftImportRequest: {
@@ -17197,7 +17250,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "tax_report_taxed" | "tax_report_untaxed" | "tax_collected" | "payment_types" | "pay_at_pump" | "payouts";
+            source: "tax_report_taxed" | "tax_report_untaxed" | "tax_collected" | "payment_types" | "pay_at_pump" | "payouts" | "day_close";
         };
         /**
          * StoreBookAccountLastClose
@@ -17292,10 +17345,23 @@ export interface components {
          * @description One input on the sheet.
          */
         StoreBookFieldSpec: {
-            /** Count Field */
-            count_field?: string | null;
+            /**
+             * Always On
+             * @default false
+             */
+            always_on: boolean;
+            /**
+             * Default Off
+             * @default false
+             */
+            default_off: boolean;
             /** Gallons Field */
             gallons_field?: string | null;
+            /**
+             * In Total
+             * @default true
+             */
+            in_total: boolean;
             /** Key */
             key: string;
             /** Label */
@@ -17321,11 +17387,18 @@ export interface components {
          *     `key` is a built-in line's key or `line:<id>` for one the store
          *     added (`custom`). `section` is the sheet section it sits in
          *     (`store_lines` for the store's own). A hidden line is off the day
-         *     page unless a day holds money or a register figure on it.
+         *     page unless a day holds money or a register figure on it, and the
+         *     register never fills a built-in line that is off.
          *     `in_use` says whether the store's own line can still be deleted
-         *     (always true for a built-in one).
+         *     (always true for a built-in one). `always_on`: it cannot be
+         *     switched off. `in_total` false: shown, never added into its
+         *     column. `type_key`: the department type the line was made for;
+         *     `type_payout`: it is that type's payout line (its negative
+         *     departments).
          */
         StoreBookLineRow: {
+            /** Always On */
+            always_on: boolean;
             /**
              * Column
              * @enum {string}
@@ -17335,6 +17408,8 @@ export interface components {
             custom: boolean;
             /** Hidden */
             hidden: boolean;
+            /** In Total */
+            in_total: boolean;
             /** In Use */
             in_use: boolean;
             /** Key */
@@ -17343,6 +17418,10 @@ export interface components {
             name: string;
             /** Section */
             section: string;
+            /** Type Key */
+            type_key: string | null;
+            /** Type Payout */
+            type_payout: boolean;
         };
         /**
          * StoreBookLineUpdateRequest
@@ -27621,6 +27700,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DepartmentImportCheckResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    missing_department_numbers_route_dayclose_departments_missing_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissingDepartmentNumbersResponse"];
                 };
             };
             /** @description Validation Error */

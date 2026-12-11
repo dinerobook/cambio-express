@@ -70,6 +70,10 @@ the register's day report sold under a department number in the last
 30 store days and no department holds that number (never set up, or
 its department was deleted, which frees its numbers). One item for
 all such numbers; needs Departments Add and the day close module.
+The rule lives once in `DayClose/Services/missing_numbers.py`: the
+Departments page lists the same numbers (`GET /dayclose/departments/
+missing`), each with "Set up", which opens the department form with
+the number and the register's own name for it filled in.
 
 **Personal items** (`PERSONAL_SOURCES`, `PersonalSource`): an item
 about the PERSON rather than the store they are in, today only

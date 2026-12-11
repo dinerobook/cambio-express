@@ -54,6 +54,15 @@ The rules, checked to the cent on three real days (5-7 Dec 2025):
   on no line.
 * The register's expected cash is NOT written to Closing cash: that
   box is what a person counted.
+* **The other day close figures** (``REGISTER_EXTRAS``: pay-ins, safe
+  loan, safe drop, refunds, discounts, store coupons, house account)
+  fill their line only while the store has it switched on, as a plus
+  figure whatever sign the register gives it. Refunds, discounts and
+  coupons are already taken off Taxable / Non tax, so their lines are
+  shown and never added into a total. Only safe loan, refunds and
+  discounts had a figure on the three days checked.
+* **A line the store switched off** (``lines.off_lines``) is never
+  filled.
 """
 from __future__ import annotations
 
@@ -85,10 +94,11 @@ from api.Modules.StoreBook.Services import (
     DayLockedError, StoreBookError, apply_import, is_locked, originals_for,
 )
 from api.Modules.StoreBook.Services.accounts import (
-    FUEL_LINE, LINE_COUNTS, MERCHANDISE, MERCHANDISE_TYPE, NON_TAXABLE_LINE,
+    FUEL_LINE, MERCHANDISE, MERCHANDISE_TYPE, NON_TAXABLE_LINE,
     NONE, TAXABLE_LINE, TYPE_LINES, department_net_cents,
     splits_by_tax_report, targets_for,
 )
+from api.Modules.StoreBook.Services.lines import off_lines
 
 REGISTER_DAY_FLAG = "register_day_book"
 
@@ -101,6 +111,20 @@ OUTSIDE_PAYMENT_FLOOR = 200
 PROBLEM_WAITING = "waiting"          # a day report has not arrived yet
 PROBLEM_DEPARTMENTS = "departments"  # a department number is not set up
 PROBLEM_TAX_SPLIT = "tax_split"      # non-merchandise sales were taxed
+
+
+# Daily book line → the MSM rows that make it: (summary code, sub
+# code, modifier). The first row found in a report is read; the figure
+# goes on the line as a plus amount.
+REGISTER_EXTRAS: dict[str, tuple[str, str, str | None]] = {
+    "pay_ins": ("payins", "total", None),
+    "safe_loan": ("safeLoan", "loan", None),
+    "safe_drop": ("safeDrop", "total", None),
+    "refunds": ("refunds", "total", None),
+    "discounts": ("statistics", "discounts", None),
+    "store_coupons": ("discount", "storeCoupons", None),
+    "house_account": ("methodOfPaymentTotals", "houseAccount", None),
+}
 
 
 class RegisterDayNotReady(StoreBookError):
@@ -199,6 +223,19 @@ def _outside_cents(report: list[Any]) -> int | None:
     return None
 
 
+def _extra_cents(report: list[Any], code: tuple[str, str, str | None]) -> int:
+    """One ``REGISTER_EXTRAS`` figure of a report, as a plus amount.
+    The register repeats some rows, so the first one is read."""
+    summary, sub, modifier = code
+    for r in report:
+        if (
+            r.summary_code == summary and r.summary_sub_code == sub
+            and r.summary_sub_code_modifier == modifier
+        ):
+            return abs(int(r.summary_amount_cents or 0))
+    return 0
+
+
 def _payment_types(report: list[Any]) -> dict[str, int]:
     out: dict[str, int] = {}
     for r in report:
@@ -243,7 +280,6 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     # What each line gets from the departments put on it, and what
     # those departments take out of the tax report's two totals.
     line_cents: dict[str, int] = {}
-    quantity: dict[str, float] = {}
     # What the departments put on a line take out of the tax report's
     # two totals (see ``_out_of_taxed``).
     out_of_taxed = 0
@@ -276,9 +312,6 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
             continue
         line_cents[target.line] = (
             line_cents.get(target.line, 0) + target.effect * cents
-        )
-        quantity[target.line] = (
-            quantity.get(target.line, 0.0) + float(r.sales_quantity or 0)
         )
     if out.unmapped:
         out.problem = PROBLEM_DEPARTMENTS
@@ -320,9 +353,6 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     for line, cents in line_cents.items():
         values[line] = values.get(line, 0) + cents
     counts: dict[str, float] = {}
-    for line, box in LINE_COUNTS.items():
-        if any(t.line == line for t in store_targets):
-            counts[box] = float(round(quantity.get(line, 0.0)))
     if fgm and any(t.line == FUEL_LINE for t in store_targets):
         counts["fuel_gallons"] = round(
             sum(float(r.sales_volume or 0) for r in fgm), 3,
@@ -332,8 +362,12 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     payouts = 0
     outside: int | None = None
     payments: dict[str, int] = {}
+    off = off_lines(db, store_id)
+    extras = {line: 0 for line in REGISTER_EXTRAS if line not in off}
     for report in _by_report(msm):
         payouts += _payouts_cents(report)
+        for line in extras:
+            extras[line] += _extra_cents(report, REGISTER_EXTRAS[line])
         report_outside = _outside_cents(report)
         if report_outside is not None:
             outside = (outside or 0) + report_outside
@@ -359,8 +393,15 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
                 kind="payment_type", code=code, name="", amount_cents=cents,
             ))
 
-    out.values = values
-    out.counts = counts
+    for line, cents in extras.items():
+        values[line] = values.get(line, 0) + cents
+
+    # A line the store switched off is never filled.
+    out.values = {k: v for k, v in values.items() if k not in off}
+    out.counts = (
+        {k: v for k, v in counts.items() if k != "fuel_gallons"}
+        if FUEL_LINE in off else counts
+    )
     out.ready = True
     return out
 
@@ -425,6 +466,7 @@ def pull_register_day(db: Session, entry: StoreDailyEntry) -> RegisterDay:
 __all__ = [
     "CARD_PAYMENT_TYPES", "CASH_PAYMENT_TYPES", "PROBLEM_DEPARTMENTS",
     "PROBLEM_TAX_SPLIT", "PROBLEM_WAITING", "REGISTER_DAY_FLAG",
+    "REGISTER_EXTRAS",
     "RegisterDay", "RegisterDayNotReady", "RegisterItem", "TYPE_LINES",
     "is_pending", "pull_register_day", "register_day",
     "register_day_enabled",

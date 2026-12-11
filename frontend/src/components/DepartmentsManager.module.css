@@ -103,3 +103,51 @@
   color: var(--db-text-muted);
   font-size: 0.9rem;
 }
+
+/* Numbers the register sold under that no department holds. */
+.missing {
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--db-warning);
+  border-radius: var(--db-radius-md);
+  background: var(--db-surface);
+}
+
+.missingHead {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-bottom: 0.5rem;
+}
+
+.missingBody {
+  font-size: 0.85rem;
+  color: var(--db-text-muted);
+}
+
+.missingRows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.missingRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--db-border);
+}
+
+.missingName {
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.missingSold {
+  font-family: var(--db-font-mono);
+  font-size: 0.85rem;
+  color: var(--db-text-muted);
+}

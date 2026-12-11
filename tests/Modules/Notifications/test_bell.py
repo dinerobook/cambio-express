@@ -624,7 +624,7 @@ class TestSignInAs:
         assert resp.status_code == 403
 
 
-def _sold_under(store_id, code, *, day, cents=1_000, seq=1):
+def _sold_under(store_id, code, *, day, cents=1_000, seq=1, name="X"):
     """The register's day report sold ``cents`` under department
     number ``code`` on ``day``."""
     from datetime import time as _time
@@ -636,7 +636,7 @@ def _sold_under(store_id, code, *, day, cents=1_000, seq=1):
             secondary_report_period=0, business_date=day,
             begin_date=day, begin_time=_time(23, 59, 45),
             end_date=day + timedelta(days=1), end_time=_time(23, 59, 18),
-            detail_seq=seq, merchandise_code=code, description="X",
+            detail_seq=seq, merchandise_code=code, description=name,
             sales_amount_cents=cents, sales_quantity=1.0, transaction_count=1,
         ))
         db.session.commit()
@@ -698,6 +698,41 @@ class TestDepartmentsMissing:
         _sold_under(on, "7", day=TODAY - timedelta(days=31))
         _sold_under(on, "8", day=TODAY - timedelta(days=1), cents=0, seq=2)
         assert "departments.missing" not in _kinds(client, admin)
+
+    def test_departments_lists_each_number_for_set_up(
+        self, client, admin, on, monkeypatch,
+    ):
+        """The Departments page lists what the bell counts: each
+        number, the register's own name for it, and what it sold on the
+        latest day, the latest seller first."""
+        _sold_under(on, "7", day=TODAY - timedelta(days=3), name="LOTTO")
+        _sold_under(on, "4", day=TODAY - timedelta(days=2), cents=30_000,
+                    seq=2, name="MONEY ORDER")
+        _sold_under(on, "4", day=TODAY - timedelta(days=1), cents=37_100,
+                    seq=3, name="MONEY ORDER")
+        _department_for(on, "9")
+        _sold_under(on, "9", day=TODAY - timedelta(days=1), seq=4)
+        monkeypatch.setattr(
+            "api.Modules.DayClose.Controllers.store_local_today",
+            lambda _db, _sid: TODAY,
+        )
+        r = client.get("/api/v2/dayclose/departments/missing", headers=admin)
+        assert r.status_code == 200, r.text
+        assert r.json()["numbers"] == [
+            {"code": "4", "name": "MONEY ORDER",
+             "first_day": (TODAY - timedelta(days=2)).isoformat(),
+             "last_day": (TODAY - timedelta(days=1)).isoformat(),
+             "last_amount": 371.0},
+            {"code": "7", "name": "LOTTO",
+             "first_day": (TODAY - timedelta(days=3)).isoformat(),
+             "last_day": (TODAY - timedelta(days=3)).isoformat(),
+             "last_amount": 10.0},
+        ]
+
+    def test_the_list_needs_departments_add(self, client, on):
+        _c, jwt_ = make_employee_client(on)
+        r = client.get("/api/v2/dayclose/departments/missing", headers=_h(jwt_))
+        assert r.status_code == 403
 
     def test_hidden_without_departments_add(self, client, on):
         _sold_under(on, "7", day=TODAY - timedelta(days=1))

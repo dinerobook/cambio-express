@@ -136,7 +136,7 @@ def test_counted_rows_add_up_to_every_statement_line(client, test_store_id):
     with db_session():
         db.session.add(StoreDailyEntry(
             store_id=sid, entry_date=date(Y, M, 5), taxable_sales=1200.0,
-            paid_out_expenses=20.0, check_fees=15.0,
+            paid_out_purchases=20.0,
         ))
         db.session.add(MoneyServiceSummary(
             store_id=sid, report_date=date(Y, M, 6), company="Intermex",
@@ -173,7 +173,8 @@ def test_counted_rows_add_up_to_every_statement_line(client, test_store_id):
     assert body["days_entered"] == report["days_entered"] == 5
     assert body["days_in_month"] == 30
     # Spot checks.
-    assert by_line["cash_expenses"] == 25.0 + 40.0 + 60.0 + 20.0
+    assert by_line["cash_expenses"] == 25.0 + 40.0 + 60.0
+    assert by_line["cash_purchases"] == 20.0
     assert by_line["money_order_rent"] == 150.0
     statuses = {r["status"] for r in rows}
     assert {"person", "added", "to_review", "not_in_pl", "daily",

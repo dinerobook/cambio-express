@@ -156,25 +156,24 @@ def test_a_day_entered_after_saving_shows_without_resaving(
 # ── Which book feeds which line ─────────────────────────────
 
 
-def test_store_daily_book_feeds_sales_purchases_and_expenses(
+def test_store_daily_book_feeds_sales_and_purchases(
     client, test_store_id,
 ):
+    """Since 2026-12-10 the retail Daily book keeps only the register's
+    own lines: its sales and its payouts (Purchases) reach the P&L, the
+    rest of a store's money comes from its own lines (Retail P&L)."""
     _store_day(test_store_id, date(Y, M, 4),
                taxable_sales=1200.0, non_taxable_sales=300.0,
-               paid_out_purchases=80.0, paid_out_expenses=20.0,
-               check_paid_purchases=400.0, check_paid_expenses=60.0,
-               check_paid_payroll=700.0, check_fees=15.0)
+               paid_out_purchases=80.0, cards=500.0, closing_cash=900.0)
 
     r = _get(client, test_store_id).get_json()["report"]
 
     assert r["taxable_sales"] == 1200.0
     assert r["non_taxable"] == 300.0
     assert r["cash_purchases"] == 80.0
-    assert r["cash_expenses"] == 20.0
-    assert r["check_purchases"] == 400.0
-    assert r["check_expenses"] == 60.0
-    assert r["check_payroll"] == 700.0
-    assert r["check_cashing_fees"] == 15.0
+    for line in ("cash_expenses", "check_purchases", "check_expenses",
+                 "check_payroll", "check_cashing_fees"):
+        assert r[line] == 0.0, line
 
 
 def test_both_books_on_one_day_add_up(client, test_store_id):
@@ -218,12 +217,12 @@ def test_other_months_and_other_stores_do_not_leak_in(client, test_store_id):
     _msb_day(test_store_id, date(Y, M, 7), taxable_sales=10.0)
     _msb_day(test_store_id, date(Y, M + 1, 1), taxable_sales=999.0)
     _msb_day(other_id, date(Y, M, 7), taxable_sales=5000.0)
-    _store_day(other_id, date(Y, M, 7), paid_out_expenses=5000.0)
+    _store_day(other_id, date(Y, M, 7), paid_out_purchases=5000.0)
 
     r = _get(client, test_store_id).get_json()["report"]
 
     assert r["taxable_sales"] == 10.0
-    assert r["cash_expenses"] == 0.0
+    assert r["cash_purchases"] == 0.0
 
 
 # ── Typed values, the bank feed and old months ──────────────

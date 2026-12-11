@@ -9,14 +9,20 @@ this test is the thing that stops them.
 import importlib.util
 from pathlib import Path
 
-from api.Modules.StoreBook.Models import COUNT_FIELDS, MONEY_FIELDS
+from api.Modules.StoreBook.Models import (
+    COUNT_FIELDS, MONEY_FIELDS, RETIRED_COUNT_FIELDS, RETIRED_FIELDS,
+)
 
 _VERSIONS = Path(__file__).resolve().parents[3] / "alembic" / "versions"
 _MIGRATION = _VERSIONS / "f2b8d4e6a1c7_add_store_daily_entry.py"
 # Lines added to the sheet later, each by its own revision.
 _LATER = (
     _VERSIONS / "a4c9e2f7b3d1_add_store_daily_fee_lines.py",
+    _VERSIONS / "e7a2c9d4b6f1_daily_book_register_lines.py",
 )
+# The revision that retired lines (2026-12-10): their columns stay in
+# the table, emptied, and the model no longer maps them.
+_RETIRING = _VERSIONS / "e7a2c9d4b6f1_daily_book_register_lines.py"
 
 
 def _load(path: Path = _MIGRATION):
@@ -31,17 +37,24 @@ def _load(path: Path = _MIGRATION):
 
 def test_migration_creates_exactly_the_model_money_columns():
     """The first revision's lines plus every later revision's, each
-    created once, are the model's lines. Page order is the model's
-    business; the columns are what must agree."""
+    created once, less the ones retired, are the model's lines. Page
+    order is the model's business; the columns are what must agree."""
     created = list(_load()._MONEY_FIELDS)
     for path in _LATER:
         created += list(_load(path)._MONEY_FIELDS)
     assert len(created) == len(set(created))
-    assert sorted(created) == sorted(MONEY_FIELDS)
+    retired = _load(_RETIRING)._RETIRED
+    assert set(retired) <= set(created)
+    assert sorted(set(created) - set(retired)) == sorted(MONEY_FIELDS)
+    assert tuple(retired) == RETIRED_FIELDS
 
 
 def test_migration_creates_exactly_the_model_count_columns():
-    assert tuple(_load()._COUNT_FIELDS) == tuple(COUNT_FIELDS)
+    created = tuple(_load()._COUNT_FIELDS)
+    retired = _load(_RETIRING)._RETIRED_COUNTS
+    assert set(retired) <= set(created)
+    assert tuple(k for k in created if k not in retired) == tuple(COUNT_FIELDS)
+    assert tuple(retired) == RETIRED_COUNT_FIELDS
 
 
 def test_migration_does_not_import_application_code():

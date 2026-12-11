@@ -16,6 +16,21 @@ that balance: Sales, Tenders, Deposit & balance. Over/short is tenders
 minus sales. Money is integer cents.
 
 ## The sheet
+- **Only the register's own lines are built in** (owner, 2026-12-10:
+  "bs wahi rehne do jo built in gilbarco se ati ha"): Taxable, Non
+  tax, Sales tax, Fuel (+ gallons), Cards, Gas POS cards, Purchases,
+  plus Opening balance and Closing cash, which are always on
+  (`ALWAYS_ON_FIELDS`). The register's other day close figures (pay-ins,
+  safe loan, refunds, discounts, store coupons, house account, safe
+  drop) start off (`DEFAULT_OFF_FIELDS`). Refunds, discounts and store
+  coupons are already taken off Taxable / Non tax, so they are shown
+  and never added into a total (`NOT_IN_TOTAL_FIELDS`, `in_total`
+  false). Everything else (lottery, money orders, deposits...) is a
+  line of the store's own. The 45 lines the sheet had before are
+  `RETIRED_FIELDS`: their columns were emptied by migration
+  `e7a2c9d4b6f1` and nothing reads them; a later migration drops them
+  (`BACKLOG.md`). Deposit & balance has no built-in line: the day page
+  shows that column only with a line of the store's own in it.
 - `FIELD_GROUPS` (Models) is the one list of built-in lines: it drives
   the page layout, the API and the totals. A store's own lines and the
   ones it hid are layered on top per store (below); read the layout
@@ -25,9 +40,8 @@ minus sales. Money is integer cents.
   entry there, a migration and its `sb.<key>` words in English and
   Spanish. `tests/Modules/StoreBook/test_migration_matches_model.py`
   adds up the lines of every revision; list a new revision in `_LATER`.
-- Every money line is added into its column once. **Gross sales is a
-  line like any other**: filling it together with Taxable and Non tax
-  counts the sales twice. The register never fills it.
+- Every money line is added into its column once, except the lines
+  kept out of the total.
 - A locked day refuses every edit a person makes (409).
 
 ## No Registers section on the day
@@ -72,6 +86,12 @@ before changing it; the short version:
 - Payment types arrive as numbers with no names. Only what is known is
   placed (`CARD_PAYMENT_TYPES`); the rest is reported in `unplaced`.
   Closing cash is what a person counted and is never filled.
+- The register's other figures (`REGISTER_EXTRAS`: one MSM row each)
+  go on their line as a plus amount, only while the line is on. **A
+  built-in line the store switched off is never filled**
+  (`lines.off_lines`). Only safe loan, refunds and discounts had a
+  figure on the three days checked; the rest are read from the tag
+  names, unproven.
 - The figures were checked to the cent on three days of ONE store.
   Check a second store against its current back office before
   switching the flag on widely (`BACKLOG.md`).
@@ -87,13 +107,33 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   put on it, each with its own plus or minus. Two departments on
   Taxable with a plus, 500.00 and 300.00, make 800.00.
 - A department goes to a daily book line (`TARGET_LINES`: the Sales
-  and Tenders columns, never Opening balance, Gross sales or Closing
-  cash), to `merchandise` (its sales stay in the tax report split) or
+  and Tenders columns, never Opening balance, Closing cash or a line
+  kept out of the total), to `merchandise` (its sales stay in the tax report split) or
   to `none` (on no line; the day lists it).
-- **No row = the department follows its type** (`default_target`,
-  `TYPE_LINES`). The table holds only what a store changed; a choice
-  equal to the type is stored as no row. A store that never opens the
-  page keeps the figures it had: never fill the table with defaults.
+- **No row = the department follows its type** (`default_target`):
+  merchandise stays in the tax report split, fuel goes on the fuel
+  line (`TYPE_LINES`), every other type on **the store's own line for
+  that type** (`Services/type_lines.py`, `StoreBookLine.type_key`).
+  The table holds only what a store changed; a choice equal to the
+  type is stored as no row. Never fill the table with defaults.
+- **A type's line is made by its first department** (owner,
+  2026-12-10: a store starts basic and adds a service years later,
+  without a phone call). `create_department` / `update_department`
+  call `ensure_type_line`: one line per type per store, named after the
+  type, in Sales or in Tenders by the type's `book_side` (superadmin,
+  Department types). A line in Tenders subtracts (money paid out
+  arrives as a minus amount). A line of the store's own with the
+  type's name is linked instead of a second one. A line made already
+  stays where it is when the type's side changes. Lottery and lotto
+  payouts get a line each; a store that keeps one payout line puts
+  both departments on it and switches the other off.
+- **A negative department** (`is_negative_sales`, the prompt: "a minus
+  POS value shows plus in OUT") pays money out whatever its type: it
+  lands on its type's own line when that line is in Tenders, else on the
+  type's **payout line** ("<type> payout" in Tenders, `type_key`
+  `<type>:out`, made by the first such department), subtracting. The
+  tick only records what Gilbarco's department setup does; the minus
+  amount comes from the register.
 - `effect` is +1 or -1. A paid-out department arrives as a minus
   amount; subtracting it leaves the positive figure its line holds,
   which is why the lottery cashed types default to -1.
@@ -134,13 +174,17 @@ its own daily book fields; two of their stores show different sets.
   ("Your lines"). Its Sales and Tenders lines are chart of accounts
   targets (`store_targets`), its Deposit lines are not, like the
   built-in ones.
-- **A store hides a line** it does not use, built-in or its own. No
-  row = shown. A hidden line still counts in its column, and **a day
-  that holds money or a register figure on it still shows it**: hiding
+- **A store switches a line off** it does not use, built-in or its
+  own. No row = the line's default (on, or off for a `default_off`
+  one); Opening balance and Closing cash cannot be switched off (422).
+  The register never fills a built-in line that is off; a line of the
+  store's own keeps taking the departments put on it. **A day that
+  holds money or a register figure on a line still shows it**: off
   clears an empty box, never money.
 - **Rename** only its own lines. **Delete** only its own line that
   nothing uses (no money on any day, no register figure, no department
-  on it); anything else is hidden instead, so no figure loses its line.
+  on it by choice or by its type); anything else is switched off
+  instead, so no figure loses its line.
 - Every money path takes both kinds of key: `update_entry`,
   `apply_import`, `restore_original`, `column_totals` (so the month
   page and over/short count them). The monthly P&L does NOT read a

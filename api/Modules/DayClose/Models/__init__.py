@@ -86,6 +86,11 @@ REVENUE_MODES: tuple[str, ...] = (
     "offset_expense",
 )
 
+# Where a store's Daily book line for a type sits (``DepartmentType.
+# book_side``). The two cashed lottery types pay money out.
+BOOK_SIDES: tuple[str, ...] = ("in", "out")
+OUT_SIDE_TYPES: frozenset[str] = frozenset({"lottery_cash", "lotto_cash"})
+
 # The groups the department picker and the Modisoft import sort types
 # into (Modisoft's own five).
 TYPE_GROUPS: tuple[str, ...] = ("merchandise", "fuel", "lottery", "services", "misc")
@@ -113,6 +118,11 @@ class DepartmentType(Base):
         Boolean, nullable=False, default=False, server_default=false(),
     )
     enable_margin = Column(Boolean, nullable=False, default=False, server_default=false())
+    # Which Daily book column a store's line for this type sits in:
+    # ``in`` (Sales, money in) or ``out`` (Tenders, money paid out; the
+    # register reports such a department as a minus amount, which the
+    # line subtracts). BOOK_SIDES.
+    book_side   = Column(String(10), nullable=False, default="in", server_default="in")
     sort_order  = Column(Integer, nullable=False, default=0)
     created_at  = Column(DateTime, default=utc_now)
     updated_at  = Column(DateTime, default=utc_now, onupdate=utc_now)
@@ -299,6 +309,6 @@ class HourlySale(Base):
 
 
 __all__ = [
-    "DEFAULT_DEPARTMENT_TYPES", "DEPARTMENT_TYPES", "Department", "DepartmentSale", "DepartmentType",
+    "BOOK_SIDES", "DEFAULT_DEPARTMENT_TYPES", "DEPARTMENT_TYPES", "OUT_SIDE_TYPES", "Department", "DepartmentSale", "DepartmentType",
     "HourlySale", "REVENUE_MODES", "RegisterClose", "TYPE_GROUPS",
 ]

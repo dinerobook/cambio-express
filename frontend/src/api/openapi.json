@@ -8925,6 +8925,14 @@
             "title": "Allow Tax",
             "type": "boolean"
           },
+          "book_side": {
+            "enum": [
+              "in",
+              "out"
+            ],
+            "title": "Book Side",
+            "type": "string"
+          },
           "commission_rate": {
             "anyOf": [
               {
@@ -8997,6 +9005,7 @@
           "default_track_inventory",
           "allow_negative_sales",
           "enable_margin",
+          "book_side",
           "sort_order",
           "department_count"
         ],
@@ -9028,6 +9037,21 @@
               }
             ],
             "title": "Allow Tax"
+          },
+          "book_side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "in",
+                  "out"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Book Side"
           },
           "commission_rate": {
             "anyOf": [
@@ -14978,6 +15002,58 @@
           "created_at"
         ],
         "title": "MessageRow",
+        "type": "object"
+      },
+      "MissingDepartmentNumber": {
+        "additionalProperties": false,
+        "description": "A department number the register sold under that no department\nholds. `name` is the register's own name for it; `last_amount` is\nwhat it sold on `last_day` (dollars, after refunds and promotions).",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "first_day": {
+            "title": "First Day",
+            "type": "string"
+          },
+          "last_amount": {
+            "title": "Last Amount",
+            "type": "number"
+          },
+          "last_day": {
+            "title": "Last Day",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "first_day",
+          "last_day",
+          "last_amount"
+        ],
+        "title": "MissingDepartmentNumber",
+        "type": "object"
+      },
+      "MissingDepartmentNumbersResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "numbers": {
+            "items": {
+              "$ref": "#/components/schemas/MissingDepartmentNumber"
+            },
+            "title": "Numbers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "numbers"
+        ],
+        "title": "MissingDepartmentNumbersResponse",
         "type": "object"
       },
       "ModisoftImportRequest": {
@@ -22682,7 +22758,8 @@
               "tax_collected",
               "payment_types",
               "pay_at_pump",
-              "payouts"
+              "payouts",
+              "day_close"
             ],
             "title": "Source",
             "type": "string"
@@ -22948,16 +23025,15 @@
         "additionalProperties": false,
         "description": "One input on the sheet.",
         "properties": {
-          "count_field": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Count Field"
+          "always_on": {
+            "default": false,
+            "title": "Always On",
+            "type": "boolean"
+          },
+          "default_off": {
+            "default": false,
+            "title": "Default Off",
+            "type": "boolean"
           },
           "gallons_field": {
             "anyOf": [
@@ -22969,6 +23045,11 @@
               }
             ],
             "title": "Gallons Field"
+          },
+          "in_total": {
+            "default": true,
+            "title": "In Total",
+            "type": "boolean"
           },
           "key": {
             "title": "Key",
@@ -23015,8 +23096,12 @@
       },
       "StoreBookLineRow": {
         "additionalProperties": false,
-        "description": "One line of the store's daily book on the setup page.\n\n`key` is a built-in line's key or `line:<id>` for one the store\nadded (`custom`). `section` is the sheet section it sits in\n(`store_lines` for the store's own). A hidden line is off the day\npage unless a day holds money or a register figure on it.\n`in_use` says whether the store's own line can still be deleted\n(always true for a built-in one).",
+        "description": "One line of the store's daily book on the setup page.\n\n`key` is a built-in line's key or `line:<id>` for one the store\nadded (`custom`). `section` is the sheet section it sits in\n(`store_lines` for the store's own). A hidden line is off the day\npage unless a day holds money or a register figure on it, and the\nregister never fills a built-in line that is off.\n`in_use` says whether the store's own line can still be deleted\n(always true for a built-in one). `always_on`: it cannot be\nswitched off. `in_total` false: shown, never added into its\ncolumn. `type_key`: the department type the line was made for;\n`type_payout`: it is that type's payout line (its negative\ndepartments).",
         "properties": {
+          "always_on": {
+            "title": "Always On",
+            "type": "boolean"
+          },
           "column": {
             "enum": [
               "sales",
@@ -23034,6 +23119,10 @@
             "title": "Hidden",
             "type": "boolean"
           },
+          "in_total": {
+            "title": "In Total",
+            "type": "boolean"
+          },
           "in_use": {
             "title": "In Use",
             "type": "boolean"
@@ -23049,6 +23138,21 @@
           "section": {
             "title": "Section",
             "type": "string"
+          },
+          "type_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type Key"
+          },
+          "type_payout": {
+            "title": "Type Payout",
+            "type": "boolean"
           }
         },
         "required": [
@@ -23058,7 +23162,11 @@
           "column",
           "custom",
           "hidden",
-          "in_use"
+          "in_use",
+          "always_on",
+          "in_total",
+          "type_key",
+          "type_payout"
         ],
         "title": "StoreBookLineRow",
         "type": "object"
@@ -45428,6 +45536,72 @@
           }
         },
         "summary": "Check Department Import Route",
+        "tags": [
+          "dayclose"
+        ]
+      }
+    },
+    "/dayclose/departments/missing": {
+      "get": {
+        "description": "The department numbers the register sold under in the last 30\ndays that no department holds (the bell's \"not set up\" item), with\nthe register's own name for each, for \"Set up\". Same box as the\nbell: Add on departments.",
+        "operationId": "missing_department_numbers_route_dayclose_departments_missing_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingDepartmentNumbersResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Missing Department Numbers Route",
         "tags": [
           "dayclose"
         ]

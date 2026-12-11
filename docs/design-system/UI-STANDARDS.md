@@ -943,7 +943,11 @@ This is enforced by the kit, not by per-page checks:
   platform turns it on from the store page's Admin role. A deleted
   department leaves every list and picker; the days it sold on keep
   their numbers; adding the same name brings it back. A register
-  number no department holds is the bell's `departments.missing`.
+  number no department holds is the bell's `departments.missing`,
+  and the Departments page lists each one above the table ("Sold on
+  the register, not set up": number, the register's name, what it sold
+  on its latest day) with **Set up**, which opens Add with the number
+  and that name filled in; the store only picks the type.
 - **Department types are the superadmin's one list** (owner,
   2026-12-10, retail only). System → Department types
   (`SuperadminDepartmentTypes`, `sa_department_types`) holds every

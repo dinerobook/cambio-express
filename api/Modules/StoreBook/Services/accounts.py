@@ -11,8 +11,11 @@ Two departments on Taxable with a plus, one selling 500.00 and the
 other 300.00, put 800.00 on Taxable.
 
 **The default is the department's type.** A store that never opens
-the page gets exactly what the type says (``TYPE_LINES``), so the
-table (``StoreBookAccount``) holds only what a store changed.
+the page gets exactly what the type says: merchandise stays in the tax
+report split, fuel goes on the fuel line, and every other type on the
+store's own line for it (``type_lines``: made with the type's first
+department). The table (``StoreBookAccount``) holds only what a store
+changed.
 
 A department goes to one of:
 
@@ -43,9 +46,13 @@ from api.Modules.DayClose.Services import pos_codes_by_department
 from api.Modules.PosImport.Models import PosMerchandiseCodeMovement
 from api.Modules.PosImport.Services.movement_ingest import day_report_rows
 from api.Modules.StoreBook.Models import (
-    FIELD_COLUMN, MONEY_FIELDS, StoreBookAccount, StoreBookLine, line_key,
+    ALWAYS_ON_FIELDS, FIELD_COLUMN, MONEY_FIELDS, NOT_IN_TOTAL_FIELDS,
+    StoreBookAccount, StoreBookLine, line_key,
 )
 from api.Modules.StoreBook.Services import StoreBookError
+from api.Modules.StoreBook.Services.type_lines import (
+    payout_key, type_line_targets,
+)
 
 MERCHANDISE = "merchandise"
 NONE = "none"
@@ -58,35 +65,17 @@ FUEL_LINE = "fuel_amount"
 
 MERCHANDISE_TYPE = "merchandise"
 
-# Department type → (daily book line, effect): where a department goes
-# until the store says otherwise. A paid-out department reports a
-# negative amount; its line holds the money as a positive figure in
-# the Tenders column.
+# Department type → built-in line, for the types that have one. Every
+# other type goes on the store's own line for it (``type_lines``).
 TYPE_LINES: dict[str, tuple[str, int]] = {
     "fuel": (FUEL_LINE, ADD),
-    "lottery_sell": ("lottery_sales", ADD),
-    "lotto_sell": ("lotto_sales", ADD),
-    "lottery_cash": ("lotto_paid_out", SUBTRACT),
-    "lotto_cash": ("lotto_paid_out", SUBTRACT),
-    "money_order": ("money_order", ADD),
-    "money_order_fee": ("money_order_fee", ADD),
-    "money_transfer": ("money_transfer", ADD),
-    "money_transfer_fee": ("money_transfer_fee", ADD),
-    "check_cash_fee": ("check_fees", ADD),
-}
-
-# Lines whose "#" box holds how many were sold: the quantity of the
-# departments put on that line.
-LINE_COUNTS: dict[str, str] = {
-    "money_order": "money_order_count",
-    "money_transfer": "money_transfer_count",
 }
 
 # A department may be put on any money line of the Sales and Tenders
 # columns except these: the opening balance is carried over, closing
-# cash is what a person counted, and gross sales would count the
-# sales a second time beside Taxable and Non tax.
-_NEVER_A_TARGET = frozenset({"opening_balance", "gross_sales", "closing_cash"})
+# cash is what a person counted, and the lines kept out of the total
+# (refunds, discounts, coupons) only show what the register reported.
+_NEVER_A_TARGET = ALWAYS_ON_FIELDS | NOT_IN_TOTAL_FIELDS
 TARGET_LINES: tuple[str, ...] = tuple(
     key for key in MONEY_FIELDS
     if FIELD_COLUMN[key] in ("sales", "tenders") and key not in _NEVER_A_TARGET
@@ -123,13 +112,27 @@ class Target:
         return self.line not in (MERCHANDISE, NONE)
 
 
-def default_target(department_type: str | None) -> Target:
-    """Where a department goes when the store has not said."""
+def default_target(
+    department_type: str | None,
+    by_type: dict[str, tuple[str, int]] | None = None,
+    *, negative: bool = False,
+) -> Target:
+    """Where a department goes when the store has not said: the tax
+    report split, a built-in line, or the store's line for its type
+    (``by_type``, from ``type_line_targets``). A negative department
+    (``is_negative_sales``) pays money out: it goes on its type's
+    payout line in Tenders when the type's own line is in Sales.
+    ``none`` when there is no line yet."""
     kind = str(department_type or MERCHANDISE_TYPE)
+    lines = by_type or {}
+    if negative and kind not in TYPE_LINES and payout_key(kind) in lines:
+        line, effect = lines[payout_key(kind)]
+        return Target(line, effect)
     if kind == MERCHANDISE_TYPE:
         return Target(MERCHANDISE)
-    if kind in TYPE_LINES:
-        line, effect = TYPE_LINES[kind]
+    found = TYPE_LINES.get(kind) or lines.get(kind)
+    if found is not None:
+        line, effect = found
         return Target(line, effect)
     return Target(NONE)
 
@@ -154,12 +157,17 @@ def targets_for(
     store's own choice, else what the department's type says."""
     chosen: dict[int, Target] = {}
     targets = frozenset(store_targets(db, store_id))
+    by_type = type_line_targets(db, store_id)
     for row in db.query(StoreBookAccount).filter_by(store_id=store_id).all():
         target = _stored_target(row, targets)
         if target is not None:
             chosen[int(row.department_id)] = target
     return {
-        int(d.id): chosen.get(int(d.id)) or default_target(d.department_type)
+        int(d.id): (
+            chosen.get(int(d.id)) or default_target(
+                d.department_type, by_type, negative=bool(d.is_negative_sales),
+            )
+        )
         for d in departments
     }
 
@@ -220,8 +228,9 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
     it goes now and by default, what it sold on the latest day close,
     and what that close puts on the sheet with the saved choices."""
     # Imported here: ``register_day`` reads this module's targets.
+    from api.Modules.StoreBook.Services.lines import off_lines
     from api.Modules.StoreBook.Services.register_day import (
-        CARD_PAYMENT_TYPES, register_day,
+        CARD_PAYMENT_TYPES, REGISTER_EXTRAS, register_day,
     )
 
     codes = pos_codes_by_department(db, store_id)
@@ -233,6 +242,7 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
         if codes.get(int(d.id))
     ]
     targets = targets_for(db, store_id, departments)
+    by_type = type_line_targets(db, store_id)
     day = _last_close_day(db, store_id)
     amounts = _last_amounts(db, store_id, day)
 
@@ -240,7 +250,9 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
     for d in departments:
         dept_codes = codes.get(int(d.id), [])
         target = targets[int(d.id)]
-        default = default_target(d.department_type)
+        default = default_target(
+            d.department_type, by_type, negative=bool(d.is_negative_sales),
+        )
         sold = [amounts[c] for c in dept_codes if c in amounts]
         rows.append({
             "department_id": int(d.id),
@@ -282,6 +294,13 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
         {"line": "gas_pos_cards", "source": "pay_at_pump", "detail": ""},
         {"line": "paid_out_purchases", "source": "payouts", "detail": ""},
     ]
+    # The register's other day close figures, on the lines switched on.
+    off = off_lines(db, store_id)
+    fixed = [f for f in fixed if f["line"] not in off]
+    fixed += [
+        {"line": line, "source": "day_close", "detail": f"{code[0]} / {code[1]}"}
+        for line, code in REGISTER_EXTRAS.items() if line not in off
+    ]
     return {
         "targets": store_targets(db, store_id),
         "departments": rows,
@@ -313,6 +332,7 @@ def save_changes(
         for r in db.query(StoreBookAccount).filter_by(store_id=store_id)
     }
     targets = frozenset(store_targets(db, store_id))
+    by_type = type_line_targets(db, store_id)
     seen: set[int] = set()
     changed: list[str] = []
     for change in changes:
@@ -326,7 +346,10 @@ def save_changes(
             )
         seen.add(dept_id)
 
-        default = default_target(dept.department_type)
+        default = default_target(
+            dept.department_type, by_type,
+            negative=bool(dept.is_negative_sales),
+        )
         line = change.get("line")
         if line is None:
             wanted = default
@@ -370,7 +393,7 @@ def save_changes(
 
 
 __all__ = [
-    "ADD", "AccountDepartmentNotFound", "FUEL_LINE", "LINE_COUNTS",
+    "ADD", "AccountDepartmentNotFound", "FUEL_LINE",
     "MERCHANDISE", "MERCHANDISE_TYPE", "NONE", "NON_TAXABLE_LINE",
     "SUBTRACT", "TARGET_LINES", "TAXABLE_LINE", "TYPE_LINES", "Target",
     "store_targets",
