@@ -23307,6 +23307,13 @@
             "title": "Has Data",
             "type": "boolean"
           },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
           "pending": {
             "title": "Pending",
             "type": "boolean"
@@ -23376,7 +23383,8 @@
           "period_end",
           "received_at",
           "unmapped",
-          "unplaced"
+          "unplaced",
+          "lines"
         ],
         "title": "StoreBookRegisterDay",
         "type": "object"

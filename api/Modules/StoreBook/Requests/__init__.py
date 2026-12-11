@@ -88,6 +88,9 @@ class StoreBookRegisterDay(BaseModel):
     received_at: str | None
     unmapped: list[StoreBookRegisterItem]
     unplaced: list[StoreBookRegisterItem]
+    # The lines the register fills for this store: each shows the
+    # register's figure under its box, 0.00 when nothing came.
+    lines: list[str]
 
 
 class StoreBookDayResponse(BaseModel):

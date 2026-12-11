@@ -48,7 +48,10 @@ import { navWord } from "../i18n/navWords";
 // not taken takes them, with no button to press. An empty box is
 // filled; a box somebody typed in keeps its number, and the
 // register's figure shows under it, green when the two agree and red
-// when they differ.
+// when they differ. Every line the register fills shows its figure,
+// 0.00 when nothing came (owner, 2026-12-11); a line it never fills
+// (Opening balance, Closing cash, a line with no department on it)
+// shows nothing under the box.
 
 // MoneyInput works in DOLLARS; the API and the totals work in
 // cents. These two are the only place the boundary is crossed.
@@ -154,6 +157,9 @@ export default function StoreBookDay() {
   const canEdit = canDo("day_close.update");
   const readOnly = locked || !canEdit;
   const register = data?.register_day ?? null;
+  const registerLines = useMemo(
+    () => new Set(register?.lines ?? []), [register],
+  );
 
   function store(next: StoreBookSheet) {
     qc.setQueryData(
@@ -409,6 +415,7 @@ export default function StoreBookDay() {
                                 ? counts[f.gallons_field] ?? "" : ""
                             }
                             original={data.originals[f.key]}
+                            fed={registerLines.has(f.key)}
                             onMoney={(v) => {
                               touch(f.key);
                               setMoney((m) => ({ ...m, [f.key]: v }));
@@ -464,7 +471,7 @@ export default function StoreBookDay() {
  *  the gallons box beside fuel) on the right, and under them the
  *  register's figure when the register reported one. */
 function BookRow({
-  field, readOnly, value, gallonsValue, original,
+  field, readOnly, value, gallonsValue, original, fed,
   onMoney, onCompanion, onCommit, onRestore,
 }: {
   field: StoreBookField;
@@ -473,6 +480,9 @@ function BookRow({
   gallonsValue: string;
   /** Cents the register reported; undefined on a hand-typed line. */
   original?: number;
+  /** The register fills this line: its figure shows, 0.00 when it
+   *  sent nothing. */
+  fed: boolean;
   onMoney: (v: number) => void;
   onCompanion: (key: string, v: string) => void;
   onCommit: () => void;
@@ -482,11 +492,13 @@ function BookRow({
   const captionId = useId();
   const label = storeBookLabel(field.key, field.label);
   const cents = dollarsToCents(value);
-  // $0.00 on both sides says nothing: the line stays quiet until
-  // either the register or a person puts a number on it.
-  const hasRegister = original != null && !(original === 0 && cents === 0);
-  const differs = hasRegister && original !== cents;
-  const amount = fmtMoney2((original ?? 0) / 100);
+  // A line the register fills always shows its figure (0.00 when it
+  // sent nothing); a line it never fills shows nothing, unless a day
+  // still holds a figure from before the line was moved.
+  const hasRegister = fed || original != null;
+  const registerCents = original ?? 0;
+  const differs = hasRegister && registerCents !== cents;
+  const amount = fmtMoney2(registerCents / 100);
 
   return (
     <div className={styles.row}>
@@ -536,7 +548,9 @@ function BookRow({
           className={styles.reg}
           value={amount}
           differs={differs}
-          onUse={readOnly ? undefined : onRestore}
+          // "Use" takes back a figure the register sent; with none
+          // there is nothing to take.
+          onUse={readOnly || original == null ? undefined : onRestore}
         />
       )}
     </div>

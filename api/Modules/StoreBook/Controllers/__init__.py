@@ -55,7 +55,7 @@ from api.Modules.StoreBook.Services.lines import (
 )
 from api.Modules.StoreBook.Services.register_day import (
     RegisterDayNotReady, RegisterItem, is_pending, pull_register_day,
-    register_day, register_day_enabled,
+    register_day, register_day_enabled, register_lines,
 )
 
 router = APIRouter(prefix="/storebook", tags=["storebook"])
@@ -93,6 +93,7 @@ def _register_payload(
         ),
         unmapped=_register_items(figures.unmapped),
         unplaced=_register_items(figures.unplaced),
+        lines=register_lines(db, store_id),
     )
 
 

@@ -249,6 +249,24 @@ def _is_outside_type(code: str) -> bool:
     return code.isdigit() and int(code) >= OUTSIDE_PAYMENT_FLOOR
 
 
+def register_lines(db: Session, store_id: int) -> list[str]:
+    """The lines the register fills for this store, filled or not on a
+    given day: the day page shows the register's figure under each one
+    (0.00 when nothing came) and nothing under the rest (Opening
+    balance, Closing cash, a line of the store's own with no
+    department on it). Mirrors what ``register_day`` writes."""
+    departments = _departments_by_number(db, store_id)
+    targets = list(targets_for(db, store_id, departments.values()).values())
+    lines = {
+        "sales_tax", "cards", "gas_pos_cards", "paid_out_purchases",
+        *REGISTER_EXTRAS,
+    }
+    if splits_by_tax_report(targets):
+        lines |= {TAXABLE_LINE, NON_TAXABLE_LINE}
+    lines |= {t.line for t in targets if t.is_line}
+    return sorted(lines - off_lines(db, store_id))
+
+
 def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     """What the register's day reports say the daily book should hold
     for ``day``. A pure read."""

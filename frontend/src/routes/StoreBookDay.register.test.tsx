@@ -13,9 +13,10 @@ import { TEST_ADMIN } from "../test/setup";
 //   - opening a day whose register figures the sheet has not taken
 //     takes them, with no button to press (never on a locked day,
 //     never for someone who cannot edit);
-//   - the register's figure shows under its line, with a tick while
-//     the box still holds it and a "not equal" mark plus "Use" once
-//     somebody changed the box;
+//   - the register's figure shows under every line it fills (0.00
+//     when it sent nothing), with a tick while the box still holds it
+//     and a "not equal" mark plus "Use" once somebody changed the
+//     box; a line it never fills shows nothing;
 //   - a box is saved only when it was typed in, and an answer from
 //     the server never wipes a box that is being typed in.
 
@@ -72,6 +73,10 @@ const REGISTER = {
   has_data: true, ready: true, pending: false, problem: "",
   period_start: "2026-09-15T04:59:45", period_end: "2026-09-16T04:59:18",
   received_at: "2026-09-16T05:01:00", unmapped: [], unplaced: [],
+  lines: [
+    "lottery_sales", "lotto_sales", "money_order", "money_order_fee",
+    "check_fees", "cards", "fuel_amount",
+  ],
 };
 
 const ZERO = {
@@ -305,14 +310,53 @@ describe("Store daily book: the register's figure under a line", () => {
     expect(screen.queryByRole("button", { name: /^Use/ })).not.toBeInTheDocument();
   });
 
-  it("keeps a $0.00 line quiet until somebody puts a number on it", async () => {
+  it("shows $0.00 under a line the register filled with nothing", async () => {
     fetchDay.mockResolvedValue(TAKEN);
+    renderPage();
+    await screen.findByLabelText("Check fees");
+    const caption = screen.getByText("Register $0.00").parentElement!;
+    expect(within(caption).getByRole("img", { name: "Matches the register." }))
+      .toBeInTheDocument();
+  });
+
+  it("shows $0.00 when the register sent nothing, with no Use", async () => {
+    // The register's day has not come in: no figure on any line.
+    fetchDay.mockResolvedValue(sheet({
+      register_day: { ...REGISTER, has_data: false, ready: false },
+    }));
     const user = userEvent.setup();
     renderPage();
     const box = await screen.findByLabelText("Check fees");
-    expect(screen.queryByText("Register $0.00")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Register $0.00")).toHaveLength(7);
     await user.type(box, "9");
-    expect(screen.getByText("Register $0.00")).toBeInTheDocument();
+    const caption = screen.getByLabelText("Check fees")
+      .getAttribute("aria-describedby")!;
+    const figure = document.getElementById(caption)!;
+    expect(within(figure).getByRole("img", { name: "Different from the register." }))
+      .toBeInTheDocument();
+    // Nothing came, so there is nothing to take back.
+    expect(within(figure).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("shows nothing under a line the register never fills", async () => {
+    fetchDay.mockResolvedValue(sheet({
+      register_day: {
+        ...REGISTER, lines: REGISTER.lines.filter((k) => k !== "check_fees"),
+      },
+    }));
+    const user = userEvent.setup();
+    renderPage();
+    const box = await screen.findByLabelText("Check fees");
+    await user.type(box, "9");
+    expect(box).not.toHaveAttribute("aria-describedby");
+    expect(screen.getAllByText("Register $0.00")).toHaveLength(6);
+  });
+
+  it("shows no register figures for a store without the feed", async () => {
+    fetchDay.mockResolvedValue(sheet({ register_day: null }));
+    renderPage();
+    await screen.findByLabelText("Check fees");
+    expect(screen.queryByText(/^Register \$/)).not.toBeInTheDocument();
   });
 
   it("drops a group's heading when it would only repeat its one line", async () => {

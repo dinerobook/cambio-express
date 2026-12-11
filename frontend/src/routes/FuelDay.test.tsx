@@ -225,6 +225,23 @@ describe("FuelDay", () => {
     expect(await screen.findByText(/has not arrived/)).toBeInTheDocument();
   });
 
+  it("shows 0 under the sold boxes when the register sent nothing", async () => {
+    fetchDay.mockResolvedValue(day({
+      has_register_data: false,
+      lines: [line({ grade_id: 1, gallons_sold: 500, amount_sold_cents: 150_000,
+        sold_gallons: 500, sold_amount_cents: 150_000 })],
+    }));
+    renderPage();
+    const regular = await gradeRow("Regular");
+    // A typed figure against nothing from the register: marked as
+    // different, and no Use (nothing to take back).
+    expect(regular.getAllByText("Register 0 gal")[0]).toBeInTheDocument();
+    expect(regular.getAllByText("Register $0.00")[0]).toBeInTheDocument();
+    expect(regular.getAllByRole("img", { name: "Different from the register." }))
+      .not.toHaveLength(0);
+    expect(regular.queryByRole("button", { name: /^Use/ })).not.toBeInTheDocument();
+  });
+
   it("sends a store with no grades to set them up", async () => {
     fetchDay.mockResolvedValue(day({ grades: [], lines: [] }));
     renderPage();
