@@ -161,6 +161,31 @@ DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
      "for the customer with the store's name, the transfer, the fee, "
      "the tax and what they paid. Its logo, footer and tax ID are set "
      "in Settings → General.", False),
+    # Every email a store gets has its own switch (owner, 2026-12-11:
+    # "module ki terha card mein dal k switch laga do k chahiye k
+    # nahi"). On by default, so nothing changes until the superadmin
+    # turns one off for a store (Modules tab, Emails). Resolved with
+    # ``store_feature_enabled``; the sender asks it through
+    # ``store_email_allowed`` (Notifications/Services/recipients.py).
+    # A person's own switches (Account → Notifications) still apply
+    # on top. Password reset, invites and the new sign-in alert are an
+    # account's own mail and have no store switch.
+    ("email_daily_summary", "Email: daily summary",
+     "Each morning, yesterday's money transfers, receipts, "
+     "disbursements and over / short from the MSB daily book.", True),
+    ("email_locked_day_digest", "Email: locked day",
+     "When a day of the MSB daily book is locked: its receipts, "
+     "disbursements and over / short.", True),
+    ("email_missed_shifts", "Email: missed shifts",
+     "Each morning, the planned shifts nobody clocked in for.", True),
+    ("email_trial_reminders", "Email: trial ending",
+     "A reminder in the last 3 days of the trial to subscribe.", True),
+    ("email_ticket_updates", "Email: support replies",
+     "When support replies to one of the store's tickets or changes "
+     "its status.", True),
+    ("email_announcements", "Email: platform announcements",
+     "Announcements the platform sends by email to the store's "
+     "people.", True),
     # Module flags. The business-type bundle decides these per
     # store (``_BUSINESS_TYPE_MODULE_DEFAULTS``); the rows exist so
     # the superadmin store page can set a PER-STORE override

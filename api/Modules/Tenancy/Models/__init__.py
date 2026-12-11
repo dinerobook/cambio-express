@@ -347,10 +347,11 @@ class User(Base):
     # exactly the email people expect to get.
     notify_ticket_updates          = Column(Boolean, default=True)
     notify_ticket_updates_push     = Column(Boolean, default=True)
-    notify_high_variance           = Column(Boolean, default=False)
-    notify_high_variance_push      = Column(Boolean, default=False)
-    notify_store_offline           = Column(Boolean, default=False)
-    notify_store_offline_push      = Column(Boolean, default=False)
+    # notify_high_variance(_push) and notify_store_offline(_push) were
+    # switches for two alerts nothing ever sent; removed 2026-12-11.
+    # The four columns stay in tenancy_user until a later revision
+    # drops them (BACKLOG), so the release still running during the
+    # deploy can read its users.
     # New sign-in alert: someone signed in from a device this account
     # has not used before. Off until the person switches it on; NULL =
     # never chosen = off (``new_sign_in.wants_new_sign_in``).

@@ -257,8 +257,8 @@ def test_notifications_get_includes_locked_day_digest(
 def test_notifications_get_locked_day_digest_does_not_apply_for_employee(
     client, test_store_id,
 ):
-    """Employees never receive the digest — the predicate gates
-    the SPA into a greyed-out informational row for them."""
+    """The default Employee role holds neither Daily book Edit nor
+    the digest's other box, so the row is not shown to them."""
     from api.Modules.Tenancy.Models import User
     with db_session():
         emp = User(
@@ -309,8 +309,7 @@ def test_notifications_get_includes_daily_summary(
     client, test_store_id,
 ):
     """GET exposes the daily-summary toggle + its ``*_applies``
-    predicate so the SPA can render it interactive for admin /
-    owner and greyed-out informational for everyone else."""
+    predicate: the row shows for whoever holds Reports."""
     token = _login(client, test_store_id)
     body = client.get(
         "/api/v2/auth/notifications",
@@ -322,11 +321,13 @@ def test_notifications_get_includes_daily_summary(
     assert body["notify_daily_summary"] is True
 
 
-def test_notifications_get_daily_summary_not_applies_for_employee(
+def test_notifications_daily_summary_follows_the_employees_box(
     client, test_store_id,
 ):
-    """Employees don't receive the digest by design — the
-    predicate gates the SPA into a greyed-out row."""
+    """The box decides, whatever the role (owner, 2026-12-11: Admin
+    and the store's people alike): an Employee without Reports does
+    not see the row; given Reports, they do."""
+    from api.Core.Permissions import clear_user_permissions, set_user_permissions
     from api.Modules.Tenancy.Models import User
     with db_session():
         emp = User(
@@ -335,6 +336,7 @@ def test_notifications_get_daily_summary_not_applies_for_employee(
         )
         emp.set_password("p123pass!")
         db.session.add(emp); db.session.commit()
+        emp_id = emp.id
     resp = client.post(
         "/api/v2/auth/login",
         json={
@@ -348,6 +350,15 @@ def test_notifications_get_daily_summary_not_applies_for_employee(
         headers={"Authorization": f"Bearer {token}"},
     ).get_json()
     assert body["daily_summary_applies"] is False
+    set_user_permissions(test_store_id, emp_id, {"reports": {"read": True}})
+    try:
+        body = client.get(
+            "/api/v2/auth/notifications",
+            headers={"Authorization": f"Bearer {token}"},
+        ).get_json()
+        assert body["daily_summary_applies"] is True
+    finally:
+        clear_user_permissions(test_store_id, emp_id)
 
 
 def test_notifications_put_persists_daily_summary(

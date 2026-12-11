@@ -54,13 +54,11 @@ const SESSIONS = {
 const PREFS = {
   role: "employee",
   trial_toggle_applies: false, locked_day_digest_applies: false,
-  daily_summary_applies: false, high_variance_applies: false, store_offline_applies: false,
+  daily_summary_applies: false,
   notify_trial_reminders: false, notify_announcement_email: false,
   notify_locked_day_digest: false, notify_daily_summary: false,
   notify_trial_reminders_push: false, notify_announcement_push: true,
   notify_locked_day_digest_push: false, notify_daily_summary_push: false,
-  notify_high_variance: false, notify_high_variance_push: false,
-  notify_store_offline: false, notify_store_offline_push: false,
   notify_ticket_updates: true, notify_ticket_updates_push: false,
 };
 

@@ -14594,13 +14594,14 @@ export interface components {
          *     Three ``*_applies`` flags tell the SPA when a toggle is
          *     interactive vs. greyed-out informational:
          *
-         *       * ``trial_toggle_applies`` — True only for admins
-         *         of a store currently in active / expiring-soon / grace
-         *         trial state.
-         *       * ``locked_day_digest_applies`` — True only for admins
-         *         (employees don't receive the digest by design).
-         *       * ``daily_summary_applies`` — same as the locked-day digest:
-         *         admins only.
+         *       * ``trial_toggle_applies`` — holds Billing at a store
+         *         currently in active / expiring-soon / grace trial state.
+         *       * ``locked_day_digest_applies`` — holds Daily book Edit and
+         *         Lock / unlock days.
+         *       * ``daily_summary_applies`` — holds Reports.
+         *
+         *     Any role at the store: the box decides who gets an alert (owner,
+         *     2026-12-11: Admin and the store's people alike).
          */
         NotificationsResponse: {
             /**
@@ -14610,11 +14611,6 @@ export interface components {
             billing_box: boolean;
             /** Daily Summary Applies */
             daily_summary_applies: boolean;
-            /**
-             * High Variance Applies
-             * @default false
-             */
-            high_variance_applies: boolean;
             /** Locked Day Digest Applies */
             locked_day_digest_applies: boolean;
             /** Notify Announcement Email */
@@ -14625,16 +14621,6 @@ export interface components {
             notify_daily_summary: boolean;
             /** Notify Daily Summary Push */
             notify_daily_summary_push: boolean;
-            /**
-             * Notify High Variance
-             * @default false
-             */
-            notify_high_variance: boolean;
-            /**
-             * Notify High Variance Push
-             * @default false
-             */
-            notify_high_variance_push: boolean;
             /** Notify Locked Day Digest */
             notify_locked_day_digest: boolean;
             /** Notify Locked Day Digest Push */
@@ -14649,16 +14635,6 @@ export interface components {
              * @default false
              */
             notify_new_sign_in_push: boolean;
-            /**
-             * Notify Store Offline
-             * @default false
-             */
-            notify_store_offline: boolean;
-            /**
-             * Notify Store Offline Push
-             * @default false
-             */
-            notify_store_offline_push: boolean;
             /**
              * Notify Ticket Updates
              * @default true
@@ -14675,11 +14651,6 @@ export interface components {
             notify_trial_reminders_push: boolean;
             /** Role */
             role: string;
-            /**
-             * Store Offline Applies
-             * @default false
-             */
-            store_offline_applies: boolean;
             /**
              * Ticket Updates Applies
              * @default true
@@ -14702,10 +14673,6 @@ export interface components {
             notify_daily_summary?: boolean | null;
             /** Notify Daily Summary Push */
             notify_daily_summary_push?: boolean | null;
-            /** Notify High Variance */
-            notify_high_variance?: boolean | null;
-            /** Notify High Variance Push */
-            notify_high_variance_push?: boolean | null;
             /** Notify Locked Day Digest */
             notify_locked_day_digest?: boolean | null;
             /** Notify Locked Day Digest Push */
@@ -14714,10 +14681,6 @@ export interface components {
             notify_new_sign_in?: boolean | null;
             /** Notify New Sign In Push */
             notify_new_sign_in_push?: boolean | null;
-            /** Notify Store Offline */
-            notify_store_offline?: boolean | null;
-            /** Notify Store Offline Push */
-            notify_store_offline_push?: boolean | null;
             /** Notify Ticket Updates */
             notify_ticket_updates?: boolean | null;
             /** Notify Ticket Updates Push */
@@ -18704,7 +18667,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "module" | "addon" | "flag";
+            kind: "module" | "addon" | "flag" | "email";
             /** Label */
             label: string;
             /** Override */

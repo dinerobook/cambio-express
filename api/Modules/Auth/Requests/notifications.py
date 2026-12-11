@@ -12,13 +12,14 @@ class NotificationsResponse(BaseModel):
     Three ``*_applies`` flags tell the SPA when a toggle is
     interactive vs. greyed-out informational:
 
-      * ``trial_toggle_applies`` — True only for admins
-        of a store currently in active / expiring-soon / grace
-        trial state.
-      * ``locked_day_digest_applies`` — True only for admins
-        (employees don't receive the digest by design).
-      * ``daily_summary_applies`` — same as the locked-day digest:
-        admins only.
+      * ``trial_toggle_applies`` — holds Billing at a store
+        currently in active / expiring-soon / grace trial state.
+      * ``locked_day_digest_applies`` — holds Daily book Edit and
+        Lock / unlock days.
+      * ``daily_summary_applies`` — holds Reports.
+
+    Any role at the store: the box decides who gets an alert (owner,
+    2026-12-11: Admin and the store's people alike).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -34,10 +35,6 @@ class NotificationsResponse(BaseModel):
     notify_announcement_push:       bool
     notify_locked_day_digest_push:  bool
     notify_daily_summary_push:      bool
-    notify_high_variance:           bool = False
-    notify_high_variance_push:      bool = False
-    notify_store_offline:           bool = False
-    notify_store_offline_push:      bool = False
     # Support-ticket update notifications (staff replied / status
     # changed).  Applies to every role — anyone can file a ticket.
     notify_ticket_updates:          bool = True
@@ -49,8 +46,6 @@ class NotificationsResponse(BaseModel):
     trial_toggle_applies:          bool
     locked_day_digest_applies:     bool
     daily_summary_applies:         bool
-    high_variance_applies:         bool = False
-    store_offline_applies:         bool = False
     # Holds Billing at their store: the trial reminder is theirs when
     # the store is on a trial (owner, 2026-12-08: a box decides).
     billing_box:                   bool = False
@@ -72,10 +67,6 @@ class NotificationsUpdateRequest(BaseModel):
     notify_announcement_push:      Optional[bool] = None
     notify_locked_day_digest_push: Optional[bool] = None
     notify_daily_summary_push:     Optional[bool] = None
-    notify_high_variance:          Optional[bool] = None
-    notify_high_variance_push:     Optional[bool] = None
-    notify_store_offline:          Optional[bool] = None
-    notify_store_offline_push:     Optional[bool] = None
     notify_ticket_updates:         Optional[bool] = None
     notify_ticket_updates_push:    Optional[bool] = None
     notify_new_sign_in:            Optional[bool] = None

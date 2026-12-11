@@ -14,13 +14,14 @@ from api.Modules.Notifications.Services.new_sign_in import wants_new_sign_in
 
 
 def holds_at_own_store(user: User, *boxes: tuple[str, str]) -> bool:
-    """True when ``user`` is an Admin who holds every one of ``boxes``
-    at their own store: the people a store alert is sent to
-    (``store_email_recipients``; who else gets alerts is the owner's
-    call). The superadmin holds everything."""
+    """True when ``user`` holds every one of ``boxes`` at their own
+    store, whatever their role: the people a store alert is sent to
+    (``store_email_recipients``; owner, 2026-12-11: Admin and the
+    store's people alike, when their switch is on). The superadmin
+    holds everything."""
     if (user.role or "") == "superadmin":
         return True
-    if user.store_id is None or (user.role or "") != "admin":
+    if user.store_id is None:
         return False
     from api.Core.Permissions import resolve_user_grants
     held = resolve_user_grants(int(user.id), str(user.role or ""), int(user.store_id))
@@ -33,8 +34,6 @@ TRIAL_ALERT_BOXES = (("billing", "update"),)
 LOCKED_DAY_ALERT_BOXES = (("daily_book", "update"), ("day_lock", "update"))
 DAILY_SUMMARY_ALERT_BOXES = (("reports", "read"),)
 MISSED_SHIFTS_ALERT_BOXES = (("payroll", "update"),)
-HIGH_VARIANCE_ALERT_BOXES = (("reports", "read"),)
-STORE_OFFLINE_ALERT_BOXES = (("register_connection", "update"),)
 
 
 def trial_toggle_applies(db: Session, user: User) -> bool:
@@ -99,20 +98,6 @@ def get_notifications_payload(db: Session, user: User) -> dict[str, Any]:
         "trial_toggle_applies":      trial_toggle_applies(db, user),
         "locked_day_digest_applies": locked_day_digest_applies(user),
         "daily_summary_applies":     daily_summary_applies(user),
-        "notify_high_variance":      bool(
-            getattr(user, "notify_high_variance", False),
-        ),
-        "notify_high_variance_push": bool(
-            getattr(user, "notify_high_variance_push", False),
-        ),
-        "notify_store_offline":      bool(
-            getattr(user, "notify_store_offline", False),
-        ),
-        "notify_store_offline_push": bool(
-            getattr(user, "notify_store_offline_push", False),
-        ),
-        "high_variance_applies":     holds_at_own_store(user, *HIGH_VARIANCE_ALERT_BOXES),
-        "store_offline_applies":     holds_at_own_store(user, *STORE_OFFLINE_ALERT_BOXES),
         "billing_box":               holds_at_own_store(user, *TRIAL_ALERT_BOXES),
         "role":                      user.role or "",
     }
@@ -128,10 +113,6 @@ def update_notifications(
     notify_announcement_push:      Optional[bool] = None,
     notify_locked_day_digest_push: Optional[bool] = None,
     notify_daily_summary_push:     Optional[bool] = None,
-    notify_high_variance:          Optional[bool] = None,
-    notify_high_variance_push:     Optional[bool] = None,
-    notify_store_offline:          Optional[bool] = None,
-    notify_store_offline_push:     Optional[bool] = None,
     notify_ticket_updates:         Optional[bool] = None,
     notify_ticket_updates_push:    Optional[bool] = None,
     notify_new_sign_in:            Optional[bool] = None,
@@ -158,14 +139,6 @@ def update_notifications(
         setattr(user, "notify_locked_day_digest_push", bool(notify_locked_day_digest_push))
     if notify_daily_summary_push is not None:
         setattr(user, "notify_daily_summary_push", bool(notify_daily_summary_push))
-    if notify_high_variance is not None:
-        setattr(user, "notify_high_variance", bool(notify_high_variance))
-    if notify_high_variance_push is not None:
-        setattr(user, "notify_high_variance_push", bool(notify_high_variance_push))
-    if notify_store_offline is not None:
-        setattr(user, "notify_store_offline", bool(notify_store_offline))
-    if notify_store_offline_push is not None:
-        setattr(user, "notify_store_offline_push", bool(notify_store_offline_push))
     if notify_ticket_updates is not None:
         setattr(user, "notify_ticket_updates", bool(notify_ticket_updates))
     if notify_ticket_updates_push is not None:

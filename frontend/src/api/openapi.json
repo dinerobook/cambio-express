@@ -16694,7 +16694,7 @@
       },
       "NotificationsResponse": {
         "additionalProperties": false,
-        "description": "Per-user notification preferences.\n\nThree ``*_applies`` flags tell the SPA when a toggle is\ninteractive vs. greyed-out informational:\n\n  * ``trial_toggle_applies`` \u2014 True only for admins\n    of a store currently in active / expiring-soon / grace\n    trial state.\n  * ``locked_day_digest_applies`` \u2014 True only for admins\n    (employees don't receive the digest by design).\n  * ``daily_summary_applies`` \u2014 same as the locked-day digest:\n    admins only.",
+        "description": "Per-user notification preferences.\n\nThree ``*_applies`` flags tell the SPA when a toggle is\ninteractive vs. greyed-out informational:\n\n  * ``trial_toggle_applies`` \u2014 holds Billing at a store\n    currently in active / expiring-soon / grace trial state.\n  * ``locked_day_digest_applies`` \u2014 holds Daily book Edit and\n    Lock / unlock days.\n  * ``daily_summary_applies`` \u2014 holds Reports.\n\nAny role at the store: the box decides who gets an alert (owner,\n2026-12-11: Admin and the store's people alike).",
         "properties": {
           "billing_box": {
             "default": false,
@@ -16703,11 +16703,6 @@
           },
           "daily_summary_applies": {
             "title": "Daily Summary Applies",
-            "type": "boolean"
-          },
-          "high_variance_applies": {
-            "default": false,
-            "title": "High Variance Applies",
             "type": "boolean"
           },
           "locked_day_digest_applies": {
@@ -16730,16 +16725,6 @@
             "title": "Notify Daily Summary Push",
             "type": "boolean"
           },
-          "notify_high_variance": {
-            "default": false,
-            "title": "Notify High Variance",
-            "type": "boolean"
-          },
-          "notify_high_variance_push": {
-            "default": false,
-            "title": "Notify High Variance Push",
-            "type": "boolean"
-          },
           "notify_locked_day_digest": {
             "title": "Notify Locked Day Digest",
             "type": "boolean"
@@ -16756,16 +16741,6 @@
           "notify_new_sign_in_push": {
             "default": false,
             "title": "Notify New Sign In Push",
-            "type": "boolean"
-          },
-          "notify_store_offline": {
-            "default": false,
-            "title": "Notify Store Offline",
-            "type": "boolean"
-          },
-          "notify_store_offline_push": {
-            "default": false,
-            "title": "Notify Store Offline Push",
             "type": "boolean"
           },
           "notify_ticket_updates": {
@@ -16789,11 +16764,6 @@
           "role": {
             "title": "Role",
             "type": "string"
-          },
-          "store_offline_applies": {
-            "default": false,
-            "title": "Store Offline Applies",
-            "type": "boolean"
           },
           "ticket_updates_applies": {
             "default": true,
@@ -16870,28 +16840,6 @@
             ],
             "title": "Notify Daily Summary Push"
           },
-          "notify_high_variance": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notify High Variance"
-          },
-          "notify_high_variance_push": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notify High Variance Push"
-          },
           "notify_locked_day_digest": {
             "anyOf": [
               {
@@ -16935,28 +16883,6 @@
               }
             ],
             "title": "Notify New Sign In Push"
-          },
-          "notify_store_offline": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notify Store Offline"
-          },
-          "notify_store_offline_push": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notify Store Offline Push"
           },
           "notify_ticket_updates": {
             "anyOf": [
@@ -26234,7 +26160,8 @@
             "enum": [
               "module",
               "addon",
-              "flag"
+              "flag",
+              "email"
             ],
             "title": "Kind",
             "type": "string"

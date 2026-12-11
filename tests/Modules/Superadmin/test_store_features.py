@@ -52,6 +52,20 @@ def _rows(client, sa_headers, sid):
 
 
 class TestStoreFeatures:
+    def test_store_emails_are_their_own_kind_on_by_default(
+        self, client, sa_headers,
+    ):
+        """Owner, 2026-12-11: every email a store gets has a switch on
+        its page (Modules → Emails), on until turned off."""
+        rows = _rows(client, sa_headers, _mk_store("msb"))
+        emails = {k: r for k, r in rows.items() if r["kind"] == "email"}
+        assert set(emails) == {
+            "email_daily_summary", "email_locked_day_digest",
+            "email_missed_shifts", "email_trial_reminders",
+            "email_ticket_updates", "email_announcements",
+        }
+        assert all(r["default"] and r["effective"] for r in emails.values())
+
     def test_lists_modules_with_bundle_defaults(self, client, sa_headers):
         rows = _rows(client, sa_headers, _mk_store("cstore"))
         money = rows["module_money_services"]
