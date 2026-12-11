@@ -92,6 +92,8 @@ def store_targets(db: Session, store_id: int) -> list[str]:
             StoreBookLine.store_id == store_id,
             StoreBookLine.builtin_key.is_(None),
             StoreBookLine.column.in_(_TARGET_COLUMNS),
+            # A worked-out line (formula, carried figure) takes nothing.
+            StoreBookLine.source == "entry",
         ).order_by(StoreBookLine.sort_order, StoreBookLine.id)
     ]
     return [*TARGET_LINES, *own]

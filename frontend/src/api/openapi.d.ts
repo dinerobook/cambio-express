@@ -5700,7 +5700,9 @@ export interface paths {
         head?: never;
         /**
          * Storebook Line Update Route
-         * @description Rename the store's own line, or hide / show any line.
+         * @description Change the store's own line (name, code, category, column, in
+         *     the total, formula or carried figure), or hide / show any line. A
+         *     formula that does not work out is a 422 saying why.
          */
         patch: operations["storebook_line_update_route_storebook_lines__key__patch"];
         trace?: never;
@@ -17366,19 +17368,45 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+            /**
+             * Worked
+             * @default false
+             */
+            worked: boolean;
         };
         /**
          * StoreBookLineCreateRequest
-         * @description Add a line of the store's own to one column of the sheet.
+         * @description Add a line of the store's own to one column of the sheet. A code
+         *     left out is made from the name; a category left out is the
+         *     column's.
          */
         StoreBookLineCreateRequest: {
+            /** Carry From */
+            carry_from?: string | null;
+            /** Category */
+            category?: ("revenue" | "liability" | "asset" | "expense" | "tender" | "equity") | null;
+            /** Code */
+            code?: string | null;
             /**
              * Column
              * @enum {string}
              */
-            column: "sales" | "tenders" | "deposit";
+            column: "sales" | "tenders" | "deposit" | "hidden";
+            /** Formula */
+            formula?: string | null;
+            /**
+             * In Total
+             * @default true
+             */
+            in_total: boolean;
             /** Name */
             name: string;
+            /**
+             * Source
+             * @default entry
+             * @enum {string}
+             */
+            source: "entry" | "formula" | "carry";
         };
         /**
          * StoreBookLineRow
@@ -17395,17 +17423,36 @@ export interface components {
          *     column. `type_key`: the department type the line was made for;
          *     `type_payout`: it is that type's payout line (its negative
          *     departments).
+         *
+         *     The chart of accounts: `code` is what a formula names the line by
+         *     (a built-in line's key in capitals), `category` what kind of money
+         *     it holds, `source` where its figure comes from (`entry`: typed or
+         *     its departments; `formula`; `carry`: `carry_from`'s figure on the
+         *     day before). `used_by` names a line whose formula uses this one
+         *     (then it cannot be deleted or lose its code). Column `hidden` is on
+         *     no column of the cash count.
          */
         StoreBookLineRow: {
             /** Always On */
             always_on: boolean;
+            /** Carry From */
+            carry_from: string | null;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "revenue" | "liability" | "asset" | "expense" | "tender" | "equity";
+            /** Code */
+            code: string;
             /**
              * Column
              * @enum {string}
              */
-            column: "sales" | "tenders" | "deposit";
+            column: "sales" | "tenders" | "deposit" | "hidden";
             /** Custom */
             custom: boolean;
+            /** Formula */
+            formula: string | null;
             /** Hidden */
             hidden: boolean;
             /** In Total */
@@ -17418,21 +17465,42 @@ export interface components {
             name: string;
             /** Section */
             section: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "entry" | "formula" | "carry";
             /** Type Key */
             type_key: string | null;
             /** Type Payout */
             type_payout: boolean;
+            /** Used By */
+            used_by: string | null;
         };
         /**
          * StoreBookLineUpdateRequest
-         * @description Rename the store's own line, or hide / show any line. A field
-         *     left out is left alone.
+         * @description Change the store's own line (name and account), or hide / show
+         *     any line. A field left out is left alone.
          */
         StoreBookLineUpdateRequest: {
+            /** Carry From */
+            carry_from?: string | null;
+            /** Category */
+            category?: ("revenue" | "liability" | "asset" | "expense" | "tender" | "equity") | null;
+            /** Code */
+            code?: string | null;
+            /** Column */
+            column?: ("sales" | "tenders" | "deposit" | "hidden") | null;
+            /** Formula */
+            formula?: string | null;
             /** Hidden */
             hidden?: boolean | null;
+            /** In Total */
+            in_total?: boolean | null;
             /** Name */
             name?: string | null;
+            /** Source */
+            source?: ("entry" | "formula" | "carry") | null;
         };
         /** StoreBookLockRequest */
         StoreBookLockRequest: {

@@ -68,6 +68,11 @@ const COLUMN_TONE: Record<string, ColumnTone> = {
 
 const NOTES_KEY = "notes";
 
+/** Worked out from other lines on the server: shown, never typed. */
+function isWorked(field: StoreBookField): boolean {
+  return field.worked === true;
+}
+
 export default function StoreBookDay() {
   const t = useT();
   const [sp, setSP] = useSearchParams();
@@ -379,6 +384,8 @@ export default function StoreBookDay() {
                   label={storeBookLabel(column.column, column.label, "column")}
                   value={(totals.columns[column.column] ?? 0) / 100}
                   tone={COLUMN_TONE[column.column] ?? "neutral"}
+                  sub={column.column === "hidden"
+                    ? t("sbDay.notInCashCount") : undefined}
                 />
                 {/* One card per column: a ledger, not a wall of boxes.
                     A group's heading is left out when it would only
@@ -408,7 +415,9 @@ export default function StoreBookDay() {
                           <BookRow
                             key={f.key}
                             field={f}
-                            readOnly={readOnly}
+                            // A worked-out line (a formula, a carried
+                            // figure) is never typed.
+                            readOnly={readOnly || isWorked(f)}
                             value={money[f.key] ?? 0}
                             gallonsValue={
                               f.gallons_field
@@ -506,6 +515,9 @@ function BookRow({
         {label}
         {field.in_total === false && (
           <span className={styles.rowNote}>{t("sbDay.notInTotal")}</span>
+        )}
+        {field.worked && (
+          <span className={styles.rowNote}>{t("sbDay.worked")}</span>
         )}
       </span>
       <div

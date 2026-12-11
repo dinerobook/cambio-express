@@ -138,18 +138,27 @@ export async function saveStoreBookAccounts(
 
 export type StoreBookLineRow = components["schemas"]["StoreBookLineRow"];
 export type StoreBookLineColumn = StoreBookLineRow["column"];
+export type StoreBookLineCategory = StoreBookLineRow["category"];
+export type StoreBookLineSource = StoreBookLineRow["source"];
+export type StoreBookLineCreate =
+  components["schemas"]["StoreBookLineCreateRequest"];
+export type StoreBookLineUpdate =
+  components["schemas"]["StoreBookLineUpdateRequest"];
 
+/** Add a line of the store's own: a name and a column, and its
+ *  account (code, category, in the total, where its figure comes
+ *  from). A formula that does not work out is a 422 saying why. */
 export async function addStoreBookLine(
-  name: string, column: StoreBookLineColumn,
+  line: StoreBookLineCreate,
 ): Promise<StoreBookAccounts> {
   return api<StoreBookAccounts>("/api/v2/storebook/lines", {
-    method: "POST", json: { name, column },
+    method: "POST", json: line,
   });
 }
 
-/** Rename the store's own line, or hide / show any line. */
+/** Change the store's own line, or hide / show any line. */
 export async function updateStoreBookLine(
-  key: string, change: { name?: string; hidden?: boolean },
+  key: string, change: StoreBookLineUpdate,
 ): Promise<StoreBookAccounts> {
   return api<StoreBookAccounts>(
     `/api/v2/storebook/lines/${encodeURIComponent(key)}`,

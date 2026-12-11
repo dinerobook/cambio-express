@@ -49,6 +49,7 @@ from api.Modules.StoreBook.Services import (
 from api.Modules.StoreBook.Services.accounts import (
     AccountDepartmentNotFound, overview, save_changes,
 )
+from api.Modules.StoreBook.Services.formulas import worked_day
 from api.Modules.StoreBook.Services.lines import (
     LineNotFound, add_line, delete_line, layout_for, lines_overview,
     own_values, update_line,
@@ -98,8 +99,11 @@ def _register_payload(
 
 
 def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
-    totals = column_totals(entry)
     store_id = int(entry.store_id)
+    # The lines worked out from others (formulas, carried figures):
+    # never stored, worked out on every read (``formulas``).
+    worked = worked_day(db, store_id, entry)
+    totals = column_totals(entry, worked.totals)
     return StoreBookDayResponse(
         entry_date=entry.entry_date.isoformat(),
         store_id=store_id,
@@ -113,6 +117,7 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
             },
             # The store's own lines (``line:<id>``).
             **own_values(db, store_id, entry),
+            **worked.values,
         },
         counts={
             key: float(getattr(entry, key, 0) or 0)
@@ -123,7 +128,7 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
             sales_cents=totals["sales"],
             tenders_cents=totals["tenders"],
             deposit_cents=totals["deposit"],
-            over_short_cents=over_short_cents(entry),
+            over_short_cents=over_short_cents(entry, worked.totals),
         ),
         notes=entry.notes or "",
         is_locked=entry.locked_at is not None,
@@ -225,14 +230,20 @@ def storebook_line_add_route(
     try:
         line = add_line(
             db, store_id, name=body.name, column=body.column,
-            user_id=int(claims["sub"]),
+            user_id=int(claims["sub"]), code=body.code,
+            category=body.category, in_total=body.in_total,
+            source=body.source, formula=body.formula,
+            carry_from=body.carry_from,
         )
     except StoreBookError as exc:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(exc))
     _audit_lines(
         db, claims, store_id,
-        f"added the daily book line {line.name!r} ({line.column})",
+        f"added the daily book line {line.name!r} ({line.column}, "
+        f"{line.code}, {line.source}"
+        + (f": {line.formula}" if line.formula else "")
+        + (f": {line.carry_from}" if line.carry_from else "") + ")",
     )
     db.commit()
     return _accounts_payload(db, store_id)
@@ -245,7 +256,9 @@ def storebook_line_update_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> StoreBookAccountsResponse:
-    """Rename the store's own line, or hide / show any line."""
+    """Change the store's own line (name, code, category, column, in
+    the total, formula or carried figure), or hide / show any line. A
+    formula that does not work out is a 422 saying why."""
     store_id = resolve_store_scope(claims)
     # The page is not there without the register feed (404), and the
     # Admin's Chart of accounts box follows that same switch.
@@ -254,7 +267,10 @@ def storebook_line_update_route(
     try:
         changed = update_line(
             db, store_id, key, name=body.name, hidden=body.hidden,
-            user_id=int(claims["sub"]),
+            user_id=int(claims["sub"]), code=body.code,
+            category=body.category, in_total=body.in_total,
+            column=body.column, source=body.source, formula=body.formula,
+            carry_from=body.carry_from,
         )
     except LineNotFound as exc:
         db.rollback()

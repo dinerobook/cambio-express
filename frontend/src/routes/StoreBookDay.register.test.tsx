@@ -521,3 +521,40 @@ describe("Store daily book: saving a line", () => {
     expect(lottery).toHaveValue("310");
   });
 });
+
+describe("Store daily book: lines worked out by the chart of accounts", () => {
+  it("shows a formula's figure read only, and a hidden column out of the cash count", async () => {
+    const layout = [
+      {
+        column: "sales", label: "Sales",
+        sections: [
+          { key: "store_lines", label: "Your lines", fields: [
+            { key: "line:1", label: "Lottery" },
+            { key: "line:2", label: "Total in", worked: true, in_total: false },
+          ] },
+        ],
+      },
+      {
+        column: "hidden", label: "Hidden (P&L only)",
+        sections: [
+          { key: "store_lines", label: "Your lines", fields: [
+            { key: "line:3", label: "Commission", worked: true },
+          ] },
+        ],
+      },
+    ];
+    fetchDay.mockResolvedValue(sheet({
+      layout, register_day: null,
+      values: { "line:1": 271_300, "line:2": 271_300, "line:3": 16_278 },
+    }));
+    renderPage();
+    const total = await screen.findByLabelText("Total in");
+    expect(total).toBeDisabled();
+    expect(total).toHaveValue("2713");
+    expect(screen.getByLabelText("Commission")).toBeDisabled();
+    expect(screen.getAllByText("Worked out")).toHaveLength(2);
+    expect(screen.getByText("Not in the cash count")).toBeInTheDocument();
+    // Sales counts Lottery only: the subtotal is out of the total.
+    expect(screen.getAllByText("$2,713.00").length).toBeGreaterThan(0);
+  });
+});
