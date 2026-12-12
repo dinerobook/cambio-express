@@ -4,7 +4,11 @@
 > with a setup window (sign in, pick the folder, Install) and no Python:
 > [`desktop/windows/Processor/README.md`](../desktop/windows/Processor/README.md).
 > This script stays for the stores already running it; that README says
-> how to move one over.
+> how to move one over. DineroBook no longer makes a key by hand
+> (2026-12-11): a key comes only from connecting DineroBook Manager, so
+> the install steps below are kept for reference. A store running this
+> script keeps its key until it is revoked on **Register import →
+> Automatic uploads**.
 
 A tiny watcher that runs on the store's back-office PC, watches
 the folder where Gilbarco Passport writes its NAXML files, and
@@ -22,9 +26,8 @@ parsing improves.
    No pip packages are needed — the agent is standard library only.
 2. Copy this folder (`dinerobook_agent.py` + `agent.ini.example`)
    to e.g. `C:\DineroBook\agent\`.
-3. In DineroBook: **Day close → Import from register → agent key**
-   (or ask support) to issue the store's agent key. It is shown
-   exactly once.
+3. The store's agent key (`pak_…`). DineroBook used to issue one on
+   the register import page; it no longer does (see the note above).
 4. Copy `agent.ini.example` to `agent.ini` and fill in:
    - `api_url` — `https://dinerobook.com`
    - `agent_key` — the `pak_…` value from step 3

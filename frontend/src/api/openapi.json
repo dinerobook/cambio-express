@@ -1274,43 +1274,6 @@
         "title": "AffectedMember",
         "type": "object"
       },
-      "AgentKeyIssueRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "label": {
-            "default": "",
-            "maxLength": 80,
-            "title": "Label",
-            "type": "string"
-          }
-        },
-        "title": "AgentKeyIssueRequest",
-        "type": "object"
-      },
-      "AgentKeyIssueResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "key": {
-            "title": "Key",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "label",
-          "key"
-        ],
-        "title": "AgentKeyIssueResponse",
-        "type": "object"
-      },
       "AgentKeyListResponse": {
         "additionalProperties": false,
         "properties": {
@@ -49045,79 +49008,6 @@
           }
         },
         "summary": "List Agent Keys Route",
-        "tags": [
-          "posimport"
-        ]
-      },
-      "post": {
-        "operationId": "issue_agent_key_route_posimport_agent_keys_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AgentKeyIssueRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AgentKeyIssueResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Issue Agent Key Route",
         "tags": [
           "posimport"
         ]
