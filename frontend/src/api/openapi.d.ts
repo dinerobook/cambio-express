@@ -11035,6 +11035,28 @@ export interface components {
             count: number;
             /** Date */
             date: string;
+            /** Entries */
+            entries: components["schemas"]["DailyLineItemEntry"][];
+        };
+        /**
+         * DailyLineItemEntry
+         * @description One entry of the day, as the daily book holds it.
+         */
+        DailyLineItemEntry: {
+            /** Amount */
+            amount: number;
+            /** From Hold */
+            from_hold: boolean;
+            /** Id */
+            id: number;
+            /** Note */
+            note: string;
+            /** Store Id */
+            store_id: number;
+            /** Store Name */
+            store_name: string;
+            /** Time */
+            time: string | null;
         };
         /**
          * DailyLineItemReportResponse

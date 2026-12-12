@@ -1,0 +1,10 @@
+.caret {
+  color: var(--db-text-muted);
+  display: inline-flex;
+  flex-shrink: 0;
+  transition: transform 200ms ease;
+}
+
+.open {
+  transform: rotate(90deg);
+}

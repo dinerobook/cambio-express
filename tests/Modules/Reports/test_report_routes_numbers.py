@@ -399,3 +399,109 @@ def test_employee_activity(client, test_store_id, test_admin_id):
     assert walk["employee"] == "(unattributed)"
     assert walk["count"] == 1
     assert totals == {"count": 3, "sent": pytest.approx(180.0), "cancels": 1}
+
+
+# ── a day opens to its entries (owner, 2026-12-12) ──────────
+
+
+def _entry(store_id, kind, report_date, amount, *, at=None, note=""):
+    from api.Modules.DailyBook.Models import DailyLineItem
+    with db_session():
+        db.session.add(DailyLineItem(store_id=store_id, report_date=report_date,
+                                     kind=kind, at_time=at, amount=amount,
+                                     note=note))
+        db.session.commit()
+
+
+def test_check_deposits_day_lists_its_entries_in_time_order(client, test_store_id):
+    d = date(2026, 9, 4)
+    _entry(test_store_id, "check_deposit", d, 1200.50, at=time(15, 0), note="Afternoon")
+    _entry(test_store_id, "check_deposit", d, 300.25, at=time(9, 30), note="Morning")
+    _entry(test_store_id, "check_deposit", d, 10.0)  # no time: last
+    _entry(test_store_id, "drop", d, 777.0, at=time(10, 0))  # not a deposit
+    rows, totals = _ok(client, test_store_id, "check-deposits")
+    (day,) = rows
+    assert day["count"] == 3
+    assert day["amount"] == pytest.approx(1510.75)
+    assert [(e["time"], e["note"], e["amount"]) for e in day["entries"]] == [
+        ("09:30", "Morning", pytest.approx(300.25)),
+        ("15:00", "Afternoon", pytest.approx(1200.50)),
+        (None, "", pytest.approx(10.0)),
+    ]
+    assert all(e["store_id"] == test_store_id and e["store_name"]
+               for e in day["entries"])
+    assert all(e["from_hold"] is False for e in day["entries"])
+    # The entries add up to the day: what the owner reads against the bank.
+    assert sum(e["amount"] for e in day["entries"]) == pytest.approx(day["amount"])
+    assert totals["amount"] == pytest.approx(1510.75)
+
+
+def test_check_deposits_count_held_checks_on_their_deposit_day(client, test_store_id):
+    """A held check counts on the day it went to the bank, marked,
+    never on the day of the hold (owner, 2026-12-12)."""
+    _entry(test_store_id, "check_hold", date(2026, 9, 2), 500.0, note="Held")
+    _entry(test_store_id, "held_check_deposit", date(2026, 9, 5), 500.0,
+           at=time(11, 0))
+    _entry(test_store_id, "check_deposit", date(2026, 9, 5), 40.0, at=time(8, 0))
+    rows, totals = _ok(client, test_store_id, "check-deposits")
+    assert [r["date"] for r in rows] == ["2026-09-05"]
+    (day,) = rows
+    assert day["count"] == 2 and day["amount"] == pytest.approx(540.0)
+    assert [(e["amount"], e["from_hold"]) for e in day["entries"]] == [
+        (pytest.approx(40.0), False), (pytest.approx(500.0), True),
+    ]
+    assert totals["count"] == 2
+
+
+def test_daily_drops_never_count_held_check_deposits(client, test_store_id):
+    _entry(test_store_id, "held_check_deposit", date(2026, 9, 5), 500.0)
+    _entry(test_store_id, "drop", date(2026, 9, 5), 60.0, at=time(8, 0))
+    rows, _ = _ok(client, test_store_id, "daily-drops")
+    assert [(r["count"], len(r["entries"])) for r in rows] == [(1, 1)]
+
+
+def test_an_empty_period_has_no_days(client, test_store_id):
+    rows, totals = _ok(client, test_store_id, "check-deposits")
+    assert rows == []
+    assert totals == {"count": 0, "amount": 0, "avg_per_day": 0.0}
+
+
+def test_another_stores_entries_never_show(client, test_store_id):
+    """A store id the caller does not hold is refused, so another
+    store's deposits never open under this login's days."""
+    from api.Modules.Tenancy.Models import Store
+    with db_session():
+        other = Store(name="Other deposits", slug="other-deposits-rep",
+                      plan="basic", email="other-dep@example.com")
+        db.session.add(other)
+        db.session.commit()
+        other_id = other.id
+    _entry(other_id, "check_deposit", date(2026, 9, 6), 999.0, note="Not yours")
+    h = _h(login_admin(client, test_store_id))
+    resp = client.get("/api/v2/reports/check-deposits", headers=h,
+                      query_string={"store_ids": str(other_id),
+                                    "from": FROM.isoformat(), "to": TO.isoformat()})
+    assert resp.status_code == 403
+    assert "Not yours" not in resp.get_data(as_text=True)
+
+
+def test_check_deposits_csv_lists_each_day_then_its_entries(client, test_store_id):
+    import csv
+    import io
+    _entry(test_store_id, "check_deposit", date(2026, 9, 4), 300.25,
+           at=time(9, 30), note="Morning")
+    _entry(test_store_id, "held_check_deposit", date(2026, 9, 4), 500.0,
+           at=time(11, 0))
+    h = _h(login_admin(client, test_store_id))
+    resp = client.get("/api/v2/reports/check-deposits.csv", headers=h,
+                      query_string={"store_ids": str(test_store_id),
+                                    "from": FROM.isoformat(), "to": TO.isoformat()})
+    assert resp.status_code == 200
+    lines = list(csv.reader(io.StringIO(resp.get_data(as_text=True))))
+    assert lines[0] == ["Date", "Deposit Count", "Total Deposited",
+                        "Time", "Store", "Note", "Amount"]
+    assert lines[1][:3] == ["2026-09-04", "2", "800.25"]
+    assert lines[2][0] == "2026-09-04" and lines[2][1:3] == ["", ""]
+    assert lines[2][3] == "09:30" and lines[2][5:] == ["Morning", "300.25"]
+    assert lines[3][3] == "11:00" and lines[3][5:] == ["From checks on hold", "500.00"]
+    assert ["TOTAL", "2", "800.25"] in lines

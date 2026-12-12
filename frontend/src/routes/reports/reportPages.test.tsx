@@ -70,7 +70,8 @@ describe("report drill-down pages", () => {
       const calls = reports({ body: { rows: [ROW], totals: TOTALS } });
       renderRoute(<Page />, { path: "/reports/x", at: "/reports/x?from=2026-10-01&to=2026-10-13" });
       const table = await screen.findByRole("table");
-      expect(within(table).getAllByRole("row")).toHaveLength(2);
+      // Header + the one row (a day row that opens is a button).
+      expect(table.querySelectorAll("tr")).toHaveLength(2);
       expect(screen.getByText(/^1 /)).toBeInTheDocument();
       const url = calls[0].url;
       expect(url.searchParams.get("from")).toBe("2026-10-01");

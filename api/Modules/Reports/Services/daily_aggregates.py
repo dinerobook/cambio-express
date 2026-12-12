@@ -2,7 +2,8 @@
 
 Drops and check deposits aggregate identically — group by
 `report_date`, sum amount + count, sort newest-first, plus an
-average-per-day total. Sharing a helper keeps the two services
+average-per-day total; each day carries its own entries so the
+report can open a day line by line. Sharing a helper keeps the two services
 behaviourally locked.
 
 Both read `DailyLineItem` by kind — the ONLY write path since the
@@ -17,45 +18,70 @@ Pure DB read — no commits, no side-effects.
 """
 from datetime import date
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 from typing import Any
 
 
 def _line_items_by_report_date(
     db: Session,
-    kind: str,
+    kinds: tuple[str, ...],
     store_ids: list[int],
     d_from: date,
     d_to: date,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Group `DailyLineItem` rows of one `kind` by `report_date` and
-    sum amount + count."""
+    """Group `DailyLineItem` rows of the given `kinds` by `report_date`: per
+    day the count, the amount and the day's own entries (time, store,
+    note, amount), so a day can be opened and read line by line
+    against the bank statement (owner, 2026-12-12)."""
     from api.Modules.DailyBook.Models import DailyLineItem
+    from api.Modules.Tenancy.Models import Store
 
-    rows_q = (
+    items = (
         db.query(
+            DailyLineItem.id,
+            DailyLineItem.kind,
             DailyLineItem.report_date,
-            func.count(DailyLineItem.id),
-            func.coalesce(func.sum(DailyLineItem.amount_cents), 0) / 100.0,
+            DailyLineItem.at_time,
+            DailyLineItem.amount_cents,
+            DailyLineItem.note,
+            DailyLineItem.store_id,
+            Store.name,
         )
+        .join(Store, Store.id == DailyLineItem.store_id)
         .filter(
             DailyLineItem.store_id.in_(store_ids),
-            DailyLineItem.kind == kind,
+            DailyLineItem.kind.in_(kinds),
             DailyLineItem.report_date >= d_from,
             DailyLineItem.report_date <= d_to,
         )
-        .group_by(DailyLineItem.report_date)
         .all()
     )
-    rows = [
-        {
-            "date":   d,
-            "count":  int(count or 0),
-            "amount": float(amount or 0),
-        }
-        for d, count, amount in rows_q
-    ]
+    days: dict[date, dict[str, Any]] = {}
+    cents: dict[date, int] = {}
+    for item_id, kind, d, at, amount_cents, note, store_id, store_name in items:
+        day = days.setdefault(d, {"date": d, "count": 0, "amount": 0.0,
+                                  "entries": []})
+        day["count"] += 1
+        cents[d] = cents.get(d, 0) + int(amount_cents or 0)
+        day["entries"].append({
+            "id":         item_id,
+            "time":       at.strftime("%H:%M") if at else None,
+            "store_id":   store_id,
+            "store_name": store_name or "",
+            "note":       note or "",
+            # Checks cashed on an earlier day and held, deposited
+            # this day (`held_check_deposit`): the bank sees them as
+            # a deposit like any other (owner, 2026-12-12).
+            "from_hold":  kind == "held_check_deposit",
+            "amount":     int(amount_cents or 0) / 100.0,
+        })
+    rows = list(days.values())
+    for r in rows:
+        r["amount"] = cents[r["date"]] / 100.0
+        # The day's entries in the order they happened: timed ones by
+        # time, untimed ones after them, then as they were typed.
+        r["entries"].sort(key=lambda e: (e["time"] is None,
+                                         e["time"] or "", e["id"]))
     rows.sort(key=lambda r: r["date"], reverse=True)
     totals = {
         "count":  sum(r["count"]  for r in rows),
@@ -75,7 +101,7 @@ def daily_drops(
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Aggregate drop line items (`kind='drop'`) in the period,
     grouped by date."""
-    return _line_items_by_report_date(db, "drop", store_ids, d_from, d_to)
+    return _line_items_by_report_date(db, ("drop",), store_ids, d_from, d_to)
 
 
 def check_deposits(
@@ -84,8 +110,13 @@ def check_deposits(
     d_from: date,
     d_to: date,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Aggregate check-deposit line items (`kind='check_deposit'`)
-    in the period, grouped by date."""
+    """Every check that went to the bank in the period, grouped by
+    date: same-day check deposits (`check_deposit`) and deposits of
+    checks held from an earlier day (`held_check_deposit`, owner
+    2026-12-12, so a day matches the bank statement). A held check
+    counts here on the day it is deposited, never on the day of the
+    hold (`check_hold` is not a deposit)."""
     return _line_items_by_report_date(
-        db, "check_deposit", store_ids, d_from, d_to,
+        db, ("check_deposit", "held_check_deposit"),
+        store_ids, d_from, d_to,
     )

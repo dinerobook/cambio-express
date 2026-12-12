@@ -1,0 +1,9 @@
+/* An entry's time, store, note and "from hold" pill: one line that
+ * wraps inside the row on a phone instead of running past it. */
+.label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  min-width: 0;
+}

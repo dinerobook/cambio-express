@@ -16,16 +16,19 @@ export function InfoList({ children }: { children: ReactNode }) {
 }
 
 export function InfoRow({
-  label, value, mono, emphasis,
+  label, value, mono, money, emphasis,
 }: {
   label: ReactNode;
   value: ReactNode;
   /** Numbers, money, IDs and dates: JetBrains Mono. */
   mono?: boolean;
+  /** An amount: mono, on one line; a long label wraps beside it. */
+  money?: boolean;
   /** The figure the list is about (a total): mono, bold, accent. */
   emphasis?: boolean;
 }) {
-  const valueClass = emphasis ? styles.emphasis : mono ? styles.mono : styles.value;
+  const valueClass = emphasis ? styles.emphasis
+    : money ? styles.money : mono ? styles.mono : styles.value;
   return (
     <div className={styles.row}>
       <dt className={styles.label}>{label}</dt>
