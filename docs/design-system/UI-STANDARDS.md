@@ -99,7 +99,7 @@ draws the rest, the same on every screen:
 | Every button row in a popup | is `<ModalActions>` — a form shown only in popups (`BankRuleForm`, the daily book's box editors) uses it too, never `<FormActions>` or a page-local save row, so Save stays pinned. Passing `<ModalActions>` to `actions=` draws one row, not a row in a row |
 | Tabs inside a popup or a box | `<TabsBar wrap>`: they wrap onto a second line instead of hiding the last tab behind a 4px scrollbar (daily book `BoxTabs`) |
 | A page's tab strip on a phone | scrolls sideways, and `<TabsBar>` scrolls the open tab into view, so Settings → Billing never opens with "Billing" off-screen (QA, 2026-12-03) |
-| The round help button (bottom-right) | nothing the person needs sits under it: `PageShell` leaves 5.5rem at the bottom of every page and a pinned `<FormActions>` bar keeps its right end clear |
+| The round help button (bottom-right) | nothing the person needs sits under it: `PageShell` leaves 5.5rem at the bottom of every page and a pinned `<FormActions>` bar keeps its right end clear; on a phone it slides out while the person scrolls down and comes back when they scroll up, so it never sits on a card's figure (owner, 2026-12-12) |
 | Form has edits that are not saved | the unsaved-changes guard — see "Unsaved changes" below |
 | A page that can't be shown | the ONE whole-page state, `<StatusPage>` (`src/components/StatusPage.tsx`): a big code, a title, one sentence and the way out, the sidebar still around it. Never a silent redirect, a blank page or a lone "Retry" (owner, 2026-12-09). The pages: unknown address → 404 (`routes/NotFound.tsx`, back to the person's own home page); a page their access doesn't include → `<NoAccessPage>` (403, from `<Gate>`); a platform login with no store on one store's page → `<StorePageForPlatform>` (Open Stores, where Sign in as is; `isStorePageForPlatform` in `lib/access.ts`); a page that threw while drawing → `<CrashPage>` (Retry + Reload, from `RouteErrorBoundary`) |
 | The server failed or can't be reached | `api()` turns it into words: no answer → "Can't reach DineroBook…" (status 0); 502 / 503 / 504 → "DineroBook is updating or busy…"; any other 5xx with no reason → "Something went wrong on our side…". A reason the server gives is kept. The words are the app's own, `t("status.…")` in both languages (`serverMessages.ts` holds only sentences the server sends). Never "Request failed (502)" or "Failed to fetch" |
@@ -758,6 +758,13 @@ needed if the kit had been checked first.
     `ds-filter-bar__end` — `exportCsv` writes the table's own columns
     and is not used here. Never a second drilldown, a raw `<table>`
     or a page-local filter row for a report (owner, 2026-12-03).
+    A row that adds up lines (a day of Check deposits or Daily
+    drops) opens to them through `rowDetails`: closed by default,
+    the kit `<Caret>` by its first value, click / Enter / Space
+    toggles it, several rows may be open at once, and the lines are
+    an `<InfoList>` (`ReportDayEntries`, amounts as `InfoRow money`)
+    in the table's full-width panel, on a phone card too. The CSV
+    then lists each row followed by its lines (owner, 2026-12-12).
   - **Filter bar — one row of list tools.** A list's search,
     filters and the table's own actions sit on ONE row, the way
     premium dashboards do it (researched live, 2026-11-20: Vuexy's

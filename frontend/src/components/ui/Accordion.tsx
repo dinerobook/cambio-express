@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Card } from "./Card";
+import { Caret } from "./Caret";
 import styles from "./Accordion.module.css";
 
 /** A card that opens and closes: a one-line header (icon, title,
@@ -45,15 +46,7 @@ export function Accordion({
             )}
           </span>
           {meta != null && <span className={styles.meta}>{meta}</span>}
-          <span className={styles.caret} aria-hidden="true">
-            <svg
-              viewBox="0 0 24 24" stroke="currentColor" fill="none"
-              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-              width="14" height="14"
-            >
-              <polyline points="9 18 15 12 9 6" />
-            </svg>
-          </span>
+          <span className={styles.caret}><Caret /></span>
         </summary>
         <div className={styles.body}>{children}</div>
       </details>

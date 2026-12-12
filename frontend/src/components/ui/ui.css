@@ -690,6 +690,16 @@ textarea:not(.ds-input):focus-visible {
   color: var(--db-text-muted);
 }
 
+/* ── Inline caret ────────────────────────────────────────────
+   A report row that opens to its entries shows the kit <Caret>
+   beside its first value (UI-STANDARDS §7 "Report drilldowns"). */
+
+.ds-inline-caret {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 /* ── Table scroller ──────────────────────────────────────────
    The one box a table scrolls sideways in when it is wider than a
    phone. The kit <Table> brings it; a hand-built <table> sits in

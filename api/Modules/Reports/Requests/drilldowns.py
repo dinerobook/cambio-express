@@ -166,10 +166,22 @@ class ReturnedCheckStatusResponse(_Strict):
     totals: ReturnedCheckStatusTotals
 
 
+class DailyLineItemEntry(_Strict):
+    """One entry of the day, as the daily book holds it."""
+    id: int
+    time: str | None
+    store_id: int
+    store_name: str
+    note: str
+    from_hold: bool
+    amount: float
+
+
 class DailyLineItemDayRow(_Strict):
     date: str
     count: int
     amount: float
+    entries: list[DailyLineItemEntry]
 
 
 class DailyLineItemTotals(_Strict):

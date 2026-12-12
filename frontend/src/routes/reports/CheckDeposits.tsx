@@ -1,5 +1,6 @@
 
 import { ReportDrilldown } from "../../components/ReportDrilldown";
+import { dayEntriesDetails } from "../../components/dayEntriesDetails";
 import { fmtMoney2, fmtNumber } from "../../lib/formatters";
 import { formatDateCompact } from "../../lib/datetime";
 
@@ -24,6 +25,7 @@ export default function CheckDeposits() {
         { label: "rep.count",  field: r => fmtNumber(Number(r.count)), align: "right", mono: true },
         { label: "rep.amount", field: r => fmtMoney2(Number(r.amount)),       align: "right", mono: true },
       ]}
+      rowDetails={dayEntriesDetails}
     />
   );
 }

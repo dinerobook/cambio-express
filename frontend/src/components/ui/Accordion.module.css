@@ -75,14 +75,13 @@
   min-width: 0;
 }
 
+/* The kit <Caret> turns down while the card is open. */
 .caret {
-  color: var(--db-text-muted);
   display: inline-flex;
   flex-shrink: 0;
-  transition: transform 200ms ease;
 }
 
-.details[open] > .summary .caret {
+.details[open] > .summary .caret > span {
   transform: rotate(90deg);
 }
 

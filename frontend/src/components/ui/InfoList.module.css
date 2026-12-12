@@ -18,11 +18,15 @@
   border-bottom: 0;
 }
 
+/* A long label (an entry's note) wraps inside the row rather than
+ * pushing the value out of the box; a short one never shrinks. */
 .label {
   margin: 0;
   color: var(--db-text-muted);
   font-size: 0.88rem;
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .value {
@@ -36,6 +40,14 @@
 .mono {
   composes: value;
   font-family: var(--db-font-mono);
+}
+
+/* Money stays on one line and never gives up its room: the label
+ * beside it wraps instead. */
+.money {
+  composes: mono;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .emphasis {

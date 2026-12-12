@@ -7243,14 +7243,74 @@
           "date": {
             "title": "Date",
             "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/DailyLineItemEntry"
+            },
+            "title": "Entries",
+            "type": "array"
           }
         },
         "required": [
           "date",
           "count",
-          "amount"
+          "amount",
+          "entries"
         ],
         "title": "DailyLineItemDayRow",
+        "type": "object"
+      },
+      "DailyLineItemEntry": {
+        "additionalProperties": false,
+        "description": "One entry of the day, as the daily book holds it.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "from_hold": {
+            "title": "From Hold",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "integer"
+          },
+          "store_name": {
+            "title": "Store Name",
+            "type": "string"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          }
+        },
+        "required": [
+          "id",
+          "time",
+          "store_id",
+          "store_name",
+          "note",
+          "from_hold",
+          "amount"
+        ],
+        "title": "DailyLineItemEntry",
         "type": "object"
       },
       "DailyLineItemReportResponse": {

@@ -7,7 +7,7 @@ import {
 import { downloadCsv, apiErrorMessage } from "../lib/api";
 import { useReportPeriod, type ReportPeriod } from "../lib/useReportPeriod";
 import {
-  Button, DataTable, DateInput, Field, KpiCard, KpiGrid, PageHeader,
+  Button, Caret, DataTable, DateInput, Field, KpiCard, KpiGrid, PageHeader,
   PageShell, useToast, type DataColumn, type KpiTone,
 } from "./ui";
 import { PageCrumbs } from "./PageCrumbs";
@@ -63,11 +63,13 @@ interface ReportDrilldownProps {
   // Extra query params for the API (e.g. `{sort_by: "count"}`).
   // The CSV link receives them too so the export matches the view.
   extraParams?: Record<string, string>;
+  /** Rows that open to what they add up (a day's deposits). */
+  rowDetails?: ReportRowDetails<AggregatedRow>;
 }
 
 export function ReportDrilldown({
   apiSlug, title, resultUnit, kpis, columns, csvUrl, backTo,
-  extraParams,
+  extraParams, rowDetails,
 }: ReportDrilldownProps) {
   useT(); // re-render on a language switch
   const period = useReportPeriod();
@@ -112,6 +114,7 @@ export function ReportDrilldown({
       emptyTitle={storeIds.length === 0 ? t("rep.signIn") : undefined}
       csvUrl={csvUrl}
       csvParams={csvParams}
+      rowDetails={rowDetails}
     />
   );
 }
@@ -119,6 +122,19 @@ export function ReportDrilldown({
 /** A report column: a kit DataTable column, plus `mono` for figures,
  *  dates and ids (drawn in the mono face). */
 export type ReportColumn<Row> = DataColumn<Row> & { mono?: boolean };
+
+/** A report row that opens to its own lines (UI-STANDARDS §7
+ *  "Report drilldowns"): a click, Enter or Space on the row shows
+ *  `render` in the table's full-width panel under it, the caret by
+ *  the first value turns down, and several rows may be open at once
+ *  so days can be read side by side. */
+export interface ReportRowDetails<Row> {
+  /** Stable id of the row (its day), kept while the period changes. */
+  key: (row: Row) => string;
+  /** Accessible name of the row ("Show the entries of 12/11/26"). */
+  label: (row: Row) => string;
+  render: (row: Row) => ReactNode;
+}
 
 /** One KPI tile, its label already in the person's language. */
 export interface ReportKpi {
@@ -158,17 +174,30 @@ interface ReportDrilldownFrameProps<Row> {
   aboveTable?: ReactNode;
   /** False draws only the tool row, without the table. */
   showTable?: boolean;
+  /** Rows that open to their own lines. */
+  rowDetails?: ReportRowDetails<Row>;
 }
 
 /** The one report drilldown screen (see the top of this file). */
 export function ReportDrilldownFrame<Row>({
   title, crumbsUnder, period, resultUnit, kpis, columns, rows,
   isLoading, isError, error, onRetry, emptyTitle, csvUrl, csvParams,
-  csvPerm, headerActions, aboveTable, showTable = true,
+  csvPerm, headerActions, aboveTable, showTable = true, rowDetails,
 }: ReportDrilldownFrameProps<Row>) {
   useT(); // re-render on a language switch
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
+  const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const isOpen = (r: Row) => rowDetails != null && openKeys.has(rowDetails.key(r));
+  function toggle(r: Row) {
+    if (!rowDetails) return;
+    const k = rowDetails.key(r);
+    setOpenKeys((cur) => {
+      const next = new Set(cur);
+      if (next.has(k)) next.delete(k); else next.add(k);
+      return next;
+    });
+  }
   const { from, to, setFrom, setTo } = period;
 
   // The report CSV is the server's file (its own columns and
@@ -238,11 +267,30 @@ export function ReportDrilldownFrame<Row>({
       {showTable ? (
         <DataTable<Row>
           toolbar={tools}
-          columns={columns.map(({ mono, ...c }) => (mono
-            ? { ...c, render: (r: Row) => <span className="ds-mono">{c.render(r)}</span> }
-            : c))}
+          columns={columns.map(({ mono, ...c }, i) => {
+            const plain = mono
+              ? { ...c, render: (r: Row) => <span className="ds-mono">{c.render(r)}</span> }
+              : c;
+            // The caret sits by the first value of a row that opens.
+            return rowDetails && i === 0
+              ? {
+                ...plain,
+                render: (r: Row) => (
+                  <span className="ds-inline-caret">
+                    <Caret open={isOpen(r)} />
+                    {plain.render(r)}
+                  </span>
+                ),
+              }
+              : plain;
+          })}
           rows={rows}
-          rowKey={(_, i) => i}
+          rowKey={(r, i) => (rowDetails ? rowDetails.key(r) : i)}
+          onRowClick={rowDetails ? toggle : undefined}
+          rowLabel={rowDetails?.label}
+          expandedRow={rowDetails
+            ? (r) => (isOpen(r) ? rowDetails.render(r) : null)
+            : undefined}
           isLoading={isLoading}
           isError={isError}
           error={error}
