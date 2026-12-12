@@ -59,7 +59,6 @@ export type StagedDay = components["schemas"]["StagedDayRow"];
 
 type MappingListResponse = components["schemas"]["MappingListResponse"];
 type AgentKeyListResponse = components["schemas"]["AgentKeyListResponse"];
-type AgentKeyIssueResponse = components["schemas"]["AgentKeyIssueResponse"];
 export type AgentPairing = components["schemas"]["AgentPairingResponse"];
 type StagedDaysResponse = components["schemas"]["StagedDaysResponse"];
 
@@ -92,14 +91,6 @@ export function useAgentKeys(enabled = true) {
     enabled,
     queryKey: ["posimport", "agent-keys"],
     queryFn: () => api<AgentKeyListResponse>("/api/v2/posimport/agent-keys"),
-  });
-}
-
-export async function issueAgentKey(
-  label: string,
-): Promise<AgentKeyIssueResponse> {
-  return api<AgentKeyIssueResponse>("/api/v2/posimport/agent-keys", {
-    method: "POST", json: { label },
   });
 }
 

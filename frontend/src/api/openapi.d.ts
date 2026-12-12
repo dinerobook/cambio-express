@@ -4590,8 +4590,7 @@ export interface paths {
         /** List Agent Keys Route */
         get: operations["list_agent_keys_route_posimport_agent_keys_get"];
         put?: never;
-        /** Issue Agent Key Route */
-        post: operations["issue_agent_key_route_posimport_agent_keys_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8189,23 +8188,6 @@ export interface components {
             id: number;
             /** Name */
             name: string;
-        };
-        /** AgentKeyIssueRequest */
-        AgentKeyIssueRequest: {
-            /**
-             * Label
-             * @default
-             */
-            label: string;
-        };
-        /** AgentKeyIssueResponse */
-        AgentKeyIssueResponse: {
-            /** Id */
-            id: number;
-            /** Key */
-            key: string;
-            /** Label */
-            label: string;
         };
         /** AgentKeyListResponse */
         AgentKeyListResponse: {
@@ -29288,43 +29270,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentKeyListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    issue_agent_key_route_posimport_agent_keys_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AgentKeyIssueRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentKeyIssueResponse"];
                 };
             };
             /** @description Validation Error */

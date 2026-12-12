@@ -2,8 +2,10 @@
 
 The invariants under test:
 
-  * agent keys: issued once in plaintext, listed masked, revoked
-    keys stop authenticating (opaque 401),
+  * agent keys: made only by connecting a computer (a connect code
+    redeemed by DineroBook Manager; owner, 2026-12-11: no key typed
+    in by hand), listed masked, revoked keys stop authenticating
+    (opaque 401),
   * upload staging is idempotent per filename and records the
     business date; unparseable files stage with the error,
   * staged-days listing counts files + errors and flags committed
@@ -30,9 +32,14 @@ def _admin(client, test_store_id):
 
 
 def _issue_key(client, h, label="Back office PC"):
-    resp = client.post("/api/v2/posimport/agent-keys", headers=h,
-                       json={"label": label})
+    """The store's agent key, made the one way there is: a connect
+    code made on Automatic uploads, redeemed as DineroBook Manager
+    does."""
+    resp = client.post("/api/v2/posimport/agent-pairing", headers=h)
     assert resp.status_code == 201, resp.text
+    resp = client.post("/api/v2/posimport/agent/pair",
+                       json={"code": resp.json()["code"], "label": label})
+    assert resp.status_code == 200, resp.text
     return resp.json()
 
 
@@ -154,7 +161,10 @@ def test_employee_denied_key_and_staged_surfaces(client, test_store_id):
     emp_client, emp_jwt = make_employee_client(test_store_id)
     emp_h = _headers(emp_jwt)
     assert client.post(
-        "/api/v2/posimport/agent-keys", headers=emp_h, json={"label": "x"},
+        "/api/v2/posimport/agent-pairing", headers=emp_h,
+    ).status_code == 403
+    assert client.get(
+        "/api/v2/posimport/agent-keys", headers=emp_h,
     ).status_code == 403
     assert client.get(
         "/api/v2/posimport/staged", headers=emp_h,
@@ -309,3 +319,14 @@ def test_upload_at_the_ceiling_still_validates():
     limit = NaxmlUploadRequest.model_fields["content_base64"].metadata
     assert any(getattr(m, "max_length", None) == (MAX_PAYLOAD_BYTES + 2) // 3 * 4
                for m in limit)
+
+
+def test_no_key_is_made_by_hand(client, test_store_id):
+    """Owner, 2026-12-11 ("saaf karo"): the old "New agent key" box went
+    with the Python site agent's setup. A key comes only from
+    connecting a computer; the list and Revoke stay."""
+    h = _admin(client, test_store_id)
+    resp = client.post("/api/v2/posimport/agent-keys", headers=h,
+                       json={"label": "x"})
+    assert resp.status_code == 405
+    assert client.get("/api/v2/posimport/agent-keys", headers=h).status_code == 200
