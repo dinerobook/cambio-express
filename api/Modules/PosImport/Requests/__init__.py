@@ -131,21 +131,6 @@ class AgentUploadResponse(BaseModel):
     parse_error: str
 
 
-class AgentKeyIssueRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    label: str = Field("", max_length=80)
-
-
-class AgentKeyIssueResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    id: int
-    label: str
-    # The raw key — returned exactly once, never retrievable again.
-    key: str
-
-
 class AgentPairingResponse(BaseModel):
     """A new connect code for DineroBook Manager: shown once, good for
     ``minutes`` and one use."""

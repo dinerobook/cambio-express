@@ -48,8 +48,6 @@ from api.Modules.Auth.Services.principal import (
     resolve_store_scope,
 )
 from api.Modules.PosImport.Requests import (
-    AgentKeyIssueRequest,
-    AgentKeyIssueResponse,
     AgentKeyListResponse,
     AgentKeyRow,
     AgentPairingResponse,
@@ -114,7 +112,6 @@ from api.Modules.PosImport.Services import (
     authenticate_agent,
     commit_business_day,
     harvest_price_book,
-    issue_agent_key,
     list_agent_keys,
     list_mappings,
     load_pjr_payload,
@@ -321,27 +318,6 @@ def list_agent_keys_route(
     return AgentKeyListResponse(
         keys=[_key_row(c) for c in list_agent_keys(db, sid)],
     )
-
-
-@router.post(
-    "/agent-keys", response_model=AgentKeyIssueResponse, status_code=201,
-)
-def issue_agent_key_route(
-    body: AgentKeyIssueRequest,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> AgentKeyIssueResponse:
-    sid = resolve_store_scope(claims)
-    require_permission(claims, "register_connection", "update")
-    cred, raw = issue_agent_key(db, sid, label=body.label)
-    audit_operator(
-        db, claims, action="issue_pos_agent_key",
-        target_type="pos_agent_credential", target_id=str(cred.id),
-        summary=f"agent key issued ({cred.label or 'unlabeled'})",
-    )
-    db.commit()
-    # The raw key crosses the wire exactly once, here.
-    return AgentKeyIssueResponse(id=cred.id, label=cred.label or "", key=raw)
 
 
 @router.post(

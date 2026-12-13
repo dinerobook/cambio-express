@@ -63,7 +63,7 @@ def _limit_on(controller: str, func: str) -> str:
 
 def test_mirrored_limits_match_the_server():
     from api.Modules.PosImport.Requests import (
-        AgentKeyIssueRequest, AgentPairRequest, AgentUploadRequest,
+        AgentPairRequest, AgentUploadRequest,
     )
     from api.Modules.PosImport.Services.agent import (
         KEY_PREFIX, MAX_AGENT_FILE_BYTES,
@@ -71,10 +71,9 @@ def test_mirrored_limits_match_the_server():
     from api.Modules.PosImport.Services.pairing import PAIRING_LENGTH
     upload = AgentUploadRequest.model_json_schema()["properties"]
     pair = AgentPairRequest.model_json_schema()["properties"]
-    label = AgentKeyIssueRequest.model_json_schema()["properties"]["label"]
     assert _int("MaxFileBytes") == MAX_AGENT_FILE_BYTES
     assert _int("MaxFilenameLength") == upload["filename"]["maxLength"]
-    assert _int("MaxKeyLabelLength") == pair["label"]["maxLength"] == label["maxLength"]
+    assert _int("MaxKeyLabelLength") == pair["label"]["maxLength"]
     assert _str("AgentKeyPrefix") == KEY_PREFIX
     assert set(upload) == {"filename", "content_base64"}
     assert set(pair) == {"code", "label"}
