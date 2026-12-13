@@ -4,8 +4,8 @@ import { Card } from "./Card";
 import { Caret } from "./Caret";
 import styles from "./Accordion.module.css";
 
-/** A card that opens and closes: a one-line header (icon, title,
- *  a short line under it, pills or counts on the right, the caret)
+/** A card that opens and closes: a one-line header (the caret, icon,
+ *  title, a short line under it, pills or counts on the right)
  *  over a body shown when open. Built on `<details>` / `<summary>`,
  *  so the keyboard (Enter / Space on the header) and screen readers
  *  get it for free. Stack several in a column for a list of groups
@@ -36,6 +36,7 @@ export function Accordion({
         open={open || defaultOpen || undefined}
       >
         <summary className={styles.summary}>
+          <span className={styles.caret}><Caret /></span>
           {icon != null && (
             <span className={styles.icon} aria-hidden="true">{icon}</span>
           )}
@@ -46,10 +47,34 @@ export function Accordion({
             )}
           </span>
           {meta != null && <span className={styles.meta}>{meta}</span>}
-          <span className={styles.caret}><Caret /></span>
         </summary>
         <div className={styles.body}>{children}</div>
       </details>
     </Card>
+  );
+}
+
+/** A short section that opens and closes inside a card or a page,
+ *  without a card of its own: the caret and one line of muted words
+ *  ("Need a new link?") over a body in the panel box. The same
+ *  `<details>` / `<summary>` and the same caret on the left as
+ *  `<Accordion>` and an opening table row (UI-STANDARDS §5
+ *  "Open and close"). For advanced or rarely used controls only:
+ *  adding a thing opens a popup (invariant 25), never a disclosure. */
+export function Disclosure({
+  summary, children, defaultOpen = false,
+}: {
+  summary: ReactNode;
+  children: ReactNode;
+  defaultOpen?: boolean;
+}) {
+  return (
+    <details className={styles.details} open={defaultOpen || undefined}>
+      <summary className={styles.plainSummary}>
+        <span className={styles.caret}><Caret /></span>
+        <span>{summary}</span>
+      </summary>
+      <div className={styles.plainBody}>{children}</div>
+    </details>
   );
 }

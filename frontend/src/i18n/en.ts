@@ -28,6 +28,7 @@ export const en = {
   "pager.next": "Next →",
 
   // ── Shared list table (DataTable) ────────────────────────────
+  "table.openRow": "Open",
   "table.exportCsv": "Export CSV",
   "table.exporting": "Exporting…",
   "table.exportFailed": "Export failed. Please try again.",
@@ -1495,8 +1496,7 @@ export const en = {
   "payroll.late": "Late",
   "payroll.adjusted": "Adjusted",
   "payroll.inProgress": "in progress",
-  "payroll.hideLogs": "Hide logs",
-  "payroll.logs": "Logs",
+  "payroll.showLogsFor": "Show the history of {name}",
   "payroll.overview": "Overview",
   "payroll.delete": "Delete",
   "payroll.deleteTitle": "Delete this time-clock entry?",

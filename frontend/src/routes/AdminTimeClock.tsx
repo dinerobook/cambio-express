@@ -62,8 +62,6 @@ export default function AdminTimeClock() {
   const [empFilter, setEmpFilter] = useState<number | "">("");
 
   const [modal, setModal] = useState<ModalState>({ kind: "closed" });
-  const [expandedHistoryId, setExpandedHistoryId] =
-    useState<number | null>(null);
   // Pending entry-id staged for delete via the kit ConfirmDialog.
   const [pendingDelete, setPendingDelete] = useState<number | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -189,23 +187,21 @@ export default function AdminTimeClock() {
             columns={entryColumns({
               t,
               lateThreshold: data.data?.late_threshold_minutes ?? 5,
-              expandedHistoryId,
-              onToggleLogs: (r) => setExpandedHistoryId(
-                expandedHistoryId === r.id ? null : r.id,
-              ),
               onOverview: (r) => setEmpFilter(r.store_employee_id),
               onDelete: (r) => setPendingDelete(r.id),
             })}
             rows={g.rows}
             rowKey={(r) => r.id}
             // The row opens the shift (UI-STANDARDS §7 "Opening a row");
-            // its menu keeps Logs, Overview and Delete.
+            // the caret on its left opens its change history under it,
+            // and its menu keeps Overview and Delete.
             onRowClick={canDo("payroll.update")
               ? (r) => setModal({ kind: "edit", row: r }) : undefined}
             rowLabel={(r) => t("common.openNamed", { name: `${r.employee_name} · ${formatDate(r.clock_in_at)}` })}
-            expandedRow={(r) => (
-              expandedHistoryId === r.id ? <HistoryPanel entryId={r.id} /> : null
-            )}
+            expandable={{
+              label: (r) => t("payroll.showLogsFor", { name: `${r.employee_name} · ${formatDate(r.clock_in_at)}` }),
+              render: (r) => <HistoryPanel entryId={r.id} />,
+            }}
             emptyTitle={t("payroll.noShifts")}
           />
         </Card>
@@ -257,15 +253,13 @@ export default function AdminTimeClock() {
 // ── Entry table ─────────────────────────────────────────────
 
 
-/** One roster member's shifts as the kit ``<DataTable>``; "Logs"
+/** One roster member's shifts as the kit ``<DataTable>``; the caret
  *  opens the entry's change history under its row. */
 function entryColumns({
-  t, lateThreshold, expandedHistoryId, onToggleLogs, onOverview, onDelete,
+  t, lateThreshold, onOverview, onDelete,
 }: {
   t: Translate;
   lateThreshold: number;
-  expandedHistoryId: number | null;
-  onToggleLogs: (r: TimeClockEntryRow) => void;
   onOverview: (r: TimeClockEntryRow) => void;
   onDelete: (r: TimeClockEntryRow) => void;
 }): DataColumn<TimeClockEntryRow>[] {
@@ -300,11 +294,6 @@ function entryColumns({
         <RowActions
           title={`${r.employee_name} · ${formatDate(r.clock_in_at)}`}
           actions={[
-            {
-              label: expandedHistoryId === r.id ? t("payroll.hideLogs") : t("payroll.logs"),
-              tone: "logs",
-              onClick: () => onToggleLogs(r),
-            },
             {
               label: t("payroll.overview"), tone: "info",
               onClick: () => onOverview(r),

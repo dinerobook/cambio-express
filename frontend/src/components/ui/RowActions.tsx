@@ -10,11 +10,10 @@ import styles from "./RowActions.module.css";
 /** One entry in a RowActions list. ``tone`` controls both the
  *  desktop ``Button`` tone and the mobile bottom-sheet tint —
  *  ``"primary"`` for the affirmative action, ``"warning"`` for
- *  amber, ``"info"`` for the info blue, ``"logs"`` for a jewel
- *  purple, ``"danger"`` for destructive
+ *  amber, ``"info"`` for the info blue, ``"danger"`` for destructive
  *  actions. Defaults to ``"secondary"``. */
 export type RowActionTone =
-  | "secondary" | "primary" | "warning" | "info" | "logs" | "danger";
+  | "secondary" | "primary" | "warning" | "info" | "danger";
 
 export interface RowActionItem {
   label:    string;
@@ -220,7 +219,7 @@ const visuallyHidden: CSSProperties = {
 function _desktopTone(tone?: RowActionTone): ButtonTone {
   if (tone === "primary") return "primary";
   if (tone === "danger")  return "danger";
-  // Inline buttons for warning / info / logs use the
+  // Inline buttons for warning / info use the
   // ``secondary`` outline; the tint difference is mobile-only
   // (where the bottom-sheet's color-coding matters more).
   return "secondary";
@@ -231,7 +230,6 @@ function _sheetToneClass(tone?: RowActionTone): string {
   if (tone === "primary") return styles.sheetTone_primary;
   if (tone === "warning") return styles.sheetTone_warning;
   if (tone === "info")    return styles.sheetTone_info;
-  if (tone === "logs")    return styles.sheetTone_logs;
   if (tone === "danger")  return styles.sheetTone_danger;
   return "";
 }

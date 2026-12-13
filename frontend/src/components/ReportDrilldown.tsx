@@ -7,7 +7,7 @@ import {
 import { downloadCsv, apiErrorMessage } from "../lib/api";
 import { useReportPeriod, type ReportPeriod } from "../lib/useReportPeriod";
 import {
-  Button, Caret, DataTable, DateInput, Field, KpiCard, KpiGrid, PageHeader,
+  Button, DataTable, DateInput, Field, KpiCard, KpiGrid, PageHeader,
   PageShell, useToast, type DataColumn, type KpiTone,
 } from "./ui";
 import { PageCrumbs } from "./PageCrumbs";
@@ -124,10 +124,9 @@ export function ReportDrilldown({
 export type ReportColumn<Row> = DataColumn<Row> & { mono?: boolean };
 
 /** A report row that opens to its own lines (UI-STANDARDS §7
- *  "Report drilldowns"): a click, Enter or Space on the row shows
- *  `render` in the table's full-width panel under it, the caret by
- *  the first value turns down, and several rows may be open at once
- *  so days can be read side by side. */
+ *  "Report drilldowns"): the kit `<DataTable expandable>`, keyed by
+ *  the row's own id so an open day stays open while the data
+ *  reloads. */
 export interface ReportRowDetails<Row> {
   /** Stable id of the row (its day), kept while the period changes. */
   key: (row: Row) => string;
@@ -187,17 +186,6 @@ export function ReportDrilldownFrame<Row>({
   useT(); // re-render on a language switch
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
-  const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
-  const isOpen = (r: Row) => rowDetails != null && openKeys.has(rowDetails.key(r));
-  function toggle(r: Row) {
-    if (!rowDetails) return;
-    const k = rowDetails.key(r);
-    setOpenKeys((cur) => {
-      const next = new Set(cur);
-      if (next.has(k)) next.delete(k); else next.add(k);
-      return next;
-    });
-  }
   const { from, to, setFrom, setTo } = period;
 
   // The report CSV is the server's file (its own columns and
@@ -267,30 +255,12 @@ export function ReportDrilldownFrame<Row>({
       {showTable ? (
         <DataTable<Row>
           toolbar={tools}
-          columns={columns.map(({ mono, ...c }, i) => {
-            const plain = mono
-              ? { ...c, render: (r: Row) => <span className="ds-mono">{c.render(r)}</span> }
-              : c;
-            // The caret sits by the first value of a row that opens.
-            return rowDetails && i === 0
-              ? {
-                ...plain,
-                render: (r: Row) => (
-                  <span className="ds-inline-caret">
-                    <Caret open={isOpen(r)} />
-                    {plain.render(r)}
-                  </span>
-                ),
-              }
-              : plain;
-          })}
+          columns={columns.map(({ mono, ...c }) => (mono
+            ? { ...c, render: (r: Row) => <span className="ds-mono">{c.render(r)}</span> }
+            : c))}
           rows={rows}
           rowKey={(r, i) => (rowDetails ? rowDetails.key(r) : i)}
-          onRowClick={rowDetails ? toggle : undefined}
-          rowLabel={rowDetails?.label}
-          expandedRow={rowDetails
-            ? (r) => (isOpen(r) ? rowDetails.render(r) : null)
-            : undefined}
+          expandable={rowDetails && { render: rowDetails.render, label: rowDetails.label }}
           isLoading={isLoading}
           isError={isError}
           error={error}

@@ -489,3 +489,36 @@ describe("one password box", () => {
     expect(bad).toEqual([]);
   });
 });
+
+describe("one open/close pattern", () => {
+  // Owner, 2026-12-13: every part of the app that opens and closes
+  // must look and work alike. The caret leads, on the left (owner's
+  // pick), pointing right when closed and down when open. A card is
+  // the kit <Accordion>, a short section the kit <Disclosure>, a
+  // table row <DataTable expandable>. UI-STANDARDS §5 "Open and close".
+  const kit = new Set([
+    "../components/ui/Accordion.tsx",
+    "../components/ui/Caret.tsx",
+  ]);
+
+  it("builds no <details> / <summary> outside the kit", () => {
+    const bad = routeFiles
+      .filter(([p, src]) => !kit.has(p) && /<(details|summary)[\s>]/.test(src))
+      .map(([p]) => p);
+    expect(bad).toEqual([]);
+  });
+
+  it("draws the caret only in the kit <Caret>", () => {
+    const bad = routeFiles
+      .filter(([p, src]) => p !== "../components/ui/Caret.tsx" && src.includes("9 18 15 12 9 6"))
+      .map(([p]) => p);
+    expect(bad).toEqual([]);
+  });
+
+  it("opens table rows only through DataTable expandable", () => {
+    const bad = routeFiles
+      .filter(([, src]) => /expandedRow=/.test(src))
+      .map(([p]) => p);
+    expect(bad).toEqual([]);
+  });
+});

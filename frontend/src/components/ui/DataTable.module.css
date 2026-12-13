@@ -11,11 +11,57 @@
   outline-offset: -2px;
 }
 
-/* The panel under an opened row (``expandedRow``). */
+/* A row that opens (``expandable``): the caret leads, in a narrow
+ * first column, on the left (UI-STANDARDS §5 "Open and close"). */
+.toggleCell {
+  width: 2.25rem;
+  padding-right: 0 !important;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: -0.25rem 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0.4rem;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.toggle:hover {
+  background: var(--db-fill-subtle);
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--db-accent);
+  outline-offset: 0;
+}
+
+/* The open row and its panel read as one block. */
+.openRow > td {
+  background: var(--db-surface-2);
+  border-bottom-color: transparent !important;
+}
+
+/* The panel under an opened row. */
 .panel {
-  padding: 0.75rem 0.9rem 1rem;
+  padding: 0.25rem 0.9rem 1rem 3.15rem !important;
   background: var(--db-surface-2);
   border-bottom: 1px solid var(--db-border);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .sortBtn {
@@ -123,6 +169,36 @@
   .root tbody > tr.panelRow > td {
     display: block;
     text-align: left !important;
+  }
+
+  /* Phone card of a row that opens: the caret stays first, on the
+   * left of the card, beside its first line. */
+  .expandable tbody > tr:not(.panelRow) {
+    position: relative;
+    padding-left: 2rem;
+  }
+
+  .expandable tbody > tr > td.toggleCell {
+    position: absolute;
+    left: 0;
+    top: 0.6rem;
+    width: auto;
+    padding: 0.1rem 0 !important;
+  }
+
+  /* The open card and its panel are one tinted block, caret
+   * included. */
+  .expandable tbody > tr.openRow,
+  .expandable tbody > tr.panelRow {
+    background: var(--db-surface-2);
+  }
+
+  .expandable tbody > tr.openRow > td {
+    background: transparent;
+  }
+
+  .expandable tbody > tr.panelRow > td.panel {
+    padding: 0.25rem 0.25rem 0.75rem 2rem !important;
   }
 
   .root tbody > tr > td[data-label=""]::before {
