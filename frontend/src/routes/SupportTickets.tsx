@@ -63,8 +63,6 @@ function SupportTicketsInner() {
   useT(); // re-render on a language switch
   const filters = useUrlFilterState({}, { pageSizeKey: "support-tickets" });
   const tickets = useMyTickets({ page: filters.page, perPage: filters.perPage });
-  // The ticket whose conversation is open under its row.
-  const [openId, setOpenId] = useState<number | null>(null);
   const qc = useQueryClient();
   const toast = useToast();
   const [showForm, setShowForm] = useState(false);
@@ -167,16 +165,16 @@ function SupportTicketsInner() {
             columns={columns()}
             rows={tickets.data?.tickets}
             rowKey={(row) => row.id}
-            onRowClick={(row) => setOpenId((cur) => (cur === row.id ? null : row.id))}
-            rowLabel={(row) => t("support.openTicket", { subject: row.subject })}
-            expandedRow={(row) => (row.id === openId
-              ? (
+            // A ticket opens to its conversation under the row.
+            expandable={{
+              label: (row) => t("support.openTicket", { subject: row.subject }),
+              render: (row) => (
                 <TicketThread
                   ticket={row} viewerKind="user"
                   readOnly={!canDo("support_tickets.create")}
                 />
-              )
-              : null)}
+              ),
+            }}
             isLoading={tickets.isLoading}
             isError={tickets.isError}
             error={tickets.error}

@@ -21,6 +21,7 @@ import { englishLeftovers } from "../test/i18n";
 
 const adminCreateEntry = vi.fn();
 const adminUpdateEntry = vi.fn();
+const history = vi.fn();
 
 const ROW = {
   id: 41, store_employee_id: 3, employee_name: "Ana",
@@ -39,7 +40,7 @@ const LIST = {
 vi.mock("../api/timeclock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/timeclock")>()),
   useAdminTimeClock: () => LIST,
-  useTimeClockHistory: () => ({ data: undefined, isLoading: true }),
+  useTimeClockHistory: (id: number) => history(id),
   adminCreateEntry: (...a: unknown[]) => adminCreateEntry(...a),
   adminUpdateEntry: (...a: unknown[]) => adminUpdateEntry(...a),
   adminDeleteEntry: vi.fn(),
@@ -69,6 +70,37 @@ beforeEach(() => {
   setDisplayTimezone("America/Chicago");
   adminCreateEntry.mockReset().mockResolvedValue({});
   adminUpdateEntry.mockReset().mockResolvedValue({});
+  history.mockReset().mockReturnValue({ data: undefined, isLoading: true });
+});
+
+// A shift opens to its change history from the caret on the left of
+// its row, the app's one open/close pattern (owner, 2026-12-13); a
+// click on the row itself still opens the edit popup.
+describe("Shift history under its row", () => {
+  it("opens the history from the caret, not from the row menu", async () => {
+    history.mockReturnValue({
+      data: { rows: [] }, isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    renderPage();
+    const caret = screen.getByRole("button", { name: /^Show the history of Ana/ });
+    expect(caret).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Logs" })).not.toBeInTheDocument();
+    await userEvent.click(caret);
+    expect(caret).toHaveAttribute("aria-expanded", "true");
+    expect(history).toHaveBeenCalledWith(41);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await userEvent.click(caret);
+    expect(caret).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("says when the history cannot be loaded, with a retry", async () => {
+    const refetch = vi.fn();
+    history.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch });
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: /^Show the history of Ana/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalled();
+  });
 });
 
 describe("Payroll history on the store clock", () => {

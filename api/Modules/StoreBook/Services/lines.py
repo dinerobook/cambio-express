@@ -24,6 +24,15 @@ stores show different sets). So, per store:
 
 No row = a built-in line's default. Rows live in ``StoreBookLine``
 (``Models``); a line made for a department type is ``type_lines``.
+
+**Every line is an account** (phase 3, owner 2026-12-10): a code a
+formula names it by, a category, whether it counts in its column's
+total, and where its figure comes from (typed / departments, a formula,
+or another line carried from the day before; ``Services.formulas``).
+A store's own line may sit in a fourth column, ``hidden``: on no column
+of the cash count, for the P&L. A built-in line keeps its code and
+category. A line another line's formula names cannot be deleted or
+have its code changed.
 """
 from __future__ import annotations
 
@@ -35,14 +44,25 @@ from sqlalchemy.orm import Session
 
 from api.Modules.DayClose.Models import Department
 from api.Modules.StoreBook.Models import (
-    ALWAYS_ON_FIELDS, DEFAULT_OFF_FIELDS, FIELD_COLUMN, FIELD_GROUPS,
-    NOT_IN_TOTAL_FIELDS, StoreBookAccount, StoreBookLine, StoreDailyEntry,
-    StoreDailyEntryOriginal, StoreDailyLineValue, line_id_of, line_key,
+    ACCOUNT_CATEGORIES, ALWAYS_ON_FIELDS, BUILTIN_CATEGORY, BUILTIN_CODES,
+    COLUMN_CATEGORY, DEFAULT_OFF_FIELDS, FIELD_COLUMN, FIELD_GROUPS,
+    LINE_SOURCES, NOT_IN_TOTAL_FIELDS, WORKED_SOURCES, StoreBookAccount,
+    StoreBookLine, StoreDailyEntry, StoreDailyEntryOriginal,
+    StoreDailyLineValue, line_id_of, line_key,
 )
 from api.Modules.StoreBook.Services import StoreBookError, get_cents
-from api.Modules.StoreBook.Services.type_lines import split_type_key
+from api.Modules.StoreBook.Services.formulas import (
+    Account, FormulaError, account_of, check_chart, clean_code, free_code,
+    mentions, store_accounts,
+)
+from api.Modules.StoreBook.Services.type_lines import (
+    split_type_key, store_codes,
+)
 
-COLUMNS: tuple[str, ...] = ("sales", "tenders", "deposit")
+COLUMNS: tuple[str, ...] = ("sales", "tenders", "deposit", "hidden")
+# The fourth column: on no column of the cash count (the P&L reads it).
+HIDDEN_COLUMN = "hidden"
+HIDDEN_COLUMN_LABEL = "Hidden (P&L only)"
 NAME_MAX = 40
 # The section a store's own lines sit in, at the end of their column.
 OWN_SECTION_KEY = "store_lines"
@@ -116,13 +136,7 @@ def layout_for(
             ]
             if fields:
                 sections.append({**section, "fields": fields})
-        mine = [
-            {"key": line_key(int(line.id)), "label": str(line.name or "")}
-            for line in own
-            if line.column == column["column"]
-            and (include_hidden or not line.hidden
-                 or _holds_something(entry, line_key(int(line.id))))
-        ]
+        mine = _own_fields(own, column["column"], entry, include_hidden)
         if mine:
             sections.append({
                 "key": OWN_SECTION_KEY, "label": OWN_SECTION_LABEL,
@@ -132,7 +146,33 @@ def layout_for(
         # line of the store's own in it.
         if sections or column["column"] != "deposit":
             layout.append({**column, "sections": sections})
+    hidden_lines = _own_fields(own, HIDDEN_COLUMN, entry, include_hidden)
+    if hidden_lines:
+        layout.append({
+            "column": HIDDEN_COLUMN, "label": HIDDEN_COLUMN_LABEL,
+            "sections": [{
+                "key": OWN_SECTION_KEY, "label": OWN_SECTION_LABEL,
+                "fields": hidden_lines,
+            }],
+        })
     return layout
+
+
+def _own_fields(
+    own: list[StoreBookLine], column: str, entry: StoreDailyEntry | None,
+    include_hidden: bool,
+) -> list[dict[str, Any]]:
+    return [
+        {
+            "key": line_key(int(line.id)), "label": str(line.name or ""),
+            "in_total": line.in_total is not False,
+            "worked": str(line.source or "entry") in WORKED_SOURCES,
+        }
+        for line in own
+        if line.column == column
+        and (include_hidden or not line.hidden
+             or _holds_something(entry, line_key(int(line.id))))
+    ]
 
 
 def own_values(
@@ -189,6 +229,7 @@ def lines_overview(db: Session, store_id: int) -> list[dict[str, Any]]:
     built-in ones, then the store's own at the end of each column."""
     hidden = off_lines(db, store_id)
     own = own_lines(db, store_id)
+    used = _users_of_codes(db, store_id)
     out: list[dict[str, Any]] = []
     for column in FIELD_GROUPS:
         for section in column["sections"]:
@@ -201,25 +242,61 @@ def lines_overview(db: Session, store_id: int) -> list[dict[str, Any]]:
                     "always_on": field["key"] in ALWAYS_ON_FIELDS,
                     "in_total": field["key"] not in NOT_IN_TOTAL_FIELDS,
                     "type_key": None, "type_payout": False,
+                    "code": BUILTIN_CODES[field["key"]],
+                    "category": BUILTIN_CATEGORY.get(field["key"], "revenue"),
+                    "source": "entry", "formula": None, "carry_from": None,
+                    "used_by": used.get(BUILTIN_CODES[field["key"]]),
                 })
         for line in own:
             if line.column == column["column"]:
-                out.append({
-                    "key": line_key(int(line.id)),
-                    "name": str(line.name or ""), "section": OWN_SECTION_KEY,
-                    "column": column["column"], "custom": True,
-                    "hidden": bool(line.hidden),
-                    "in_use": _in_use(db, store_id, line),
-                    "always_on": False, "in_total": True,
-                    "type_key": (
-                        split_type_key(str(line.type_key))[0]
-                        if line.type_key else None
-                    ),
-                    "type_payout": bool(
-                        line.type_key and split_type_key(str(line.type_key))[1]
-                    ),
-                })
+                out.append(_own_row(db, store_id, line, used))
+    for line in own:
+        if line.column == HIDDEN_COLUMN:
+            out.append(_own_row(db, store_id, line, used))
     return out
+
+
+def _own_row(
+    db: Session, store_id: int, line: StoreBookLine, used: dict[str, str],
+) -> dict[str, Any]:
+    code = str(line.code or "")
+    return {
+        "key": line_key(int(line.id)),
+        "name": str(line.name or ""), "section": OWN_SECTION_KEY,
+        "column": str(line.column or "sales"), "custom": True,
+        "hidden": bool(line.hidden),
+        "in_use": _in_use(db, store_id, line),
+        "always_on": False, "in_total": line.in_total is not False,
+        "type_key": (
+            split_type_key(str(line.type_key))[0] if line.type_key else None
+        ),
+        "type_payout": bool(
+            line.type_key and split_type_key(str(line.type_key))[1]
+        ),
+        "code": code,
+        "category": str(line.category or COLUMN_CATEGORY.get(
+            str(line.column or ""), "revenue")),
+        "source": str(line.source or "entry"),
+        "formula": line.formula if line.source == "formula" else None,
+        "carry_from": line.carry_from if line.source == "carry" else None,
+        "used_by": used.get(code),
+    }
+
+
+def _users_of_codes(db: Session, store_id: int) -> dict[str, str]:
+    """Code -> the name of a line whose formula (or carried figure)
+    names it: such a line cannot be deleted or lose its code."""
+    used: dict[str, str] = {}
+    for line in own_lines(db, store_id):
+        if line.source == "formula":
+            names = mentions(line.formula)
+        elif line.source == "carry" and line.carry_from:
+            names = {str(line.carry_from)}
+        else:
+            continue
+        for code in names:
+            used.setdefault(code, str(line.name or ""))
+    return used
 
 
 def _clean_name(name: str) -> str:
@@ -252,14 +329,59 @@ def _own_line(db: Session, store_id: int, key: str) -> StoreBookLine:
     return line
 
 
+def _account_fields(
+    *, category: str | None, source: str, formula: str | None,
+    carry_from: str | None,
+) -> tuple[str | None, str, str | None, str | None]:
+    if category is not None and category not in ACCOUNT_CATEGORIES:
+        raise StoreBookError(f"Unknown category {category!r}.")
+    if source not in LINE_SOURCES:
+        raise StoreBookError(f"Unknown source {source!r}.")
+    formula = " ".join(str(formula or "").split()) or None
+    carry = str(carry_from or "").strip().upper() or None
+    return (
+        category, source,
+        formula if source == "formula" else None,
+        carry if source == "carry" else None,
+    )
+
+
+def _check(
+    db: Session, store_id: int, account: Account, *,
+    replacing: str | None = None,
+) -> None:
+    """The store's chart with ``account`` added (or put in place of
+    ``replacing``) must work out: raises ``FormulaError`` (422)."""
+    accounts = [
+        a for a in store_accounts(db, store_id) if a.key != replacing
+    ]
+    check_chart(db, store_id, [*accounts, account])
+
+
 def add_line(
     db: Session, store_id: int, *, name: str, column: str,
-    user_id: int | None,
+    user_id: int | None, code: str | None = None,
+    category: str | None = None, in_total: bool = True,
+    source: str = "entry", formula: str | None = None,
+    carry_from: str | None = None,
 ) -> StoreBookLine:
     cleaned = _clean_name(name)
     if column not in COLUMNS:
         raise StoreBookError(f"Unknown column {column!r}.")
     _assert_name_free(db, store_id, cleaned)
+    taken = store_codes(db, store_id)
+    code = clean_code(code) if code else free_code(taken, cleaned)
+    if code in taken:
+        raise FormulaError(f"There is already a line with the code {code}.")
+    category, source, formula, carry_from = _account_fields(
+        category=category, source=source, formula=formula,
+        carry_from=carry_from,
+    )
+    _check(db, store_id, Account(
+        key="line:new", code=code, name=cleaned, column=column,
+        in_total=bool(in_total), source=source, formula=formula,
+        carry_from=carry_from,
+    ))
     last = (
         db.query(func.max(StoreBookLine.sort_order))
         .filter(StoreBookLine.store_id == store_id).scalar()
@@ -267,6 +389,9 @@ def add_line(
     line = StoreBookLine(
         store_id=store_id, name=cleaned, column=column,
         sort_order=int(last or 0) + 1, updated_by=user_id,
+        code=code, category=category or COLUMN_CATEGORY[column],
+        in_total=bool(in_total), source=source, formula=formula,
+        carry_from=carry_from,
     )
     db.add(line)
     db.flush()
@@ -276,13 +401,24 @@ def add_line(
 def update_line(
     db: Session, store_id: int, key: str, *, name: str | None = None,
     hidden: bool | None = None, user_id: int | None,
+    code: str | None = None, category: str | None = None,
+    in_total: bool | None = None, column: str | None = None,
+    source: str | None = None, formula: str | None = None,
+    carry_from: str | None = None,
 ) -> str:
-    """Rename the store's own line and / or hide or show any line.
-    Returns a short summary of what changed, for the audit log ("" when
-    nothing did)."""
+    """Change the store's own line (name, account fields) and / or hide
+    or show any line. Returns a short summary of what changed, for the
+    audit log ("" when nothing did)."""
+    account_change = any(v is not None for v in (
+        code, category, in_total, column, source, formula, carry_from,
+    ))
     if key in FIELD_COLUMN:
         if name is not None:
             raise StoreBookError("A built-in line keeps its name.")
+        if account_change:
+            raise StoreBookError(
+                "A built-in line keeps its code, column and category.",
+            )
         if hidden is None:
             return ""
         if hidden and key in ALWAYS_ON_FIELDS:
@@ -321,17 +457,107 @@ def update_line(
     if hidden is not None and bool(hidden) != bool(line.hidden):
         line.hidden = bool(hidden)
         changes.append("hidden" if hidden else "shown")
+    if account_change:
+        changes += _change_account(
+            db, store_id, line, code=code, category=category,
+            in_total=in_total, column=column, source=source,
+            formula=formula, carry_from=carry_from,
+        )
     if changes:
         line.updated_by = user_id
         db.flush()
     return f"{line.name}: " + ", ".join(changes) if changes else ""
 
 
+def _change_account(
+    db: Session, store_id: int, line: StoreBookLine, *,
+    code: str | None, category: str | None, in_total: bool | None,
+    column: str | None, source: str | None, formula: str | None,
+    carry_from: str | None,
+) -> list[str]:
+    """Put new account fields on the store's own line, after checking
+    the chart still works out with them. What changed, in words."""
+    before = account_of(line)
+    after = account_of(line)
+    old_code = str(line.code or "")
+    if code is not None:
+        after.code = clean_code(code)
+        if after.code != old_code:
+            if after.code in store_codes(db, store_id):
+                raise FormulaError(
+                    f"There is already a line with the code {after.code}.",
+                )
+            user = _users_of_codes(db, store_id).get(old_code)
+            if user:
+                raise StoreBookError(
+                    f"{user!r} uses the code {old_code}; change its formula "
+                    "first.",
+                )
+    if column is not None and column != before.column:
+        if column not in COLUMNS:
+            raise StoreBookError(f"Unknown column {column!r}.")
+        if _in_use(db, store_id, line):
+            raise StoreBookError(
+                f"{line.name!r} holds figures or departments; it stays in "
+                "its column.",
+            )
+        after.column = column
+    if in_total is not None:
+        after.in_total = bool(in_total)
+    new_source = source if source is not None else before.source
+    category, after.source, after.formula, after.carry_from = _account_fields(
+        category=category, source=new_source,
+        formula=formula if formula is not None else before.formula,
+        carry_from=carry_from if carry_from is not None else before.carry_from,
+    )
+    if after.source != before.source and after.source in WORKED_SOURCES:
+        if line.type_key or _in_use(db, store_id, line):
+            raise StoreBookError(
+                f"{line.name!r} takes figures (typed, the register or its "
+                "departments); a worked-out line has to be a new one.",
+            )
+    _check(db, store_id, after, replacing=before.key)
+
+    changes: list[str] = []
+    if after.code != old_code:
+        changes.append(f"code {old_code} to {after.code}")
+        line.code = after.code
+    if category is not None and category != line.category:
+        changes.append(f"category {category}")
+        line.category = category
+    if after.column != before.column:
+        changes.append(f"column {after.column}")
+        line.column = after.column
+    if after.in_total != before.in_total:
+        changes.append("in the total" if after.in_total else "out of the total")
+        line.in_total = after.in_total
+    if (
+        after.source != before.source or after.formula != before.formula
+        or after.carry_from != before.carry_from
+    ):
+        what = {
+            "entry": "typed / departments",
+            "formula": f"formula {after.formula}",
+            "carry": f"carried from {after.carry_from}",
+        }[after.source]
+        changes.append(what)
+        line.source = after.source
+        line.formula = after.formula
+        line.carry_from = after.carry_from
+    return changes
+
+
 def delete_line(db: Session, store_id: int, key: str) -> str:
     """Delete one of the store's own lines that nothing uses. Returns
     its name. A line with money, a register figure or a department on
-    it is refused: hide it instead."""
+    it is refused: hide it instead. So is a line another line's
+    formula names."""
     line = _own_line(db, store_id, key)
+    user = _users_of_codes(db, store_id).get(str(line.code or ""))
+    if user:
+        raise StoreBookError(
+            f"{user!r} uses {line.name!r} in its formula; change that first.",
+        )
     if _in_use(db, store_id, line):
         raise StoreBookError(
             f"{line.name!r} is in use (money on a day, a register figure or "
@@ -348,7 +574,7 @@ def delete_line(db: Session, store_id: int, key: str) -> str:
 
 
 __all__ = [
-    "COLUMNS", "LineNotFound", "OWN_SECTION_KEY", "add_line", "delete_line",
+    "COLUMNS", "HIDDEN_COLUMN", "LineNotFound", "OWN_SECTION_KEY", "add_line", "delete_line",
     "layout_for", "lines_overview", "off_lines", "own_lines",
     "own_values", "update_line",
 ]

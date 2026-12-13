@@ -100,7 +100,9 @@ def test_an_added_line_sits_at_the_end_of_its_column():
         sales = next(c for c in layout if c["column"] == "sales")
         last = sales["sections"][-1]
         assert last["key"] == OWN_SECTION_KEY
-        assert last["fields"] == [{"key": club, "label": "Club Citgo"}]
+        assert last["fields"] == [{
+        "key": club, "label": "Club Citgo", "in_total": True, "worked": False,
+    }]
 
 
 def test_a_deposit_line_of_the_stores_own_brings_the_column_back():
@@ -458,6 +460,7 @@ def test_a_store_adds_hides_renames_and_deletes_lines(client, test_store_id):
     assert sales["sections"][-1]["fields"][-1] == {
         "key": key, "label": "Club Citgo", "gallons_field": None,
         "always_on": False, "default_off": False, "in_total": True,
+        "worked": False,
     }
 
     # The day page shows it, the box takes money, the totals count it.
@@ -492,7 +495,7 @@ def test_a_store_adds_hides_renames_and_deletes_lines(client, test_store_id):
             .order_by(OperatorAuditLog.id)
         ]
     assert summaries == [
-        "added the daily book line 'Club Citgo' (sales)",
+        "added the daily book line 'Club Citgo' (sales, CLUB_CITGO, entry)",
         "daily book line Club Citgo points: renamed 'Club Citgo' to 'Club Citgo points'",
         "daily book line gas_pos_cards: off",
         "deleted the daily book line 'Club Citgo points'",
@@ -568,7 +571,9 @@ def test_the_chart_of_accounts_lists_the_stores_lines(client, test_store_id):
         "key": key, "name": "EBT", "section": "store_lines",
         "column": "tenders", "custom": True, "hidden": False, "in_use": False,
         "always_on": False, "in_total": True, "type_key": None,
-        "type_payout": False,
+        "type_payout": False, "code": "EBT", "category": "tender",
+        "source": "entry", "formula": None, "carry_from": None,
+        "used_by": None,
     }
     by_key = {x["key"]: x for x in body["lines"]}
     assert by_key["closing_cash"]["always_on"] is True

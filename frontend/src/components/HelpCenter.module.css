@@ -23,7 +23,7 @@
   font-size: 1.5rem;
   box-shadow: 0 6px 24px var(--db-neon-glow-40), var(--db-shadow-pop);
   cursor: pointer;
-  transition: transform 120ms ease, box-shadow 120ms ease;
+  transition: transform 160ms ease, box-shadow 120ms ease, opacity 160ms ease;
 }
 
 .bubble:hover {
@@ -46,6 +46,19 @@
     height: 2.85rem;
     font-size: 1.3rem;
   }
+
+  /* Scrolling down, the bubble slides out below the screen so it
+   * never covers a figure on the right of a phone card; scrolling
+   * up brings it back. A computer never hides it. */
+  .tucked {
+    transform: translateY(calc(100% + 1.5rem));
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble { transition: none; }
 }
 
 /* ── Panel ─────────────────────────────────────────────── */

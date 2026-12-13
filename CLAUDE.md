@@ -12,7 +12,7 @@
 > | [`api/Modules/Customers/`](api/Modules/Customers/CLAUDE.md) | the Transfers invariants (customer upsert) |
 > | [`api/Modules/ReturnChecks/`](api/Modules/ReturnChecks/CLAUDE.md) | returned checks: batches, the company / customer grouping rule, the planned check cashing link |
 > | [`api/Modules/Notifications/`](api/Modules/Notifications/CLAUDE.md) | the top-bar bell: how items are built, how to add one; every store email has its own switch (`email_*`, Modules → Emails, on by default) |
-> | [`api/Modules/StoreBook/`](api/Modules/StoreBook/CLAUDE.md) | the store daily book: its lines, the register's day close on them (opt-in, never over a typed number), and the chart of accounts that says which line each register department goes to |
+> | [`api/Modules/StoreBook/`](api/Modules/StoreBook/CLAUDE.md) | the store daily book: its lines, the register's day close on them (opt-in, never over a typed number), and the chart of accounts that says which line each register department goes to, every line an account with a code, and formulas worked out on read (never stored) |
 > | [`api/Modules/Fuel/`](api/Modules/Fuel/CLAUDE.md) | the fuel book (opt-in `fuel_book`): gallons sold by grade from the register, deliveries and the closing stick typed, book inventory and over / short; a blend (Plus) has no tank; a day nobody stuck never opens the next at 0 |
 > | [`api/Modules/Staff/`](api/Modules/Staff/CLAUDE.md) | platform staff: the superadmin makes staff roles from every superadmin feature (`STAFF_AREAS`) and staff logins; every `/superadmin` route asks `require_platform(area, action)`, never `role == "superadmin"`; one untouchable superadmin, a staff user gives only what they hold, delete reaches downward only; a staff role holds platform permissions only, and a staff user signed in as a store login may do what that login may; the team is the ONE superadmin Team page under System (tabs Team · Team roles), store logins are Customers → Users, and there is no support role (those logins are staff) |
 > | [`frontend/`](frontend/CLAUDE.md) | design system, UI standards, OpenAPI types, the SPA checks CI runs |
@@ -93,7 +93,9 @@ is in the file named after the arrow.
    semantic `--db-*` tokens, reuse the kit before building. Nothing
    overflows its box: pills are the kit `<Pill>`, tables fill their
    card inside `.ds-table-scroll`, auto-fit grids use
-   `minmax(min(X, 100%), 1fr)`.
+   `minmax(min(X, 100%), 1fr)`. Anything that opens in place is the
+   kit `<Accordion>` / `<Disclosure>` / `<DataTable expandable>`, the
+   kit `<Caret>` on the left (UI-STANDARDS §5 "Open and close").
    → `frontend/CLAUDE.md`, `docs/design-system/UI-STANDARDS.md`
 2. **Sidebar** is ONE table, `NAV` in
    `frontend/src/components/navConfig.tsx`; a new page joins exactly

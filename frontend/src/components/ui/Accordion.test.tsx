@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import { Accordion } from "./Accordion";
+import { Accordion, Disclosure } from "./Accordion";
 
 const box = (title: string) => screen.getByText(title).closest("details")!;
 
@@ -46,5 +46,36 @@ describe("<Accordion>", () => {
       </>,
     );
     expect(box("Second")).toHaveAttribute("open");
+  });
+});
+
+// One open/close look across the app (owner, 2026-12-13): the caret
+// is the first thing in the header, on the left, like an opening
+// table row.
+describe("the caret leads", () => {
+  it("is the first thing in an Accordion's header", () => {
+    render(<Accordion title="Roles" icon={<svg />}><p>Body</p></Accordion>);
+    const summary = box("Roles").querySelector("summary")!;
+    expect(summary.firstElementChild?.querySelector("svg polyline")).not.toBeNull();
+  });
+});
+
+describe("<Disclosure>", () => {
+  it("is closed by default, opens from its line and closes again", async () => {
+    render(<Disclosure summary="Need a new link?"><p>Make a new link</p></Disclosure>);
+    const details = box("Need a new link?");
+    expect(details).not.toHaveAttribute("open");
+    const summary = details.querySelector("summary")!;
+    expect(summary.firstElementChild?.querySelector("svg polyline")).not.toBeNull();
+    await userEvent.click(summary);
+    expect(details).toHaveAttribute("open");
+    expect(screen.getByText("Make a new link")).toBeVisible();
+    await userEvent.click(summary);
+    expect(details).not.toHaveAttribute("open");
+  });
+
+  it("can start open", () => {
+    render(<Disclosure summary="More" defaultOpen><p>x</p></Disclosure>);
+    expect(box("More")).toHaveAttribute("open");
   });
 });

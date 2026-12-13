@@ -7,6 +7,33 @@ import { AppLink, Empty } from "./ui";
 import { useT } from "../i18n";
 
 
+/** Whether the person is scrolling down (any scroller on the page:
+ *  the window or a box). On a phone the bubble steps out of the way
+ *  then, so it never sits on a figure while the person reads down a
+ *  list (owner, 2026-12-12: it covered the Amount on Check deposits),
+ *  and comes back the moment they scroll up. Only the phone CSS
+ *  acts on it; on a computer the bubble never moves. */
+function useTuckWhileScrollingDown(): boolean {
+  const [tucked, setTucked] = useState(false);
+  useEffect(() => {
+    const last = new WeakMap<EventTarget, number>();
+    function onScroll(e: Event) {
+      const target = e.target;
+      if (!target) return;
+      const y = target === document || target === window
+        ? window.scrollY
+        : (target as Element).scrollTop;
+      const before = last.get(target);
+      last.set(target, y);
+      if (before === undefined || y === before) return;
+      setTucked(y > before);
+    }
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => window.removeEventListener("scroll", onScroll, { capture: true });
+  }, []);
+  return tucked;
+}
+
 /** Floating help bubble + searchable answer panel.
  *
  *  Mounted once by ``AppShell`` so every authenticated route
@@ -27,6 +54,7 @@ export function HelpCenter() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const tucked = useTuckWhileScrollingDown();
 
   // ESC closes; click-outside is handled by the backdrop button.
   useEffect(() => {
@@ -58,7 +86,7 @@ export function HelpCenter() {
     <>
       <button
         type="button"
-        className={styles.bubble}
+        className={tucked ? `${styles.bubble} ${styles.tucked}` : styles.bubble}
         onClick={() => setOpen(true)}
         aria-label={t("help.title")}
         title={t("help.title")}

@@ -109,7 +109,11 @@ def _emit_csv(
     cols = columns(totals) if callable(columns) else columns
     w.writerow(safe_row(cols))
     for r in rows:
-        w.writerow(safe_row(row_fn(r)))
+        # A row_fn may return several lines (a day and its entries).
+        out = row_fn(r)
+        for line in (out if out and isinstance(out[0], (list, tuple))
+                     else [out]):
+            w.writerow(safe_row(line))
     if totals_fn is not None:
         result = totals_fn(totals)
         totals_rows = (
@@ -138,6 +142,24 @@ def _spec(
         "totals_fn": totals_fn, "fname_prefix": fname_prefix,
         "extra_args_fn": extra_args_fn,
     }
+
+
+_ENTRY_COLUMNS = ['Time', 'Store', 'Note', 'Amount']
+
+
+def _day_with_entries(r: dict[str, Any]) -> list[list[Any]]:
+    """Drops and check deposits: the day's line (date, count, total),
+    then one line per entry under it, so the file reads against the
+    bank statement the way the opened day does on screen."""
+    day = r['date'].isoformat()
+    lines: list[list[Any]] = [[day, r['count'], f"{r['amount']:.2f}", '', '', '', '']]
+    for e in r.get('entries', []):
+        note = e['note']
+        if e.get('from_hold'):
+            note = f"From checks on hold · {note}" if note else "From checks on hold"
+        lines.append([day, '', '', e['time'] or '', e['store_name'],
+                      note, f"{e['amount']:.2f}"])
+    return lines
 
 
 _STORE_REGISTRY: dict[str, dict] = {
@@ -207,14 +229,14 @@ _STORE_REGISTRY: dict[str, dict] = {
     ),
     "daily-drops": _spec(
         service=daily_drops,
-        columns=['Date', 'Drop Count', 'Total Dropped'],
-        row_fn=lambda r: [r['date'].isoformat(), r['count'], f"{r['amount']:.2f}"],
+        columns=['Date', 'Drop Count', 'Total Dropped', *_ENTRY_COLUMNS],
+        row_fn=_day_with_entries,
         totals_fn=lambda t: ['TOTAL', t['count'], f"{t['amount']:.2f}"],
     ),
     "check-deposits": _spec(
         service=check_deposits,
-        columns=['Date', 'Deposit Count', 'Total Deposited'],
-        row_fn=lambda r: [r['date'].isoformat(), r['count'], f"{r['amount']:.2f}"],
+        columns=['Date', 'Deposit Count', 'Total Deposited', *_ENTRY_COLUMNS],
+        row_fn=_day_with_entries,
         totals_fn=lambda t: ['TOTAL', t['count'], f"{t['amount']:.2f}"],
     ),
     "high-value-transfers": _spec(

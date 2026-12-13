@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { useDepartments } from "../api/dayclose";
 import {
-  commitNaxml, commitStagedDay, createAgentPairing, issueAgentKey,
+  commitNaxml, commitStagedDay, createAgentPairing,
   previewNaxml, revokeAgentKey, saveMappings, useAgentKeys,
   useMovementDay, useStagedDays,
   type AgentPairing, type ImportRegisterRow, type MovementDay, type NaxmlPreview,
@@ -18,7 +18,7 @@ import {
 } from "../lib/datetime";
 import { AppLink,
   Alert, Barcode, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field,
-  InfoTip, Input, KpiCard, KpiGrid, Loading, PageHeader, PageShell, Pill,
+  InfoTip, KpiCard, KpiGrid, Loading, PageHeader, PageShell, Pill,
   Section, Select, Table, tdStyle, thStyle, useToast,
 } from "../components/ui";
 import styles from "./PosImport.module.css";
@@ -389,17 +389,14 @@ function AgentSection() {
   const staged = useStagedDays();
   const canConnect = canDo("register_connection.update");
   const keys = useAgentKeys(canConnect);
-  const [newLabel, setNewLabel] = useState("");
-  const [freshKey, setFreshKey] = useState<string | null>(null);
   const [busyDay, setBusyDay] = useState("");
   // The staged day whose register reports are open below the list.
   const [reportDay, setReportDay] = useState("");
-  const [keyBusy, setKeyBusy] = useState(false);
   // The connect code on screen for DineroBook Manager (10 minutes, one use).
   const [pairing, setPairing] = useState<AgentPairing | null>(null);
   const [pairBusy, setPairBusy] = useState(false);
   // The key a revoke is waiting on confirmation for. A revoked key
-  // stops the site agent uploading at once, so it is never one click.
+  // stops that computer uploading at once, so it is never one click.
   const [revoking, setRevoking] = useState<{ id: number; label: string } | null>(null);
   const [revokeBusy, setRevokeBusy] = useState(false);
 
@@ -417,20 +414,6 @@ function AgentSection() {
       toastApiError(err, t("posImp.bookFailed"));
     } finally {
       setBusyDay("");
-    }
-  }
-
-  async function onIssueKey() {
-    setKeyBusy(true);
-    try {
-      const issued = await issueAgentKey(newLabel.trim());
-      setFreshKey(issued.key);
-      setNewLabel("");
-      void qc.invalidateQueries({ queryKey: ["posimport", "agent-keys"] });
-    } catch (err) {
-      toastApiError(err, t("posImp.keyFailed"));
-    } finally {
-      setKeyBusy(false);
     }
   }
 
@@ -555,27 +538,11 @@ function AgentSection() {
           )}
         </Card>
 
-        {freshKey && (
-          <Alert tone="success">
-            {t("posImp.keyCreated")}
-            {" "}<code className="ds-mono">{freshKey}</code>
-          </Alert>
-        )}
-        <Card>
-          <div className={styles.uploadRow}>
-            <Input
-              type="text" value={newLabel} maxLength={80}
-              placeholder={t("posImp.keyLabel")}
-              onChange={(e) => setNewLabel(e.target.value)}
-            />
-            <Button
-              size="sm" busy={keyBusy} disabled={keyBusy}
-              onClick={() => { void onIssueKey(); }}
-            >
-              {t("posImp.newKey")}
-            </Button>
-          </div>
-          {keyRows.length > 0 && (
+        {/* Each connected computer's key. A key is made only by
+            connecting (owner, 2026-12-11: the old "New agent key" box
+            of the Python site agent went). */}
+        {keyRows.length > 0 && (
+          <Card>
             <HeadedTable columns={KEY_COLUMNS} trailing>
               {keyRows.map((k) => (
                 <tr key={k.id}>
@@ -604,8 +571,8 @@ function AgentSection() {
                 </tr>
               ))}
             </HeadedTable>
-          )}
-        </Card>
+          </Card>
+        )}
         <ConfirmDialog
           open={revoking !== null}
           title={t("posImp.revokeTitle")}

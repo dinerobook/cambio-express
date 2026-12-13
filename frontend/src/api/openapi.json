@@ -1274,43 +1274,6 @@
         "title": "AffectedMember",
         "type": "object"
       },
-      "AgentKeyIssueRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "label": {
-            "default": "",
-            "maxLength": 80,
-            "title": "Label",
-            "type": "string"
-          }
-        },
-        "title": "AgentKeyIssueRequest",
-        "type": "object"
-      },
-      "AgentKeyIssueResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "key": {
-            "title": "Key",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "label",
-          "key"
-        ],
-        "title": "AgentKeyIssueResponse",
-        "type": "object"
-      },
       "AgentKeyListResponse": {
         "additionalProperties": false,
         "properties": {
@@ -7243,14 +7206,74 @@
           "date": {
             "title": "Date",
             "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/DailyLineItemEntry"
+            },
+            "title": "Entries",
+            "type": "array"
           }
         },
         "required": [
           "date",
           "count",
-          "amount"
+          "amount",
+          "entries"
         ],
         "title": "DailyLineItemDayRow",
+        "type": "object"
+      },
+      "DailyLineItemEntry": {
+        "additionalProperties": false,
+        "description": "One entry of the day, as the daily book holds it.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "from_hold": {
+            "title": "From Hold",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "integer"
+          },
+          "store_name": {
+            "title": "Store Name",
+            "type": "string"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          }
+        },
+        "required": [
+          "id",
+          "time",
+          "store_id",
+          "store_name",
+          "note",
+          "from_hold",
+          "amount"
+        ],
+        "title": "DailyLineItemEntry",
         "type": "object"
       },
       "DailyLineItemReportResponse": {
@@ -22984,6 +23007,11 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "worked": {
+            "default": false,
+            "title": "Worked",
+            "type": "boolean"
           }
         },
         "required": [
@@ -22995,21 +23023,95 @@
       },
       "StoreBookLineCreateRequest": {
         "additionalProperties": false,
-        "description": "Add a line of the store's own to one column of the sheet.",
+        "description": "Add a line of the store's own to one column of the sheet. A code\nleft out is made from the name; a category left out is the\ncolumn's.",
         "properties": {
+          "carry_from": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carry From"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "revenue",
+                  "liability",
+                  "asset",
+                  "expense",
+                  "cogs",
+                  "tender",
+                  "equity"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "column": {
             "enum": [
               "sales",
               "tenders",
-              "deposit"
+              "deposit",
+              "hidden"
             ],
             "title": "Column",
             "type": "string"
+          },
+          "formula": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formula"
+          },
+          "in_total": {
+            "default": true,
+            "title": "In Total",
+            "type": "boolean"
           },
           "name": {
             "maxLength": 40,
             "minLength": 1,
             "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "default": "entry",
+            "enum": [
+              "entry",
+              "formula",
+              "carry"
+            ],
+            "title": "Source",
             "type": "string"
           }
         },
@@ -23022,17 +23124,46 @@
       },
       "StoreBookLineRow": {
         "additionalProperties": false,
-        "description": "One line of the store's daily book on the setup page.\n\n`key` is a built-in line's key or `line:<id>` for one the store\nadded (`custom`). `section` is the sheet section it sits in\n(`store_lines` for the store's own). A hidden line is off the day\npage unless a day holds money or a register figure on it, and the\nregister never fills a built-in line that is off.\n`in_use` says whether the store's own line can still be deleted\n(always true for a built-in one). `always_on`: it cannot be\nswitched off. `in_total` false: shown, never added into its\ncolumn. `type_key`: the department type the line was made for;\n`type_payout`: it is that type's payout line (its negative\ndepartments).",
+        "description": "One line of the store's daily book on the setup page.\n\n`key` is a built-in line's key or `line:<id>` for one the store\nadded (`custom`). `section` is the sheet section it sits in\n(`store_lines` for the store's own). A hidden line is off the day\npage unless a day holds money or a register figure on it, and the\nregister never fills a built-in line that is off.\n`in_use` says whether the store's own line can still be deleted\n(always true for a built-in one). `always_on`: it cannot be\nswitched off. `in_total` false: shown, never added into its\ncolumn. `type_key`: the department type the line was made for;\n`type_payout`: it is that type's payout line (its negative\ndepartments).\n\nThe chart of accounts: `code` is what a formula names the line by\n(a built-in line's key in capitals), `category` what kind of money\nit holds, `source` where its figure comes from (`entry`: typed or\nits departments; `formula`; `carry`: `carry_from`'s figure on the\nday before). `used_by` names a line whose formula uses this one\n(then it cannot be deleted or lose its code). Column `hidden` is on\nno column of the cash count.",
         "properties": {
           "always_on": {
             "title": "Always On",
             "type": "boolean"
           },
+          "carry_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carry From"
+          },
+          "category": {
+            "enum": [
+              "revenue",
+              "liability",
+              "asset",
+              "expense",
+              "cogs",
+              "tender",
+              "equity"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
           "column": {
             "enum": [
               "sales",
               "tenders",
-              "deposit"
+              "deposit",
+              "hidden"
             ],
             "title": "Column",
             "type": "string"
@@ -23040,6 +23171,17 @@
           "custom": {
             "title": "Custom",
             "type": "boolean"
+          },
+          "formula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formula"
           },
           "hidden": {
             "title": "Hidden",
@@ -23065,6 +23207,15 @@
             "title": "Section",
             "type": "string"
           },
+          "source": {
+            "enum": [
+              "entry",
+              "formula",
+              "carry"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
           "type_key": {
             "anyOf": [
               {
@@ -23079,6 +23230,17 @@
           "type_payout": {
             "title": "Type Payout",
             "type": "boolean"
+          },
+          "used_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used By"
           }
         },
         "required": [
@@ -23092,15 +23254,96 @@
           "always_on",
           "in_total",
           "type_key",
-          "type_payout"
+          "type_payout",
+          "code",
+          "category",
+          "source",
+          "formula",
+          "carry_from",
+          "used_by"
         ],
         "title": "StoreBookLineRow",
         "type": "object"
       },
       "StoreBookLineUpdateRequest": {
         "additionalProperties": false,
-        "description": "Rename the store's own line, or hide / show any line. A field\nleft out is left alone.",
+        "description": "Change the store's own line (name and account), or hide / show\nany line. A field left out is left alone.",
         "properties": {
+          "carry_from": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carry From"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "revenue",
+                  "liability",
+                  "asset",
+                  "expense",
+                  "cogs",
+                  "tender",
+                  "equity"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "column": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sales",
+                  "tenders",
+                  "deposit",
+                  "hidden"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "formula": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formula"
+          },
           "hidden": {
             "anyOf": [
               {
@@ -23111,6 +23354,17 @@
               }
             ],
             "title": "Hidden"
+          },
+          "in_total": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Total"
           },
           "name": {
             "anyOf": [
@@ -23124,6 +23378,22 @@
               }
             ],
             "title": "Name"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "entry",
+                  "formula",
+                  "carry"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
           }
         },
         "title": "StoreBookLineUpdateRequest",
@@ -48975,79 +49245,6 @@
         "tags": [
           "posimport"
         ]
-      },
-      "post": {
-        "operationId": "issue_agent_key_route_posimport_agent_keys_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AgentKeyIssueRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AgentKeyIssueResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Issue Agent Key Route",
-        "tags": [
-          "posimport"
-        ]
       }
     },
     "/posimport/agent-keys/{key_id}/revoke": {
@@ -55218,7 +55415,7 @@
         ]
       },
       "patch": {
-        "description": "Rename the store's own line, or hide / show any line.",
+        "description": "Change the store's own line (name, code, category, column, in\nthe total, formula or carried figure), or hide / show any line. A\nformula that does not work out is a 422 saying why.",
         "operationId": "storebook_line_update_route_storebook_lines__key__patch",
         "parameters": [
           {

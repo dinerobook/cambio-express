@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from sqlalchemy import (
     BigInteger, Boolean, Column, Date, DateTime, Float, ForeignKey, Integer,
-    SmallInteger, String, Text, UniqueConstraint, false,
+    SmallInteger, String, Text, UniqueConstraint, false, true,
 )
 from sqlalchemy.orm import relationship
 
@@ -181,6 +181,51 @@ FIELD_COLUMN: dict[str, str] = {
     for section in column["sections"]
     for field in section["fields"]
 }
+
+# ── The chart of accounts (owner's spec, 2026-12-10, phase 3) ──────
+# Every line is an account with a CODE a formula names it by. A
+# built-in line's code is its key in capitals and never changes; a
+# store's own line carries its own (``StoreBookLine.code``).
+BUILTIN_CODES: dict[str, str] = {key: key.upper() for key in FIELD_COLUMN}
+
+# What kind of money a line holds, for the Retail P&L (phase 5).
+ACCOUNT_CATEGORIES: tuple[str, ...] = (
+    "revenue", "liability", "asset", "expense", "cogs", "tender", "equity",
+)
+BUILTIN_CATEGORY: dict[str, str] = {
+    "opening_balance": "asset",
+    "taxable_sales": "revenue",
+    "non_taxable_sales": "revenue",
+    "sales_tax": "liability",
+    "fuel_amount": "revenue",
+    "pay_ins": "asset",
+    "safe_loan": "asset",
+    "house_account": "asset",
+    "refunds": "revenue",
+    "discounts": "revenue",
+    "store_coupons": "revenue",
+    "closing_cash": "asset",
+    "cards": "tender",
+    "gas_pos_cards": "tender",
+    # What the register paid vendors from the drawer: the cost of the
+    # goods sold, as Modisoft keeps its Cash Purchases.
+    "paid_out_purchases": "cogs",
+    "safe_drop": "asset",
+}
+# A store's own line starts with the category its column suggests.
+COLUMN_CATEGORY: dict[str, str] = {
+    "sales": "revenue", "tenders": "tender", "deposit": "asset",
+    "hidden": "revenue",
+}
+
+# Where a store's own line gets its figure:
+# * ``entry``: typed, or the departments put on it (the register);
+# * ``formula``: worked out from other lines (``Services.formulas``);
+# * ``carry``: another line's figure on the day before (opening check
+#   = yesterday's closing check).
+LINE_SOURCES: tuple[str, ...] = ("entry", "formula", "carry")
+WORKED_SOURCES: frozenset[str] = frozenset({"formula", "carry"})
+
 
 # The count / gallons box that sits beside a money box, by money key.
 # A register import that fills the money fills its companion too.
@@ -383,6 +428,18 @@ class StoreBookLine(Base):
     # type_lines``): every department of that type lands on it until
     # the store puts one elsewhere. Null for a line typed by hand.
     type_key    = Column(String(30), nullable=True)
+    # The chart of accounts (a store's own line; null on a built-in
+    # row): the code a formula names it by (unique in the store), its
+    # category, whether it counts in its column's total, and where its
+    # figure comes from (``LINE_SOURCES``) with that source's formula
+    # or the code it carries forward. ``column`` may also be
+    # ``hidden``: on no column of the cash count, for the P&L.
+    code        = Column(String(30), nullable=True)
+    category    = Column(String(12), nullable=True)
+    in_total    = Column(Boolean, nullable=False, default=True, server_default=true())
+    source      = Column(String(12), nullable=False, default="entry", server_default="entry")
+    formula     = Column(Text, nullable=True)
+    carry_from  = Column(String(30), nullable=True)
     sort_order  = Column(Integer, nullable=False, default=0)
     created_at  = Column(DateTime, default=utc_now)
     updated_at  = Column(DateTime, default=utc_now, onupdate=utc_now)
@@ -433,6 +490,8 @@ def line_id_of(key: str) -> int | None:
 
 
 __all__ = [
+    "ACCOUNT_CATEGORIES", "BUILTIN_CATEGORY", "BUILTIN_CODES",
+    "COLUMN_CATEGORY", "LINE_SOURCES", "WORKED_SOURCES",
     "ALWAYS_ON_FIELDS", "COUNT_FIELDS", "DEFAULT_OFF_FIELDS", "FIELD_COLUMN",
     "FIELD_COMPANION", "FIELD_GROUPS", "NOT_IN_TOTAL_FIELDS",
     "RETIRED_COUNT_FIELDS", "RETIRED_FIELDS",

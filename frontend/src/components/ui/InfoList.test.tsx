@@ -22,3 +22,16 @@ describe("<InfoList>", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 });
+
+describe("<InfoRow money>", () => {
+  it("keeps an amount on one line beside a long label", () => {
+    render(
+      <InfoList>
+        <InfoRow label="A very long note that goes on and on" value="$27,003.69" money />
+      </InfoList>,
+    );
+    const value = screen.getByRole("definition");
+    expect(value).toHaveTextContent("$27,003.69");
+    expect(value.className).toMatch(/money/);
+  });
+});

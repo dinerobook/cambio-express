@@ -80,6 +80,14 @@ describe("PosImport agent key revoke", () => {
     expect(screen.getAllByRole("button", { name: "Revoke" })).toHaveLength(1);
   });
 
+  // Owner, 2026-12-11: a key comes only from connecting a computer.
+  it("has no box to make a key by hand", () => {
+    renderPage();
+    expect(screen.queryByRole("button", { name: "New agent key" })).toBeNull();
+    expect(screen.queryByPlaceholderText(/Key label/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Connect a computer" })).toBeInTheDocument();
+  });
+
   it("asks before revoking and does nothing on cancel", async () => {
     renderPage();
     await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
@@ -98,7 +106,7 @@ describe("PosImport agent key revoke", () => {
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(revokeAgentKey).toHaveBeenCalledWith(7));
-    expect(await screen.findByText("Agent key revoked.")).toBeInTheDocument();
+    expect(await screen.findByText("Upload key revoked.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
@@ -119,13 +127,13 @@ describe("PosImport agent key revoke", () => {
     renderPage();
     expect(screen.getByRole("heading", { name: /Importar de la caja/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Elegir archivo…" })).toBeInTheDocument();
-    expect(screen.getByText("Todavía no hay subidas del agente")).toBeInTheDocument();
+    expect(screen.getByText("Todavía no hay subidas")).toBeInTheDocument();
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent))
       .toEqual(expect.arrayContaining(["Nombre", "Creada", "Vista por última vez", "Estado"]));
     expect(screen.getByText("Old PC").closest("tr")).toHaveTextContent("Anulada");
     expect(englishLeftovers(document.body, ["posImp."])).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Anular" }));
-    const dialog = await screen.findByRole("dialog", { name: "¿Anular esta clave del agente?" });
+    const dialog = await screen.findByRole("dialog", { name: "¿Anular esta clave de subida?" });
     expect(dialog).toHaveTextContent('¿Anular "Back office PC"?');
     expect(englishLeftovers(dialog, ["posImp."])).toEqual([]);
   });

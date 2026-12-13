@@ -169,9 +169,9 @@
 
 /* Per-tone tints — share the `--db-tone-*` palette so a "Delete"
  * row action paints the same red as `<Alert tone="error">` +
- * `<Pill tone="negative">`. "info" is the info tone; "logs" (an
- * audit trail / history entry) takes a jewel tone so the two stay
- * apart. No colour here is outside design-tokens.css, so both flip
+ * `<Pill tone="negative">`. "info" is the info tone. A history
+ * opens under its row (the DataTable caret), never from this menu.
+ * No colour here is outside design-tokens.css, so both flip
  * with the theme. */
 .sheetTone_primary {
   background: var(--db-neon-glow-15);
@@ -184,10 +184,6 @@
 .sheetTone_info {
   background: var(--db-tone-info-bg);
   color:      var(--db-tone-info-fg);
-}
-.sheetTone_logs {
-  background: color-mix(in srgb, var(--db-co-maxi) 12%, transparent);
-  color:      var(--db-co-maxi);
 }
 .sheetTone_danger {
   background: var(--db-tone-error-bg);
