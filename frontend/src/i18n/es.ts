@@ -32,6 +32,7 @@ export const es: Record<MessageKey, string> = {
   "pager.next": "Siguiente →",
 
   // ── Shared list table (DataTable) ────────────────────────────
+  "table.openRow": "Abrir",
   "table.exportCsv": "Exportar CSV",
   "table.exporting": "Exportando…",
   "table.exportFailed": "No se pudo exportar. Inténtelo de nuevo.",
@@ -1499,8 +1500,7 @@ export const es: Record<MessageKey, string> = {
   "payroll.late": "Tarde",
   "payroll.adjusted": "Ajustado",
   "payroll.inProgress": "en curso",
-  "payroll.hideLogs": "Ocultar historial",
-  "payroll.logs": "Historial",
+  "payroll.showLogsFor": "Mostrar el historial de {name}",
   "payroll.overview": "Resumen",
   "payroll.delete": "Eliminar",
   "payroll.deleteTitle": "¿Eliminar este registro del reloj checador?",

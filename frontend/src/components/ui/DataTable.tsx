@@ -12,6 +12,7 @@ import { apiErrorMessage } from "../../lib/api";
 import { fmtNumber } from "../../lib/formatters";
 import { useT } from "../../i18n";
 import { Button } from "./Button";
+import { Caret } from "./Caret";
 import { Pager } from "./Pager";
 import { Table } from "./Table";
 import { TableStates } from "./TableStates";
@@ -76,6 +77,15 @@ export interface DataTableExport<T> {
   perm?: string;
 }
 
+/** A row that opens (``<DataTable expandable>``). */
+export interface DataTableExpand<T> {
+  /** What shows under the open row. */
+  render: (row: T) => ReactNode;
+  /** Accessible name of the row's caret ("Show the entries of
+   *  12/11/26", "Show the conversation: Printer jam"). */
+  label: (row: T) => string;
+}
+
 export interface DataTableSort {
   key: string;
   direction: "asc" | "desc";
@@ -108,9 +118,13 @@ export interface DataTablePage {
  * - Columns are declared once; the header and every row read them.
  * - ``onRowClick`` makes each row open by mouse AND keyboard
  *   (Enter / Space), announced with ``rowLabel``.
- * - ``expandedRow`` opens a full-width panel under a row (a ticket's
- *   conversation); the page decides which row is open, the row
- *   announces it with ``aria-expanded``.
+ * - ``expandable`` lets a row open to a full-width panel under it (a
+ *   ticket's conversation, a day's deposits, a shift's history): a
+ *   caret button leads the row, on the left, pointing right when
+ *   closed and down when open; a click on the row (when it has no
+ *   ``onRowClick`` of its own) or on the caret toggles it; several
+ *   rows may be open at once. The ONE open-row pattern
+ *   (UI-STANDARDS §5 "Open and close").
  * - ``page`` adds the shared ``<Pager>`` with "Showing a–b of N"
  *   and, given ``perPage`` + ``onPerPage``, the rows-per-page picker.
  * - The header stays pinned while the list scrolls (the table scrolls
@@ -139,9 +153,8 @@ export interface DataTableProps<T> {
   emptyBody?: ReactNode;
   page?: DataTablePage;
   sort?: DataTableSort;
-  /** Content for a full-width panel under the row, or null when the
-   *  row is closed. Pair with ``onRowClick`` to toggle it. */
-  expandedRow?: (row: T) => ReactNode;
+  /** Rows that open to a full-width panel under them. */
+  expandable?: DataTableExpand<T>;
   /** Optional ``<tfoot>`` content (totals rows). */
   footer?: ReactNode;
   /** Adds the "Export CSV" button above the table. */
@@ -156,10 +169,17 @@ export interface DataTableProps<T> {
 export function DataTable<T>({
   columns, rows, rowKey, onRowClick, rowLabel, rowClassName,
   isLoading = false, isError = false, error, onRetry,
-  errorMessage, emptyTitle, emptyBody, page, sort, expandedRow, footer,
+  errorMessage, emptyTitle, emptyBody, page, sort, expandable, footer,
   exportCsv, toolbar,
 }: DataTableProps<T>) {
+  const t = useT();
   const list = rows ?? [];
+  const [openKeys, setOpenKeys] = useState<ReadonlySet<string | number>>(() => new Set());
+  const toggleKey = (k: string | number) => setOpenKeys((cur) => {
+    const next = new Set(cur);
+    if (next.has(k)) next.delete(k); else next.add(k);
+    return next;
+  });
   const showStates = isLoading || isError || list.length === 0;
   const canExport = Boolean(exportCsv && canDo(exportCsv.perm ?? EXPORT_PERM)) && !showStates;
   // The bar is always the first child, so the search box inside it is
@@ -196,10 +216,15 @@ export function DataTable<T>({
   return (
     <>
     {bar}
-    <div className={styles.root}>
+    <div className={expandable ? `${styles.root} ${styles.expandable}` : styles.root}>
       <Table>
         <thead>
           <tr>
+            {expandable && (
+              <th scope="col" className={styles.toggleCell} style={thStyle}>
+                <span className={styles.srOnly}>{t("table.openRow")}</span>
+              </th>
+            )}
             {columns.map((c) => (
               <HeaderCell key={c.key} column={c} sort={sort} />
             ))}
@@ -208,7 +233,12 @@ export function DataTable<T>({
         <tbody>
           {list.map((row, index) => {
             const extra = rowClassName?.(row);
+            const key = rowKey(row, index);
+            const isOpen = expandable != null && openKeys.has(key);
+            // A row with its own job (open a record) keeps it; a row
+            // that only opens toggles from anywhere on it.
             const clickable = Boolean(onRowClick);
+            const togglesOnClick = expandable != null && !clickable;
             const open = () => onRowClick?.(row);
             const onClick = (e: MouseEvent<HTMLTableRowElement>) => {
               // A button, link or field inside the row does its own
@@ -223,20 +253,45 @@ export function DataTable<T>({
                 open();
               }
             };
-            const panel = expandedRow?.(row);
+            const panel = isOpen ? expandable.render(row) : null;
+            const rowClasses = [
+              clickable || togglesOnClick ? styles.clickable : "",
+              isOpen ? styles.openRow : "",
+              extra ?? "",
+            ].join(" ").trim() || undefined;
             return (
-              <Fragment key={rowKey(row, index)}>
+              <Fragment key={key}>
               <tr
-                className={[clickable ? styles.clickable : "", extra ?? ""].join(" ").trim() || undefined}
+                className={rowClasses}
                 {...(clickable ? {
                   role: "button",
                   tabIndex: 0,
                   "aria-label": rowLabel?.(row),
-                  ...(expandedRow ? { "aria-expanded": panel != null } : {}),
                   onClick,
                   onKeyDown,
                 } : {})}
+                {...(togglesOnClick ? {
+                  // The caret button is the keyboard's way in; a
+                  // mouse or finger may use the whole row.
+                  onClick: (e: MouseEvent<HTMLTableRowElement>) => {
+                    if (insideControl(e.target, e.currentTarget)) return;
+                    toggleKey(key);
+                  },
+                } : {})}
               >
+                {expandable && (
+                  <td className={styles.toggleCell} style={tdStyle} data-label="">
+                    <button
+                      type="button"
+                      className={styles.toggle}
+                      aria-expanded={isOpen}
+                      aria-label={expandable.label(row)}
+                      onClick={() => toggleKey(key)}
+                    >
+                      <Caret open={isOpen} />
+                    </button>
+                  </td>
+                )}
                 {columns.map((c) => (
                   <td
                     key={c.key}
@@ -248,9 +303,9 @@ export function DataTable<T>({
                   </td>
                 ))}
               </tr>
-              {panel != null && (
+              {isOpen && (
                 <tr className={styles.panelRow}>
-                  <td colSpan={columns.length} className={styles.panel}>{panel}</td>
+                  <td colSpan={columns.length + 1} className={styles.panel}>{panel}</td>
                 </tr>
               )}
               </Fragment>

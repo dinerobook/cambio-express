@@ -14,8 +14,8 @@ import { ApiError, apiErrorMessage } from "../lib/api";
 import { formatTimestamp } from "../lib/datetime";
 import {
   Alert, AppLink, Button, ButtonLink, Card, ConfirmDialog, CopyField,
-  EmptyState, ErrorState, Field, FormActions, IconButton, Input,
-  KpiCard, KpiGrid, PageHeader, PageShell, PageSkeleton, Pill,
+  Disclosure, EmptyState, ErrorState, Field, FormActions, IconButton, Input,
+  KpiCard, KpiGrid, Modal, ModalActions, PageHeader, PageShell, PageSkeleton, Pill,
   Section, SectionTitle, Select, Switch, TabsBar, TabsLink, useToast,
 } from "../components/ui";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
@@ -273,7 +273,6 @@ function PublicUrlBar({
   regenerating: boolean;
 }) {
   useT(); // re-render on a language switch
-  const [showRegenForm, setShowRegenForm] = useState(false);
   const [confirmingRegen, setConfirmingRegen] = useState(false);
 
   function doRegenerate() {
@@ -297,15 +296,8 @@ function PublicUrlBar({
           </ButtonLink>
         )}
       />
-      <details
-        style={{ marginTop: 8 }}
-        open={showRegenForm}
-        onToggle={(e) => setShowRegenForm((e.currentTarget as HTMLDetailsElement).open)}
-      >
-        <summary className={styles.detailsSummary}>
-          {t("tv.regenSummary")}
-        </summary>
-        <div className={styles.regenPanel}>
+      <div className={styles.regenWrap}>
+        <Disclosure summary={t("tv.regenSummary")}>
           <p className={styles.regenCopy}>
             {t("tv.regenCopy")}
           </p>
@@ -318,8 +310,8 @@ function PublicUrlBar({
           >
             {regenerating ? t("tv.regenerating") : t("tv.regenerate")}
           </Button>
-        </div>
-      </details>
+        </Disclosure>
+      </div>
 
       <ConfirmDialog
         open={confirmingRegen}
@@ -707,46 +699,53 @@ function CountrySections({
             </IconButton>
           </div>
         ))}
-        <details
+        {/* Add opens a popup (invariant 25), from the dashed tile
+            that ends the grid. */}
+        <button
+          type="button"
           className={styles.addCountry}
-          open={showAdd}
-          onToggle={(e) => setShowAdd((e.currentTarget as HTMLDetailsElement).open)}
+          onClick={() => { setShowAdd(true); setCreateError(null); }}
         >
-          <summary className={styles.addCountrySummary}>
-            <div className={styles.plusIcon}>+</div>
-            <div style={{ flex: 1 }}>
-              <div className={styles.countryName} style={{ color: "var(--db-text-muted)" }}>{t("tv.addCountry")}</div>
-              <div className={styles.countryStats}>
-                {t("tv.addCountryHint")}
-              </div>
-            </div>
-          </summary>
-          <form onSubmit={addCountry} style={{ padding: 18 }}>
-            <Field label={t("tv.countryField")} style={{ maxWidth: 460 }} required>
-              <Select
-                value={picker}
-                required
-                onChange={(e) => setPicker(e.target.value)}
-              >
-                <option value="">{t("tv.pickPlaceholder")}</option>
-                {COUNTRY_PICKER.map(([iso, name]) => (
-                  <option key={iso} value={iso}>{countryName(iso, name)}</option>
-                ))}
-              </Select>
-            </Field>
-            {createError && <Alert tone="error">{createError}</Alert>}
-            <div style={{ marginTop: 14, display: "flex", justifyContent: "flex-end" }}>
-              <Button
-                type="submit" perm="tv_display.update"
-                busy={createPending}
-                disabled={createPending}
-              >
-                {createPending ? t("tv.adding") : t("tv.addCountryButton")}
-              </Button>
-            </div>
-          </form>
-        </details>
+          <span className={styles.plusIcon} aria-hidden="true">+</span>
+          <span style={{ flex: 1 }}>
+            <span className={styles.countryName} style={{ color: "var(--db-text-muted)" }}>{t("tv.addCountry")}</span>
+            <span className={styles.countryStats}>{t("tv.addCountryHint")}</span>
+          </span>
+        </button>
       </div>
+
+      <Modal
+        open={showAdd} onClose={() => setShowAdd(false)}
+        title={t("tv.addCountry")} disabled={createPending}
+      >
+        <form onSubmit={addCountry} className="ds-form">
+          <Field label={t("tv.countryField")} required>
+            <Select
+              value={picker}
+              required
+              onChange={(e) => setPicker(e.target.value)}
+            >
+              <option value="">{t("tv.pickPlaceholder")}</option>
+              {COUNTRY_PICKER.map(([iso, name]) => (
+                <option key={iso} value={iso}>{countryName(iso, name)}</option>
+              ))}
+            </Select>
+          </Field>
+          {createError && <Alert tone="error">{createError}</Alert>}
+          <ModalActions>
+            <Button tone="secondary" type="button" onClick={() => setShowAdd(false)} disabled={createPending}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="submit" perm="tv_display.update"
+              busy={createPending}
+              disabled={createPending}
+            >
+              {createPending ? t("tv.adding") : t("tv.addCountryButton")}
+            </Button>
+          </ModalActions>
+        </form>
+      </Modal>
 
       <ConfirmDialog
         open={pendingRemove != null}

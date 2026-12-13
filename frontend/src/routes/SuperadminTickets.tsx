@@ -52,8 +52,6 @@ export default function SuperadminTickets() {
     page: filters.page,
     perPage: filters.perPage,
   });
-  // The ticket whose conversation is open under its row.
-  const [openId, setOpenId] = useState<number | null>(null);
 
   return (
     <PageShell>
@@ -112,9 +110,11 @@ export default function SuperadminTickets() {
           columns={ticketColumns()}
           rows={tickets.data?.tickets}
           rowKey={(row) => row.id}
-          onRowClick={(row) => setOpenId((cur) => (cur === row.id ? null : row.id))}
-          rowLabel={(row) => t("support.openTicket", { subject: row.subject })}
-          expandedRow={(row) => (row.id === openId ? <TicketPanel ticket={row} /> : null)}
+          // A ticket opens to its conversation under the row.
+          expandable={{
+            label: (row) => t("support.openTicket", { subject: row.subject }),
+            render: (row) => <TicketPanel ticket={row} />,
+          }}
           isLoading={tickets.isLoading}
           isError={tickets.isError}
           error={tickets.error}

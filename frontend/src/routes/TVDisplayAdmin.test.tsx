@@ -23,6 +23,7 @@ import { englishLeftovers } from "../test/i18n";
 
 const overview = vi.fn();
 const saveSettings = vi.fn();
+const createCountry = vi.fn();
 const mutation = () => ({
   mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false, error: null,
 });
@@ -36,7 +37,7 @@ vi.mock("../api/tvDisplay", async (importOriginal) => {
     useSaveTVDisplaySettings: () => ({ ...mutation(), mutateAsync: saveSettings }),
     useClaimTVPairCode: () => mutation(),
     useRevokeTVPairing: () => mutation(),
-    useCreateTVDisplayCountry: () => mutation(),
+    useCreateTVDisplayCountry: () => ({ ...mutation(), mutateAsync: createCountry }),
     useDeleteTVDisplayCountry: () => mutation(),
   };
 });
@@ -161,6 +162,42 @@ describe("TVDisplayAdmin", () => {
     expect(screen.getByText("Subscription").parentElement).toHaveTextContent("$5/mo");
   });
 
+  // One open/close look (owner, 2026-12-13): the rarely needed
+  // "new link" section is the kit Disclosure; Add opens a popup.
+  it("keeps the new-link control in a closed disclosure until asked", async () => {
+    renderAt(<TVDisplayOverview />);
+    const details = screen.getByText("URL leaked or lost? Regenerate the token.").closest("details")!;
+    expect(details).not.toHaveAttribute("open");
+    await userEvent.click(screen.getByText("URL leaked or lost? Regenerate the token."));
+    expect(details).toHaveAttribute("open");
+  });
+
+  describe("add a country", () => {
+    beforeEach(() => { createCountry.mockReset(); });
+
+    it("opens a popup from the dashed tile and closes on Cancel", async () => {
+      renderAt(<TVDisplayContent />);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: /^Add a country/ }));
+      const dialog = screen.getByRole("dialog", { name: "Add a country" });
+      expect(dialog).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(createCountry).not.toHaveBeenCalled();
+    });
+
+    it("says so in the popup when the country cannot be made", async () => {
+      createCountry.mockRejectedValue(new ApiError(403, "Needs TV display rights.", null));
+      renderAt(<TVDisplayContent />);
+      await userEvent.click(screen.getByRole("button", { name: /^Add a country/ }));
+      await userEvent.selectOptions(screen.getByLabelText(/Country/), "HN");
+      await userEvent.click(screen.getByRole("button", { name: "Add country" }));
+      expect(createCountry).toHaveBeenCalledWith({ country_name: expect.any(String), country_code: "HN" });
+      expect(await screen.findByText("Needs TV display rights.")).toBeInTheDocument();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+  });
+
   describe("display settings", () => {
     beforeEach(() => { saveSettings.mockReset(); });
 
@@ -217,8 +254,10 @@ describe("TVDisplayAdmin", () => {
     await userEvent.click(screen.getByRole("tab", { name: "Contenido" }));
     expect(screen.getByText("Secciones por país", { selector: "h2" })).toBeInTheDocument();
     expect(screen.getByText("Mexico").closest("a")).toHaveTextContent("3 bancos · 7 tasas");
+    await userEvent.click(screen.getByRole("button", { name: /^Agregar un país/ }));
     expect(screen.getByRole("option", { name: "México" })).toHaveValue("MX");
     expect(englishLeftovers(document.body, ["tv."])).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 
     await userEvent.click(screen.getByRole("tab", { name: "Equipo y ajustes" }));
     expect(screen.getByText("Fire TV vinculado: Sala")).toBeInTheDocument();

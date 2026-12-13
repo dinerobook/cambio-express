@@ -58,19 +58,9 @@
 
 /* The public-URL bar is the kit `<CopyField>` now. */
 
-.detailsSummary {
-  cursor: pointer;
-  font-size: 12.5px;
-  color: var(--db-text-muted);
-  padding: 6px 4px;
-}
-
-.regenPanel {
-  margin-top: 6px;
-  padding: 12px 14px;
-  background: var(--db-surface-2);
-  border: 1px solid var(--db-border);
-  border-radius: 8px;
+/* The kit <Disclosure> under the public URL. */
+.regenWrap {
+  margin-top: 8px;
 }
 
 .regenCopy {
@@ -269,9 +259,15 @@
   line-height: 1;
 }
 
+/* The dashed tile that ends the grid; it opens the Add popup. */
 .addCountry {
-  display: block;
-  border-style: dashed;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  font: inherit;
+  text-align: left;
+  color: var(--db-text-muted);
   background: transparent;
   cursor: pointer;
   border: 1px dashed var(--db-border);
@@ -279,16 +275,18 @@
   grid-column: auto;
 }
 
-.addCountrySummary {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 16px;
-  list-style: none;
-  cursor: pointer;
-  color: var(--db-text-muted);
-  font-family: "Space Grotesk", "Inter", sans-serif;
-  font-weight: 600;
+.addCountry:hover {
+  border-color: var(--db-accent);
+}
+
+.addCountry:focus-visible {
+  outline: 2px solid var(--db-accent);
+  outline-offset: 2px;
+}
+
+.addCountry .countryName,
+.addCountry .countryStats {
+  display: block;
 }
 
 .plusIcon {

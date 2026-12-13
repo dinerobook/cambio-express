@@ -55,7 +55,7 @@ export { PageShell } from "./PageShell";
 export { PageHeader } from "./PageHeader";
 export { Breadcrumbs } from "./Breadcrumbs";
 export { Card } from "./Card";
-export { Accordion } from "./Accordion";
+export { Accordion, Disclosure } from "./Accordion";
 export { Caret } from "./Caret";
 export { Section, SectionTitle } from "./Section";
 export { Field } from "./Field";

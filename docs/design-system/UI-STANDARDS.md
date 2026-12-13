@@ -517,6 +517,35 @@ component. Need a new overlay kind? Add the Radix-based primitive
 to the kit first, styled with `--db-*` tokens and the `.ds-popover`
 motion class, then use it.
 
+### Open and close — one pattern, the caret on the left
+
+Everything that opens in place (not over the page) looks and works
+the same (owner, 2026-12-13; the owner picked the caret's side):
+
+- **The caret** is the kit `<Caret>`, the only one in the app: it
+  leads, on the LEFT of what it opens, points right when closed and
+  down when open. Never a "+" / "−", a "Show / Hide" word button, a
+  "Logs" menu item or a caret on the right.
+- **A card that opens** (a group of reports, a module, a role) is
+  `<Accordion>`. **A short section inside a card** (a rarely used or
+  advanced control, "Need a new link?") is `<Disclosure>`: one muted
+  line, the caret first, the body in the panel box.
+- **A table row that opens** (a ticket's conversation, a day's
+  deposits, a shift's history) is `<DataTable expandable={{ label,
+  render }}>`: a narrow first column holds the caret button
+  (`aria-expanded`, named by `label`), the panel spans the row below
+  in the same surface as the open row, so the two read as one block,
+  and several rows may be open at once. A row with its own job
+  (`onRowClick` opens the record) keeps it, and only the caret opens
+  the panel; a row with no job of its own opens from anywhere on it.
+  On a phone card the caret stays first, at the card's top left.
+- All start closed unless the page has a reason (a search hit).
+- Adding a thing still opens a popup (invariant 25): an Add form is
+  never a disclosure.
+- No `<details>` / `<summary>`, caret drawing or row-opening state
+  outside the kit: `consistencyGuards.test.ts` "one open/close
+  pattern" fails on it.
+
 ## 6. Reuse before you build — MANDATORY
 
 **Before writing any component, hook, helper or CSS block, check
@@ -759,9 +788,8 @@ needed if the kit had been checked first.
     and is not used here. Never a second drilldown, a raw `<table>`
     or a page-local filter row for a report (owner, 2026-12-03).
     A row that adds up lines (a day of Check deposits or Daily
-    drops) opens to them through `rowDetails`: closed by default,
-    the kit `<Caret>` by its first value, click / Enter / Space
-    toggles it, several rows may be open at once, and the lines are
+    drops) opens to them through `rowDetails`, the kit
+    `<DataTable expandable>` (§5 "Open and close"), and the lines are
     an `<InfoList>` (`ReportDayEntries`, amounts as `InfoRow money`)
     in the table's full-width panel, on a phone card too. The CSV
     then lists each row followed by its lines (owner, 2026-12-12).

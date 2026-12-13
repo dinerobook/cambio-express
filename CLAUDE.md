@@ -93,7 +93,9 @@ is in the file named after the arrow.
    semantic `--db-*` tokens, reuse the kit before building. Nothing
    overflows its box: pills are the kit `<Pill>`, tables fill their
    card inside `.ds-table-scroll`, auto-fit grids use
-   `minmax(min(X, 100%), 1fr)`.
+   `minmax(min(X, 100%), 1fr)`. Anything that opens in place is the
+   kit `<Accordion>` / `<Disclosure>` / `<DataTable expandable>`, the
+   kit `<Caret>` on the left (UI-STANDARDS §5 "Open and close").
    → `frontend/CLAUDE.md`, `docs/design-system/UI-STANDARDS.md`
 2. **Sidebar** is ONE table, `NAV` in
    `frontend/src/components/navConfig.tsx`; a new page joins exactly

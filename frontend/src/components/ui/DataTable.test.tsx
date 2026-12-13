@@ -170,16 +170,69 @@ describe("<DataTable>", () => {
     expect(onPerPage).toHaveBeenCalledWith(100);
   });
 
-  it("shows a full-width panel under an expanded row", () => {
-    render(
-      <DataTable {...base} rows={rows} onRowClick={() => {}}
-        rowLabel={(r) => `Open ${r.name}`}
-        expandedRow={(r) => (r.id === 2 ? <p>Details for Juan</p> : null)} />,
-    );
+  // ── rows that open (UI-STANDARDS §5 "Open and close") ──
+
+  const expandable = {
+    label: (r: Row) => `Show ${r.name}`,
+    render: (r: Row) => <p>Details for {r.name}</p>,
+  };
+
+  it("leads each row that opens with a caret button, all closed at first", () => {
+    render(<DataTable {...base} rows={rows} expandable={expandable} />);
+    const maria = screen.getByRole("button", { name: "Show Maria" });
+    expect(maria).toHaveAttribute("aria-expanded", "false");
+    // The caret is the row's first cell, on the left.
+    expect(maria.closest("td")).toBe(maria.closest("tr")!.firstElementChild);
+    expect(screen.queryByText(/Details for/)).not.toBeInTheDocument();
+  });
+
+  it("opens a full-width panel from the caret and closes it again", async () => {
+    render(<DataTable {...base} rows={rows} expandable={expandable} />);
+    const juan = screen.getByRole("button", { name: "Show Juan" });
+    await userEvent.setup().click(juan);
+    expect(juan).toHaveAttribute("aria-expanded", "true");
     const panel = screen.getByText("Details for Juan").closest("td")!;
-    expect(panel).toHaveAttribute("colspan", "3");
-    expect(screen.getByRole("button", { name: "Open Juan" })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("button", { name: "Open Maria" })).toHaveAttribute("aria-expanded", "false");
+    expect(panel).toHaveAttribute("colspan", String(columns.length + 1));
+    await userEvent.setup().click(juan);
+    expect(juan).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Details for Juan")).not.toBeInTheDocument();
+  });
+
+  it("opens from anywhere on a row that has no job of its own, several at once", async () => {
+    render(<DataTable {...base} rows={rows} expandable={expandable} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByText("Maria"));
+    await user.click(screen.getByText("Juan"));
+    expect(screen.getByText("Details for Maria")).toBeInTheDocument();
+    expect(screen.getByText("Details for Juan")).toBeInTheDocument();
+  });
+
+  it("opens by keyboard from the caret", async () => {
+    render(<DataTable {...base} rows={rows} expandable={expandable} />);
+    screen.getByRole("button", { name: "Show Maria" }).focus();
+    await userEvent.setup().keyboard("{Enter}");
+    expect(screen.getByText("Details for Maria")).toBeInTheDocument();
+  });
+
+  it("keeps a row's own job: a row click opens the record, the caret opens the panel", async () => {
+    const onRowClick = vi.fn();
+    render(
+      <DataTable {...base} rows={rows} expandable={expandable}
+        onRowClick={onRowClick} rowLabel={(r) => `Open ${r.name}`} />,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByText("Maria"));
+    expect(onRowClick).toHaveBeenCalledWith(rows[0]);
+    expect(screen.queryByText("Details for Maria")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show Maria" }));
+    expect(onRowClick).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Details for Maria")).toBeInTheDocument();
+  });
+
+  it("has no caret column on a table whose rows do not open", () => {
+    render(<DataTable {...base} rows={rows} />);
+    expect(screen.queryByRole("button", { name: /^Show/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("columnheader")).toHaveLength(columns.length);
   });
 });
 
