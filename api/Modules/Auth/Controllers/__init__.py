@@ -1254,10 +1254,6 @@ def update_notifications_route(
         notify_announcement_push=body.notify_announcement_push,
         notify_locked_day_digest_push=body.notify_locked_day_digest_push,
         notify_daily_summary_push=body.notify_daily_summary_push,
-        notify_high_variance=body.notify_high_variance,
-        notify_high_variance_push=body.notify_high_variance_push,
-        notify_store_offline=body.notify_store_offline,
-        notify_store_offline_push=body.notify_store_offline_push,
         notify_ticket_updates=body.notify_ticket_updates,
         notify_ticket_updates_push=body.notify_ticket_updates_push,
         notify_new_sign_in=body.notify_new_sign_in,
@@ -1315,8 +1311,6 @@ def export_my_data_route(
         "notify_announcement_email": bool(getattr(user, "notify_announcement_email", False)),
         "notify_locked_day_digest": bool(getattr(user, "notify_locked_day_digest", True)),
         "notify_daily_summary": bool(getattr(user, "notify_daily_summary", True)),
-        "notify_high_variance": bool(getattr(user, "notify_high_variance", False)),
-        "notify_store_offline": bool(getattr(user, "notify_store_offline", False)),
         "notify_new_sign_in": wants_new_sign_in(user, "email"),
     }
 

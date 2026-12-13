@@ -86,7 +86,23 @@ def eligible_recipients(
     )
     if store_ids is not None:
         q = q.filter(User.store_id.in_(store_ids))
-    return q.all()
+    users = q.all()
+    # A store can have announcement emails switched off (owner,
+    # 2026-12-11, superadmin store page → Modules → Emails). A login
+    # with no store (the platform's own) always gets them.
+    from api.Modules.Billing.Services.feature_flags import (
+        stores_feature_enabled,
+    )
+    from api.Modules.Tenancy.Models import Store
+    sids = {int(u.store_id) for u in users if u.store_id is not None}
+    if not sids:
+        return users
+    stores = db.query(Store).filter(Store.id.in_(sids)).all()
+    allowed = stores_feature_enabled(db, stores, "email_announcements")
+    return [
+        u for u in users
+        if u.store_id is None or allowed.get(int(u.store_id), True)
+    ]
 
 
 def run(

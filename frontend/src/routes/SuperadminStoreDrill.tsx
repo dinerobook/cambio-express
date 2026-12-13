@@ -752,6 +752,7 @@ function StoreOverviewKpis({ data }: { data: DrillData }) {
 // boxes follow it at once (what a role on the Roles tab may hold).
 const FEATURE_KIND_LABEL: Record<StoreFeatureRow["kind"], MessageKey> = {
   module: "saDrill.kindModule", addon: "saDrill.kindAddon", flag: "saDrill.kindFlag",
+  email: "saDrill.kindEmail",
 };
 
 function StoreModulesSection({ storeId }: { storeId: number }) {

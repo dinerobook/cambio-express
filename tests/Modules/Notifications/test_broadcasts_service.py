@@ -253,3 +253,30 @@ def test_recipients_none_store_ids_reaches_everyone():
         result = broadcast_eligible_recipients(db.session, store_ids=None)
         assert u1 in result
         assert u2 in result
+
+
+def test_recipients_skip_a_store_with_announcement_emails_off():
+    """Owner, 2026-12-11: a store's announcement emails can be
+    switched off (superadmin store page → Modules → Emails); its
+    people get none, other stores and platform logins still do."""
+    from tests._app import db
+    from api.Modules.Billing.Models import StoreFeatureOverride
+    from api.Modules.Notifications.Services import (
+        broadcast_eligible_recipients,
+    )
+    from api.Modules.Tenancy.Models import Store
+    with db_session():
+        db.session.query(User).delete()
+        db.session.commit()
+        off = Store(name="ann-off", slug="ann-off", plan="basic", email="ann-off@x.com")
+        db.session.add(off); db.session.flush()
+        _add_user(db.session, store_id=off.id, username="off@x.com", email="off@x.com")
+        kept = _add_user(db.session, username="kept@x.com", email="kept@x.com")
+        platform = _add_user(db.session, store_id=None, role="superadmin",
+                             username="sa@x.com", email="sa@x.com")
+        db.session.add(StoreFeatureOverride(
+            store_id=off.id, flag_key="email_announcements", enabled=False,
+        ))
+        db.session.flush()
+        got = broadcast_eligible_recipients(db.session)
+        assert {u.id for u in got} == {kept.id, platform.id}

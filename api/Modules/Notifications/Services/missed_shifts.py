@@ -107,7 +107,10 @@ def eligible_recipients(db: Session, store: Any) -> list[Any]:
     follow-up if operators ask.
     """
     from api.Modules.Auth.Services.notifications import MISSED_SHIFTS_ALERT_BOXES
-    return store_email_recipients(db, store, "notify_daily_summary", MISSED_SHIFTS_ALERT_BOXES)
+    return store_email_recipients(
+        db, store, "notify_daily_summary", MISSED_SHIFTS_ALERT_BOXES,
+        email_flag="email_missed_shifts",
+    )
 
 
 def _employee_name(db: Session, store_employee_id: int) -> str:

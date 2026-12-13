@@ -60,10 +60,6 @@ export default function AccountNotifications() {
       notify_announcement_push:      data.notify_announcement_push,
       notify_locked_day_digest_push: data.notify_locked_day_digest_push,
       notify_daily_summary_push:     data.notify_daily_summary_push,
-      notify_high_variance:          data.notify_high_variance,
-      notify_high_variance_push:     data.notify_high_variance_push,
-      notify_store_offline:          data.notify_store_offline,
-      notify_store_offline_push:     data.notify_store_offline_push,
       notify_ticket_updates:         data.notify_ticket_updates,
       notify_ticket_updates_push:    data.notify_ticket_updates_push,
       notify_new_sign_in:            data.notify_new_sign_in,
@@ -148,8 +144,6 @@ export default function AccountNotifications() {
   const storeRows = [
     data.locked_day_digest_applies && row("notify.digestTitle", "notify.digestBody", ["notify_locked_day_digest", "notify_locked_day_digest_push"]),
     data.daily_summary_applies && row("notify.summaryTitle", "notify.summaryBody", ["notify_daily_summary", "notify_daily_summary_push"]),
-    data.high_variance_applies && row("notify.varianceTitle", "notify.varianceBody", ["notify_high_variance", "notify_high_variance_push"]),
-    data.store_offline_applies && row("notify.offlineTitle", "notify.offlineBody", ["notify_store_offline", "notify_store_offline_push"]),
     data.trial_toggle_applies && row("notify.trialTitle", "notify.trialBody", ["notify_trial_reminders", "notify_trial_reminders_push"]),
   ].filter(Boolean);
 

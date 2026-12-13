@@ -103,6 +103,37 @@ class TestUserWorker:
         assert outbox["emails"] == []
         assert len(outbox["pushes"]) == 1
 
+    def test_store_switch_off_stops_the_email_not_the_push(
+        self, client, admin_headers, outbox,
+    ):
+        """Owner, 2026-12-11: the store's switch for support emails
+        (Modules → Emails). Off, no email; the push keeps the
+        person's own switch."""
+        tid = _make_ticket(client, admin_headers)
+        _set_creator_prefs(tid)
+        with db_session():
+            from api.Modules.Billing.Models import StoreFeatureOverride
+            from api.Modules.Support.Models import SupportTicket
+            t = db.session.get(SupportTicket, tid)
+            db.session.add(StoreFeatureOverride(
+                store_id=t.store_id, flag_key="email_ticket_updates",
+                enabled=False,
+            ))
+            db.session.commit()
+        from api.Modules.Notifications.Services.ticket_updates import (
+            send_ticket_update_to_user,
+        )
+        try:
+            assert send_ticket_update_to_user(tid, "staff_reply", "hi") == 0
+            assert outbox["emails"] == []
+            assert len(outbox["pushes"]) == 1
+        finally:
+            with db_session():
+                db.session.query(StoreFeatureOverride).filter_by(
+                    flag_key="email_ticket_updates",
+                ).delete()
+                db.session.commit()
+
     def test_push_optout_still_emails(self, client, admin_headers, outbox):
         tid = _make_ticket(client, admin_headers)
         _set_creator_prefs(tid, notify_ticket_updates_push=False)

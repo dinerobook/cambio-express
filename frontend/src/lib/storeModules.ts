@@ -1,6 +1,6 @@
 import type { MessageKey } from "../i18n";
 
-// A store's work in four parts, the way its sidebar groups it
+// A store's work in four parts (and its emails), the way its sidebar groups it
 // (owner, 2026-12-04): MSB (money services), Retail (convenience
 // store / gas station), Money (bank and P&L, used by both) and Store
 // (people, settings and reports, for every store). Each part names
@@ -10,7 +10,7 @@ import type { MessageKey } from "../i18n";
 // its sections from here, and the superadmin store page shows one
 // tab per part with that part's switches and permissions together.
 
-export type StoreModuleKey = "msb" | "retail" | "money" | "store";
+export type StoreModuleKey = "msb" | "retail" | "money" | "store" | "emails";
 
 export interface StoreModuleGroup {
   key: StoreModuleKey;
@@ -59,6 +59,19 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
       "support_tickets", "reports", "dashboard", "dashboard_overview",
     ],
     features: ["notification_bell"],
+  },
+  {
+    // Every email a store gets, one switch each (owner, 2026-12-11:
+    // "module ki terha card mein dal k switch laga do"). No
+    // permission area of its own.
+    key: "emails",
+    title: "perm.groupEmails",
+    resources: [],
+    features: [
+      "email_daily_summary", "email_locked_day_digest",
+      "email_missed_shifts", "email_trial_reminders",
+      "email_ticket_updates", "email_announcements",
+    ],
   },
 ];
 
