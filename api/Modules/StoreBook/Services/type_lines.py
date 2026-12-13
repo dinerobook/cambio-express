@@ -97,6 +97,26 @@ def _free_name(db: Session, store_id: int, name: str) -> str:
     return candidate
 
 
+# A type line's category, by what the type earns.
+TYPE_CATEGORY: dict[str, str] = {
+    "full_sale": "revenue",
+    "commission_only": "liability",
+    "pass_through": "liability",
+    "offset_expense": "expense",
+}
+
+
+def store_codes(db: Session, store_id: int) -> set[str]:
+    """The codes the store's own lines have."""
+    return {
+        str(c) for (c,) in db.query(StoreBookLine.code).filter(
+            StoreBookLine.store_id == store_id,
+            StoreBookLine.builtin_key.is_(None),
+            StoreBookLine.code.isnot(None),
+        )
+    }
+
+
 def ensure_type_line(
     db: Session, store_id: int, type_key: str | None, *,
     negative: bool = False, user_id: int | None = None,
@@ -133,10 +153,16 @@ def ensure_type_line(
         db.query(func.max(StoreBookLine.sort_order))
         .filter(StoreBookLine.store_id == store_id).scalar()
     )
+    from api.Modules.StoreBook.Services.formulas import free_code
+    free = _free_name(db, store_id, name)
     line = StoreBookLine(
-        store_id=store_id, name=_free_name(db, store_id, name),
+        store_id=store_id, name=free,
         column="tenders" if side == "out" or payout else "sales",
         type_key=key, sort_order=int(last or 0) + 1, updated_by=user_id,
+        # Its account: a code from its name, a category from what the
+        # type earns (a store may change both on the Lines tab).
+        code=free_code(store_codes(db, store_id), free),
+        category=TYPE_CATEGORY.get(str(dtype.revenue_mode or ""), "revenue"),
     )
     db.add(line)
     db.flush()
@@ -144,6 +170,6 @@ def ensure_type_line(
 
 
 __all__ = [
-    "BUILTIN_TYPES", "PAYOUT_SUFFIX", "ensure_type_line", "line_type_key",
+    "BUILTIN_TYPES", "PAYOUT_SUFFIX", "TYPE_CATEGORY", "store_codes", "ensure_type_line", "line_type_key",
     "payout_key", "split_type_key", "type_line_targets", "type_lines",
 ]

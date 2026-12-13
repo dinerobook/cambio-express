@@ -1,18 +1,7 @@
-/* The Chart of accounts page's Lines tab. Phone first: the add form
- * stacks and the three columns are cards one under the other; from
- * 40rem the form sits on one row, from 72rem the three columns stand
- * side by side the way the daily book does. Tokens only. */
-
-.addForm {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
-  align-items: end;
-}
-
-.addButton {
-  display: flex;
-}
+/* The Chart of accounts page's Lines tab and its line form
+ * (StoreBookLineForm). Phone first: the columns are cards one under
+ * the other and stand side by side as the window allows; the form's
+ * fields stack, two to a row from 40rem. Tokens only. */
 
 .hint,
 .intro {
@@ -27,7 +16,7 @@
 
 .columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
   gap: 1rem;
   align-items: start;
 }
@@ -118,20 +107,51 @@
   flex: none;
 }
 
-.renameForm {
+/* A line's code: what a formula names it by. */
+.code {
+  font-size: 0.72rem;
+  color: var(--db-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.lineForm {
   display: flex;
   flex-direction: column;
   gap: 1rem;
 }
 
-@media (min-width: 40rem) {
-  .addForm {
-    grid-template-columns: minmax(0, 2fr) minmax(10rem, 1fr) auto;
-  }
+.formGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem 1rem;
 }
 
-@media (min-width: 72rem) {
-  .columns {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+/* The formula and what can be put into it. */
+.builder {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius-md);
+  background: var(--db-surface-2);
+}
+
+.insertRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.insertGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem 1rem;
+}
+
+@media (min-width: 40rem) {
+  .formGrid,
+  .insertGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
