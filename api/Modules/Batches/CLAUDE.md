@@ -35,6 +35,11 @@ amount (sends + tax + fees, less debit card and payouts, plus bill
 payments, top-ups, recharges) because commission comes back the next
 month. `tolerance` is the difference that still reconciles by itself.
 
+The schedule is set on the ACH batches page and, the same popup
+(`AchScheduleModal`), from a company's popup in Store settings →
+Money services (owner, 2026-12-14: MSB setup in one spot), shown there
+only with `batches.read` and the flag on; no second copy of the form.
+
 **Pulls** (`ACHPull`, `msb_ach_pull`): stored only once something
 happened (reconciled, accepted, review); `waiting`, `not_seen` and
 `changed` are worked out live. Expected = Σ parts of the covered days

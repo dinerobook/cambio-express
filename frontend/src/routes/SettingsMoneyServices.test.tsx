@@ -27,6 +27,11 @@ vi.mock("../api/moneyServices", async (orig) => ({
   useMoneyServices: () => useMoneyServices(),
   updateMoneyServices: (...a: unknown[]) => updateMoneyServices(...a),
 }));
+const useAchSetup = vi.fn();
+vi.mock("../api/batches", async (orig) => ({
+  ...(await orig<typeof import("../api/batches")>()),
+  useAchSetup: (enabled?: boolean) => useAchSetup(enabled),
+}));
 vi.mock("../api/account", async (orig) => ({
   ...(await orig<typeof import("../api/account")>()),
   useSessionStatus: () => ({ isLoading: false, data: { features: features.current } }),
@@ -94,6 +99,7 @@ const dialog = () => screen.getByRole("dialog");
 const svc = (name: string) => within(dialog()).getByRole("switch", { name });
 
 beforeEach(() => {
+  useAchSetup.mockReset().mockReturnValue({ data: undefined });
   setLanguage("en");
   features.current = ["module_money_services"];
   signIn(EDIT);
@@ -509,5 +515,73 @@ describe("Money services → agent number", () => {
     await waitFor(() => expect(updateMoneyServices).toHaveBeenCalled());
     const roster = updateMoneyServices.mock.calls[0][0].mt_companies;
     expect(roster[0].agent_number).toBe("A-77");
+  });
+});
+
+describe("Money services → a company's ACH schedule", () => {
+  const INTERMEX_ACH = {
+    id: 5, company: "Intermex", stream: "transfers" as const,
+    pull_days: "000--00", bank_words: "INTERMEX", parts: ["sends"],
+    tolerance: 0, starts_on: "2026-12-01", active: true,
+  };
+  const achOn = (schedules = [INTERMEX_ACH]) => useAchSetup.mockReturnValue({
+    data: {
+      enabled: true, companies: ["Intermex", "Maxi"], schedules,
+      parts: [{ key: "sends", stream: "transfers", sign: 1 }],
+      default_parts: { transfers: ["sends"], money_orders: [] },
+    },
+  });
+
+  it("shows the company's schedule and opens it in place of the popup", async () => {
+    signIn([...EDIT, "batches.read", "batches.update"]);
+    achOn();
+    serve(settings([{ name: "Intermex" }, { name: "Maxi" }]));
+    renderTab();
+    expect(useAchSetup).toHaveBeenCalledWith(true);
+    await openCompany("Intermex");
+    expect(within(dialog()).getByText("ACH schedule")).toBeInTheDocument();
+    expect(within(dialog()).getByText("Money transfers", { selector: "strong" })).toBeInTheDocument();
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("dialog", { name: "ACH schedule · Intermex" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Intermex" })).toBeNull();
+  });
+
+  it("adds a schedule for the company it was opened from", async () => {
+    signIn([...EDIT, "batches.read", "batches.update"]);
+    achOn();
+    serve(settings([{ name: "Intermex" }, { name: "Maxi" }]));
+    renderTab();
+    await openCompany("Maxi");
+    expect(within(dialog()).getByText("No ACH schedule yet.")).toBeInTheDocument();
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Add ACH schedule" }));
+    const ach = screen.getByRole("dialog", { name: "New ACH schedule" });
+    expect(within(ach).getByRole("combobox", { name: /Company/ })).toHaveValue("Maxi");
+  });
+
+  it("lets view-only batches see the schedule but not change it", async () => {
+    signIn([...EDIT, "batches.read"]);
+    achOn();
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    await openCompany("Intermex");
+    expect(within(dialog()).getByText("Money transfers", { selector: "strong" })).toBeInTheDocument();
+    expect(within(dialog()).queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(within(dialog()).queryByRole("button", { name: "Add ACH schedule" })).toBeNull();
+  });
+
+  it("is not shown without batches access, while ACH is off, or when adding", async () => {
+    achOn();
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    expect(useAchSetup).toHaveBeenCalledWith(false);
+    useAchSetup.mockReturnValue({ data: undefined });
+    await openCompany("Intermex");
+    expect(within(dialog()).queryByText("ACH schedule")).toBeNull();
+    await userEvent.keyboard("{Escape}");
+
+    signIn([...EDIT, "batches.read"]);
+    useAchSetup.mockReturnValue({ data: { enabled: false, companies: [], schedules: [], parts: [], default_parts: {} } });
+    await userEvent.click(screen.getByRole("button", { name: "Add company" }));
+    expect(within(dialog()).queryByText("ACH schedule")).toBeNull();
   });
 });
