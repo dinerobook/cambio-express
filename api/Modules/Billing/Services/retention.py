@@ -47,7 +47,7 @@ STORE_OWNED_MODELS: list[str] = [
     # Bank ↔ daily book matches FK bank_transaction — purge first.
     "BankDailyMatch",
     "TransferAudit", "OperatorAuditLog",
-    "Transfer", "ACHBatch", "DailyReport", "DailyDrop", "CheckDeposit",
+    "Transfer", "ACHPull", "ACHSchedule", "ACHBatch", "DailyReport", "DailyDrop", "CheckDeposit",
     "DailyLineItem", "MoneyTransferSummary", "MoneyServiceSummary",
     # Returned checks FK their batch — checks first.
     "ReturnCheck", "ReturnCheckBatch",
@@ -134,7 +134,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
     from api.Modules.BankSync.Models import (
         BankDailyMatch, BankRule, BankTransaction, StripeBankAccount,
     )
-    from api.Modules.Batches.Models import ACHBatch
+    from api.Modules.Batches.Models import ACHBatch, ACHPull, ACHSchedule
     from api.Modules.Billing.Models import (
         ReferralCode, ReferralRedemption, StoreFeatureOverride,
     )
@@ -195,6 +195,8 @@ def _store_owned_models() -> list[tuple[type, str]]:
         (TransferAudit, "store_id"),
         (OperatorAuditLog, "store_id"),
         (Transfer, "store_id"),
+        (ACHPull, "store_id"),
+        (ACHSchedule, "store_id"),
         (ACHBatch, "store_id"),
         (DailyReport, "store_id"),
         (DailyDrop, "store_id"),

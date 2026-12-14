@@ -10,6 +10,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import type { components } from "./openapi";
 import { getCurrentIdentity } from "../lib/auth";
+import { canDo } from "../lib/access";
+import { weekdayNameLong } from "../lib/datetime";
 import type { PillTone } from "../components/ui";
 import { t, type MessageKey } from "../i18n";
 
@@ -123,4 +125,171 @@ export function useBatches(query: BatchListQuery = {}) {
     queryFn: () => fetchBatchesPage(query),
     placeholderData: (prev) => prev,
   });
+}
+
+// ── ACH auto-reconcile (Batches CLAUDE.md, owner 2026-12-14) ──
+// Each company's ACH calendar, set once; DineroBook works out each
+// pull from the daily book, finds it in the bank and reconciles it.
+// Behind the store's `ach_auto_reconcile` switch: the reads answer
+// `enabled: false` while it is off.
+
+export type AchSchedule = components["schemas"]["AchSchedule"];
+export type AchSetup = components["schemas"]["AchSetupResponse"];
+export type AchScheduleBody = components["schemas"]["AchScheduleRequest"];
+export type AchPullRow = components["schemas"]["AchPullRow"];
+export type AchPulls = components["schemas"]["AchPullsResponse"];
+export type AchPullDetail = components["schemas"]["AchPullDetailResponse"];
+export type AchDayState = components["schemas"]["AchDayState"];
+export type AchDayStates = components["schemas"]["AchDayStatesResponse"];
+export type AchStatus = AchPullRow["status"];
+export type AchStream = AchSchedule["stream"];
+
+/** Pull status → Pill tone (UI-STANDARDS §3): on the books = accent,
+ *  a person decides = warning, missing = negative, not due = neutral. */
+export const ACH_STATUS_TONES: Record<AchStatus, PillTone> = {
+  reconciled: "accent",
+  accepted: "accent",
+  review: "warning",
+  changed: "warning",
+  not_seen: "negative",
+  waiting: "neutral",
+};
+
+const ACH_STATUS_KEYS: Record<AchStatus, MessageKey> = {
+  reconciled: "ach.statusReconciled",
+  accepted: "ach.statusAccepted",
+  review: "ach.statusReview",
+  changed: "ach.statusChanged",
+  not_seen: "ach.statusNotSeen",
+  waiting: "ach.statusWaiting",
+};
+
+export function achStatusLabel(status: AchStatus): string {
+  return t(ACH_STATUS_KEYS[status]);
+}
+
+const ACH_STREAM_KEYS: Record<AchStream, MessageKey> = {
+  transfers: "ach.streamTransfers",
+  money_orders: "ach.streamMoneyOrders",
+};
+
+export function achStreamLabel(stream: AchStream): string {
+  return t(ACH_STREAM_KEYS[stream]);
+}
+
+export const ACH_PART_KEYS: Record<string, MessageKey> = {
+  sends: "ach.partSends",
+  tax: "ach.partTax",
+  fees: "ach.partFees",
+  commission: "ach.partCommission",
+  debit_card: "ach.partDebitCard",
+  payouts: "ach.partPayouts",
+  bill_payment: "ach.partBillPayment",
+  top_up: "ach.partTopUp",
+  recharge: "ach.partRecharge",
+  mo_amount: "ach.partMoAmount",
+  mo_fees: "ach.partMoFees",
+  mo_charge: "ach.partMoCharge",
+};
+
+/** A daily book figure's name; an unknown key is shown as sent. */
+export function achPartLabel(key: string): string {
+  return Object.hasOwn(ACH_PART_KEYS, key) ? t(ACH_PART_KEYS[key]) : key;
+}
+
+const ACH_KEY = ["batches", "ach"] as const;
+
+export function useAchSetup() {
+  const identity = getCurrentIdentity();
+  return useQuery<AchSetup>({
+    enabled: identity?.store_id != null,
+    queryKey: [...ACH_KEY, "setup", identity?.store_id],
+    queryFn: () => api<AchSetup>("/api/v2/batches/ach/setup"),
+  });
+}
+
+export function useAchPulls() {
+  const identity = getCurrentIdentity();
+  return useQuery<AchPulls>({
+    enabled: identity?.store_id != null,
+    queryKey: [...ACH_KEY, "pulls", identity?.store_id],
+    queryFn: () => api<AchPulls>("/api/v2/batches/ach/pulls"),
+  });
+}
+
+export function useAchPull(scheduleId: number | null, scheduledOn: string | null) {
+  const identity = getCurrentIdentity();
+  return useQuery<AchPullDetail>({
+    enabled: identity?.store_id != null && scheduleId != null && !!scheduledOn,
+    queryKey: [...ACH_KEY, "pull", identity?.store_id, scheduleId, scheduledOn],
+    queryFn: () => api<AchPullDetail>(
+      `/api/v2/batches/ach/pull?schedule_id=${scheduleId}&scheduled_on=${scheduledOn}`),
+  });
+}
+
+/** The daily book's pill: each company's pull that takes `day`.
+ *  Reading only; `enabled` false skips the request (no batches.read). */
+export function useAchDay(day: string | undefined, enabled: boolean) {
+  const identity = getCurrentIdentity();
+  return useQuery<AchDayStates>({
+    enabled: enabled && identity?.store_id != null && !!day,
+    queryKey: [...ACH_KEY, "day", identity?.store_id, day],
+    queryFn: () => api<AchDayStates>(`/api/v2/batches/ach/day?day=${day}`),
+  });
+}
+
+export function saveAchSchedule(
+  scheduleId: number | null, body: AchScheduleBody,
+): Promise<{ schedule: AchSchedule }> {
+  return api<{ schedule: AchSchedule }>(
+    scheduleId == null ? "/api/v2/batches/ach/schedules"
+      : `/api/v2/batches/ach/schedules/${scheduleId}`,
+    { method: scheduleId == null ? "POST" : "PUT", json: body },
+  );
+}
+
+export function deleteAchSchedule(scheduleId: number): Promise<{ ok: boolean }> {
+  return api<{ ok: boolean }>(`/api/v2/batches/ach/schedules/${scheduleId}`,
+    { method: "DELETE" });
+}
+
+export function runAch(): Promise<components["schemas"]["AchRunResponse"]> {
+  return api("/api/v2/batches/ach/run", { method: "POST" });
+}
+
+export function acceptAchPull(body: {
+  schedule_id: number; scheduled_on: string; bank_transaction_id: number; note?: string;
+}): Promise<{ pull: AchPullRow }> {
+  return api<{ pull: AchPullRow }>("/api/v2/batches/ach/pull/accept",
+    { method: "POST", json: body });
+}
+
+export function unmatchAchPull(body: {
+  schedule_id: number; scheduled_on: string;
+}): Promise<{ pull: AchPullRow }> {
+  return api<{ pull: AchPullRow }>("/api/v2/batches/ach/pull/unmatch",
+    { method: "POST", json: body });
+}
+
+/** A sales day the company does not take ("-" in `pull_days`). */
+export const ACH_NOT_PULLED = "-";
+
+/** "Thu, Fri → Mon · Sat, Sun → Tue": the calendar in one line. */
+export function scheduleSummary(pullDays: string): string {
+  const groups = new Map<string, number[]>();
+  for (let i = 0; i < 7; i += 1) {
+    const c = pullDays[i];
+    if (!c || c === ACH_NOT_PULLED) continue;
+    groups.set(c, [...(groups.get(c) ?? []), i]);
+  }
+  return [...groups.entries()]
+    .map(([pull, days]) => `${days.map((d) => weekdayNameLong(d)).join(", ")} → ${weekdayNameLong(Number(pull))}`)
+    .join(" · ");
+}
+
+/** The day's pulls for the daily book pill (AchDayPill), fetched
+ *  once for the whole Services box; empty when the switch is off. */
+export function useAchDayStates(day: string | undefined, enabled: boolean): AchDayState[] {
+  const q = useAchDay(day, enabled && canDo("batches.read"));
+  return q.data?.enabled ? q.data.states : [];
 }

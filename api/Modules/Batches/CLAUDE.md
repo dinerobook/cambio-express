@@ -1,0 +1,73 @@
+# Batches — ACH batches and ACH auto-reconcile
+
+ACH batch CRUD and linked transfers live in `Services/batches.py`
+(invariant 9: `ACHBatch.transfers_total = Σ (send_amount +
+federal_tax)`; debit card and payout credits come off the company's
+NEXT batch, `credits_for_store`). This file covers the auto-reconcile
+added on top (owner, 2026-12-14; plan
+https://claude.ai/artifact/6LeANahYUnKZ8pA4TXec9N).
+
+## ACH auto-reconcile
+
+**Opt-in.** Per-store flag `ach_auto_reconcile` (declared off in
+`DEFAULT_FEATURE_FLAGS`, read with `opt_in_flag_enabled`). Off →
+every read answers `enabled: false`, every write 403 `ach_auto_off`,
+the sync hook does nothing, the bell item is hidden, the daily book
+pill shows nothing.
+
+**The daily book is never written.** Owner's hard rule: the daily
+book is read (`ach_auto.day_figures`, `msb_mt_summary` /
+`msb_mt_service` / the money order charge) and nothing else. No
+route, sync step or matcher here inserts, updates or deletes a daily
+book row, a line item, or a locked day; tests assert the day is
+byte-for-byte the same after a match, a locked day included.
+
+**Schedule** (`ACHSchedule`, `msb_ach_schedule`): one row per store,
+company and stream (`transfers` or `money_orders`: money orders come
+out in their own ACH; bill payments, top-ups and recharges are part
+of the transfer pull). `pull_days` is 7 characters, Monday first:
+the weekday digit (0 = Monday) of the bank day that takes that sales
+day, or `-` for not taken. A pull day falling on a Federal Reserve
+holiday moves to the next bank day (`Services/ach_calendar.py`, pure
+functions, no table). `parts` are the daily book figures the pull is
+made of (`ach_auto.PARTS`, each signed); the default is the FULL
+amount (sends + tax + fees, less debit card and payouts, plus bill
+payments, top-ups, recharges) because commission comes back the next
+month. `tolerance` is the difference that still reconciles by itself.
+
+**Pulls** (`ACHPull`, `msb_ach_pull`): stored only once something
+happened (reconciled, accepted, review); `waiting`, `not_seen` and
+`changed` are worked out live. Expected = Σ parts of the covered days
+at the time of reading, so an edited day shows `changed` on a pull
+reconciled at the old figure (never silently re-matched).
+
+**Matching** (`run_store`, after every bank sync and on "Check the
+bank now"): candidates are debits in the window one bank day either
+side of the pull day, not dismissed, not booked to a daily line, with
+the schedule's bank words, untagged or tagged with this company's
+`mt_ach_<slug>`. Exactly one candidate equal within tolerance →
+reconciled: the bank row is tagged `mt_ach_<slug>` (non-posting,
+`post_to_daily=False`), an `ACHBatch` `ACH-<COMPANY>-<YYYYMMDD>[-MO]`
+is created as Cleared, and the row leaves To reconcile. Two equal
+candidates, or one off by more than the tolerance → `review` (the
+bell, `batches.ach_review`). A person may Accept another bank row
+(a note is required when the amounts differ) or Unmatch (the row is
+untagged unless a person tagged it, and remembered as a "no").
+Auto batches stay out of the debit card / payout credit chain.
+
+**Permissions.** Reads `batches.read`; every write `batches.update`.
+Every write route is audited (`audit_operator`, target type
+`ach_pull`); matches made by the sync are not audited one by one.
+
+**Not built (BACKLOG):** one bank debit split across several pulls,
+a bank account picker per schedule, a bank account shared by several
+stores.
+
+SPA: `frontend/src/components/AchAutoReconcile.tsx` (setup and pulls
+on the ACH batches page; `AchScheduleModal` is importable on its own)
+and `frontend/src/components/AchDayPill.tsx` (the pill on each company
+row of the daily book Services box: reading only).
+
+Tests: `tests/Modules/Batches/test_ach_auto.py`,
+`frontend/src/components/AchAutoReconcile.test.tsx`,
+`frontend/src/routes/EditDailyBook.achPill.test.tsx`.
