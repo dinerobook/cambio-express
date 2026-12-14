@@ -695,6 +695,21 @@ the owner's go-ahead):
       drawer, tax per tax level. (Card holder and age-check ID data
       stay unsaved on purpose.)
 
+## ACH auto-reconcile — left for later (owner, 2026-12-14)
+
+Built behind `ach_auto_reconcile` (`api/Modules/Batches/CLAUDE.md`).
+Not built yet:
+
+- **A bank account shared by several stores** (owner: "not now, but
+  for sure if needed eventually"): one company debit covering two
+  stores' pulls from one account.
+- **One debit split across pulls, or one pull in several debits**:
+  today a pull matches exactly one bank row.
+- **A bank account picker per schedule**: today every linked account
+  of the store is searched, narrowed by the bank words.
+- **A different formula per company beyond the ticks**: the ticks
+  cover the parts; a fixed fee per pull is not a part yet.
+
 ## Nice to have (post-launch)
 - [ ] **Universal product catalog follow-ups (shipped 2026-11-19 with
       the Modisoft price book import).** Price-book items saved before

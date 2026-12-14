@@ -52,6 +52,8 @@ import {
 import { BoxTabs, DailyBookTile, OpenStatusPill } from "./DailyBookTile";
 import { useOpenOfKind } from "./dailyBookOpen";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { AchDayPill } from "../components/AchDayPill";
+import { useAchDayStates, type AchDayState } from "../api/batches";
 import { t, tn, useT, type MessageKey } from "../i18n";
 
 // /app/daily/edit?date=YYYY-MM-DD — the per-day editor.
@@ -1209,6 +1211,8 @@ function ServicesWidget({
   const breakdown = useMTBreakdown(date || undefined);
 
   const [open, setOpen] = useState(false);
+  // ACH pill on each company row: reading only (AchDayPill).
+  const achStates = useAchDayStates(date || undefined, open);
   const [tab, setTab] = useState<ServicesTab>("transfer");
   // Local draft state, hydrated from the server payload. Keyed by
   // company name (and service) so re-ordering doesn't lose edits.
@@ -1469,6 +1473,7 @@ function ServicesWidget({
                               row={r}
                               draft={drafts.get(r.company) ?? emptyDraft()}
                               locked={locked}
+                              achStates={achStates}
                               onCellChange={(cell, value) => setCell(r.company, cell, value)}
                             />
                           ))}
@@ -1524,6 +1529,9 @@ function ServicesWidget({
                                 <td className={`${styles.mtTd} ${styles.mtTdStrong}`}>
                                   <span style={{ color: companyAccent(co) }}>•</span>{" "}
                                   {co}
+                                  {activeService === "money_order" && (
+                                    <AchDayPill states={achStates} company={co} stream="money_orders" />
+                                  )}
                                 </td>
                                 {activeService === "money_order" && (
                                   <MTCountInput
@@ -1654,11 +1662,12 @@ function ServicesWidget({
 }
 
 function MTEditableRow({
-  row, draft, locked, onCellChange,
+  row, draft, locked, achStates, onCellChange,
 }: {
   row: MTBreakdownRow;
   draft: MTRowDraft;
   locked: boolean;
+  achStates: AchDayState[];
   onCellChange: (cell: MTCell, value: number) => void;
 }) {
   const t = useT();
@@ -1668,6 +1677,7 @@ function MTEditableRow({
       <td className={`${styles.mtTd} ${styles.mtTdStrong} ${styles.mtCompany}`}>
         <span style={{ color: companyAccent(row.company) }}>•</span>{" "}
         {row.company}
+        <AchDayPill states={achStates} company={row.company} stream="transfers" />
       </td>
       <MTCellInput
         value={draft.amount}

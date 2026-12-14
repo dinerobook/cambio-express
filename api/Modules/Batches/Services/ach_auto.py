@@ -1,0 +1,802 @@
+"""ACH auto-reconcile (owner, 2026-12-14).
+
+Each money transfer company pulls the store's money from the bank by
+ACH on its own calendar (Intermex on Monday for Thursday and Friday).
+The store sets that calendar up once per company and stream
+(``ACHSchedule``); DineroBook then works out each pull from the daily
+book, finds it in the bank feed and reconciles it:
+
+* **Read only on the daily book.** The expected pull is the covered
+  days' figures from the Services box (``msb_mt_summary`` /
+  ``msb_mt_service``). Nothing here writes a daily book row, ever
+  (owner: "make sure Dailybook is not touched").
+* **Links, never books.** Reconciling links the pull, its ``ACHBatch``
+  and the bank row, and tags the bank row "MT ACH: <company>", a tag
+  that books nothing. Only an untagged (or already "MT ACH" tagged)
+  bank row with no daily book line is ever a candidate, so the bank
+  tag can never move a daily book line either.
+* **Exact or a person.** A bank row equal to the expected pull (within
+  the allowed difference) reconciles by itself; anything else waits
+  for a person (``review``), who accepts it with a note or unmatches
+  it ("No" is remembered: ``rejected_bank_ids``).
+* **Opt-in.** Per-store flag ``ach_auto_reconcile`` (off by default,
+  never fails open). Off = every screen and number as before.
+
+See api/Modules/Batches/CLAUDE.md "ACH auto-reconcile". Writes stay
+with the caller's transaction (caller commits).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from typing import Iterable
+
+from sqlalchemy import or_
+from sqlalchemy.orm import Session
+
+from api.Core.Clock import store_local_today, utc_now
+from api.Modules.Batches.Models import ACHBatch, ACHPull, ACHSchedule
+from api.Modules.Batches.Services import ach_calendar as cal
+
+FEATURE_FLAG = "ach_auto_reconcile"
+
+TRANSFERS = "transfers"
+MONEY_ORDERS = "money_orders"
+STREAMS = (TRANSFERS, MONEY_ORDERS)
+
+RECONCILED = "reconciled"
+ACCEPTED = "accepted"
+REVIEW = "review"
+STORED_STATES = (RECONCILED, ACCEPTED, REVIEW)
+# Worked out live, never stored.
+WAITING = "waiting"
+NOT_SEEN = "not_seen"
+CHANGED = "changed"
+
+# How far back the matcher looks on each run, and how far the
+# Expected pulls list reaches.
+LOOKBACK_DAYS = 60
+LIST_BACK_DAYS = 35
+LIST_AHEAD_DAYS = 7
+
+
+@dataclass(frozen=True)
+class Part:
+    stream: str
+    sign: int
+
+
+# The daily book figures a pull can be made of. Sign: +1 the company
+# pulls it, -1 it comes off the pull. Order = the order shown.
+PARTS: dict[str, Part] = {
+    "sends":        Part(TRANSFERS, +1),
+    "tax":          Part(TRANSFERS, +1),
+    "fees":         Part(TRANSFERS, +1),
+    "commission":   Part(TRANSFERS, -1),
+    "debit_card":   Part(TRANSFERS, -1),
+    "payouts":      Part(TRANSFERS, -1),
+    "bill_payment": Part(TRANSFERS, +1),
+    "top_up":       Part(TRANSFERS, +1),
+    "recharge":     Part(TRANSFERS, +1),
+    "mo_amount":    Part(MONEY_ORDERS, +1),
+    "mo_fees":      Part(MONEY_ORDERS, +1),
+    "mo_charge":    Part(MONEY_ORDERS, +1),
+}
+
+# Owner, 2026-12-14: reconcile on the full amount (sends + tax + the
+# full fee; the commission comes back at the start of next month);
+# debit card and payouts as the company's report shows them, which the
+# cashier types on the daily book row; bill payments go with the
+# transfers; money orders are their own ACH (face value plus the
+# company's charge per order). Every tick can be changed per company.
+DEFAULT_PARTS: dict[str, tuple[str, ...]] = {
+    TRANSFERS: ("sends", "tax", "fees", "debit_card", "payouts",
+                "bill_payment", "top_up", "recharge"),
+    MONEY_ORDERS: ("mo_amount", "mo_charge"),
+}
+
+
+class AchError(ValueError):
+    """A refused request; ``code`` goes to the client."""
+
+    def __init__(self, code: str, message: str = "") -> None:
+        super().__init__(message or code)
+        self.code = code
+
+
+# ── Switch, slugs, parsing ─────────────────────────────────
+
+
+def enabled(db: Session, store_id: int) -> bool:
+    from api.Modules.Billing.Services.feature_flags import opt_in_flag_enabled
+
+    return opt_in_flag_enabled(db, store_id, FEATURE_FLAG)
+
+
+def ach_tag_for(company: str) -> str:
+    """The bank tag ("MT ACH: <company>") for a company. The three
+    shipped companies keep their historical slugs."""
+    import re
+
+    base = re.sub(r"[^a-z0-9]+", "_", (company or "").lower()).strip("_")
+    return f"mt_ach_{base or 'company'}"[:60]
+
+
+def parse_parts(raw: str | None) -> list[str]:
+    return [p for p in (raw or "").split(",") if p in PARTS]
+
+
+def clean_parts(stream: str, parts: Iterable[str]) -> str:
+    """A schedule's parts as stored: known, of its stream, no repeats,
+    in ``PARTS`` order. An unknown or other-stream part is refused."""
+    wanted = list(parts)
+    bad = [p for p in wanted if p not in PARTS or PARTS[p].stream != stream]
+    if bad:
+        raise AchError("bad_parts", f"Unknown parts for {stream}: {', '.join(bad)}")
+    if not wanted:
+        raise AchError("no_parts", "Pick at least one figure the pull is made of.")
+    return ",".join(p for p in PARTS if p in set(wanted))
+
+
+def _iso_days(days: Iterable[date]) -> str:
+    return ",".join(d.isoformat() for d in days)
+
+
+def parse_days(raw: str | None) -> list[date]:
+    out = []
+    for s in (raw or "").split(","):
+        try:
+            out.append(date.fromisoformat(s))
+        except ValueError:
+            continue
+    return out
+
+
+def _rejected(pull: ACHPull | None) -> set[int]:
+    if pull is None:
+        return set()
+    return {int(x) for x in (pull.rejected_bank_ids or "").split(",") if x.isdigit()}
+
+
+# ── Daily book (read only) ─────────────────────────────────
+
+
+@dataclass
+class DayFigures:
+    day: date
+    has_book: bool
+    parts: dict[str, int] = field(default_factory=dict)
+
+    def total(self, parts: Iterable[str]) -> int:
+        return sum(PARTS[p].sign * self.parts.get(p, 0) for p in parts)
+
+
+def day_figures(
+    db: Session, store_id: int, company: str, days: list[date],
+) -> list[DayFigures]:
+    """Each covered day's figures for one company, straight from the
+    daily book's Services box. READ ONLY."""
+    from api.Modules.DailyBook.Models import (
+        DailyReport, MoneyServiceSummary, MoneyTransferSummary,
+    )
+    from api.Modules.Tenancy.Models import Store
+    from api.Modules.Transfers.Services.companies import (
+        store_money_order_charges,
+    )
+
+    out = {d: DayFigures(day=d, has_book=False) for d in days}
+    if not days:
+        return []
+    name = (company or "").strip().lower()
+    for (d,) in (
+        db.query(DailyReport.report_date)
+          .filter(DailyReport.store_id == store_id,
+                  DailyReport.report_date.in_(days))
+    ):
+        out[d].has_book = True
+
+    def add(d: date, key: str, cents: object) -> None:
+        out[d].parts[key] = out[d].parts.get(key, 0) + int(cents or 0)  # type: ignore[call-overload]
+
+    for r in (
+        db.query(MoneyTransferSummary)
+          .filter(MoneyTransferSummary.store_id == store_id,
+                  MoneyTransferSummary.report_date.in_(days))
+    ):
+        if (r.company or "").strip().lower() != name:
+            continue
+        add(r.report_date, "sends", r.amount_cents)
+        add(r.report_date, "tax", r.federal_tax_cents)
+        add(r.report_date, "fees", r.fees_cents)
+        add(r.report_date, "commission", r.commission_cents)
+        add(r.report_date, "debit_card", r.debit_card_cents)
+        add(r.report_date, "payouts", r.payouts_cents)
+    store = db.get(Store, store_id)
+    charge = store_money_order_charges(store).get(name, 0.0)
+    for s in (
+        db.query(MoneyServiceSummary)
+          .filter(MoneyServiceSummary.store_id == store_id,
+                  MoneyServiceSummary.report_date.in_(days))
+    ):
+        if (s.company or "").strip().lower() != name:
+            continue
+        if s.service == "money_order":
+            add(s.report_date, "mo_amount", s.amount_cents)
+            add(s.report_date, "mo_fees", s.fees_cents)
+            add(s.report_date, "mo_charge",
+                round(int(s.item_count or 0) * charge * 100))
+        elif s.service in ("bill_payment", "top_up", "recharge"):
+            add(s.report_date, str(s.service),
+                int(s.amount_cents or 0) + int(s.fees_cents or 0))
+    return [out[d] for d in days]
+
+
+def expected_cents(figs: list[DayFigures], parts: list[str]) -> int:
+    return sum(f.total(parts) for f in figs)
+
+
+# ── Bank rows ──────────────────────────────────────────────
+
+
+def _taken_bank_ids(db: Session, store_id: int) -> set[int]:
+    return {
+        int(t) for (t,) in
+        db.query(ACHPull.bank_transaction_id)
+          .filter(ACHPull.store_id == store_id,
+                  ACHPull.bank_transaction_id.isnot(None))
+    }
+
+
+def candidates(
+    db: Session, sched: ACHSchedule, first: date, last: date,
+    *, exclude: set[int], words: bool = True,
+) -> list:
+    """Bank debits that could be this company's pull: on the store's
+    accounts, posted ``first``..``last``, not dismissed or void, with
+    no daily book line and either untagged or tagged "MT ACH" for this
+    company, carrying the company's bank words (``words=False`` drops
+    that test, for a person picking a row by hand)."""
+    from api.Modules.BankSync.Models import BankTransaction
+
+    tag = ach_tag_for(sched.company)
+    rows = (
+        db.query(BankTransaction)
+          .filter(
+              BankTransaction.store_id == sched.store_id,
+              BankTransaction.amount_cents < 0,
+              BankTransaction.posted_at >= datetime.combine(first, datetime.min.time()),
+              BankTransaction.posted_at <= datetime.combine(last, datetime.max.time()),
+              BankTransaction.dismissed_at.is_(None),
+              or_(BankTransaction.status.is_(None), BankTransaction.status != "void"),
+              BankTransaction.daily_line_item_id.is_(None),
+              or_(BankTransaction.category_slug.is_(None),
+                  BankTransaction.category_slug == "",
+                  BankTransaction.category_slug == tag),
+          )
+          .order_by(BankTransaction.posted_at, BankTransaction.id)
+          .all()
+    )
+    needle = (sched.bank_words or sched.company or "").strip().lower()
+    return [
+        r for r in rows
+        if int(r.id) not in exclude
+        and (not words or not needle or needle in (r.description or "").lower())
+    ]
+
+
+# ── Writing a pull ─────────────────────────────────────────
+
+
+def _unique_ref(db: Session, store_id: int, base: str) -> str:
+    ref, n = base[:60], 2
+    while db.query(ACHBatch.id).filter_by(store_id=store_id, batch_ref=ref).first():
+        ref = f"{base[:56]}-{n}"
+        n += 1
+    return ref
+
+
+def _ensure_batch(db: Session, pull: ACHPull, txn, *, cleared: bool) -> ACHBatch:
+    from api.Modules.BankSync.Services.categorize import bank_date_for
+
+    batch = (
+        db.query(ACHBatch).filter_by(id=pull.batch_id, store_id=pull.store_id).first()
+        if pull.batch_id else None
+    )
+    if batch is None:
+        suffix = "-MO" if pull.stream == MONEY_ORDERS else ""
+        base = (f"ACH-{(pull.company or '').upper().replace(' ', '')[:30]}"
+                f"-{pull.scheduled_on:%Y%m%d}{suffix}")
+        batch = ACHBatch(
+            store_id=pull.store_id, company=(pull.company or "")[:30],
+            batch_ref=_unique_ref(db, int(pull.store_id), base),
+        )
+        db.add(batch)
+    days = parse_days(pull.covered_days)
+    batch.ach_date = bank_date_for(txn)
+    batch.ach_amount_cents = abs(int(txn.amount_cents or 0))
+    batch.transfer_dates = (
+        f"{days[0].isoformat()}..{days[-1].isoformat()}" if days else ""
+    )
+    batch.status = "Cleared" if cleared else "Pending"
+    batch.reconciled = cleared
+    db.flush()
+    pull.batch_id = batch.id
+    return batch
+
+
+def _tag(db: Session, pull: ACHPull, txn) -> None:
+    """Put "MT ACH: <company>" on the bank row (a tag that books
+    nothing). A row already carrying it is left as it is."""
+    from api.Modules.BankSync.Services.categorize import categorize_transaction
+
+    tag = ach_tag_for(pull.company)
+    if (txn.category_slug or "") == tag:
+        return
+    categorize_transaction(db, txn, tag, post_to_daily=False, match=False)
+    pull.bank_tag_set = True
+
+
+def _pull_row(
+    db: Session, sched: ACHSchedule, scheduled_on: date,
+    existing: ACHPull | None,
+) -> ACHPull:
+    if existing is not None:
+        return existing
+    pull = ACHPull(
+        store_id=sched.store_id, company=sched.company, stream=sched.stream,
+        scheduled_on=scheduled_on, covered_days="", expected_cents=0,
+        bank_tag_set=False, state=REVIEW, method="auto", note="",
+        rejected_bank_ids="",
+    )
+    db.add(pull)
+    return pull
+
+
+def _link(
+    db: Session, sched: ACHSchedule, scheduled_on: date, days: list[date],
+    expected: int, txn, *, existing: ACHPull | None, state: str,
+    method: str, user_id: int | None = None, note: str = "",
+) -> ACHPull:
+    pull = _pull_row(db, sched, scheduled_on, existing)
+    pull.covered_days = _iso_days(days)
+    pull.expected_cents = expected
+    pull.bank_transaction_id = int(txn.id)
+    pull.state = state
+    pull.method = method
+    pull.note = note[:255]
+    pull.matched_at = utc_now()
+    pull.matched_by = user_id
+    done = state in (RECONCILED, ACCEPTED)
+    if done:
+        _tag(db, pull, txn)
+    _ensure_batch(db, pull, txn, cleared=done)
+    db.flush()
+    return pull
+
+
+# ── The matcher ────────────────────────────────────────────
+
+
+@dataclass
+class RunResult:
+    reconciled: int = 0
+    review: int = 0
+
+
+@dataclass
+class _Todo:
+    sched: ACHSchedule
+    scheduled_on: date
+    days: list[date]
+    expected: int
+    first: date
+    last: date
+    existing: ACHPull | None
+
+
+def _schedules(db: Session, store_id: int, *, active_only: bool = True) -> list[ACHSchedule]:
+    q = db.query(ACHSchedule).filter(ACHSchedule.store_id == store_id)
+    if active_only:
+        q = q.filter(ACHSchedule.active.is_(True))
+    return q.order_by(ACHSchedule.company, ACHSchedule.stream).all()
+
+
+def _pulls_by_key(db: Session, store_id: int) -> dict[tuple[str, str, date], ACHPull]:
+    return {
+        ((p.company or "").lower(), p.stream, p.scheduled_on): p
+        for p in db.query(ACHPull).filter(ACHPull.store_id == store_id)
+    }
+
+
+def run_store(db: Session, store_id: int, today: date | None = None) -> RunResult:
+    """Match every due pull of the store against the bank feed.
+    Exact matches first, across every company and stream, so a row
+    that is exactly one pull is never offered as another's near miss.
+    Idempotent; a linked pull is never touched again. Caller commits."""
+    result = RunResult()
+    if not enabled(db, store_id):
+        return result
+    today = today or store_local_today(db, store_id)
+    existing = _pulls_by_key(db, store_id)
+    taken = _taken_bank_ids(db, store_id)
+    todo: list[_Todo] = []
+    for s in _schedules(db, store_id):
+        parts = parse_parts(s.parts)
+        lo = max(s.starts_on, today - timedelta(days=LOOKBACK_DAYS))
+        for p in cal.scheduled_pulls(s.pull_days, s.starts_on, lo, today + timedelta(days=1)):
+            _bank_day, first, last = cal.bank_window(p)
+            if first > today:
+                continue
+            pull = existing.get(((s.company or "").lower(), s.stream, p))
+            if pull is not None and pull.bank_transaction_id is not None:
+                continue
+            days = cal.covered_days(s.pull_days, p, s.starts_on)
+            expected = expected_cents(day_figures(db, store_id, s.company, days), parts)
+            if expected <= 0:
+                continue
+            todo.append(_Todo(s, p, days, expected, first, last, pull))
+
+    left: list[tuple[_Todo, list]] = []
+    for t in todo:
+        tol = int(t.sched.tolerance_cents or 0)
+        cands = candidates(db, t.sched, t.first, t.last,
+                           exclude=taken | _rejected(t.existing))
+        exact = [c for c in cands
+                 if abs(abs(int(c.amount_cents)) - t.expected) <= tol]
+        if len(exact) == 1:
+            _link(db, t.sched, t.scheduled_on, t.days, t.expected, exact[0],
+                  existing=t.existing, state=RECONCILED, method="auto")
+            taken.add(int(exact[0].id))
+            result.reconciled += 1
+        else:
+            left.append((t, exact))
+
+    for t, exact in left:
+        cands = candidates(db, t.sched, t.first, t.last,
+                           exclude=taken | _rejected(t.existing))
+        if not cands:
+            continue
+        if len(exact) > 1:
+            # Several rows are exactly this pull: a person picks.
+            pull = _pull_row(db, t.sched, t.scheduled_on, t.existing)
+            pull.covered_days = _iso_days(t.days)
+            pull.expected_cents = t.expected
+            pull.state = REVIEW
+            result.review += 1
+            continue
+        best = min(cands, key=lambda c: abs(abs(int(c.amount_cents)) - t.expected))
+        _link(db, t.sched, t.scheduled_on, t.days, t.expected, best,
+              existing=t.existing, state=REVIEW, method="auto")
+        taken.add(int(best.id))
+        result.review += 1
+    db.flush()
+    return result
+
+
+def run_after_sync(db: Session, store_id: int) -> None:
+    """The bank sync's hook: match when the store has the switch on.
+    A fault never fails the sync (the caller rolls back and logs)."""
+    if enabled(db, store_id) and db.query(ACHSchedule.id).filter_by(store_id=store_id).first():
+        run_store(db, store_id)
+
+
+# ── Reading: the pulls list, one pull, one day ─────────────
+
+
+@dataclass
+class PullView:
+    schedule_id: int
+    company: str
+    stream: str
+    scheduled_on: date
+    bank_day: date
+    days: list[date]
+    expected_cents: int
+    status: str
+    pull: ACHPull | None = None
+    bank_amount_cents: int | None = None
+    bank_date: date | None = None
+    bank_description: str = ""
+    figures: list[DayFigures] = field(default_factory=list)
+
+    @property
+    def difference_cents(self) -> int | None:
+        if self.bank_amount_cents is None:
+            return None
+        return self.bank_amount_cents - self.expected_cents
+
+
+def _view(
+    db: Session, sched: ACHSchedule, scheduled_on: date, today: date,
+    pull: ACHPull | None, *, txns: dict[int, object] | None = None,
+) -> PullView | None:
+    from api.Modules.BankSync.Models import BankTransaction
+    from api.Modules.BankSync.Services.categorize import bank_date_for
+
+    days = (parse_days(pull.covered_days) if pull is not None and pull.covered_days
+            else cal.covered_days(sched.pull_days, scheduled_on, sched.starts_on))
+    figs = day_figures(db, int(sched.store_id), sched.company, days)
+    expected = expected_cents(figs, parse_parts(sched.parts))
+    bank_day, _first, last = cal.bank_window(scheduled_on)
+    view = PullView(
+        schedule_id=int(sched.id), company=sched.company, stream=sched.stream,
+        scheduled_on=scheduled_on, bank_day=bank_day, days=days,
+        expected_cents=expected, status=WAITING, pull=pull, figures=figs,
+    )
+    txn = None
+    if pull is not None and pull.bank_transaction_id:
+        txn = (txns or {}).get(int(pull.bank_transaction_id)) or db.get(
+            BankTransaction, int(pull.bank_transaction_id))
+    if txn is not None:
+        view.bank_amount_cents = abs(int(txn.amount_cents or 0))  # type: ignore[attr-defined]
+        view.bank_date = bank_date_for(txn)  # type: ignore[arg-type]
+        view.bank_description = str(txn.description or "")  # type: ignore[attr-defined]
+    if pull is not None:
+        if pull.state in (RECONCILED, ACCEPTED) and expected != int(pull.expected_cents or 0):
+            view.status = CHANGED
+        else:
+            view.status = pull.state
+        return view
+    if expected <= 0:
+        return None
+    view.status = NOT_SEEN if today > last else WAITING
+    return view
+
+
+def list_pulls(db: Session, store_id: int, today: date | None = None) -> list[PullView]:
+    """The Expected pulls list: every scheduled pull from
+    ``LIST_BACK_DAYS`` ago to ``LIST_AHEAD_DAYS`` ahead, plus any older
+    pull still waiting for a person; newest first."""
+    from api.Modules.BankSync.Models import BankTransaction
+
+    today = today or store_local_today(db, store_id)
+    pulls = _pulls_by_key(db, store_id)
+    ids = [int(p.bank_transaction_id) for p in pulls.values() if p.bank_transaction_id]
+    txns = {int(t.id): t for t in db.query(BankTransaction).filter(
+        BankTransaction.id.in_(ids))} if ids else {}
+    out: list[PullView] = []
+    seen: set[tuple[str, str, date]] = set()
+    lo, hi = today - timedelta(days=LIST_BACK_DAYS), today + timedelta(days=LIST_AHEAD_DAYS)
+    for s in _schedules(db, store_id, active_only=False):
+        key_base = (s.company or "").lower()
+        dates = set(cal.scheduled_pulls(s.pull_days, s.starts_on, lo, hi)) if s.active else set()
+        dates |= {d for (c, st, d), p in pulls.items()
+                  if c == key_base and st == s.stream
+                  and (d >= lo or p.state == REVIEW)}
+        for d in dates:
+            key = (key_base, s.stream, d)
+            seen.add(key)
+            v = _view(db, s, d, today, pulls.get(key), txns=txns)
+            if v is not None:
+                out.append(v)
+    out.sort(key=lambda v: (v.scheduled_on, v.company, v.stream), reverse=True)
+    return out
+
+
+def needs_person(views: Iterable[PullView]) -> list[PullView]:
+    return [v for v in views if v.status in (REVIEW, NOT_SEEN, CHANGED)]
+
+
+def find_schedule(db: Session, store_id: int, schedule_id: int) -> ACHSchedule:
+    s = db.query(ACHSchedule).filter_by(id=schedule_id, store_id=store_id).first()
+    if s is None:
+        raise AchError("not_found", "ACH schedule not found")
+    return s
+
+
+def _check_scheduled(sched: ACHSchedule, scheduled_on: date) -> list[date]:
+    days = cal.covered_days(sched.pull_days, scheduled_on, sched.starts_on)
+    if not days:
+        raise AchError("not_scheduled", "The company does not pull on that day.")
+    return days
+
+
+def pull_detail(
+    db: Session, store_id: int, schedule_id: int, scheduled_on: date,
+    today: date | None = None,
+) -> tuple[PullView, list]:
+    """One pull with its per-day figures, and the bank rows a person
+    may pick for it (the company's debits from three days before to a
+    week after its bank day, any description, not taken)."""
+    sched = find_schedule(db, store_id, schedule_id)
+    today = today or store_local_today(db, store_id)
+    pull = _pulls_by_key(db, store_id).get(
+        ((sched.company or "").lower(), sched.stream, scheduled_on))
+    if pull is None:
+        _check_scheduled(sched, scheduled_on)
+    view = _view(db, sched, scheduled_on, today, pull)
+    if view is None:
+        bank_day, _f, _l = cal.bank_window(scheduled_on)
+        days = cal.covered_days(sched.pull_days, scheduled_on, sched.starts_on)
+        view = PullView(
+            schedule_id=int(sched.id), company=sched.company, stream=sched.stream,
+            scheduled_on=scheduled_on, bank_day=bank_day, days=days,
+            expected_cents=0, status=WAITING,
+            figures=day_figures(db, store_id, sched.company, days),
+        )
+    exclude = (_taken_bank_ids(db, store_id) | _rejected(pull)) - (
+        {int(pull.bank_transaction_id)} if pull is not None and pull.bank_transaction_id else set())
+    cands = candidates(
+        db, sched, view.bank_day - timedelta(days=3), view.bank_day + timedelta(days=7),
+        exclude=exclude, words=False,
+    )
+    cands.sort(key=lambda c: abs(abs(int(c.amount_cents)) - view.expected_cents))
+    return view, cands[:20]
+
+
+def day_states(db: Session, store_id: int, day: date) -> list[PullView]:
+    """For the daily book's pill: the pull of each company and stream
+    that takes ``day``. Reading only."""
+    today = store_local_today(db, store_id)
+    pulls = _pulls_by_key(db, store_id)
+    out = []
+    for s in _schedules(db, store_id, active_only=False):
+        if day < s.starts_on:
+            continue
+        p = cal.scheduled_pull(s.pull_days, day)
+        stored = None
+        for (c, st, d), row in pulls.items():
+            if c == (s.company or "").lower() and st == s.stream and day in parse_days(row.covered_days):
+                stored, p = row, d
+                break
+        if p is None or (stored is None and not s.active):
+            continue
+        v = _view(db, s, p, today, stored)
+        if v is not None:
+            out.append(v)
+    return out
+
+
+# ── A person's actions ─────────────────────────────────────
+
+
+def accept(
+    db: Session, store_id: int, schedule_id: int, scheduled_on: date,
+    bank_transaction_id: int, *, note: str, user_id: int | None,
+) -> ACHPull:
+    """A person says this bank row IS the pull. Equal within the
+    allowed difference → reconciled; otherwise accepted, and a note
+    saying why is required. Moves no money."""
+    from api.Modules.BankSync.Models import BankTransaction
+
+    sched = find_schedule(db, store_id, schedule_id)
+    key = ((sched.company or "").lower(), sched.stream, scheduled_on)
+    pull = _pulls_by_key(db, store_id).get(key)
+    if pull is not None and pull.state in (RECONCILED, ACCEPTED):
+        raise AchError("already_reconciled", "This pull is already reconciled.")
+    days = parse_days(pull.covered_days) if pull is not None and pull.covered_days else _check_scheduled(sched, scheduled_on)
+    txn = db.get(BankTransaction, bank_transaction_id)
+    tag = ach_tag_for(sched.company)
+    if (
+        txn is None or int(txn.store_id) != store_id
+        or int(txn.amount_cents or 0) >= 0
+        or txn.dismissed_at is not None
+        or (txn.status or "") == "void"
+        or txn.daily_line_item_id is not None
+        or (txn.category_slug or "") not in ("", tag)
+    ):
+        raise AchError("bad_bank_row", "That bank row cannot be this pull.")
+    current = int(pull.bank_transaction_id) if pull is not None and pull.bank_transaction_id else None
+    if bank_transaction_id != current and bank_transaction_id in _taken_bank_ids(db, store_id):
+        raise AchError("bank_row_taken", "That bank row is already another pull.")
+    expected = expected_cents(day_figures(db, store_id, sched.company, days),
+                              parse_parts(sched.parts))
+    diff = abs(abs(int(txn.amount_cents)) - expected)
+    exact = diff <= int(sched.tolerance_cents or 0)
+    if not exact and not note.strip():
+        raise AchError("note_required", "Say why the amounts differ.")
+    if pull is not None and current is not None and current != bank_transaction_id:
+        _release(db, pull)
+    return _link(db, sched, scheduled_on, days, expected, txn, existing=pull,
+                 state=RECONCILED if exact else ACCEPTED, method="confirmed",
+                 user_id=user_id, note=note.strip())
+
+
+def _release(db: Session, pull: ACHPull) -> None:
+    """Take the bank row off a pull: DineroBook's own tag comes off,
+    the batch it made goes."""
+    from api.Modules.BankSync.Models import BankTransaction
+    from api.Modules.BankSync.Services.categorize import uncategorize_transaction
+
+    txn = db.get(BankTransaction, int(pull.bank_transaction_id)) if pull.bank_transaction_id else None
+    if (
+        txn is not None and pull.bank_tag_set
+        and (txn.category_slug or "") == ach_tag_for(pull.company)
+        and txn.daily_line_item_id is None and txn.dismissed_at is None
+    ):
+        uncategorize_transaction(db, txn)
+    if pull.batch_id:
+        batch = db.query(ACHBatch).filter_by(id=pull.batch_id, store_id=pull.store_id).first()
+        if batch is not None:
+            db.delete(batch)
+    pull.batch_id = None
+    pull.bank_transaction_id = None
+    pull.bank_tag_set = False
+
+
+def unmatch(
+    db: Session, store_id: int, schedule_id: int, scheduled_on: date,
+    *, user_id: int | None,
+) -> ACHPull:
+    """"Not this bank row": unlink it, remember the no, and leave the
+    pull for a person. Moves no money."""
+    sched = find_schedule(db, store_id, schedule_id)
+    pull = _pulls_by_key(db, store_id).get(
+        ((sched.company or "").lower(), sched.stream, scheduled_on))
+    if pull is None or pull.bank_transaction_id is None:
+        raise AchError("not_matched", "This pull has no bank row to unmatch.")
+    rejected = _rejected(pull) | {int(pull.bank_transaction_id)}
+    _release(db, pull)
+    pull.rejected_bank_ids = ",".join(str(i) for i in sorted(rejected))[-255:].lstrip(",")
+    pull.state = REVIEW
+    pull.method = "confirmed"
+    pull.note = ""
+    pull.matched_at = utc_now()
+    pull.matched_by = user_id
+    db.flush()
+    return pull
+
+
+# ── Schedules ──────────────────────────────────────────────
+
+
+def save_schedule(
+    db: Session, store_id: int, *, schedule_id: int | None, company: str,
+    stream: str, pull_days: str, bank_words: str, parts: list[str],
+    tolerance_cents: int, starts_on: date, active: bool,
+) -> ACHSchedule:
+    from api.Modules.Tenancy.Models import Store
+    from api.Modules.Transfers.Services.companies import store_mt_company_roster
+
+    if stream not in STREAMS:
+        raise AchError("bad_stream", "Unknown stream.")
+    if not cal.valid_pull_days(pull_days):
+        raise AchError("bad_pull_days", "Pick the bank day for at least one sales day.")
+    if tolerance_cents < 0:
+        raise AchError("bad_tolerance", "The allowed difference cannot be negative.")
+    roster = {n.strip().lower(): n for n, _on in store_mt_company_roster(db.get(Store, store_id))}
+    name = roster.get((company or "").strip().lower())
+    if name is None:
+        raise AchError("unknown_company", "That company is not on the store's list.")
+    clean = clean_parts(stream, parts)
+    clash = (
+        db.query(ACHSchedule)
+          .filter(ACHSchedule.store_id == store_id, ACHSchedule.stream == stream)
+          .all()
+    )
+    for c in clash:
+        if (c.company or "").lower() == name.lower() and c.id != schedule_id:
+            raise AchError("duplicate", "That company already has this ACH schedule.")
+    if schedule_id is not None:
+        row = find_schedule(db, store_id, schedule_id)
+    else:
+        row = ACHSchedule(store_id=store_id, created_at=utc_now())
+        db.add(row)
+    row.company = name
+    row.stream = stream
+    row.pull_days = pull_days
+    row.bank_words = (bank_words or "").strip()[:60]
+    row.parts = clean
+    row.tolerance_cents = int(tolerance_cents)
+    row.starts_on = starts_on
+    row.active = bool(active)
+    row.updated_at = utc_now()
+    db.flush()
+    return row
+
+
+def delete_schedule(db: Session, store_id: int, schedule_id: int) -> ACHSchedule:
+    """A schedule with reconciled pulls is switched off, never
+    deleted: the pulls and batches it made stay as they are."""
+    row = find_schedule(db, store_id, schedule_id)
+    has_pulls = any(
+        (company or "").lower() == (row.company or "").lower()
+        for (company,) in db.query(ACHPull.company).filter(
+            ACHPull.store_id == store_id, ACHPull.stream == row.stream,
+        )
+    )
+    if has_pulls:
+        raise AchError("in_use", "This schedule has pulls; switch it off instead.")
+    db.delete(row)
+    db.flush()
+    return row

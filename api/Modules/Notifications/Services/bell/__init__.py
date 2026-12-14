@@ -34,7 +34,7 @@ from sqlalchemy.orm import Session
 from api.Core.Clock import local_today, utc_now
 from api.Modules.Notifications.Models import BellDismissal
 from api.Modules.Notifications.Services.bell.sources import (
-    bank, check_cashing, daily_book, departments, return_checks,
+    bank, batches, check_cashing, daily_book, departments, return_checks,
     store_invites,
 )
 from api.Modules.Notifications.Services.bell.types import (
@@ -57,6 +57,7 @@ SOURCES: tuple[BellSource, ...] = (
     daily_book.UNLOCKED,
     daily_book.DUE_BACK,
     bank.TO_CHECK,
+    batches.ACH_REVIEW,
     return_checks.PENDING,
     check_cashing.CTR_DUE,
     departments.MISSING,

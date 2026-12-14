@@ -34,6 +34,11 @@ class BatchRow(BaseModel):
     card_credit_next: float = 0.0     # linked here, credited next
     payout_credit_next: float = 0.0
     card_credit_next_to: str = ""     # that batch; "" = still pending
+    # Made by the ACH auto-reconcile (Batches CLAUDE.md): its pull's
+    # state, "reconciled" / "accepted" / "review"; "" for a batch a
+    # person typed.
+    auto: bool = False
+    ach_state: str = ""
 
 
 class BatchListResponse(BaseModel):

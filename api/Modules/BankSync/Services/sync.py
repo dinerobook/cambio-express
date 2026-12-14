@@ -382,6 +382,15 @@ def sync_bank_transactions(
     except Exception:
         db.rollback()
         logger.exception("Bank matching after sync failed for store %s", store.id)
+    # Money transfer companies' ACH pulls (opt-in `ach_auto_reconcile`,
+    # Batches CLAUDE.md): same rule, a fault never fails the sync.
+    try:
+        from api.Modules.Batches.Services.ach_auto import run_after_sync
+        run_after_sync(db, store.id)
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("ACH auto-reconcile after sync failed for store %s", store.id)
     return new_rows, total, last_error
 
 

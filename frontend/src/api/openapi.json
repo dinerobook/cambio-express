@@ -210,6 +210,671 @@
         "title": "AccessRoleUpdateResponse",
         "type": "object"
       },
+      "AchAcceptRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "bank_transaction_id": {
+            "minimum": 1.0,
+            "title": "Bank Transaction Id",
+            "type": "integer"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Note",
+            "type": "string"
+          },
+          "schedule_id": {
+            "minimum": 1.0,
+            "title": "Schedule Id",
+            "type": "integer"
+          },
+          "scheduled_on": {
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "Scheduled On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schedule_id",
+          "scheduled_on",
+          "bank_transaction_id"
+        ],
+        "title": "AchAcceptRequest",
+        "type": "object"
+      },
+      "AchBankRow": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "amount",
+          "description"
+        ],
+        "title": "AchBankRow",
+        "type": "object"
+      },
+      "AchDay": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "has_book": {
+            "title": "Has Book",
+            "type": "boolean"
+          },
+          "parts": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Parts",
+            "type": "object"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "has_book",
+          "parts",
+          "total"
+        ],
+        "title": "AchDay",
+        "type": "object"
+      },
+      "AchDayState": {
+        "additionalProperties": false,
+        "properties": {
+          "bank_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Date"
+          },
+          "bank_day": {
+            "title": "Bank Day",
+            "type": "string"
+          },
+          "company": {
+            "title": "Company",
+            "type": "string"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          },
+          "schedule_id": {
+            "title": "Schedule Id",
+            "type": "integer"
+          },
+          "scheduled_on": {
+            "title": "Scheduled On",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "not_seen",
+              "review",
+              "reconciled",
+              "accepted",
+              "changed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stream": {
+            "enum": [
+              "transfers",
+              "money_orders"
+            ],
+            "title": "Stream",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company",
+          "stream",
+          "schedule_id",
+          "scheduled_on",
+          "bank_day",
+          "status"
+        ],
+        "title": "AchDayState",
+        "type": "object"
+      },
+      "AchDayStatesResponse": {
+        "additionalProperties": false,
+        "description": "The daily book's pill, one per company and stream that take\nthe day. Reading only.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "states": {
+            "items": {
+              "$ref": "#/components/schemas/AchDayState"
+            },
+            "title": "States",
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "states"
+        ],
+        "title": "AchDayStatesResponse",
+        "type": "object"
+      },
+      "AchPart": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "sign": {
+            "title": "Sign",
+            "type": "integer"
+          },
+          "stream": {
+            "enum": [
+              "transfers",
+              "money_orders"
+            ],
+            "title": "Stream",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "stream",
+          "sign"
+        ],
+        "title": "AchPart",
+        "type": "object"
+      },
+      "AchPullDetailResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/AchBankRow"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/AchDay"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "pull": {
+            "$ref": "#/components/schemas/AchPullRow"
+          }
+        },
+        "required": [
+          "pull",
+          "days",
+          "candidates"
+        ],
+        "title": "AchPullDetailResponse",
+        "type": "object"
+      },
+      "AchPullKey": {
+        "additionalProperties": false,
+        "properties": {
+          "schedule_id": {
+            "minimum": 1.0,
+            "title": "Schedule Id",
+            "type": "integer"
+          },
+          "scheduled_on": {
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "Scheduled On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schedule_id",
+          "scheduled_on"
+        ],
+        "title": "AchPullKey",
+        "type": "object"
+      },
+      "AchPullResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "pull": {
+            "$ref": "#/components/schemas/AchPullRow"
+          }
+        },
+        "required": [
+          "pull"
+        ],
+        "title": "AchPullResponse",
+        "type": "object"
+      },
+      "AchPullRow": {
+        "additionalProperties": false,
+        "properties": {
+          "bank_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Amount"
+          },
+          "bank_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Date"
+          },
+          "bank_day": {
+            "title": "Bank Day",
+            "type": "string"
+          },
+          "bank_description": {
+            "default": "",
+            "title": "Bank Description",
+            "type": "string"
+          },
+          "bank_transaction_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Transaction Id"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "company": {
+            "title": "Company",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "number"
+          },
+          "method": {
+            "default": "",
+            "title": "Method",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "reconciled_expected": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reconciled Expected"
+          },
+          "schedule_id": {
+            "title": "Schedule Id",
+            "type": "integer"
+          },
+          "scheduled_on": {
+            "title": "Scheduled On",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "not_seen",
+              "review",
+              "reconciled",
+              "accepted",
+              "changed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stream": {
+            "enum": [
+              "transfers",
+              "money_orders"
+            ],
+            "title": "Stream",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schedule_id",
+          "company",
+          "stream",
+          "scheduled_on",
+          "bank_day",
+          "days",
+          "expected",
+          "status"
+        ],
+        "title": "AchPullRow",
+        "type": "object"
+      },
+      "AchPullsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "pulls": {
+            "items": {
+              "$ref": "#/components/schemas/AchPullRow"
+            },
+            "title": "Pulls",
+            "type": "array"
+          },
+          "to_review": {
+            "title": "To Review",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "pulls",
+          "to_review"
+        ],
+        "title": "AchPullsResponse",
+        "type": "object"
+      },
+      "AchRunResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "reconciled": {
+            "title": "Reconciled",
+            "type": "integer"
+          },
+          "review": {
+            "title": "Review",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reconciled",
+          "review"
+        ],
+        "title": "AchRunResponse",
+        "type": "object"
+      },
+      "AchSchedule": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "bank_words": {
+            "title": "Bank Words",
+            "type": "string"
+          },
+          "company": {
+            "title": "Company",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "parts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "pull_days": {
+            "title": "Pull Days",
+            "type": "string"
+          },
+          "starts_on": {
+            "title": "Starts On",
+            "type": "string"
+          },
+          "stream": {
+            "enum": [
+              "transfers",
+              "money_orders"
+            ],
+            "title": "Stream",
+            "type": "string"
+          },
+          "tolerance": {
+            "title": "Tolerance",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "company",
+          "stream",
+          "pull_days",
+          "bank_words",
+          "parts",
+          "tolerance",
+          "starts_on",
+          "active"
+        ],
+        "title": "AchSchedule",
+        "type": "object"
+      },
+      "AchScheduleRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "bank_words": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Bank Words",
+            "type": "string"
+          },
+          "company": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Company",
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Parts",
+            "type": "array"
+          },
+          "pull_days": {
+            "maxLength": 7,
+            "minLength": 7,
+            "title": "Pull Days",
+            "type": "string"
+          },
+          "starts_on": {
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "Starts On",
+            "type": "string"
+          },
+          "stream": {
+            "default": "transfers",
+            "enum": [
+              "transfers",
+              "money_orders"
+            ],
+            "title": "Stream",
+            "type": "string"
+          },
+          "tolerance": {
+            "default": 0.0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Tolerance",
+            "type": "number"
+          }
+        },
+        "required": [
+          "company",
+          "pull_days",
+          "parts",
+          "starts_on"
+        ],
+        "title": "AchScheduleRequest",
+        "type": "object"
+      },
+      "AchScheduleResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "schedule": {
+            "$ref": "#/components/schemas/AchSchedule"
+          }
+        },
+        "required": [
+          "schedule"
+        ],
+        "title": "AchScheduleResponse",
+        "type": "object"
+      },
+      "AchSetupResponse": {
+        "additionalProperties": false,
+        "description": "Everything the one-time setup needs. ``enabled`` false = the\nstore does not have the switch on; nothing else is filled.",
+        "properties": {
+          "companies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Companies",
+            "type": "array"
+          },
+          "default_parts": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Default Parts",
+            "type": "object"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/AchPart"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "schedules": {
+            "items": {
+              "$ref": "#/components/schemas/AchSchedule"
+            },
+            "title": "Schedules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "companies",
+          "schedules",
+          "parts",
+          "default_parts"
+        ],
+        "title": "AchSetupResponse",
+        "type": "object"
+      },
       "AchVolumeResponse": {
         "additionalProperties": false,
         "properties": {
@@ -3169,6 +3834,16 @@
             "title": "Ach Date",
             "type": "string"
           },
+          "ach_state": {
+            "default": "",
+            "title": "Ach State",
+            "type": "string"
+          },
+          "auto": {
+            "default": false,
+            "title": "Auto",
+            "type": "boolean"
+          },
           "batch_ref": {
             "title": "Batch Ref",
             "type": "string"
@@ -3397,6 +4072,7 @@
               "daily_book.unlocked",
               "daily_book.due_back",
               "bank.to_check",
+              "batches.ach_review",
               "return_checks.pending",
               "check_cashing.ctr_due",
               "departments.missing",
@@ -38951,6 +39627,754 @@
           }
         },
         "summary": "Create Batch Route",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/batches/ach/day": {
+      "get": {
+        "description": "The daily book's pill: for each company and stream, the pull\nthat takes this day and where it stands. Reading only.",
+        "operationId": "day_route_batches_ach_day_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "maxLength": 10,
+              "minLength": 10,
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchDayStatesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Day Route",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/batches/ach/pull": {
+      "get": {
+        "description": "One pull: each covered day's figures and the bank rows a person\nmay pick for it.",
+        "operationId": "pull_route_batches_ach_pull_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Schedule Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scheduled_on",
+            "required": true,
+            "schema": {
+              "maxLength": 10,
+              "minLength": 10,
+              "title": "Scheduled On",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchPullDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pull Route",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/batches/ach/pull/accept": {
+      "post": {
+        "description": "This bank row IS the pull. A different amount needs a note.",
+        "operationId": "accept_route_batches_ach_pull_accept_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AchAcceptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchPullResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept Route",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/batches/ach/pull/unmatch": {
+      "post": {
+        "description": "Not this bank row: unlink it, take off DineroBook's own tag and\nthe batch it made, and never offer that row for this pull again.",
+        "operationId": "unmatch_route_batches_ach_pull_unmatch_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AchPullKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchPullResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unmatch Route",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/batches/ach/pulls": {
+      "get": {
+        "description": "Expected pulls: the last five weeks and the next week, plus\nany older pull still waiting for a person; newest first.",
+        "operationId": "pulls_route_batches_ach_pulls_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchPullsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pulls Route",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/batches/ach/run": {
+      "post": {
+        "description": "\"Check now\": match every due pull against the bank rows already\nsynced (the bank sync runs this by itself too).",
+        "operationId": "run_route_batches_ach_run_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchRunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Route",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/batches/ach/schedules": {
+      "post": {
+        "operationId": "create_schedule_route_batches_ach_schedules_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AchScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchScheduleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Schedule Route",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/batches/ach/schedules/{schedule_id}": {
+      "delete": {
+        "description": "Delete a calendar no pull was matched with yet; one with pulls\nis switched off instead (409 ``in_use``).",
+        "operationId": "delete_schedule_route_batches_ach_schedules__schedule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Schedule Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Schedule Route",
+        "tags": [
+          "batches"
+        ]
+      },
+      "put": {
+        "operationId": "update_schedule_route_batches_ach_schedules__schedule_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Schedule Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AchScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchScheduleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Schedule Route",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/batches/ach/setup": {
+      "get": {
+        "description": "The one-time setup: the store's companies, their ACH\ncalendars, and the figures a pull can be made of.",
+        "operationId": "setup_route_batches_ach_setup_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchSetupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Setup Route",
         "tags": [
           "batches"
         ]

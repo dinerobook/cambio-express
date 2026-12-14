@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from api.Core.Money import to_dollars
 from api.Core.Pagination import PaginationParams, paginate
-from api.Modules.Batches.Models import ACHBatch
+from api.Modules.Batches.Models import ACHBatch, ACHPull
 from api.Modules.Batches.Repositories import (
     batches_query,
     credit_totals_for_batch_refs,
@@ -92,12 +92,18 @@ class BatchSummary:
     transfers_total: float
     transfer_count: int
     credit: BatchCredit = BatchCredit()
+    # Set when the ACH auto-reconcile made this batch: its pull
+    # (state + the expected pull worked out from the daily book).
+    pull: ACHPull | None = None
 
     @property
     def expected_ach(self) -> float:
         """What this ACH should withdraw: the linked sends, less the
         debit card and payout credits from the company's previous
-        batch."""
+        batch. A batch the ACH auto-reconcile made expects its pull,
+        worked out from the daily book's covered days."""
+        if self.pull is not None:
+            return to_dollars(int(self.pull.expected_cents or 0))
         return round(
             self.transfers_total - to_dollars(self.credit.credit_cents), 2,
         )
@@ -139,6 +145,19 @@ def page_store_batches(
     )
 
 
+def _pulls_for(
+    db: Session, store_id: int, batch_ids: list[int],
+) -> dict[int, ACHPull]:
+    if not batch_ids:
+        return {}
+    return {
+        int(p.batch_id): p
+        for p in db.query(ACHPull).filter(
+            ACHPull.store_id == store_id, ACHPull.batch_id.in_(batch_ids),
+        )
+    }
+
+
 def _summaries(
     db: Session, store_id: int, rows: list[ACHBatch],
 ) -> list[BatchSummary]:
@@ -146,12 +165,14 @@ def _summaries(
     totals = sum_transfer_totals_for_batch_refs(db, store_id, refs)
     counts = transfer_count_by_batch_ref(db, store_id, refs)
     credits = credits_for_store(db, store_id)
+    pulls = _pulls_for(db, store_id, [int(r.id) for r in rows])
     return [
         BatchSummary(
             batch=r,
             transfers_total=totals.get(r.batch_ref, 0.0),
             transfer_count=counts.get(r.batch_ref, 0),
             credit=credits.get(r.id, BatchCredit()),
+            pull=pulls.get(int(r.id)),
         )
         for r in rows
     ]
@@ -170,4 +191,5 @@ def summarize_batch(
         transfers_total=totals.get(batch.batch_ref, 0.0),
         transfer_count=counts.get(batch.batch_ref, 0),
         credit=credits_for_store(db, store_id).get(batch.id, BatchCredit()),
+        pull=_pulls_for(db, store_id, [int(batch.id)]).get(int(batch.id)),
     )

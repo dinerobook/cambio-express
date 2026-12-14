@@ -64,6 +64,8 @@ def _row(s: BatchSummary) -> BatchRow:
         card_credit_next=to_dollars(s.credit.card_next_cents),
         payout_credit_next=to_dollars(s.credit.payout_next_cents),
         card_credit_next_to=s.credit.next_to,
+        auto=s.pull is not None,
+        ach_state=s.pull.state if s.pull is not None else "",
     )
 
 
