@@ -9,6 +9,10 @@ import {
 } from "../api/moneyServices";
 import { TRANSFER_CHOICES_KEY } from "../api/transfers";
 import {
+  achStreamLabel, scheduleSummary, useAchSetup, type AchSchedule,
+} from "../api/batches";
+import { AchScheduleModal } from "../components/AchAutoReconcile";
+import {
   Alert, AppLink, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState,
   Field, FormActions, InfoTip, Input, Loading, Modal, ModalActions,
   MoneyInput, Pill, RowActions, Section, SectionTitle, Select, Switch, useToast,
@@ -26,7 +30,9 @@ import styles from "./SettingsMoneyServices.module.css";
 // Store settings → Money services (/settings/money-services): every
 // MSB setting in one spot (owner, 2026-12-14). The cards:
 //   • Companies — one row per company; the row opens the company
-//     popup (on / off, what it handles, its money order charge), Add
+//     popup (on / off, what it handles, its money order charge, its
+//     agent number and, with ACH auto-reconcile on, its ACH schedule,
+//     which opens the ACH batches page's own popup), Add
 //     opens the same popup empty (UI-STANDARDS §2), Remove asks first.
 //     The popup saves the roster at once.
 //   • Transfers, Bank for money services and Returned checks — the
@@ -143,6 +149,14 @@ function CompaniesCard({ settings }: { settings: MoneyServicesSettings }) {
   const [removing, setRemoving] = useState<MTCompanyEntry | null>(null);
   const [busy, setBusy] = useState(false);
   const [removeErr, setRemoveErr] = useState<string | null>(null);
+  // The company's ACH schedule (ACH auto-reconcile, opt-in per store):
+  // shown in its popup to someone who may see batches; editing it
+  // opens the ACH batches page's own schedule popup in its place.
+  const ach = useAchSetup(canDo("batches.read"));
+  const achSetup = ach.data?.enabled ? ach.data : null;
+  const [achOpen, setAchOpen] = useState<
+    { company: string; schedule: AchSchedule | null } | null
+  >(null);
 
   async function onRemove() {
     if (!removing) return;
@@ -234,6 +248,10 @@ function CompaniesCard({ settings }: { settings: MoneyServicesSettings }) {
           companies={companies}
           name={open === "new" ? null : open}
           canEdit={canEdit}
+          achSchedules={achSetup && open !== "new"
+            ? achSetup.schedules.filter((x) => x.company.toLowerCase() === open.toLowerCase())
+            : null}
+          onOpenAch={(schedule) => { setAchOpen({ company: open, schedule }); setOpen(null); }}
           onClose={() => setOpen(null)}
           onSaved={async (next, name, added) => {
             await afterSave(next);
@@ -243,6 +261,15 @@ function CompaniesCard({ settings }: { settings: MoneyServicesSettings }) {
               tone: "success",
             });
           }}
+        />
+      )}
+
+      {achOpen && achSetup && (
+        <AchScheduleModal
+          setup={achSetup}
+          schedule={achOpen.schedule}
+          company={achOpen.company}
+          onClose={() => setAchOpen(null)}
         />
       )}
 
@@ -265,12 +292,17 @@ function CompaniesCard({ settings }: { settings: MoneyServicesSettings }) {
  *  whole roster with this company changed or added, so the server's
  *  one writer checks the list as a whole (names, duplicates, caps). */
 function CompanyModal({
-  companies, name, canEdit, onClose, onSaved,
+  companies, name, canEdit, achSchedules, onOpenAch, onClose, onSaved,
 }: {
   companies: MTCompanyEntry[];
   /** null = Add. */
   name: string | null;
   canEdit: boolean;
+  /** The company's ACH schedules; null hides the section (ACH
+   *  auto-reconcile off, no batches access, or a company being added). */
+  achSchedules: AchSchedule[] | null;
+  /** Open the ACH schedule popup (null = a new one) in this one's place. */
+  onOpenAch: (schedule: AchSchedule | null) => void;
   onClose: () => void;
   onSaved: (next: MoneyServicesSettings, name: string, added: boolean) => Promise<void>;
 }) {
@@ -398,6 +430,38 @@ function CompanyModal({
             </Field>
           )}
         </Section>
+
+        {achSchedules && (
+          <Section
+            title={<>{t("money.achTitle")}<InfoTip text={t("money.achTip")} /></>}
+            actions={achSchedules.length < 2 ? (
+              <Button tone="secondary" size="sm" perm="batches.update"
+                disabled={busy} onClick={() => onOpenAch(null)}>
+                {t("money.achAdd")}
+              </Button>
+            ) : undefined}
+          >
+            {achSchedules.length === 0 ? (
+              <p className={styles.hint}>{t("money.achNone")}</p>
+            ) : (
+              <ul className={styles.achList}>
+                {achSchedules.map((x) => (
+                  <li key={x.id}>
+                    <span>
+                      <strong>{achStreamLabel(x.stream)}</strong>{" "}
+                      <span className={styles.muted}>{scheduleSummary(x.pull_days)}</span>
+                    </span>
+                    {!x.active && <Pill tone="neutral">{t("ach.off")}</Pill>}
+                    <Button tone="ghost" size="sm" perm="batches.update"
+                      disabled={busy} onClick={() => onOpenAch(x)}>
+                      {t("ach.edit")}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        )}
 
         {err && <Alert tone="error">{err}</Alert>}
 

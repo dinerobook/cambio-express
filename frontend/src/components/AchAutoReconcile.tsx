@@ -119,17 +119,20 @@ function AchScheduleCard({ setup }: { setup: AchSetup }) {
 }
 
 export function AchScheduleModal({
-  setup, schedule, onClose,
+  setup, schedule, company: presetCompany, onClose,
 }: {
   setup: AchSetup;
   schedule: AchSchedule | null;
+  /** A new schedule's company, when it is opened from that company
+   *  (Store settings → Money services). */
+  company?: string;
   onClose: () => void;
 }) {
   const t = useT();
   const toast = useToast();
   const refresh = useRefreshAch();
   const firstCompany = setup.companies[0] ?? "";
-  const [company, setCompany] = useState(schedule?.company ?? firstCompany);
+  const [company, setCompany] = useState(schedule?.company ?? presetCompany ?? firstCompany);
   const [stream, setStream] = useState<AchStream>(schedule?.stream ?? "transfers");
   const [pullDays, setPullDays] = useState(schedule?.pull_days ?? "-------");
   const [words, setWords] = useState(schedule?.bank_words ?? "");

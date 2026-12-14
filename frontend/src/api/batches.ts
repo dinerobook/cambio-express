@@ -199,10 +199,12 @@ export function achPartLabel(key: string): string {
 
 const ACH_KEY = ["batches", "ach"] as const;
 
-export function useAchSetup() {
+/** `enabled` false skips the read (a page that shows ACH only to
+ *  someone with `batches.read`). */
+export function useAchSetup(enabled = true) {
   const identity = getCurrentIdentity();
   return useQuery<AchSetup>({
-    enabled: identity?.store_id != null,
+    enabled: enabled && identity?.store_id != null,
     queryKey: [...ACH_KEY, "setup", identity?.store_id],
     queryFn: () => api<AchSetup>("/api/v2/batches/ach/setup"),
   });

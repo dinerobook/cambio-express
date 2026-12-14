@@ -110,3 +110,24 @@
   color: var(--db-text-muted);
   font-size: 0.875rem;
 }
+
+/* A company's ACH schedules in its popup. */
+.achList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.achList li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.achList li > span:first-child {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
