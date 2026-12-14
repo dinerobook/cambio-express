@@ -59,9 +59,11 @@ def mt_company_rows(store: Any) -> list[MTCompanyEntry]:
     """The full roster (enabled and hidden) with every per-company
     setting, in roster order."""
     from api.Modules.Transfers.Services import (
-        store_company_services, store_money_order_charges,
+        store_company_agent_numbers, store_company_services,
+        store_money_order_charges,
         store_mt_company_money_orders, store_mt_company_roster,
     )
+    agents = store_company_agent_numbers(store)
     money_orders = store_mt_company_money_orders(store)
     charges = store_money_order_charges(store)
     services = store_company_services(store)
@@ -71,15 +73,95 @@ def mt_company_rows(store: Any) -> list[MTCompanyEntry]:
             money_orders=money_orders.get(name, True),
             money_order_charge=charges.get(name.lower(), 0.0),
             services=CompanyServices(**services.get(name, {})),
+            agent_number=agents.get(name.lower(), ""),
         )
         for name, enabled in store_mt_company_roster(store)
     ]
 
 
-def money_services_settings(db: Session, store: Any) -> MoneyServicesSettings:
+# Fields the Money services route writes itself (they are not
+# store-info fields, and the General tab never sends them).
+BANK_FIELDS: frozenset[str] = frozenset({
+    "msb_bank", "msb_bank_account_id", "return_check_fee_default",
+})
+
+
+def _connected_accounts(db: Session, store_id: int) -> list[Any]:
+    from api.Modules.BankSync.Models import StripeBankAccount
+    return (
+        db.query(StripeBankAccount)
+          .filter(
+              StripeBankAccount.store_id == store_id,
+              StripeBankAccount.disconnected_at.is_(None),
+          )
+          .order_by(StripeBankAccount.id)
+          .all()
+    )
+
+
+def apply_bank_settings(
+    db: Session, store: Any, fields: dict[str, Any], *, can_see_bank: bool,
+) -> None:
+    """Write the bank and returned check fields of a Money services
+    save. Raises ValueError (a 422) for an unknown bank, an account
+    that is not this store's, or an account picked by a caller who
+    may not see the store's bank; PermissionError for the last."""
+    from api.Modules.BankSync.Services.msb_banks import msb_bank_for_key
+    if "msb_bank" in fields:
+        key = str(fields["msb_bank"] or "").strip().lower()
+        if key and msb_bank_for_key(key) is None:
+            raise ValueError("Pick a bank from the list.")
+        store.msb_bank = key or None
+    if "msb_bank_account_id" in fields:
+        account_id = int(fields["msb_bank_account_id"] or 0)
+        if account_id:
+            if not can_see_bank:
+                raise PermissionError("bank_sync.read")
+            if account_id not in {
+                int(a.id) for a in _connected_accounts(db, int(store.id))
+            }:
+                raise ValueError("Pick one of the store's connected accounts.")
+        store.msb_bank_account_id = account_id or None
+    if "return_check_fee_default" in fields:
+        fee = round(float(fields["return_check_fee_default"] or 0), 2)
+        store.return_check_fee_default = fee or None
+
+
+def money_services_settings(
+    db: Session, store: Any, *, can_see_bank: bool = False,
+) -> MoneyServicesSettings:
+    from api.Modules.Admin.Requests.money_services import (
+        MsbBankAccountOption, MsbBankOption,
+    )
+    from api.Modules.BankSync.Services.msb_banks import (
+        MSB_BANKS, store_msb_bank,
+    )
     from api.Modules.Billing.Services.feature_flags import opt_in_flag_enabled
     from api.Modules.Transfers.Services import store_transfer_countries
+    accounts = _connected_accounts(db, int(store.id))
+    picked = store_msb_bank(store)
     return MoneyServicesSettings(
+        msb_bank=picked.key if picked else None,
+        msb_bank_account_id=(
+            int(store.msb_bank_account_id)
+            if store.msb_bank_account_id else None
+        ),
+        banks=[
+            MsbBankOption(
+                key=b.key, name=b.name, accounts=list(b.accounts),
+                rules=[r.substring for r in b.rules],
+            )
+            for b in MSB_BANKS.values()
+        ],
+        bank_accounts_connected=len(accounts),
+        bank_accounts=[
+            MsbBankAccountOption(
+                id=int(a.id), label=a.label, last4=a.last4 or "",
+            )
+            for a in accounts
+        ] if can_see_bank else [],
+        bank_accounts_visible=can_see_bank,
+        return_check_fee_default=float(store.return_check_fee_default or 0),
         mt_companies=mt_company_rows(store),
         transfer_countries=store_transfer_countries(store),
         federal_tax_rate=float(store.federal_tax_rate or 0),

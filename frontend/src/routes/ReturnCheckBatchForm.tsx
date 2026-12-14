@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  createReturnCheckBatch, type ReturnCheckBatchCheckBody,
+  createReturnCheckBatch, useReturnCheckDefaults, type ReturnCheckBatchCheckBody,
 } from "../api/returnChecks";
 import { apiErrorMessage } from "../lib/api";
 import { todayIso } from "../lib/datetime";
@@ -27,10 +27,10 @@ import { tn, useT } from "../i18n";
 
 type CheckDraft = Omit<ReturnCheckBatchCheckBody, "notes">;
 
-function emptyCheck(): CheckDraft {
+function emptyCheck(fee = 0): CheckDraft {
   return {
     customer_name: "", company_name: "", check_number: "", payer_bank: "",
-    routing_number: "", account_number: "", amount: 0, return_check_fee: 0,
+    routing_number: "", account_number: "", amount: 0, return_check_fee: fee,
   };
 }
 
@@ -50,7 +50,20 @@ export default function ReturnCheckBatchForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { dirty, markSaved } = useDirtyBaseline({ returnedOn, reference, notes, checks });
+  // The store's default fee (Store settings → Money services) fills
+  // every new check's fee. It counts as where the form starts, so it
+  // never reads as an unsaved change.
+  const defaults = useReturnCheckDefaults();
+  const defaultFee = defaults.data?.return_check_fee ?? 0;
+  const [seeded, setSeeded] = useState(false);
+  if (!seeded && !defaults.isLoading) {
+    setSeeded(true);
+    if (defaultFee > 0) {
+      setChecks((rows) => rows.map((r) => (r.return_check_fee ? r : { ...r, return_check_fee: defaultFee })));
+    }
+  }
+
+  const { dirty, markSaved } = useDirtyBaseline({ returnedOn, reference, notes, checks }, seeded);
   const guard = useUnsavedGuard(dirty && !busy, { message: t("returnCheck.batchUnsaved") });
 
   function setCheck<K extends keyof CheckDraft>(i: number, key: K, value: CheckDraft[K]) {
@@ -166,7 +179,7 @@ export default function ReturnCheckBatchForm() {
           <div className={styles.batchFooter}>
             <Button type="button" tone="secondary" size="sm"
               disabled={checks.length >= 50}
-              onClick={() => setChecks((rows) => [...rows, emptyCheck()])}>
+              onClick={() => setChecks((rows) => [...rows, emptyCheck(defaultFee)])}>
               {t("returnCheck.addCheckRow")}
             </Button>
             <span className={styles.statusMeta}>

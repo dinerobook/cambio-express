@@ -146,7 +146,10 @@ The tab shows only where the store has the money services module and
 is gated by its own box (`money_services`). A setting another page
 already owns (check cashing settings, bank rules, P&L categories, TV
 display) is linked from its "Also set up elsewhere" card, never copied
-onto the tab.
+onto the tab. A setting that only seeds another form (the default
+returned check fee) lives here and is a starting value there: the
+person can still change it, and it never counts as an unsaved change
+on the form it fills.
 
 **Every form that makes a login asks the same five fields** (owner,
 2026-12-06: "users jo ban rae Kahi per bhi sub ki form field same

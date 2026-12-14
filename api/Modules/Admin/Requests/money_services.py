@@ -5,6 +5,30 @@ from pydantic import BaseModel, ConfigDict, Field
 from api.Modules.Admin.Requests.store_info import MTCompanyEntry
 
 
+class MsbBankOption(BaseModel):
+    """A bank the store can pick for its money services
+    (``BankSync.Services.msb_banks``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    name: str
+    # What each account to connect is for; its length is how many.
+    accounts: list[str]
+    # The fee descriptions its built-in bank rules tag as bank charges.
+    rules: list[str]
+
+
+class MsbBankAccountOption(BaseModel):
+    """A connected bank account the MSB account can be picked from."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    label: str
+    last4: str
+
+
 class MoneyServicesSettings(BaseModel):
     """Everything the money services counter is set up with: the
     company roster (what each one handles, its money order charge),
@@ -23,6 +47,20 @@ class MoneyServicesSettings(BaseModel):
     receipt_logo_url: str = ""
     receipt_footer: str = ""
     receipt_tax_id: str = ""
+    # Bank for money services. None = no bank picked: the built-in
+    # rules every store had before the setting existed.
+    msb_bank: str | None = None
+    msb_bank_account_id: int | None = None
+    banks: list[MsbBankOption] = []
+    # How many of the store's bank accounts are connected now.
+    bank_accounts_connected: int = 0
+    # The connected accounts, listed only for a caller who may see the
+    # store's bank (``bank_sync.read``); the MSB account is picked
+    # from them.
+    bank_accounts: list[MsbBankAccountOption] = []
+    bank_accounts_visible: bool = False
+    # The fee a new returned check starts with; 0 = none.
+    return_check_fee_default: float = 0.0
 
 
 class MoneyServicesResponse(BaseModel):
@@ -45,3 +83,9 @@ class MoneyServicesUpdateRequest(BaseModel):
     receipt_logo_url: str | None = Field(None, max_length=500)
     receipt_footer: str | None = Field(None, max_length=500)
     receipt_tax_id: str | None = Field(None, max_length=40)
+    # "" clears the bank (back to no bank picked).
+    msb_bank: str | None = Field(None, max_length=40)
+    # 0 clears it. Setting one needs ``bank_sync.read``.
+    msb_bank_account_id: int | None = Field(None, ge=0)
+    # 0 clears it.
+    return_check_fee_default: float | None = Field(None, ge=0, le=1000)

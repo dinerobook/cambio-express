@@ -143,7 +143,13 @@ def apply_rules_to_uncategorized_row(
     if rule is not None:
         return _apply_rule(db, row, rule, allow_auto_post=allow_auto_post).tagged
 
-    builtin = match_builtin_bank_rule(row, account)
+    # The store's bank (Settings → Money services) decides which
+    # built-in rules apply; `db.get` reads it from the session's
+    # identity map after the first row.
+    from api.Modules.Tenancy.Models import Store
+    builtin = match_builtin_bank_rule(
+        row, account, db.get(Store, row.store_id),
+    )
     if builtin:
         categorize_transaction(
             db, row, builtin,

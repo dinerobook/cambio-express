@@ -15292,6 +15292,18 @@
         "additionalProperties": false,
         "description": "One money-transfer company on the store's roster. ``enabled``\nFalse hides it from the daily book + transfer form without\nlosing the name (historical MT-summary rows keep referencing\nit). Deep validation (dedupe, caps, no commas) lives in\n``Transfers.Services.encode_mt_companies``.",
         "properties": {
+          "agent_number": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Number"
+          },
           "enabled": {
             "default": true,
             "title": "Enabled",
@@ -15938,10 +15950,58 @@
         "additionalProperties": false,
         "description": "Everything the money services counter is set up with: the\ncompany roster (what each one handles, its money order charge),\nthe transfer form's countries, the federal remittance tax rate\nand the transfer receipt.",
         "properties": {
+          "bank_accounts": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MsbBankAccountOption"
+            },
+            "title": "Bank Accounts",
+            "type": "array"
+          },
+          "bank_accounts_connected": {
+            "default": 0,
+            "title": "Bank Accounts Connected",
+            "type": "integer"
+          },
+          "bank_accounts_visible": {
+            "default": false,
+            "title": "Bank Accounts Visible",
+            "type": "boolean"
+          },
+          "banks": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MsbBankOption"
+            },
+            "title": "Banks",
+            "type": "array"
+          },
           "federal_tax_rate": {
             "default": 0.01,
             "title": "Federal Tax Rate",
             "type": "number"
+          },
+          "msb_bank": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Msb Bank"
+          },
+          "msb_bank_account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Msb Bank Account Id"
           },
           "mt_companies": {
             "default": [],
@@ -15971,6 +16031,11 @@
             "title": "Receipt Tax Id",
             "type": "string"
           },
+          "return_check_fee_default": {
+            "default": 0.0,
+            "title": "Return Check Fee Default",
+            "type": "number"
+          },
           "transfer_countries": {
             "default": [],
             "items": {
@@ -15999,6 +16064,30 @@
               }
             ],
             "title": "Federal Tax Rate"
+          },
+          "msb_bank": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Msb Bank"
+          },
+          "msb_bank_account_id": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Msb Bank Account Id"
           },
           "mt_companies": {
             "anyOf": [
@@ -16049,6 +16138,19 @@
               }
             ],
             "title": "Receipt Tax Id"
+          },
+          "return_check_fee_default": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Check Fee Default"
           },
           "transfer_countries": {
             "anyOf": [
@@ -17204,6 +17306,67 @@
           "tax_forgiven_sales"
         ],
         "title": "MovementTaxRow",
+        "type": "object"
+      },
+      "MsbBankAccountOption": {
+        "additionalProperties": false,
+        "description": "A connected bank account the MSB account can be picked from.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last4": {
+            "title": "Last4",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "last4"
+        ],
+        "title": "MsbBankAccountOption",
+        "type": "object"
+      },
+      "MsbBankOption": {
+        "additionalProperties": false,
+        "description": "A bank the store can pick for its money services\n(``BankSync.Services.msb_banks``).",
+        "properties": {
+          "accounts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "accounts",
+          "rules"
+        ],
+        "title": "MsbBankOption",
         "type": "object"
       },
       "MyActivityResponse": {
@@ -21447,6 +21610,18 @@
           "returned_on"
         ],
         "title": "ReturnCheckBatchUpdateRequest",
+        "type": "object"
+      },
+      "ReturnCheckDefaultsResponse": {
+        "description": "What a new returned check starts with (Store settings \u2192 Money\nservices). ``return_check_fee`` 0 = no default.",
+        "properties": {
+          "return_check_fee": {
+            "default": 0.0,
+            "title": "Return Check Fee",
+            "type": "number"
+          }
+        },
+        "title": "ReturnCheckDefaultsResponse",
         "type": "object"
       },
       "ReturnCheckListResponse": {
@@ -56023,6 +56198,72 @@
           }
         },
         "summary": "Update Batch Route",
+        "tags": [
+          "return-checks"
+        ]
+      }
+    },
+    "/return-checks/defaults": {
+      "get": {
+        "description": "What the Add returned check form starts with: the store's\ndefault returned check fee (Store settings \u2192 Money services).",
+        "operationId": "defaults_route_return_checks_defaults_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnCheckDefaultsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Defaults Route",
         "tags": [
           "return-checks"
         ]

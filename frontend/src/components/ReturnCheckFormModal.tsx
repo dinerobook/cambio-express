@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { createReturnCheck, type ReturnCheckWriteBody } from "../api/returnChecks";
+import {
+  createReturnCheck, useReturnCheckDefaults, type ReturnCheckWriteBody,
+} from "../api/returnChecks";
 import { apiErrorMessage } from "../lib/api";
 import { Alert, Button, Modal, ModalActions, useToast } from "./ui";
 import { ReturnCheckFields } from "./ReturnCheckFields";
@@ -31,6 +33,16 @@ export function ReturnCheckFormModal({ batchId = null, onClose }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [field, setField] = useState<string | null>(null);
+
+  // The store's default fee (Store settings → Money services) fills
+  // the fee once it arrives, unless one was already typed.
+  const defaults = useReturnCheckDefaults();
+  const [seeded, setSeeded] = useState(false);
+  if (!seeded && defaults.data) {
+    setSeeded(true);
+    const fee = defaults.data.return_check_fee;
+    if (fee > 0 && !form.return_check_fee) setForm((f) => ({ ...f, return_check_fee: fee }));
+  }
 
   function set<K extends keyof ReturnCheckWriteBody>(key: K, value: ReturnCheckWriteBody[K]) {
     setForm((f) => ({ ...f, [key]: value }));

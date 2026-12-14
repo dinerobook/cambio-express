@@ -33,6 +33,12 @@ vi.mock("../api/account", async (orig) => ({
 }));
 
 const ALL_ON = { transfer: true, bill_payment: true, top_up: true, recharge: true };
+const BANKS = [
+  { key: "nizari", name: "Nizari Progressive Federal Credit Union",
+    accounts: ["Operating account", "MSB account"],
+    rules: ["REMOTE DEPOSIT FEE", "MSB MONTHLY FEE"] },
+  { key: "other", name: "Another bank", accounts: ["MSB account"], rules: [] },
+];
 
 function settings(
   mt_companies: Array<Partial<MTCompanyEntry> & { name: string }>,
@@ -46,6 +52,11 @@ function settings(
     federal_tax_rate: 0.01,
     receipt_enabled: false,
     receipt_logo_url: "", receipt_footer: "", receipt_tax_id: "",
+    msb_bank: null, msb_bank_account_id: null,
+    banks: BANKS,
+    bank_accounts_connected: 1,
+    bank_accounts: [], bank_accounts_visible: false,
+    return_check_fee_default: 0,
     ...extra,
   };
 }
@@ -302,8 +313,11 @@ describe("Money services → transfers", () => {
     await userEvent.click(screen.getByRole("button", { name: "Remove Guatemala" }));
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     await userEvent.click(save());
+    // The form's own fields only (the bank card is part of it); never
+    // the roster, which the company popup saves.
     await waitFor(() => expect(updateMoneyServices).toHaveBeenCalledWith({
       federal_tax_rate: 0.015, transfer_countries: ["Mexico", "Cuba"],
+      msb_bank: "", return_check_fee_default: 0,
     }));
   });
 
@@ -394,5 +408,106 @@ describe("Money services in Spanish", () => {
     await userEvent.click(screen.getAllByLabelText("Abrir Maxi")[0]);
     expect(within(dialog()).getByText("Lo que maneja")).toBeInTheDocument();
     expect(englishLeftovers(dialog(), ["money."])).toEqual([]);
+  });
+});
+
+describe("Money services → bank for money services", () => {
+  const save = () => userEvent.click(screen.getByRole("button", { name: "Save" }));
+  const bankBox = () => screen.getByRole("combobox", { name: "Bank" });
+
+  it("says the rules stay as they are while no bank is picked", () => {
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    expect(bankBox()).toHaveValue("");
+    expect(screen.getByText(/the bank charge rules stay as they are today/)).toBeInTheDocument();
+    expect(screen.queryByText(/Accounts to connect/)).toBeNull();
+  });
+
+  it("shows how many accounts Nizari needs, how many are connected and its rules", async () => {
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    await userEvent.selectOptions(bankBox(), "nizari");
+    expect(screen.getByText("Accounts to connect (2)")).toBeInTheDocument();
+    expect(screen.getByText("Operating account")).toBeInTheDocument();
+    expect(screen.getByText("1 of 2 connected")).toBeInTheDocument();
+    expect(screen.getByText("REMOTE DEPOSIT FEE")).toBeInTheDocument();
+    await userEvent.selectOptions(bankBox(), "other");
+    expect(screen.getByText("Accounts to connect (1)")).toBeInTheDocument();
+    expect(screen.getByText("1 of 1 connected")).toBeInTheDocument();
+    expect(screen.getByText(/None built in/)).toBeInTheDocument();
+  });
+
+  it("saves the bank and the default returned check fee, never the account it cannot see", async () => {
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    await userEvent.selectOptions(bankBox(), "nizari");
+    expect(screen.queryByRole("combobox", { name: "MSB account" })).toBeNull();
+    const fee = screen.getByRole("textbox", { name: "Default returned check fee" });
+    await userEvent.clear(fee);
+    await userEvent.type(fee, "25");
+    await save();
+    await waitFor(() => expect(updateMoneyServices).toHaveBeenCalled());
+    const body = updateMoneyServices.mock.calls[0][0];
+    expect(body.msb_bank).toBe("nizari");
+    expect(body.return_check_fee_default).toBe(25);
+    expect(body).not.toHaveProperty("msb_bank_account_id");
+  });
+
+  it("picks the MSB account from the connected ones for who may see the bank", async () => {
+    serve(settings([{ name: "Intermex" }], {
+      msb_bank: "nizari", bank_accounts_visible: true, bank_accounts_connected: 2,
+      bank_accounts: [
+        { id: 4, label: "••0210", last4: "0210" },
+        { id: 5, label: "MSB checking", last4: "0230" },
+      ],
+    }));
+    renderTab();
+    const account = screen.getByRole("combobox", { name: "MSB account" });
+    expect(screen.getByRole("option", { name: "MSB checking ••0230" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "••0210" })).toBeInTheDocument();
+    await userEvent.selectOptions(account, "5");
+    expect(screen.getByText("2 of 2 connected")).toBeInTheDocument();
+    await save();
+    await waitFor(() => expect(updateMoneyServices).toHaveBeenCalled());
+    expect(updateMoneyServices.mock.calls[0][0].msb_bank_account_id).toBe(5);
+  });
+
+  it("is read only for view-only", () => {
+    signIn(["money_services.read"]);
+    serve(settings([{ name: "Intermex" }], { msb_bank: "other" }));
+    renderTab();
+    expect(bankBox()).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Default returned check fee" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  });
+
+  it("asks before leaving with an unsaved bank", async () => {
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    await userEvent.selectOptions(bankBox(), "other");
+    expect(await screen.findByText("Unsaved changes")).toBeInTheDocument();
+  });
+
+  it("reads the bank card in Spanish", async () => {
+    setLanguage("es");
+    serve(settings([{ name: "Intermex" }], { msb_bank: "nizari" }));
+    renderTab();
+    expect(screen.getByText("Banco para servicios de dinero")).toBeInTheDocument();
+    expect(screen.getByText("Cuentas por conectar (2)")).toBeInTheDocument();
+    expect(screen.getByText("Cheques devueltos")).toBeInTheDocument();
+  });
+});
+
+describe("Money services → agent number", () => {
+  it("saves the company's agent number from its popup", async () => {
+    serve(settings([{ name: "Intermex", agent_number: "" }]));
+    renderTab();
+    await openCompany("Intermex");
+    const box = within(dialog()).getByRole("textbox", { name: "Agent number" });
+    await userEvent.type(box, "A-77");
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updateMoneyServices).toHaveBeenCalled());
+    const roster = updateMoneyServices.mock.calls[0][0].mt_companies;
+    expect(roster[0].agent_number).toBe("A-77");
   });
 });

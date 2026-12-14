@@ -15,6 +15,14 @@
   refuses it (`_refuse_locked_day`). Paybacks go through "Record
   return" only.
 
+## Default fee
+- A new returned check (Add popup, each check of a new batch) starts
+  with the store's default fee, Store settings → Money services
+  (`Store.return_check_fee_default`, NULL = $0 as before), read from
+  `GET /return-checks/defaults` (`return_checks.create`). Only a
+  starting value: the person can change it, the server never fills
+  it in, and a saved check keeps the fee it was saved with.
+
 ## Batches (`msb_return_check_batch`)
 - A batch is the checks the bank sent back together (one return
   notice): `returned_on`, the bank `reference`, notes. It holds no

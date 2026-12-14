@@ -5703,6 +5703,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/return-checks/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Defaults Route
+         * @description What the Add returned check form starts with: the store's
+         *     default returned check fee (Store settings → Money services).
+         */
+        get: operations["defaults_route_return_checks_defaults_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/return-checks/tracking": {
         parameters: {
             query?: never;
@@ -14117,6 +14138,8 @@ export interface components {
          *     ``Transfers.Services.encode_mt_companies``.
          */
         MTCompanyEntry: {
+            /** Agent Number */
+            agent_number?: string | null;
             /**
              * Enabled
              * @default true
@@ -14394,10 +14417,34 @@ export interface components {
          */
         MoneyServicesSettings: {
             /**
+             * Bank Accounts
+             * @default []
+             */
+            bank_accounts: components["schemas"]["MsbBankAccountOption"][];
+            /**
+             * Bank Accounts Connected
+             * @default 0
+             */
+            bank_accounts_connected: number;
+            /**
+             * Bank Accounts Visible
+             * @default false
+             */
+            bank_accounts_visible: boolean;
+            /**
+             * Banks
+             * @default []
+             */
+            banks: components["schemas"]["MsbBankOption"][];
+            /**
              * Federal Tax Rate
              * @default 0.01
              */
             federal_tax_rate: number;
+            /** Msb Bank */
+            msb_bank?: string | null;
+            /** Msb Bank Account Id */
+            msb_bank_account_id?: number | null;
             /**
              * Mt Companies
              * @default []
@@ -14424,6 +14471,11 @@ export interface components {
              */
             receipt_tax_id: string;
             /**
+             * Return Check Fee Default
+             * @default 0
+             */
+            return_check_fee_default: number;
+            /**
              * Transfer Countries
              * @default []
              */
@@ -14439,6 +14491,10 @@ export interface components {
         MoneyServicesUpdateRequest: {
             /** Federal Tax Rate */
             federal_tax_rate?: number | null;
+            /** Msb Bank */
+            msb_bank?: string | null;
+            /** Msb Bank Account Id */
+            msb_bank_account_id?: number | null;
             /** Mt Companies */
             mt_companies?: components["schemas"]["MTCompanyEntry"][] | null;
             /** Receipt Footer */
@@ -14447,6 +14503,8 @@ export interface components {
             receipt_logo_url?: string | null;
             /** Receipt Tax Id */
             receipt_tax_id?: string | null;
+            /** Return Check Fee Default */
+            return_check_fee_default?: number | null;
             /** Transfer Countries */
             transfer_countries?: string[] | null;
         };
@@ -15027,6 +15085,33 @@ export interface components {
             tax_level_id: string;
             /** Taxable Sales */
             taxable_sales: number;
+        };
+        /**
+         * MsbBankAccountOption
+         * @description A connected bank account the MSB account can be picked from.
+         */
+        MsbBankAccountOption: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Last4 */
+            last4: string;
+        };
+        /**
+         * MsbBankOption
+         * @description A bank the store can pick for its money services
+         *     (``BankSync.Services.msb_banks``).
+         */
+        MsbBankOption: {
+            /** Accounts */
+            accounts: string[];
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Rules */
+            rules: string[];
         };
         /**
          * MyActivityResponse
@@ -16820,6 +16905,18 @@ export interface components {
             reference: string;
             /** Returned On */
             returned_on: string;
+        };
+        /**
+         * ReturnCheckDefaultsResponse
+         * @description What a new returned check starts with (Store settings → Money
+         *     services). ``return_check_fee`` 0 = no default.
+         */
+        ReturnCheckDefaultsResponse: {
+            /**
+             * Return Check Fee
+             * @default 0
+             */
+            return_check_fee: number;
         };
         /**
          * ReturnCheckListResponse
@@ -32284,6 +32381,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    defaults_route_return_checks_defaults_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnCheckDefaultsResponse"];
                 };
             };
             /** @description Validation Error */

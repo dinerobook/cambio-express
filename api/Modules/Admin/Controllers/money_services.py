@@ -24,11 +24,15 @@ from api.Modules.Admin.Repositories import find_store
 from api.Modules.Admin.Requests.money_services import (
     MoneyServicesResponse, MoneyServicesUpdateRequest,
 )
-from api.Modules.Admin.Services.money_services import money_services_settings
+from api.Modules.Admin.Services.money_services import (
+    BANK_FIELDS, apply_bank_settings, money_services_settings,
+)
 from api.Modules.Admin.Services.store_info import update_store_info
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services import resolve_store_scope
-from api.Modules.Auth.Services.principal import require_permission
+from api.Modules.Auth.Services.principal import (
+    has_permission, require_permission,
+)
 
 router = APIRouter()
 
@@ -49,6 +53,12 @@ def _store_with_money_services(db: Session, claims: dict[str, Any]) -> Any:
     return store
 
 
+def _can_see_bank(claims: dict[str, Any]) -> bool:
+    """The connected accounts are the store's bank: listed, and
+    pickable as the MSB account, only for a caller who may see it."""
+    return has_permission(claims, "bank_sync", "read")
+
+
 @router.get("/money-services", response_model=MoneyServicesResponse)
 def get_money_services(
     db: Session = Depends(get_db),
@@ -57,7 +67,9 @@ def get_money_services(
     """The store's Money services settings."""
     store = _store_with_money_services(db, claims)
     require_permission(claims, "money_services", "read")
-    return MoneyServicesResponse(settings=money_services_settings(db, store))
+    return MoneyServicesResponse(settings=money_services_settings(
+        db, store, can_see_bank=_can_see_bank(claims),
+    ))
 
 
 @router.put("/money-services", response_model=MoneyServicesResponse)
@@ -72,9 +84,19 @@ def update_money_services(
     require_permission(claims, "money_services", "update")
     fields = body.model_dump(exclude_unset=True)
     fields = {k: v for k, v in fields.items() if v is not None}
+    bank = {k: v for k, v in fields.items() if k in BANK_FIELDS}
+    info = {k: v for k, v in fields.items() if k not in BANK_FIELDS}
     try:
-        update_store_info(db, store, fields)
+        apply_bank_settings(db, store, bank, can_see_bank=_can_see_bank(claims))
+        update_store_info(db, store, info)
+    except PermissionError:
+        db.rollback()
+        raise HTTPException(
+            status_code=403,
+            detail="You need Bank access to pick the MSB account.",
+        )
     except ValueError as exc:
+        db.rollback()
         raise HTTPException(status_code=422, detail=str(exc))
     if fields:
         from api.Core.Audit import audit_operator
@@ -87,4 +109,6 @@ def update_money_services(
             summary=f"changed: {', '.join(sorted(fields.keys()))}",
         )
     db.commit()
-    return MoneyServicesResponse(settings=money_services_settings(db, store))
+    return MoneyServicesResponse(settings=money_services_settings(
+        db, store, can_see_bank=_can_see_bank(claims),
+    ))

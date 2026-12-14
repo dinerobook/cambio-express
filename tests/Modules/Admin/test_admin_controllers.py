@@ -722,9 +722,9 @@ def test_put_store_info_saves_company_roster(client, test_store_id):
     assert resp.status_code == 200
     roster = resp.get_json()["store"]["mt_companies"]
     assert roster == [
-        {"name": "Intermex", "enabled": True,  "money_orders": True, "money_order_charge": 0.0, "services": {"transfer": True, "bill_payment": True, "top_up": True, "recharge": True}},
-        {"name": "Maxi",     "enabled": False, "money_orders": True, "money_order_charge": 0.0, "services": {"transfer": True, "bill_payment": True, "top_up": True, "recharge": True}},
-        {"name": "Sigue",    "enabled": True,  "money_orders": True, "money_order_charge": 0.0, "services": {"transfer": True, "bill_payment": True, "top_up": True, "recharge": True}},
+        {"name": "Intermex", "enabled": True,  "money_orders": True, "money_order_charge": 0.0, "services": {"transfer": True, "bill_payment": True, "top_up": True, "recharge": True}, "agent_number": ""},
+        {"name": "Maxi",     "enabled": False, "money_orders": True, "money_order_charge": 0.0, "services": {"transfer": True, "bill_payment": True, "top_up": True, "recharge": True}, "agent_number": ""},
+        {"name": "Sigue",    "enabled": True,  "money_orders": True, "money_order_charge": 0.0, "services": {"transfer": True, "bill_payment": True, "top_up": True, "recharge": True}, "agent_number": ""},
     ]
     # The active list (what the daily book + transfer form see)
     # excludes the toggled-off company.
@@ -752,7 +752,7 @@ def test_put_store_info_saves_money_order_switch(client, test_store_id):
     assert resp.status_code == 200
     assert resp.get_json()["store"]["mt_companies"][1] == {
         "name": "Maxi", "enabled": True, "money_orders": False,
-        "money_order_charge": 0.0, "services": {"transfer": True, "bill_payment": True, "top_up": True, "recharge": True},
+        "money_order_charge": 0.0, "services": {"transfer": True, "bill_payment": True, "top_up": True, "recharge": True}, "agent_number": "",
     }
     with db_session():
         store = db.session.get(Store, test_store_id)
