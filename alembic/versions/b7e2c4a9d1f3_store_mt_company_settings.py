@@ -10,7 +10,7 @@ seen until now. Nothing is backfilled.
 Idempotent add (survives a replay where the column already exists).
 
 Revision ID: b7e2c4a9d1f3
-Revises: a3d8f1c6e9b2
+Revises: b8e4c2a7d1f3
 Create Date: 2026-12-14 06:00:00.000000
 
 """
@@ -23,7 +23,7 @@ from sqlalchemy import inspect
 
 # revision identifiers, used by Alembic.
 revision: str = 'b7e2c4a9d1f3'
-down_revision: Union[str, None] = 'a3d8f1c6e9b2'
+down_revision: Union[str, None] = 'b8e4c2a7d1f3'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
