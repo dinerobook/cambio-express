@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -196,6 +196,29 @@ describe("TransferForm", () => {
     renderRoute(<TransferForm {...props()} />);
     expect(screen.getByLabelText("Company")).toHaveValue("Maxi");
     expect(screen.getByLabelText("Country")).toHaveValue("Guatemala");
+  });
+
+  it("offers only the companies that handle money transfers, keeping a saved one", () => {
+    // Settings → Money services → a company → What it handles: BillCo
+    // takes bill payments only, so a new transfer can't pick it; a
+    // transfer already saved with it keeps it (edits never rewrite it).
+    choices.mockReturnValue({
+      data: {
+        companies: ["Intermex", "BillCo"], transfer_companies: ["Intermex"],
+        countries: ["Mexico"], federal_tax_rate: 0.01,
+      },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    const { unmount } = renderRoute(
+      <TransferForm {...props({ initialValues: newTransferValues(), startOnStoreLists: true })} />,
+    );
+    const company = screen.getByLabelText("Company");
+    expect(within(company).queryByRole("option", { name: "BillCo" })).toBeNull();
+    expect(company).toHaveValue("Intermex");
+    unmount();
+
+    renderRoute(<TransferForm {...props({ initialValues: filled({ company: "BillCo" }) })} />);
+    expect(screen.getByLabelText("Company")).toHaveValue("BillCo");
   });
 
   it("saves, says so and opens the saved transfer", async () => {

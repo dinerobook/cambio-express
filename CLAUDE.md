@@ -224,6 +224,9 @@ files that count as part of a module are listed in `frontend/CLAUDE.md`.
   renders `<LoginFields>` (name, email required, phone, address,
   password) and the route checks `clean_new_login` (Auth INVARIANTS
   "Every new login has the same five fields").
+- ❌ Put an MSB setting anywhere but Store settings → Money services
+  (or copy one another page owns: link it from "Also set up
+  elsewhere"; UI-STANDARDS §2).
 - ❌ Ask for an address in one free-text box: a store's and a login's
   address is the US standard, line 1, line 2, city, state, ZIP
   (`<AddressFields>`, `api/Core/Address.py`; UI-STANDARDS §1).

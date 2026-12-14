@@ -132,6 +132,22 @@ employee (`EmployeeFormModal`), add returned check
 batch preset), staff logins, departments, bank rules, price book items,
 fuel grades, payroll entries, announcements, tickets.
 
+**A list of things that each have several settings shows summary
+rows, and the row opens a popup** (Money services → companies,
+2026-12-14): the table shows one row per thing with what matters at a
+glance (pills for what it handles, its status); clicking the row opens
+the popup with every setting, Add opens the same popup empty, and
+Remove sits in the row's `<RowActions>` behind a `<ConfirmDialog>`.
+Never a stack of switches per row inline in the table.
+
+**All MSB setup lives in Store settings → Money services** (owner,
+2026-12-14: "everything related to MSB setup stays in the same spot").
+The tab shows only where the store has the money services module and
+is gated by its own box (`money_services`). A setting another page
+already owns (check cashing settings, bank rules, P&L categories, TV
+display) is linked from its "Also set up elsewhere" card, never copied
+onto the tab.
+
 **Every form that makes a login asks the same five fields** (owner,
 2026-12-06: "users jo ban rae Kahi per bhi sub ki form field same
 rakho AUR address ko option rakhna. email toh lazmi required ho"):

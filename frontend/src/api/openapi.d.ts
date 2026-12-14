@@ -262,6 +262,31 @@ export interface paths {
         patch: operations["change_member_role_route_admin_members__user_id__patch"];
         trace?: never;
     };
+    "/admin/money-services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Money Services
+         * @description The store's Money services settings.
+         */
+        get: operations["get_money_services_admin_money_services_get"];
+        /**
+         * Update Money Services
+         * @description Save the fields sent (a card sends only its own). Audited with
+         *     the names of the fields changed, never their values.
+         */
+        put: operations["update_money_services_admin_money_services_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/referrals": {
         parameters: {
             query?: never;
@@ -11198,6 +11223,35 @@ export interface components {
              */
             tax: number;
         };
+        /**
+         * CompanyServices
+         * @description Which services a company handles, besides money orders (which
+         *     keep their own ``money_orders`` switch). Every one defaults to
+         *     True: a company handles everything until a store switches it off.
+         *     ``Transfers.Services.COMPANY_SERVICES`` lists the same keys.
+         */
+        CompanyServices: {
+            /**
+             * Bill Payment
+             * @default true
+             */
+            bill_payment: boolean;
+            /**
+             * Recharge
+             * @default true
+             */
+            recharge: boolean;
+            /**
+             * Top Up
+             * @default true
+             */
+            top_up: boolean;
+            /**
+             * Transfer
+             * @default true
+             */
+            transfer: boolean;
+        };
         /** CompanyStat */
         CompanyStat: {
             /** Company */
@@ -13930,6 +13984,13 @@ export interface components {
             rows: components["schemas"]["MTBreakdownRowResponse"][];
             /** Saved Total */
             saved_total: number;
+            /**
+             * Service Companies
+             * @default {}
+             */
+            service_companies: {
+                [key: string]: string[];
+            };
             /** Services */
             services: components["schemas"]["MTServiceRow"][];
         };
@@ -14070,6 +14131,7 @@ export interface components {
             money_orders: boolean;
             /** Name */
             name: string;
+            services?: components["schemas"]["CompanyServices"] | null;
         };
         /**
          * MTServiceRow
@@ -14318,6 +14380,75 @@ export interface components {
             rows_read: number;
             /** Store Codes */
             store_codes: number;
+        };
+        /** MoneyServicesResponse */
+        MoneyServicesResponse: {
+            settings: components["schemas"]["MoneyServicesSettings"];
+        };
+        /**
+         * MoneyServicesSettings
+         * @description Everything the money services counter is set up with: the
+         *     company roster (what each one handles, its money order charge),
+         *     the transfer form's countries, the federal remittance tax rate
+         *     and the transfer receipt.
+         */
+        MoneyServicesSettings: {
+            /**
+             * Federal Tax Rate
+             * @default 0.01
+             */
+            federal_tax_rate: number;
+            /**
+             * Mt Companies
+             * @default []
+             */
+            mt_companies: components["schemas"]["MTCompanyEntry"][];
+            /**
+             * Receipt Enabled
+             * @default false
+             */
+            receipt_enabled: boolean;
+            /**
+             * Receipt Footer
+             * @default
+             */
+            receipt_footer: string;
+            /**
+             * Receipt Logo Url
+             * @default
+             */
+            receipt_logo_url: string;
+            /**
+             * Receipt Tax Id
+             * @default
+             */
+            receipt_tax_id: string;
+            /**
+             * Transfer Countries
+             * @default []
+             */
+            transfer_countries: string[];
+        };
+        /**
+         * MoneyServicesUpdateRequest
+         * @description PUT body. Every field optional: a card sends only its own
+         *     fields, so saving the Transfers card never touches the roster.
+         *     None = untouched. Deep validation is the store info service's
+         *     (``update_store_info``), shared with the General tab.
+         */
+        MoneyServicesUpdateRequest: {
+            /** Federal Tax Rate */
+            federal_tax_rate?: number | null;
+            /** Mt Companies */
+            mt_companies?: components["schemas"]["MTCompanyEntry"][] | null;
+            /** Receipt Footer */
+            receipt_footer?: string | null;
+            /** Receipt Logo Url */
+            receipt_logo_url?: string | null;
+            /** Receipt Tax Id */
+            receipt_tax_id?: string | null;
+            /** Transfer Countries */
+            transfer_countries?: string[] | null;
         };
         /**
          * MonthLogged
@@ -20067,7 +20198,7 @@ export interface components {
         /**
          * TransferChoicesResponse
          * @description The store's pick-lists for the transfer and ACH batch forms,
-         *     both managed under Settings → General: ``companies`` is the
+         *     both managed under Settings → Money services: ``companies`` is the
          *     ACTIVE money transfer company roster (the same list the MSB daily
          *     book uses), ``countries`` the store's transfer countries.
          *     ``federal_tax_rate`` (decimal, 0.01 = 1%) drives the form's live
@@ -20081,6 +20212,11 @@ export interface components {
             countries: string[];
             /** Federal Tax Rate */
             federal_tax_rate: number;
+            /**
+             * Transfer Companies
+             * @default []
+             */
+            transfer_companies: string[];
         };
         /**
          * TransferCompanyTotalsResponse
@@ -21260,6 +21396,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_money_services_admin_money_services_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneyServicesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_money_services_admin_money_services_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoneyServicesUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneyServicesResponse"];
                 };
             };
             /** @description Validation Error */

@@ -10,6 +10,10 @@ import type { MessageKey } from "../i18n";
 // its sections from here, and the superadmin store page shows one
 // tab per part with that part's switches and permissions together.
 
+/** The switch that gives a store its MSB work: the MSB group of the
+ *  sidebar and Store settings → Money services. */
+export const MONEY_SERVICES_MODULE = "module_money_services";
+
 export type StoreModuleKey = "msb" | "retail" | "money" | "store" | "emails";
 
 export interface StoreModuleGroup {
@@ -26,7 +30,7 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
     resources: [
       "transfers", "customers", "batches", "return_checks",
       "daily_book", "day_lock", "check_cashing", "check_cashing_manage",
-      "tv_display",
+      "money_services", "tv_display",
     ],
     features: [
       "module_money_services", "module_check_cashing", "check_desk",

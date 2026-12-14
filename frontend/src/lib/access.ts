@@ -228,7 +228,7 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/settings/profile", open: true },
   { path: "/settings/security", open: true },
   { path: "/settings/general", perm: "settings.read", roles: STORE_ROLES },
-  { path: "/settings/money-services", perm: "settings.read", roles: ["admin", "employee"] },
+  { path: "/settings/money-services", perm: "money_services.read", roles: STORE_LOGINS },
   { path: "/settings/billing", perm: "billing.update", roles: STORE_LOGINS },
   { path: "/settings/referrals", perm: "billing.update", roles: STORE_LOGINS },
   { path: "/subscribe", perm: "billing.update", roles: STORE_LOGINS },

@@ -48,6 +48,8 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   fuel_setup: "perm.resFuelSetup",
   register_connection: "perm.resRegisterConnection",
   tv_display: "perm.resTvDisplay",
+  // Store settings → Money services: companies, transfer tax, receipt.
+  money_services: "perm.resMoneyServices",
   roles: "perm.resRoles",
   payroll: "perm.resPayroll",
   billing: "perm.resBilling",

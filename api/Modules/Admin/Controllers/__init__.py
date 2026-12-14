@@ -104,13 +104,8 @@ def _to_row(s) -> StoreInfoRow:
     # at module-load time.
     from api.Modules.Admin.Services.store_info import ALLOWED_TIMEZONES
     from api.Modules.Admin.Services.store_hours import parse_stored_hours
-    from api.Modules.Admin.Requests import MTCompanyEntry
-    from api.Modules.Transfers.Services import (
-        store_money_order_charges, store_mt_company_money_orders,
-        store_mt_company_roster, store_transfer_countries,
-    )
-    money_orders = store_mt_company_money_orders(s)
-    charges = store_money_order_charges(s)
+    from api.Modules.Transfers.Services import store_transfer_countries
+    from api.Modules.Admin.Services.money_services import mt_company_rows
     return StoreInfoRow(
         id=s.id,
         name=s.name or "",
@@ -150,12 +145,7 @@ def _to_row(s) -> StoreInfoRow:
         legal_name=getattr(s, "legal_name", "") or "",
         ein=getattr(s, "ein", "") or "",
         business_address=getattr(s, "business_address", "") or "",
-        mt_companies=[
-            MTCompanyEntry(name=name, enabled=enabled,
-                           money_orders=money_orders.get(name, True),
-                           money_order_charge=charges.get(name.lower(), 0.0))
-            for name, enabled in store_mt_company_roster(s)
-        ],
+        mt_companies=mt_company_rows(s),
         transfer_countries=store_transfer_countries(s),
     )
 
@@ -212,6 +202,16 @@ def update_store_info_route(
     if store is None:
         raise HTTPException(status_code=404, detail="Store not found")
     fields = body.model_dump(exclude_unset=True)
+    # The company roster, countries, federal tax rate and receipt are
+    # Money services settings (Store settings -> Money services): a
+    # change to any of them needs that box too. A stale General tab
+    # re-sending the stored tax rate or receipt changes nothing and
+    # passes.
+    from api.Modules.Admin.Services.money_services import (
+        changes_money_services,
+    )
+    if changes_money_services(store, fields):
+        require_permission(claims, "money_services", "update")
     try:
         update_store_info(db, store, fields)
     except ValueError as exc:

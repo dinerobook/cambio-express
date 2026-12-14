@@ -32,6 +32,14 @@ holds what each company charges the store per money order, which the
 Monthly P&L takes off the money order fees
 (`store_money_order_charges`).
 
+Which other services each company handles (money transfers, bill
+payments, top-ups, recharges) is the fourth: `Store.mt_company_settings`
+(JSON, ``{lower-cased name: {"services_off": [service, ...]}}``) holds
+the services a company does NOT handle. NULL or a missing company
+means it handles every service, so a store sees no change until it
+switches one off (owner, 2026-12-14). `store_service_companies` is the
+list the daily book's Services tabs and the transfer form show.
+
 Pure functions — no DB writes, no I/O. The write path goes through
 `update_store_info` (Admin Services), which encodes via
 `encode_mt_companies` below.
@@ -240,3 +248,108 @@ def encode_mt_companies(
             f"At most {MAX_MT_COMPANIES} companies are supported."
         )
     return ",".join(names), ",".join(disabled)
+
+
+# The services a company can be switched off for, besides money
+# orders (which keep their own column, above). ``transfer`` is the
+# money transfer itself: off hides the company from the transfer form
+# and the daily book's Money transfer tab.
+COMPANY_SERVICES: tuple[str, ...] = (
+    "transfer", "bill_payment", "top_up", "recharge",
+)
+
+
+def _company_settings(store: Any) -> dict[str, dict[str, Any]]:
+    """The parsed ``mt_company_settings`` JSON, keyed by lower-cased
+    company name. Bad or missing JSON reads as no settings, so a
+    company handles every service (the default)."""
+    raw = getattr(store, "mt_company_settings", None) if store else None
+    try:
+        data = json.loads(raw) if raw else {}
+    except (TypeError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {
+        str(k).strip().lower(): v
+        for k, v in data.items() if isinstance(v, dict)
+    }
+
+
+def store_company_services_off(store: Any) -> dict[str, set[str]]:
+    """``{lower-cased name: services it does NOT handle}``, only for
+    companies that switched something off."""
+    out: dict[str, set[str]] = {}
+    for name, settings in _company_settings(store).items():
+        off = {
+            str(s) for s in (settings.get("services_off") or [])
+            if str(s) in COMPANY_SERVICES
+        }
+        if off:
+            out[name] = off
+    return out
+
+
+def store_company_services(store: Any) -> dict[str, dict[str, bool]]:
+    """``{name: {service: handles}}`` for every company on the roster
+    (enabled or not). The Settings read shape."""
+    off = store_company_services_off(store)
+    return {
+        name: {svc: svc not in off.get(name.lower(), set())
+               for svc in COMPANY_SERVICES}
+        for name, _enabled in store_mt_company_roster(store)
+    }
+
+
+def store_service_companies(store: Any, service: str) -> list[str]:
+    """The ACTIVE companies that handle ``service``, in roster order.
+    ``money_order`` reads the money orders switch; the rest read
+    ``mt_company_settings``. A day that already has figures for a
+    company keeps showing it: that union is the caller's (the daily
+    book adds the companies saved that day)."""
+    if service == "money_order":
+        return store_money_order_companies(store)
+    off = store_company_services_off(store)
+    return [
+        c for c in store_mt_companies(store)
+        if service not in off.get(c.lower(), set())
+    ]
+
+
+def store_transfer_companies(store: Any) -> list[str]:
+    """The companies the transfer form and the batch form offer: the
+    active roster minus those switched off for money transfers."""
+    return store_service_companies(store, "transfer")
+
+
+def encode_mt_company_settings(
+    entries: list[Any], existing: Any,
+) -> str | None:
+    """The ``mt_company_settings`` JSON for a Settings payload. An
+    entry whose ``services`` is missing (None) keeps the company's
+    saved services, so a client that predates the field cannot wipe
+    them. A company no longer on the roster is dropped. ``None``
+    (NULL) when nothing is set: every company handles everything."""
+    saved = _company_settings(existing)
+    out: dict[str, dict[str, Any]] = {}
+    for e in entries:
+        if isinstance(e, dict):
+            name, services = e.get("name"), e.get("services")
+        else:
+            name, services = getattr(e, "name", None), getattr(e, "services", None)
+        name = str(name or "").strip()
+        if not name:
+            continue
+        settings = dict(saved.get(name.lower(), {}))
+        if services is not None:
+            if not isinstance(services, dict):
+                services = services.model_dump()
+            settings["services_off"] = sorted(
+                svc for svc in COMPANY_SERVICES
+                if services.get(svc, True) is False
+            )
+        if not settings.get("services_off"):
+            settings.pop("services_off", None)
+        if settings:
+            out[name.lower()] = settings
+    return json.dumps(out, sort_keys=True) if out else None

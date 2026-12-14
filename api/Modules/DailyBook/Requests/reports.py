@@ -285,6 +285,12 @@ class MTBreakdownResponse(BaseModel):
     # Active companies that sell money orders (Settings switch), in
     # roster order — the rows of the Services box's Money orders tab.
     money_order_companies: list[str] = []
+    # Per tab of the Services box: the active companies that handle
+    # that service (Settings → Money services → a company → Services),
+    # in roster order. Keys: transfer, bill_payment, top_up, recharge,
+    # money_order. Display only: the box adds any company that already
+    # has figures that day, and the saved rows never change.
+    service_companies: dict[str, list[str]] = {}
 
 
 class MTBreakdownWriteRow(BaseModel):

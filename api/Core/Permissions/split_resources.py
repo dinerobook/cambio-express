@@ -34,6 +34,10 @@ A later wave (``LATER_WAVES``) runs the same copy with its own marker:
   through Purchases; View alone does NOT carry over, on purpose:
   vendor costs were readable by every cashier who looks items up,
   and the owner chose to close that (Admin keeps it).
+- Money services settings (2026-12-14) came from Store settings
+  (View -> View, Edit -> Edit): the company roster, money order
+  charges, transfer tax and receipt were editable by whoever could
+  edit the store's name and hours.
 
 An area can also gain an action (``ACTION_WAVES``), each once with
 its own marker:
@@ -73,6 +77,13 @@ LATER_WAVES: tuple[tuple[str, Splits], ...] = (
     ("casbin_split:purchases", {
         "purchases": ("catalog", {
             "create": ("create",), "update": ("update",),
+        }),
+    }),
+    # Money services settings (2026-12-14) came from Store settings,
+    # the way the TV display did: View -> View, Edit -> Edit.
+    ("casbin_split:money_services", {
+        "money_services": ("settings", {
+            "read": ("read",), "update": ("update",),
         }),
     }),
 )

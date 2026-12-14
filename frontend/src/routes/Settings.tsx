@@ -43,6 +43,7 @@ import {
 } from "../components/ui";
 import styles from "./Settings.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { MONEY_SERVICES_MODULE } from "../lib/storeModules";
 
 // /app/settings — tabbed admin / account hub.  The route is a
 // LAYOUT route (this default export renders the page chrome +
@@ -66,6 +67,9 @@ export default function Settings() {
   const t = useT();
   const { pathname } = useLocation();
   const store = STORE_TABS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  // Money services is a tab only where the store has the module.
+  const moneyServicesOn =
+    useSessionStatus().data?.features?.includes(MONEY_SERVICES_MODULE) ?? false;
   // Which tabs show is NOT decided here. Each TabsLink hides itself
   // when the person cannot open its route (lib/access.ts), and the
   // route's <Gate> reads the same table — so a tab can never lead
@@ -84,7 +88,9 @@ export default function Settings() {
       {store ? (
         <TabsBar>
           <TabsLink to="/settings/general">{t("settings.tabGeneral")}</TabsLink>
-          <TabsLink to="/settings/money-services">{t("settings.tabMoneyServices")}</TabsLink>
+          {moneyServicesOn && (
+            <TabsLink to="/settings/money-services">{t("settings.tabMoneyServices")}</TabsLink>
+          )}
           <TabsLink to="/settings/billing">{navWord("Billing")}</TabsLink>
           <TabsLink to="/settings/referrals">{t("settings.tabReferrals")}</TabsLink>
         </TabsBar>
@@ -392,11 +398,7 @@ function StoreInfoCard() {
   const [legalName, setLegalName] = useState("");
   const [ein, setEin] = useState("");
   const [businessAddress, setBusinessAddress] = useState("");
-  const [taxRatePct, setTaxRatePct] = useState("");
   const [salesTaxPct, setSalesTaxPct] = useState("");
-  const [receiptLogoUrl, setReceiptLogoUrl] = useState("");
-  const [receiptFooter, setReceiptFooter] = useState("");
-  const [receiptTaxId, setReceiptTaxId] = useState("");
   const [timezone, setTimezone] = useState("");
   const [hours, setHours] = useState<StoreHourEntry[]>(() => defaultHours());
   const [enforceHours, setEnforceHours] = useState(false);
@@ -406,29 +408,28 @@ function StoreInfoCard() {
   const [baseline, setBaseline] = useState<string>("");
   const toast = useToast();
   const t = useT();
-  const receiptOn = useSessionStatus().data?.features?.includes("transfer_receipt") ?? false;
 
   // Serialize every editable field into one comparable snapshot. Same
   // key order here + at hydrate so the dirty compare is stable.
   const snapshot = (h: StoreHourEntry[], enforce: boolean) => JSON.stringify({
     name, email, phone, addr, legalName, ein, businessAddress,
-    taxRatePct, salesTaxPct, receiptLogoUrl, receiptFooter, receiptTaxId,
-    timezone, hours: h, enforceHours: enforce,
+    salesTaxPct, timezone, hours: h, enforceHours: enforce,
   });
 
   // Hydrate the form from the read-side row when it arrives.
-  // Federal tax is stored as a decimal (0.01 = 1%) but operators
-  // think in percents — display + edit accordingly.
+  // Sales tax is stored as a decimal (0.0825 = 8.25%) but operators
+  // think in percents — display + edit accordingly. The federal
+  // remittance tax and the transfer receipt are Money services
+  // settings (their own tab and box) and are not sent from here.
   useEffect(() => {
     if (!data?.store) return;
     const hydratedHours =
       data.store.store_hours && data.store.store_hours.length === 7
         ? data.store.store_hours.map((h) => ({ ...h }))
         : defaultHours();
-    const taxPct = ((data.store.federal_tax_rate || 0) * 100).toFixed(2);
     const salesPct = ((data.store.sales_tax_rate || 0) * 100).toFixed(2);
     const enforce = Boolean(data.store.enforce_business_hours);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate local editable store-settings fields + dirty baseline from server-fetched row (federal_tax_rate gets a decimal->percent conversion for display)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate local editable store-settings fields + dirty baseline from server-fetched row (sales_tax_rate gets a decimal->percent conversion for display)
     setName(data.store.name);
     setEmail(data.store.email);
     setPhone(data.store.phone);
@@ -436,11 +437,7 @@ function StoreInfoCard() {
     setLegalName(data.store.legal_name);
     setEin(data.store.ein);
     setBusinessAddress(data.store.business_address);
-    setTaxRatePct(taxPct);
     setSalesTaxPct(salesPct);
-    setReceiptLogoUrl(data.store.receipt_logo_url);
-    setReceiptFooter(data.store.receipt_footer);
-    setReceiptTaxId(data.store.receipt_tax_id);
     setTimezone(data.store.timezone);
     setHours(hydratedHours);
     setEnforceHours(enforce);
@@ -450,10 +447,7 @@ function StoreInfoCard() {
       phone: data.store.phone, addr: addressOf(data.store),
       legalName: data.store.legal_name, ein: data.store.ein,
       businessAddress: data.store.business_address,
-      taxRatePct: taxPct, salesTaxPct: salesPct,
-      receiptLogoUrl: data.store.receipt_logo_url,
-      receiptFooter: data.store.receipt_footer,
-      receiptTaxId: data.store.receipt_tax_id,
+      salesTaxPct: salesPct,
       timezone: data.store.timezone,
       hours: hydratedHours, enforceHours: enforce,
     }));
@@ -483,11 +477,7 @@ function StoreInfoCard() {
         legal_name: legalName,
         ein,
         business_address: businessAddress,
-        federal_tax_rate: Number(taxRatePct) / 100,
         sales_tax_rate: Number(salesTaxPct) / 100,
-        receipt_logo_url: receiptLogoUrl,
-        receipt_footer:   receiptFooter,
-        receipt_tax_id:   receiptTaxId,
         timezone,
         store_hours: hours,
         enforce_business_hours:     enforceHours,
@@ -652,12 +642,6 @@ function StoreInfoCard() {
               onChange={(e) => setBusinessAddress(e.target.value)}
               disabled={!canEdit} />
           </Field>
-          <Field label={t("store.federalTaxRate")}>
-            <Input type="number" step="0.01" min="0" max="100"
-              value={taxRatePct}
-              onChange={(e) => setTaxRatePct(e.target.value)}
-              disabled={!canEdit} />
-          </Field>
           <Field
             label={<>{t("store.salesTaxRate")}<InfoTip text={t("store.salesTaxTip")} /></>}
           >
@@ -669,34 +653,6 @@ function StoreInfoCard() {
         </div>
       </Card>
 
-      {/* The printed transfer receipt's logo, footer and tax ID: only
-         while the superadmin has switched ``transfer_receipt`` on. */}
-      {receiptOn && (
-        <Card>
-          <SectionTitle>
-            {t("store.receiptTitle")}
-            <InfoTip text={t("store.receiptTip")} />
-          </SectionTitle>
-          <div className={styles.storeGrid}>
-            <Field label={t("store.receiptLogoUrl")} hint={t("store.receiptLogoHint")}>
-              <Input type="url" value={receiptLogoUrl}
-                maxLength={500}
-                onChange={(e) => setReceiptLogoUrl(e.target.value)}
-                disabled={!canEdit} />
-            </Field>
-            <Field label={t("store.receiptTaxId")}>
-              <Input type="text" value={receiptTaxId} maxLength={40}
-                onChange={(e) => setReceiptTaxId(e.target.value)}
-                disabled={!canEdit} />
-            </Field>
-            <Field label={t("store.receiptFooter")} hint={t("store.receiptFooterHint")}>
-              <Input type="text" value={receiptFooter} maxLength={500}
-                onChange={(e) => setReceiptFooter(e.target.value)}
-                disabled={!canEdit} />
-            </Field>
-          </div>
-        </Card>
-      )}
 
       <Card>
         <SectionTitle>

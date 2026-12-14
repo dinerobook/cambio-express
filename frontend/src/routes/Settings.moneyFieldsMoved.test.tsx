@@ -7,9 +7,12 @@ import { MemoryRouter } from "react-router-dom";
 import { SettingsGeneral } from "./Settings";
 import { ToastProvider } from "../components/ui/Toast";
 
-// The transfer receipt's logo, footer and tax ID sit on General only
-// while the superadmin has switched the store's ``transfer_receipt``
-// on (owner, 2026-12-09: "on off ka switch").
+// The transfer receipt (logo, footer, tax ID) and the federal
+// remittance tax rate are Money services settings since 2026-12-14
+// (Store settings → Money services, its own box). General no longer
+// shows them, even where the receipt is switched on, and its save
+// never sends them: a person with Store settings Edit but not Money
+// services Edit must be able to save General.
 
 const useStoreInfo = vi.fn();
 const updateStoreInfo = vi.fn();
@@ -64,25 +67,28 @@ beforeEach(() => {
   updateStoreInfo.mockReset().mockResolvedValue({});
 });
 
-describe("Settings → General: the transfer receipt card", () => {
-  it("is hidden while the store's receipt switch is off", () => {
-    renderTab([]);
+describe("Settings → General: no Money services fields", () => {
+  it("shows neither the receipt nor the federal tax rate, even with the receipt on", () => {
+    renderTab(["transfer_receipt"]);
     expect(screen.queryByText("Transfer receipt")).toBeNull();
     expect(screen.queryByLabelText(/^Logo link/)).toBeNull();
+    expect(screen.queryByText("Federal tax rate (%)")).toBeNull();
+    // Sales tax stays: it is the retail register's.
+    expect(screen.getByText("Sales tax rate (%)")).toBeInTheDocument();
   });
 
-  it("shows the saved receipt fields and saves a change when on", async () => {
+  it("saves General without any Money services field", async () => {
     renderTab(["transfer_receipt"]);
-    expect(screen.getByText("Transfer receipt")).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Logo link/)).toHaveValue("https://x.test/logo.png");
-    expect(screen.getByLabelText(/^Footer/)).toHaveValue("Gracias");
-    await userEvent.type(screen.getByLabelText(/^Tax ID on the receipt/), "12-345");
+    await userEvent.type(screen.getByLabelText(/^Legal name/), " LLC");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(updateStoreInfo).toHaveBeenCalledWith(
-      expect.objectContaining({
-        receipt_tax_id: "12-345", receipt_footer: "Gracias",
-        receipt_logo_url: "https://x.test/logo.png",
-      }),
-    ));
+    await waitFor(() => expect(updateStoreInfo).toHaveBeenCalled());
+    const body = updateStoreInfo.mock.calls[0][0] as Record<string, unknown>;
+    for (const key of [
+      "federal_tax_rate", "receipt_logo_url", "receipt_footer", "receipt_tax_id",
+      "mt_companies", "transfer_countries",
+    ]) {
+      expect(body).not.toHaveProperty(key);
+    }
+    expect(body).toHaveProperty("sales_tax_rate");
   });
 });

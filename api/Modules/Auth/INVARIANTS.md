@@ -288,6 +288,7 @@ area or on the login's role:
 | `fuel_setup` | update | fuel grades | Day close Edit |
 | `register_connection` | update | connect code, upload keys | Day close Edit |
 | `tv_display` | read, update | the TV display pages | Store settings |
+| `money_services` | read, update | Store settings → Money services (companies and what each handles, transfer countries, federal tax rate, transfer receipt); the store-info PUT asks `money_services.update` when it changes one of those fields | Store settings (View → View, Edit → Edit) |
 | `roles` | all four | saved roles, the built-in Employee row | Users (View → View, Edit → the rest) |
 | `payroll` | update | payroll history, edits, planned shifts, paystubs, passkeys | Time clock Edit |
 | `billing` | update | subscription, add-ons, referral code | role admin |

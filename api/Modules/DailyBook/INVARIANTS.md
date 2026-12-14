@@ -173,6 +173,16 @@ takes that off the money order fees (Monthly/INVARIANTS.md
 "Category 2c"). A row is kept when its amount, fee OR count is
 non-zero; a negative count is a 422.
 
+**Which companies each tab lists** comes from Store settings → Money
+services, per company: what it handles (transfers, bill payments,
+top-ups, recharges, money orders), stored in the nullable
+`tenancy_store.mt_company_settings` JSON (`{name: {"services_off":
+[...]}}`; NULL = every company handles everything, so no store sees a
+change on deploy). The read answers `service_companies`
+(`Transfers.Services.store_service_companies`). It is **display only**:
+a tab always keeps a company with a saved or imported figure that
+day, the save sends every row as before, and no total changes.
+
 Older days are untouched: their `money_order` line items (column
 `money_order`) and typed `money_order_fees` still count in
 `total_receipts` exactly as before, and the tab shows them under

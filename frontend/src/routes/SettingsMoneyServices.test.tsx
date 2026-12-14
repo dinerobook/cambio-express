@@ -1,0 +1,398 @@
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+
+import SettingsMoneyServices from "./SettingsMoneyServices";
+import { ToastProvider } from "../components/ui/Toast";
+import type { MTCompanyEntry } from "../api/account";
+import type { MoneyServicesSettings } from "../api/moneyServices";
+import { setLanguage } from "../i18n";
+import { englishLeftovers } from "../test/i18n";
+
+// Store settings → Money services (owner, 2026-12-14: all MSB setup in
+// one spot). Companies open in a popup (what each handles, its money
+// order charge); Add opens the same popup; Remove asks first. The
+// Transfers card holds the federal tax rate, the countries and the
+// receipt, behind one Save with the unsaved changes guard. Its own box,
+// `money_services`; only where the store has Money services.
+
+const useMoneyServices = vi.fn();
+const updateMoneyServices = vi.fn();
+const features = { current: ["module_money_services"] as string[] };
+
+vi.mock("../api/moneyServices", async (orig) => ({
+  ...(await orig<typeof import("../api/moneyServices")>()),
+  useMoneyServices: () => useMoneyServices(),
+  updateMoneyServices: (...a: unknown[]) => updateMoneyServices(...a),
+}));
+vi.mock("../api/account", async (orig) => ({
+  ...(await orig<typeof import("../api/account")>()),
+  useSessionStatus: () => ({ isLoading: false, data: { features: features.current } }),
+}));
+
+const ALL_ON = { transfer: true, bill_payment: true, top_up: true, recharge: true };
+
+function settings(
+  mt_companies: Array<Partial<MTCompanyEntry> & { name: string }>,
+  extra: Partial<MoneyServicesSettings> = {},
+): MoneyServicesSettings {
+  return {
+    mt_companies: mt_companies.map((c) => ({
+      enabled: true, money_orders: true, money_order_charge: 0, services: { ...ALL_ON }, ...c,
+    })),
+    transfer_countries: ["Mexico", "Guatemala"],
+    federal_tax_rate: 0.01,
+    receipt_enabled: false,
+    receipt_logo_url: "", receipt_footer: "", receipt_tax_id: "",
+    ...extra,
+  };
+}
+
+function serve(s: MoneyServicesSettings) {
+  useMoneyServices.mockReturnValue({
+    data: { settings: s }, isLoading: false, isError: false, isFetching: false,
+    error: null, refetch: vi.fn(),
+  });
+}
+
+function signIn(permissions: string[]) {
+  window.localStorage.setItem("db.identity", JSON.stringify({
+    user_id: 1, username: "u", full_name: "U", role: "employee", store_id: 7,
+    permissions,
+  }));
+}
+
+let qc: QueryClient;
+function renderTab() {
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <ToastProvider>
+        <MemoryRouter><SettingsMoneyServices /></MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+}
+
+const EDIT = ["money_services.read", "money_services.update"];
+const openCompany = (name: string) =>
+  userEvent.click(screen.getAllByLabelText(`Open ${name}`)[0]);
+const dialog = () => screen.getByRole("dialog");
+const svc = (name: string) => within(dialog()).getByRole("switch", { name });
+
+beforeEach(() => {
+  setLanguage("en");
+  features.current = ["module_money_services"];
+  signIn(EDIT);
+  updateMoneyServices.mockReset().mockImplementation(
+    async (body: { mt_companies?: MTCompanyEntry[] }) => ({
+      settings: settings(body.mt_companies ?? [{ name: "Intermex" }]),
+    }),
+  );
+});
+
+describe("Money services → companies", () => {
+  it("lists each company with what it handles and its charge", () => {
+    serve(settings([
+      { name: "Intermex", money_order_charge: 0.3 },
+      { name: "Maxi", enabled: false, money_orders: false,
+        services: { ...ALL_ON, top_up: false, recharge: false } },
+    ]));
+    renderTab();
+    const maxi = screen.getAllByLabelText("Open Maxi")[0];
+    expect(within(maxi).getByText("Hidden")).toBeInTheDocument();
+    expect(within(maxi).getByText("Bill payments")).toBeInTheDocument();
+    expect(within(maxi).queryByText("Top-ups")).toBeNull();
+    expect(within(maxi).queryByText("Money orders")).toBeNull();
+    const intermex = screen.getAllByLabelText("Open Intermex")[0];
+    expect(within(intermex).getByText("$0.30")).toBeInTheDocument();
+    expect(within(intermex).getByText("Shown")).toBeInTheDocument();
+  });
+
+  it("treats a company saved before the services existed as handling everything", async () => {
+    serve(settings([{ name: "Barri", services: null }]));
+    renderTab();
+    await openCompany("Barri");
+    for (const name of ["Money transfers", "Bill payments", "Top-ups", "Recharges", "Money orders"]) {
+      expect(svc(name)).toBeChecked();
+    }
+  });
+
+  it("saves what a company handles, the whole roster in one call", async () => {
+    serve(settings([{ name: "Intermex" }, { name: "Maxi" }]));
+    renderTab();
+    await openCompany("Maxi");
+    await userEvent.click(svc("Money transfers"));
+    await userEvent.click(svc("Recharges"));
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updateMoneyServices).toHaveBeenCalledWith({
+      mt_companies: [
+        expect.objectContaining({ name: "Intermex", services: ALL_ON }),
+        expect.objectContaining({
+          name: "Maxi", services: { ...ALL_ON, transfer: false, recharge: false },
+        }),
+      ],
+    }));
+    expect(await screen.findByText("Maxi saved.")).toBeInTheDocument();
+  });
+
+  it("shows the charge only while the company sells money orders", async () => {
+    serve(settings([{ name: "Intermex", money_order_charge: 0.3 }]));
+    renderTab();
+    await openCompany("Intermex");
+    const charge = within(dialog()).getByRole("textbox", { name: "Intermex charge per money order" });
+    expect(charge).toHaveValue("0.3");
+    await userEvent.click(svc("Money orders"));
+    expect(within(dialog()).queryByRole("textbox", { name: /charge per money order/ })).toBeNull();
+  });
+
+  it("saves a charge per money order", async () => {
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    await openCompany("Intermex");
+    await userEvent.type(
+      within(dialog()).getByRole("textbox", { name: "Intermex charge per money order" }), "0.30",
+    );
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updateMoneyServices).toHaveBeenCalledWith({
+      mt_companies: [expect.objectContaining({ name: "Intermex", money_order_charge: 0.3 })],
+    }));
+  });
+
+  it("locks the services of a hidden company", async () => {
+    serve(settings([{ name: "Intermex" }, { name: "Maxi", enabled: false }]));
+    renderTab();
+    await openCompany("Maxi");
+    expect(svc("Bill payments")).toBeDisabled();
+    expect(within(dialog()).getByRole("switch", { name: "Show this company" })).toBeEnabled();
+  });
+
+  it("adds a company through the same popup", async () => {
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    await userEvent.click(screen.getByRole("button", { name: "Add company" }));
+    await userEvent.type(within(dialog()).getByRole("textbox", { name: "Company name" }), " Ria ");
+    await userEvent.click(svc("Top-ups"));
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Add company" }));
+    await waitFor(() => expect(updateMoneyServices).toHaveBeenCalledWith({
+      mt_companies: [
+        expect.objectContaining({ name: "Intermex" }),
+        expect.objectContaining({
+          name: "Ria", enabled: true, money_orders: true,
+          services: { ...ALL_ON, top_up: false },
+        }),
+      ],
+    }));
+    expect(await screen.findByText("Ria added.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["", "Type the company's name."],
+    ["intermex", "intermex is already on the list."],
+    ["Ria, Inc", "Company names can’t contain commas."],
+  ])("refuses the name %j", async (typed, message) => {
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    await userEvent.click(screen.getByRole("button", { name: "Add company" }));
+    if (typed) {
+      await userEvent.type(within(dialog()).getByRole("textbox", { name: "Company name" }), typed);
+    }
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Add company" }));
+    expect(await within(dialog()).findByText(message)).toBeInTheDocument();
+    expect(updateMoneyServices).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's refusal inside the popup", async () => {
+    const { ApiError } = await import("../lib/api");
+    updateMoneyServices.mockRejectedValue(new ApiError(422, "At most 20 companies are supported.", null));
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    await userEvent.click(screen.getByRole("button", { name: "Add company" }));
+    await userEvent.type(within(dialog()).getByRole("textbox", { name: "Company name" }), "Ria");
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Add company" }));
+    expect(await within(dialog()).findByText("At most 20 companies are supported.")).toBeInTheDocument();
+  });
+
+  it("removes a company only after the confirm", async () => {
+    serve(settings([{ name: "Intermex" }, { name: "Maxi" }]));
+    renderTab();
+    await userEvent.click(screen.getAllByRole("button", { name: "Remove" })[1]);
+    expect(screen.getByText("Remove Maxi?")).toBeInTheDocument();
+    expect(updateMoneyServices).not.toHaveBeenCalled();
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(updateMoneyServices).toHaveBeenCalledWith({
+      mt_companies: [expect.objectContaining({ name: "Intermex" })],
+    }));
+    expect(await screen.findByText("Maxi removed.")).toBeInTheDocument();
+  });
+
+  it("keeps the last company", () => {
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+  });
+
+  it("refreshes the forms and the daily book after a save", async () => {
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    await openCompany("Intermex");
+    await userEvent.click(svc("Top-ups"));
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["transfers", "choices"] }));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["dailybook"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["monthly"] });
+  });
+});
+
+describe("Money services → who may change it", () => {
+  it("View alone: no Add, no Remove, the popup is read only, no Save", async () => {
+    signIn(["money_services.read"]);
+    serve(settings([{ name: "Intermex" }, { name: "Maxi" }]));
+    renderTab();
+    expect(screen.queryByRole("button", { name: "Add company" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+    expect(screen.getByRole("spinbutton", { name: /Federal tax rate/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    await openCompany("Maxi");
+    expect(svc("Bill payments")).toBeDisabled();
+    expect(within(dialog()).queryByRole("button", { name: "Save" })).toBeNull();
+    expect(within(dialog()).getByRole("button", { name: "Close" })).toBeInTheDocument();
+  });
+
+  it("Store settings edit is not enough: it is the Money services box", () => {
+    signIn(["settings.read", "settings.update", "money_services.read"]);
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    expect(screen.queryByRole("button", { name: "Add company" })).toBeNull();
+  });
+
+  it("says so where the store has no Money services", () => {
+    features.current = [];
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    expect(screen.getByText("Money services is off for this store")).toBeInTheDocument();
+    expect(screen.queryByText("Intermex")).toBeNull();
+  });
+
+  it("shows a load failure with Retry", () => {
+    useMoneyServices.mockReturnValue({
+      data: undefined, isLoading: false, isError: true, isFetching: false,
+      error: new Error("boom"), refetch: vi.fn(),
+    });
+    renderTab();
+    expect(screen.getByRole("button", { name: /Retry/ })).toBeInTheDocument();
+  });
+});
+
+describe("Money services → transfers", () => {
+  const save = () => screen.getByRole("button", { name: "Save" });
+  const tax = () => screen.getByRole("spinbutton", { name: /Federal tax rate/ });
+  const newCountry = () => screen.getByRole("textbox", { name: "New country" });
+
+  it("saves the tax rate and countries, and not the roster", async () => {
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    expect(save()).toBeDisabled();
+    await userEvent.clear(tax());
+    await userEvent.type(tax(), "1.5");
+    await userEvent.type(newCountry(), "Cuba{Enter}");
+    await userEvent.click(screen.getByRole("button", { name: "Remove Guatemala" }));
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    await userEvent.click(save());
+    await waitFor(() => expect(updateMoneyServices).toHaveBeenCalledWith({
+      federal_tax_rate: 0.015, transfer_countries: ["Mexico", "Cuba"],
+    }));
+  });
+
+  it("refuses a tax rate out of range", async () => {
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    await userEvent.clear(tax());
+    await userEvent.type(tax(), "150");
+    await userEvent.click(save());
+    expect(await screen.findByText("The federal tax rate must be between 0 and 100%.")).toBeInTheDocument();
+    expect(updateMoneyServices).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["mexico", "mexico is already on the list."],
+    ["Korea, South", "Country names can’t contain commas."],
+  ])("refuses the country %j", async (typed, message) => {
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    await userEvent.type(newCountry(), typed);
+    await userEvent.click(screen.getByRole("button", { name: "Add country" }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+  });
+
+  it("keeps at least one country", () => {
+    serve(settings([{ name: "Intermex" }], { transfer_countries: ["Mexico"] }));
+    renderTab();
+    expect(screen.getByRole("button", { name: "Remove Mexico" })).toBeDisabled();
+  });
+
+  it("shows the receipt only where the platform switched it on, and saves it", async () => {
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    expect(screen.queryByText("Transfer receipt")).toBeNull();
+  });
+
+  it("saves the receipt with the card when it is on", async () => {
+    serve(settings([{ name: "Intermex" }], { receipt_enabled: true, receipt_footer: "Hi" }));
+    renderTab();
+    await userEvent.type(screen.getByRole("textbox", { name: "Tax ID on the receipt" }), "12-345");
+    await userEvent.click(save());
+    await waitFor(() => expect(updateMoneyServices).toHaveBeenCalledWith(expect.objectContaining({
+      receipt_tax_id: "12-345", receipt_footer: "Hi", receipt_logo_url: "",
+    })));
+  });
+
+  it("keeps Unsaved changes on a refused save", async () => {
+    updateMoneyServices.mockRejectedValue(new Error("network"));
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    await userEvent.click(screen.getByRole("button", { name: "Remove Guatemala" }));
+    await userEvent.click(save());
+    await waitFor(() => expect(updateMoneyServices).toHaveBeenCalled());
+    expect(await screen.findByText("Unsaved changes")).toBeInTheDocument();
+  });
+});
+
+describe("Money services → also set up elsewhere", () => {
+  it("links only the pages the person may open", () => {
+    signIn([...EDIT, "batches.read", "bank_sync.read"]);
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    expect(screen.getByRole("link", { name: "ACH batches" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Bank rules" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "P&L categories" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Check cashing settings" })).toBeNull();
+  });
+
+  it("hides the card when nothing is open to the person", () => {
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    expect(screen.queryByText("Also set up elsewhere")).toBeNull();
+  });
+});
+
+describe("Money services in Spanish", () => {
+  it("reads in Spanish, popup included", async () => {
+    setLanguage("es");
+    signIn([...EDIT, "batches.read"]);
+    serve(settings([
+      { name: "Intermex" }, { name: "Maxi", enabled: false },
+    ], { receipt_enabled: true }));
+    renderTab();
+    expect(screen.getByText("Compañías de envío de dinero")).toBeInTheDocument();
+    expect(screen.getByText("Países de envío")).toBeInTheDocument();
+    expect(screen.getAllByText("Oculta").length).toBeGreaterThan(0);
+    expect(englishLeftovers(document.body, ["money."])).toEqual([]);
+    await userEvent.click(screen.getAllByLabelText("Abrir Maxi")[0]);
+    expect(within(dialog()).getByText("Lo que maneja")).toBeInTheDocument();
+    expect(englishLeftovers(dialog(), ["money."])).toEqual([]);
+  });
+});

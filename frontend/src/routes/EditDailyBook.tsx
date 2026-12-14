@@ -1239,16 +1239,30 @@ function ServicesWidget({
 
   const rows = breakdown.data?.rows ?? [];
   const companies = rows.map((r) => r.company);
-  // Money orders: the companies that sell them, then any other
-  // company that already has money orders saved for the day.
-  const savedMoCompanies = (breakdown.data?.services ?? [])
-    .filter((s) => s.service === "money_order").map((s) => s.company);
-  const moCompanies = [
-    ...(breakdown.data?.money_order_companies ?? []),
-    ...savedMoCompanies,
-  ].filter((co, i, all) => all.indexOf(co) === i);
+  // Each tab lists the companies that handle that service (Settings →
+  // Money services → a company → What it handles), then any other
+  // company that already has figures for it that day, so nothing
+  // saved is ever hidden or dropped on the next save. Display only:
+  // the save still sends every row it sent before.
+  const listed = breakdown.data?.service_companies;
+  const savedFor = (service: ServiceKind) => (breakdown.data?.services ?? [])
+    .filter((s) => s.service === service).map((s) => s.company);
+  const uniq = (list: string[]) => list.filter((co, i, all) => all.indexOf(co) === i);
+  const moCompanies = uniq([
+    ...(listed?.money_order ?? breakdown.data?.money_order_companies ?? []),
+    ...savedFor("money_order"),
+  ]);
   const companiesFor = (service: ServiceKind) =>
-    service === "money_order" ? moCompanies : companies;
+    service === "money_order" ? moCompanies
+      : listed?.[service] ? uniq([...listed[service], ...savedFor(service)])
+        : companies;
+  // The Money transfer tab: the companies that handle transfers, and
+  // any row with a figure saved or logged that day.
+  const transferRows = listed?.transfer
+    ? rows.filter((r) => listed.transfer?.includes(r.company)
+      || Object.values(draftFromRow(r)).some((v) => v !== 0)
+      || r.auto_count > 0 || (r.auto_payout_count ?? 0) > 0)
+    : rows;
 
   function setCell(company: string, cell: MTCell, value: number) {
     setDrafts((prev) => {
@@ -1453,7 +1467,7 @@ function ServicesWidget({
                           </tr>
                         </thead>
                         <tbody>
-                          {rows.map((r) => (
+                          {transferRows.map((r) => (
                             <MTEditableRow
                               key={r.company}
                               row={r}

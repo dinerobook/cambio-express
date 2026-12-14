@@ -141,6 +141,12 @@ def _register_routers(app: FastAPI) -> None:
         router as admin_invites_router,
     )
     app.include_router(admin_invites_router, prefix="/admin", tags=["admin"])
+    from api.Modules.Admin.Controllers.money_services import (
+        router as admin_money_services_router,
+    )
+    app.include_router(
+        admin_money_services_router, prefix="/admin", tags=["admin"],
+    )
 
     from api.Modules.TimeClock.Controllers import (
         admin_router as timeclock_admin_router,

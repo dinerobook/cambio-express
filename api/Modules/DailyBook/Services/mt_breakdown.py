@@ -149,6 +149,9 @@ class MTBreakdown:
     services: list[ServiceRow] = field(default_factory=list)
     # Active companies that sell money orders, in roster order.
     money_order_companies: list[str] = field(default_factory=list)
+    # Per service tab: the active companies that handle it, in roster
+    # order (`store_service_companies`). Display only.
+    service_companies: dict[str, list[str]] = field(default_factory=dict)
 
     @property
     def saved_total(self) -> float:
@@ -220,12 +223,18 @@ def read_mt_breakdown(
             auto_payout_count=int(auto.payout_count) if auto else 0,
         ))
     from api.Modules.Tenancy.Models import Store
-    from api.Modules.Transfers.Services import store_money_order_companies
+    from api.Modules.Transfers.Services import (
+        COMPANY_SERVICES, store_money_order_companies, store_service_companies,
+    )
 
     store = db.get(Store, int(store_id))
     return MTBreakdown(
         rows=rows, services=services,
         money_order_companies=store_money_order_companies(store),
+        service_companies={
+            svc: store_service_companies(store, svc)
+            for svc in (*COMPANY_SERVICES, "money_order")
+        },
     )
 
 

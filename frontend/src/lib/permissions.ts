@@ -47,6 +47,8 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   fuel_setup: ["update"],
   register_connection: ["update"],
   tv_display: ["read", "update"],
+  // Store settings → Money services (2026-12-14): View and Edit.
+  money_services: ["read", "update"],
   payroll: ["update"],
   billing: ["update"],
   support_tickets: ["create", "read", "update"],

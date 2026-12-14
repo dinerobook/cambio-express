@@ -311,6 +311,12 @@ export interface MTBreakdown {
   /** Active companies that sell money orders (Settings switch), in
    *  roster order — the rows of the Money orders tab. */
   money_order_companies: string[];
+  /** Per tab of the Services box (`transfer` and each ServiceKind):
+   *  the active companies that handle it (Settings → Money services
+   *  → a company → What it handles), in roster order. Display only;
+   *  the box adds any company with figures that day. Missing = every
+   *  company on every tab. */
+  service_companies?: Partial<Record<"transfer" | ServiceKind, string[]>>;
 }
 
 export type MTBreakdownWriteRow = components["schemas"]["MTBreakdownWriteRow"];
