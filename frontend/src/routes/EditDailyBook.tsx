@@ -44,6 +44,7 @@ import {
   ColumnHeader, DayStepLabel, DayToolbar, LockButton, OverShortReadout,
 } from "../components/DayBookChrome";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
+import { RETURNED_CHECKS_MODULE } from "../lib/storeModules";
 import { computeTotals, type FormState } from "./editDailyBook.totals";
 import styles from "./EditDailyBook.module.css";
 import {
@@ -1060,7 +1061,7 @@ function FeesWidget({
   const { data: session } = useSessionStatus();
   const checkCashing =
     session?.features == null
-    || session.features.includes("module_check_cashing");
+    || session.features.includes(RETURNED_CHECKS_MODULE);
 
   // Money order fees live with the money orders in the Services box.
   const total =

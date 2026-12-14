@@ -1,4 +1,5 @@
 import { STORE_LOGIN_ROLES, canAccessWith } from "../lib/access";
+import { RETURNED_CHECKS_MODULE } from "../lib/storeModules";
 import type { NavGroup, NavItem } from "./SlimSidebar";
 
 // Single source of truth for the SPA's primary navigation.  Both
@@ -106,7 +107,7 @@ export const NAV: NavGroup[] = [
       },
       {
         to: "/return-checks", label: "Returned checks",
-        flag: "module_check_cashing",
+        flag: RETURNED_CHECKS_MODULE,
         roles: STORE_LOGIN_ROLES,
         icon: iconReturnChecks(),
         desc: "Track bounced checks and recovery.",

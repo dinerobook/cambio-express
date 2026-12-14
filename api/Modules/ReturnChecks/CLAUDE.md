@@ -22,6 +22,10 @@
   `GET /return-checks/defaults` (`return_checks.create`). Only a
   starting value: the person can change it, the server never fills
   it in, and a saved check keeps the fee it was saved with.
+- The box shows on Money services only while the store has returned
+  checks (`module_check_cashing`, `RETURNED_CHECKS_MODULE` in
+  `frontend/src/lib/storeModules.ts`); without it the page's save
+  sends no fee, so a stored default is kept for when it comes back.
 
 ## Batches (`msb_return_check_batch`)
 - A batch is the checks the bank sent back together (one return
