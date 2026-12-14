@@ -14,6 +14,11 @@ import type { MessageKey } from "../i18n";
  *  sidebar and Store settings → Money services. */
 export const MONEY_SERVICES_MODULE = "module_money_services";
 
+/** The switch that gives a store its returned checks: the Returned
+ *  checks page, the check-cashing lines of the MSB daily book and the
+ *  default returned check fee on Store settings → Money services. */
+export const RETURNED_CHECKS_MODULE = "module_check_cashing";
+
 export type StoreModuleKey = "msb" | "retail" | "money" | "store" | "emails";
 
 export interface StoreModuleGroup {

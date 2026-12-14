@@ -22,7 +22,7 @@ import { canAccess, canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { fmtMoney2 } from "../lib/formatters";
-import { MONEY_SERVICES_MODULE } from "../lib/storeModules";
+import { MONEY_SERVICES_MODULE, RETURNED_CHECKS_MODULE } from "../lib/storeModules";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { useT, type MessageKey } from "../i18n";
 import styles from "./SettingsMoneyServices.module.css";
@@ -512,6 +512,10 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
   const toast = useToast();
   const afterSave = useAfterSave();
   const canEdit = canDo("money_services.update");
+  // The default returned check fee belongs to returned checks: a store
+  // without that module never sees it, and its save leaves it alone.
+  const returnedOn = useSessionStatus().data?.features
+    ?.includes(RETURNED_CHECKS_MODULE) ?? false;
   const [draft, setDraft] = useState<TransfersDraft>(() => draftOf(settings));
   const [baseline, setBaseline] = useState(() => JSON.stringify(draftOf(settings)));
   const [busy, setBusy] = useState(false);
@@ -552,7 +556,7 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
       body.receipt_tax_id = draft.taxId;
     }
     body.msb_bank = draft.bank;
-    body.return_check_fee_default = draft.rcFee;
+    if (returnedOn) body.return_check_fee_default = draft.rcFee;
     // The MSB account is the store's bank detail: only someone who may
     // see the bank picks it (the server refuses anyone else).
     if (settings.bank_accounts_visible) body.msb_bank_account_id = draft.msbAccountId;
@@ -658,6 +662,7 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
         onAccount={(msbAccountId) => setDraft((d) => ({ ...d, msbAccountId }))}
       />
 
+      {returnedOn && (
       <Card>
         <SectionTitle>
           {t("money.returnedTitle")}
@@ -674,6 +679,7 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
           </Field>
         </div>
       </Card>
+      )}
 
       {err && <Alert tone="error">{err}</Alert>}
 
