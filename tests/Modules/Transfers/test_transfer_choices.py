@@ -102,6 +102,7 @@ def test_choices_default_store(client, test_store_id):
         "companies": ["Intermex", "Maxi", "Barri"],
         "countries": list(TRANSFER_COUNTRIES),
         "federal_tax_rate": 0.01,
+        "transfer_companies": ["Intermex", "Maxi", "Barri"],
     }
 
 
@@ -115,6 +116,7 @@ def test_choices_follow_settings(client, test_store_id):
     assert resp.get_json() == {
         "companies": ["Sigue", "Intermex"], "countries": ["Cuba", "Mexico"],
         "federal_tax_rate": 0.02,
+        "transfer_companies": ["Sigue", "Intermex"],
     }
 
 

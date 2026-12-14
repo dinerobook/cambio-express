@@ -13,9 +13,12 @@ import { setLanguage } from "../i18n";
 // the person's own (Profile, Security); Setup → Store settings is the
 // store's (General, Money services, Billing, Referrals). The URL picks.
 
+const features = { current: ["module_money_services"] as string[] };
+
 vi.mock("../api/account", () => ({
   useProfile: () => ({ data: undefined, isLoading: true }),
   useStoreInfo: () => ({ data: undefined }),
+  useSessionStatus: () => ({ data: { features: features.current } }),
   changePassword: vi.fn(),
   updateProfile: vi.fn(), updateStoreInfo: vi.fn(),
 }));
@@ -63,14 +66,28 @@ describe("<Settings>: the store's tabs follow route access", () => {
     expect(screen.getByRole("heading", { name: "Store settings" })).toBeInTheDocument();
   });
 
-  it("an employee granted settings.read gets General and Money services, no Billing", () => {
+  it("an employee granted settings.read gets General only: Money services is its own box", () => {
     signIn("employee", ["settings.read"]);
     renderAt("/settings/general");
-    expect(tabs()).toEqual(["General", "Money services"]);
+    expect(tabs()).toEqual(["General"]);
+  });
+
+  it("the Money services box alone opens the Money services tab", () => {
+    signIn("employee", ["money_services.read"]);
+    renderAt("/settings/money-services");
+    expect(tabs()).toEqual(["Money services"]);
+  });
+
+  it("no Money services tab where the store has no Money services", () => {
+    features.current = [];
+    signIn("admin", ["settings.read", "money_services.read", "billing.update"]);
+    renderAt("/settings/general");
+    expect(tabs()).toEqual(["General", "Billing", "Referrals"]);
+    features.current = ["module_money_services"];
   });
 
   it("a store admin gets every store tab", () => {
-    signIn("admin", ["settings.read", "settings.update", "billing.update"]);
+    signIn("admin", ["settings.read", "settings.update", "money_services.read", "billing.update"]);
     renderAt("/settings/billing");
     expect(tabs()).toEqual(["General", "Money services", "Billing", "Referrals"]);
   });
@@ -80,11 +97,11 @@ describe("<Settings>: the store's tabs follow route access", () => {
     // an employee given it has both.
     signIn("admin", ["settings.read", "settings.update"]);
     const { unmount } = renderAt("/settings/general");
-    expect(tabs()).toEqual(["General", "Money services"]);
+    expect(tabs()).toEqual(["General"]);
     unmount();
     signIn("employee", ["settings.read", "billing.update"]);
     renderAt("/settings/general");
-    expect(tabs()).toEqual(["General", "Money services", "Billing", "Referrals"]);
+    expect(tabs()).toEqual(["General", "Billing", "Referrals"]);
   });
 });
 
@@ -93,7 +110,7 @@ describe("<Settings> tabs in Spanish", () => {
 
   it("a store admin's store tabs read in Spanish", () => {
     setLanguage("es");
-    signIn("admin", ["settings.read", "settings.update", "billing.update"]);
+    signIn("admin", ["settings.read", "settings.update", "money_services.read", "billing.update"]);
     renderAt("/settings/general");
     expect(screen.getByRole("heading", { name: "Configuración de la tienda" })).toBeInTheDocument();
     expect(tabs()).toEqual(["General", "Servicios de dinero", "Facturación", "Referidos"]);

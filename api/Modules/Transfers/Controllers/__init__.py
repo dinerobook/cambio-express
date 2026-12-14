@@ -169,8 +169,13 @@ def choices_route(
         require_permission(claims, "transfers", "read")
     store_id = resolve_store_scope(claims)
     companies, countries, rate = form_choices(db, int(store_id))
+    from api.Modules.Tenancy.Models import Store
+    from api.Modules.Transfers.Services import store_transfer_companies
     return TransferChoicesResponse(
         companies=companies, countries=countries, federal_tax_rate=rate,
+        transfer_companies=store_transfer_companies(
+            db.get(Store, int(store_id)),
+        ),
     )
 
 

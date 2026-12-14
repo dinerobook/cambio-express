@@ -64,6 +64,11 @@ RBAC_RESOURCES = [
     # Purchase invoices (vendor costs) were behind the price book's
     # box, so every cashier who looks items up could reach them.
     "purchases",
+    # Store settings -> Money services (the company roster, what each
+    # company handles, transfer tax and receipt). It rode on Store
+    # settings, so whoever may edit the store's name could change the
+    # money order charges that move the P&L (owner, 2026-12-14).
+    "money_services",
 ]
 RBAC_ACTIONS = ["create", "read", "update", "delete"]
 
@@ -111,6 +116,8 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     "dashboard_overview": ["read"],
     # Purchase invoices: list and open (read), add, change. No delete.
     "purchases": ["create", "read", "update"],
+    # Money services settings: see them (read), change them (update).
+    "money_services": ["read", "update"],
 }
 
 

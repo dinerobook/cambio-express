@@ -6759,6 +6759,34 @@
         "title": "CompanyRow",
         "type": "object"
       },
+      "CompanyServices": {
+        "additionalProperties": false,
+        "description": "Which services a company handles, besides money orders (which\nkeep their own ``money_orders`` switch). Every one defaults to\nTrue: a company handles everything until a store switches it off.\n``Transfers.Services.COMPANY_SERVICES`` lists the same keys.",
+        "properties": {
+          "bill_payment": {
+            "default": true,
+            "title": "Bill Payment",
+            "type": "boolean"
+          },
+          "recharge": {
+            "default": true,
+            "title": "Recharge",
+            "type": "boolean"
+          },
+          "top_up": {
+            "default": true,
+            "title": "Top Up",
+            "type": "boolean"
+          },
+          "transfer": {
+            "default": true,
+            "title": "Transfer",
+            "type": "boolean"
+          }
+        },
+        "title": "CompanyServices",
+        "type": "object"
+      },
       "CompanyStat": {
         "additionalProperties": false,
         "properties": {
@@ -14382,6 +14410,17 @@
             "title": "Saved Total",
             "type": "number"
           },
+          "service_companies": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "default": {},
+            "title": "Service Companies",
+            "type": "object"
+          },
           "services": {
             "items": {
               "$ref": "#/components/schemas/MTServiceRow"
@@ -14604,6 +14643,16 @@
             "maxLength": 80,
             "title": "Name",
             "type": "string"
+          },
+          "services": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompanyServices"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -15194,6 +15243,154 @@
           "issues"
         ],
         "title": "ModisoftImportResponse",
+        "type": "object"
+      },
+      "MoneyServicesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/MoneyServicesSettings"
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "title": "MoneyServicesResponse",
+        "type": "object"
+      },
+      "MoneyServicesSettings": {
+        "additionalProperties": false,
+        "description": "Everything the money services counter is set up with: the\ncompany roster (what each one handles, its money order charge),\nthe transfer form's countries, the federal remittance tax rate\nand the transfer receipt.",
+        "properties": {
+          "federal_tax_rate": {
+            "default": 0.01,
+            "title": "Federal Tax Rate",
+            "type": "number"
+          },
+          "mt_companies": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MTCompanyEntry"
+            },
+            "title": "Mt Companies",
+            "type": "array"
+          },
+          "receipt_enabled": {
+            "default": false,
+            "title": "Receipt Enabled",
+            "type": "boolean"
+          },
+          "receipt_footer": {
+            "default": "",
+            "title": "Receipt Footer",
+            "type": "string"
+          },
+          "receipt_logo_url": {
+            "default": "",
+            "title": "Receipt Logo Url",
+            "type": "string"
+          },
+          "receipt_tax_id": {
+            "default": "",
+            "title": "Receipt Tax Id",
+            "type": "string"
+          },
+          "transfer_countries": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Transfer Countries",
+            "type": "array"
+          }
+        },
+        "title": "MoneyServicesSettings",
+        "type": "object"
+      },
+      "MoneyServicesUpdateRequest": {
+        "additionalProperties": false,
+        "description": "PUT body. Every field optional: a card sends only its own\nfields, so saving the Transfers card never touches the roster.\nNone = untouched. Deep validation is the store info service's\n(``update_store_info``), shared with the General tab.",
+        "properties": {
+          "federal_tax_rate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Federal Tax Rate"
+          },
+          "mt_companies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MTCompanyEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mt Companies"
+          },
+          "receipt_footer": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Footer"
+          },
+          "receipt_logo_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Logo Url"
+          },
+          "receipt_tax_id": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Tax Id"
+          },
+          "transfer_countries": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transfer Countries"
+          }
+        },
+        "title": "MoneyServicesUpdateRequest",
         "type": "object"
       },
       "MonthLogged": {
@@ -28364,7 +28561,7 @@
       },
       "TransferChoicesResponse": {
         "additionalProperties": false,
-        "description": "The store's pick-lists for the transfer and ACH batch forms,\nboth managed under Settings \u2192 General: ``companies`` is the\nACTIVE money transfer company roster (the same list the MSB daily\nbook uses), ``countries`` the store's transfer countries.\n``federal_tax_rate`` (decimal, 0.01 = 1%) drives the form's live\ntax preview; it is here, not only on store-info, because store-info\nneeds ``settings.read`` and a cashier without it saw $0.",
+        "description": "The store's pick-lists for the transfer and ACH batch forms,\nboth managed under Settings \u2192 Money services: ``companies`` is the\nACTIVE money transfer company roster (the same list the MSB daily\nbook uses), ``countries`` the store's transfer countries.\n``federal_tax_rate`` (decimal, 0.01 = 1%) drives the form's live\ntax preview; it is here, not only on store-info, because store-info\nneeds ``settings.read`` and a cashier without it saw $0.",
         "properties": {
           "companies": {
             "items": {
@@ -28383,6 +28580,14 @@
           "federal_tax_rate": {
             "title": "Federal Tax Rate",
             "type": "number"
+          },
+          "transfer_companies": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Transfer Companies",
+            "type": "array"
           }
         },
         "required": [
@@ -30796,6 +31001,146 @@
           }
         },
         "summary": "Change Member Role Route",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/money-services": {
+      "get": {
+        "description": "The store's Money services settings.",
+        "operationId": "get_money_services_admin_money_services_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoneyServicesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Money Services",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "description": "Save the fields sent (a card sends only its own). Audited with\nthe names of the fields changed, never their values.",
+        "operationId": "update_money_services_admin_money_services_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoneyServicesUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoneyServicesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Money Services",
         "tags": [
           "admin"
         ]

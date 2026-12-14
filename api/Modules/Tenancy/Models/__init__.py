@@ -141,6 +141,12 @@ class Store(Base):
     # store that never edits it sees no change. Resolve via
     # store_transfer_countries — never read raw.
     transfer_countries = Column(Text, nullable=True)
+    # JSON {lower-cased company: {"services_off": [service, ...]}} — the
+    # services (transfer, bill_payment, top_up, recharge) a company does
+    # NOT handle (Settings → Money services). NULL = every company
+    # handles every service, as before the setting existed. Read via
+    # Transfers.Services.store_service_companies — never raw.
+    mt_company_settings = Column(Text, nullable=True)
     # Federal tax rate (decimal — 0.01 = 1%) applied to every transfer at
     # save time. The transfer form treats Federal Tax as read-only and the
     # server always recomputes from send_amount × this rate, so employees

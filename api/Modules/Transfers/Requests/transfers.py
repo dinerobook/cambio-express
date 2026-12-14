@@ -106,7 +106,7 @@ class RosterResponse(BaseModel):
 
 class TransferChoicesResponse(BaseModel):
     """The store's pick-lists for the transfer and ACH batch forms,
-    both managed under Settings → General: ``companies`` is the
+    both managed under Settings → Money services: ``companies`` is the
     ACTIVE money transfer company roster (the same list the MSB daily
     book uses), ``countries`` the store's transfer countries.
     ``federal_tax_rate`` (decimal, 0.01 = 1%) drives the form's live
@@ -118,6 +118,11 @@ class TransferChoicesResponse(BaseModel):
     companies: list[str]
     countries: list[str]
     federal_tax_rate: float
+    # The companies the TRANSFER form offers: ``companies`` minus the
+    # ones switched off for money transfers (Settings → Money services
+    # → a company → Services). The batch form keeps ``companies``: a
+    # bill-pay-only company still has ACH pulls.
+    transfer_companies: list[str] = []
 
 
 class CreateTransferRequest(BaseModel):

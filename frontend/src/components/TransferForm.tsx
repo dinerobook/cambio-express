@@ -68,7 +68,11 @@ export default function TransferForm({
   const toast = useToast();
   const roster = useEmployees();
   const choices = useTransferChoices();
-  const companies = choices.data?.companies;
+  // The companies that handle money transfers (Settings → Money
+  // services); the ACH batch form keeps the whole active roster.
+  const companies = choices.data
+    ? (choices.data.transfer_companies ?? choices.data.companies)
+    : undefined;
   const countries = choices.data?.countries;
 
   const {

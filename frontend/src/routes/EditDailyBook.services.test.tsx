@@ -350,6 +350,71 @@ describe("EditDailyBook — Services box", () => {
     expect(within(rowOf(dialog, "Maxi")).getAllByRole("textbox")[0]).toHaveValue("170");
   });
 
+  // Settings → Money services → a company → What it handles
+  // (2026-12-14): each tab lists the companies that handle it, plus
+  // any company with figures that day; the save sends what it always
+  // sent, so nothing saved is dropped.
+  const withServices = (
+    rows: MTBreakdownRow[], services: MTServiceRow[],
+    lists: Record<string, string[]>,
+  ) => {
+    const b = breakdown(rows, services);
+    return { ...b, data: { ...b.data, service_companies: lists } };
+  };
+
+  it("lists on each tab only the companies that handle it", async () => {
+    useMTBreakdown.mockReturnValue(withServices(
+      [mtRow("Intermex"), mtRow("Maxi"), mtRow("Ria")], [],
+      {
+        transfer: ["Intermex", "Maxi"], bill_payment: ["Ria"],
+        top_up: ["Intermex", "Maxi", "Ria"], recharge: [], money_order: ["Intermex"],
+      },
+    ));
+    const dialog = await openBox();
+    const shown = () => within(within(dialog).getAllByRole("table")[0])
+      .queryAllByText(/(Intermex|Maxi|Ria)$/).map((el) => el.textContent?.replace(/^•\s*/, ""));
+    expect(shown()).toEqual(["Intermex", "Maxi"]);
+    await userEvent.click(within(dialog).getByRole("tab", { name: /^Bill payments/ }));
+    expect(shown()).toEqual(["Ria"]);
+    await userEvent.click(within(dialog).getByRole("tab", { name: /^Top-ups/ }));
+    expect(shown()).toEqual(["Intermex", "Maxi", "Ria"]);
+    // By company still totals every company.
+    expect(rowOf(dialog, "Ria", 1)).toBeInTheDocument();
+  });
+
+  it("keeps a company with figures that day on a tab it no longer handles", async () => {
+    const riaTopUp: MTServiceRow = { company: "Ria", service: "top_up", amount: 40, fees: 2 };
+    useMTBreakdown.mockReturnValue(withServices(
+      [mtRow("Intermex"), mtRow("Ria", { saved_amount: 100 })], [riaTopUp],
+      { transfer: ["Intermex"], top_up: ["Intermex"], bill_payment: [], recharge: [], money_order: [] },
+    ));
+    const dialog = await openBox();
+    // Transfers saved for Ria: still on the Money transfer tab.
+    expect(rowOf(dialog, "Ria")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("tab", { name: /^Top-ups/ }));
+    expect(within(rowOf(dialog, "Ria")).getAllByRole("textbox")[0]).toHaveValue("40");
+    await userEvent.click(within(dialog).getByRole("button", { name: /Save services/ }));
+    await waitFor(() => expect(replaceMTBreakdown).toHaveBeenCalled());
+    const [, , rows, services] = replaceMTBreakdown.mock.calls[0];
+    // Every row is sent as before, and the saved top-up is kept.
+    expect(rows.map((r: { company: string }) => r.company)).toEqual(["Intermex", "Ria"]);
+    expect(services).toEqual([riaTopUp]);
+  });
+
+  it("hides an empty company from the Money transfer tab but still sends its row", async () => {
+    useMTBreakdown.mockReturnValue(withServices(
+      [mtRow("Intermex"), mtRow("BillCo")], [],
+      { transfer: ["Intermex"], bill_payment: ["Intermex", "BillCo"], top_up: [], recharge: [], money_order: [] },
+    ));
+    const dialog = await openBox();
+    const first = within(dialog).getAllByRole("table")[0];
+    expect(within(first).queryByText("BillCo")).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: /Save services/ }));
+    await waitFor(() => expect(replaceMTBreakdown).toHaveBeenCalled());
+    expect(replaceMTBreakdown.mock.calls[0][2].map((r: { company: string }) => r.company))
+      .toEqual(["Intermex", "BillCo"]);
+  });
+
   it("says where to switch money orders on when no company sells them", async () => {
     useMTBreakdown.mockReturnValue(breakdown([mtRow("Intermex")], [], []));
     const dialog = await openBox();

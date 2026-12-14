@@ -22,6 +22,20 @@ class StoreHourEntry(BaseModel):
     closed: bool = False
 
 
+class CompanyServices(BaseModel):
+    """Which services a company handles, besides money orders (which
+    keep their own ``money_orders`` switch). Every one defaults to
+    True: a company handles everything until a store switches it off.
+    ``Transfers.Services.COMPANY_SERVICES`` lists the same keys."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    transfer:     bool = True
+    bill_payment: bool = True
+    top_up:       bool = True
+    recharge:     bool = True
+
+
 class MTCompanyEntry(BaseModel):
     """One money-transfer company on the store's roster. ``enabled``
     False hides it from the daily book + transfer form without
@@ -40,6 +54,10 @@ class MTCompanyEntry(BaseModel):
     # The Monthly P&L takes count × charge off the money order fees.
     # Missing (None) on a save keeps the saved charge; 0 clears it.
     money_order_charge: float | None = Field(None, ge=0, le=100)
+    # The services the company handles. Missing (None) on a save
+    # keeps the saved ones, so a client that predates the field
+    # cannot switch anything back on.
+    services: CompanyServices | None = None
 
 
 class StoreInfoRow(BaseModel):

@@ -91,7 +91,7 @@ LATER_RESOURCES: tuple[str, ...] = (
     "departments", "chart_of_accounts", "fuel_setup",
     "register_connection", "tv_display", "roles", "payroll",
     "billing", "support_tickets",
-    "dashboard", "dashboard_overview", "purchases",
+    "dashboard", "dashboard_overview", "purchases", "money_services",
 )
 
 _SEED_MARKER = "casbin_seeded:{resource}"

@@ -38,6 +38,7 @@ RESOURCE_MODULE: dict[str, str] = {
     "customers": "module_money_services",
     "batches": "module_money_services",
     "daily_book": "module_money_services",
+    "money_services": "module_money_services",
     # Returned checks and the check-cashing entries of the daily book.
     "return_checks": "module_check_cashing",
     # The check cashing desk (opt-in while it is being built).

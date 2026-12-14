@@ -120,8 +120,8 @@ def update_store_info(
             # controller's 422 like every other validation here.
             from api.Modules.Transfers.Services import (
                 encode_money_order_charges, encode_mt_companies,
-                encode_mt_money_orders_off, store_money_order_charges,
-                store_mt_company_roster,
+                encode_mt_company_settings, encode_mt_money_orders_off,
+                store_money_order_charges, store_mt_company_roster,
             )
             # Names already on the roster are grandfathered past the
             # new-name length cap (see encode_mt_companies).
@@ -137,6 +137,8 @@ def update_store_info(
             setattr(store, "money_order_charges", encode_money_order_charges(
                 v, store_money_order_charges(store),
             ))
+            setattr(store, "mt_company_settings",
+                    encode_mt_company_settings(v, store))
             continue
         if k == "transfer_countries":
             from api.Modules.Transfers.Services import (
