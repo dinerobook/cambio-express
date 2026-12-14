@@ -759,3 +759,60 @@ class TestDepartmentsMissing:
         other = _second_store()
         _sold_under(other, "7", day=TODAY - timedelta(days=1))
         assert "departments.missing" not in _kinds(client, admin)
+
+
+class TestAchPulls:
+    """ACH auto-reconcile (Batches CLAUDE.md): pulls not seen in the
+    bank, or needing a person, are one item for whoever may fix them."""
+
+    def _setup(self, store_id, *, flag=True):
+        from api.Modules.Batches.Models import ACHSchedule
+        from api.Modules.DailyBook.Models import DailyReport, MoneyTransferSummary
+        if flag:
+            _override(store_id, "ach_auto_reconcile", True)
+        with db_session():
+            for day in (date(2026, 10, 29), date(2026, 10, 30)):
+                db.session.add(DailyReport(store_id=store_id, report_date=day))
+                db.session.add(MoneyTransferSummary(
+                    store_id=store_id, report_date=day, company="Intermex",
+                    amount_cents=10_000))
+            db.session.add(ACHSchedule(
+                store_id=store_id, company="Intermex", stream="transfers",
+                pull_days="---00--", bank_words="INTERMEX", parts="sends",
+                tolerance_cents=0, starts_on=date(2026, 10, 1), active=True))
+            db.session.commit()
+
+    def test_a_pull_not_seen_is_overdue(self, client, admin, on):
+        self._setup(on)
+        item = _item(client, admin, "batches.ach_review")
+        assert item["count"] == 1 and item["urgency"] == "overdue"
+        assert item["day"] == "2026-11-02"
+
+    def test_hidden_with_the_switch_off(self, client, admin, on):
+        self._setup(on, flag=False)
+        assert "batches.ach_review" not in _kinds(client, admin)
+
+    def test_employee_without_batch_edit_does_not_see_it(self, client, on):
+        self._setup(on)
+        deny = {"batches": {"read": True, "create": False, "update": False, "delete": False}}
+        _c, jwt_ = make_employee_client(on, permissions=deny)
+        assert "batches.ach_review" not in _kinds(client, _h(jwt_))
+
+    def test_gone_once_reconciled(self, client, admin, on):
+        from api.Modules.BankSync.Models import BankTransaction, StripeBankAccount
+        from api.Modules.Batches.Services import ach_auto
+        from datetime import datetime
+        self._setup(on)
+        with db_session():
+            a = StripeBankAccount(store_id=on, stripe_account_id="fca_bell_ach",
+                                  institution_name="B", last4="1", enabled=True)
+            db.session.add(a)
+            db.session.flush()
+            db.session.add(BankTransaction(
+                store_id=on, stripe_bank_account_id=a.id, stripe_transaction_id="t_bell_ach",
+                amount_cents=-20_000, description="INTERMEX", status="posted",
+                posted_at=datetime(2026, 11, 2, 9)))
+            db.session.commit()
+            ach_auto.run_store(db.session, on, today=TODAY)
+            db.session.commit()
+        assert "batches.ach_review" not in _kinds(client, admin)

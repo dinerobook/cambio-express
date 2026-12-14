@@ -20,6 +20,7 @@ BellKind = Literal[
     "daily_book.unlocked",
     "daily_book.due_back",
     "bank.to_check",
+    "batches.ach_review",
     "return_checks.pending",
     "check_cashing.ctr_due",
     "departments.missing",

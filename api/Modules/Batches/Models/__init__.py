@@ -2,6 +2,12 @@
 
 * ``ACHBatch`` — one ACH withdrawal that settles a day's transfers
                  with a money-transfer company.
+* ``ACHSchedule`` — a company's ACH calendar (which bank day takes
+                 each sales day) for the opt-in auto-reconcile
+                 (``ach_auto_reconcile``, Batches CLAUDE.md).
+* ``ACHPull`` — one scheduled pull DineroBook matched (or tried to)
+                 against the bank feed, linked to the ``ACHBatch`` it
+                 made.
 
 ``Transfer`` is re-exported from ``api/Modules/Transfers/Models`` so
 existing ``from api.Modules.Batches.Models import Transfer`` call
@@ -101,6 +107,80 @@ class ACHBatch(Base):
         ).filter(Transfer.status != "Cancelled", Transfer.is_send).count())
 
 
+class ACHSchedule(Base):
+    """A company's ACH calendar for one stream (transfers or money
+    orders), set up once by the store (owner, 2026-12-14).
+
+    ``pull_days`` has seven characters, Monday first: character ``i``
+    is the weekday (``0`` Monday … ``6`` Sunday) of the bank day that
+    takes sales weekday ``i``, or ``-`` when that day is never pulled.
+    ``parts`` is the comma list of daily book figures the pull is made
+    of (``Services/ach_auto.py::PARTS``). Reading only: nothing here
+    ever writes the daily book."""
+    __tablename__ = "msb_ach_schedule"
+    id               = Column(Integer, primary_key=True)
+    store_id         = Column(Integer, ForeignKey("tenancy_store.id"),
+                              nullable=False, index=True)
+    company          = Column(String(40), nullable=False)
+    stream           = Column(String(20), nullable=False, default="transfers")
+    pull_days        = Column(String(7), nullable=False, default="-------")
+    bank_words       = Column(String(60), nullable=False, default="")
+    parts            = Column(String(200), nullable=False, default="")
+    tolerance_cents  = Column(BigInteger, nullable=False, default=0)
+    starts_on        = Column(Date, nullable=False)
+    active           = Column(Boolean, nullable=False, default=True)
+    created_at       = Column(DateTime, default=utc_now)
+    updated_at       = Column(DateTime, default=utc_now)
+    __table_args__ = (
+        UniqueConstraint("store_id", "company", "stream",
+                         name="uq_msb_ach_schedule_company_stream"),
+    )
+
+
+class ACHPull(Base):
+    """One scheduled pull of one company's stream: the bank day it was
+    due, the sales days it takes, and what DineroBook found.
+
+    ``state``:
+      * ``reconciled`` — the bank row equals the expected pull (within
+        the allowed difference); linked by itself or by a person.
+      * ``accepted``   — a person accepted a different bank amount,
+        with a note.
+      * ``review``     — something needs a person: the amount is off,
+        several rows fit, or a person unmatched it.
+
+    A pull that has not reached the bank is not stored (worked out
+    live). ``batch_id`` / ``bank_transaction_id`` carry no database
+    foreign key on purpose (same as ``bank_daily_match``): the
+    service drops the link itself. ``bank_tag_set`` says DineroBook
+    put the "MT ACH" tag on the bank row, so unmatching takes off
+    only its own tag. ``expected_cents`` is the expected pull frozen
+    when it was reconciled, so a later edit of a covered day shows."""
+    __tablename__ = "msb_ach_pull"
+    id                  = Column(Integer, primary_key=True)
+    store_id            = Column(Integer, ForeignKey("tenancy_store.id"),
+                                 nullable=False, index=True)
+    company             = Column(String(40), nullable=False)
+    stream              = Column(String(20), nullable=False)
+    scheduled_on        = Column(Date, nullable=False)
+    covered_days        = Column(String(120), nullable=False, default="")
+    expected_cents      = Column(BigInteger, nullable=False, default=0)
+    batch_id            = Column(Integer, nullable=True, index=True)
+    bank_transaction_id = Column(Integer, nullable=True, index=True)
+    bank_tag_set        = Column(Boolean, nullable=False, default=False)
+    state               = Column(String(20), nullable=False, default="review")
+    method              = Column(String(20), nullable=False, default="auto")
+    note                = Column(String(255), nullable=False, default="")
+    rejected_bank_ids   = Column(String(255), nullable=False, default="")
+    matched_at          = Column(DateTime, nullable=True)
+    matched_by          = Column(Integer, nullable=True)
+    created_at          = Column(DateTime, default=utc_now)
+    __table_args__ = (
+        UniqueConstraint("store_id", "company", "stream", "scheduled_on",
+                         name="uq_msb_ach_pull_scheduled"),
+    )
+
+
 # Re-export Transfer so existing
 # ``from api.Modules.Batches.Models import Transfer`` keeps working.
 def __getattr__(name: str) -> Any:
@@ -114,4 +194,4 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(name)
 
 
-__all__ = ["ACHBatch", "Transfer"]
+__all__ = ["ACHBatch", "ACHPull", "ACHSchedule", "Transfer"]

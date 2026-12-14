@@ -70,6 +70,8 @@ export const COVERED_FILES = [
   "routes/Dashboard.tsx",
   "routes/Customers.tsx",
   "routes/Batches.tsx",
+  "components/AchAutoReconcile.tsx",
+  "components/AchDayPill.tsx",
   "routes/BatchForm.tsx",
   "routes/ReturnChecks.tsx",
   "routes/ReturnCheckForm.tsx",

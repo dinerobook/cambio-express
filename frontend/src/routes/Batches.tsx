@@ -19,6 +19,7 @@ import {
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import styles from "./Batches.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
+import { AchAutoReconcile } from "../components/AchAutoReconcile";
 import { navWord } from "../i18n/navWords";
 import { tn, useT, type Translate } from "../i18n";
 
@@ -136,6 +137,8 @@ export default function Batches() {
           </ButtonLink>
         )}
       />
+
+      <AchAutoReconcile />
 
       <Card>
         <DataTable

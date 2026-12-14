@@ -211,7 +211,7 @@ Every domain owns four layers: `Models`, `Repositories`, `Services`,
 | `Audit` | Operator + superadmin audit logs, transfer audit |
 | `Auth` | Login (password + TOTP + passkey), JWT issuance, password reset, sessions, notification prefs |
 | `BankSync` | Stripe Financial Connections, `BankTransaction`, `BankRule`, `BUILTIN_BANK_RULES` |
-| `Batches` | ACH batch CRUD + linked transfers |
+| `Batches` | ACH batch CRUD + linked transfers; ACH auto-reconcile (`Batches/CLAUDE.md`) |
 | `Billing` | Stripe checkout, subscriptions, add-ons, referrals, data retention |
 | `Customers` | `find_or_upsert_customer`, autocomplete search, `PHONE_COUNTRY_CODES` |
 | `DailyBook` | Daily report, line items, drops, deposits |

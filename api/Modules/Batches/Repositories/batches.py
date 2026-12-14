@@ -152,10 +152,21 @@ def company_batch_sequence(
     """Every batch of the store as ``(id, company, batch_ref)``,
     ordered by company, then ACH date, then id: the order in which
     each company invoices the store. One batch's "next" batch is the
-    following row of the same company."""
+    following row of the same company.
+
+    A batch the ACH auto-reconcile made (``msb_ach_pull.batch_id``)
+    is out of the chain: its expected pull comes from the daily book
+    and already carries that day's debit card and payouts, so it
+    neither passes on nor takes a next-invoice credit."""
+    from api.Modules.Batches.Models import ACHPull
+
+    auto = (
+        db.query(ACHPull.batch_id)
+        .filter(ACHPull.store_id == store_id, ACHPull.batch_id.isnot(None))
+    )
     rows = (
         db.query(ACHBatch.id, ACHBatch.company, ACHBatch.batch_ref)
-        .filter(ACHBatch.store_id == store_id)
+        .filter(ACHBatch.store_id == store_id, ACHBatch.id.notin_(auto))
         .order_by(ACHBatch.company, ACHBatch.ach_date, ACHBatch.id)
         .all()
     )

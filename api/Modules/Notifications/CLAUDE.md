@@ -75,6 +75,13 @@ Departments page lists the same numbers (`GET /dayclose/departments/
 missing`), each with "Set up", which opens the department form with
 the number and the register's own name for it filled in.
 
+**ACH pulls to check** (`batches.ach_review`, owner 2026-12-14):
+the store's ACH pulls a person must decide on, `review` (two bank
+rows fit, or the amount is off) and `not_seen` (the pull day has
+passed and no bank debit fits; overdue). One item, linking to ACH
+batches; needs `batches.update` and the `ach_auto_reconcile` flag
+(`api/Modules/Batches/CLAUDE.md`).
+
 **Personal items** (`PERSONAL_SOURCES`, `PersonalSource`): an item
 about the PERSON rather than the store they are in, today only
 `store_invite.pending` (another store invited them,

@@ -174,6 +174,9 @@ def bank_category_label(
         suffix = slug[len("bank_charge_"):]
         if suffix:
             return f"Bank charge — ••{suffix}"
+    # Dynamic per-company ACH tag (any company beyond the three).
+    if slug.startswith("mt_ach_") and len(slug) > len("mt_ach_"):
+        return f"MT ACH — {slug[len('mt_ach_'):].replace('_', ' ').title()}"
     if slug in LINE_ITEM_KINDS:
         return LINE_ITEM_KINDS[slug][1].title()
     return slug
@@ -287,6 +290,19 @@ def _other_options(db: Session, store_id: int | None) -> dict[str, str]:
             # read "Bank charge — MSB checking" here, not a number
             # it has already decided it does not think in.
             other[slug] = f"Bank charge — {a.label}"
+        # "MT ACH: <company>" for every company on the store's list,
+        # not only the three shipped ones: the ACH auto-reconcile
+        # (Batches CLAUDE.md) tags a company's pull with it. A tag
+        # only; it books nothing.
+        from api.Modules.Batches.Services.ach_auto import ach_tag_for
+        from api.Modules.Tenancy.Models import Store
+        from api.Modules.Transfers.Services.companies import (
+            store_mt_company_roster,
+        )
+        store = db.get(Store, store_id)
+        for name, _on in store_mt_company_roster(store):
+            slug = ach_tag_for(name)
+            other.setdefault(slug, f"MT ACH — {name}")
     return other
 
 

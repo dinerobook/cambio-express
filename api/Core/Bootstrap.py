@@ -118,6 +118,17 @@ DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
      "place, with a rule from any row. Bank rows count in the month "
      "the daily book has them. Needs Bank matched to daily book.",
      False),
+    # Off until a store is switched on (owner, 2026-12-14): each money
+    # transfer company's ACH calendar, set up once, and its pulls
+    # found in the bank feed and reconciled with the daily book's
+    # figures. Reads the daily book, never writes it. Resolved with
+    # ``opt_in_flag_enabled`` — never fails open.
+    # api/Modules/Batches/CLAUDE.md "ACH auto-reconcile".
+    ("ach_auto_reconcile", "ACH batches: auto-reconcile",
+     "Set each money transfer company's ACH days once; DineroBook "
+     "works out each pull from the daily book, finds it in the bank "
+     "and marks the ACH batch and the bank row reconciled. Reads the "
+     "daily book, never changes it. Needs Bank sync.", False),
     # Off until a store is switched on (owner, 2026-11-09): the new
     # standalone check cashing module (customers, companies, fees),
     # owner's store first while it is built. Resolved with

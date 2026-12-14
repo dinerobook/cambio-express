@@ -2493,6 +2493,191 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/batches/ach/day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Day Route
+         * @description The daily book's pill: for each company and stream, the pull
+         *     that takes this day and where it stands. Reading only.
+         */
+        get: operations["day_route_batches_ach_day_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/batches/ach/pull": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pull Route
+         * @description One pull: each covered day's figures and the bank rows a person
+         *     may pick for it.
+         */
+        get: operations["pull_route_batches_ach_pull_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/batches/ach/pull/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Route
+         * @description This bank row IS the pull. A different amount needs a note.
+         */
+        post: operations["accept_route_batches_ach_pull_accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/batches/ach/pull/unmatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unmatch Route
+         * @description Not this bank row: unlink it, take off DineroBook's own tag and
+         *     the batch it made, and never offer that row for this pull again.
+         */
+        post: operations["unmatch_route_batches_ach_pull_unmatch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/batches/ach/pulls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pulls Route
+         * @description Expected pulls: the last five weeks and the next week, plus
+         *     any older pull still waiting for a person; newest first.
+         */
+        get: operations["pulls_route_batches_ach_pulls_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/batches/ach/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Route
+         * @description "Check now": match every due pull against the bank rows already
+         *     synced (the bank sync runs this by itself too).
+         */
+        post: operations["run_route_batches_ach_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/batches/ach/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Schedule Route */
+        post: operations["create_schedule_route_batches_ach_schedules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/batches/ach/schedules/{schedule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Schedule Route */
+        put: operations["update_schedule_route_batches_ach_schedules__schedule_id__put"];
+        post?: never;
+        /**
+         * Delete Schedule Route
+         * @description Delete a calendar no pull was matched with yet; one with pulls
+         *     is switched off instead (409 ``in_use``).
+         */
+        delete: operations["delete_schedule_route_batches_ach_schedules__schedule_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/batches/ach/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Setup Route
+         * @description The one-time setup: the store's companies, their ACH
+         *     calendars, and the figures a pull can be made of.
+         */
+        get: operations["setup_route_batches_ach_setup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/batches/{batch_id}": {
         parameters: {
             query?: never;
@@ -7743,6 +7928,258 @@ export interface components {
             /** Updated At */
             updated_at: string | null;
         };
+        /** AchAcceptRequest */
+        AchAcceptRequest: {
+            /** Bank Transaction Id */
+            bank_transaction_id: number;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Schedule Id */
+            schedule_id: number;
+            /** Scheduled On */
+            scheduled_on: string;
+        };
+        /** AchBankRow */
+        AchBankRow: {
+            /** Amount */
+            amount: number;
+            /** Date */
+            date: string;
+            /** Description */
+            description: string;
+            /** Id */
+            id: number;
+        };
+        /** AchDay */
+        AchDay: {
+            /** Day */
+            day: string;
+            /** Has Book */
+            has_book: boolean;
+            /** Parts */
+            parts: {
+                [key: string]: number;
+            };
+            /** Total */
+            total: number;
+        };
+        /** AchDayState */
+        AchDayState: {
+            /** Bank Date */
+            bank_date?: string | null;
+            /** Bank Day */
+            bank_day: string;
+            /** Company */
+            company: string;
+            /** Difference */
+            difference?: number | null;
+            /** Schedule Id */
+            schedule_id: number;
+            /** Scheduled On */
+            scheduled_on: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "not_seen" | "review" | "reconciled" | "accepted" | "changed";
+            /**
+             * Stream
+             * @enum {string}
+             */
+            stream: "transfers" | "money_orders";
+        };
+        /**
+         * AchDayStatesResponse
+         * @description The daily book's pill, one per company and stream that take
+         *     the day. Reading only.
+         */
+        AchDayStatesResponse: {
+            /** Enabled */
+            enabled: boolean;
+            /** States */
+            states: components["schemas"]["AchDayState"][];
+        };
+        /** AchPart */
+        AchPart: {
+            /** Key */
+            key: string;
+            /** Sign */
+            sign: number;
+            /**
+             * Stream
+             * @enum {string}
+             */
+            stream: "transfers" | "money_orders";
+        };
+        /** AchPullDetailResponse */
+        AchPullDetailResponse: {
+            /** Candidates */
+            candidates: components["schemas"]["AchBankRow"][];
+            /** Days */
+            days: components["schemas"]["AchDay"][];
+            pull: components["schemas"]["AchPullRow"];
+        };
+        /** AchPullKey */
+        AchPullKey: {
+            /** Schedule Id */
+            schedule_id: number;
+            /** Scheduled On */
+            scheduled_on: string;
+        };
+        /** AchPullResponse */
+        AchPullResponse: {
+            pull: components["schemas"]["AchPullRow"];
+        };
+        /** AchPullRow */
+        AchPullRow: {
+            /** Bank Amount */
+            bank_amount?: number | null;
+            /** Bank Date */
+            bank_date?: string | null;
+            /** Bank Day */
+            bank_day: string;
+            /**
+             * Bank Description
+             * @default
+             */
+            bank_description: string;
+            /** Bank Transaction Id */
+            bank_transaction_id?: number | null;
+            /** Batch Id */
+            batch_id?: number | null;
+            /** Company */
+            company: string;
+            /** Days */
+            days: string[];
+            /** Difference */
+            difference?: number | null;
+            /** Expected */
+            expected: number;
+            /**
+             * Method
+             * @default
+             */
+            method: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Reconciled Expected */
+            reconciled_expected?: number | null;
+            /** Schedule Id */
+            schedule_id: number;
+            /** Scheduled On */
+            scheduled_on: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "not_seen" | "review" | "reconciled" | "accepted" | "changed";
+            /**
+             * Stream
+             * @enum {string}
+             */
+            stream: "transfers" | "money_orders";
+        };
+        /** AchPullsResponse */
+        AchPullsResponse: {
+            /** Enabled */
+            enabled: boolean;
+            /** Pulls */
+            pulls: components["schemas"]["AchPullRow"][];
+            /** To Review */
+            to_review: number;
+        };
+        /** AchRunResponse */
+        AchRunResponse: {
+            /** Reconciled */
+            reconciled: number;
+            /** Review */
+            review: number;
+        };
+        /** AchSchedule */
+        AchSchedule: {
+            /** Active */
+            active: boolean;
+            /** Bank Words */
+            bank_words: string;
+            /** Company */
+            company: string;
+            /** Id */
+            id: number;
+            /** Parts */
+            parts: string[];
+            /** Pull Days */
+            pull_days: string;
+            /** Starts On */
+            starts_on: string;
+            /**
+             * Stream
+             * @enum {string}
+             */
+            stream: "transfers" | "money_orders";
+            /** Tolerance */
+            tolerance: number;
+        };
+        /** AchScheduleRequest */
+        AchScheduleRequest: {
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /**
+             * Bank Words
+             * @default
+             */
+            bank_words: string;
+            /** Company */
+            company: string;
+            /** Parts */
+            parts: string[];
+            /** Pull Days */
+            pull_days: string;
+            /** Starts On */
+            starts_on: string;
+            /**
+             * Stream
+             * @default transfers
+             * @enum {string}
+             */
+            stream: "transfers" | "money_orders";
+            /**
+             * Tolerance
+             * @default 0
+             */
+            tolerance: number;
+        };
+        /** AchScheduleResponse */
+        AchScheduleResponse: {
+            schedule: components["schemas"]["AchSchedule"];
+        };
+        /**
+         * AchSetupResponse
+         * @description Everything the one-time setup needs. ``enabled`` false = the
+         *     store does not have the switch on; nothing else is filled.
+         */
+        AchSetupResponse: {
+            /** Companies */
+            companies: string[];
+            /** Default Parts */
+            default_parts: {
+                [key: string]: string[];
+            };
+            /** Enabled */
+            enabled: boolean;
+            /** Parts */
+            parts: components["schemas"]["AchPart"][];
+            /** Schedules */
+            schedules: components["schemas"]["AchSchedule"][];
+        };
         /** AchVolumeResponse */
         AchVolumeResponse: {
             /** Rows */
@@ -9229,6 +9666,16 @@ export interface components {
             ach_amount: number;
             /** Ach Date */
             ach_date: string;
+            /**
+             * Ach State
+             * @default
+             */
+            ach_state: string;
+            /**
+             * Auto
+             * @default false
+             */
+            auto: boolean;
             /** Batch Ref */
             batch_ref: string;
             /**
@@ -9372,7 +9819,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "daily_book.unlocked" | "daily_book.due_back" | "bank.to_check" | "return_checks.pending" | "check_cashing.ctr_due" | "departments.missing" | "store_invite.pending";
+            kind: "daily_book.unlocked" | "daily_book.due_back" | "bank.to_check" | "batches.ach_review" | "return_checks.pending" | "check_cashing.ctr_due" | "departments.missing" | "store_invite.pending";
             /**
              * Urgency
              * @enum {string}
@@ -24622,6 +25069,361 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    day_route_batches_ach_day_get: {
+        parameters: {
+            query: {
+                day: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchDayStatesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pull_route_batches_ach_pull_get: {
+        parameters: {
+            query: {
+                schedule_id: number;
+                scheduled_on: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchPullDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_route_batches_ach_pull_accept_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AchAcceptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchPullResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unmatch_route_batches_ach_pull_unmatch_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AchPullKey"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchPullResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pulls_route_batches_ach_pulls_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchPullsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_route_batches_ach_run_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchRunResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_schedule_route_batches_ach_schedules_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AchScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchScheduleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_schedule_route_batches_ach_schedules__schedule_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                schedule_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AchScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchScheduleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_schedule_route_batches_ach_schedules__schedule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                schedule_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setup_route_batches_ach_setup_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchSetupResponse"];
                 };
             };
             /** @description Validation Error */

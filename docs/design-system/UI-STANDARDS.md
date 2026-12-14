@@ -448,6 +448,13 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
 - **Daily book**, any entry the bank has: the `<InBankPill>`
   (`accent` "In bank", the bank date in its tooltip) in the entry's
   note cell. An entry the bank hasn't seen shows nothing.
+- **Daily book, a company's ACH pull** (Services box, each company
+  row of the Money transfer and Money orders tabs): the
+  `<AchDayPill>` beside the company name, tone from
+  `ACH_STATUS_TONES` (`api/batches.ts`), the one map the ACH batches
+  page uses too — "In bank <date>" = `accent`, "ACH to check" /
+  "ACH changed" = `warning`, "ACH not in bank" = `negative`; nothing
+  while the pull is not due. Display only: it never writes the day.
 - **Same money twice**: typing an amount the bank feed already added
   to that box asks first in a `ConfirmDialog` ("Already here from
   the bank?", "Add anyway" / "Don't add") — never a silent add, never

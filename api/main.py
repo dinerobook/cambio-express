@@ -120,6 +120,9 @@ def _register_routers(app: FastAPI) -> None:
     app.include_router(check_cashing_reports_router)
 
     from api.Modules.Batches.Controllers import router as batches_router
+    from api.Modules.Batches.Controllers.ach import router as ach_router
+    # Before the batches router: its "/{batch_id}" would take "/ach".
+    app.include_router(ach_router, prefix="/batches", tags=["batches"])
     app.include_router(batches_router, prefix="/batches", tags=["batches"])
 
     from api.Modules.Monthly.Controllers import router as monthly_router

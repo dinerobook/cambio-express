@@ -344,7 +344,13 @@ summary; the slug and whether a line was booked go in.
   `Monthly.Services.labels` owns every operator-facing P&L name;
   this module imports it and never keeps its own copy.
 - **Batches** — the `mt_ach_*` tags are what the ACH module
-  reconciles against; they never post.
+  reconciles against; they never post. Besides Intermex / Maxi /
+  Barri, every company on the store's roster gets its own
+  `mt_ach_<slug>` (`_other_options`, `bank_category_label`). ACH
+  auto-reconcile (`api/Modules/Batches/CLAUDE.md`) tags a matched
+  pull with it (`post_to_daily=False`) after every sync, never on a
+  row booked to a daily line, and untags it on Unmatch unless a
+  person tagged it.
 
 
 ## Test surface

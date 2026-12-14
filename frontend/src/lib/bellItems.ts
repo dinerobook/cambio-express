@@ -83,6 +83,13 @@ export const BELL_ITEMS: Record<BellKind, BellItemSpec> = {
     // The Bank page opens on its To reconcile tab, the same rule.
     to: () => "/bank-transactions",
   },
+  "batches.ach_review": {
+    icon: "bank",
+    title: (i) => counted(i.count, "bell.achOne", "bell.achMany"),
+    detail: (i, c) => t("bell.achSince", { day: dayWords(i.day, c.storeDay) }),
+    // The ACH batches page opens on its Expected pulls list.
+    to: () => "/batches",
+  },
   "return_checks.pending": {
     icon: "check",
     title: (i) => counted(i.count, "bell.checksOne", "bell.checksMany"),
