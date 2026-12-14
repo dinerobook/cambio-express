@@ -147,6 +147,17 @@ class Store(Base):
     # handles every service, as before the setting existed. Read via
     # Transfers.Services.store_service_companies — never raw.
     mt_company_settings = Column(Text, nullable=True)
+    # The bank the store's money services run through (Settings → Money
+    # services), a key of BankSync.Services.msb_banks.MSB_BANKS: how many
+    # accounts to connect and which built-in bank rules apply. NULL = no
+    # bank picked, the built-in rules every store had before. Read via
+    # store_msb_bank — never raw.
+    msb_bank = Column(String(40), nullable=True)
+    # Which connected bank account is the MSB account (a
+    # bank_stripe_account id of this store, checked on save; no FK).
+    msb_bank_account_id = Column(Integer, nullable=True)
+    # The fee a new returned check starts with. NULL = none ($0).
+    return_check_fee_default = Column(Float, nullable=True)
     # Federal tax rate (decimal — 0.01 = 1%) applied to every transfer at
     # save time. The transfer form treats Federal Tax as read-only and the
     # server always recomputes from send_amount × this rate, so employees

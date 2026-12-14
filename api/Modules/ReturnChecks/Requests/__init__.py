@@ -29,6 +29,13 @@ class ReturnCheckRow(BaseModel):
     account_number: str = ""
 
 
+class ReturnCheckDefaultsResponse(BaseModel):
+    """What a new returned check starts with (Store settings → Money
+    services). ``return_check_fee`` 0 = no default."""
+
+    return_check_fee: float = 0.0
+
+
 class ReturnCheckListResponse(BaseModel):
     """Every check, or one page when the list is asked for a
     ``page``; the envelope fields are filled either way."""
@@ -223,6 +230,7 @@ __all__ = [
     "ReturnCheckBatchUpdateRequest",
     "ReturnCheckPartyListResponse",
     "ReturnCheckPartyRow",
+    "ReturnCheckDefaultsResponse",
     "ReturnCheckListResponse",
     "ReturnCheckPaymentResponse",
     "ReturnCheckPaymentRow",

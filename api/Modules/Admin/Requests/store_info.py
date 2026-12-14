@@ -58,6 +58,10 @@ class MTCompanyEntry(BaseModel):
     # keeps the saved ones, so a client that predates the field
     # cannot switch anything back on.
     services: CompanyServices | None = None
+    # The store's agent (location) number with this company, shown in
+    # Settings for the store's own reference. Missing (None) on a save
+    # keeps the saved number; "" clears it.
+    agent_number: str | None = Field(None, max_length=30)
 
 
 class StoreInfoRow(BaseModel):

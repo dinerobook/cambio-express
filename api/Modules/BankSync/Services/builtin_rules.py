@@ -3,12 +3,11 @@
 Two related pieces of "what does a bank-transaction's
 category_slug mean?" logic:
 
-  - `BUILTIN_BANK_RULES` + `match_builtin_bank_rule(txn, account)`
+  - `match_builtin_bank_rule(txn, account, store)`
     Platform-defined rules that fire after the operator's own
-    `BankRule` rows. Match by description substring + optional
-    last4 of the originating account; produce a target slug
-    (or the per-account sentinel that resolves to
-    `bank_charge_<last4>`).
+    `BankRule` rows: the rules of the bank the store picked for its
+    money services (`msb_banks.MSB_BANKS`; none picked = Nizari's,
+    as before the setting existed).
   - `is_bank_charge_slug(slug)`
     Single source of truth for "is this slug part of the
     bank-charges family?" — used by the P&L feed and the
@@ -16,75 +15,39 @@ category_slug mean?" logic:
 
 Per CLAUDE.md "Bank-charge automation": built-ins NEVER auto-post
 to the daily book (`post_to_daily=False` at the call site).
-Adding a new built-in rule = appending a 3-tuple here.
+Adding a new built-in rule = adding a `BankRule` to its bank in
+`msb_banks.py`.
 """
 from typing import Any
 
 
-# Description substring + optional account last4 + target slug.
-# `bank_charge_per_account` is a sentinel resolved by
-# `match_builtin_bank_rule` to `bank_charge_<last4>` so the
-# operator sees which account each charge hit.
-BUILTIN_BANK_RULES: list[tuple[str, str, str]] = [
-    # Nizari Progressive Federal Credit Union.
-    # Most fees can hit any of the operator's accounts; one (RDC fee)
-    # is MSB-account-only (last4 "0230"). Targets use the sentinel
-    # `bank_charge_per_account` so:
-    #   - Nizari (2 accounts) splits per-account in the UI.
-    #   - A bank with 1 account just gets one bank_charge_<last4> slug,
-    #     no artificial split.
-    # All resulting slugs roll up to the consolidated
-    # `bank_charges_total` P&L line via the prefix-match in
-    # `bank_charges_for_month`.
-    ("REMOTE DEPOSIT FEE",  "0230", "bank_charge_per_account"),
-    ("BELOW AVG BAL FEE",   "",     "bank_charge_per_account"),
-    ("CHECK DEPOSIT FEE",   "",     "bank_charge_per_account"),
-    ("MSB MONTHLY FEE",     "",     "bank_charge_per_account"),
-    ("MONTHLY SERVICE FEE", "",     "bank_charge_per_account"),
-    ("MSB W/D FEE",         "",     "bank_charge_per_account"),
-]
+def _legacy_rules() -> list[tuple[str, str, str]]:
+    from api.Modules.BankSync.Services.msb_banks import LEGACY_BANK
+    return [(r.substring, r.legacy_last4, r.target) for r in LEGACY_BANK.rules]
 
 
-# Sentinel target — see _resolve_per_account_slug below.
-_PER_ACCOUNT_SENTINEL = "bank_charge_per_account"
+# The rules a store with no money services bank picked gets, as
+# (description substring, account last4 or "", target): Nizari's, as
+# before the setting existed. The rules themselves live per bank in
+# `msb_banks.py`; this view is what older callers and tests read.
+BUILTIN_BANK_RULES: list[tuple[str, str, str]] = _legacy_rules()
 
 
-def _resolve_per_account_slug(last4: str) -> str | None:
-    """Resolve the `bank_charge_per_account` sentinel to a real
-    `bank_charge_<last4>` slug. Strips leading zeros from last4
-    to match the historic 210/230 convention (last4 "0210" →
-    slug "bank_charge_210"). Returns None when last4 is empty —
-    the legacy generic `bank_charge` slug is retired, so we'd
-    rather not fire than tag with a phantom slug.
+def match_builtin_bank_rule(
+    txn: Any, account: Any, store: Any = None,
+) -> str | None:
+    """Return the tag the store's built-in bank rules give ``txn``, or
+    None if nothing matches.
+
+    The rules come from the bank the store picked for its money
+    services (``msb_banks``); a store that picked none gets the rules
+    every store had before (Nizari's). Description substring is
+    case-insensitive; a rule limited to the MSB account fires only on
+    that account; the per-account target resolves to
+    ``bank_charge_<last4>``.
     """
-    if not last4:
-        return None
-    stripped = last4.lstrip("0") or last4
-    return f"bank_charge_{stripped}"
-
-
-def match_builtin_bank_rule(txn: Any, account: Any) -> str | None:
-    """Return the target slug from `BUILTIN_BANK_RULES` that matches
-    `txn`, or None if nothing matches.
-
-    Match logic:
-      - Description substring is case-insensitive.
-      - `want_last4` is optional. When set, the rule only fires
-        if the account's last4 matches.
-      - Target `bank_charge_per_account` sentinel resolves to the
-        per-account slug.
-    """
-    desc = (txn.description or "").upper()
-    last4 = (account.last4 or "") if account else ""
-    for substring, want_last4, target in BUILTIN_BANK_RULES:
-        if substring not in desc:
-            continue
-        if want_last4 and last4 != want_last4:
-            continue
-        if target == _PER_ACCOUNT_SENTINEL:
-            return _resolve_per_account_slug(last4)
-        return target
-    return None
+    from api.Modules.BankSync.Services.msb_banks import match_bank_rule
+    return match_bank_rule(txn, account, store)
 
 
 def is_bank_charge_slug(slug: str | None) -> bool:
@@ -100,8 +63,9 @@ def is_bank_charge_slug(slug: str | None) -> bool:
     return slug == "bank_charge" or slug.startswith("bank_charge_")
 
 
-def builtin_substrings() -> set[str]:
-    """Return the set of description substrings used by built-in
-    rules. Useful for the rule-conflict UI (warning the operator
-    that their custom rule overlaps a built-in)."""
-    return {sub for sub, _, _ in BUILTIN_BANK_RULES}
+def builtin_substrings(store: Any = None) -> set[str]:
+    """Return the set of description substrings used by the store's
+    built-in rules. Useful for the rule-conflict UI (warning the
+    operator that their custom rule overlaps a built-in)."""
+    from api.Modules.BankSync.Services.msb_banks import effective_msb_bank
+    return {r.substring for r in effective_msb_bank(store).rules}

@@ -55,6 +55,7 @@ from api.Modules.ReturnChecks.Requests import (
     ReturnCheckBatchResponse,
     ReturnCheckBatchRow,
     ReturnCheckBatchUpdateRequest,
+    ReturnCheckDefaultsResponse,
     ReturnCheckPartyListResponse,
     ReturnCheckPartyRow,
     ReturnCheckListResponse,
@@ -237,6 +238,21 @@ def list_route(
 
 def _optional_day(raw: str, field: str):
     return parse_iso_day(raw, field=field) if (raw or "").strip() else None
+
+
+@router.get("/defaults", response_model=ReturnCheckDefaultsResponse)
+def defaults_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> ReturnCheckDefaultsResponse:
+    """What the Add returned check form starts with: the store's
+    default returned check fee (Store settings → Money services)."""
+    from api.Modules.Tenancy.Models import Store
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "return_checks", "create")
+    store = db.get(Store, int(sid))
+    fee = float(getattr(store, "return_check_fee_default", None) or 0)
+    return ReturnCheckDefaultsResponse(return_check_fee=fee)
 
 
 @router.get("/tracking", response_model=ReturnCheckPartyListResponse)

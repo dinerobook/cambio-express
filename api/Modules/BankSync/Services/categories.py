@@ -39,10 +39,11 @@ from api.Modules.DailyBook.Services import BOOK_ONLY_KINDS, LINE_ITEM_KINDS
 
 
 # Static slugs that don't post to the daily book.
-# Static `bank_charge_210 / _230` entries are kept ONLY so the
-# Nizari-store dropdown still surfaces them; future banks get
-# their slugs added dynamically by `bank_category_groups` via the
-# store's connected accounts.
+# The static `bank_charge_210 / _230` entries are Nizari's
+# (`msb_banks.NIZARI.charge_tags`): a store shows them while it has
+# picked Nizari or no bank at all (as before the setting existed),
+# and always once it has used them. Other banks get their slugs
+# dynamically by `bank_category_groups` via the connected accounts.
 BANK_CATEGORIES_NON_POSTING: dict[str, str] = {
     "internal_transfer":  "Internal transfer",
     "mt_ach_intermex":    "MT ACH — Intermex",
@@ -274,6 +275,7 @@ def _pl_options(
 def _other_options(db: Session, store_id: int | None) -> dict[str, str]:
     other = dict(BANK_CATEGORIES_NON_POSTING)  # copy so we can extend
     if store_id is not None:
+        _drop_other_banks_charge_tags(db, store_id, other)
         from api.Modules.BankSync.Models import StripeBankAccount
         accounts = (
             db.query(StripeBankAccount)
@@ -304,6 +306,27 @@ def _other_options(db: Session, store_id: int | None) -> dict[str, str]:
             slug = ach_tag_for(name)
             other.setdefault(slug, f"MT ACH — {name}")
     return other
+
+
+def _drop_other_banks_charge_tags(
+    db: Session, store_id: int, other: dict[str, str],
+) -> None:
+    """Take out the fixed bank charge tags of a bank the store did not
+    pick (Settings → Money services). A tag the store already used,
+    on a row or a rule, stays: a slug it committed to must stay valid
+    (`_slugs_in_use`)."""
+    from api.Modules.BankSync.Services.msb_banks import (
+        MSB_BANKS, effective_msb_bank,
+    )
+    from api.Modules.Tenancy.Models import Store
+    keep = set(effective_msb_bank(db.get(Store, store_id)).charge_tags)
+    fixed = {t for b in MSB_BANKS.values() for t in b.charge_tags} - keep
+    fixed &= set(other)
+    if not fixed:
+        return
+    used = _slugs_in_use(db, store_id)
+    for slug in fixed - used:
+        other.pop(slug, None)
 
 
 def bank_category_groups(

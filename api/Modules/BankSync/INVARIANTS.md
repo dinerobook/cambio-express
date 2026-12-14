@@ -172,9 +172,10 @@ decides matches; `Services/applier.py` applies them.
   rewrites priorities as 10, 20, 30… and refuses a stale list
   (409) rather than half-applying it. Do not add a second ordering
   key.
-- **Operator rules run before built-ins.** `BUILTIN_BANK_RULES`
-  (platform-managed, see CLAUDE.md) only fire on rows no operator
-  rule matched, and NEVER book a line.
+- **Operator rules run before built-ins.** The built-in rules of the
+  store's money services bank (`msb_banks.py`; none picked =
+  `BUILTIN_BANK_RULES`, Nizari's, as before; see CLAUDE.md) only fire
+  on rows no operator rule matched, and NEVER book a line.
 - **A rule never overrides a hand-set tag.** Every apply path
   (`apply_rules_to_uncategorized_row`, `apply_rule_to_existing`)
   only touches rows with an empty `category_slug`.

@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "../lib/api";
+import { canDo } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
 import type { PillTone } from "../components/ui";
 import type { components } from "./openapi";
@@ -104,6 +105,21 @@ export function useReturnChecks(query: ReturnCheckListQuery = {}) {
     ],
     queryFn: () => fetchReturnChecksPage(query),
     placeholderData: (prev) => prev,
+  });
+}
+
+export type ReturnCheckDefaults = components["schemas"]["ReturnCheckDefaultsResponse"];
+
+/** What a new returned check starts with: the store's default fee
+ *  (Store settings → Money services). Only for someone who may add
+ *  one. Settled (`!isLoading`) also when it cannot load: the form
+ *  then starts at $0, as before the setting. */
+export function useReturnCheckDefaults() {
+  const identity = getCurrentIdentity();
+  return useQuery<ReturnCheckDefaults>({
+    enabled: identity?.store_id != null && canDo("return_checks.create"),
+    queryKey: ["return-checks", "defaults", identity?.store_id],
+    queryFn: () => api<ReturnCheckDefaults>("/api/v2/return-checks/defaults"),
   });
 }
 

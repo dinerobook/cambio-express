@@ -276,6 +276,17 @@ def _company_settings(store: Any) -> dict[str, dict[str, Any]]:
     }
 
 
+def store_company_agent_numbers(store: Any) -> dict[str, str]:
+    """``{lower-cased name: agent number}`` for companies that have
+    one (Settings → Money services)."""
+    out: dict[str, str] = {}
+    for name, settings in _company_settings(store).items():
+        number = str(settings.get("agent_number") or "").strip()
+        if number:
+            out[name] = number
+    return out
+
+
 def store_company_services_off(store: Any) -> dict[str, set[str]]:
     """``{lower-cased name: services it does NOT handle}``, only for
     companies that switched something off."""
@@ -326,17 +337,19 @@ def encode_mt_company_settings(
     entries: list[Any], existing: Any,
 ) -> str | None:
     """The ``mt_company_settings`` JSON for a Settings payload. An
-    entry whose ``services`` is missing (None) keeps the company's
-    saved services, so a client that predates the field cannot wipe
-    them. A company no longer on the roster is dropped. ``None``
+    entry whose ``services`` or ``agent_number`` is missing (None)
+    keeps the company's saved value, so a client that predates the
+    field cannot wipe it. A company no longer on the roster is dropped. ``None``
     (NULL) when nothing is set: every company handles everything."""
     saved = _company_settings(existing)
     out: dict[str, dict[str, Any]] = {}
     for e in entries:
         if isinstance(e, dict):
             name, services = e.get("name"), e.get("services")
+            agent = e.get("agent_number")
         else:
             name, services = getattr(e, "name", None), getattr(e, "services", None)
+            agent = getattr(e, "agent_number", None)
         name = str(name or "").strip()
         if not name:
             continue
@@ -350,6 +363,10 @@ def encode_mt_company_settings(
             )
         if not settings.get("services_off"):
             settings.pop("services_off", None)
+        if agent is not None:
+            settings["agent_number"] = str(agent).strip()[:30]
+        if not settings.get("agent_number"):
+            settings.pop("agent_number", None)
         if settings:
             out[name.lower()] = settings
     return json.dumps(out, sort_keys=True) if out else None

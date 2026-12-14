@@ -11,7 +11,7 @@ import { TRANSFER_CHOICES_KEY } from "../api/transfers";
 import {
   Alert, AppLink, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState,
   Field, FormActions, InfoTip, Input, Loading, Modal, ModalActions,
-  MoneyInput, Pill, RowActions, Section, SectionTitle, Switch, useToast,
+  MoneyInput, Pill, RowActions, Section, SectionTitle, Select, Switch, useToast,
   type DataColumn,
 } from "../components/ui";
 import { canAccess, canDo } from "../lib/access";
@@ -24,14 +24,18 @@ import { useT, type MessageKey } from "../i18n";
 import styles from "./SettingsMoneyServices.module.css";
 
 // Store settings → Money services (/settings/money-services): every
-// MSB setting in one spot (owner, 2026-12-14). Three cards:
+// MSB setting in one spot (owner, 2026-12-14). The cards:
 //   • Companies — one row per company; the row opens the company
 //     popup (on / off, what it handles, its money order charge), Add
 //     opens the same popup empty (UI-STANDARDS §2), Remove asks first.
 //     The popup saves the roster at once.
-//   • Transfers — the federal remittance tax rate, the transfer
-//     form's countries and (where the platform switched it on) the
-//     transfer receipt. One Save, the unsaved changes guard.
+//   • Transfers, Bank for money services and Returned checks — the
+//     federal remittance tax rate, the transfer form's countries, the
+//     transfer receipt (where the platform switched it on), the bank
+//     the money services run through (how many accounts to connect,
+//     which fee rules apply, which account is the MSB one) and the
+//     default returned check fee. One form, one Save, the unsaved
+//     changes guard.
 //   • Also set up elsewhere — links to MSB setup that lives on its
 //     own page, each shown only to someone who may open it.
 // Its own box, `money_services` (View / Edit). Only where the store
@@ -276,7 +280,7 @@ function CompanyModal({
     ? { ...existing, services: servicesOf(existing) }
     : {
       name: "", enabled: true, money_orders: true, money_order_charge: 0,
-      services: { ...ALL_SERVICES_ON },
+      services: { ...ALL_SERVICES_ON }, agent_number: "",
     });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -347,6 +351,15 @@ function CompanyModal({
             />
           </Field>
         )}
+        <Field label={t("money.agentNumber")} hint={t("money.agentNumberHint")}>
+          <Input
+            type="text"
+            value={draft.agent_number ?? ""}
+            maxLength={30}
+            disabled={readOnly}
+            onChange={(e) => setDraft((d) => ({ ...d, agent_number: e.target.value }))}
+          />
+        </Field>
         <Switch
           checked={draft.enabled}
           disabled={readOnly}
@@ -411,6 +424,9 @@ interface TransfersDraft {
   logo: string;
   footer: string;
   taxId: string;
+  bank: string;
+  msbAccountId: number;
+  rcFee: number;
 }
 
 function draftOf(s: MoneyServicesSettings): TransfersDraft {
@@ -421,6 +437,9 @@ function draftOf(s: MoneyServicesSettings): TransfersDraft {
     logo: s.receipt_logo_url,
     footer: s.receipt_footer,
     taxId: s.receipt_tax_id,
+    bank: s.msb_bank ?? "",
+    msbAccountId: s.msb_bank_account_id ?? 0,
+    rcFee: s.return_check_fee_default,
   };
 }
 
@@ -468,6 +487,11 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
       body.receipt_footer = draft.footer;
       body.receipt_tax_id = draft.taxId;
     }
+    body.msb_bank = draft.bank;
+    body.return_check_fee_default = draft.rcFee;
+    // The MSB account is the store's bank detail: only someone who may
+    // see the bank picks it (the server refuses anyone else).
+    if (settings.bank_accounts_visible) body.msb_bank_account_id = draft.msbAccountId;
     try {
       const res = await updateMoneyServices(body);
       setDraft(draftOf(res.settings));
@@ -561,6 +585,32 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
         </Card>
       )}
 
+      <BankCard
+        settings={settings}
+        bank={draft.bank}
+        msbAccountId={draft.msbAccountId}
+        canEdit={canEdit}
+        onBank={(bank) => setDraft((d) => ({ ...d, bank }))}
+        onAccount={(msbAccountId) => setDraft((d) => ({ ...d, msbAccountId }))}
+      />
+
+      <Card>
+        <SectionTitle>
+          {t("money.returnedTitle")}
+          <InfoTip text={t("money.returnedTip")} />
+        </SectionTitle>
+        <div className={styles.grid}>
+          <Field label={t("money.rcFeeLabel")} hint={t("money.rcFeeHint")}>
+            <MoneyInput
+              value={draft.rcFee}
+              onChange={(v) => setDraft((d) => ({ ...d, rcFee: v }))}
+              disabled={!canEdit}
+              placeholder="0.00"
+            />
+          </Field>
+        </div>
+      </Card>
+
       {err && <Alert tone="error">{err}</Alert>}
 
       {canEdit && (
@@ -571,6 +621,102 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
         </FormActions>
       )}
     </form>
+  );
+}
+
+// ── Bank for money services ────────────────────────────────
+
+/** The bank the store's money services run through (owner,
+ *  2026-12-14): it says how many accounts to connect and which fee
+ *  rules tag the bank's charges. No bank picked keeps the rules every
+ *  store had before the setting. Part of the Transfers form (one
+ *  Save). */
+function BankCard({
+  settings, bank, msbAccountId, canEdit, onBank, onAccount,
+}: {
+  settings: MoneyServicesSettings;
+  bank: string;
+  msbAccountId: number;
+  canEdit: boolean;
+  onBank: (key: string) => void;
+  onAccount: (id: number) => void;
+}) {
+  const t = useT();
+  const picked = settings.banks.find((b) => b.key === bank) ?? null;
+  const connected = settings.bank_accounts_connected;
+  const needed = picked?.accounts.length ?? 0;
+  return (
+    <Card>
+      <SectionTitle>
+        {t("money.bankTitle")}
+        <InfoTip text={t("money.bankTip")} />
+      </SectionTitle>
+      <div className={styles.grid}>
+        <Field label={t("money.bankLabel")}>
+          <Select
+            value={bank}
+            disabled={!canEdit}
+            onChange={(e) => onBank(e.target.value)}
+          >
+            <option value="">{t("money.bankNone")}</option>
+            {settings.banks.map((b) => (
+              <option key={b.key} value={b.key}>
+                {b.key === "other" ? t("money.bankOther") : b.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {/* Which connected account is the MSB one: only for someone
+            who may see the store's bank, and only once one is
+            connected. */}
+        {picked && settings.bank_accounts_visible && settings.bank_accounts.length > 0 && (
+          <Field label={t("money.msbAccount")} hint={t("money.msbAccountHint")}>
+            <Select
+              value={String(msbAccountId)}
+              disabled={!canEdit}
+              onChange={(e) => onAccount(Number(e.target.value))}
+            >
+              <option value="0">{t("money.msbAccountNone")}</option>
+              {settings.bank_accounts.map((a) => (
+                <option key={a.id} value={String(a.id)}>
+                  {a.last4 && !a.label.includes(a.last4) ? `${a.label} ••${a.last4}` : a.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+      </div>
+
+      {!picked && <p className={styles.hint}>{t("money.bankNoneHint")}</p>}
+
+      {picked && (
+        <>
+          <h3 className={styles.subTitle}>
+            {t("money.bankAccountsTitle", { count: needed })}
+          </h3>
+          <ul className={styles.bankList}>
+            {picked.accounts.map((label) => <li key={label}>{label}</li>)}
+          </ul>
+          <p className={styles.hint}>
+            <Pill tone={connected >= needed ? "success" : "warning"}>
+              {t("money.bankConnected", { connected, needed })}
+            </Pill>
+            {connected < needed && canAccess("/bank") && (
+              <> <AppLink to="/bank">{t("money.bankConnect")}</AppLink></>
+            )}
+          </p>
+
+          <h3 className={styles.subTitle}>{t("money.bankRulesTitle")}</h3>
+          {picked.rules.length > 0 ? (
+            <div className={styles.pills}>
+              {picked.rules.map((r) => <Pill key={r} tone="neutral">{r}</Pill>)}
+            </div>
+          ) : (
+            <p className={styles.hint}>{t("money.bankRulesNone")}</p>
+          )}
+        </>
+      )}
+    </Card>
   );
 }
 
