@@ -6,6 +6,7 @@ import Transactions from "./Transactions";
 import { callsTo, mockFetch } from "../test/fetchMock";
 import { renderRoute, signInAs } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
+import { setDisplayTimezone } from "../lib/datetime";
 import { englishLeftovers } from "../test/i18n";
 
 // Register tickets as receipts: a tab per kind of ticket with its
@@ -135,10 +136,13 @@ describe("POS transactions", () => {
         }] }),
       },
     });
+    // Render in the store's zone (US Central), set here rather than
+    // taken from the computer's clock, so the test reads the same on a
+    // UTC machine: 19:02 UTC is 14:02 CDT; the receipt time would read
+    // 18:59. The shared setup clears the zone after the test.
+    setDisplayTimezone("America/Chicago");
     renderRoute(<Transactions />);
     const row = (await screen.findByText("T-1001")).closest("tr")!;
-    // The tests render in the store's zone (US Central): 19:02 UTC is
-    // 14:02 CDT; the receipt time would read 18:59.
     expect(row).toHaveTextContent("14:02");
     expect(row).not.toHaveTextContent("18:59");
   });
