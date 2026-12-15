@@ -23852,6 +23852,13 @@
             "title": "Lines",
             "type": "array"
           },
+          "payment_types": {
+            "items": {
+              "$ref": "#/components/schemas/StoreBookPaymentType"
+            },
+            "title": "Payment Types",
+            "type": "array"
+          },
           "targets": {
             "items": {
               "type": "string"
@@ -23866,27 +23873,33 @@
           "targets",
           "departments",
           "fixed",
-          "last_close"
+          "last_close",
+          "payment_types"
         ],
         "title": "StoreBookAccountsResponse",
         "type": "object"
       },
       "StoreBookAccountsUpdateRequest": {
         "additionalProperties": false,
+        "description": "The page's changes: departments, payment types, or both (at\nleast one of the two lists has something).",
         "properties": {
           "departments": {
             "items": {
               "$ref": "#/components/schemas/StoreBookAccountChange"
             },
             "maxItems": 500,
-            "minItems": 1,
             "title": "Departments",
+            "type": "array"
+          },
+          "payment_types": {
+            "items": {
+              "$ref": "#/components/schemas/StoreBookPaymentTypeChange"
+            },
+            "maxItems": 200,
+            "title": "Payment Types",
             "type": "array"
           }
         },
-        "required": [
-          "departments"
-        ],
         "title": "StoreBookAccountsUpdateRequest",
         "type": "object"
       },
@@ -24541,6 +24554,124 @@
           "is_locked"
         ],
         "title": "StoreBookMonthRow",
+        "type": "object"
+      },
+      "StoreBookPaymentType": {
+        "additionalProperties": false,
+        "description": "One register payment type number on the Chart of accounts page.\n`place` is where it goes (null: not placed, the day lists it);\n`default_place` is the starting guess for a number the store never\nset; `last_*` is the latest business day it was on and its amount\nthat day (null when the store set it but it never came).",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "default_place": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cash",
+                  "card",
+                  "pump",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Place"
+          },
+          "is_set": {
+            "title": "Is Set",
+            "type": "boolean"
+          },
+          "last_amount_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Amount Cents"
+          },
+          "last_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Date"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cash",
+                  "card",
+                  "pump",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "place",
+          "default_place",
+          "is_set",
+          "last_date",
+          "last_amount_cents"
+        ],
+        "title": "StoreBookPaymentType",
+        "type": "object"
+      },
+      "StoreBookPaymentTypeChange": {
+        "additionalProperties": false,
+        "description": "Say what one payment type number is. A place equal to the\nstarting guess with no name goes back to following the guess.",
+        "properties": {
+          "code": {
+            "pattern": "^[A-Za-z0-9]{1,10}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Name",
+            "type": "string"
+          },
+          "place": {
+            "enum": [
+              "cash",
+              "card",
+              "pump",
+              "none"
+            ],
+            "title": "Place",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "place"
+        ],
+        "title": "StoreBookPaymentTypeChange",
         "type": "object"
       },
       "StoreBookRegisterDay": {
@@ -57197,7 +57328,7 @@
         ]
       },
       "put": {
-        "description": "Put departments on other lines (or back on their type's). All\nof it lands or none. Days already taken follow the next time they\nare opened; a locked day keeps its figures until it is unlocked.",
+        "description": "Put departments on other lines (or back on their type's) and\nsay what the register's payment type numbers are. All of it lands\nor none. Days already taken follow the next time they are opened;\na locked day keeps its figures until it is unlocked.",
         "operationId": "storebook_accounts_update_route_storebook_accounts_put",
         "parameters": [
           {

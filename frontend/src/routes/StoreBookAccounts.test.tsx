@@ -122,6 +122,27 @@ function linesOf(layout: typeof LAYOUT, over: Record<string, Record<string, unkn
     }))));
 }
 
+// The register's payment type numbers: 1 cash and 3 a card by the
+// starting guess, 4 set by the store, 8 never placed.
+const PAYMENTS = [
+  {
+    code: "1", name: "", place: "cash", default_place: "cash", is_set: false,
+    last_date: "2026-09-14", last_amount_cents: 192_681,
+  },
+  {
+    code: "3", name: "", place: "card", default_place: "card", is_set: false,
+    last_date: "2026-09-14", last_amount_cents: 63_390,
+  },
+  {
+    code: "4", name: "Debit", place: "card", default_place: "card", is_set: true,
+    last_date: "2026-09-14", last_amount_cents: 59_458,
+  },
+  {
+    code: "8", name: "", place: null, default_place: null, is_set: false,
+    last_date: "2026-09-14", last_amount_cents: 732,
+  },
+];
+
 function page(over: Record<string, unknown> = {}) {
   return {
     layout: LAYOUT,
@@ -140,6 +161,7 @@ function page(over: Record<string, unknown> = {}) {
       date: "2026-09-14", ready: true, problem: "",
       values: { sales_tax: 4_100, cards: 55_000 }, counts: {},
     },
+    payment_types: PAYMENTS,
     ...over,
   };
 }
@@ -238,9 +260,9 @@ describe("Chart of accounts", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
-    expect(saveStoreBookAccounts.mock.calls[0][0]).toEqual([
+    expect(saveStoreBookAccounts.mock.calls[0][0]).toEqual({ departments: [
       { department_id: 2, line: "lotto_paid_out", effect: 1 },
-    ]);
+    ] });
     expect(await screen.findByText("Chart of accounts saved.")).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument());
@@ -258,9 +280,9 @@ describe("Chart of accounts", () => {
     expect(paidOut.queryByRole("button", { name: /Subtract/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
-    expect(saveStoreBookAccounts.mock.calls[0][0]).toEqual([
+    expect(saveStoreBookAccounts.mock.calls[0][0]).toEqual({ departments: [
       { department_id: 2, line: "none", effect: 1 },
-    ]);
+    ] });
   });
 
   it("a new line starts on add, and on the type's own minus when it is its line", async () => {
@@ -297,9 +319,9 @@ describe("Chart of accounts", () => {
     expect(lotto.queryByText("Changed")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
-    expect(saveStoreBookAccounts.mock.calls[0][0]).toEqual([
+    expect(saveStoreBookAccounts.mock.calls[0][0]).toEqual({ departments: [
       { department_id: 3, line: "lotto_sales", effect: 1 },
-    ]);
+    ] });
   });
 
   it("Discard drops what was not saved", async () => {
@@ -648,6 +670,52 @@ describe("Chart of accounts: the store's own lines", () => {
     expect(await screen.findByRole("tab", { name: "Líneas", selected: true })).toBeInTheDocument();
     expect(screen.getAllByText("Tuya")).toHaveLength(2);
     expect(englishLeftovers(document.body, ["coa."])).toEqual([]);
+  });
+  it("payment types: says where each number goes and saves the changes", async () => {
+    saveStoreBookAccounts.mockResolvedValue(page());
+    renderPage("/account/chart-of-accounts?tab=payments");
+    expect(await screen.findByRole("tab", { name: "Payment types", selected: true })).toBeInTheDocument();
+    // A number never set shows the starting guess; one never placed says so.
+    const three = within(screen.getByText("3").closest("tr") as HTMLElement);
+    expect(three.getByText("Starting guess: Cards line")).toBeInTheDocument();
+    const eight = within(screen.getByText("8").closest("tr") as HTMLElement);
+    expect(eight.getByText("Not placed")).toBeInTheDocument();
+    expect(eight.getByText("$7.32")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name for payment type 4")).toHaveValue("Debit");
+
+    await userEvent.selectOptions(screen.getByLabelText("Where payment type 8 goes"), "card");
+    await userEvent.type(screen.getByLabelText("Name for payment type 8"), "EBT");
+    await userEvent.selectOptions(screen.getByLabelText("Where payment type 3 goes"), "none");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
+    expect(saveStoreBookAccounts.mock.calls[0][0]).toEqual({ payment_types: [
+      { code: "3", place: "none", name: "" },
+      { code: "8", place: "card", name: "EBT" },
+    ] });
+    expect(await screen.findByText("Payment types saved.")).toBeInTheDocument();
+  });
+
+  it("payment types: a name alone cannot save a number with no place", async () => {
+    renderPage("/account/chart-of-accounts?tab=payments");
+    await userEvent.type(await screen.findByLabelText("Name for payment type 8"), "EBT");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Choose where payment type 8 goes.")).toBeInTheDocument();
+    expect(saveStoreBookAccounts).not.toHaveBeenCalled();
+  });
+
+  it("payment types: empty until the register sends a day close", async () => {
+    fetchAccounts.mockResolvedValue(page({ payment_types: [] }));
+    renderPage("/account/chart-of-accounts?tab=payments");
+    expect(await screen.findByText("No payment types yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+  });
+
+  it("payment types read in Spanish", async () => {
+    setLanguage("es");
+    renderPage("/account/chart-of-accounts?tab=payments");
+    expect(await screen.findByRole("tab", { name: "Formas de pago", selected: true })).toBeInTheDocument();
+    expect(englishLeftovers(document.body, ["pay.", "coa."])).toEqual([]);
   });
 });
 

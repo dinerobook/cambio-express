@@ -68,7 +68,7 @@ STORE_OWNED_MODELS: list[str] = [
     # Store Daily Book: originals FK the entry — children first.
     # Store's own lines: values FK the entry and the line — first.
     "StoreDailyEntryOriginal", "StoreDailyLineValue", "StoreDailyEntry",
-    "StoreBookLine",
+    "StoreBookLine", "StorePaymentType",
     # Fuel book: day lines FK the day and the grade, blend parts FK
     # grades — children first.
     "FuelDayLine", "FuelDay", "FuelBlendPart", "FuelGrade",
@@ -176,7 +176,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
     )
     from api.Modules.StoreBook.Models import (
         StoreBookAccount, StoreBookLine, StoreDailyEntry,
-        StoreDailyEntryOriginal, StoreDailyLineValue,
+        StoreDailyEntryOriginal, StoreDailyLineValue, StorePaymentType,
     )
     from api.Modules.Fuel.Models import (
         FuelBlendPart, FuelDay, FuelDayLine, FuelGrade,
@@ -260,6 +260,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
         (StoreDailyLineValue, "store_id"),
         (StoreDailyEntry, "store_id"),
         (StoreBookLine, "store_id"),
+        (StorePaymentType, "store_id"),
         # Fuel book: day lines FK the day and the grade, blend parts
         # FK grades — children first.
         (FuelDayLine, "store_id"),

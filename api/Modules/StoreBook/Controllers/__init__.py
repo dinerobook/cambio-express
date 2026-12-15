@@ -50,6 +50,7 @@ from api.Modules.StoreBook.Services.accounts import (
     AccountDepartmentNotFound, overview, save_changes,
 )
 from api.Modules.StoreBook.Services.formulas import worked_day
+from api.Modules.StoreBook.Services.payment_types import save_payment_types
 from api.Modules.StoreBook.Services.lines import (
     LineNotFound, add_line, delete_line, layout_for, lines_overview,
     own_values, update_line,
@@ -334,9 +335,10 @@ def storebook_accounts_update_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> StoreBookAccountsResponse:
-    """Put departments on other lines (or back on their type's). All
-    of it lands or none. Days already taken follow the next time they
-    are opened; a locked day keeps its figures until it is unlocked."""
+    """Put departments on other lines (or back on their type's) and
+    say what the register's payment type numbers are. All of it lands
+    or none. Days already taken follow the next time they are opened;
+    a locked day keeps its figures until it is unlocked."""
     store_id = resolve_store_scope(claims)
     # The page is not there without the register feed (404), and the
     # Admin's Chart of accounts box follows that same switch.
@@ -345,6 +347,10 @@ def storebook_accounts_update_route(
     try:
         changed = save_changes(
             db, store_id, [c.model_dump() for c in body.departments],
+            user_id=int(claims["sub"]),
+        ) if body.departments else []
+        changed += save_payment_types(
+            db, store_id, [p.model_dump() for p in body.payment_types],
             user_id=int(claims["sub"]),
         )
     except AccountDepartmentNotFound as exc:

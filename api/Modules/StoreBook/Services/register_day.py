@@ -47,11 +47,14 @@ The rules, checked to the cent on three real days (5-7 Dec 2025):
   until it is (``problem="departments"``).
 * **MSM**: take ``payouts/total`` (the subtotal), never subtotal plus
   parts. Pay-at-pump sales are the named ``outsideFuelSales`` total.
-  The file gives payment types as numbers with no names: 1 is cash
-  (the safe loan row proves it), 3 and 4 are taken as the inside
-  cards, 200 and up are the pay-at-pump types already inside the
-  outside total. Any other number is reported in ``unplaced`` and put
-  on no line.
+  The file gives payment types as numbers with no names, and the
+  numbers are each store's own Passport setup: the store says what
+  each is (``payment_types``, the Chart of accounts page). A card
+  number is added to Cards; cash, pay at the pump (already inside the
+  outside total) and "none" go on no line. A number the store never
+  set keeps the starting guess (1 cash, 3 and 4 cards, 200 and up the
+  pump); any other number is reported in ``unplaced`` and put on no
+  line.
 * The register's expected cash is NOT written to Closing cash: that
   box is what a person counted.
 * **The other day close figures** (``REGISTER_EXTRAS``: pay-ins, safe
@@ -99,13 +102,12 @@ from api.Modules.StoreBook.Services.accounts import (
     splits_by_tax_report, targets_for,
 )
 from api.Modules.StoreBook.Services.lines import off_lines
+from api.Modules.StoreBook.Services.payment_types import (
+    CARD, place_of, saved_places,
+)
 
 REGISTER_DAY_FLAG = "register_day_book"
 
-# Payment type numbers (the register sends no names).
-CASH_PAYMENT_TYPES = frozenset({"1"})
-CARD_PAYMENT_TYPES = frozenset({"3", "4"})
-OUTSIDE_PAYMENT_FLOOR = 200
 
 # Why a day that has register data cannot be filled.
 PROBLEM_WAITING = "waiting"          # a day report has not arrived yet
@@ -243,10 +245,6 @@ def _payment_types(report: list[Any]) -> dict[str, int]:
             code = str(r.summary_sub_code_modifier or "").strip()
             out[code] = out.get(code, 0) + int(r.summary_amount_cents or 0)
     return out
-
-
-def _is_outside_type(code: str) -> bool:
-    return code.isdigit() and int(code) >= OUTSIDE_PAYMENT_FLOOR
 
 
 def register_lines(db: Session, store_id: int) -> list[str]:
@@ -394,19 +392,16 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     # Added to the line, never put over it: a department may have
     # been put on one of these lines too.
     values["paid_out_purchases"] = values.get("paid_out_purchases", 0) - payouts
+    places = saved_places(db, store_id)
     values["cards"] = values.get("cards", 0) + sum(
         cents for code, cents in payments.items()
-        if code in CARD_PAYMENT_TYPES
+        if place_of(code, places) == CARD
     )
     if outside is not None:
         values["gas_pos_cards"] = values.get("gas_pos_cards", 0) + outside
     for code in sorted(payments, key=lambda c: (len(c), c)):
         cents = payments[code]
-        if (
-            cents and code not in CASH_PAYMENT_TYPES
-            and code not in CARD_PAYMENT_TYPES
-            and not _is_outside_type(code)
-        ):
+        if cents and place_of(code, places) is None:
             out.unplaced.append(RegisterItem(
                 kind="payment_type", code=code, name="", amount_cents=cents,
             ))
@@ -482,7 +477,7 @@ def pull_register_day(db: Session, entry: StoreDailyEntry) -> RegisterDay:
 
 
 __all__ = [
-    "CARD_PAYMENT_TYPES", "CASH_PAYMENT_TYPES", "PROBLEM_DEPARTMENTS",
+    "PROBLEM_DEPARTMENTS",
     "PROBLEM_TAX_SPLIT", "PROBLEM_WAITING", "REGISTER_DAY_FLAG",
     "REGISTER_EXTRAS",
     "RegisterDay", "RegisterDayNotReady", "RegisterItem", "TYPE_LINES",

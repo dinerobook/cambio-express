@@ -231,8 +231,11 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
     and what that close puts on the sheet with the saved choices."""
     # Imported here: ``register_day`` reads this module's targets.
     from api.Modules.StoreBook.Services.lines import off_lines
+    from api.Modules.StoreBook.Services.payment_types import (
+        card_numbers, payment_type_rows,
+    )
     from api.Modules.StoreBook.Services.register_day import (
-        CARD_PAYMENT_TYPES, REGISTER_EXTRAS, register_day,
+        REGISTER_EXTRAS, register_day,
     )
 
     codes = pos_codes_by_department(db, store_id)
@@ -281,7 +284,7 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
             "counts": figures.counts,
         }
 
-    card_types = ", ".join(sorted(CARD_PAYMENT_TYPES, key=lambda c: (len(c), c)))
+    card_types = ", ".join(card_numbers(db, store_id))
     # What the register's own totals fill, whatever the departments
     # are put on. Read-only on the page.
     fixed: list[dict[str, str]] = []
@@ -308,6 +311,7 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
         "departments": rows,
         "fixed": fixed,
         "last_close": last_close,
+        "payment_types": payment_type_rows(db, store_id),
     }
 
 

@@ -396,6 +396,43 @@ class StoreBookAccount(Base):
     )
 
 
+# Where one of the register's payment type numbers goes (the store's
+# choice on the Chart of accounts page, ``Services/payment_types.py``):
+# the cash drawer, the Cards line, pay at the pump (already in the
+# register's pay-at-pump total) or nowhere.
+PAYMENT_PLACES: tuple[str, str, str, str] = ("cash", "card", "pump", "none")
+
+
+class StorePaymentType(Base):
+    """What one register payment type number is, for one store.
+
+    Passport's day close gives a way of paying as a NUMBER only, and the
+    number is the store's own setup in Passport, so the store says what
+    each is (owner, 2026-12-14). No row = the starting guess
+    (``payment_types.default_place``), so a store that never chose
+    gets the figures it got before. ``place`` is one of
+    ``PAYMENT_PLACES``; ``name`` is the store's own word for it
+    ("EBT"), optional.
+    """
+
+    __tablename__ = "retail_store_payment_type"
+    id       = Column(Integer, primary_key=True)
+    store_id = Column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    code       = Column(String(10), nullable=False)
+    place      = Column(String(10), nullable=False)
+    name       = Column(String(40), nullable=False, default="", server_default="")
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
+    updated_by = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "store_id", "code", name="uq_retail_store_payment_type_code",
+        ),
+    )
+
+
 class StoreBookLine(Base):
     """A store's own say over the daily book's lines.
 
@@ -495,7 +532,8 @@ __all__ = [
     "ALWAYS_ON_FIELDS", "COUNT_FIELDS", "DEFAULT_OFF_FIELDS", "FIELD_COLUMN",
     "FIELD_COMPANION", "FIELD_GROUPS", "NOT_IN_TOTAL_FIELDS",
     "RETIRED_COUNT_FIELDS", "RETIRED_FIELDS",
-    "LINE_KEY_PREFIX", "MONEY_FIELDS", "StoreBookAccount", "StoreBookLine",
+    "LINE_KEY_PREFIX", "MONEY_FIELDS", "PAYMENT_PLACES", "StoreBookAccount",
+    "StoreBookLine", "StorePaymentType",
     "StoreDailyEntry", "StoreDailyEntryOriginal", "StoreDailyLineValue",
     "line_id_of", "line_key",
 ]

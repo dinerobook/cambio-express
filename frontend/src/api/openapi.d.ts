@@ -5877,9 +5877,10 @@ export interface paths {
         get: operations["storebook_accounts_route_storebook_accounts_get"];
         /**
          * Storebook Accounts Update Route
-         * @description Put departments on other lines (or back on their type's). All
-         *     of it lands or none. Days already taken follow the next time they
-         *     are opened; a locked day keeps its figures until it is unlocked.
+         * @description Put departments on other lines (or back on their type's) and
+         *     say what the register's payment type numbers are. All of it lands
+         *     or none. Days already taken follow the next time they are opened;
+         *     a locked day keeps its figures until it is unlocked.
          */
         put: operations["storebook_accounts_update_route_storebook_accounts_put"];
         post?: never;
@@ -17928,13 +17929,21 @@ export interface components {
             layout: components["schemas"]["StoreBookColumnSpec"][];
             /** Lines */
             lines: components["schemas"]["StoreBookLineRow"][];
+            /** Payment Types */
+            payment_types: components["schemas"]["StoreBookPaymentType"][];
             /** Targets */
             targets: string[];
         };
-        /** StoreBookAccountsUpdateRequest */
+        /**
+         * StoreBookAccountsUpdateRequest
+         * @description The page's changes: departments, payment types, or both (at
+         *     least one of the two lists has something).
+         */
         StoreBookAccountsUpdateRequest: {
             /** Departments */
-            departments: components["schemas"]["StoreBookAccountChange"][];
+            departments?: components["schemas"]["StoreBookAccountChange"][];
+            /** Payment Types */
+            payment_types?: components["schemas"]["StoreBookPaymentTypeChange"][];
         };
         /** StoreBookColumnSpec */
         StoreBookColumnSpec: {
@@ -18182,6 +18191,49 @@ export interface components {
             sales_cents: number;
             /** Tenders Cents */
             tenders_cents: number;
+        };
+        /**
+         * StoreBookPaymentType
+         * @description One register payment type number on the Chart of accounts page.
+         *     `place` is where it goes (null: not placed, the day lists it);
+         *     `default_place` is the starting guess for a number the store never
+         *     set; `last_*` is the latest business day it was on and its amount
+         *     that day (null when the store set it but it never came).
+         */
+        StoreBookPaymentType: {
+            /** Code */
+            code: string;
+            /** Default Place */
+            default_place: ("cash" | "card" | "pump" | "none") | null;
+            /** Is Set */
+            is_set: boolean;
+            /** Last Amount Cents */
+            last_amount_cents: number | null;
+            /** Last Date */
+            last_date: string | null;
+            /** Name */
+            name: string;
+            /** Place */
+            place: ("cash" | "card" | "pump" | "none") | null;
+        };
+        /**
+         * StoreBookPaymentTypeChange
+         * @description Say what one payment type number is. A place equal to the
+         *     starting guess with no name goes back to following the guess.
+         */
+        StoreBookPaymentTypeChange: {
+            /** Code */
+            code: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Place
+             * @enum {string}
+             */
+            place: "cash" | "card" | "pump" | "none";
         };
         /**
          * StoreBookRegisterDay

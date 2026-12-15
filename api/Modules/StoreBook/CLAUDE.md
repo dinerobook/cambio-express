@@ -83,9 +83,12 @@ before changing it; the short version:
 - All or nothing: a department number that is not set up, a missing
   report or a tax split that goes negative leaves the day unfilled
   with `problem` set. Never guess a line.
-- Payment types arrive as numbers with no names. Only what is known is
-  placed (`CARD_PAYMENT_TYPES`); the rest is reported in `unplaced`.
-  Closing cash is what a person counted and is never filled.
+- Payment types arrive as numbers with no names, and the numbers are
+  each store's own Passport setup (Tender maint.; NAXML's Method-of-
+  Payment table), never a fixed list: only the journal's tender NAMES
+  are standard. The store says what each number is (below); a number
+  with no place is reported in `unplaced`. Closing cash is what a
+  person counted and is never filled.
 - The register's other figures (`REGISTER_EXTRAS`: one MSM row each)
   go on their line as a plus amount, only while the line is on. **A
   built-in line the store switched off is never filled**
@@ -160,8 +163,19 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   reports (a typed number stays) and drops its original;
   `is_pending` is true for such a day, so the day page takes it again
   when it is opened. A locked day keeps its figures until unlocked.
-- Payment types (which numbers are cards) are still fixed in
-  `register_day.py`; the page shows them read-only (`BACKLOG.md`).
+- **Payment types are the store's** (owner, 2026-12-14; the page's
+  Payment types tab, `Services/payment_types.py`, table
+  `retail_store_payment_type`). Each register number goes to `cash`
+  (the drawer, no line), `card` (added to Cards), `pump` (already in
+  the register's pay-at-pump total, no line) or `none` (off the sheet,
+  not listed as unplaced), with the store's own name for it. **No row
+  = the starting guess** (`default_place`: 1 cash, 3 and 4 cards, 200
+  and up the pump; any other number not placed), so a store that never
+  chose gets the figures it got before; a choice equal to the guess
+  with no name is stored as no row. The tab lists every number the
+  register reported (its latest business-day amount) or the store
+  set; saving goes through `PUT /storebook/accounts` (`payment_types`),
+  audited with the departments.
 - A merchandise department put on any line but Taxable comes out of
   the tax report's TAXED total when its department setup says
   `is_taxable`, else out of the untaxed one (`_out_of_taxed`);

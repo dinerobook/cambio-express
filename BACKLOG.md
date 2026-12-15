@@ -614,9 +614,11 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       (opening cash / check); the two-column In / Out layout with
       Over short = Out − In seen in their current back office; the
       monthly P&L reading a store's own lines.
-- [ ] Chart of accounts, not built: payment types (which numbers are
-      cards, where an unknown one goes) are shown read-only and stay
-      fixed in code; a department puts only its sales on a line, not
+- [x] Payment types are the store's (owner, 2026-12-14): the Chart of
+      accounts page's Payment types tab says what each register number
+      is (cash, card, pump, none); no choice keeps the starting guess
+      (`api/Modules/StoreBook/CLAUDE.md`).
+- [ ] Chart of accounts, not built: a department puts only its sales on a line, not
       its refunds, discounts or count separately; the owner has not
       yet compared the page with Modisoft's own.
 - [x] Fuel book (owner, 2026-11-28; flag `fuel_book`): `/fuel` with
@@ -644,9 +646,8 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       discussion (owner, next).
 - [ ] Before switching `register_day_book` on beyond the first store:
       check a second site against its current back office. Open
-      points: payment types come as numbers (3 and 4 are taken as the
-      inside cards; an unknown number is listed, not placed) so a
-      per-store payment type setup may be needed; the register's
+      points: set the store's payment type numbers on the Chart of
+      accounts page first (the guess is 3 and 4 inside cards); the register's
       expected cash is not put on Closing cash; a store that closes
       just before midnight gets the NEXT day's sales under the
       business date the register writes (the period is shown on the
