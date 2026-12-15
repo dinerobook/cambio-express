@@ -219,6 +219,17 @@ describe("AchAutoReconcile", () => {
     }));
   });
 
+  it("says which bank word it learned on Accept", async () => {
+    acceptAchPull.mockResolvedValue({ pull: pull({ status: "reconciled" }), learned_word: "INTMXUSA" });
+    renderIt();
+    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: /1,000/ }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
+    expect(await screen.findByText("Pull accepted. Bank lines with INTMXUSA now count as Intermex."))
+      .toBeInTheDocument();
+  });
+
   it("unmatches a reconciled pull after the confirm", async () => {
     const done = pull({ status: "reconciled", bank_transaction_id: 71, bank_amount: 1000, bank_date: "2026-12-14" });
     useAchPulls.mockReturnValue({ data: { enabled: true, pulls: [done], to_review: 0 }, isLoading: false });

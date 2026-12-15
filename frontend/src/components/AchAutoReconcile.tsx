@@ -395,11 +395,16 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
     setBusy(true);
     setErr(null);
     try {
-      await acceptAchPull({
+      const res = await acceptAchPull({
         schedule_id: pull.schedule_id, scheduled_on: pull.scheduled_on,
         bank_transaction_id: pick, note,
       });
-      toast({ message: t("ach.accepted"), tone: "success" });
+      toast({
+        message: res.learned_word
+          ? t("ach.acceptedLearned", { word: res.learned_word, company: pull.company })
+          : t("ach.accepted"),
+        tone: "success",
+      });
       await refresh();
       onClose();
     } catch (ex) {

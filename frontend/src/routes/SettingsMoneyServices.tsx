@@ -132,6 +132,9 @@ function useAfterSave() {
       queryClient.invalidateQueries({ queryKey: ["dailybook"] }),
       // Money order charges change the Monthly P&L.
       queryClient.invalidateQueries({ queryKey: ["monthly"] }),
+      // Each company has its "MT ACH" bank tag and its ACH schedule.
+      queryClient.invalidateQueries({ queryKey: ["bank", "categories"] }),
+      queryClient.invalidateQueries({ queryKey: ["batches"] }),
     ]);
   };
 }

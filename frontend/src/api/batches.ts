@@ -261,8 +261,8 @@ export function runAch(): Promise<components["schemas"]["AchRunResponse"]> {
 
 export function acceptAchPull(body: {
   schedule_id: number; scheduled_on: string; bank_transaction_id: number; note?: string;
-}): Promise<{ pull: AchPullRow }> {
-  return api<{ pull: AchPullRow }>("/api/v2/batches/ach/pull/accept",
+}): Promise<components["schemas"]["AchPullResponse"]> {
+  return api<components["schemas"]["AchPullResponse"]>("/api/v2/batches/ach/pull/accept",
     { method: "POST", json: body });
 }
 

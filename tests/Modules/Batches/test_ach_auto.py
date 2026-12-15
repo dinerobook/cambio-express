@@ -277,6 +277,129 @@ def test_bank_words_and_window_decide_the_candidates(client, test_store_id, admi
     assert _pull(_pulls(client, admin))["status"] == "not_seen"
 
 
+def test_any_of_several_bank_words_counts(client, test_store_id, admin):
+    sid = test_store_id
+    _switch(sid)
+    _two_days(sid)
+    acct = _account(sid)
+    tid = _txn(sid, acct, -145_000, MON, desc="ACH DEBIT INTMX SETTLEMENT")
+    _schedule(client, admin, words="INTERMEX, intmx")
+    assert _run(client, admin)["reconciled"] == 1
+    assert _pull(_pulls(client, admin))["bank_transaction_id"] == tid
+
+
+def test_a_row_tagged_for_the_company_counts_whatever_its_words(
+    client, test_store_id, admin,
+):
+    # The owner tagged the debit "MT ACH — Viamerica" on the Bank page
+    # (or a bank rule did): it is that company's pull even when the
+    # bank calls it something else.
+    sid = test_store_id
+    _switch(sid)
+    _book(sid, THU, company="Viamerica", sends=100_000)
+    acct = _account(sid)
+    other = _txn(sid, acct, -100_000, MON, desc="VIA AMER CORP")
+    tagged = _txn(sid, acct, -100_000, MON, desc="VIA AMER CORP", slug="mt_ach_viamerica")
+    from api.Modules.Tenancy.Models import Store
+    with db_session():
+        db.session.get(Store, sid).companies = "Intermex,Viamerica"
+        db.session.commit()
+    _schedule(client, admin, company="Viamerica", words="")
+    assert _run(client, admin)["reconciled"] == 1
+    p = _pull(_pulls(client, admin), company="Viamerica")
+    assert p["bank_transaction_id"] == tagged != other
+
+
+def test_one_debit_for_the_exact_amount_is_the_pull_whatever_its_words(
+    client, test_store_id, admin,
+):
+    # The owner's ViaAmerica: the bank writes "ACH/Viamericas - ePay",
+    # which does not carry "viaamerica". One untagged debit for the
+    # exact amount, to the cent, naming no other company, is the pull.
+    sid = test_store_id
+    _switch(sid)
+    _two_days(sid)
+    acct = _account(sid)
+    _txn(sid, acct, -145_001, MON, desc="SOMETHING ELSE")       # a cent off
+    _txn(sid, acct, -145_000, MON, desc="MAXI PAYMENT")          # names Maxi
+    tid = _txn(sid, acct, -145_000, MON, desc="ACH/Viamericas - ePay")
+    from api.Modules.Tenancy.Models import Store
+    with db_session():
+        db.session.get(Store, sid).companies = "Intermex,Maxi,Barri"
+        db.session.commit()
+    _schedule(client, admin, words="")
+    assert _run(client, admin)["reconciled"] == 1
+    p = _pull(_pulls(client, admin))
+    assert p["bank_transaction_id"] == tid and p["status"] == "reconciled"
+    assert p["method"] == "amount"
+
+
+def test_two_debits_for_the_exact_amount_wait_for_a_person(client, test_store_id, admin):
+    sid = test_store_id
+    _switch(sid)
+    _two_days(sid)
+    acct = _account(sid)
+    _txn(sid, acct, -145_000, MON, desc="ACH/Viamericas - ePay")
+    _txn(sid, acct, -145_000, MON, desc="RENT PAYMENT")
+    _schedule(client, admin, words="")
+    assert _run(client, admin) == {"reconciled": 0, "review": 0}
+    assert _pull(_pulls(client, admin))["bank_transaction_id"] is None
+
+
+def test_company_ach_tags_sit_with_the_other_ach_tags(client, test_store_id, admin):
+    from api.Modules.BankSync.Services.categories import bank_category_groups
+    from api.Modules.Tenancy.Models import Store
+    with db_session():
+        db.session.get(Store, test_store_id).companies = "Intermex,ViaAmerica"
+        db.session.commit()
+        other = dict(bank_category_groups(db.session, test_store_id))["Other (no daily-book impact)"]
+        slugs = [s for s, _l in other]
+        assert slugs.index("mt_ach_viaamerica") == slugs.index("mt_ach_barri") + 1
+
+
+def test_accepting_a_row_by_hand_learns_the_banks_word(client, test_store_id, admin):
+    sid = test_store_id
+    _switch(sid)
+    _two_days(sid)
+    acct = _account(sid)
+    # A dollar off, so the exact-amount rule does not take it.
+    tid = _txn(sid, acct, -145_100, MON, desc="ACH DEBIT INTMXUSA PPD 88123")
+    sched = _schedule(client, admin)["schedule"]
+    assert _run(client, admin) == {"reconciled": 0, "review": 0}
+    r = client.post(f"{ACH}/pull/accept", json={
+        "schedule_id": sched["id"], "scheduled_on": MON.isoformat(),
+        "bank_transaction_id": tid, "note": "Fee"}, headers=admin)
+    assert r.status_code == 200, r.text
+    assert r.json()["learned_word"] == "INTMXUSA"
+    assert r.json()["pull"]["status"] == "accepted"
+    setup = client.get(f"{ACH}/setup", headers=admin).json()
+    assert setup["schedules"][0]["bank_words"] == "INTERMEX, INTMXUSA"
+    # Next week's debit with the same wording reconciles by itself.
+    nxt = MON + timedelta(days=7)
+    _book(sid, THU + timedelta(days=7), sends=10_000)
+    _txn(sid, acct, -10_000, nxt, desc="RENT PAYMENT")   # same amount: amount alone can't tell
+    mine = _txn(sid, acct, -10_000, nxt, desc="ACH DEBIT INTMXUSA PPD 99001")
+    assert _run(client, admin)["reconciled"] == 1
+    assert _pull(_pulls(client, admin), on=nxt)["bank_transaction_id"] == mine
+
+
+def test_a_known_word_or_boilerplate_teaches_nothing(client, test_store_id, admin):
+    from api.Modules.Batches.Services.ach_auto import learned_word
+    assert learned_word("ACH DEBIT WEB PPD 12345") == ""
+    assert learned_word("Electronic Withdrawal VIAMERICAS INC") == "VIAMERICAS"
+    sid = test_store_id
+    _switch(sid)
+    _two_days(sid)
+    acct = _account(sid)
+    tid = _txn(sid, acct, -145_000, MON)   # "INTERMEX ACH DEBIT"
+    sched = _schedule(client, admin, words="")["schedule"]
+    r = client.post(f"{ACH}/pull/accept", json={
+        "schedule_id": sched["id"], "scheduled_on": MON.isoformat(),
+        "bank_transaction_id": tid}, headers=admin)
+    assert r.status_code == 200 and r.json()["learned_word"] == ""
+    assert client.get(f"{ACH}/setup", headers=admin).json()["schedules"][0]["bank_words"] == ""
+
+
 def test_two_exact_rows_wait_for_a_person(client, test_store_id, admin):
     sid = test_store_id
     _switch(sid)
