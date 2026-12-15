@@ -46,7 +46,7 @@ from api.Core.Clock import utc_now
 FIELD_GROUPS: list[dict] = [
     {
         "column": "sales",
-        "label": "Sales",
+        "label": "In",
         "sections": [
             {"key": "opening_balance", "label": "Opening balance", "fields": [
                 {"key": "opening_balance", "label": "Opening balance",
@@ -77,7 +77,7 @@ FIELD_GROUPS: list[dict] = [
     },
     {
         "column": "tenders",
-        "label": "Tenders",
+        "label": "Out",
         "sections": [
             {"key": "closing_cash", "label": "Closing cash", "fields": [
                 {"key": "closing_cash", "label": "Closing cash",

@@ -161,7 +161,7 @@ describe("Store daily book day stepper position", () => {
         ...sheet(true),
         values: { refunds: 1000 }, originals: { refunds: 1500 },
         layout: [{
-          column: "sales", label: "Sales",
+          column: "sales", label: "In",
           sections: [
             { key: "taken_off_sales", label: "Taken off sales", fields: [
               { key: "refunds", label: "Refunds", default_off: true, in_total: false },
@@ -176,7 +176,7 @@ describe("Store daily book day stepper position", () => {
     setCurrentIdentity(TEST_ADMIN);
     renderPage();
     expect(screen.getByText(/Este día está cerrado/)).toBeInTheDocument();
-    expect(screen.getByText("Ventas")).toBeInTheDocument();
+    expect(screen.getByText("Entradas")).toBeInTheDocument();
     expect(screen.getByText("Sobrante / Faltante")).toBeInTheDocument();
     expect(screen.getByLabelText("Reembolsos")).toBeInTheDocument();
     expect(screen.getByText("Restado de las ventas")).toBeInTheDocument();

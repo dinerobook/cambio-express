@@ -43,7 +43,7 @@ vi.mock("../api/storebook", async (importOriginal) => ({
 
 const LAYOUT = [
   {
-    column: "sales", label: "Sales",
+    column: "sales", label: "In",
     sections: [
       { key: "lottery", label: "Lottery", fields: [
         { key: "lottery_sales", label: "Lottery sales" },
@@ -62,7 +62,7 @@ const LAYOUT = [
     ],
   },
   {
-    column: "tenders", label: "Tenders",
+    column: "tenders", label: "Out",
     sections: [
       { key: "cards", label: "Cards", fields: [{ key: "cards", label: "Cards" }] },
     ],
@@ -134,7 +134,7 @@ describe("Store daily book: a line kept out of the total", () => {
     const layout = [
       LAYOUT[0],
       {
-        column: "tenders", label: "Tenders",
+        column: "tenders", label: "Out",
         sections: [
           { key: "taken_off_sales", label: "Taken off sales", fields: [
             { key: "refunds", label: "Refunds", default_off: true, in_total: false },
@@ -526,7 +526,7 @@ describe("Store daily book: lines worked out by the chart of accounts", () => {
   it("shows a formula's figure read only, and a hidden column out of the cash count", async () => {
     const layout = [
       {
-        column: "sales", label: "Sales",
+        column: "sales", label: "In",
         sections: [
           { key: "store_lines", label: "Your lines", fields: [
             { key: "line:1", label: "Lottery" },

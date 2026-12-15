@@ -12,8 +12,9 @@ book", so the two never share a name. In code, comments and these
 notes "store daily book" still means this Retail page.
 
 One row per store per day (`retail_store_daily_entry`), three columns
-that balance: Sales, Tenders, Deposit & balance. Over/short is tenders
-minus sales. Money is integer cents.
+that balance: In, Out, Deposit & balance (owner, 2026-12-15: named like
+Modisoft; until then Sales and Tenders, and the code keeps the keys
+`sales` / `tenders`). Over/short is Out minus In. Money is integer cents.
 
 ## The sheet
 - **Only the register's own lines are built in** (owner, 2026-12-10:
