@@ -29,12 +29,13 @@ from __future__ import annotations
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from api.Modules.DayClose.Models import DepartmentType
+from api.Modules.DayClose.Models import DEFAULT_BOOK_LINES, DepartmentType
 from api.Modules.StoreBook.Models import StoreBookLine, line_key
 
-# Types whose sales already have a place on the sheet: merchandise in
-# the tax report's split, fuel on the built-in fuel line.
-BUILTIN_TYPES: frozenset[str] = frozenset({"merchandise", "fuel"})
+# The starting types whose sales already have a place on the sheet
+# (merchandise in the tax report's split, fuel on the built-in fuel
+# line). A type's own ``book_line`` decides (superadmin).
+BUILTIN_TYPES: frozenset[str] = frozenset(DEFAULT_BOOK_LINES)
 _NAME_MAX = 40
 # ``StoreBookLine.type_key`` of the payout line of a type whose own line
 # is in Sales: where its negative departments land.
@@ -127,10 +128,11 @@ def ensure_type_line(
     exist. A line of the store's own that carries the line's name, made
     for no type, is linked instead of a second one. The caller commits."""
     kind = str(type_key or "")
-    if not kind or kind in BUILTIN_TYPES:
+    if not kind:
         return None
     dtype = db.query(DepartmentType).filter_by(key=kind).first()
-    if dtype is None:
+    if dtype is None or dtype.book_line:
+        # Unknown, or its sales have a place of their own on the sheet.
         return None
     side = "out" if dtype.book_side == "out" else "in"
     key = line_type_key(kind, negative=negative, side=side)

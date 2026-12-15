@@ -9802,6 +9802,13 @@
       "DepartmentTypeListResponse": {
         "additionalProperties": false,
         "properties": {
+          "book_lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Book Lines",
+            "type": "array"
+          },
           "groups": {
             "items": {
               "$ref": "#/components/schemas/DepartmentTypeGroupRow"
@@ -9819,7 +9826,8 @@
         },
         "required": [
           "types",
-          "groups"
+          "groups",
+          "book_lines"
         ],
         "title": "DepartmentTypeListResponse",
         "type": "object"
@@ -9847,6 +9855,17 @@
           "allow_tax": {
             "title": "Allow Tax",
             "type": "boolean"
+          },
+          "book_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Book Line"
           },
           "book_side": {
             "enum": [
@@ -9923,6 +9942,7 @@
           "allow_negative_sales",
           "enable_margin",
           "book_side",
+          "book_line",
           "sort_order",
           "department_count"
         ],
@@ -9954,6 +9974,18 @@
               }
             ],
             "title": "Allow Tax"
+          },
+          "book_line": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Book Line"
           },
           "book_side": {
             "anyOf": [

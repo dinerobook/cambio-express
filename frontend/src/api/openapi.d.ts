@@ -12281,6 +12281,8 @@ export interface components {
         };
         /** DepartmentTypeListResponse */
         DepartmentTypeListResponse: {
+            /** Book Lines */
+            book_lines: string[];
             /** Groups */
             groups: components["schemas"]["DepartmentTypeGroupRow"][];
             /** Types */
@@ -12296,6 +12298,8 @@ export interface components {
             allow_negative_sales: boolean;
             /** Allow Tax */
             allow_tax: boolean;
+            /** Book Line */
+            book_line: string | null;
             /**
              * Book Side
              * @enum {string}
@@ -12335,6 +12339,8 @@ export interface components {
             allow_negative_sales?: boolean | null;
             /** Allow Tax */
             allow_tax?: boolean | null;
+            /** Book Line */
+            book_line?: string | null;
             /** Book Side */
             book_side?: ("in" | "out") | null;
             /** Commission Rate */

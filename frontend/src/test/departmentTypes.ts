@@ -28,8 +28,16 @@ export const SEED_TYPES: DepartmentTypeInfo[] = SEED.map(
     allow_tax, default_track_inventory: inv, allow_negative_sales: neg,
     enable_margin: margin, sort_order: (i + 1) * 10, department_count: 0,
     book_side: key === "lottery_cash" || key === "lotto_cash" ? "out" : "in",
+    book_line: key === "merchandise" ? "merchandise" : key === "fuel" ? "fuel_amount" : null,
   }),
 );
+
+// What a type's Daily book line may be (`book_lines()`).
+export const SEED_BOOK_LINES: string[] = [
+  "merchandise", "taxable_sales", "non_taxable_sales", "sales_tax",
+  "fuel_amount", "pay_ins", "safe_loan", "cards", "gas_pos_cards",
+  "house_account", "paid_out_purchases", "safe_drop",
+];
 
 // The five starting groups (`DEFAULT_TYPE_GROUPS`).
 export const SEED_GROUPS: DepartmentTypeGroup[] = (
@@ -42,5 +50,6 @@ export const SEED_GROUPS: DepartmentTypeGroup[] = (
 
 /** What `useDepartmentTypes()` answers in a test. */
 export const seedTypesQuery = () => ({
-  data: { types: SEED_TYPES, groups: SEED_GROUPS }, isLoading: false, isError: false,
+  data: { types: SEED_TYPES, groups: SEED_GROUPS, book_lines: SEED_BOOK_LINES },
+  isLoading: false, isError: false,
 });

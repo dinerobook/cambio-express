@@ -246,6 +246,7 @@ export default function SuperadminDepartmentTypes() {
           row={editing === "new" ? null : editing}
           types={types}
           groups={groups}
+          bookLines={list.data?.book_lines ?? []}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); refresh(); }}
         />
@@ -325,10 +326,25 @@ function GroupModal({ row, onClose, onSaved }: {
   );
 }
 
-function TypeModal({ row, types, groups, onClose, onSaved }: {
+// A Daily book line's name on the type form. Two built-in lines carry
+// a word that only reads well inside their group on the sheet.
+const LINE_WORD: Record<string, MessageKey> = {
+  merchandise: "dtype.line.taxSplit",
+  fuel_amount: "sb.fuel_sales",
+  paid_out_purchases: "sb.paid_out",
+};
+
+function bookLineLabel(key: string): string {
+  const word = LINE_WORD[key] ?? (`sb.${key}` as MessageKey);
+  const said = t(word);
+  return said === word ? key : said;
+}
+
+function TypeModal({ row, types, groups, bookLines, onClose, onSaved }: {
   row: TypeRow | null;
   types: TypeRow[];
   groups: GroupRow[];
+  bookLines: string[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -344,6 +360,8 @@ function TypeModal({ row, types, groups, onClose, onSaved }: {
   const [negative, setNegative] = useState(row?.allow_negative_sales ?? false);
   const [margin, setMargin] = useState(row?.enable_margin ?? false);
   const [side, setSide] = useState<"in" | "out">(row?.book_side ?? "in");
+  // "" = the store's own line for the type.
+  const [bookLine, setBookLine] = useState<string>(row?.book_line ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
@@ -366,6 +384,7 @@ function TypeModal({ row, types, groups, onClose, onSaved }: {
       allow_tax: allowTax, default_track_inventory: inventory,
       allow_negative_sales: negative, enable_margin: margin,
       book_side: side,
+      book_line: bookLine,
     };
     try {
       if (row) {
@@ -405,6 +424,16 @@ function TypeModal({ row, types, groups, onClose, onSaved }: {
             {MODES.map((m) => <option key={m.key} value={m.key}>{t(m.label)}</option>)}
           </Select>
         </Field>
+        <Field label={t("dtype.line")} hint={t("dtype.lineHint")}>
+          <Select value={bookLine} disabled={busy} aria-label={t("dtype.line")}
+            onChange={(e) => setBookLine(e.target.value)}>
+            <option value="">{t("dtype.line.own")}</option>
+            {bookLines.map((key) => (
+              <option key={key} value={key}>{bookLineLabel(key)}</option>
+            ))}
+          </Select>
+        </Field>
+        {bookLine === "" && (
         <Field label={t("dtype.side")} hint={t("dtype.sideHint")}>
           <Select value={side} disabled={busy}
             onChange={(e) => setSide(e.target.value as "in" | "out")}>
@@ -412,6 +441,7 @@ function TypeModal({ row, types, groups, onClose, onSaved }: {
             <option value="out">{t("dtype.side.out")}</option>
           </Select>
         </Field>
+        )}
         {mode === "commission_only" && (
           <Field label={t("dtype.commission")} hint={t("dtype.commissionHint")}>
             <Input value={commission} inputMode="decimal" maxLength={8} disabled={busy}

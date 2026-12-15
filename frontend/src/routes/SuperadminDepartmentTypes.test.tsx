@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SuperadminDepartmentTypes from "./SuperadminDepartmentTypes";
 import { callsTo, mockFetch } from "../test/fetchMock";
 import { renderRoute } from "../test/renderRoute";
-import { SEED_GROUPS, SEED_TYPES } from "../test/departmentTypes";
+import { SEED_BOOK_LINES, SEED_GROUPS, SEED_TYPES } from "../test/departmentTypes";
 import { setCurrentIdentity } from "../lib/auth";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
@@ -44,7 +44,9 @@ afterEach(() => { vi.unstubAllGlobals(); setLanguage("en"); });
 
 function routes() {
   return {
-    "GET /api/v2/superadmin/department-types": { body: { types: TYPES, groups: GROUPS } },
+    "GET /api/v2/superadmin/department-types": {
+      body: { types: TYPES, groups: GROUPS, book_lines: SEED_BOOK_LINES },
+    },
     "POST /api/v2/superadmin/department-types": { status: 201, body: { type: TYPES[0] } },
     "PUT /api/v2/superadmin/department-types/*": { body: { type: TYPES[0] } },
   };
@@ -82,6 +84,28 @@ describe("SuperadminDepartmentTypes", () => {
       name: "Car wash", group_key: "services", revenue_mode: "commission_only",
       commission_rate: 0.06, allow_tax: false, default_track_inventory: false,
       allow_negative_sales: false, enable_margin: false, book_side: "out",
+      book_line: "",
+    });
+  });
+
+  it("puts a type on a built-in Daily book line", async () => {
+    // Owner, 2026-12-15: the superadmin changes everything about a type,
+    // including where the Daily book puts its sales.
+    const calls = mockFetch(routes());
+    renderRoute(<SuperadminDepartmentTypes />, { path: "/superadmin/department-types" });
+    await userEvent.click(await screen.findByRole("button", { name: "Add type" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add type" });
+    await userEvent.type(within(dialog).getByLabelText(/^Name/), "Diesel");
+    const line = within(dialog).getByRole("combobox", { name: "Daily book line" });
+    expect(within(line).getByRole("option", { name: "Fuel sales" })).toBeInTheDocument();
+    expect(within(line).getByRole("option", { name: "Taxable / Non tax (tax report)" })).toBeInTheDocument();
+    await userEvent.selectOptions(line, "fuel_amount");
+    // A type on a built-in line has no column of its own to pick.
+    expect(within(dialog).queryByLabelText(/^Daily book column/)).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(callsTo(calls, "POST /api/v2/superadmin/department-types")).toHaveLength(1));
+    expect(callsTo(calls, "POST /api/v2/superadmin/department-types")[0].body).toMatchObject({
+      name: "Diesel", book_line: "fuel_amount",
     });
   });
 

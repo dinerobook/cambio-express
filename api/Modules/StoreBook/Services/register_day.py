@@ -76,7 +76,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from api.Modules.Billing.Services.feature_flags import opt_in_flag_enabled
-from api.Modules.DayClose.Models import Department
+from api.Modules.DayClose.Models import TAX_SPLIT_LINE, Department
 from api.Modules.PosImport.Models import (
     PosFuelGradeMovement,
     PosJournalFile,
@@ -98,7 +98,7 @@ from api.Modules.StoreBook.Services import (
 from api.Modules.StoreBook.Services.accounts import (
     FUEL_LINE, MERCHANDISE, MERCHANDISE_TYPE, NON_TAXABLE_LINE,
     NONE, TAXABLE_LINE, TYPE_LINES, department_net_cents,
-    splits_by_tax_report, targets_for,
+    splits_by_tax_report, targets_for, type_places,
 )
 from api.Modules.StoreBook.Services.lines import off_lines
 from api.Modules.StoreBook.Services.payment_types import (
@@ -306,6 +306,7 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
 
     departments = _departments_by_number(db, store_id)
     targets = targets_for(db, store_id, departments.values())
+    places = type_places(db)
     store_targets = list(targets.values())
 
     # ── Departments ─────────────────────────────────────────
@@ -334,7 +335,7 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
             split[side] += department_net_cents(r)
             continue
         cents = department_net_cents(r)
-        if _out_of_taxed(dept, target.line):
+        if _out_of_taxed(dept, target.line, places):
             out_of_taxed += cents
         else:
             out_of_untaxed += cents
@@ -439,7 +440,7 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     return out
 
 
-def _out_of_taxed(dept: Department, line: str) -> bool:
+def _out_of_taxed(dept: Department, line: str, places: dict[str, str]) -> bool:
     """Whether a department put on ``line`` comes out of the tax
     report's TAXED total (else its untaxed total).
 
@@ -451,7 +452,7 @@ def _out_of_taxed(dept: Department, line: str) -> bool:
     if line == TAXABLE_LINE:
         return True
     kind = str(dept.department_type or MERCHANDISE_TYPE)
-    return kind == MERCHANDISE_TYPE and bool(dept.is_taxable)
+    return places.get(kind) == TAX_SPLIT_LINE and bool(dept.is_taxable)
 
 
 def is_pending(entry: StoreDailyEntry, figures: RegisterDay) -> bool:

@@ -134,9 +134,13 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   kept out of the total), to `merchandise` (its sales stay in the tax report split) or
   to `none` (on no line; the day lists it).
 - **No row = the department follows its type** (`default_target`):
-  merchandise stays in the tax report split, fuel goes on the fuel
-  line (`TYPE_LINES`), every other type on **the store's own line for
+  the type's `book_line` (superadmin, Department types; owner
+  2026-12-15: "superadmin apne hisaab se sub change kar sake") says
+  where: `merchandise` = the tax report split, a built-in line's key
+  (fuel starts on `fuel_amount`), or NULL = **the store's own line for
   that type** (`Services/type_lines.py`, `StoreBookLine.type_key`).
+  Nothing in code is keyed on a type's name any more (`type_places`;
+  `TYPE_LINES` is only the starting list, migration `e8b1c4d7a2f5`).
   The table holds only what a store changed; a choice equal to the
   type is stored as no row. Never fill the table with defaults.
 - **A type's line is made by its first department** (owner,

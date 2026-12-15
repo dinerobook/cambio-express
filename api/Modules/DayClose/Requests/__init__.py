@@ -42,6 +42,10 @@ class DepartmentTypeRow(BaseModel):
     allow_negative_sales: bool
     enable_margin: bool
     book_side: BookSide
+    # Where the Daily book puts the type's sales: null = the store's own
+    # line for the type, "merchandise" = the tax report's Taxable / Non
+    # tax, else a built-in line's key ("fuel_amount").
+    book_line: str | None
     sort_order: int
     # How many of the stores' departments have it (superadmin list
     # only; 0 on the store's own read).
@@ -66,6 +70,9 @@ class DepartmentTypeListResponse(BaseModel):
     types: list[DepartmentTypeRow]
     # Every group, in order, with or without types.
     groups: list[DepartmentTypeGroupRow]
+    # What a type's `book_line` may be ("merchandise" = the tax report's
+    # split, then the built-in Daily book lines), for the type form.
+    book_lines: list[str]
 
 
 class DepartmentTypeGroupResponse(BaseModel):
@@ -111,6 +118,9 @@ class DepartmentTypeWriteRequest(BaseModel):
     # Sales (money in) or Tenders (money paid out). Decides where a
     # store's line for the type is made; a line made already stays.
     book_side: BookSide | None = None
+    # "" = the store's own line for the type; "merchandise" = the tax
+    # report's split; else a built-in Daily book line's key.
+    book_line: str | None = Field(None, max_length=30)
     sort_order: int | None = Field(None, ge=0, le=10000)
 
 
