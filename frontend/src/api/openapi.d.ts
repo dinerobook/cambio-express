@@ -8051,7 +8051,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "waiting" | "not_seen" | "review" | "reconciled" | "accepted" | "changed";
+            status: "waiting" | "not_seen" | "review" | "reconciled" | "accepted" | "changed" | "by_hand";
             /**
              * Stream
              * @enum {string}
@@ -8088,6 +8088,17 @@ export interface components {
             /** Days */
             days: components["schemas"]["AchDay"][];
             pull: components["schemas"]["AchPullRow"];
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "" | "not_due" | "no_book" | "no_words" | "amount_off" | "two_rows" | "changed" | "by_hand";
+            /** Window First */
+            window_first: string;
+            /** Window Last */
+            window_last: string;
+            /** Words */
+            words: string[];
         };
         /** AchPullKey */
         AchPullKey: {
@@ -8147,7 +8158,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "waiting" | "not_seen" | "review" | "reconciled" | "accepted" | "changed";
+            status: "waiting" | "not_seen" | "review" | "reconciled" | "accepted" | "changed" | "by_hand";
             /**
              * Stream
              * @enum {string}

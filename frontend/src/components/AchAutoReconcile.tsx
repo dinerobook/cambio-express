@@ -8,7 +8,7 @@ import {
   type AchPullRow, type AchSchedule, type AchSetup, type AchStream,
 } from "../api/batches";
 import { ApiError, apiErrorMessage } from "../lib/api";
-import { formatDate, formatDayLabel, todayIso, weekdayNameLong } from "../lib/datetime";
+import { addDaysIso, formatDate, formatDayLabel, todayIso, weekdayNameLong } from "../lib/datetime";
 import { fmtMoney2 } from "../lib/formatters";
 import { useT, type MessageKey, type Translate } from "../i18n";
 import {
@@ -30,6 +30,18 @@ import styles from "./AchAutoReconcile.module.css";
 //     bank row, Accept / Unmatch / pick another bank row).
 //
 // Nothing here writes the daily book.
+
+const START_BACK_DAYS = 28;
+
+/** Why a pull is not reconciled → what the person reads. */
+const REASON_KEYS: Record<string, MessageKey> = {
+  not_due: "ach.reasonNotDue",
+  no_book: "ach.reasonNoBook",
+  no_words: "ach.reasonNoWords",
+  amount_off: "ach.reasonAmountOff",
+  two_rows: "ach.reasonTwoRows",
+  by_hand: "ach.reasonByHand",
+};
 
 
 /** Server refusal codes → the person's words. */
@@ -139,7 +151,9 @@ export function AchScheduleModal({
   const [parts, setParts] = useState<string[]>(
     schedule?.parts ?? setup.default_parts.transfers ?? []);
   const [tolerance, setTolerance] = useState(schedule?.tolerance ?? 0);
-  const [startsOn, setStartsOn] = useState(schedule?.starts_on ?? todayIso());
+  // Four weeks back, so the last pulls show at once; a pull a typed
+  // batch already covers is left alone (never matched twice).
+  const [startsOn, setStartsOn] = useState(schedule?.starts_on ?? addDaysIso(todayIso(), -START_BACK_DAYS));
   const [active, setActive] = useState(schedule?.active ?? true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -353,6 +367,7 @@ function AchPullsCard() {
         )}
       >
         <p className="ds-muted">{t("ach.pullsHelp")}</p>
+        <p className="ds-muted">{t("ach.howItWorks")}</p>
         <DataTable
           columns={pullColumns(t)}
           rows={pulls.data?.pulls}
@@ -461,6 +476,19 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
             <Pill tone={ACH_STATUS_TONES[pull.status]}>{achStatusLabel(pull.status)}</Pill>
             <span className="ds-muted">{achStreamLabel(pull.stream)}</span>
           </div>
+          {detail.data && Object.hasOwn(REASON_KEYS, detail.data.reason) && (
+            <Alert tone={detail.data.reason === "by_hand" || detail.data.reason === "not_due" ? "info" : "warning"}>
+              {t(REASON_KEYS[detail.data.reason], {
+                words: detail.data.words.map((w) => w.toUpperCase()).join(", "),
+                first: formatDate(detail.data.window_first),
+                last: formatDate(detail.data.window_last),
+                amount: fmtMoney2(Math.abs(pull.difference ?? 0)),
+              })}
+            </Alert>
+          )}
+          {detail.data?.reason === "no_words" && (
+            <AchWordsEditor scheduleId={pull.schedule_id} />
+          )}
           {pull.status === "changed" && pull.reconciled_expected != null && (
             <Alert tone="warning">
               {t("ach.changedHelp", { amount: fmtMoney2(pull.reconciled_expected) })}
@@ -543,5 +571,55 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
         onCancel={() => setConfirmUnmatch(false)}
       />
     </Modal>
+  );
+}
+
+/** Change the words a company's debit carries, right in the pull
+ *  popup, then check the bank again. */
+function AchWordsEditor({ scheduleId }: { scheduleId: number }) {
+  const t = useT();
+  const toast = useToast();
+  const refresh = useRefreshAch();
+  const setup = useAchSetup();
+  const schedule = setup.data?.schedules.find((s) => s.id === scheduleId);
+  const [words, setWords] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!schedule) return null;
+  const value = words ?? schedule.bank_words;
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      await saveAchSchedule(schedule.id, {
+        company: schedule.company, stream: schedule.stream,
+        pull_days: schedule.pull_days, bank_words: value, parts: schedule.parts,
+        tolerance: schedule.tolerance, starts_on: schedule.starts_on,
+        active: schedule.active,
+      });
+      const res = await runAch();
+      toast({
+        message: t("ach.checked", { reconciled: res.reconciled, review: res.review }),
+        tone: "success",
+      });
+      await refresh();
+    } catch (ex) {
+      toast({ message: errorText(ex, t, "ach.saveFailed"), tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className={styles.wordsRow}>
+      <Field label={t("ach.bankWords")} hint={t("ach.wordsFixHint")}>
+        <Input value={value} maxLength={60} placeholder={schedule.company.toUpperCase()}
+          onChange={(e) => setWords(e.target.value)} />
+      </Field>
+      <Button tone="secondary" perm="batches.update" busy={busy}
+        disabled={value === schedule.bank_words}
+        onClick={() => { void save(); }}>
+        {t("ach.wordsSave")}
+      </Button>
+    </div>
   );
 }

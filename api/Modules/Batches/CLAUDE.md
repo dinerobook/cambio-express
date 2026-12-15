@@ -73,6 +73,18 @@ bell, `batches.ach_review`). A person may Accept another bank row
 untagged unless a person tagged it, and remembered as a "no").
 Auto batches stay out of the debit card / payout credit chain.
 
+**A typed batch wins.** A batch a person typed on the ACH batches
+page for the company, dated in a transfers pull's bank window, covers
+that pull (`hand_batch`): the matcher skips it and it shows
+`by_hand`, so moving Start from back never makes a second batch. The
+setup popup's Start from defaults to 4 weeks back for that reason.
+
+**The store fixes it itself.** The pull popup says why a pull is not
+reconciled (`explain`: not_due, no_book, no_words, amount_off,
+two_rows, changed, by_hand) with the words and bank window, and on
+no_words lets the person edit the bank words and check again in
+place. A new reason needs its `ach.reason*` words in the SPA.
+
 **Permissions.** Reads `batches.read`; every write `batches.update`.
 Every write route is audited (`audit_operator`, target type
 `ach_pull`); matches made by the sync are not audited one by one.

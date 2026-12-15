@@ -575,6 +575,88 @@ def test_waiting_not_seen_and_changed(client, test_store_id, admin):
     assert p["expected"] == 1455.0 and p["reconciled_expected"] == 1450.0
 
 
+def _detail(client, headers, sched_id, on=MON):
+    r = client.get(f"{ACH}/pull?schedule_id={sched_id}&scheduled_on={on.isoformat()}",
+                   headers=headers)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_a_typed_batch_covers_the_pull_and_nothing_is_matched_twice(
+    client, test_store_id, admin,
+):
+    # The owner reconciled Monday's Intermex by hand before switching
+    # this on, then moved Start from back: no second batch appears.
+    from api.Modules.Batches.Models import ACHBatch
+    sid = test_store_id
+    _switch(sid)
+    _two_days(sid)
+    acct = _account(sid)
+    _txn(sid, acct, -145_000, MON)
+    with db_session():
+        db.session.add(ACHBatch(store_id=sid, company="intermex", batch_ref="HAND-1",
+                                ach_date=MON, ach_amount_cents=145_000, status="Cleared"))
+        db.session.commit()
+    sched = _schedule(client, admin)["schedule"]
+    assert _run(client, admin) == {"reconciled": 0, "review": 0}
+    p = _pull(_pulls(client, admin))
+    assert p["status"] == "by_hand" and p["bank_amount"] == 1450.0
+    with db_session():
+        assert db.session.query(ACHBatch).filter_by(store_id=sid).count() == 1
+    assert _detail(client, admin, sched["id"])["reason"] == "by_hand"
+    # Not a "to check" item in the bell either.
+    assert _pulls(client, admin)["to_review"] == 0
+
+
+def test_the_pull_says_why_it_is_not_reconciled(client, test_store_id, admin):
+    from api.Modules.Batches.Services import ach_auto
+    sid = test_store_id
+    _switch(sid)
+    _two_days(sid)
+    acct = _account(sid)
+    sched = _schedule(client, admin, words="INTERMEX, INTMX")["schedule"]
+
+    # Nothing in the bank with the words, and not one exact debit.
+    _txn(sid, acct, -99_000, MON, desc="ACH/Viamericas - ePay")
+    d = _detail(client, admin, sched["id"])
+    assert d["reason"] == "no_words"
+    assert d["words"] == ["intermex", "intmx"]
+    assert (d["window_first"], d["window_last"]) == ("2026-11-06", "2026-11-10")
+    assert d["candidates"][0]["description"] == "ACH/Viamericas - ePay"
+
+    # Still inside the bank's window: not due yet.
+    with db_session():
+        view, _c = ach_auto.pull_detail(db.session, sid, sched["id"], MON, today=MON)
+        assert ach_auto.explain(view) == "not_due"
+
+    # A debit with the words, a little off.
+    _txn(sid, acct, -146_000, MON)
+    _run(client, admin)
+    assert _detail(client, admin, sched["id"])["reason"] == "amount_off"
+
+
+def test_a_missing_daily_book_day_is_named_first(client, test_store_id, admin):
+    sid = test_store_id
+    _switch(sid)
+    _book(sid, THU, sends=100_000)        # Friday never saved
+    sched = _schedule(client, admin)["schedule"]
+    d = _detail(client, admin, sched["id"])
+    assert d["reason"] == "no_book"
+    assert [x["has_book"] for x in d["days"]] == [True, False]
+
+
+def test_two_exact_debits_say_so(client, test_store_id, admin):
+    sid = test_store_id
+    _switch(sid)
+    _two_days(sid)
+    acct = _account(sid)
+    _txn(sid, acct, -145_000, MON)
+    _txn(sid, acct, -145_000, MON + timedelta(days=1))
+    sched = _schedule(client, admin)["schedule"]
+    _run(client, admin)
+    assert _detail(client, admin, sched["id"])["reason"] == "two_rows"
+
+
 def test_daily_book_pill_reads_each_company(client, test_store_id, admin):
     sid = test_store_id
     _switch(sid)

@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 AchStream = Literal["transfers", "money_orders"]
-AchStatus = Literal["waiting", "not_seen", "review", "reconciled", "accepted", "changed"]
+AchStatus = Literal["waiting", "not_seen", "review", "reconciled", "accepted", "changed", "by_hand"]
 
 
 class AchSchedule(BaseModel):
@@ -122,6 +122,14 @@ class AchPullDetailResponse(BaseModel):
     pull: AchPullRow
     days: list[AchDay]
     candidates: list[AchBankRow]
+    # Why it is not reconciled ("" when it is): not_due, no_book,
+    # no_words, amount_off, two_rows, changed, by_hand.
+    reason: Literal["", "not_due", "no_book", "no_words", "amount_off",
+                    "two_rows", "changed", "by_hand"]
+    # The words a debit must carry, and the days the bank may take it.
+    words: list[str]
+    window_first: str
+    window_last: str
 
 
 class AchPullKey(BaseModel):

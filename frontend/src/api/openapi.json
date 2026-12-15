@@ -353,7 +353,8 @@
               "review",
               "reconciled",
               "accepted",
-              "changed"
+              "changed",
+              "by_hand"
             ],
             "title": "Status",
             "type": "string"
@@ -448,12 +449,45 @@
           },
           "pull": {
             "$ref": "#/components/schemas/AchPullRow"
+          },
+          "reason": {
+            "enum": [
+              "",
+              "not_due",
+              "no_book",
+              "no_words",
+              "amount_off",
+              "two_rows",
+              "changed",
+              "by_hand"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "window_first": {
+            "title": "Window First",
+            "type": "string"
+          },
+          "window_last": {
+            "title": "Window Last",
+            "type": "string"
+          },
+          "words": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Words",
+            "type": "array"
           }
         },
         "required": [
           "pull",
           "days",
-          "candidates"
+          "candidates",
+          "reason",
+          "words",
+          "window_first",
+          "window_last"
         ],
         "title": "AchPullDetailResponse",
         "type": "object"
@@ -616,7 +650,8 @@
               "review",
               "reconciled",
               "accepted",
-              "changed"
+              "changed",
+              "by_hand"
             ],
             "title": "Status",
             "type": "string"

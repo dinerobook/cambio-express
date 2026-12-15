@@ -5144,6 +5144,16 @@ export const en = {
   "ach.pillNotSeen": "ACH not in bank",
   "ach.pillChanged": "ACH changed",
   "ach.pillTitle": "{company} ACH of {date}: {amount}",
+  "ach.statusByHand": "Typed batch",
+  "ach.reasonNotDue": "The bank can still take it until {last}. It is checked on every bank sync.",
+  "ach.reasonNoBook": "A sales day of this pull has no daily book yet. Save that day and the expected amount fills in.",
+  "ach.reasonNoWords": "No bank debit from {first} to {last} has {words}, and none is exactly the expected amount. Pick the right one below and Accept (DineroBook learns its words), or change the words here.",
+  "ach.reasonAmountOff": "The bank debit is {amount} different from the daily book. Check the days below; if the bank is right, Accept with a note.",
+  "ach.reasonTwoRows": "More than one bank debit is exactly this amount. Pick the right one below and Accept.",
+  "ach.reasonByHand": "A batch typed on this page already covers this pull, so it is not matched again.",
+  "ach.wordsFixHint": "Separate several with commas, for example VIAMERICAS, VIA AMERICA.",
+  "ach.wordsSave": "Save and check again",
+  "ach.howItWorks": "How it matches: after each bank sync, a debit near the bank day with the company's words and the daily book amount is reconciled. With no words, one debit for the exact amount counts. Anything else waits in the bell; open the pull to see why and fix it.",
 } as const;
 
 export type MessageKey = keyof typeof en;
