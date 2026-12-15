@@ -145,7 +145,20 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
         # holds something on them, its own lines added.
         layout=layout_for(db, store_id, entry),  # type: ignore[arg-type]
         register_day=_register_payload(db, entry),
+        lottery_over_short_cents=_lottery_over_short(db, entry),
     )
+
+
+def _lottery_over_short(db: Session, entry: StoreDailyEntry) -> int | None:
+    """The day's lottery over / short, for a store with the Lottery
+    module; None without a typed receipt."""
+    from api.Modules.Billing.Services.feature_flags import enabled_module_flags
+    from api.Modules.Lottery.Services.day_sheet import lottery_over_short
+    from api.Modules.Tenancy.Models import Store
+    store = db.get(Store, int(entry.store_id))
+    if store is None or "module_lottery" not in enabled_module_flags(db, store):
+        return None
+    return lottery_over_short(db, int(entry.store_id), entry.entry_date)
 
 
 @router.get("/month", response_model=StoreBookMonthResponse)

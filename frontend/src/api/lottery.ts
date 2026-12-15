@@ -108,3 +108,24 @@ export async function recordLotteryCount(
     method: "POST", json: body,
   });
 }
+
+// ── The day sheet (owner, 2026-12-15) ─────────────────────────
+export type LotterySheet = components["schemas"]["LotterySheetResponse"];
+export type LotterySheetRow = components["schemas"]["LotterySheetRow"];
+export type LotterySheetWrite = components["schemas"]["LotterySheetWriteRequest"];
+
+export function useLotterySheet(day: string) {
+  return useQuery<LotterySheet>({
+    enabled: day.length === 10,
+    queryKey: ["lottery", "sheet", day],
+    queryFn: () => api<LotterySheet>(`/api/v2/lottery/sheet/${day}`),
+  });
+}
+
+export async function saveLotterySheet(
+  day: string, body: LotterySheetWrite,
+): Promise<LotterySheet> {
+  return api<LotterySheet>(`/api/v2/lottery/sheet/${day}`, {
+    method: "PUT", json: body,
+  });
+}

@@ -113,6 +113,46 @@ class LotteryDayCount(Base):
     )
 
 
+class LotteryDaySheet(Base):
+    """The lottery terminal's day report, typed from its receipt
+    (owner, 2026-12-15; Modisoft's "Lotto Ticket Sales" screen). One
+    row per store per day; every figure in cents.
+
+    * ``online_sales``  — Net Online Sales (lotto: jackpot, Powerball,
+      Texas Two Step);
+    * ``net_cashes``    — Net Cashes / O-L Credit (lotto prizes the
+      store paid);
+    * ``inst_cashes``   — Inst Cashes / Inst Credit (scratch-off prizes
+      the store paid);
+    * ``settlements``   — scratch-off packs settled;
+    * ``adjustments``, ``commissions`` — as on the receipt.
+
+    ``settlements_register`` is what the register says the scratch-offs
+    sold, typed by hand when it differs from the register's department
+    (NULL = take the register's). The screen compares the receipt with
+    the register's lottery departments; the difference is the lottery
+    over / short, which joins the Daily book's (Services/day_sheet.py).
+    """
+
+    __tablename__ = "retail_lottery_day_sheet"
+    id                   = Column(Integer, primary_key=True)
+    store_id             = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
+    day                  = Column(Date, nullable=False)
+    online_sales_cents   = Column(BigInteger, nullable=False, default=0, server_default="0")
+    net_cashes_cents     = Column(BigInteger, nullable=False, default=0, server_default="0")
+    inst_cashes_cents    = Column(BigInteger, nullable=False, default=0, server_default="0")
+    settlements_cents    = Column(BigInteger, nullable=False, default=0, server_default="0")
+    settlements_register_cents = Column(BigInteger, nullable=True)
+    adjustments_cents    = Column(BigInteger, nullable=False, default=0, server_default="0")
+    commissions_cents    = Column(BigInteger, nullable=False, default=0, server_default="0")
+    updated_by           = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
+    updated_at           = Column(DateTime, default=utc_now, onupdate=utc_now)
+    __table_args__ = (
+        UniqueConstraint("store_id", "day", name="uq_retail_lottery_day_sheet_day"),
+    )
+
+
 __all__ = [
-    "PACK_STATUSES", "LotteryDayCount", "LotteryGame", "LotteryPack",
+    "PACK_STATUSES", "LotteryDayCount", "LotteryDaySheet", "LotteryGame",
+    "LotteryPack",
 ]

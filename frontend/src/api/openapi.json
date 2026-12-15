@@ -15241,6 +15241,173 @@
         "title": "LoginResponse",
         "type": "object"
       },
+      "LotterySheetResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "balance_cents": {
+            "title": "Balance Cents",
+            "type": "integer"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "over_short_cents": {
+            "title": "Over Short Cents",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/LotterySheetRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "saved": {
+            "title": "Saved",
+            "type": "boolean"
+          },
+          "settlements_register": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlements Register"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "date",
+          "saved",
+          "values",
+          "settlements_register",
+          "rows",
+          "balance_cents",
+          "over_short_cents",
+          "updated_at"
+        ],
+        "title": "LotterySheetResponse",
+        "type": "object"
+      },
+      "LotterySheetRow": {
+        "additionalProperties": false,
+        "description": "One comparison: the receipt's figure against the register's.\n`key` is a receipt field, or \"payouts\" when the store rings both\nkinds of prize under one department.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "over_short_cents": {
+            "title": "Over Short Cents",
+            "type": "integer"
+          },
+          "receipt_cents": {
+            "title": "Receipt Cents",
+            "type": "integer"
+          },
+          "register_cents": {
+            "title": "Register Cents",
+            "type": "integer"
+          },
+          "typed": {
+            "title": "Typed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "receipt_cents",
+          "register_cents",
+          "over_short_cents",
+          "typed"
+        ],
+        "title": "LotterySheetRow",
+        "type": "object"
+      },
+      "LotterySheetWriteRequest": {
+        "additionalProperties": false,
+        "description": "The lottery terminal's receipt for one day, in cents.\n`settlements_register` null = take the register's scratch-off\nsales; a number = what the store typed in its place.",
+        "properties": {
+          "adjustments": {
+            "default": 0,
+            "maximum": 10000000000.0,
+            "minimum": -10000000000.0,
+            "title": "Adjustments",
+            "type": "integer"
+          },
+          "commissions": {
+            "default": 0,
+            "maximum": 10000000000.0,
+            "minimum": 0.0,
+            "title": "Commissions",
+            "type": "integer"
+          },
+          "inst_cashes": {
+            "default": 0,
+            "maximum": 10000000000.0,
+            "minimum": 0.0,
+            "title": "Inst Cashes",
+            "type": "integer"
+          },
+          "net_cashes": {
+            "default": 0,
+            "maximum": 10000000000.0,
+            "minimum": 0.0,
+            "title": "Net Cashes",
+            "type": "integer"
+          },
+          "online_sales": {
+            "default": 0,
+            "maximum": 10000000000.0,
+            "minimum": 0.0,
+            "title": "Online Sales",
+            "type": "integer"
+          },
+          "settlements": {
+            "default": 0,
+            "maximum": 10000000000.0,
+            "minimum": 0.0,
+            "title": "Settlements",
+            "type": "integer"
+          },
+          "settlements_register": {
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlements Register"
+          }
+        },
+        "title": "LotterySheetWriteRequest",
+        "type": "object"
+      },
       "LotterySnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -24185,6 +24352,17 @@
             ],
             "title": "Locked At"
           },
+          "lottery_over_short_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lottery Over Short Cents"
+          },
           "notes": {
             "title": "Notes",
             "type": "string"
@@ -24244,7 +24422,8 @@
           "locked_at",
           "updated_at",
           "layout",
-          "register_day"
+          "register_day",
+          "lottery_over_short_cents"
         ],
         "title": "StoreBookDayResponse",
         "type": "object"
@@ -49957,6 +50136,168 @@
           }
         },
         "summary": "Settle Pack Route",
+        "tags": [
+          "lottery"
+        ]
+      }
+    },
+    "/lottery/sheet/{day}": {
+      "get": {
+        "description": "The lottery terminal's receipt for one day against the\nregister's lottery departments (owner, 2026-12-15).",
+        "operationId": "lottery_sheet_route_lottery_sheet__day__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "maxLength": 10,
+              "minLength": 10,
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotterySheetResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lottery Sheet Route",
+        "tags": [
+          "lottery"
+        ]
+      },
+      "put": {
+        "description": "Save the day's receipt. Cashiers hold lottery.create, like the\nday-close counts.",
+        "operationId": "save_lottery_sheet_route_lottery_sheet__day__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "maxLength": 10,
+              "minLength": 10,
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LotterySheetWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotterySheetResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Lottery Sheet Route",
         "tags": [
           "lottery"
         ]

@@ -129,6 +129,11 @@ class StoreBookDayResponse(BaseModel):
     # stale copy of the field list.
     layout: list[StoreBookColumnSpec]
     register_day: StoreBookRegisterDay | None
+    # The lottery over / short of the day's lottery sheet (the terminal's
+    # receipt against the register), which the page adds to its own
+    # over / short (owner, 2026-12-15). Null when nobody typed the
+    # receipt, or the store has no Lottery module.
+    lottery_over_short_cents: int | None
 
 
 class StoreBookUpdateRequest(BaseModel):

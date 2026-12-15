@@ -29,6 +29,7 @@ const updateLotteryGame = vi.fn();
 const useLotteryDay = vi.fn();
 const useLotteryPacks = vi.fn();
 const useLotteryGames = vi.fn();
+const useLotterySheet = vi.fn();
 
 const daySummary = {
   date: "2026-10-07",
@@ -61,6 +62,7 @@ vi.mock("../api/lottery", async (importOriginal) => {
     useLotteryDay: (day: string) => useLotteryDay(day),
     useLotteryGames: () => useLotteryGames(),
     useLotteryPacks: () => useLotteryPacks(),
+    useLotterySheet: (day: string) => useLotterySheet(day),
   };
 });
 
@@ -79,9 +81,27 @@ beforeEach(() => {
   });
   useLotteryGames.mockReset().mockReturnValue(ok({ games: [] }));
   useLotteryPacks.mockReset().mockReturnValue(ok({ packs: [] }));
+  // One object per day, like the query cache: a new one per render
+  // would look like a fresh answer every time.
+  const sheets = new Map<string, unknown>();
+  useLotterySheet.mockReset().mockImplementation((day: string) => {
+    if (!sheets.has(day)) sheets.set(day, ok({
+      date: day, saved: false,
+      values: { online_sales: 0, net_cashes: 0, inst_cashes: 0, settlements: 0, adjustments: 0, commissions: 0 },
+      settlements_register: null, rows: [], balance_cents: 0, over_short_cents: 0, updated_at: null,
+    }));
+    return sheets.get(day);
+  });
 });
 
+/** The page opens on the Day sheet tab; these tests start on Day close. */
 function renderPage() {
+  const view = renderSheet();
+  fireEvent.click(screen.getByRole("tab", { name: /^(Day close|Cierre del día)$/ }));
+  return view;
+}
+
+function renderSheet() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>

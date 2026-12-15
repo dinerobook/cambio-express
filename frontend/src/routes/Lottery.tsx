@@ -20,6 +20,7 @@ import {
 } from "../components/ui";
 import styles from "./Lottery.module.css";
 import { todayIso } from "../lib/datetime";
+import LotteryDaySheet from "../components/LotteryDaySheet";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { t, useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
@@ -47,7 +48,9 @@ function packStatusLabel(status: string): string {
 
 export default function Lottery() {
   useT(); // re-render on a language switch
-  const [tab, setTab] = useState<"day" | "packs" | "games">("day");
+  // The day sheet (the terminal's receipt) comes first: it is the
+  // daily work (owner, 2026-12-15).
+  const [tab, setTab] = useState<"sheet" | "day" | "packs" | "games">("sheet");
   return (
     <PageShell maxWidth="64rem">
       <PageCrumbs />
@@ -61,6 +64,9 @@ export default function Lottery() {
         subtitle={t("lot.subtitle")}
       />
       <TabsBar>
+        <TabsButton active={tab === "sheet"} onClick={() => setTab("sheet")}>
+          {t("lot.tabSheet")}
+        </TabsButton>
         <TabsButton active={tab === "day"} onClick={() => setTab("day")}>
           {t("lot.tabDay")}
         </TabsButton>
@@ -71,6 +77,7 @@ export default function Lottery() {
           {t("lot.tabGames")}
         </TabsButton>
       </TabsBar>
+      {tab === "sheet" && <LotteryDaySheet />}
       {tab === "day" && <DayCloseTab />}
       {tab === "packs" && <PacksTab />}
       {tab === "games" && <GamesTab />}

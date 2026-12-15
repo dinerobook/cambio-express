@@ -55,7 +55,7 @@ STORE_OWNED_MODELS: list[str] = [
     "MonthlyFinancial", "MonthlyLineLabel", "MonthlyPLCategory", "BankRule", "BankTransaction",
     "StripeBankAccount", "StoreOwnerLink",
     # Lottery: counts FK packs FK games — purge in that order.
-    "LotteryDayCount", "LotteryPack", "LotteryGame",
+    "LotteryDaySheet", "LotteryDayCount", "LotteryPack", "LotteryGame",
     # Day close: sale lines FK closes + departments — lines first;
     # the POS merchandise mapping FKs departments too.
     # Catalog: invoice lines FK invoices + items; invoices FK
@@ -160,7 +160,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
         StoreEmployeePasskey, TimeClockEntry, TimeClockShift,
     )
     from api.Modules.Lottery.Models import (
-        LotteryDayCount, LotteryGame, LotteryPack,
+        LotteryDayCount, LotteryDaySheet, LotteryGame, LotteryPack,
     )
     from api.Modules.DayClose.Models import (
         Department, DepartmentSale, HourlySale, RegisterClose,
@@ -226,6 +226,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
         (CheckCompany, "store_id"),
         (CheckCashingSettings, "store_id"),
         # Lottery: counts FK packs FK games — purge in that order.
+        (LotteryDaySheet, "store_id"),
         (LotteryDayCount, "store_id"),
         (LotteryPack, "store_id"),
         (LotteryGame, "store_id"),
