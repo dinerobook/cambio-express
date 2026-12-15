@@ -6,7 +6,7 @@ import { canDo } from "../lib/access";
 import { fmtNumber } from "../lib/formatters";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import {
-  groupedTypes, ratePercentText, typeName, TYPE_GROUP_ORDER, type TypeGroupKey,
+  groupName, groupedTypes, ratePercentText, typeName,
 } from "../lib/departmentTypes";
 import type { components } from "../api/openapi";
 import {
@@ -22,9 +22,13 @@ import styles from "./SuperadminDepartmentTypes.module.css";
 // /superadmin/department-types — the retail department types every
 // store picks from, each with its rules (owner, 2026-12-10: "Super
 // Admin creates and manages Department Types from a UI screen … no
-// hardcoded enums"; "Sirf superadmin, sab stores ke liye").
+// hardcoded enums"; "Sirf superadmin, sab stores ke liye"). The groups
+// the types sit under are the superadmin's too (owner, 2026-12-14:
+// "superadmin khud group bana aur badal sake"): add, rename, order, and
+// delete one no type sits in.
 
 type TypeRow = components["schemas"]["DepartmentTypeRow"];
+type GroupRow = components["schemas"]["DepartmentTypeGroupRow"];
 type TypeList = components["schemas"]["DepartmentTypeListResponse"];
 type RevenueMode = TypeRow["revenue_mode"];
 
@@ -49,9 +53,12 @@ export default function SuperadminDepartmentTypes() {
   });
   const [editing, setEditing] = useState<TypeRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<TypeRow | null>(null);
+  const [editingGroup, setEditingGroup] = useState<GroupRow | "new" | null>(null);
+  const [deletingGroup, setDeletingGroup] = useState<GroupRow | null>(null);
   const [busy, setBusy] = useState(false);
   const title = navWord("Department types");
   const types = list.data?.types ?? [];
+  const groups = list.data?.groups ?? [];
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: KEY });
@@ -70,6 +77,40 @@ export default function SuperadminDepartmentTypes() {
       toastApiError(err, t("dtype.deleteFailed"));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function doDeleteGroup() {
+    if (!deletingGroup) return;
+    setBusy(true);
+    try {
+      await api(`/api/v2/superadmin/department-type-groups/${deletingGroup.id}`, { method: "DELETE" });
+      toast({ message: t("dtype.groupDeleted", { name: groupName(deletingGroup) }), tone: "success" });
+      setDeletingGroup(null);
+      refresh();
+    } catch (err) {
+      toastApiError(err, t("dtype.groupDeleteFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Move a group one place up (-1) or down (+1). */
+  async function moveGroup(group: GroupRow, step: -1 | 1) {
+    const ids = groups.map((g) => g.id);
+    const at = ids.indexOf(group.id);
+    const to = at + step;
+    if (at < 0 || to < 0 || to >= ids.length) return;
+    [ids[at], ids[to]] = [ids[to], ids[at]];
+    try {
+      const next = await api<TypeList>("/api/v2/superadmin/department-type-groups", {
+        method: "PUT", json: { ids },
+      });
+      qc.setQueryData(KEY, next);
+      void qc.invalidateQueries({ queryKey: ["dayclose", "department-types"] });
+    } catch (err) {
+      toastApiError(err, t("dtype.groupMoveFailed"));
+      refresh();
     }
   }
 
@@ -131,9 +172,17 @@ export default function SuperadminDepartmentTypes() {
       <PageHeader
         title={title}
         actions={(
-          <Button perm="sa_department_types.create" onClick={() => setEditing("new")}>
-            {t("dtype.add")}
-          </Button>
+          <>
+            <Button
+              tone="secondary" perm="sa_department_types.create"
+              onClick={() => setEditingGroup("new")}
+            >
+              {t("dtype.addGroup")}
+            </Button>
+            <Button perm="sa_department_types.create" onClick={() => setEditing("new")}>
+              {t("dtype.add")}
+            </Button>
+          </>
         )}
       />
       <Section>
@@ -145,17 +194,58 @@ export default function SuperadminDepartmentTypes() {
             onRetry={() => { void list.refetch(); }}
           />
         )}
-        {list.data && groupedTypes(types).map((g) => (
-          <div key={g.key} className={styles.group}>
-            <h3 className={styles.groupTitle}>{t(g.label)}</h3>
+        {list.data && groupedTypes(types, groups, { keepEmpty: true }).map((g, i, all) => (
+          <div key={g.group.key} className={styles.group}>
+            <div className={styles.groupHead}>
+              <h3 className={styles.groupTitle}>{groupName(g.group)}</h3>
+              <RowActions
+                title={groupName(g.group)}
+                actions={[
+                  {
+                    label: t("dtype.renameGroup"), perm: "sa_department_types.update",
+                    onClick: () => setEditingGroup(g.group),
+                  },
+                  {
+                    label: t("dtype.moveUp"), perm: "sa_department_types.update",
+                    disabled: i === 0, onClick: () => { void moveGroup(g.group, -1); },
+                  },
+                  {
+                    label: t("dtype.moveDown"), perm: "sa_department_types.update",
+                    disabled: i === all.length - 1, onClick: () => { void moveGroup(g.group, 1); },
+                  },
+                  {
+                    label: t("common.delete"), perm: "sa_department_types.delete", tone: "danger",
+                    disabled: g.group.type_count > 0, onClick: () => setDeletingGroup(g.group),
+                  },
+                ]}
+              />
+            </div>
             <DataTable columns={columns} rows={g.types} rowKey={(r) => r.id} emptyTitle={t("dtype.none")} />
           </div>
         ))}
       </Section>
+      {editingGroup != null && (
+        <GroupModal
+          row={editingGroup === "new" ? null : editingGroup}
+          onClose={() => setEditingGroup(null)}
+          onSaved={() => { setEditingGroup(null); refresh(); }}
+        />
+      )}
+      <ConfirmDialog
+        open={deletingGroup != null}
+        title={t("dtype.groupDeleteTitle", { name: deletingGroup ? groupName(deletingGroup) : "" })}
+        message={t("dtype.groupDeleteBody")}
+        confirmLabel={t("common.delete")}
+        confirmTone="danger"
+        busy={busy}
+        onConfirm={() => { void doDeleteGroup(); }}
+        onCancel={() => setDeletingGroup(null)}
+      />
       {editing != null && (
         <TypeModal
           row={editing === "new" ? null : editing}
           types={types}
+          groups={groups}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); refresh(); }}
         />
@@ -174,15 +264,77 @@ export default function SuperadminDepartmentTypes() {
   );
 }
 
-function TypeModal({ row, types, onClose, onSaved }: {
+function GroupModal({ row, onClose, onSaved }: {
+  row: GroupRow | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const toast = useToast();
+  const [name, setName] = useState(row ? groupName(row) : "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setTried(true);
+    if (!name.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (row) {
+        await api(`/api/v2/superadmin/department-type-groups/${row.id}`, {
+          method: "PUT", json: { name: name.trim() },
+        });
+      } else {
+        await api("/api/v2/superadmin/department-type-groups", {
+          method: "POST", json: { name: name.trim() },
+        });
+      }
+      toast({ message: t("dtype.groupSaved", { name: name.trim() }), tone: "success" });
+      onSaved();
+    } catch (err) {
+      setError(apiErrorMessage(err, t("dtype.groupSaveFailed")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title={row ? t("dtype.renameGroup") : t("dtype.addGroup")}>
+      <form onSubmit={onSubmit} className={styles.form} noValidate>
+        {error && <Alert tone="error">{error}</Alert>}
+        <Field
+          label={t("common.name")} required
+          hint={row ? t("dtype.groupRenameHint") : t("dtype.groupNewHint")}
+          error={tried && !name.trim() ? t("dtype.groupNameNeeded") : undefined}
+        >
+          <Input value={name} maxLength={60} autoFocus disabled={busy}
+            onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <ModalActions>
+          <Button type="button" tone="secondary" onClick={onClose} disabled={busy}>
+            {t("common.cancel")}
+          </Button>
+          <Button type="submit" busy={busy} disabled={busy}>
+            {busy ? t("common.saving") : t("common.save")}
+          </Button>
+        </ModalActions>
+      </form>
+    </Modal>
+  );
+}
+
+function TypeModal({ row, types, groups, onClose, onSaved }: {
   row: TypeRow | null;
   types: TypeRow[];
+  groups: GroupRow[];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const toast = useToast();
   const [name, setName] = useState(row ? typeName(row.key, types) : "");
-  const [group, setGroup] = useState<TypeGroupKey>(row?.group_key ?? "merchandise");
+  const [group, setGroup] = useState<string>(row?.group_key ?? groups[0]?.key ?? "");
   const [mode, setMode] = useState<RevenueMode>(row?.revenue_mode ?? "full_sale");
   const [commission, setCommission] = useState(
     row?.commission_rate != null ? ratePercentText(row.commission_rate) : "",
@@ -243,8 +395,8 @@ function TypeModal({ row, types, onClose, onSaved }: {
         </Field>
         <Field label={t("dtype.group")} hint={t("dtype.groupHint")}>
           <Select value={group} disabled={busy}
-            onChange={(e) => setGroup(e.target.value as TypeGroupKey)}>
-            {TYPE_GROUP_ORDER.map((g) => <option key={g.key} value={g.key}>{t(g.label)}</option>)}
+            onChange={(e) => setGroup(e.target.value)}>
+            {groups.map((g) => <option key={g.key} value={g.key}>{groupName(g)}</option>)}
           </Select>
         </Field>
         <Field label={t("dtype.revenue")} hint={modeHint ? t(modeHint) : undefined}>

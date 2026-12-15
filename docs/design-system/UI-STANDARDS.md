@@ -1023,7 +1023,14 @@ This is enforced by the kit, not by per-page checks:
   Negative sales box only where it allows them, the margin only where
   it has one, Track inventory starting from the type. A starting
   type's name shows in the person's language (`typeName`); a type the
-  superadmin made or renamed shows the name typed. "Add starter
+  superadmin made or renamed shows the name typed. The groups the
+  types sit under are the superadmin's list too (owner, 2026-12-14):
+  "Add group" on the same page, and each group's heading carries
+  Rename, Move up / Move down and Delete (only a group no type sits
+  in). A group's key never changes, so a rename moves no type; every
+  picker orders its groups the superadmin's way (`groupedTypes`) and
+  names a starting group in the person's language (`groupName`).
+  "Add starter
   departments" opens a list to tick, never adds all at once, and an
   empty list offers "+ Add department" beside it.
 - **The store's Admin role is the platform's to edit** (owner,

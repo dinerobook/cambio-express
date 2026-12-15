@@ -6137,6 +6137,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/superadmin/department-type-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Superadmin Order Department Type Groups Route
+         * @description Put the groups in a new order (every group's id, once).
+         */
+        put: operations["superadmin_order_department_type_groups_route_superadmin_department_type_groups_put"];
+        /**
+         * Superadmin Create Department Type Group Route
+         * @description A new group, last in the list.
+         */
+        post: operations["superadmin_create_department_type_group_route_superadmin_department_type_groups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/department-type-groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Superadmin Rename Department Type Group Route
+         * @description Rename a group. Its key, and every type in it, stay.
+         */
+        put: operations["superadmin_rename_department_type_group_route_superadmin_department_type_groups__group_id__put"];
+        post?: never;
+        /**
+         * Superadmin Delete Department Type Group Route
+         * @description Delete a group no type sits in (409 names how many do).
+         */
+        delete: operations["superadmin_delete_department_type_group_route_superadmin_department_type_groups__group_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/superadmin/department-types": {
         parameters: {
             query?: never;
@@ -12156,8 +12204,46 @@ export interface components {
             /** Department Name */
             department_name: string;
         };
+        /**
+         * DepartmentTypeGroupOrderRequest
+         * @description Every group's id, in the new order.
+         */
+        DepartmentTypeGroupOrderRequest: {
+            /** Ids */
+            ids: number[];
+        };
+        /** DepartmentTypeGroupResponse */
+        DepartmentTypeGroupResponse: {
+            group: components["schemas"]["DepartmentTypeGroupRow"];
+        };
+        /**
+         * DepartmentTypeGroupRow
+         * @description A heading the types sit under, in the superadmin's order.
+         */
+        DepartmentTypeGroupRow: {
+            /** Id */
+            id: number;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Sort Order */
+            sort_order: number;
+            /** Type Count */
+            type_count: number;
+        };
+        /**
+         * DepartmentTypeGroupWriteRequest
+         * @description A group's name (superadmin): a new group goes last.
+         */
+        DepartmentTypeGroupWriteRequest: {
+            /** Name */
+            name: string;
+        };
         /** DepartmentTypeListResponse */
         DepartmentTypeListResponse: {
+            /** Groups */
+            groups: components["schemas"]["DepartmentTypeGroupRow"][];
             /** Types */
             types: components["schemas"]["DepartmentTypeRow"][];
         };
@@ -12184,11 +12270,8 @@ export interface components {
             department_count: number;
             /** Enable Margin */
             enable_margin: boolean;
-            /**
-             * Group Key
-             * @enum {string}
-             */
-            group_key: "merchandise" | "fuel" | "lottery" | "services" | "misc";
+            /** Group Key */
+            group_key: string;
             /** Id */
             id: number;
             /** Key */
@@ -12222,7 +12305,7 @@ export interface components {
             /** Enable Margin */
             enable_margin?: boolean | null;
             /** Group Key */
-            group_key?: ("merchandise" | "fuel" | "lottery" | "services" | "misc") | null;
+            group_key?: string | null;
             /** Name */
             name?: string | null;
             /** Revenue Mode */
@@ -33291,6 +33374,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminDashboardResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_order_department_type_groups_route_superadmin_department_type_groups_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentTypeGroupOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentTypeListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_create_department_type_group_route_superadmin_department_type_groups_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentTypeGroupWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentTypeGroupResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_rename_department_type_group_route_superadmin_department_type_groups__group_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                group_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentTypeGroupWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentTypeGroupResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_delete_department_type_group_route_superadmin_department_type_groups__group_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                group_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
                 };
             };
             /** @description Validation Error */

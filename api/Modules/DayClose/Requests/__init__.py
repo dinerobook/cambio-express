@@ -18,7 +18,12 @@ DepartmentType = Annotated[
     str, StringConstraints(strip_whitespace=True, pattern=r"^[a-z0-9_]{1,30}$"),
 ]
 RevenueMode = Literal["full_sale", "commission_only", "pass_through", "offset_expense"]
-TypeGroupKey = Literal["merchandise", "fuel", "lottery", "services", "misc"]
+# A department type group's key. The list is the superadmin's
+# (``retail_department_type_group``, owner 2026-12-14), checked against
+# the table.
+TypeGroupKey = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^[a-z0-9_]{1,20}$"),
+]
 # Which Daily book column a store's line for the type sits in.
 BookSide = Literal["in", "out"]
 
@@ -43,10 +48,44 @@ class DepartmentTypeRow(BaseModel):
     department_count: int
 
 
+class DepartmentTypeGroupRow(BaseModel):
+    """A heading the types sit under, in the superadmin's order."""
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    key: str
+    name: str
+    sort_order: int
+    # How many types sit in it (a group with any cannot be deleted).
+    type_count: int
+
+
 class DepartmentTypeListResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     types: list[DepartmentTypeRow]
+    # Every group, in order, with or without types.
+    groups: list[DepartmentTypeGroupRow]
+
+
+class DepartmentTypeGroupResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    group: DepartmentTypeGroupRow
+
+
+class DepartmentTypeGroupWriteRequest(BaseModel):
+    """A group's name (superadmin): a new group goes last."""
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(..., min_length=1, max_length=60)
+
+
+class DepartmentTypeGroupOrderRequest(BaseModel):
+    """Every group's id, in the new order."""
+    model_config = ConfigDict(extra="forbid")
+
+    ids: list[int] = Field(..., min_length=1, max_length=200)
 
 
 class DepartmentTypeResponse(BaseModel):

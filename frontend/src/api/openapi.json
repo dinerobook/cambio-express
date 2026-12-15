@@ -9611,9 +9611,101 @@
         "title": "DepartmentTotalRow",
         "type": "object"
       },
+      "DepartmentTypeGroupOrderRequest": {
+        "additionalProperties": false,
+        "description": "Every group's id, in the new order.",
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "DepartmentTypeGroupOrderRequest",
+        "type": "object"
+      },
+      "DepartmentTypeGroupResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/DepartmentTypeGroupRow"
+          }
+        },
+        "required": [
+          "group"
+        ],
+        "title": "DepartmentTypeGroupResponse",
+        "type": "object"
+      },
+      "DepartmentTypeGroupRow": {
+        "additionalProperties": false,
+        "description": "A heading the types sit under, in the superadmin's order.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "type_count": {
+            "title": "Type Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "name",
+          "sort_order",
+          "type_count"
+        ],
+        "title": "DepartmentTypeGroupRow",
+        "type": "object"
+      },
+      "DepartmentTypeGroupWriteRequest": {
+        "additionalProperties": false,
+        "description": "A group's name (superadmin): a new group goes last.",
+        "properties": {
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "DepartmentTypeGroupWriteRequest",
+        "type": "object"
+      },
       "DepartmentTypeListResponse": {
         "additionalProperties": false,
         "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/DepartmentTypeGroupRow"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
           "types": {
             "items": {
               "$ref": "#/components/schemas/DepartmentTypeRow"
@@ -9623,7 +9715,8 @@
           }
         },
         "required": [
-          "types"
+          "types",
+          "groups"
         ],
         "title": "DepartmentTypeListResponse",
         "type": "object"
@@ -9684,13 +9777,7 @@
             "type": "boolean"
           },
           "group_key": {
-            "enum": [
-              "merchandise",
-              "fuel",
-              "lottery",
-              "services",
-              "misc"
-            ],
+            "pattern": "^[a-z0-9_]{1,20}$",
             "title": "Group Key",
             "type": "string"
           },
@@ -9818,13 +9905,7 @@
           "group_key": {
             "anyOf": [
               {
-                "enum": [
-                  "merchandise",
-                  "fuel",
-                  "lottery",
-                  "services",
-                  "misc"
-                ],
+                "pattern": "^[a-z0-9_]{1,20}$",
                 "type": "string"
               },
               {
@@ -58308,6 +58389,316 @@
           }
         },
         "summary": "Dashboard Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/department-type-groups": {
+      "post": {
+        "description": "A new group, last in the list.",
+        "operationId": "superadmin_create_department_type_group_route_superadmin_department_type_groups_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepartmentTypeGroupWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentTypeGroupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Create Department Type Group Route",
+        "tags": [
+          "superadmin"
+        ]
+      },
+      "put": {
+        "description": "Put the groups in a new order (every group's id, once).",
+        "operationId": "superadmin_order_department_type_groups_route_superadmin_department_type_groups_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepartmentTypeGroupOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentTypeListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Order Department Type Groups Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/department-type-groups/{group_id}": {
+      "delete": {
+        "description": "Delete a group no type sits in (409 names how many do).",
+        "operationId": "superadmin_delete_department_type_group_route_superadmin_department_type_groups__group_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Group Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Delete Department Type Group Route",
+        "tags": [
+          "superadmin"
+        ]
+      },
+      "put": {
+        "description": "Rename a group. Its key, and every type in it, stay.",
+        "operationId": "superadmin_rename_department_type_group_route_superadmin_department_type_groups__group_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Group Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepartmentTypeGroupWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentTypeGroupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Rename Department Type Group Route",
         "tags": [
           "superadmin"
         ]

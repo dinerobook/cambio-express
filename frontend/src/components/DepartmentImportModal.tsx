@@ -297,8 +297,7 @@ function ReviewRow({
   const skip = row.status === "skip";
   const needsLook = !row.type_sure && choice.include;
   const { status, changes } = rowStatus(row, choice.type);
-  const group = NARROWED.has(row.type_group)
-    ? (row.type_group as "lottery" | "services") : undefined;
+  const group = NARROWED.has(row.type_group) ? row.type_group : undefined;
   return (
     <tr className={needsLook ? styles.needsLook : skip ? styles.skipped : undefined}>
       <td className={styles.tick}>
