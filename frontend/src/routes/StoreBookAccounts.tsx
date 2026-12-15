@@ -21,6 +21,7 @@ import {
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import StoreBookLinesSetup from "../components/StoreBookLinesSetup";
+import StoreBookPaymentTypes from "../components/StoreBookPaymentTypes";
 import { useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
 import styles from "./StoreBookAccounts.module.css";
@@ -38,9 +39,11 @@ import styles from "./StoreBookAccounts.module.css";
 // stay in the register's tax report split, Taxable / Non tax) or to
 // NONE (on no line).
 //
-// Two tabs (`?tab=lines` deep-links the second): Departments (where
-// each one goes) and Lines (the store's own lines: add, hide, rename,
-// delete — components/StoreBookLinesSetup.tsx).
+// Three tabs (`?tab=lines` / `?tab=payments` deep-link the others):
+// Departments (where each one goes), Lines (the store's own lines: add,
+// hide, rename, delete — components/StoreBookLinesSetup.tsx) and
+// Payment types (what each register payment number is —
+// components/StoreBookPaymentTypes.tsx).
 
 const MERCHANDISE = "merchandise";
 const NONE = "none";
@@ -141,7 +144,7 @@ function lineGroups(
   return groups;
 }
 
-type Tab = "departments" | "lines";
+type Tab = "departments" | "lines" | "payments";
 
 export default function StoreBookAccounts() {
   const t = useT();
@@ -157,12 +160,13 @@ export default function StoreBookAccounts() {
   const [search, setSearch] = useState("");
   const [show, setShow] = useState<Show>("all");
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get("tab") === "lines" ? "lines" : "departments";
+  const asked = params.get("tab");
+  const tab: Tab = asked === "lines" || asked === "payments" ? asked : "departments";
   function openTab(next: Tab) {
     setParams((prev) => {
       const out = new URLSearchParams(prev);
-      if (next === "lines") out.set("tab", "lines");
-      else out.delete("tab");
+      if (next === "departments") out.delete("tab");
+      else out.set("tab", next);
       return out;
     }, { replace: true });
   }
@@ -206,13 +210,15 @@ export default function StoreBookAccounts() {
     setBusy(true);
     setSaveError(null);
     try {
-      const next = await saveStoreBookAccounts(pending.map((d) => {
-        const choice = choiceOf(d);
-        return {
-          department_id: d.department_id, line: choice.line,
-          effect: isLine(choice.line) ? choice.effect : 1,
-        };
-      }));
+      const next = await saveStoreBookAccounts({
+        departments: pending.map((d) => {
+          const choice = choiceOf(d);
+          return {
+            department_id: d.department_id, line: choice.line,
+            effect: isLine(choice.line) ? choice.effect : 1,
+          };
+        }),
+      });
       replaceData(next);
       setDraft({});
       toast({ message: t("coa.saved"), tone: "success" });
@@ -294,9 +300,14 @@ export default function StoreBookAccounts() {
         <TabsButton active={tab === "lines"} onClick={() => openTab("lines")}>
           {t("coa.tab.lines")}
         </TabsButton>
+        <TabsButton active={tab === "payments"} onClick={() => openTab("payments")}>
+          {t("coa.tab.payments")}
+        </TabsButton>
       </TabsBar>
 
-      {tab === "lines" ? (
+      {tab === "payments" ? (
+        <StoreBookPaymentTypes data={data} onChange={replaceData} />
+      ) : tab === "lines" ? (
         <StoreBookLinesSetup
           data={data} names={lineNames} onChange={replaceData}
         />

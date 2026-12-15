@@ -106,6 +106,14 @@ export type StoreBookAccountDepartment =
   components["schemas"]["StoreBookAccountDepartment"];
 export type StoreBookAccountChange =
   components["schemas"]["StoreBookAccountChange"];
+// The register's payment type numbers and where each goes (owner,
+// 2026-12-14): each store's own Passport setup.
+export type StoreBookPaymentType =
+  components["schemas"]["StoreBookPaymentType"];
+export type StoreBookPaymentPlace =
+  components["schemas"]["StoreBookPaymentTypeChange"]["place"];
+export type StoreBookPaymentTypeChange =
+  components["schemas"]["StoreBookPaymentTypeChange"];
 
 export const STORE_BOOK_ACCOUNTS_URL = "/api/v2/storebook/accounts";
 
@@ -121,13 +129,15 @@ export function useStoreBookAccounts() {
   });
 }
 
-/** Put departments on other lines. `line: null` puts one back on
- *  what its type says. All of it lands or none. */
-export async function saveStoreBookAccounts(
-  departments: StoreBookAccountChange[],
-): Promise<StoreBookAccounts> {
+/** Put departments on other lines (`line: null` puts one back on
+ *  what its type says) and say what payment type numbers are. Send
+ *  either list or both; all of it lands or none. */
+export async function saveStoreBookAccounts(changes: {
+  departments?: StoreBookAccountChange[];
+  payment_types?: StoreBookPaymentTypeChange[];
+}): Promise<StoreBookAccounts> {
   return api<StoreBookAccounts>(STORE_BOOK_ACCOUNTS_URL, {
-    method: "PUT", json: { departments },
+    method: "PUT", json: changes,
   });
 }
 

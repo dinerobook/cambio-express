@@ -8,7 +8,7 @@ too (and can't half-land in one place but not the other).
 """
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 
 class StoreBookFieldSpec(BaseModel):
@@ -278,6 +278,26 @@ class StoreBookLineRow(BaseModel):
     used_by: str | None
 
 
+PaymentPlace = Literal["cash", "card", "pump", "none"]
+
+
+class StoreBookPaymentType(BaseModel):
+    """One register payment type number on the Chart of accounts page.
+    `place` is where it goes (null: not placed, the day lists it);
+    `default_place` is the starting guess for a number the store never
+    set; `last_*` is the latest business day it was on and its amount
+    that day (null when the store set it but it never came)."""
+    model_config = ConfigDict(extra="forbid")
+
+    code: str
+    name: str
+    place: PaymentPlace | None
+    default_place: PaymentPlace | None
+    is_set: bool
+    last_date: str | None
+    last_amount_cents: int | None
+
+
 class StoreBookAccountsResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -290,6 +310,8 @@ class StoreBookAccountsResponse(BaseModel):
     departments: list[StoreBookAccountDepartment]
     fixed: list[StoreBookAccountFixed]
     last_close: StoreBookAccountLastClose | None
+    # Every payment type number the register reported or the store set.
+    payment_types: list[StoreBookPaymentType]
 
 
 class StoreBookAccountChange(BaseModel):
@@ -302,12 +324,35 @@ class StoreBookAccountChange(BaseModel):
     effect: Literal[1, -1] = 1
 
 
+class StoreBookPaymentTypeChange(BaseModel):
+    """Say what one payment type number is. A place equal to the
+    starting guess with no name goes back to following the guess."""
+    model_config = ConfigDict(extra="forbid")
+
+    code: Annotated[
+        str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9]{1,10}$"),
+    ]
+    place: PaymentPlace
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] = ""
+
+
 class StoreBookAccountsUpdateRequest(BaseModel):
+    """The page's changes: departments, payment types, or both (at
+    least one of the two lists has something)."""
     model_config = ConfigDict(extra="forbid")
 
     departments: list[StoreBookAccountChange] = Field(
-        ..., min_length=1, max_length=500,
+        default_factory=list, max_length=500,
     )
+    payment_types: list[StoreBookPaymentTypeChange] = Field(
+        default_factory=list, max_length=200,
+    )
+
+    @model_validator(mode="after")
+    def _something(self) -> "StoreBookAccountsUpdateRequest":
+        if not self.departments and not self.payment_types:
+            raise ValueError("Nothing to save.")
+        return self
 
 
 LineName = Annotated[
