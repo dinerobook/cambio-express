@@ -496,6 +496,10 @@ def run_store(db: Session, store_id: int, today: date | None = None) -> RunResul
     if not enabled(db, store_id):
         return result
     today = today or store_local_today(db, store_id)
+    # Dynamic (owner, 2026-12-15): an automatic match the daily book
+    # or the schedule no longer gives is let go and matched afresh.
+    for s in _schedules(db, store_id):
+        replan(db, s, ((s.company or "").lower(), s.stream), today=today)
     existing = _pulls_by_key(db, store_id)
     taken = _taken_bank_ids(db, store_id)
     todo: list[_Todo] = []
@@ -1027,11 +1031,14 @@ def save_schedule(
     row.updated_at = utc_now()
     db.flush()
     if old_key is not None and replan(db, row, old_key) and row.active:
-        run_store(db, store_id)
+        run_store(db, store_id)   # re-plans the rest too
     return row
 
 
-def replan(db: Session, sched: ACHSchedule, old_key: tuple[str, str]) -> int:
+def replan(
+    db: Session, sched: ACHSchedule, old_key: tuple[str, str],
+    *, today: date | None = None,
+) -> int:
     """After a schedule is edited, its stored pulls follow it (owner,
     2026-12-15: "everything needs to work together"). A pull whose
     sales days are no longer the calendar's, or one the matcher
@@ -1040,12 +1047,16 @@ def replan(db: Session, sched: ACHSchedule, old_key: tuple[str, str]) -> int:
     worked out again; the caller then runs the matcher. A pull a
     person accepted for the same days stays, showing "changed" when
     its amount moved, and they accept it again. Returns how many
-    pulls were let go. Never touches the daily book."""
+    pulls were let go. Only pulls the matcher still reaches
+    (``LOOKBACK_DAYS``) are let go, so an old one is never lost.
+    Never touches the daily book."""
+    today = today or store_local_today(db, int(sched.store_id))
+    since = today - timedelta(days=LOOKBACK_DAYS)
     keys = {old_key, ((sched.company or "").lower(), sched.stream)}
     parts = parse_parts(sched.parts)
     let_go = 0
     for pull in db.query(ACHPull).filter(ACHPull.store_id == sched.store_id).all():
-        if ((pull.company or "").lower(), pull.stream) not in keys:
+        if ((pull.company or "").lower(), pull.stream) not in keys or pull.scheduled_on < since:
             continue
         days = cal.covered_days(sched.pull_days, pull.scheduled_on, sched.starts_on)
         stale = (parse_days(pull.covered_days) != days

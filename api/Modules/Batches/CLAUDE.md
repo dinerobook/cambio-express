@@ -94,8 +94,12 @@ once, so the bank row is picked up again under the new days. A pull a
 person accepted for the same days stays and shows `changed`; a
 `changed` pull (schedule or daily book edited) can be accepted again,
 anything else done answers `already_reconciled`. A switched-off
-schedule is left alone. Unmatch's "no" keeps only the automatic
-matcher off a row: the person's picker still offers it.
+schedule is left alone. Every matcher run (each bank sync, "Check
+the bank now") does the same for every schedule, so a daily book edit
+re-checks an automatic match by itself. Only pulls the matcher still
+reaches (`LOOKBACK_DAYS`) are let go, so an old one is never lost.
+Unmatch's "no" keeps only the automatic matcher off a row: the
+person's picker still offers it.
 
 **On the P&L** (owner, 2026-12-15). An accepted pull that is off
 is bank money the daily book does not have (a $300 bonus the

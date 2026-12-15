@@ -9,7 +9,8 @@ schedule").
     give is let go and worked out again; never a second batch;
   * a pull a person accepted for the same days stays and shows
     "changed"; they accept it again;
-  * a daily book edit after reconciling → accept again;
+  * a daily book edit → the next bank check works an automatic match
+    out again by itself; a person's accept shows "changed";
   * an unmatched row is offered in the picker; the matcher keeps off it;
   * the daily book is never written; a switched-off schedule is left;
   * the edit still needs batches.update.
@@ -195,3 +196,59 @@ def test_editing_needs_batches_update(client, test_store_id, admin):
             "pull_days": "---0---"}
     r = c.put(f"{ACH}/schedules/{sched['id']}", json=body, headers=_h(jwt))
     assert r.status_code == 403
+
+
+def test_a_daily_book_edit_rechecks_an_automatic_match_by_itself(
+    client, test_store_id, admin,
+):
+    from api.Modules.DailyBook.Models import MoneyTransferSummary
+    sid = test_store_id
+    _switch(sid)
+    _two_days(sid)
+    acct = _account(sid)
+    tid = _txn(sid, acct, -145_000, MON)
+    _schedule(client, admin)
+    _run(client, admin)
+    before_fees = None
+    with db_session():
+        row = db.session.query(MoneyTransferSummary).filter_by(
+            store_id=sid, report_date=FRI).first()
+        before_fees = row.fees_cents
+        row.fees_cents = 3_000                    # +5.00
+        db.session.commit()
+    # The next bank check (every sync runs it) works it out again.
+    assert _run(client, admin) == {"reconciled": 0, "review": 1}
+    p = _pull(_pulls(client, admin))
+    assert p["status"] == "review" and p["expected"] == 1455.0
+    assert p["bank_transaction_id"] == tid
+    # The cashier fixes the typo back: reconciled again by itself.
+    with db_session():
+        row = db.session.query(MoneyTransferSummary).filter_by(
+            store_id=sid, report_date=FRI).first()
+        row.fees_cents = before_fees
+        db.session.commit()
+    assert _run(client, admin)["reconciled"] == 1
+    assert _pull(_pulls(client, admin))["status"] == "reconciled"
+    assert _batches(sid) == 1
+
+
+def test_a_pull_older_than_the_matcher_reaches_is_kept(
+    client, test_store_id, admin, monkeypatch,
+):
+    from datetime import timedelta
+
+    from api.Modules.Batches.Services import ach_auto
+    sid = test_store_id
+    _switch(sid)
+    _two_days(sid)
+    acct = _account(sid)
+    tid = _txn(sid, acct, -145_000, MON)
+    sched = _schedule(client, admin)["schedule"]
+    _run(client, admin)
+    later = MON + timedelta(days=ach_auto.LOOKBACK_DAYS + 1)
+    monkeypatch.setattr(ach_auto, "store_local_today", lambda *_a, **_k: later)
+    _edit(client, admin, sched, parts=[p for p in ALL_PARTS if p != "tax"])
+    _run(client, admin)
+    with db_session():
+        pull = db.session.query(ACHPull).filter_by(store_id=sid).one()
+        assert pull.state == "reconciled" and pull.bank_transaction_id == tid
