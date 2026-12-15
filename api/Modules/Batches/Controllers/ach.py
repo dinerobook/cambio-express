@@ -272,9 +272,11 @@ def run_route(
     return AchRunResponse(reconciled=res.reconciled, review=res.review)
 
 
-def _pull_answer(db: Session, sid: int, schedule_id: int, day: Any) -> AchPullResponse:
+def _pull_answer(
+    db: Session, sid: int, schedule_id: int, day: Any, learned_word: str = "",
+) -> AchPullResponse:
     view, _c = ach_auto.pull_detail(db, sid, schedule_id, day)
-    return AchPullResponse(pull=_pull(view))
+    return AchPullResponse(pull=_pull(view), learned_word=learned_word)
 
 
 @router.post("/ach/pull/accept", response_model=AchPullResponse)
@@ -287,15 +289,18 @@ def accept_route(
     sid = _write_scope(db, claims)
     schedule_id, day = _key(body)
     try:
-        pull = ach_auto.accept(db, sid, schedule_id, day, body.bank_transaction_id,
-                               note=body.note, user_id=int(claims["sub"]))
+        pull, learned = ach_auto.accept(
+            db, sid, schedule_id, day, body.bank_transaction_id,
+            note=body.note, user_id=int(claims["sub"]),
+        )
     except AchError as exc:
         raise _fail(exc)
     _audit(db, claims, "accept", target_id=str(pull.id),
            label=f"{pull.company} {pull.stream} {day.isoformat()}",
-           summary=f"state={pull.state} bank_row={body.bank_transaction_id}")
+           summary=(f"state={pull.state} bank_row={body.bank_transaction_id}"
+                    + (f" learned_word={learned}" if learned else "")))
     db.commit()
-    return _pull_answer(db, sid, schedule_id, day)
+    return _pull_answer(db, sid, schedule_id, day, learned)
 
 
 @router.post("/ach/pull/unmatch", response_model=AchPullResponse)

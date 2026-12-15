@@ -483,12 +483,17 @@
       "AchPullResponse": {
         "additionalProperties": false,
         "properties": {
+          "learned_word": {
+            "title": "Learned Word",
+            "type": "string"
+          },
           "pull": {
             "$ref": "#/components/schemas/AchPullRow"
           }
         },
         "required": [
-          "pull"
+          "pull",
+          "learned_word"
         ],
         "title": "AchPullResponse",
         "type": "object"

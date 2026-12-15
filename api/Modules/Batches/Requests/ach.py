@@ -140,6 +140,9 @@ class AchPullResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     pull: AchPullRow
+    # The bank's word for the company that Accept added to the
+    # schedule's bank words ("" when none was learned).
+    learned_word: str
 
 
 class AchRunResponse(BaseModel):

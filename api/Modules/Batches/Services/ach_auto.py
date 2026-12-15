@@ -276,12 +276,67 @@ def candidates(
           .order_by(BankTransaction.posted_at, BankTransaction.id)
           .all()
     )
-    needle = (sched.bank_words or sched.company or "").strip().lower()
     return [
         r for r in rows
         if int(r.id) not in exclude
-        and (not words or not needle or needle in (r.description or "").lower())
+        and (not words or (r.category_slug or "") == tag
+             or has_bank_words(sched, r.description))
     ]
+
+
+# Words every ACH line carries, never a company's own name: learning
+# one of them would make every debit look like the company's.
+_NOT_A_NAME = frozenset({
+    "ach", "debit", "credit", "web", "ccd", "ppd", "ctx", "tel", "orig",
+    "name", "co", "id", "inc", "llc", "corp", "company", "payment", "pmt",
+    "transfer", "xfer", "electronic", "withdrawal", "entry", "descr",
+    "sec", "ind", "trace", "settlement", "sett", "pos", "online", "bank",
+    "from", "the", "and", "for", "acct", "account", "funds", "check",
+})
+
+
+def bank_words(sched: ACHSchedule) -> list[str]:
+    """The words that mark this company's debit, lowercased: the
+    schedule's comma-separated list, or the company's name."""
+    words = [w.strip().lower() for w in (sched.bank_words or "").split(",")]
+    words = [w for w in words if w]
+    return words or [(sched.company or "").strip().lower()]
+
+
+def has_bank_words(sched: ACHSchedule, description: str | None) -> bool:
+    text = (description or "").lower()
+    return any(w and w in text for w in bank_words(sched))
+
+
+def learned_word(description: str | None) -> str:
+    """The word to remember from a bank line a person said is the
+    pull: its first word of letters only, at least 4 long, that is
+    not ACH boilerplate. Empty when there is none."""
+    import re
+
+    for token in re.split(r"[^A-Za-z0-9]+", description or ""):
+        if len(token) >= 4 and token.isalpha() and token.lower() not in _NOT_A_NAME:
+            return token.upper()
+    return ""
+
+
+def _learn_words(sched: ACHSchedule, description: str | None) -> str:
+    """Add the bank's wording to the schedule when the row a person
+    accepted does not carry any of its words. Returns the word added,
+    or "" (already known, nothing usable, or no room left)."""
+    if has_bank_words(sched, description):
+        return ""
+    word = learned_word(description)
+    if not word:
+        return ""
+    current = [w.strip() for w in (sched.bank_words or "").split(",") if w.strip()]
+    if not current:
+        current = [(sched.company or "").strip().upper()]
+    joined = ", ".join([*current, word])
+    if len(joined) > 60:
+        return ""
+    sched.bank_words = joined
+    return word
 
 
 # ── Writing a pull ─────────────────────────────────────────
@@ -451,10 +506,12 @@ def run_store(db: Session, store_id: int, today: date | None = None) -> RunResul
         else:
             left.append((t, exact))
 
+    unseen: list[_Todo] = []
     for t, exact in left:
         cands = candidates(db, t.sched, t.first, t.last,
                            exclude=taken | _rejected(t.existing))
         if not cands:
+            unseen.append(t)
             continue
         if len(exact) > 1:
             # Several rows are exactly this pull: a person picks.
@@ -469,8 +526,47 @@ def run_store(db: Session, store_id: int, today: date | None = None) -> RunResul
               existing=t.existing, state=REVIEW, method="auto")
         taken.add(int(best.id))
         result.review += 1
+
+    # No row carries the company's words (the bank calls it something
+    # else, "ACH/Viamericas - ePay" for "ViaAmerica"): one untagged
+    # debit in the window for exactly the expected amount, to the
+    # cent, is the pull. Two such rows, or none, wait for a person,
+    # who picks one by hand and so teaches the schedule the word.
+    others = _other_names(db, store_id)
+    for t in unseen:
+        mine = (t.sched.company or "").strip().lower()
+        same = [c for c in candidates(db, t.sched, t.first, t.last,
+                                      exclude=taken | _rejected(t.existing),
+                                      words=False)
+                if abs(int(c.amount_cents)) == t.expected
+                and not _names_another(c.description, others, mine)]
+        if len(same) == 1:
+            _link(db, t.sched, t.scheduled_on, t.days, t.expected, same[0],
+                  existing=t.existing, state=RECONCILED, method="amount")
+            taken.add(int(same[0].id))
+            result.reconciled += 1
     db.flush()
     return result
+
+
+def _other_names(db: Session, store_id: int) -> dict[str, set[str]]:
+    """Each company's words (its schedules' bank words and its name),
+    keyed by the lowercased company: a debit that names one company
+    is never matched to another by amount alone."""
+    from api.Modules.Tenancy.Models import Store
+    from api.Modules.Transfers.Services.companies import store_mt_company_roster
+
+    out: dict[str, set[str]] = {}
+    for name, _on in store_mt_company_roster(db.get(Store, store_id)):
+        out.setdefault(name.strip().lower(), set()).add(name.strip().lower())
+    for s in _schedules(db, store_id, active_only=False):
+        out.setdefault((s.company or "").strip().lower(), set()).update(bank_words(s))
+    return out
+
+
+def _names_another(description: str | None, others: dict[str, set[str]], mine: str) -> bool:
+    text = (description or "").lower()
+    return any(w and w in text for co, words in others.items() if co != mine for w in words)
 
 
 def run_after_sync(db: Session, store_id: int) -> None:
@@ -653,10 +749,12 @@ def day_states(db: Session, store_id: int, day: date) -> list[PullView]:
 def accept(
     db: Session, store_id: int, schedule_id: int, scheduled_on: date,
     bank_transaction_id: int, *, note: str, user_id: int | None,
-) -> ACHPull:
+) -> tuple[ACHPull, str]:
     """A person says this bank row IS the pull. Equal within the
     allowed difference → reconciled; otherwise accepted, and a note
-    saying why is required. Moves no money."""
+    saying why is required. A row without the schedule's bank words
+    teaches it the bank's word for the company (returned, "" when
+    nothing was learned). Moves no money."""
     from api.Modules.BankSync.Models import BankTransaction
 
     sched = find_schedule(db, store_id, schedule_id)
@@ -687,9 +785,11 @@ def accept(
         raise AchError("note_required", "Say why the amounts differ.")
     if pull is not None and current is not None and current != bank_transaction_id:
         _release(db, pull)
-    return _link(db, sched, scheduled_on, days, expected, txn, existing=pull,
-                 state=RECONCILED if exact else ACCEPTED, method="confirmed",
-                 user_id=user_id, note=note.strip())
+    learned = _learn_words(sched, txn.description)
+    linked = _link(db, sched, scheduled_on, days, expected, txn, existing=pull,
+                   state=RECONCILED if exact else ACCEPTED, method="confirmed",
+                   user_id=user_id, note=note.strip())
+    return linked, learned
 
 
 def _release(db: Session, pull: ACHPull) -> None:

@@ -302,9 +302,19 @@ def _other_options(db: Session, store_id: int | None) -> dict[str, str]:
             store_mt_company_roster,
         )
         store = db.get(Store, store_id)
+        added = {}
         for name, _on in store_mt_company_roster(store):
             slug = ach_tag_for(name)
-            other.setdefault(slug, f"MT ACH — {name}")
+            if slug not in other:
+                added[slug] = f"MT ACH — {name}"
+        if added:
+            # Listed right after the shipped "MT ACH" tags, not at the
+            # bottom below every bank charge, so a person finds them.
+            keys = list(other)
+            at = max((i for i, k in enumerate(keys) if k.startswith("mt_ach_")),
+                     default=len(keys) - 1) + 1
+            items = list(other.items())
+            other = dict(items[:at] + list(added.items()) + items[at:])
     return other
 
 

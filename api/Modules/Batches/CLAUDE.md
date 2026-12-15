@@ -49,8 +49,21 @@ reconciled at the old figure (never silently re-matched).
 **Matching** (`run_store`, after every bank sync and on "Check the
 bank now"): candidates are debits in the window one bank day either
 side of the pull day, not dismissed, not booked to a daily line, with
-the schedule's bank words, untagged or tagged with this company's
-`mt_ach_<slug>`. Exactly one candidate equal within tolerance →
+one of the schedule's bank words (comma-separated, any one counts;
+empty = the company name), untagged or tagged with this company's
+`mt_ach_<slug>`. A row already tagged with that company's tag (by a
+person on the Bank page, or by a bank rule) counts whatever its
+words: tagging, or a bank rule that tags, IS how a person points a
+pull at a row the words miss. Accepting a row by hand whose
+description has none of the words teaches the schedule the bank's
+word (`learned_word`: the first letters-only word of 4+ that is not
+ACH boilerplate, `_NOT_A_NAME`), so next week's debit matches by
+itself; the answer's `learned_word` lets the screen say so.
+When no row carries the words at all, ONE untagged debit in the
+window for exactly the expected amount (to the cent, tolerance not
+applied) that names no other company (`_other_names`: roster names
+and other schedules' words) is the pull (`method="amount"`); two
+such rows wait for a person. Exactly one candidate equal within tolerance →
 reconciled: the bank row is tagged `mt_ach_<slug>` (non-posting,
 `post_to_daily=False`), an `ACHBatch` `ACH-<COMPANY>-<YYYYMMDD>[-MO]`
 is created as Cleared, and the row leaves To reconcile. Two equal

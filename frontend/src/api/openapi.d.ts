@@ -8098,6 +8098,8 @@ export interface components {
         };
         /** AchPullResponse */
         AchPullResponse: {
+            /** Learned Word */
+            learned_word: string;
             pull: components["schemas"]["AchPullRow"];
         };
         /** AchPullRow */
