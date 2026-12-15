@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -65,18 +65,16 @@ export default function LotteryDaySheet() {
   const [day, setDay] = useState(todayIso());
   const query = useLotterySheet(day);
   const sheet = query.data;
-  const [draft, setDraft] = useState<Draft | null>(null);
+  // Only what the person changed and has not saved; the rest is the
+  // saved sheet, so a fresh answer needs no copying.
+  const [edits, setEdits] = useState<Partial<Draft>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canSave = canDo("lottery.create");
 
-  // A new day (or a fresh answer) starts from what is saved.
-  useEffect(() => {
-    if (sheet) setDraft(draftOf(sheet));
-    setError(null);
-  }, [sheet]);
-
   const saved = sheet ? draftOf(sheet) : null;
+  const draft: Draft | null = saved ? { ...saved, ...edits } : null;
+  const setDraft = (next: Draft) => { setError(null); setEdits(next); };
   const dirty = draft != null && saved != null && !same(draft, saved);
   const guard = useUnsavedGuard(dirty && !busy);
 
@@ -97,6 +95,7 @@ export default function LotteryDaySheet() {
           ? null : cents(draft.settlements_register),
       });
       qc.setQueryData(["lottery", "sheet", day], next);
+      setEdits({});
       // The Daily book adds the lottery over / short to its own.
       void qc.invalidateQueries({ queryKey: ["storebook", "day"] });
       toast({ message: t("lot.sheet.saved"), tone: "success" });
@@ -124,7 +123,7 @@ export default function LotteryDaySheet() {
           value={day}
           // Save or discard first: another day would drop what is typed.
           disabled={dirty || busy}
-          onChange={(e) => setDay(e.target.value)}
+          onChange={(e) => { setEdits({}); setError(null); setDay(e.target.value); }}
         />
       }
     >
@@ -218,7 +217,7 @@ export default function LotteryDaySheet() {
             <FormActions guard={guard}>
               <Button
                 tone="secondary" disabled={!dirty || busy}
-                onClick={() => { setDraft(draftOf(sheet)); setError(null); }}
+                onClick={() => { setEdits({}); setError(null); }}
               >
                 {t("permEditor.discard")}
               </Button>
