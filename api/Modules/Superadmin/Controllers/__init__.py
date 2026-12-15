@@ -98,8 +98,9 @@ from typing import Any
 from api.Core.Clock import utc_now
 from api.Core.Responses import MaintenanceState, OkResponse
 from api.Modules.DayClose.Requests import (
-    DepartmentTypeListResponse, DepartmentTypeResponse,
-    DepartmentTypeWriteRequest,
+    DepartmentTypeGroupOrderRequest, DepartmentTypeGroupResponse,
+    DepartmentTypeGroupWriteRequest, DepartmentTypeListResponse,
+    DepartmentTypeResponse, DepartmentTypeWriteRequest,
 )
 from api.Modules.Superadmin.Services.trials import (
     TrialWindowError, apply_plan_change, extend_store_trial,
@@ -2164,7 +2165,7 @@ def superadmin_delete_store_role_route(
 def _types_answer(db: Session) -> DepartmentTypeListResponse:
     from sqlalchemy import func as _func
 
-    from api.Modules.DayClose.Controllers import type_row
+    from api.Modules.DayClose.Controllers import group_rows, type_row
     from api.Modules.DayClose.Models import Department
     from api.Modules.DayClose.Services.department_types import list_types
     counts = dict(
@@ -2172,9 +2173,11 @@ def _types_answer(db: Session) -> DepartmentTypeListResponse:
         .filter(Department.is_active == True)  # noqa: E712
         .group_by(Department.department_type).all()
     )
-    return DepartmentTypeListResponse(types=[
-        type_row(t, int(counts.get(t.key, 0))) for t in list_types(db)
-    ])
+    types = list_types(db)
+    return DepartmentTypeListResponse(
+        types=[type_row(t, int(counts.get(t.key, 0))) for t in types],
+        groups=group_rows(db, types),
+    )
 
 
 @router.get("/department-types", response_model=DepartmentTypeListResponse)
@@ -2270,6 +2273,129 @@ def superadmin_delete_department_type_route(
     _audit_and_commit(
         db, sa, "delete_department_type", target_id=str(type_id),
         details=f"{typ.name} ({typ.key})",
+    )
+    return OkResponse(ok=True)
+
+
+# ── Department type groups (owner, 2026-12-14) ───────────────────
+#
+# "superadmin khud group bana aur badal sake": the headings the types
+# sit under are the superadmin's list too. Same permission as the types.
+
+
+def _group_answer(db: Session, group: Any) -> DepartmentTypeGroupResponse:
+    from api.Modules.DayClose.Controllers import group_rows
+    from api.Modules.DayClose.Services.department_types import list_types
+    row = next(
+        r for r in group_rows(db, list_types(db)) if r.id == int(group.id)
+    )
+    return DepartmentTypeGroupResponse(group=row)
+
+
+@router.post(
+    "/department-type-groups", response_model=DepartmentTypeGroupResponse,
+    status_code=201,
+)
+def superadmin_create_department_type_group_route(
+    body: DepartmentTypeGroupWriteRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> DepartmentTypeGroupResponse:
+    """A new group, last in the list."""
+    from api.Modules.DayClose.Services.department_types import (
+        DepartmentTypeError, create_group,
+    )
+    sa = _gate(db, claims, "sa_department_types", "create")
+    if not body.name.strip():
+        raise HTTPException(
+            status_code=422,
+            detail={"message": "Give the group a name.",
+                    "field_errors": {"name": "Give the group a name."}},
+        )
+    try:
+        group = create_group(db, body.name)
+    except DepartmentTypeError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message)
+    _audit_and_commit(
+        db, sa, "create_department_type_group", target_id=str(group.id),
+        details=f"{group.name} ({group.key})",
+    )
+    return _group_answer(db, group)
+
+
+@router.put(
+    "/department-type-groups", response_model=DepartmentTypeListResponse,
+)
+def superadmin_order_department_type_groups_route(
+    body: DepartmentTypeGroupOrderRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> DepartmentTypeListResponse:
+    """Put the groups in a new order (every group's id, once)."""
+    from api.Modules.DayClose.Services.department_types import (
+        DepartmentTypeError, order_groups,
+    )
+    sa = _gate(db, claims, "sa_department_types", "update")
+    try:
+        groups = order_groups(db, list(body.ids))
+    except DepartmentTypeError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message)
+    _audit_and_commit(
+        db, sa, "order_department_type_groups", target_id="",
+        details=", ".join(str(g.name) for g in groups),
+    )
+    return _types_answer(db)
+
+
+@router.put(
+    "/department-type-groups/{group_id}",
+    response_model=DepartmentTypeGroupResponse,
+)
+def superadmin_rename_department_type_group_route(
+    body: DepartmentTypeGroupWriteRequest,
+    group_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> DepartmentTypeGroupResponse:
+    """Rename a group. Its key, and every type in it, stay."""
+    from api.Modules.DayClose.Models import DepartmentTypeGroup
+    from api.Modules.DayClose.Services.department_types import (
+        DepartmentTypeError, rename_group,
+    )
+    sa = _gate(db, claims, "sa_department_types", "update")
+    before = db.get(DepartmentTypeGroup, group_id)
+    old_name = str(before.name) if before is not None else ""
+    try:
+        group = rename_group(db, group_id, body.name)
+    except DepartmentTypeError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message)
+    _audit_and_commit(
+        db, sa, "update_department_type_group", target_id=str(group.id),
+        details=f"{old_name} -> {group.name} ({group.key})",
+    )
+    return _group_answer(db, group)
+
+
+@router.delete(
+    "/department-type-groups/{group_id}", response_model=OkResponse,
+)
+def superadmin_delete_department_type_group_route(
+    group_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> OkResponse:
+    """Delete a group no type sits in (409 names how many do)."""
+    from api.Modules.DayClose.Services.department_types import (
+        DepartmentTypeError, delete_group,
+    )
+    sa = _gate(db, claims, "sa_department_types", "delete")
+    try:
+        group = delete_group(db, group_id)
+    except DepartmentTypeError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message)
+    _audit_and_commit(
+        db, sa, "delete_department_type_group", target_id=str(group_id),
+        details=f"{group.name} ({group.key})",
     )
     return OkResponse(ok=True)
 

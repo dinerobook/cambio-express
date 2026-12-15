@@ -75,8 +75,9 @@ HEADERS: dict[str, str] = {
     "items": "items", "itemcount": "items", "noofitems": "items",
 }
 
-# Modisoft's type → DineroBook's type group (DepartmentsManager's
-# TYPE_GROUPS) and the types each group holds.
+# Modisoft's type → DineroBook's type group (the starting groups' keys,
+# ``DEFAULT_TYPE_GROUPS``; the superadmin may rename a group, never its
+# key) and the starting types each group holds, for the first guess.
 GROUP_TYPES: dict[str, tuple[str, ...]] = {
     "merchandise": ("merchandise",),
     "fuel": ("fuel",),

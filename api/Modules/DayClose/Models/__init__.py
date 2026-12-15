@@ -91,9 +91,35 @@ REVENUE_MODES: tuple[str, ...] = (
 BOOK_SIDES: tuple[str, ...] = ("in", "out")
 OUT_SIDE_TYPES: frozenset[str] = frozenset({"lottery_cash", "lotto_cash"})
 
-# The groups the department picker and the Modisoft import sort types
-# into (Modisoft's own five).
-TYPE_GROUPS: tuple[str, ...] = ("merchandise", "fuel", "lottery", "services", "misc")
+# The groups every database starts with (seeded by the migration that
+# made ``retail_department_type_group``): Modisoft's own five "Depart
+# Type" values, which the Modisoft import still reads by key. The list
+# itself is that table, which the superadmin edits (owner, 2026-12-14:
+# "superadmin khud group bana aur badal sake"). key, name, sort order.
+# The migration ``b7e3d9a1c4f6`` spells the same rows out (a test keeps
+# the two equal).
+DEFAULT_TYPE_GROUPS: tuple[tuple[str, str, int], ...] = (
+    ("merchandise", "Merchandise", 10),
+    ("fuel", "Fuel", 20),
+    ("lottery", "Lottery", 30),
+    ("services", "Services", 40),
+    ("misc", "Misc", 50),
+)
+
+
+class DepartmentTypeGroup(Base):
+    """A heading the department types sit under (the type picker, the
+    superadmin's list, the Modisoft import's narrowing), one list for
+    every retail store, edited by the superadmin. A type names its
+    group by ``key``, which never changes once made."""
+
+    __tablename__ = "retail_department_type_group"
+    id          = Column(Integer, primary_key=True)
+    key         = Column(String(20), nullable=False, unique=True)
+    name        = Column(String(60), nullable=False)
+    sort_order  = Column(Integer, nullable=False, default=0, server_default="0")
+    created_at  = Column(DateTime, default=utc_now)
+    updated_at  = Column(DateTime, default=utc_now, onupdate=utc_now)
 
 
 class DepartmentType(Base):
@@ -309,6 +335,7 @@ class HourlySale(Base):
 
 
 __all__ = [
-    "BOOK_SIDES", "DEFAULT_DEPARTMENT_TYPES", "DEPARTMENT_TYPES", "OUT_SIDE_TYPES", "Department", "DepartmentSale", "DepartmentType",
-    "HourlySale", "REVENUE_MODES", "RegisterClose", "TYPE_GROUPS",
+    "BOOK_SIDES", "DEFAULT_DEPARTMENT_TYPES", "DEFAULT_TYPE_GROUPS", "DEPARTMENT_TYPES",
+    "OUT_SIDE_TYPES", "Department", "DepartmentSale", "DepartmentType", "DepartmentTypeGroup",
+    "HourlySale", "REVENUE_MODES", "RegisterClose",
 ]

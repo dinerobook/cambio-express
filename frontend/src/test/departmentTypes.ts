@@ -2,7 +2,7 @@
 // them (`/dayclose/department-types`), for tests that mock the day close
 // API. Same rows as `DEFAULT_DEPARTMENT_TYPES` in
 // api/Modules/DayClose/Models.
-import type { DepartmentTypeInfo } from "../api/dayclose";
+import type { DepartmentTypeGroup, DepartmentTypeInfo } from "../api/dayclose";
 
 type Seed = [string, string, DepartmentTypeInfo["group_key"], DepartmentTypeInfo["revenue_mode"], boolean, boolean, boolean, boolean];
 
@@ -31,7 +31,16 @@ export const SEED_TYPES: DepartmentTypeInfo[] = SEED.map(
   }),
 );
 
+// The five starting groups (`DEFAULT_TYPE_GROUPS`).
+export const SEED_GROUPS: DepartmentTypeGroup[] = (
+  [["merchandise", "Merchandise"], ["fuel", "Fuel"], ["lottery", "Lottery"],
+    ["services", "Services"], ["misc", "Misc"]] as const
+).map(([key, name], i) => ({
+  id: i + 1, key, name, sort_order: (i + 1) * 10,
+  type_count: SEED_TYPES.filter((x) => x.group_key === key).length,
+}));
+
 /** What `useDepartmentTypes()` answers in a test. */
 export const seedTypesQuery = () => ({
-  data: { types: SEED_TYPES }, isLoading: false, isError: false,
+  data: { types: SEED_TYPES, groups: SEED_GROUPS }, isLoading: false, isError: false,
 });

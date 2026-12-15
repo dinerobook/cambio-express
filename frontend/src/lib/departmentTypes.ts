@@ -2,20 +2,28 @@
 // the Modisoft department import, the chart of accounts). The list is
 // the superadmin's (`/dayclose/department-types`, owner 2026-12-10:
 // one list for every retail store, each type with its rules), grouped
-// into Modisoft's five groups, whose `key` matches the import's
-// `type_group`.
-import type { DepartmentTypeInfo } from "../api/dayclose";
+// under the superadmin's groups (owner 2026-12-14: "superadmin khud
+// group bana aur badal sake"). The five starting groups are Modisoft's;
+// their `key` matches the import's `type_group`.
+import type { DepartmentTypeGroup, DepartmentTypeInfo } from "../api/dayclose";
 import { t, type MessageKey } from "../i18n";
 
-export type TypeGroupKey = "merchandise" | "fuel" | "lottery" | "services" | "misc";
+// The starting groups, in English and Spanish while the superadmin keeps
+// the name they started with. A group the superadmin made or renamed
+// shows its own name, untranslated, like every name a person typed.
+const SEED_GROUPS: Record<string, { name: string; label: MessageKey }> = {
+  merchandise: { name: "Merchandise", label: "dept.group.merchandise" },
+  fuel: { name: "Fuel", label: "dept.group.fuel" },
+  lottery: { name: "Lottery", label: "dept.group.lottery" },
+  services: { name: "Services", label: "dept.group.services" },
+  misc: { name: "Misc", label: "dept.group.misc" },
+};
 
-export const TYPE_GROUP_ORDER: { key: TypeGroupKey; label: MessageKey }[] = [
-  { key: "merchandise", label: "dept.group.merchandise" },
-  { key: "fuel", label: "dept.group.fuel" },
-  { key: "lottery", label: "dept.group.lottery" },
-  { key: "services", label: "dept.group.services" },
-  { key: "misc", label: "dept.group.misc" },
-];
+/** A group's name in the person's language. Call during render. */
+export function groupName(group: Pick<DepartmentTypeGroup, "key" | "name">): string {
+  const seed = SEED_GROUPS[group.key];
+  return seed && group.name === seed.name ? t(seed.label) : group.name;
+}
 
 // The starting types every store has, in English and Spanish while the
 // superadmin keeps the name they started with (`SEED_NAME`). A type the
@@ -52,14 +60,21 @@ export function typeHint(key: string): string | undefined {
   return seed ? t(seed.hint) : undefined;
 }
 
-/** The types in picker order, grouped; empty groups left out. */
+/** The types in the superadmin's group order. Empty groups are left
+ *  out unless `keepEmpty` (the superadmin's own list shows them). With
+ *  `only`, just that group, or every group when it holds no type (a
+ *  Modisoft group the superadmin removed). */
 export function groupedTypes(
-  types: DepartmentTypeInfo[], only?: TypeGroupKey,
-): { key: TypeGroupKey; label: MessageKey; types: DepartmentTypeInfo[] }[] {
-  return TYPE_GROUP_ORDER
-    .filter((g) => !only || g.key === only)
-    .map((g) => ({ ...g, types: types.filter((x) => x.group_key === g.key) }))
-    .filter((g) => g.types.length > 0);
+  types: DepartmentTypeInfo[],
+  groups: DepartmentTypeGroup[],
+  { only, keepEmpty = false }: { only?: string; keepEmpty?: boolean } = {},
+): { group: DepartmentTypeGroup; types: DepartmentTypeInfo[] }[] {
+  const all = groups.map((group) => ({
+    group, types: types.filter((x) => x.group_key === group.key),
+  }));
+  const narrowed = only ? all.filter((g) => g.group.key === only && g.types.length) : [];
+  const shown = narrowed.length ? narrowed : all;
+  return keepEmpty ? shown : shown.filter((g) => g.types.length > 0);
 }
 
 /** A stored rate (a fraction, 0.0825) as the percent a person types

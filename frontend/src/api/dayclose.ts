@@ -22,6 +22,9 @@ type DepartmentResponse = components["schemas"]["DepartmentResponse"];
 // The superadmin's department types and their rules (owner,
 // 2026-12-10): one list for every retail store.
 export type DepartmentTypeInfo = components["schemas"]["DepartmentTypeRow"];
+// The headings the types sit under, the superadmin's list too (owner,
+// 2026-12-14).
+export type DepartmentTypeGroup = components["schemas"]["DepartmentTypeGroupRow"];
 type DepartmentTypeListResponse = components["schemas"]["DepartmentTypeListResponse"];
 
 export function useDepartmentTypes() {
