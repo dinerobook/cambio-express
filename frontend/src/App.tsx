@@ -54,7 +54,6 @@ const EditTransfer = lazy(() => import("./routes/EditTransfer"));
 const ForgotPassword = lazy(() => import("./routes/ForgotPassword"));
 const ItemMovement = lazy(() => import("./routes/ItemMovement"));
 const Landing = lazy(() => import("./routes/Landing"));
-const LoginStore = lazy(() => import("./routes/LoginStore"));
 const Monthly = lazy(() => import("./routes/Monthly"));
 const NewTransfer = lazy(() => import("./routes/NewTransfer"));
 const StoreBookMonth = lazy(() => import("./routes/StoreBookMonth"));
@@ -224,7 +223,8 @@ export default function App() {
         <Route path="login/2fa"           element={<TwoFactorVerify />} />
         <Route path="login/2fa/enroll"    element={<TwoFactorEnroll />} />
         <Route path="login/2fa/recover"   element={<TwoFactorRecover />} />
-        <Route path="login/:slug"         element={<LoginStore />} />
+        {/* One sign-in page: an old per-store link lands on it. */}
+        <Route path="login/:slug"         element={<Navigate to="/login" replace />} />
         <Route path="signup"           element={<Signup />} />
         {/* Owner sign-up is gone; every new store's first login is its Admin. */}
         <Route path="signup/owner"     element={<Navigate to="/signup" replace />} />

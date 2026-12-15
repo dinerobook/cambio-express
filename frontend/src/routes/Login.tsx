@@ -251,7 +251,7 @@ function PrimaryForm({
           here is gone. Everyone — admin, employee — signs in
           with the form above; sending cashiers off to a slug-scoped
           page was the last thing making a simple sign-in feel
-          complicated. /login/:slug still resolves for old bookmarks. */}
+          complicated. An old /login/:slug link now lands here too. */}
 
       <div className={chrome.centerRow}>
         {t("login.newHere")} <Link to="/signup">{t("login.createAccount")}</Link>

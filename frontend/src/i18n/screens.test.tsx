@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setLanguage } from "./index";
 import ForgotPassword from "../routes/ForgotPassword";
 import ResetPassword from "../routes/ResetPassword";
-import LoginStore from "../routes/LoginStore";
 import { UserMenu } from "../components/UserMenu";
 import { FormActions, Loading, Pager, ConfirmDialog } from "../components/ui";
 import { englishLeftovers } from "../test/i18n";
@@ -16,7 +15,6 @@ import { englishLeftovers } from "../test/i18n";
 
 const forgotPassword = vi.fn();
 const resetPassword = vi.fn();
-const lookupStoreBySlug = vi.fn();
 
 vi.mock("../api/account", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/account")>();
@@ -24,14 +22,12 @@ vi.mock("../api/account", async (importOriginal) => {
     ...real,
     forgotPassword: (...a: unknown[]) => forgotPassword(...a),
     resetPassword: (...a: unknown[]) => resetPassword(...a),
-    lookupStoreBySlug: (s: string) => lookupStoreBySlug(s),
   };
 });
 
 beforeEach(() => {
   forgotPassword.mockReset().mockResolvedValue({ status: "ok" });
   resetPassword.mockReset().mockResolvedValue({ status: "ok" });
-  lookupStoreBySlug.mockReset();
   setLanguage("es");
 });
 
@@ -69,26 +65,6 @@ describe("in Spanish", () => {
     );
     expect(screen.getByText("Falta el enlace de restablecimiento")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["reset.", "login."])).toEqual([]);
-  });
-
-  it("store sign-in: unknown store and the form", async () => {
-    lookupStoreBySlug.mockResolvedValueOnce(null);
-    const { unmount } = render(
-      <MemoryRouter initialEntries={["/login/x"]}>
-        <Routes><Route path="/login/:slug" element={<LoginStore />} /></Routes>
-      </MemoryRouter>,
-    );
-    expect(await screen.findByText("Tienda no encontrada")).toBeInTheDocument();
-    unmount();
-    lookupStoreBySlug.mockResolvedValueOnce({ store_id: 3, name: "Lamar" });
-    render(
-      <MemoryRouter initialEntries={["/login/lamar"]}>
-        <Routes><Route path="/login/:slug" element={<LoginStore />} /></Routes>
-      </MemoryRouter>,
-    );
-    expect(await screen.findByText("Inicio de sesión de empleados")).toBeInTheDocument();
-    expect(screen.getByText("SEGURO · LAMAR")).toBeInTheDocument();
-    expect(englishLeftovers(document.body, ["login."])).toEqual([]);
   });
 
   it("user menu", async () => {

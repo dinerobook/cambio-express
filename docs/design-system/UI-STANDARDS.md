@@ -1459,7 +1459,7 @@ Spanish uses the formal "usted" ("Inicie sesión", "Revise su correo").
 Sentence case applies in both languages (§7b).
 
 Covered so far: sign-in (sign-in, store picker, 2FA code step,
-per-store sign-in, forgot / reset password), the app shell (sidebar,
+forgot / reset password), the app shell (sidebar,
 top bar, user menu, theme button), and the kit's loading text, pager,
 confirm buttons and unsaved-changes bar and prompt; the MSB daily
 book (month calendar, day editor, every box and popup, money owed,

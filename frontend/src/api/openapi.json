@@ -25477,31 +25477,6 @@
         "title": "StoreInviteRow",
         "type": "object"
       },
-      "StoreLookupResponse": {
-        "additionalProperties": false,
-        "description": "GET /auth/store-by-slug/{slug} \u2014 public lookup so the SPA's\nper-store login page can render the store name in its branding\npane before the user authenticates. Inactive / unknown slugs\nreturn 404.",
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "slug": {
-            "title": "Slug",
-            "type": "string"
-          },
-          "store_id": {
-            "title": "Store Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "store_id",
-          "name",
-          "slug"
-        ],
-        "title": "StoreLookupResponse",
-        "type": "object"
-      },
       "StoreMemberListResponse": {
         "additionalProperties": false,
         "properties": {
@@ -37327,49 +37302,6 @@
           }
         },
         "summary": "Signup Route",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/auth/store-by-slug/{slug}": {
-      "get": {
-        "description": "Public store lookup for the SPA's per-store login page.\nMirrors the legacy `/login/<slug>` route's \"store must exist\n+ be active\" guard \u2014 inactive / unknown slugs return 404 so\nthe SPA shows the same opaque-not-found shell.\n\nReturns just the public-safe fields (id, name, slug). No\nprivate detail (Stripe IDs, plan, retention dates) is exposed\nhere \u2014 that lives behind the JWT-protected /admin/store-info\nendpoint.",
-        "operationId": "store_by_slug_route_auth_store_by_slug__slug__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "slug",
-            "required": true,
-            "schema": {
-              "title": "Slug",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StoreLookupResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Store By Slug Route",
         "tags": [
           "auth"
         ]

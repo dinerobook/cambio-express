@@ -547,53 +547,20 @@ def test_openapi_includes_auth_paths(api_client):
     assert "/auth/login-cross-store" in paths
 
 
-# ── GET /auth/store-by-slug/{slug} ──────────────────────────
+# ── One sign-in page: the per-store login is gone ─────────────
 
 
-def test_store_by_slug_returns_public_fields(client, test_store_id):  # noqa: ARG001
-    """Public lookup so the SPA's per-store login page can render
-    the store name in its branding pane before the user signs in."""
-    resp = client.get("/api/v2/auth/store-by-slug/test-store")
-    assert resp.status_code == 200
-    body = resp.get_json()
-    # extra="forbid" — only public fields, no plan / Stripe IDs.
-    assert set(body.keys()) == {"store_id", "name", "slug"}
-    assert body["name"] == "Test Store"
-    assert body["slug"] == "test-store"
-
-
-def test_store_by_slug_404_unknown(client):
-    resp = client.get("/api/v2/auth/store-by-slug/no-such-store")
-    assert resp.status_code == 404
-
-
-def test_store_by_slug_404_inactive(client, test_store_id):
-    """Inactive stores return 404 — no leak that the slug exists."""
-    from api.Modules.Tenancy.Models import Store
-    from tests._app import db
-    with db_session():
-        s = db.session.get(Store, test_store_id)
-        s.is_active = False
-        db.session.commit()
+def test_store_by_slug_lookup_is_gone(client, test_store_id):  # noqa: ARG001
+    """The per-store sign-in page and its public store lookup were
+    removed: everyone signs in on /app/login."""
     resp = client.get("/api/v2/auth/store-by-slug/test-store")
     assert resp.status_code == 404
 
 
-def test_store_by_slug_lowercases_input(client, test_store_id):  # noqa: ARG001
-    """Lookup is case-insensitive on the input slug — uppercase
-    URL still resolves so we don't 404 PWA users typing the
-    address-bar form of their store."""
-    resp = client.get("/api/v2/auth/store-by-slug/TEST-STORE")
-    assert resp.status_code == 200
-
-
-# ── POST /auth/login (per-store cookie + LoginEvent) ────────
-
-
-def test_login_with_store_id_sets_last_store_cookie(client, test_store_id):
-    """When the body carries a store_id we set the legacy
-    `ds_last_store` cookie so the installed-PWA bounce path on
-    `/` still works after migration."""
+def test_login_with_store_id_sets_no_last_store_cookie(client, test_store_id):
+    """Picking a store on the sign-in page no longer leaves the
+    ``ds_last_store`` cookie that sent the browser to a per-store
+    sign-in page from ``/``."""
     resp = client.post("/api/v2/auth/login", json={
         "username": "admin@test.com",
         "password": "testpass123!",
@@ -601,8 +568,15 @@ def test_login_with_store_id_sets_last_store_cookie(client, test_store_id):
     })
     assert resp.status_code == 200
     cookies = resp.headers.get_list("Set-Cookie")
-    assert any("ds_last_store=test-store" in c for c in cookies), \
-        f"expected ds_last_store cookie, got {cookies!r}"
+    assert not any("ds_last_store" in c for c in cookies), cookies
+
+
+def test_landing_ignores_an_old_last_store_cookie(client, test_store_id):  # noqa: ARG001
+    """A browser still holding the old cookie lands on the one
+    sign-in flow, never on /app/login/<slug>."""
+    resp = client.get("/", headers={"Cookie": "ds_last_store=test-store"})
+    assert resp.status_code == 301
+    assert resp.headers.get("Location") == "/app/"
 
 
 def test_login_records_login_event(client, test_store_id, test_admin_id):

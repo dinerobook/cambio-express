@@ -1,11 +1,12 @@
-/* THE auth chrome. Every logged-out page — Login, LoginStore,
+/* THE auth chrome. Every logged-out page — Login,
    TwoFactor (verify / recover / enroll), Signup, SignupOwner,
    ForgotPassword, ResetPassword — renders inside AuthChrome and
    takes its layout from this one file.
 
    There used to be three shells (this one, a split-screen
    "LoginChrome" with a brand pane, and an inline stylesheet in
-   LoginStore). The split-screen one is what broke on phones: its
+   the old per-store sign-in page, since removed). The
+   split-screen one is what broke on phones: its
    stacked panes were `width: 100%` plus side padding without
    border-box sizing, so the form pane was 40px wider than the
    screen and the inputs ran off the right edge. One chrome, one
@@ -283,8 +284,7 @@
 
 .backLink:hover { color: var(--db-neon); }
 
-/* Card body layout used by the sign-in family (Login, TwoFactor,
-   LoginStore): a vertical stack with one gap, so a form, its
+/* Card body layout used by the sign-in family (Login, TwoFactor): a vertical stack with one gap, so a form, its
    secondary actions and the footer line up without per-page
    margins. */
 .stack {

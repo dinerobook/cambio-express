@@ -254,16 +254,3 @@ class RefreshRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     refresh_token: str | None = Field(default=None, max_length=256)
-
-
-class StoreLookupResponse(BaseModel):
-    """GET /auth/store-by-slug/{slug} — public lookup so the SPA's
-    per-store login page can render the store name in its branding
-    pane before the user authenticates. Inactive / unknown slugs
-    return 404."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    store_id: int
-    name: str
-    slug: str
