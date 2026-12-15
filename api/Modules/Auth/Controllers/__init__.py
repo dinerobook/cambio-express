@@ -52,7 +52,6 @@ from api.Modules.Auth.Requests import (
     SessionRevokeResponse,
     SignupRequest,
     SignupResponse,
-    StoreLookupResponse,
     SwitchStoreRequest,
     SwitchStoreResponse,
     TotpEnrollConfirmRequest,
@@ -583,30 +582,6 @@ def _to_login_response(
     )
 
 
-# Cookie name + lifetime preserved from the legacy /login/<slug>
-# Flask handler so behaviour stays identical: an installed-PWA
-# employee who lands on `/` (or any chrome-only legacy page)
-# still gets bounced to their store's sign-in URL via the
-# `_active_store_from_cookie` helper. Set on every per-store
-# login here too.
-_LAST_STORE_SLUG_COOKIE = "ds_last_store"
-_LAST_STORE_SLUG_MAX_AGE = 60 * 60 * 24 * 365  # 1 year
-
-
-def _set_last_store_slug_cookie(response: Response, slug: str) -> None:
-    """Set the ``ds_last_store`` cookie. Used by the per-store
-    login flow so ``/app/login/{slug}`` and a bare ``/app/login``
-    can pre-fill the slug field on next visit. HttpOnly + SameSite=Lax
-    + Secure in prod."""
-    response.set_cookie(
-        key=_LAST_STORE_SLUG_COOKIE,
-        value=slug,
-        max_age=_LAST_STORE_SLUG_MAX_AGE,
-        httponly=True,
-        samesite="lax",
-    )
-
-
 def _record_login_event(db: Session, user_id: int, *, method: str = "") -> None:
     """Append a LoginEvent + bump User.last_login_at. Called by every
     SPA-side login path so the DAU/MAU report stays accurate. Mirrors
@@ -676,47 +651,9 @@ def login_route(
             db, user_id=result.user_id, role=result.role,
             username=body.username, password=body.password,
         )
-    # If we authed against a specific store (per-store login flow),
-    # remember it in the cookie so legacy /-route fallbacks redirect
-    # the user to their store's URL on next visit.
-    if body.store_id is not None:
-        from api.Modules.Tenancy.Models import Store
-        store = db.get(Store, body.store_id)
-        if store is not None and store.slug:
-            _set_last_store_slug_cookie(response, store.slug)
     db.commit()
     return _to_login_response(
         result, response, db, request, linked_user_ids=linked,
-    )
-
-
-@router.get(
-    "/store-by-slug/{slug}", response_model=StoreLookupResponse,
-)
-@_rate_limiter.limit("60/minute")
-def store_by_slug_route(
-    request: Request,
-    slug: str, db: Session = Depends(get_db),  # noqa: ARG001
-) -> StoreLookupResponse:
-    """Public store lookup for the SPA's per-store login page.
-    Mirrors the legacy `/login/<slug>` route's "store must exist
-    + be active" guard — inactive / unknown slugs return 404 so
-    the SPA shows the same opaque-not-found shell.
-
-    Returns just the public-safe fields (id, name, slug). No
-    private detail (Stripe IDs, plan, retention dates) is exposed
-    here — that lives behind the JWT-protected /admin/store-info
-    endpoint."""
-    from api.Modules.Tenancy.Models import Store
-    s = (
-        db.query(Store)
-          .filter(Store.slug == (slug or "").strip().lower())
-          .first()
-    )
-    if s is None or not s.is_active:
-        raise HTTPException(status_code=404, detail="Store not found")
-    return StoreLookupResponse(
-        store_id=s.id, name=s.name or "", slug=s.slug or "",
     )
 
 

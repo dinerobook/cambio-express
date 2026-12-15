@@ -63,6 +63,7 @@ from api.Modules.DayClose.Requests import (
     DepartmentRow,
     DepartmentSaleRow,
     DepartmentTotalRow,
+    DepartmentTypeGroupRow,
     DepartmentTypeListResponse,
     DepartmentTypeRow,
     DepartmentUpdateRequest,
@@ -88,6 +89,7 @@ from api.Modules.DayClose.Services import (
 )
 from api.Modules.DayClose.Services.department_types import (
     DepartmentTypeError,
+    list_groups,
     list_types,
 )
 from api.Modules.DayClose.Services.modisoft_departments import (
@@ -145,6 +147,22 @@ def type_row(t: Any, department_count: int = 0) -> DepartmentTypeRow:
     )
 
 
+def group_rows(db: Session, types: list[Any]) -> list[DepartmentTypeGroupRow]:
+    """Every group in the superadmin's order, with how many of
+    ``types`` sit in it."""
+    counts: dict[str, int] = {}
+    for t in types:
+        counts[str(t.group_key)] = counts.get(str(t.group_key), 0) + 1
+    return [
+        DepartmentTypeGroupRow(
+            id=int(g.id), key=str(g.key), name=str(g.name or ""),
+            sort_order=int(g.sort_order or 0),
+            type_count=counts.get(str(g.key), 0),
+        )
+        for g in list_groups(db)
+    ]
+
+
 def _one_department_row(db: Session, sid: int, d: Department) -> DepartmentRow:
     return _department_row(d, pos_codes_by_department(db, sid).get(d.id, []))
 
@@ -195,8 +213,9 @@ def list_department_types_route(
     form and picker (owner, 2026-12-10)."""
     resolve_store_scope(claims)
     require_permission(claims, "day_close", "read")
+    types = list_types(db)
     return DepartmentTypeListResponse(
-        types=[type_row(t) for t in list_types(db)],
+        types=[type_row(t) for t in types], groups=group_rows(db, types),
     )
 
 

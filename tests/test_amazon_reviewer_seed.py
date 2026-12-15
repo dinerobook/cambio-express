@@ -122,11 +122,12 @@ def test_password_is_printed_once_and_works(client):
             "wrong password must not authenticate (sanity)"
 
 
-def test_login_url_includes_store_slug(client):
-    """Reviewer copy/pastes the URL into Amazon's submission form;
-    must end in /login/<slug>, not the generic /login."""
+def test_login_url_is_the_one_sign_in_page(client):
+    """Reviewer copy/pastes the URL into Amazon's submission form.
+    Everyone signs in on /app/login; the per-store page is gone."""
     result = _run(client)
-    assert "/login/amazon-reviewer" in result.output
+    assert "/app/login\n" in result.output
+    assert "/login/amazon-reviewer" not in result.output
 
 
 def test_explicit_password_is_accepted(client):

@@ -523,10 +523,9 @@ impact ÷ effort. Numbers are an estimate.
       that point.
 - [x] **Session cookie hardening** — closed by the Flask removal.
       Flask's session cookie was the only one we minted and it
-      doesn't exist anymore. The remaining cookie (`ds_last_store`
-      slug-tracker) is HttpOnly + SameSite=Lax + Secure (in
-      `api/Modules/Auth/Controllers/__init__.py::
-      _set_last_store_slug_cookie`).
+      doesn't exist anymore. The `ds_last_store` slug-tracker
+      cookie went with the per-store sign-in page (one sign-in
+      page for everyone).
 
 ## G-7 — the movement reports (stored; not yet wired to any total)
 
