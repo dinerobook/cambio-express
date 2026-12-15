@@ -12,7 +12,6 @@ import { en } from "./en";
 export const COVERED_FILES = [
   // Sign-in
   "routes/Login.tsx",
-  "routes/LoginStore.tsx",
   "routes/ForgotPassword.tsx",
   "routes/ResetPassword.tsx",
   "routes/JoinStore.tsx",

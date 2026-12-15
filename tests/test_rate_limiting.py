@@ -210,7 +210,7 @@ def test_two_customers_behind_the_proxy_have_separate_login_buckets(client):
 
 
 @pytest.mark.parametrize("path", [
-    "/api/v2/auth/store-by-slug/nope", "/api/v2/auth/referral/NOPE",
+    "/api/v2/auth/referral/NOPE",
 ])
 def test_public_lookups_are_limited(client, path):
     lim = _armed()

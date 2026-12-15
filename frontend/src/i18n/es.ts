@@ -45,7 +45,7 @@ export const es: Record<MessageKey, string> = {
   "unsaved.leave": "Salir",
   "unsaved.keepEditing": "Seguir editando",
 
-  // ── Sign-in (Login, LoginStore) ──────────────────────────────
+  // ── Sign-in (Login) ──────────────────────────────
   "login.title": "Iniciar sesión",
   "login.subtitle": "Bienvenido de nuevo. Continúe donde lo dejó.",
   "login.sessionEnded": "Su sesión terminó. Inicie sesión de nuevo para continuar.",
@@ -78,15 +78,7 @@ export const es: Record<MessageKey, string> = {
   "login.invalidVerificationCode": "Código de verificación incorrecto",
   "login.invalidRecoveryCode": "Código de recuperación incorrecto",
   "login.sessionExpired": "La sesión pendiente no es válida o venció. Inicie sesión de nuevo.",
-  "login.otherWay": "Iniciar sesión de otra forma",
-  "login.storeNotFound": "Tienda no encontrada",
-  "login.storeNotFoundHint": "No encontramos una tienda con ese código. Pida a su gerente la dirección correcta.",
   "login.backToSignIn": "← Volver a iniciar sesión",
-  "login.secureStore": "SEGURO · {store}",
-  "login.employeeTitle": "Inicio de sesión de empleados",
-  "login.employeeSubtitle": "Inicie sesión con el usuario que le dio el administrador de su tienda.",
-  "login.employeeUsername": "Usuario",
-  "login.employeeUsernamePlaceholder": "su-usuario",
 
   // ── Forgot / reset password ──────────────────────────────────
   "forgot.sentPill": "✓ CORREO ENVIADO",

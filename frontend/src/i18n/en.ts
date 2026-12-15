@@ -41,7 +41,7 @@ export const en = {
   "unsaved.leave": "Leave",
   "unsaved.keepEditing": "Keep editing",
 
-  // ── Sign-in (Login, LoginStore) ──────────────────────────────
+  // ── Sign-in (Login) ──────────────────────────────
   "login.title": "Sign in",
   "login.subtitle": "Welcome back. Pick up where you left off.",
   "login.sessionEnded": "Your session has ended. Sign in again to continue.",
@@ -74,15 +74,7 @@ export const en = {
   "login.invalidVerificationCode": "Invalid verification code",
   "login.invalidRecoveryCode": "Invalid recovery code",
   "login.sessionExpired": "Invalid or expired pending session",
-  "login.otherWay": "Sign in another way",
-  "login.storeNotFound": "Store not found",
-  "login.storeNotFoundHint": "We couldn't find a store with that code. Check with your manager for the correct URL.",
   "login.backToSignIn": "← Back to sign in",
-  "login.secureStore": "SECURE · {store}",
-  "login.employeeTitle": "Employee sign in",
-  "login.employeeSubtitle": "Sign in with the username your store admin gave you.",
-  "login.employeeUsername": "Username",
-  "login.employeeUsernamePlaceholder": "your-username",
 
   // ── Forgot / reset password ──────────────────────────────────
   "forgot.sentPill": "✓ EMAIL SENT",

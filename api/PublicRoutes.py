@@ -3,8 +3,7 @@
 Replaces the five Flask ``blueprints/`` files that handled the
 non-``/app`` and non-``/api/v2`` surface:
 
-* ``GET /``                          PWA-aware bounce to /app/login/<slug>
-                                     or /app/
+* ``GET /``                          301 → /app/
 * ``GET /privacy``                   301 → /app/privacy
 * ``GET /sw.js``                     Service worker
 * ``GET /offline``                   Offline page
@@ -88,29 +87,13 @@ from api.Templating import country_flag_html as _country_flag_html  # noqa: E402
 _templates.env.globals["country_flag_html"] = _country_flag_html
 
 
-# Long-lived cookie persisting the last store-slug an employee
-# signed in to so the PWA shortcut at "/" knows where to bounce.
-LAST_STORE_SLUG_COOKIE = "ds_last_store"
-
-
 # ── Landing routes ───────────────────────────────────────────────
 
 
-async def landing(request: Request) -> Response:
-    """301 → /app/. PWA preservation: when an installed-PWA
-    employee opens their shortcut (which points at /), we honor
-    the ``ds_last_store`` cookie and bounce straight to
-    /app/login/<slug>."""
-    from api.Modules.Tenancy.Models import Store
-
-    slug = request.cookies.get(LAST_STORE_SLUG_COOKIE)
-    if slug:
-        with SessionLocal() as s:
-            store = s.query(Store).filter_by(slug=slug).first()
-            if store and store.is_active:
-                return RedirectResponse(
-                    f"/app/login/{store.slug}", status_code=302,
-                )
+async def landing(request: Request) -> Response:  # noqa: ARG001
+    """301 → /app/. Everyone signs in on the one /app/login page; the
+    old per-store sign-in (and the ``ds_last_store`` cookie that sent
+    a browser back to it from here) is gone."""
     return RedirectResponse("/app/", status_code=301)
 
 

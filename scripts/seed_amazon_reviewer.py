@@ -8,7 +8,8 @@ a single sandbox store + employee user with the addon comped, the
 TV display rights the TV Display page needs, and a few sample rates
 pre-seeded, so the reviewer:
 
-  1. Logs in at ``/login/amazon-reviewer`` with the printed creds.
+  1. Logs in at ``/app/login`` (the one sign-in page) with the
+     printed creds.
   2. Lands on /dashboard, navigates to TV Display in the sidebar.
   3. Clicks "Generate code" on /tv-display.
   4. Pairs the test Fire TV — sees a populated rate board.
@@ -256,7 +257,7 @@ def run(
 
 def _print_summary(result: dict) -> None:
     base_url = os.environ.get("BASE_URL", "https://dinerobook.com").rstrip("/")
-    login_url = f"{base_url}/login/{_REVIEWER_SLUG}"
+    login_url = f"{base_url}/app/login"
     print("")
     print("Amazon Reviewer account ready")
     print("")

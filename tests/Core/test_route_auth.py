@@ -34,7 +34,6 @@ PUBLIC: dict[str, set[str]] = {
     "/auth/forgot-password": {"POST"},
     "/auth/reset-password": {"POST"},
     "/auth/referral/{code}": {"GET"},
-    "/auth/store-by-slug/{slug}": {"GET"},
     # A store invite's sign-up link: the token in the body is the
     # credential (rate limited; Auth/Controllers/invites.py).
     "/auth/invites/look-up": {"POST"},

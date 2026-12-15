@@ -1859,34 +1859,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/store-by-slug/{slug}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Store By Slug Route
-         * @description Public store lookup for the SPA's per-store login page.
-         *     Mirrors the legacy `/login/<slug>` route's "store must exist
-         *     + be active" guard — inactive / unknown slugs return 404 so
-         *     the SPA shows the same opaque-not-found shell.
-         *
-         *     Returns just the public-safe fields (id, name, slug). No
-         *     private detail (Stripe IDs, plan, retention dates) is exposed
-         *     here — that lives behind the JWT-protected /admin/store-info
-         *     endpoint.
-         */
-        get: operations["store_by_slug_route_auth_store_by_slug__slug__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/auth/switch-store": {
         parameters: {
             query?: never;
@@ -18568,21 +18540,6 @@ export interface components {
             /** Store Role Id */
             store_role_id: number | null;
         };
-        /**
-         * StoreLookupResponse
-         * @description GET /auth/store-by-slug/{slug} — public lookup so the SPA's
-         *     per-store login page can render the store name in its branding
-         *     pane before the user authenticates. Inactive / unknown slugs
-         *     return 404.
-         */
-        StoreLookupResponse: {
-            /** Name */
-            name: string;
-            /** Slug */
-            slug: string;
-            /** Store Id */
-            store_id: number;
-        };
         /** StoreMemberListResponse */
         StoreMemberListResponse: {
             /** Rows */
@@ -24249,37 +24206,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SignupResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    store_by_slug_route_auth_store_by_slug__slug__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StoreLookupResponse"];
                 };
             };
             /** @description Validation Error */
