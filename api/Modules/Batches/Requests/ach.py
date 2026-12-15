@@ -97,6 +97,9 @@ class AchPullRow(BaseModel):
     reconciled_expected: float | None = None
     note: str = ""
     method: str = ""
+    # An accepted difference's P&L line ("" = not on the P&L) and size.
+    pl_slug: str = ""
+    pl_amount: float | None = None
 
 
 class AchPullsResponse(BaseModel):
@@ -116,6 +119,13 @@ class AchBankRow(BaseModel):
     description: str
 
 
+class AchPlLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    slug: str
+    label: str
+
+
 class AchPullDetailResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -130,6 +140,11 @@ class AchPullDetailResponse(BaseModel):
     words: list[str]
     window_first: str
     window_last: str
+    # Where an off amount may go on the P&L, in the store's words: an
+    # income line when the bank took less, an expense line when more.
+    income_lines: list[AchPlLine]
+    expense_lines: list[AchPlLine]
+    suggested_income: str
 
 
 class AchPullKey(BaseModel):
@@ -142,6 +157,9 @@ class AchPullKey(BaseModel):
 class AchAcceptRequest(AchPullKey):
     bank_transaction_id: int = Field(..., ge=1)
     note: str = Field("", max_length=255)
+    # The P&L line an off amount goes on (a `pl_*` slug of the right
+    # bucket); "" = not P&L money.
+    pl_slug: str = Field("", max_length=40)
 
 
 class AchPullResponse(BaseModel):

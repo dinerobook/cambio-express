@@ -23,7 +23,7 @@ from api.Modules.Auth.Services.principal import require_permission, resolve_stor
 from api.Modules.Batches.Models import ACHSchedule
 from api.Modules.Batches.Requests.ach import (
     AchAcceptRequest, AchBankRow, AchDay, AchDayState, AchDayStatesResponse,
-    AchPart, AchPullDetailResponse, AchPullKey, AchPullResponse, AchPullRow,
+    AchPart, AchPlLine, AchPullDetailResponse, AchPullKey, AchPullResponse, AchPullRow,
     AchPullsResponse, AchRunResponse, AchSchedule, AchScheduleRequest,
     AchScheduleResponse, AchSetupResponse,
 )
@@ -97,6 +97,9 @@ def _pull(v: PullView) -> AchPullRow:
                              if p is not None and p.state != ach_auto.REVIEW else None),
         note=(p.note or "") if p is not None else "",
         method=(p.method or "") if p is not None else "",
+        pl_slug=(p.pl_slug or "") if p is not None else "",
+        pl_amount=(to_dollars(int(p.pl_cents))
+                   if p is not None and p.pl_cents else None),
     )
 
 
@@ -260,7 +263,17 @@ def pull_route(
         words=ach_auto.bank_words(sched),
         window_first=first.isoformat(),
         window_last=last.isoformat(),
+        income_lines=_pl_lines(db, sid, bank_took_less=True),
+        expense_lines=_pl_lines(db, sid, bank_took_less=False),
+        suggested_income=ach_auto.SUGGESTED_INCOME_SLUG,
     )
+
+
+def _pl_lines(db: Session, sid: int, *, bank_took_less: bool) -> list[AchPlLine]:
+    from api.Modules.Monthly.Services.labels import line_label, resolved_line_labels
+    labels = resolved_line_labels(db, sid)
+    return [AchPlLine(slug=slug, label=line_label(labels, col))
+            for slug, col in ach_auto.difference_lines(bank_took_less)]
 
 
 @router.post("/ach/run", response_model=AchRunResponse)
@@ -297,14 +310,15 @@ def accept_route(
     try:
         pull, learned = ach_auto.accept(
             db, sid, schedule_id, day, body.bank_transaction_id,
-            note=body.note, user_id=int(claims["sub"]),
+            note=body.note, user_id=int(claims["sub"]), pl_slug=body.pl_slug,
         )
     except AchError as exc:
         raise _fail(exc)
     _audit(db, claims, "accept", target_id=str(pull.id),
            label=f"{pull.company} {pull.stream} {day.isoformat()}",
            summary=(f"state={pull.state} bank_row={body.bank_transaction_id}"
-                    + (f" learned_word={learned}" if learned else "")))
+                    + (f" learned_word={learned}" if learned else "")
+                    + (f" pl={pull.pl_slug}:{pull.pl_cents}" if pull.pl_slug else "")))
     db.commit()
     return _pull_answer(db, sid, schedule_id, day, learned)
 

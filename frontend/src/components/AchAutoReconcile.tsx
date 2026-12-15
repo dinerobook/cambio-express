@@ -68,7 +68,10 @@ function errorText(err: unknown, t: Translate, fallback: MessageKey): string {
 
 function useRefreshAch() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: ["batches"] });
+  // A pull's match tags its bank row and may put a difference on
+  // the Monthly P&L: every screen that shows those reads again.
+  return () => Promise.all(["batches", "bank", "monthly"].map((k) =>
+    queryClient.invalidateQueries({ queryKey: [k] })));
 }
 
 export function AchAutoReconcile() {
@@ -393,6 +396,9 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
   const detail = useAchPull(row.schedule_id, row.scheduled_on);
   const [pick, setPick] = useState<number | null>(row.bank_transaction_id ?? null);
   const [note, setNote] = useState("");
+  // The difference's P&L line; null = the suggestion (MT commission
+  // when the bank took less, nothing when it took more).
+  const [plSlug, setPlSlug] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [confirmUnmatch, setConfirmUnmatch] = useState(false);
@@ -404,6 +410,14 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
   const partKeys = days.length ? Object.keys(days[0].parts) : [];
   const picked = candidates.find((c) => c.id === pick);
   const off = picked ? Math.round((picked.amount - pull.expected) * 100) / 100 : 0;
+  // An off amount goes on the Monthly P&L (owner, 2026-12-15): an
+  // income line when the bank took less (a bonus kept off the pull),
+  // an expense line when it took more.
+  const plLines = off < 0 ? detail.data?.income_lines ?? [] : detail.data?.expense_lines ?? [];
+  const plValue = plSlug ?? (off < 0 ? detail.data?.suggested_income ?? "" : "");
+  const plLabel = (slug: string) =>
+    [...(detail.data?.income_lines ?? []), ...(detail.data?.expense_lines ?? [])]
+      .find((l) => l.slug === slug)?.label ?? slug;
 
   const accept = async () => {
     if (pick == null) return;
@@ -413,6 +427,7 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
       const res = await acceptAchPull({
         schedule_id: pull.schedule_id, scheduled_on: pull.scheduled_on,
         bank_transaction_id: pick, note,
+        pl_slug: off !== 0 && plLines.some((l) => l.slug === plValue) ? plValue : "",
       });
       toast({
         message: res.learned_word
@@ -495,6 +510,11 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
             </Alert>
           )}
           {pull.note && <p className="ds-muted">{t("ach.noteWas", { note: pull.note })}</p>}
+          {pull.pl_slug && pull.pl_amount != null && (
+            <p className="ds-muted">
+              {t("ach.plWas", { amount: fmtMoney2(pull.pl_amount), line: plLabel(pull.pl_slug) })}
+            </p>
+          )}
           <Section title={t("ach.daysTitle")}>
             <div className="ds-table-scroll">
               <table className={styles.table}>
@@ -544,7 +564,7 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
                 {candidates.map((c) => (
                   <label key={c.id} className={styles.candidate}>
                     <input type="radio" name="ach-bank-row" checked={pick === c.id}
-                      onChange={() => setPick(c.id)} />
+                      onChange={() => { setPick(c.id); setPlSlug(null); }} />
                     <span className="ds-mono">{formatDate(c.date)}</span>
                     <span className="ds-mono">{fmtMoney2(c.amount)}</span>
                     <span className="ds-muted">{c.description}</span>
@@ -555,6 +575,15 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
             {!done && picked && off !== 0 && (
               <Field label={t("ach.noteLabel", { amount: fmtMoney2(off) })} required>
                 <Textarea value={note} maxLength={255} onChange={(e) => setNote(e.target.value)} />
+              </Field>
+            )}
+            {!done && picked && off !== 0 && (
+              <Field label={t("ach.plLine", { amount: fmtMoney2(Math.abs(off)) })}
+                hint={t(off < 0 ? "ach.plHintLess" : "ach.plHintMore")}>
+                <Select value={plValue} onChange={(e) => setPlSlug(e.target.value)}>
+                  <option value="">{t("ach.plNone")}</option>
+                  {plLines.map((l) => <option key={l.slug} value={l.slug}>{l.label}</option>)}
+                </Select>
               </Field>
             )}
           </Section>

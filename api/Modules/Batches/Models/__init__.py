@@ -175,6 +175,11 @@ class ACHPull(Base):
     matched_at          = Column(DateTime, nullable=True)
     matched_by          = Column(Integer, nullable=True)
     created_at          = Column(DateTime, default=utc_now)
+    # An accepted pull that is off: the P&L line the difference goes
+    # on (a `pl_*` bank category, Batches CLAUDE.md "On the P&L") and
+    # its size, frozen on Accept. NULL = not P&L money.
+    pl_slug             = Column(String(40), nullable=True)
+    pl_cents            = Column(BigInteger, nullable=True)
     __table_args__ = (
         UniqueConstraint("store_id", "company", "stream", "scheduled_on",
                          name="uq_msb_ach_pull_scheduled"),

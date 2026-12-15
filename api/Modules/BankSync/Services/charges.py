@@ -239,4 +239,10 @@ def bank_pl_sums_for_month(
         dollars = float(cents or 0) / 100.0
         if dollars > 0:
             out[field] = round(out.get(field, 0.0) + dollars, 2)
+    # An ACH pull accepted with a difference the person put on a P&L
+    # line (a bonus the company kept off the pull): bank money too,
+    # in its bank row's month (Batches CLAUDE.md "On the P&L").
+    from api.Modules.Batches.Services.ach_auto import pl_differences
+    for d in pl_differences(db, store_id, year, month, by_booking_day=by_booking_day):
+        out[d.field] = round(out.get(d.field, 0.0) + d.cents / 100.0, 2)
     return out

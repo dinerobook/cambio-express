@@ -73,7 +73,7 @@ const pull = (over: Partial<AchPullRow> = {}): AchPullRow => ({
   schedule_id: 5, company: "Intermex", stream: "transfers",
   scheduled_on: "2026-12-14", bank_day: "2026-12-14",
   days: ["2026-12-10", "2026-12-11"], expected: 1000, status: "review",
-  bank_description: "", note: "", method: "", ...over,
+  bank_description: "", note: "", method: "", pl_slug: "", ...over,
 });
 
 const DETAIL = {
@@ -90,10 +90,15 @@ const DETAIL = {
   words: ["intermex"],
   window_first: "2026-12-11",
   window_last: "2026-12-15",
+  income_lines: [
+    { slug: "pl_mt_commission_in_bank", label: "MT commission in bank" },
+    { slug: "pl_other_income_1", label: "Other income 1" },
+  ],
+  expense_lines: [{ slug: "pl_other_expense_1", label: "Bank fees" }],
+  suggested_income: "pl_mt_commission_in_bank",
 };
 
-function renderIt() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderIt(qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={qc}>
       <ToastProvider>
@@ -220,7 +225,98 @@ describe("AchAutoReconcile", () => {
     await userEvent.click(accept);
     await waitFor(() => expect(acceptAchPull).toHaveBeenCalledWith({
       schedule_id: 5, scheduled_on: "2026-12-14", bank_transaction_id: 72, note: "Fee taken",
+      pl_slug: "pl_mt_commission_in_bank",
     }));
+  });
+
+  it("puts a smaller pull's difference on an income line, suggested first", async () => {
+    renderIt();
+    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).queryByLabelText(/difference on the Monthly P&L/)).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("radio", { name: /990/ }));
+    const line = within(dialog).getByLabelText("Put the $10.00 difference on the Monthly P&L");
+    expect(line).toHaveValue("pl_mt_commission_in_bank");
+    expect(within(line).queryByRole("option", { name: "Bank fees" })).not.toBeInTheDocument();
+    await userEvent.selectOptions(line, "pl_other_income_1");
+    await userEvent.type(within(dialog).getByLabelText(/Note/), "Bonus");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(acceptAchPull).toHaveBeenCalledWith(
+      expect.objectContaining({ bank_transaction_id: 72, pl_slug: "pl_other_income_1" })));
+  });
+
+  it("an Accept makes the bank and Monthly P&L screens read again", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    acceptAchPull.mockResolvedValue({ pull: pull({ status: "accepted" }), learned_word: "" });
+    renderIt(qc);
+    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: /990/ }));
+    await userEvent.type(within(dialog).getByLabelText(/Note/), "Bonus");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ["monthly"] }));
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["bank"] });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["batches"] });
+  });
+
+  it("can keep the difference off the P&L", async () => {
+    renderIt();
+    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: /990/ }));
+    await userEvent.selectOptions(
+      within(dialog).getByLabelText(/difference on the Monthly P&L/), "");
+    await userEvent.type(within(dialog).getByLabelText(/Note/), "Timing");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(acceptAchPull).toHaveBeenCalledWith(
+      expect.objectContaining({ pl_slug: "" })));
+  });
+
+  it("offers expense lines when the bank took more, nothing picked first", async () => {
+    useAchPull.mockReturnValue({
+      data: {
+        ...DETAIL,
+        candidates: [{ id: 73, date: "2026-12-14", amount: 1025, description: "INTERMEX ACH" }],
+      },
+      isLoading: false,
+    });
+    renderIt();
+    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: /1,025/ }));
+    const line = within(dialog).getByLabelText("Put the $25.00 difference on the Monthly P&L");
+    expect(line).toHaveValue("");
+    expect(within(line).queryByRole("option", { name: "MT commission in bank" })).not.toBeInTheDocument();
+    await userEvent.selectOptions(line, "pl_other_expense_1");
+    await userEvent.type(within(dialog).getByLabelText(/Note/), "Fee");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(acceptAchPull).toHaveBeenCalledWith(
+      expect.objectContaining({ bank_transaction_id: 73, pl_slug: "pl_other_expense_1" })));
+  });
+
+  it("an exact amount sends no P&L line", async () => {
+    renderIt();
+    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: /1,000/ }));
+    expect(within(dialog).queryByLabelText(/difference on the Monthly P&L/)).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(acceptAchPull).toHaveBeenCalledWith(
+      expect.objectContaining({ bank_transaction_id: 71, pl_slug: "" })));
+  });
+
+  it("an accepted pull says where its difference went on the P&L", async () => {
+    const done = pull({
+      status: "accepted", bank_transaction_id: 72, bank_amount: 990, bank_date: "2026-12-15",
+      note: "Bonus", pl_slug: "pl_mt_commission_in_bank", pl_amount: 10,
+    });
+    useAchPulls.mockReturnValue({ data: { enabled: true, pulls: [done], to_review: 0 }, isLoading: false });
+    useAchPull.mockReturnValue({ data: { ...DETAIL, pull: done }, isLoading: false });
+    renderIt();
+    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    expect(within(screen.getByRole("dialog"))
+      .getByText("$10.00 on the Monthly P&L as MT commission in bank")).toBeInTheDocument();
   });
 
   it("says which bank word it learned on Accept", async () => {

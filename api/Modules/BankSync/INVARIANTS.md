@@ -334,6 +334,10 @@ summary; the slug and whether a line was booked go in.
   respects `locked_at`. If the lock semantics or `LINE_ITEM_KINDS`
   change, the booking path changes with them. See
   `DailyBook/INVARIANTS.md` → "Cross-module dependencies".
+- **Batches** — `bank_pl_sums_for_month` also sums the accepted ACH
+  pull differences a person put on a `pl_*` line
+  (`ach_auto.pl_differences`, Batches CLAUDE.md "On the P&L"); the
+  pull's bank row keeps its non-posting `mt_ach_*` tag.
 - **Monthly** — `bank_pl_sums_for_month` is the feed;
   `Monthly/INVARIANTS.md` → "Category 3" owns the conditional-lock
   rule (bank sum wins when > 0, else the typed value). Adding a

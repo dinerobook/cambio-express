@@ -501,11 +501,17 @@ def test_unmatch_takes_off_the_tag_and_batch_and_remembers_the_no(
     from api.Modules.BankSync.Models import BankTransaction
     with db_session():
         assert db.session.get(BankTransaction, tid).category_slug == ""
-    # The "no" is remembered: the matcher does not link it again.
+    # The "no" is remembered: the matcher does not link it again, but
+    # the person can still pick it (owner, 2026-12-15).
     assert _run(client, admin) == {"reconciled": 0, "review": 0}
     d = client.get(f"{ACH}/pull?schedule_id={sched['id']}&scheduled_on={MON.isoformat()}",
                    headers=admin).json()
-    assert tid not in [c["id"] for c in d["candidates"]]
+    assert tid in [c["id"] for c in d["candidates"]]
+    r = client.post(f"{ACH}/pull/accept", json={**key, "bank_transaction_id": tid},
+                    headers=admin)
+    assert r.status_code == 200, r.text
+    assert r.json()["pull"]["status"] == "reconciled"
+    client.post(f"{ACH}/pull/unmatch", json=key, headers=admin)
     assert client.post(f"{ACH}/pull/unmatch", json=key, headers=admin).status_code == 409
 
 

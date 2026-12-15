@@ -70,7 +70,7 @@ is created as Cleared, and the row leaves To reconcile. Two equal
 candidates, or one off by more than the tolerance → `review` (the
 bell, `batches.ach_review`). A person may Accept another bank row
 (a note is required when the amounts differ) or Unmatch (the row is
-untagged unless a person tagged it, and remembered as a "no").
+untagged unless a person tagged it, and remembered as a "no" for the matcher; the person can still pick it).
 Auto batches stay out of the debit card / payout credit chain.
 
 **A typed batch wins.** A batch a person typed on the ACH batches
@@ -84,6 +84,33 @@ reconciled (`explain`: not_due, no_book, no_words, amount_off,
 two_rows, changed, by_hand) with the words and bank window, and on
 no_words lets the person edit the bank words and check again in
 place. A new reason needs its `ach.reason*` words in the SPA.
+
+**Editing a schedule re-plans its pulls** (owner, 2026-12-15:
+"everything needs to work together"). On save (`replan`), a stored
+pull whose sales days are no longer the calendar's, or one the
+matcher linked by itself that the new figures no longer give, is let
+go (tag and batch off, its "no"s forgotten) and the matcher runs at
+once, so the bank row is picked up again under the new days. A pull a
+person accepted for the same days stays and shows `changed`; a
+`changed` pull (schedule or daily book edited) can be accepted again,
+anything else done answers `already_reconciled`. A switched-off
+schedule is left alone. Unmatch's "no" keeps only the automatic
+matcher off a row: the person's picker still offers it.
+
+**On the P&L** (owner, 2026-12-15). An accepted pull that is off
+is bank money the daily book does not have (a $300 bonus the
+company kept off the pull). On Accept the person picks its line:
+an INCOME `pl_*` line when the bank took less (MT commission in
+bank suggested), an EXPENSE one when it took more, or none
+(`difference_lines`; a wrong-kind line is `bad_pl_line`; within the
+tolerance a picked line books nothing). It is stored on the pull
+(`pl_slug`, `pl_cents`), never on the bank row (that stays the
+non-posting `mt_ach_*` tag) and never on the daily book. It counts
+on that line in the month of the bank row (`pl_differences`, the
+same `month_clauses` as every bank row) through
+`bank_pl_sums_for_month`, and the Transactions tab lists it as its
+own counted row (`source="ach"`, under the Bank filter). Unmatch
+takes it off.
 
 **Permissions.** Reads `batches.read`; every write `batches.update`.
 Every write route is audited (`audit_operator`, target type
@@ -99,5 +126,7 @@ and `frontend/src/components/AchDayPill.tsx` (the pill on each company
 row of the daily book Services box: reading only).
 
 Tests: `tests/Modules/Batches/test_ach_auto.py`,
+`tests/Modules/Batches/test_ach_pl.py` (the P&L difference),
+`tests/Modules/Batches/test_ach_replan.py` (editing a schedule),
 `frontend/src/components/AchAutoReconcile.test.tsx`,
 `frontend/src/routes/EditDailyBook.achPill.test.tsx`.
