@@ -27,6 +27,17 @@ ACH = "/api/v2/batches/ach"
 THU, FRI = date(2026, 11, 5), date(2026, 11, 6)
 MON = date(2026, 11, 9)
 GRID = "---00--"   # Thursday and Friday → Monday
+# The store's "today" for every test here. The days above are fixed, and
+# the pulls list shows only the last LIST_BACK_DAYS (35) days, so on the
+# real calendar MON fell off the list after 14 Dec 2026 and every test
+# that reads it failed. Pinned a few weeks after MON instead.
+TODAY = date(2026, 12, 1)
+
+
+@pytest.fixture(autouse=True)
+def _pinned_today(monkeypatch):
+    from api.Modules.Batches.Services import ach_auto
+    monkeypatch.setattr(ach_auto, "store_local_today", lambda *_a, **_k: TODAY)
 
 
 def _h(token):
