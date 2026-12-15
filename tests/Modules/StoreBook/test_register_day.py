@@ -247,6 +247,23 @@ def test_a_day_close_fills_every_register_line():
         assert figures.unmapped == []
 
 
+def test_department_sums_are_shown_beside_the_tax_report_split():
+    """Owner, 2026-12-15: Taxable / Non tax come from the day close's
+    tax report; a button shows what the merchandise departments add up
+    to by their taxable setup, and never replaces the report's figure.
+    Department 1 sold 500.00 but the tax report took a 3.00 refund off."""
+    with db_session():
+        sid = _store("rd-split")
+        _setup_departments(sid)
+        _seed_reports(sid)
+        figures = register_day(db.session, sid, DAY)
+        assert figures.values["taxable_sales"] == 49_700
+        assert figures.values["non_taxable_sales"] == 4_000
+        assert figures.department_split == {
+            "taxable_sales": 50_000, "non_taxable_sales": 4_000,
+        }
+
+
 def test_the_sales_lines_add_up_to_what_the_register_took():
     """Sales column = every payment type + the lottery paid out. If
     this breaks, a line is counted twice or dropped."""

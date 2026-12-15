@@ -94,6 +94,11 @@ class StoreBookRegisterDay(BaseModel):
     # The lines the register fills for this store: each shows the
     # register's figure under its box, 0.00 when nothing came.
     lines: list[str]
+    # Taxable / Non tax as the merchandise departments add up (by their
+    # taxable setup), keyed by line; shown on a button, never put on
+    # the sheet, which keeps the tax report's split. Empty when the day
+    # is not split by the tax report.
+    department_split: dict[str, int]
 
 
 class StoreBookDayResponse(BaseModel):

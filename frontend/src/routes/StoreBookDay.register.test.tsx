@@ -373,6 +373,99 @@ describe("Store daily book: the register's figure under a line", () => {
   });
 });
 
+describe("Store daily book: expected closing cash", () => {
+  // Owner, 2026-12-15: Closing cash is what a person counted; the
+  // cash the day needs to balance shows under it, never in it.
+  const WITH_CASH = [
+    {
+      column: "sales", label: "In",
+      sections: [
+        { key: "opening_balance", label: "Opening balance", fields: [
+          { key: "opening_balance", label: "Opening balance" },
+        ] },
+        { key: "sales", label: "Sales", fields: [
+          { key: "taxable_sales", label: "Taxable" },
+        ] },
+      ],
+    },
+    {
+      column: "tenders", label: "Out",
+      sections: [
+        { key: "closing_cash", label: "Closing cash", fields: [
+          { key: "closing_cash", label: "Closing cash" },
+        ] },
+        { key: "cards", label: "Cards", fields: [{ key: "cards", label: "Cards" }] },
+      ],
+    },
+  ];
+
+  it("shows what the drawer should hold and follows the typing", async () => {
+    fetchDay.mockResolvedValue(sheet({
+      layout: WITH_CASH, register_day: null,
+      values: { opening_balance: 20_000, taxable_sales: 100_000, closing_cash: 54_000, cards: 60_000 },
+    }));
+    const user = userEvent.setup();
+    renderPage();
+    const box = await screen.findByLabelText("Closing cash");
+    // In 1,200 − cards 600 = 600 expected; 540 counted (60 short).
+    expect(screen.getByText("Expected $600.00")).toBeInTheDocument();
+    expect(box).toHaveAttribute("aria-describedby");
+    // Typing a card figure moves what the drawer should hold.
+    const cards = screen.getByLabelText("Cards");
+    await user.clear(cards);
+    await user.type(cards, "650");
+    expect(await screen.findByText("Expected $550.00")).toBeInTheDocument();
+    // Never put into the box, and nothing to press.
+    expect((box as HTMLInputElement).value).toMatch(/^540(\.00)?$/);
+    expect(screen.queryByRole("button", { name: /Use/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("Store daily book: department sums beside Taxable and Non tax", () => {
+  // Owner, 2026-12-15: the figures come from the tax report; a button
+  // shows what the departments add up to, and never replaces them.
+  const SPLIT_LAYOUT = [{
+    column: "sales", label: "In",
+    sections: [{ key: "sales", label: "Sales", fields: [
+      { key: "taxable_sales", label: "Taxable" },
+      { key: "non_taxable_sales", label: "Non tax" },
+      { key: "sales_tax", label: "Sales tax" },
+    ] }],
+  }];
+  const SPLIT_VALUES = { taxable_sales: 49_700, non_taxable_sales: 4_000, sales_tax: 4_100 };
+
+  it("shows the department sums on the button and hides them again", async () => {
+    fetchDay.mockResolvedValue(sheet({
+      layout: SPLIT_LAYOUT, values: SPLIT_VALUES, originals: SPLIT_VALUES,
+      register_day: {
+        ...REGISTER, lines: ["taxable_sales", "non_taxable_sales", "sales_tax"],
+        department_split: { taxable_sales: 50_000, non_taxable_sales: 4_000 },
+      },
+    }));
+    const user = userEvent.setup();
+    renderPage();
+    const button = await screen.findByRole("button", { name: "Show department sums" });
+    expect(screen.queryByText(/^Departments \$/)).not.toBeInTheDocument();
+    await user.click(button);
+    expect(screen.getByText("Departments $500.00")).toBeInTheDocument();
+    expect(screen.getByText("Departments $40.00")).toBeInTheDocument();
+    // The boxes keep the tax report's figures.
+    expect((screen.getByLabelText("Taxable") as HTMLInputElement).value).toMatch(/^497/);
+    await user.click(screen.getByRole("button", { name: "Hide department sums" }));
+    expect(screen.queryByText("Departments $500.00")).not.toBeInTheDocument();
+  });
+
+  it("has no button when the day is not split by the tax report", async () => {
+    fetchDay.mockResolvedValue(sheet({
+      layout: SPLIT_LAYOUT, values: SPLIT_VALUES,
+      register_day: { ...REGISTER, department_split: {} },
+    }));
+    renderPage();
+    await screen.findByLabelText("Taxable");
+    expect(screen.queryByRole("button", { name: "Show department sums" })).not.toBeInTheDocument();
+  });
+});
+
 describe("Store daily book: what the register could not place", () => {
   it("lists a payment type that sits on no line", async () => {
     fetchDay.mockResolvedValue(sheet({

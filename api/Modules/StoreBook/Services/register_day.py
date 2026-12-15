@@ -159,6 +159,11 @@ class RegisterDay:
     # Reported, but on no line: an unknown payment type, a department
     # whose type has no line of its own.
     unplaced: list[RegisterItem] = field(default_factory=list)
+    # Shown, never used (owner, 2026-12-15): Taxable and Non tax as the
+    # merchandise departments add up, by their setup's ``is_taxable``.
+    # The sheet keeps the tax report's split; the day page shows these
+    # beside it on a button.
+    department_split: dict[str, int] = field(default_factory=dict)
 
 
 def register_day_enabled(db: Session, store_id: int) -> bool:
@@ -299,6 +304,7 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     # two totals (see ``_out_of_taxed``).
     out_of_taxed = 0
     out_of_untaxed = 0
+    split = {TAXABLE_LINE: 0, NON_TAXABLE_LINE: 0}
     for r in mcm:
         code = str(r.merchandise_code)
         dept = departments.get(code)
@@ -312,6 +318,8 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
             continue
         target = targets[int(dept.id)]
         if target.line == MERCHANDISE:
+            side = TAXABLE_LINE if dept.is_taxable else NON_TAXABLE_LINE
+            split[side] += department_net_cents(r)
             continue
         cents = department_net_cents(r)
         if _out_of_taxed(dept, target.line):
@@ -355,6 +363,7 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
             return out
         values[TAXABLE_LINE] = taxable
         values[NON_TAXABLE_LINE] = non_taxable
+        out.department_split = split
     values["sales_tax"] = sum(
         int(r.tax_collected_amount_cents or 0) for r in tlm
     )

@@ -24841,6 +24841,13 @@
         "additionalProperties": false,
         "description": "The register's day close for this day, for a store that has\nthe register feed switched on.\n\n`pending` means the register holds figures this sheet has not\ntaken yet; the page takes them (POST \u2026/register) when the person\nmay edit and the day is open. Times are naive UTC like every API\ntimestamp; `period_*` are the register's own clock read in the\nstore's zone.",
         "properties": {
+          "department_split": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Department Split",
+            "type": "object"
+          },
           "has_data": {
             "title": "Has Data",
             "type": "boolean"
@@ -24922,7 +24929,8 @@
           "received_at",
           "unmapped",
           "unplaced",
-          "lines"
+          "lines",
+          "department_split"
         ],
         "title": "StoreBookRegisterDay",
         "type": "object"

@@ -18334,6 +18334,10 @@ export interface components {
          *     store's zone.
          */
         StoreBookRegisterDay: {
+            /** Department Split */
+            department_split: {
+                [key: string]: number;
+            };
             /** Has Data */
             has_data: boolean;
             /** Lines */
