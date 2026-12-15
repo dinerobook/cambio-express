@@ -52,9 +52,8 @@ The rules, checked to the cent on three real days (5-7 Dec 2025):
   each is (``payment_types``, the Chart of accounts page). A card
   number is added to Cards; cash, pay at the pump (already inside the
   outside total) and "none" go on no line. A number the store never
-  set keeps the starting guess (1 cash, 3 and 4 cards, 200 and up the
-  pump); any other number is reported in ``unplaced`` and put on no
-  line.
+  set is reported in ``unplaced`` and put on no line (no starting
+  guess, owner 2026-12-15; the bell asks for it).
 * The register's expected cash is NOT written to Closing cash: that
   box is what a person counted.
 * **The other day close figures** (``REGISTER_EXTRAS``: pay-ins, safe

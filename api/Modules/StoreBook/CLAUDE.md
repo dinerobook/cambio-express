@@ -170,10 +170,12 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   (the drawer, no line), `card` (added to Cards), `pump` (already in
   the register's pay-at-pump total, no line) or `none` (off the sheet,
   not listed as unplaced), with the store's own name for it. **No row
-  = the starting guess** (`default_place`: 1 cash, 3 and 4 cards, 200
-  and up the pump; any other number not placed), so a store that never
-  chose gets the figures it got before; a choice equal to the guess
-  with no name is stored as no row. The tab lists every number the
+  = not placed: there is no starting guess** (owner, 2026-12-15: "har
+  store ka MOP alag hota, map karna parega; jo missing hoga woh apne ko
+  bata de"). A number not placed goes on no line, the day lists it as
+  unplaced, and the bell's `payment_types.unplaced` item counts every
+  number the register used in the last 30 store days that the store
+  has not placed (`unplaced_summary`). Every choice is a row. The tab lists every number the
   register reported (its latest business-day amount) or the store
   set; saving goes through `PUT /storebook/accounts` (`payment_types`),
   audited with the departments.

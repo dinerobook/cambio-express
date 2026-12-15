@@ -34,8 +34,8 @@ from sqlalchemy.orm import Session
 from api.Core.Clock import local_today, utc_now
 from api.Modules.Notifications.Models import BellDismissal
 from api.Modules.Notifications.Services.bell.sources import (
-    bank, batches, check_cashing, daily_book, departments, return_checks,
-    store_invites,
+    bank, batches, check_cashing, daily_book, departments, payment_types,
+    return_checks, store_invites,
 )
 from api.Modules.Notifications.Services.bell.types import (
     BellContext, BellItem, BellKind, BellSource, PersonalSource,
@@ -61,6 +61,7 @@ SOURCES: tuple[BellSource, ...] = (
     return_checks.PENDING,
     check_cashing.CTR_DUE,
     departments.MISSING,
+    payment_types.UNPLACED,
 )
 
 # Items about the person rather than the store (PersonalSource): no

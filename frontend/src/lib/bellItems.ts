@@ -113,6 +113,12 @@ export const BELL_ITEMS: Record<BellKind, BellItemSpec> = {
     detail: (i, c) => t("bell.deptMissingSince", { day: dayWords(i.day, c.storeDay) }),
     to: () => "/account/departments",
   },
+  "payment_types.unplaced": {
+    icon: "book",
+    title: (i) => counted(i.count, "bell.payUnplacedOne", "bell.payUnplacedMany"),
+    detail: (i, c) => t("bell.payUnplacedSince", { day: dayWords(i.day, c.storeDay) }),
+    to: () => "/account/chart-of-accounts?tab=payments",
+  },
   "store_invite.pending": {
     icon: "invite",
     title: (i) => counted(i.count, "bell.inviteOne", "bell.inviteMany"),

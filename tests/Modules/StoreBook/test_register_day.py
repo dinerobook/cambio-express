@@ -154,7 +154,21 @@ def _setup_departments(store_id, *, skip=()):
         ))
         # What saving a department does (DayClose create_department).
         ensure_type_line(db.session, store_id, kind)
+    place_payment_types(store_id)
     db.session.commit()
+
+
+# What this store said its payment numbers are (Chart of accounts,
+# Payment types). 8 is left unset: the day lists it as not placed.
+PAYMENT_PLACES = {"1": "cash", "3": "card", "4": "card", "202": "pump", "203": "pump"}
+
+
+def place_payment_types(store_id):
+    from api.Modules.StoreBook.Services.payment_types import save_payment_types
+    save_payment_types(db.session, store_id, [
+        {"code": code, "place": place, "name": ""}
+        for code, place in PAYMENT_PLACES.items()
+    ], user_id=None)
 
 
 def _seed_reports(store_id, *, families=("TLM", "MCM", "MSM", "FGM"), **kw):

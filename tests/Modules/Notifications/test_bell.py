@@ -761,6 +761,93 @@ class TestDepartmentsMissing:
         assert "departments.missing" not in _kinds(client, admin)
 
 
+def _paid_under(store_id, code, *, day, cents=1_000, seq=1):
+    """The register's day report took ``cents`` under payment number
+    ``code`` on ``day`` (MSM ``sales / MOP / code``)."""
+    from datetime import time as _time
+    from api.Modules.PosImport.Models import PosMiscSummaryMovement
+    with db_session():
+        db.session.add(PosMiscSummaryMovement(
+            store_id=store_id, source_file="msm.xml",
+            report_sequence_number=1, primary_report_period=2,
+            secondary_report_period=0, business_date=day,
+            begin_date=day, begin_time=_time(23, 59, 45),
+            end_date=day + timedelta(days=1), end_time=_time(23, 59, 18),
+            detail_seq=seq, summary_code="sales", summary_sub_code="MOP",
+            summary_sub_code_modifier=code, summary_amount_cents=cents,
+        ))
+        db.session.commit()
+
+
+class TestPaymentTypesUnplaced:
+    """Owner, 2026-12-15: "har store ka MOP alag hota, map karna parega;
+    jo missing hoga woh apne ko bata de k bhai yeh set karo"."""
+
+    @pytest.fixture
+    def on(self, on):
+        """The bell's store with Retail's day close and the register's
+        day close on the Daily book."""
+        _override(on, "module_day_close", True)
+        _override(on, "register_day_book", True)
+        return on
+
+    def test_numbers_used_and_not_placed_show_as_one_item(
+        self, client, admin, on,
+    ):
+        _paid_under(on, "3", day=TODAY - timedelta(days=4))
+        _paid_under(on, "8", day=TODAY - timedelta(days=2), seq=2)
+        item = _item(client, admin, "payment_types.unplaced")
+        assert item["count"] == 2
+        assert item["day"] == (TODAY - timedelta(days=4)).isoformat()
+        assert item["urgency"] == "overdue"
+
+    def test_gone_once_every_number_is_placed(self, client, admin, on):
+        _paid_under(on, "3", day=TODAY - timedelta(days=1))
+        _paid_under(on, "8", day=TODAY - timedelta(days=1), seq=2)
+        r = client.put("/api/v2/storebook/accounts", headers=admin, json={
+            "payment_types": [{"code": "3", "place": "card", "name": ""}],
+        })
+        assert r.status_code == 200, r.text
+        assert _item(client, admin, "payment_types.unplaced")["count"] == 1
+        r = client.put("/api/v2/storebook/accounts", headers=admin, json={
+            "payment_types": [{"code": "8", "place": "none", "name": ""}],
+        })
+        assert r.status_code == 200, r.text
+        assert "payment_types.unplaced" not in _kinds(client, admin)
+
+    def test_old_or_zero_amounts_do_not_count(self, client, admin, on):
+        _paid_under(on, "3", day=TODAY - timedelta(days=31))
+        _paid_under(on, "8", day=TODAY - timedelta(days=1), cents=0, seq=2)
+        assert "payment_types.unplaced" not in _kinds(client, admin)
+
+    def test_hidden_without_the_chart_of_accounts_box(self, client, on):
+        _paid_under(on, "3", day=TODAY - timedelta(days=1))
+        _c, jwt_ = make_employee_client(on)
+        assert "payment_types.unplaced" not in _kinds(client, _h(jwt_))
+        _c, jwt_ = make_employee_client(on, permissions={
+            "day_close": {"read": True},
+            "chart_of_accounts": {"update": True},
+        })
+        assert "payment_types.unplaced" in _kinds(client, _h(jwt_))
+
+    def test_hidden_while_the_daily_book_takes_no_register_figures(
+        self, client, admin, on,
+    ):
+        from api.Modules.Billing.Models import StoreFeatureOverride
+        _paid_under(on, "3", day=TODAY - timedelta(days=1))
+        with db_session():
+            db.session.query(StoreFeatureOverride).filter_by(
+                store_id=on, flag_key="register_day_book",
+            ).one().enabled = False
+            db.session.commit()
+        assert "payment_types.unplaced" not in _kinds(client, admin)
+
+    def test_another_stores_numbers_never_show(self, client, admin, on):
+        other = _second_store()
+        _paid_under(other, "3", day=TODAY - timedelta(days=1))
+        assert "payment_types.unplaced" not in _kinds(client, admin)
+
+
 class TestAchPulls:
     """ACH auto-reconcile (Batches CLAUDE.md): pulls not seen in the
     bank, or needing a person, are one item for whoever may fix them."""

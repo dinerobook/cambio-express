@@ -4178,6 +4178,7 @@
               "return_checks.pending",
               "check_cashing.ctr_due",
               "departments.missing",
+              "payment_types.unplaced",
               "store_invite.pending"
             ],
             "title": "Kind",
@@ -24743,32 +24744,11 @@
       },
       "StoreBookPaymentType": {
         "additionalProperties": false,
-        "description": "One register payment type number on the Chart of accounts page.\n`place` is where it goes (null: not placed, the day lists it);\n`default_place` is the starting guess for a number the store never\nset; `last_*` is the latest business day it was on and its amount\nthat day (null when the store set it but it never came).",
+        "description": "One register payment type number on the Chart of accounts page.\n`place` is where it goes (null: not placed, the day lists it and\nthe bell asks for it); `last_*` is the latest business day it was on and its amount\nthat day (null when the store set it but it never came).",
         "properties": {
           "code": {
             "title": "Code",
             "type": "string"
-          },
-          "default_place": {
-            "anyOf": [
-              {
-                "enum": [
-                  "cash",
-                  "card",
-                  "pump",
-                  "none"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Default Place"
-          },
-          "is_set": {
-            "title": "Is Set",
-            "type": "boolean"
           },
           "last_amount_cents": {
             "anyOf": [
@@ -24818,8 +24798,6 @@
           "code",
           "name",
           "place",
-          "default_place",
-          "is_set",
           "last_date",
           "last_amount_cents"
         ],
@@ -24828,7 +24806,7 @@
       },
       "StoreBookPaymentTypeChange": {
         "additionalProperties": false,
-        "description": "Say what one payment type number is. A place equal to the\nstarting guess with no name goes back to following the guess.",
+        "description": "Say what one payment type number is.",
         "properties": {
           "code": {
             "pattern": "^[A-Za-z0-9]{1,10}$",

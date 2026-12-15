@@ -283,17 +283,14 @@ PaymentPlace = Literal["cash", "card", "pump", "none"]
 
 class StoreBookPaymentType(BaseModel):
     """One register payment type number on the Chart of accounts page.
-    `place` is where it goes (null: not placed, the day lists it);
-    `default_place` is the starting guess for a number the store never
-    set; `last_*` is the latest business day it was on and its amount
+    `place` is where it goes (null: not placed, the day lists it and
+    the bell asks for it); `last_*` is the latest business day it was on and its amount
     that day (null when the store set it but it never came)."""
     model_config = ConfigDict(extra="forbid")
 
     code: str
     name: str
     place: PaymentPlace | None
-    default_place: PaymentPlace | None
-    is_set: bool
     last_date: str | None
     last_amount_cents: int | None
 
@@ -325,8 +322,7 @@ class StoreBookAccountChange(BaseModel):
 
 
 class StoreBookPaymentTypeChange(BaseModel):
-    """Say what one payment type number is. A place equal to the
-    starting guess with no name goes back to following the guess."""
+    """Say what one payment type number is."""
     model_config = ConfigDict(extra="forbid")
 
     code: Annotated[

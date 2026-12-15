@@ -9924,7 +9924,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "daily_book.unlocked" | "daily_book.due_back" | "bank.to_check" | "batches.ach_review" | "return_checks.pending" | "check_cashing.ctr_due" | "departments.missing" | "store_invite.pending";
+            kind: "daily_book.unlocked" | "daily_book.due_back" | "bank.to_check" | "batches.ach_review" | "return_checks.pending" | "check_cashing.ctr_due" | "departments.missing" | "payment_types.unplaced" | "store_invite.pending";
             /**
              * Urgency
              * @enum {string}
@@ -18288,18 +18288,13 @@ export interface components {
         /**
          * StoreBookPaymentType
          * @description One register payment type number on the Chart of accounts page.
-         *     `place` is where it goes (null: not placed, the day lists it);
-         *     `default_place` is the starting guess for a number the store never
-         *     set; `last_*` is the latest business day it was on and its amount
+         *     `place` is where it goes (null: not placed, the day lists it and
+         *     the bell asks for it); `last_*` is the latest business day it was on and its amount
          *     that day (null when the store set it but it never came).
          */
         StoreBookPaymentType: {
             /** Code */
             code: string;
-            /** Default Place */
-            default_place: ("cash" | "card" | "pump" | "none") | null;
-            /** Is Set */
-            is_set: boolean;
             /** Last Amount Cents */
             last_amount_cents: number | null;
             /** Last Date */
@@ -18311,8 +18306,7 @@ export interface components {
         };
         /**
          * StoreBookPaymentTypeChange
-         * @description Say what one payment type number is. A place equal to the
-         *     starting guess with no name goes back to following the guess.
+         * @description Say what one payment type number is.
          */
         StoreBookPaymentTypeChange: {
             /** Code */
