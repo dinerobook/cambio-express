@@ -10,7 +10,7 @@ until now, so no store's figures change. New table only; idempotent.
 A migration never imports application code.
 
 Revision ID: e5c2a9f7d3b1
-Revises: c4f1a8e2b6d9
+Revises: b7e3d9a1c4f6
 Create Date: 2026-12-14 22:00:00.000000
 
 """
@@ -23,7 +23,7 @@ from sqlalchemy import inspect
 
 # revision identifiers, used by Alembic.
 revision: str = 'e5c2a9f7d3b1'
-down_revision: Union[str, None] = 'c4f1a8e2b6d9'
+down_revision: Union[str, None] = 'b7e3d9a1c4f6'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
