@@ -8,11 +8,11 @@ from pydantic import BaseModel, ConfigDict, Field
 PLTransactionView = Literal["review", "in_pl", "not_pl", "all"]
 PLTransactionSource = Literal[
     "bank", "entry", "day", "service", "money_order_charges",
-    "returned_checks", "typed",
+    "returned_checks", "typed", "ach",
 ]
 PLTransactionStatus = Literal[
     "rule", "person", "added", "matched", "to_review", "not_in_pl",
-    "daily", "returned_checks", "typed", "bank_wins", "typed_wins",
+    "daily", "returned_checks", "typed", "bank_wins", "typed_wins", "ach",
 ]
 
 

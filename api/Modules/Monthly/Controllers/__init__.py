@@ -429,7 +429,7 @@ def monthly_transactions_route(
     rows = build_ledger(db, sid, y, m, summary)
     counts = view_counts(rows)
     sources = {
-        "bank": {"bank"},
+        "bank": {"bank", "ach"},
         "daily": {"entry", "day", "service", "money_order_charges"},
         "other": {"returned_checks", "typed"},
     }

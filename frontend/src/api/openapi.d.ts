@@ -8004,6 +8004,11 @@ export interface components {
              * @default
              */
             note: string;
+            /**
+             * Pl Slug
+             * @default
+             */
+            pl_slug: string;
             /** Schedule Id */
             schedule_id: number;
             /** Scheduled On */
@@ -8081,18 +8086,31 @@ export interface components {
              */
             stream: "transfers" | "money_orders";
         };
+        /** AchPlLine */
+        AchPlLine: {
+            /** Label */
+            label: string;
+            /** Slug */
+            slug: string;
+        };
         /** AchPullDetailResponse */
         AchPullDetailResponse: {
             /** Candidates */
             candidates: components["schemas"]["AchBankRow"][];
             /** Days */
             days: components["schemas"]["AchDay"][];
+            /** Expense Lines */
+            expense_lines: components["schemas"]["AchPlLine"][];
+            /** Income Lines */
+            income_lines: components["schemas"]["AchPlLine"][];
             pull: components["schemas"]["AchPullRow"];
             /**
              * Reason
              * @enum {string}
              */
             reason: "" | "not_due" | "no_book" | "no_words" | "amount_off" | "two_rows" | "changed" | "by_hand";
+            /** Suggested Income */
+            suggested_income: string;
             /** Window First */
             window_first: string;
             /** Window Last */
@@ -8148,6 +8166,13 @@ export interface components {
              * @default
              */
             note: string;
+            /** Pl Amount */
+            pl_amount?: number | null;
+            /**
+             * Pl Slug
+             * @default
+             */
+            pl_slug: string;
             /** Reconciled Expected */
             reconciled_expected?: number | null;
             /** Schedule Id */
@@ -15642,12 +15667,12 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "bank" | "entry" | "day" | "service" | "money_order_charges" | "returned_checks" | "typed";
+            source: "bank" | "entry" | "day" | "service" | "money_order_charges" | "returned_checks" | "typed" | "ach";
             /**
              * Status
              * @enum {string}
              */
-            status: "rule" | "person" | "added" | "matched" | "to_review" | "not_in_pl" | "daily" | "returned_checks" | "typed" | "bank_wins" | "typed_wins";
+            status: "rule" | "person" | "added" | "matched" | "to_review" | "not_in_pl" | "daily" | "returned_checks" | "typed" | "bank_wins" | "typed_wins" | "ach";
             /** Suggested Slug */
             suggested_slug: string;
             /**

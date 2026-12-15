@@ -52,6 +52,7 @@ const STATUS: Record<PLTransactionRow["status"], { label: MessageKey; tone: Pill
   typed: { label: "plTx.status.typed", tone: "neutral" },
   bank_wins: { label: "plTx.status.bank_wins", tone: "neutral" },
   typed_wins: { label: "plTx.status.typed_wins", tone: "neutral" },
+  ach: { label: "plTx.status.ach", tone: "accent" },
 };
 
 /** Bank rows a person can still recategorize here: tagged or not,
@@ -86,6 +87,10 @@ function plSourceText(r: PLTransactionRow): string {
       return t("plTx.src.returnedChecks");
     case "typed":
       return t("plTx.src.typed");
+    case "ach":
+      return r.description
+        ? t("plTx.src.achNote", { company: r.item_kind, note: r.description })
+        : t("plTx.src.ach", { company: r.item_kind });
   }
 }
 

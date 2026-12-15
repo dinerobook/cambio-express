@@ -77,7 +77,7 @@ def pl_transactions_enabled(db: Session, store_id: int) -> bool:
 @dataclass
 class LedgerRow:
     key: str
-    source: str          # bank | entry | day | service | money_order_charges | returned_checks | typed
+    source: str          # bank | ach | entry | day | service | money_order_charges | returned_checks | typed
     day: date | None
     description: str
     amount: float        # what the row adds to its line (signed)
@@ -169,6 +169,7 @@ def build_ledger(
     rows: list[LedgerRow] = []
     review: list[Any] = []
     consumed = _bank_rows(db, store_id, start, end, summary, rows, review)
+    _ach_rows(db, store_id, year, month, rows)
     _suggest(db, store_id, rows, review)
     _daily_rows(db, store_id, start, end, summary, consumed, rows)
     _other_rows(summary, rows)
@@ -320,6 +321,27 @@ def _bank_rows(
             row.status = "not_in_pl"
         out.append(row)
     return consumed
+
+
+def _ach_rows(
+    db: Session, store_id: int, year: int, month: int, out: list[LedgerRow],
+) -> None:
+    """An ACH pull accepted with a difference on a P&L line: one row
+    for the difference (the bank row itself is an "MT ACH" tag, not
+    P&L money), on the bank row's day. Counted like a bank-fed line,
+    which `bank_pl_sums_for_month` already sums."""
+    from api.Modules.Batches.Services.ach_auto import pl_differences
+
+    for d in pl_differences(db, store_id, year, month, by_booking_day=True):
+        t: Any = d.txn
+        out.append(LedgerRow(
+            key=f"ach:{d.pull.id}", source="ach",
+            day=t.report_date_override or (t.posted_at.date() if t.posted_at else None),
+            description=str(d.pull.note or ""), amount=d.cents / 100.0,
+            line=d.field, status="ach", counted=True,
+            txn_id=int(t.id), item_kind=str(d.pull.company or ""),
+            bank_date=t.posted_at.date() if t.posted_at else None,
+        ))
 
 
 def _suggest(

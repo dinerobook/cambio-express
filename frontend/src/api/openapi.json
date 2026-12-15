@@ -224,6 +224,12 @@
             "title": "Note",
             "type": "string"
           },
+          "pl_slug": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Pl Slug",
+            "type": "string"
+          },
           "schedule_id": {
             "minimum": 1.0,
             "title": "Schedule Id",
@@ -430,6 +436,25 @@
         "title": "AchPart",
         "type": "object"
       },
+      "AchPlLine": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "label"
+        ],
+        "title": "AchPlLine",
+        "type": "object"
+      },
       "AchPullDetailResponse": {
         "additionalProperties": false,
         "properties": {
@@ -447,6 +472,20 @@
             "title": "Days",
             "type": "array"
           },
+          "expense_lines": {
+            "items": {
+              "$ref": "#/components/schemas/AchPlLine"
+            },
+            "title": "Expense Lines",
+            "type": "array"
+          },
+          "income_lines": {
+            "items": {
+              "$ref": "#/components/schemas/AchPlLine"
+            },
+            "title": "Income Lines",
+            "type": "array"
+          },
           "pull": {
             "$ref": "#/components/schemas/AchPullRow"
           },
@@ -462,6 +501,10 @@
               "by_hand"
             ],
             "title": "Reason",
+            "type": "string"
+          },
+          "suggested_income": {
+            "title": "Suggested Income",
             "type": "string"
           },
           "window_first": {
@@ -487,7 +530,10 @@
           "reason",
           "words",
           "window_first",
-          "window_last"
+          "window_last",
+          "income_lines",
+          "expense_lines",
+          "suggested_income"
         ],
         "title": "AchPullDetailResponse",
         "type": "object"
@@ -622,6 +668,22 @@
           "note": {
             "default": "",
             "title": "Note",
+            "type": "string"
+          },
+          "pl_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pl Amount"
+          },
+          "pl_slug": {
+            "default": "",
+            "title": "Pl Slug",
             "type": "string"
           },
           "reconciled_expected": {
@@ -18623,7 +18685,8 @@
               "service",
               "money_order_charges",
               "returned_checks",
-              "typed"
+              "typed",
+              "ach"
             ],
             "title": "Source",
             "type": "string"
@@ -18640,7 +18703,8 @@
               "returned_checks",
               "typed",
               "bank_wins",
-              "typed_wins"
+              "typed_wins",
+              "ach"
             ],
             "title": "Status",
             "type": "string"

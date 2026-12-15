@@ -196,6 +196,23 @@ describe("Monthly P&L transactions tab", () => {
     expect(screen.getByText("Checking ••0230")).toBeInTheDocument();
   });
 
+  it("lists an accepted ACH difference as its own counted row", () => {
+    usePLTransactions.mockReturnValue(listOf([
+      ...ROWS,
+      row({
+        key: "ach:4", source: "ach", day: "2026-11-09", description: "Intermex bonus",
+        amount: 300, line: "mt_commission_in_bank", bucket: "income", status: "ach",
+        counted: true, txn_id: 12, item_kind: "Intermex",
+      }),
+    ]));
+    renderPage();
+    const ach = screen.getByText("Intermex ACH pull, difference accepted · Intermex bonus").closest("tr")!;
+    expect(ach).toHaveTextContent("$300.00");
+    expect(within(ach).getByText("ACH difference")).toBeInTheDocument();
+    // Not a bank row to recategorize: no category picker on it.
+    expect(within(ach).queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
   it("a statement line opens its rows", async () => {
     renderPage("/monthly?year=2026&month=11");
     await userEvent.click(screen.getByRole("link", { name: "Taxable sales" }));

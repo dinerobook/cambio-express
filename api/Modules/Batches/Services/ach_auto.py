@@ -496,6 +496,10 @@ def run_store(db: Session, store_id: int, today: date | None = None) -> RunResul
     if not enabled(db, store_id):
         return result
     today = today or store_local_today(db, store_id)
+    # Dynamic (owner, 2026-12-15): an automatic match the daily book
+    # or the schedule no longer gives is let go and matched afresh.
+    for s in _schedules(db, store_id):
+        replan(db, s, ((s.company or "").lower(), s.stream), today=today)
     existing = _pulls_by_key(db, store_id)
     taken = _taken_bank_ids(db, store_id)
     todo: list[_Todo] = []
@@ -773,7 +777,10 @@ def pull_detail(
             expected_cents=0, status=WAITING,
             figures=day_figures(db, store_id, sched.company, days),
         )
-    exclude = (_taken_bank_ids(db, store_id) | _rejected(pull)) - (
+    # A row the person unmatched before is still offered here: the
+    # "no" only keeps the automatic matcher off it (owner, 2026-12-15:
+    # an unmatched row must be pickable again).
+    exclude = _taken_bank_ids(db, store_id) - (
         {int(pull.bank_transaction_id)} if pull is not None and pull.bank_transaction_id else set())
     cands = candidates(
         db, sched, view.bank_day - timedelta(days=3), view.bank_day + timedelta(days=7),
@@ -809,9 +816,71 @@ def day_states(db: Session, store_id: int, day: date) -> list[PullView]:
 # ── A person's actions ─────────────────────────────────────
 
 
+# ── An accepted difference on the Monthly P&L ──────────────
+#
+# Owner, 2026-12-15: a company that keeps a $300 bonus off the ACH
+# pulls $300 less than the daily book says; accepting that pull must
+# put the $300 on the P&L. The person picks the line on Accept: an
+# INCOME line when the bank took less, an EXPENSE line when it took
+# more (the P&L sums absolutes; the line's bucket gives the sign).
+# It counts in the month of the bank row's booking day, as a
+# bank-fed figure (BankSync `bank_pl_sums_for_month`) and as its own
+# row on the P&L Transactions tab (Monthly `ledger.py`).
+
+
+def difference_lines(bank_took_less: bool) -> list[tuple[str, str]]:
+    """(slug, P&L column) a difference may go on, by direction."""
+    from api.Modules.BankSync.Services.categories import BANK_PL_CATEGORIES
+    from api.Modules.Monthly.Services.monthly import EXPENSE_FIELDS, INCOME_FIELDS
+
+    bucket = INCOME_FIELDS if bank_took_less else EXPENSE_FIELDS
+    return [(slug, col) for slug, col in BANK_PL_CATEGORIES.items() if col in bucket]
+
+
+SUGGESTED_INCOME_SLUG = "pl_mt_commission_in_bank"
+
+
+@dataclass
+class PlDifference:
+    pull: ACHPull
+    txn: object
+    field: str
+    cents: int
+
+
+def pl_differences(
+    db: Session, store_id: int, year: int, month: int,
+    *, by_booking_day: bool = False,
+) -> list[PlDifference]:
+    """The month's accepted pull differences on a P&L line, in the
+    month of their bank row (the same clauses as every bank row)."""
+    from api.Modules.BankSync.Models import BankTransaction
+    from api.Modules.BankSync.Services.categories import BANK_PL_CATEGORIES
+    from api.Modules.BankSync.Services.charges import month_clauses
+
+    rows = (
+        db.query(ACHPull, BankTransaction)
+          .join(BankTransaction, BankTransaction.id == ACHPull.bank_transaction_id)
+          .filter(ACHPull.store_id == store_id,
+                  BankTransaction.store_id == store_id,
+                  ACHPull.state == ACCEPTED,
+                  ACHPull.pl_slug.isnot(None),
+                  ACHPull.pl_cents > 0,
+                  *month_clauses(year, month, by_booking_day=by_booking_day))
+          .order_by(ACHPull.scheduled_on, ACHPull.id)
+          .all()
+    )
+    return [
+        PlDifference(pull=p, txn=t, field=BANK_PL_CATEGORIES[str(p.pl_slug)],
+                     cents=int(p.pl_cents or 0))
+        for p, t in rows if str(p.pl_slug) in BANK_PL_CATEGORIES
+    ]
+
+
 def accept(
     db: Session, store_id: int, schedule_id: int, scheduled_on: date,
     bank_transaction_id: int, *, note: str, user_id: int | None,
+    pl_slug: str = "",
 ) -> tuple[ACHPull, str]:
     """A person says this bank row IS the pull. Equal within the
     allowed difference → reconciled; otherwise accepted, and a note
@@ -823,9 +892,14 @@ def accept(
     sched = find_schedule(db, store_id, schedule_id)
     key = ((sched.company or "").lower(), sched.stream, scheduled_on)
     pull = _pulls_by_key(db, store_id).get(key)
-    if pull is not None and pull.state in (RECONCILED, ACCEPTED):
-        raise AchError("already_reconciled", "This pull is already reconciled.")
     days = parse_days(pull.covered_days) if pull is not None and pull.covered_days else _check_scheduled(sched, scheduled_on)
+    expected = expected_cents(day_figures(db, store_id, sched.company, days),
+                              parse_parts(sched.parts))
+    # A done pull is closed, unless the daily book or the schedule's
+    # figures changed since ("changed"): then the person accepts again.
+    if (pull is not None and pull.state in (RECONCILED, ACCEPTED)
+            and int(pull.expected_cents or 0) == expected):
+        raise AchError("already_reconciled", "This pull is already reconciled.")
     txn = db.get(BankTransaction, bank_transaction_id)
     tag = ach_tag_for(sched.company)
     if (
@@ -840,18 +914,25 @@ def accept(
     current = int(pull.bank_transaction_id) if pull is not None and pull.bank_transaction_id else None
     if bank_transaction_id != current and bank_transaction_id in _taken_bank_ids(db, store_id):
         raise AchError("bank_row_taken", "That bank row is already another pull.")
-    expected = expected_cents(day_figures(db, store_id, sched.company, days),
-                              parse_parts(sched.parts))
-    diff = abs(abs(int(txn.amount_cents)) - expected)
+    bank_cents = abs(int(txn.amount_cents))
+    diff = abs(bank_cents - expected)
     exact = diff <= int(sched.tolerance_cents or 0)
     if not exact and not note.strip():
         raise AchError("note_required", "Say why the amounts differ.")
+    # Within the allowed difference there is nothing to book: a
+    # picked line is let go (the screen does not know the tolerance).
+    pl_slug = "" if exact else (pl_slug or "").strip()
+    if pl_slug and pl_slug not in dict(difference_lines(bank_cents < expected)):
+        raise AchError("bad_pl_line", "That P&L line does not fit this difference.")
     if pull is not None and current is not None and current != bank_transaction_id:
         _release(db, pull)
     learned = _learn_words(sched, txn.description)
     linked = _link(db, sched, scheduled_on, days, expected, txn, existing=pull,
                    state=RECONCILED if exact else ACCEPTED, method="confirmed",
                    user_id=user_id, note=note.strip())
+    linked.pl_slug = pl_slug or None
+    linked.pl_cents = diff if pl_slug else None
+    db.flush()
     return linked, learned
 
 
@@ -875,6 +956,8 @@ def _release(db: Session, pull: ACHPull) -> None:
     pull.batch_id = None
     pull.bank_transaction_id = None
     pull.bank_tag_set = False
+    pull.pl_slug = None
+    pull.pl_cents = None
 
 
 def unmatch(
@@ -930,8 +1013,10 @@ def save_schedule(
     for c in clash:
         if (c.company or "").lower() == name.lower() and c.id != schedule_id:
             raise AchError("duplicate", "That company already has this ACH schedule.")
+    old_key: tuple[str, str] | None = None
     if schedule_id is not None:
         row = find_schedule(db, store_id, schedule_id)
+        old_key = ((row.company or "").lower(), row.stream)
     else:
         row = ACHSchedule(store_id=store_id, created_at=utc_now())
         db.add(row)
@@ -945,7 +1030,47 @@ def save_schedule(
     row.active = bool(active)
     row.updated_at = utc_now()
     db.flush()
+    if old_key is not None and replan(db, row, old_key) and row.active:
+        run_store(db, store_id)   # re-plans the rest too
     return row
+
+
+def replan(
+    db: Session, sched: ACHSchedule, old_key: tuple[str, str],
+    *, today: date | None = None,
+) -> int:
+    """After a schedule is edited, its stored pulls follow it (owner,
+    2026-12-15: "everything needs to work together"). A pull whose
+    sales days are no longer the calendar's, or one the matcher
+    linked by itself whose amount the new figures no longer give, is
+    let go (its tag and batch come off, the "no"s are forgotten) and
+    worked out again; the caller then runs the matcher. A pull a
+    person accepted for the same days stays, showing "changed" when
+    its amount moved, and they accept it again. Returns how many
+    pulls were let go. Only pulls the matcher still reaches
+    (``LOOKBACK_DAYS``) are let go, so an old one is never lost.
+    Never touches the daily book."""
+    today = today or store_local_today(db, int(sched.store_id))
+    since = today - timedelta(days=LOOKBACK_DAYS)
+    keys = {old_key, ((sched.company or "").lower(), sched.stream)}
+    parts = parse_parts(sched.parts)
+    let_go = 0
+    for pull in db.query(ACHPull).filter(ACHPull.store_id == sched.store_id).all():
+        if ((pull.company or "").lower(), pull.stream) not in keys or pull.scheduled_on < since:
+            continue
+        days = cal.covered_days(sched.pull_days, pull.scheduled_on, sched.starts_on)
+        stale = (parse_days(pull.covered_days) != days
+                 or pull.stream != sched.stream)
+        if not stale and pull.method != "confirmed":
+            now = expected_cents(
+                day_figures(db, int(sched.store_id), sched.company, days), parts)
+            stale = now != int(pull.expected_cents or 0)
+        if stale:
+            _release(db, pull)
+            db.delete(pull)
+            let_go += 1
+    db.flush()
+    return let_go
 
 
 def delete_schedule(db: Session, store_id: int, schedule_id: int) -> ACHSchedule:

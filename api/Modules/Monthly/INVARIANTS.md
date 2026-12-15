@@ -240,8 +240,11 @@ workflow figure for this line, never the stored one.
 bank category slug to column is `BANK_PL_CATEGORIES` in
 `api/Modules/BankSync/Services/categories.py` (plus the
 `bank_charge*` prefix family → `bank_charges_total`).
-`bank_pl_sums_for_month` returns ONLY the columns that have tagged
-rows this month, and the rule (from `update_monthly`, step 4) is:
+`bank_pl_sums_for_month` also adds each accepted ACH pull
+difference a person put on a `pl_*` line (Batches CLAUDE.md "On the
+P&L"; `ach_auto.pl_differences`, the bank row's month). It returns
+ONLY the columns that have tagged rows (or such a difference) this
+month, and the rule (from `update_monthly`, step 4) is:
 
 ```python
 fed = bank_fed_fields(db, store_id, year, month)   # column → sum, absent when 0
@@ -321,7 +324,9 @@ P&L's Transactions tab lists what the statement is made of:
   are the summary's. A daily figure on a line the bank speaks for
   (`bank_wins`) or that nets to zero for the month (`typed_wins`) is
   listed, not counted. `test_transactions_ledger.py` holds this for
-  every source — a new source must keep it.
+  every source — a new source must keep it. An accepted ACH pull
+  difference on a P&L line is its own counted row (`source="ach"`,
+  status `ach`, `tests/Modules/Batches/test_ach_pl.py`).
 - **Month-end.** With the switch on, a bank row counts in the month
   of its BOOKING day (`report_date_override`, else the posting date
   — `charges.month_clauses(by_booking_day=True)`), and a dismissed
