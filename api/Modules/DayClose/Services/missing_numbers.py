@@ -54,7 +54,7 @@ def _unheld(db: Session, store_id: int, today: date):  # type: ignore[no-untyped
     return db.query(Mcm).filter(
         Mcm.store_id == store_id,
         Mcm.primary_report_period == DAY_REPORT_PERIOD,
-        Mcm.business_date >= today - timedelta(days=LOOK_BACK_DAYS),
+        Mcm.book_date >= today - timedelta(days=LOOK_BACK_DAYS),
         Mcm.sales_amount_cents != 0,
         Mcm.merchandise_code.not_in(held),
     )
@@ -68,7 +68,7 @@ def missing_summary(
 
     count, oldest = _unheld(db, store_id, today).with_entities(
         func.count(func.distinct(Mcm.merchandise_code)),
-        func.min(Mcm.business_date),
+        func.min(Mcm.book_date),
     ).one()
     return int(count or 0), oldest
 
@@ -83,8 +83,8 @@ def missing_numbers(
 
     spans = _unheld(db, store_id, today).with_entities(
         Mcm.merchandise_code,
-        func.min(Mcm.business_date),
-        func.max(Mcm.business_date),
+        func.min(Mcm.book_date),
+        func.max(Mcm.book_date),
     ).group_by(Mcm.merchandise_code).all()
     out: list[MissingNumber] = []
     for code, first, last in spans:

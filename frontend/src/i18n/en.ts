@@ -3170,6 +3170,7 @@ export const en = {
   "sbDay.reg.differs": "Different from the register.",
   "sbDay.reg.use": "Use",
   "sbDay.reg.title": "Register day close",
+  "sbDay.reg.twoCloses": "{count} register closes fall on this day (a close was skipped), so their figures are added together. Check them against the register.",
   "sbDay.reg.period": "{from} to {to}",
   "sbDay.reg.none": "No day close from the register for this day yet.",
   "sbDay.reg.waiting": "The register's day close is still arriving. Some of its reports are not here yet.",

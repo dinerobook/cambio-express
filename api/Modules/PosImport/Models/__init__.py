@@ -11,7 +11,8 @@ review is a hard gate, not a silent default.
 """
 from __future__ import annotations
 
-from datetime import date, time
+from datetime import date, datetime, time
+from typing import Any
 
 from sqlalchemy import (
     BigInteger, Boolean, Column, Date, DateTime, Float, ForeignKey,
@@ -313,6 +314,44 @@ class PosTransactionTender(Base):
 
 # ── Movement reports (G-7) ──────────────────────────────────
 
+# Passport writes an open period's end as this far-off date.
+_OPEN_END_YEAR = 2100
+
+
+def book_date_for(
+    business_date: date, begin_date: date, begin_time: time,
+    end_date: date | None, end_time: time | None,
+) -> date:
+    """The day a register period belongs to in the books: the calendar
+    date that holds most of its time (the date of its midpoint).
+
+    Passport's BusinessDate is the date the period BEGAN, so a store
+    that closes at 11:59 PM has BusinessDate 5 Dec on a period that is
+    almost all 6 Dec, and a skipped close can put two different days
+    under one BusinessDate (owner, 2026-12-15; Petrosoft files a shift
+    "based on shift period" the same way). A period with no real end
+    (missing, or the open-period ``2100-01-01``) keeps BusinessDate.
+    """
+    if end_date is None or end_time is None or end_date.year >= _OPEN_END_YEAR:
+        return business_date
+    start = datetime.combine(begin_date, begin_time)
+    end = datetime.combine(end_date, end_time)
+    if end <= start:
+        return business_date
+    return (start + (end - start) / 2).date()
+
+
+def _book_date_default(context: Any) -> date | None:
+    """Column default: worked out from the row's own header, so every
+    insert gets it, whoever writes the row."""
+    p = context.get_current_parameters()
+    if p.get("business_date") is None or p.get("begin_date") is None:
+        return None
+    return book_date_for(
+        p["business_date"], p["begin_date"], p["begin_time"],
+        p.get("end_date"), p.get("end_time"),
+    )
+
 
 class _MovementReportRow:
     """The columns every movement row carries: which store, which
@@ -375,9 +414,15 @@ class _MovementReportRow:
     detail_seq: Mapped[int] = mapped_column(
         Integer, nullable=False, sort_order=-1,
     )
+    # The day the books (Daily book, Fuel book) file this report under:
+    # ``book_date_for`` the header. Set on every insert; NULL only on a
+    # row written before the column existed and not yet backfilled.
+    book_date: Mapped[date | None] = mapped_column(
+        Date, nullable=True, default=_book_date_default, sort_order=-1,
+    )
 
     @declared_attr.directive
-    def __table_args__(cls) -> tuple[UniqueConstraint, ...]:
+    def __table_args__(cls) -> tuple[UniqueConstraint | Index, ...]:
         # Leads with store_id + business_date, so it also serves the
         # retention purge and every "one store, one day" read.
         return (
@@ -387,6 +432,7 @@ class _MovementReportRow:
                 "detail_seq",
                 name=f"uq_{cls.__tablename__}_report_row",
             ),
+            Index(f"ix_{cls.__tablename__}_book_date", "store_id", "book_date"),
         )
 
 

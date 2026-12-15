@@ -204,7 +204,7 @@ def department_net_cents(row: Any) -> int:
 
 def _last_close_day(db: Session, store_id: int) -> date | None:
     day: date | None = (
-        db.query(func.max(PosMerchandiseCodeMovement.business_date))
+        db.query(func.max(PosMerchandiseCodeMovement.book_date))
         .filter(PosMerchandiseCodeMovement.store_id == store_id)
         .scalar()
     )

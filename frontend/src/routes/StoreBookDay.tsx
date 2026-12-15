@@ -692,6 +692,13 @@ function RegisterStrip({
       {register.problem === "waiting" && (
         <p className={styles.registerNote}>{t("sbDay.reg.waiting")}</p>
       )}
+      {register.period_count > 1 && (
+        // A skipped close, then two closes filed under one day: the
+        // books add them together (owner, 2026-12-15).
+        <p className={`${styles.registerNote} ${styles.registerWarn}`}>
+          {t("sbDay.reg.twoCloses", { count: register.period_count })}
+        </p>
+      )}
       {register.problem === "departments" && (
         <div className={`${styles.registerNote} ${styles.registerWarn}`}>
           <span>{t("sbDay.reg.departments")}</span>

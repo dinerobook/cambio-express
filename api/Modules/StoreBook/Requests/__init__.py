@@ -99,6 +99,10 @@ class StoreBookRegisterDay(BaseModel):
     # the sheet, which keeps the tax report's split. Empty when the day
     # is not split by the tax report.
     department_split: dict[str, int]
+    # How many register closes are filed under this day (the date that
+    # holds most of each close's time). More than one means a close was
+    # skipped and two landed on one day: added together, flagged.
+    period_count: int
 
 
 class StoreBookDayResponse(BaseModel):

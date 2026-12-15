@@ -7,7 +7,7 @@ them onto the sheet. The figures below are invented, in the shapes
 three real days had: every sales line adds up to the register's
 payment types plus the lottery paid out, to the cent.
 """
-from datetime import date, time
+from datetime import date, time, timedelta
 
 import pytest
 
@@ -127,13 +127,16 @@ def _store(slug):
 
 
 def _header(store_id, seq, *, day=DAY, begin=time(23, 59, 45)):
+    """A day report the way an 11:59 PM store sends it: BusinessDate is
+    the day BEFORE (the date the period began), and the books file it
+    under ``day``, the date that holds most of it."""
+    start = day - timedelta(days=1)
     return dict(
         store_id=store_id, source_file="report.xml",
         report_sequence_number=1, primary_report_period=2,
-        secondary_report_period=0, business_date=day,
-        begin_date=day, begin_time=begin,
-        end_date=date(day.year, day.month, day.day + 1),
-        end_time=time(23, 59, 18), detail_seq=seq,
+        secondary_report_period=0, business_date=start,
+        begin_date=start, begin_time=begin,
+        end_date=day, end_time=time(23, 59, 18), detail_seq=seq,
     )
 
 
@@ -402,13 +405,42 @@ def test_taxed_non_merchandise_is_refused_not_guessed():
 
 
 def test_the_period_is_the_registers_own_clock():
+    """An 11:59 PM store: the close that BEGAN on the 13th (its
+    BusinessDate) is almost all the 14th, so the books file it there
+    (owner, 2026-12-15)."""
     with db_session():
         sid = _store("rd-period")
         _setup_departments(sid)
         _seed_reports(sid)
         figures = register_day(db.session, sid, DAY)
-        assert figures.period_start.isoformat() == "2026-09-14T23:59:45"
-        assert figures.period_end.isoformat() == "2026-09-15T23:59:18"
+        assert figures.period_start.isoformat() == "2026-09-13T23:59:45"
+        assert figures.period_end.isoformat() == "2026-09-14T23:59:18"
+        assert figures.period_count == 1
+        # Nothing under the BusinessDate itself.
+        assert not register_day(db.session, sid, date(2026, 9, 13)).has_data
+
+
+def test_two_closes_on_one_day_are_added_and_counted():
+    """A skipped close then a close just after midnight can put two
+    register closes on one day: added together, and the page is told."""
+    with db_session():
+        sid = _store("rd-two")
+        _setup_departments(sid)
+        _seed_reports(sid, families=("TLM", "MCM", "MSM"))
+        # A second close that began just after midnight on DAY itself.
+        from api.Modules.PosImport.Models import PosTaxLevelMovement as Tlm
+        db.session.add(Tlm(
+            store_id=sid, source_file="second.xml", report_sequence_number=2,
+            primary_report_period=2, secondary_report_period=0,
+            business_date=DAY, begin_date=DAY, begin_time=time(0, 0, 13),
+            end_date=DAY, end_time=time(1, 0, 0), detail_seq=1,
+            tax_level_id="104", merchandise_code="0",
+            taxable_sales_amount_cents=1_000, tax_collected_amount_cents=0,
+        ))
+        db.session.commit()
+        figures = register_day(db.session, sid, DAY)
+        assert figures.period_count == 2
+        assert figures.values["non_taxable_sales"] == 4_000 + 1_000
 
 
 def test_other_days_and_other_stores_stay_out():

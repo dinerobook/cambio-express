@@ -128,14 +128,22 @@ def _family_of(filename: str) -> str:
     return prefix if prefix in FAMILIES.values() else ""
 
 
-def day_report_rows(db: Session, model: Any, store_id: int, day: date) -> list[Any]:
+def day_report_rows(
+    db: Session, model: Any, store_id: int, day: date, *,
+    by: str = "book_date",
+) -> list[Any]:
     """One family's rows from the business-day reports of ``day``, in
     report then file order. Shift and other periods are left out, so
-    nothing is read twice."""
+    nothing is read twice.
+
+    ``by`` is the date the day is read by: ``book_date`` (the books'
+    day, the date holding most of the period; the default) or
+    ``business_date`` (Passport's own, for the import page that shows
+    the register's reports as sent)."""
     return list(
         db.query(model)
         .filter_by(
-            store_id=store_id, business_date=day,
+            store_id=store_id, **{by: day},
             primary_report_period=DAY_REPORT_PERIOD,
         )
         .order_by(model.begin_date, model.begin_time, model.detail_seq)
@@ -207,6 +215,11 @@ def msm_roles(rows: list[Any]) -> list[str]:
     return roles
 
 
+# The import page shows the register's reports by Passport's own
+# BusinessDate, the way the files were sent.
+RAW = "business_date"
+
+
 def movement_day(db: Session, store_id: int, day: date) -> MovementDay:
     out = MovementDay(day=day)
     files = (
@@ -225,10 +238,11 @@ def movement_day(db: Session, store_id: int, day: date) -> MovementDay:
         for f in files
     ]
 
-    out.fuel = summarise_fuel(day_report_rows(db, PosFuelGradeMovement, store_id, day))
+    out.fuel = summarise_fuel(day_report_rows(
+        db, PosFuelGradeMovement, store_id, day, by=RAW))
 
     depts: dict[str, dict[str, Any]] = {}
-    for r in day_report_rows(db, PosMerchandiseCodeMovement, store_id, day):
+    for r in day_report_rows(db, PosMerchandiseCodeMovement, store_id, day, by=RAW):
         d = depts.setdefault(r.merchandise_code, {
             "merchandise_code": r.merchandise_code,
             "description": r.description,
@@ -247,7 +261,7 @@ def movement_day(db: Session, store_id: int, day: date) -> MovementDay:
     )
 
     levels: dict[str, dict[str, Any]] = {}
-    for r in day_report_rows(db, PosTaxLevelMovement, store_id, day):
+    for r in day_report_rows(db, PosTaxLevelMovement, store_id, day, by=RAW):
         lv = levels.setdefault(r.tax_level_id, {
             "tax_level_id": r.tax_level_id,
             "taxable_sales_amount_cents": 0,
@@ -262,7 +276,7 @@ def movement_day(db: Session, store_id: int, day: date) -> MovementDay:
             lv[k] += int(getattr(r, k) or 0)
     out.tax_levels = sorted(levels.values(), key=lambda lv: lv["tax_level_id"])
 
-    misc = day_report_rows(db, PosMiscSummaryMovement, store_id, day)
+    misc = day_report_rows(db, PosMiscSummaryMovement, store_id, day, by=RAW)
     out.misc = [
         {
             "summary_code": r.summary_code,
@@ -277,7 +291,7 @@ def movement_day(db: Session, store_id: int, day: date) -> MovementDay:
         for r, role in zip(misc, msm_roles(misc))
     ]
 
-    items = day_report_rows(db, PosItemSalesMovement, store_id, day)
+    items = day_report_rows(db, PosItemSalesMovement, store_id, day, by=RAW)
     out.item_rows = len(items)
     out.item_quantity = round(sum(float(r.sales_quantity or 0) for r in items), 3)
     out.item_amount_cents = sum(int(r.sales_amount_cents or 0) for r in items)

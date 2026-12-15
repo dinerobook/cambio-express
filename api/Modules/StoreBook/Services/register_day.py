@@ -164,6 +164,9 @@ class RegisterDay:
     # The sheet keeps the tax report's split; the day page shows these
     # beside it on a button.
     department_split: dict[str, int] = field(default_factory=dict)
+    # How many register closes (day periods) are filed under this day;
+    # more than one is added together and flagged on the page.
+    period_count: int = 0
 
 
 def register_day_enabled(db: Session, store_id: int) -> bool:
@@ -281,13 +284,22 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
         return out
     out.has_data = True
     out.period_start, out.period_end = _period([*tlm, *mcm, *msm, *fgm])
+    reports = [*tlm, *mcm, *msm, *fgm]
+    # The files these rows came from (the day is the books' day, which
+    # need not be the files' BusinessDate).
     out.received_at = (
         db.query(func.max(PosJournalFile.received_at))
-        .filter_by(
-            store_id=store_id, business_date=day, event_kind=MOVEMENT_KIND,
+        .filter(
+            PosJournalFile.store_id == store_id,
+            PosJournalFile.event_kind == MOVEMENT_KIND,
+            PosJournalFile.filename.in_({str(r.source_file) for r in reports}),
         )
         .scalar()
     )
+    # More than one register close filed under this day (a skipped
+    # close, then two in one day): their figures are added together
+    # and the page says so.
+    out.period_count = len({(r.begin_date, r.begin_time) for r in reports})
     if not (tlm and mcm and msm):
         out.problem = PROBLEM_WAITING
         return out

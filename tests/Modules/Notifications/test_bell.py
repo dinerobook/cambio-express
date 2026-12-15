@@ -633,9 +633,9 @@ def _sold_under(store_id, code, *, day, cents=1_000, seq=1, name="X"):
         db.session.add(PosMerchandiseCodeMovement(
             store_id=store_id, source_file="report.xml",
             report_sequence_number=1, primary_report_period=2,
-            secondary_report_period=0, business_date=day,
-            begin_date=day, begin_time=_time(23, 59, 45),
-            end_date=day + timedelta(days=1), end_time=_time(23, 59, 18),
+            secondary_report_period=0, business_date=day - timedelta(days=1),
+            begin_date=day - timedelta(days=1), begin_time=_time(23, 59, 45),
+            end_date=day, end_time=_time(23, 59, 18),
             detail_seq=seq, merchandise_code=code, description=name,
             sales_amount_cents=cents, sales_quantity=1.0, transaction_count=1,
         ))
@@ -770,9 +770,9 @@ def _paid_under(store_id, code, *, day, cents=1_000, seq=1):
         db.session.add(PosMiscSummaryMovement(
             store_id=store_id, source_file="msm.xml",
             report_sequence_number=1, primary_report_period=2,
-            secondary_report_period=0, business_date=day,
-            begin_date=day, begin_time=_time(23, 59, 45),
-            end_date=day + timedelta(days=1), end_time=_time(23, 59, 18),
+            secondary_report_period=0, business_date=day - timedelta(days=1),
+            begin_date=day - timedelta(days=1), begin_time=_time(23, 59, 45),
+            end_date=day, end_time=_time(23, 59, 18),
             detail_seq=seq, summary_code="sales", summary_sub_code="MOP",
             summary_sub_code_modifier=code, summary_amount_cents=cents,
         ))

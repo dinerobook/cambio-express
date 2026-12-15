@@ -75,7 +75,7 @@ def _seen(db: Session, store_id: int) -> dict[str, tuple[date, int]]:
     q = (
         db.query(
             PosMiscSummaryMovement.summary_sub_code_modifier,
-            PosMiscSummaryMovement.business_date,
+            PosMiscSummaryMovement.book_date,
             func.sum(PosMiscSummaryMovement.summary_amount_cents),
         )
         .filter(
@@ -86,7 +86,7 @@ def _seen(db: Session, store_id: int) -> dict[str, tuple[date, int]]:
         )
         .group_by(
             PosMiscSummaryMovement.summary_sub_code_modifier,
-            PosMiscSummaryMovement.business_date,
+            PosMiscSummaryMovement.book_date,
         )
     )
     out: dict[str, tuple[date, int]] = {}
@@ -136,11 +136,11 @@ def unplaced_summary(
     saved = set(saved_places(db, store_id))
     first: dict[str, date] = {}
     q = _mop_rows(db, store_id).filter(
-        PosMiscSummaryMovement.business_date >= today - timedelta(days=LOOK_BACK_DAYS),
+        PosMiscSummaryMovement.book_date >= today - timedelta(days=LOOK_BACK_DAYS),
         PosMiscSummaryMovement.summary_amount_cents != 0,
     ).with_entities(
         PosMiscSummaryMovement.summary_sub_code_modifier,
-        func.min(PosMiscSummaryMovement.business_date),
+        func.min(PosMiscSummaryMovement.book_date),
     ).group_by(PosMiscSummaryMovement.summary_sub_code_modifier)
     for code, day in q:
         key = str(code or "").strip()

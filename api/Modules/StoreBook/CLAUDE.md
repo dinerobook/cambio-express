@@ -66,6 +66,19 @@ since nobody can count a drawer any more.
 flag `register_day_book`, off by default. Read the module's docstring
 before changing it; the short version:
 
+- **Which day a register close belongs to** (owner, 2026-12-15).
+  Passport's BusinessDate is the date a period BEGAN, so an 11:59 PM
+  store files almost all of the 6th under the 5th, and a skipped close
+  can put two different days under one BusinessDate. Every movement
+  row carries `book_date` (`PosImport.Models.book_date_for`: the date
+  of the period's midpoint; BusinessDate when there is no real end),
+  set on insert, backfilled by migration `d3a7f1c9b2e4`. The Daily
+  book, the Fuel book, the chart of accounts' last close and the
+  payment / department bells read by `book_date`
+  (`day_report_rows(..., by="book_date")`, the default). PosImport's
+  own import page and the ticket (PJR) pages keep Passport's
+  BusinessDate. Two closes on one book day are added together and the
+  day page says so (`period_count`). Shift reports are not read.
 - `register_day()` only reads PosImport's movement tables (the
   business-day reports) and the store's departments. `GET
   /storebook/{day}` reports it as `register_day` and writes nothing.

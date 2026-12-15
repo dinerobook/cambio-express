@@ -3174,6 +3174,7 @@ export const es: Record<MessageKey, string> = {
   "sbDay.reg.differs": "Distinto de la caja.",
   "sbDay.reg.use": "Usar",
   "sbDay.reg.title": "Cierre del día de la caja",
+  "sbDay.reg.twoCloses": "{count} cierres de la caja caen en este día (se saltó un cierre), así que sus cifras se suman. Revíselas contra la caja.",
   "sbDay.reg.period": "{from} a {to}",
   "sbDay.reg.none": "La caja aún no ha enviado el cierre de este día.",
   "sbDay.reg.waiting": "El cierre del día de la caja aún está llegando. Faltan algunos de sus reportes.",

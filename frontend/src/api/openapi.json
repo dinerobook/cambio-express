@@ -24863,6 +24863,10 @@
             "title": "Pending",
             "type": "boolean"
           },
+          "period_count": {
+            "title": "Period Count",
+            "type": "integer"
+          },
           "period_end": {
             "anyOf": [
               {
@@ -24930,7 +24934,8 @@
           "unmapped",
           "unplaced",
           "lines",
-          "department_split"
+          "department_split",
+          "period_count"
         ],
         "title": "StoreBookRegisterDay",
         "type": "object"

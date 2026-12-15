@@ -18344,6 +18344,8 @@ export interface components {
             lines: string[];
             /** Pending */
             pending: boolean;
+            /** Period Count */
+            period_count: number;
             /** Period End */
             period_end: string | null;
             /** Period Start */

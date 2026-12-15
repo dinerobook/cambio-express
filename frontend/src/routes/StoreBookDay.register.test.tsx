@@ -73,6 +73,7 @@ const REGISTER = {
   has_data: true, ready: true, pending: false, problem: "",
   period_start: "2026-09-15T04:59:45", period_end: "2026-09-16T04:59:18",
   received_at: "2026-09-16T05:01:00", unmapped: [], unplaced: [],
+  department_split: {}, period_count: 1,
   lines: [
     "lottery_sales", "lotto_sales", "money_order", "money_order_fee",
     "check_fees", "cards", "fuel_amount",
@@ -463,6 +464,24 @@ describe("Store daily book: department sums beside Taxable and Non tax", () => {
     renderPage();
     await screen.findByLabelText("Taxable");
     expect(screen.queryByRole("button", { name: "Show department sums" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Store daily book: two register closes on one day", () => {
+  it("says the closes were added together", async () => {
+    fetchDay.mockResolvedValue(sheet({
+      values: FROM_REGISTER, originals: FROM_REGISTER,
+      register_day: { ...REGISTER, period_count: 2 },
+    }));
+    renderPage();
+    expect(await screen.findByText(/2 register closes fall on this day/)).toBeInTheDocument();
+  });
+
+  it("says nothing for one close", async () => {
+    fetchDay.mockResolvedValue(TAKEN);
+    renderPage();
+    await screen.findByLabelText("Cards");
+    expect(screen.queryByText(/register closes fall on this day/)).not.toBeInTheDocument();
   });
 });
 
