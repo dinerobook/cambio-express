@@ -27,7 +27,7 @@ from api.Modules.Batches.Requests.ach import (
     AchPullsResponse, AchRunResponse, AchSchedule, AchScheduleRequest,
     AchScheduleResponse, AchSetupResponse,
 )
-from api.Modules.Batches.Services import ach_auto
+from api.Modules.Batches.Services import ach_auto, ach_calendar
 from api.Modules.Batches.Services.ach_auto import AchError, PullView
 
 router = APIRouter()
@@ -236,7 +236,9 @@ def pull_route(
     except AchError as exc:
         raise _fail(exc)
     from api.Modules.BankSync.Services.categorize import bank_date_for
-    parts = ach_auto.parse_parts(ach_auto.find_schedule(db, sid, schedule_id).parts)
+    sched = ach_auto.find_schedule(db, sid, schedule_id)
+    parts = ach_auto.parse_parts(sched.parts)
+    _bank_day, first, last = ach_calendar.bank_window(day)
     return AchPullDetailResponse(
         pull=_pull(view),
         days=[
@@ -254,6 +256,10 @@ def pull_route(
                        description=c.description or "")
             for c in cands
         ],
+        reason=ach_auto.explain(view),  # type: ignore[arg-type]
+        words=ach_auto.bank_words(sched),
+        window_first=first.isoformat(),
+        window_last=last.isoformat(),
     )
 
 

@@ -15,6 +15,7 @@ import styles from "./AchAutoReconcile.module.css";
 const PILL_KEYS: Partial<Record<AchDayState["status"], MessageKey>> = {
   reconciled: "ach.pillInBank",
   accepted: "ach.pillInBank",
+  by_hand: "ach.pillInBank",
   review: "ach.pillReview",
   changed: "ach.pillChanged",
   not_seen: "ach.pillNotSeen",

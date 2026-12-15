@@ -86,6 +86,10 @@ const DETAIL = {
     { id: 71, date: "2026-12-14", amount: 1000, description: "INTERMEX ACH" },
     { id: 72, date: "2026-12-15", amount: 990, description: "INTERMEX ACH 2" },
   ],
+  reason: "two_rows" as const,
+  words: ["intermex"],
+  window_first: "2026-12-11",
+  window_last: "2026-12-15",
 };
 
 function renderIt() {
@@ -228,6 +232,55 @@ describe("AchAutoReconcile", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
     expect(await screen.findByText("Pull accepted. Bank lines with INTMXUSA now count as Intermex."))
       .toBeInTheDocument();
+  });
+
+  it("says why a pull is not reconciled", async () => {
+    renderIt();
+    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    expect(within(screen.getByRole("dialog"))
+      .getByText("More than one bank debit is exactly this amount. Pick the right one below and Accept."))
+      .toBeInTheDocument();
+  });
+
+  it("fixes the bank words in the popup and checks again", async () => {
+    useAchPull.mockReturnValue({ data: { ...DETAIL, reason: "no_words" }, isLoading: false });
+    renderIt();
+    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/No bank debit from .* has INTERMEX/)).toBeInTheDocument();
+    const save = within(dialog).getByRole("button", { name: "Save and check again" });
+    expect(save).toBeDisabled();
+    const box = within(dialog).getByLabelText(/^Words on the bank line/);
+    await userEvent.clear(box);
+    await userEvent.type(box, "INTERMEX, INTMX");
+    await userEvent.click(save);
+    await waitFor(() => expect(runAch).toHaveBeenCalled());
+    expect(saveAchSchedule).toHaveBeenCalledWith(5, expect.objectContaining({
+      bank_words: "INTERMEX, INTMX", company: "Intermex", pull_days: "000--00",
+    }));
+  });
+
+  it("starts a new company four weeks back", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-15T18:00:00Z"));
+    try {
+      renderIt();
+      await userEvent.click(screen.getByRole("button", { name: "Add a company" }));
+      await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(saveAchSchedule).toHaveBeenCalled());
+      expect(saveAchSchedule.mock.calls[0][1].starts_on).toBe("2026-11-17");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows a pull a typed batch covers as done", () => {
+    useAchPulls.mockReturnValue({
+      data: { enabled: true, pulls: [pull({ status: "by_hand", bank_amount: 1000 })], to_review: 0 },
+      isLoading: false,
+    });
+    renderIt();
+    expect(screen.getByText("Typed batch")).toBeInTheDocument();
   });
 
   it("unmatches a reconciled pull after the confirm", async () => {

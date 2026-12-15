@@ -153,6 +153,7 @@ export const ACH_STATUS_TONES: Record<AchStatus, PillTone> = {
   changed: "warning",
   not_seen: "negative",
   waiting: "neutral",
+  by_hand: "accent",
 };
 
 const ACH_STATUS_KEYS: Record<AchStatus, MessageKey> = {
@@ -162,6 +163,7 @@ const ACH_STATUS_KEYS: Record<AchStatus, MessageKey> = {
   changed: "ach.statusChanged",
   not_seen: "ach.statusNotSeen",
   waiting: "ach.statusWaiting",
+  by_hand: "ach.statusByHand",
 };
 
 export function achStatusLabel(status: AchStatus): string {

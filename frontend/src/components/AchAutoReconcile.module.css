@@ -99,3 +99,16 @@
   margin-left: 0.4rem;
   vertical-align: middle;
 }
+
+.wordsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.wordsRow > :first-child {
+  flex: 1 1 16rem;
+  min-width: 0;
+}

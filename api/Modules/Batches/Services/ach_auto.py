@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Iterable
 
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from api.Core.Clock import store_local_today, utc_now
@@ -52,6 +52,9 @@ STORED_STATES = (RECONCILED, ACCEPTED, REVIEW)
 WAITING = "waiting"
 NOT_SEEN = "not_seen"
 CHANGED = "changed"
+# A batch someone typed on the ACH batches page already covers this
+# pull's bank day: it is left alone, never matched a second time.
+BY_HAND = "by_hand"
 
 # How far back the matcher looks on each run, and how far the
 # Expected pulls list reaches.
@@ -236,6 +239,27 @@ def expected_cents(figs: list[DayFigures], parts: list[str]) -> int:
 
 
 # ── Bank rows ──────────────────────────────────────────────
+
+
+def hand_batch(
+    db: Session, sched: ACHSchedule, first: date, last: date,
+) -> ACHBatch | None:
+    """A batch a person typed for this company (not one auto-reconcile
+    made) dated inside the pull's bank window. Only for the transfers
+    pull: a typed batch does not say which stream it is."""
+    if sched.stream != TRANSFERS:
+        return None
+    auto = db.query(ACHPull.batch_id).filter(
+        ACHPull.store_id == sched.store_id, ACHPull.batch_id.isnot(None))
+    return (
+        db.query(ACHBatch)
+          .filter(ACHBatch.store_id == sched.store_id,
+                  func.lower(ACHBatch.company) == (sched.company or "").strip().lower(),
+                  ACHBatch.ach_date >= first, ACHBatch.ach_date <= last,
+                  ACHBatch.id.notin_(auto))
+          .order_by(ACHBatch.ach_date, ACHBatch.id)
+          .first()
+    )
 
 
 def _taken_bank_ids(db: Session, store_id: int) -> set[int]:
@@ -485,6 +509,8 @@ def run_store(db: Session, store_id: int, today: date | None = None) -> RunResul
             pull = existing.get(((s.company or "").lower(), s.stream, p))
             if pull is not None and pull.bank_transaction_id is not None:
                 continue
+            if pull is None and hand_batch(db, s, first, last) is not None:
+                continue
             days = cal.covered_days(s.pull_days, p, s.starts_on)
             expected = expected_cents(day_figures(db, store_id, s.company, days), parts)
             if expected <= 0:
@@ -635,8 +661,45 @@ def _view(
         return view
     if expected <= 0:
         return None
+    typed = hand_batch(db, sched, _first, last)
+    if typed is not None:
+        view.status = BY_HAND
+        view.bank_amount_cents = int(typed.ach_amount_cents or 0)
+        view.bank_date = typed.ach_date
+        view.bank_description = str(typed.batch_ref or "")
+        return view
     view.status = NOT_SEEN if today > last else WAITING
     return view
+
+
+# Why a pull is not reconciled, for the pull popup: the store reads
+# it and fixes it there, never asking us.
+REASON_NOT_DUE = "not_due"          # the bank's window is still open
+REASON_NO_BOOK = "no_book"          # a covered sales day has no daily book
+REASON_NO_WORDS = "no_words"        # no debit carries the bank words
+REASON_AMOUNT_OFF = "amount_off"    # the debit found differs from the book
+REASON_TWO_ROWS = "two_rows"        # several debits are exactly the pull
+REASON_CHANGED = "changed"          # the book changed after reconciling
+REASON_BY_HAND = "by_hand"          # a typed batch already covers it
+
+
+def explain(view: PullView) -> str:
+    """The one reason that best tells a person what to do next, or ""
+    when the pull is reconciled or accepted."""
+    if view.status in (RECONCILED, ACCEPTED):
+        return ""
+    if view.status == BY_HAND:
+        return REASON_BY_HAND
+    if view.status == CHANGED:
+        return REASON_CHANGED
+    if any(not f.has_book for f in view.figures):
+        return REASON_NO_BOOK
+    if view.status == WAITING:
+        return REASON_NOT_DUE
+    if view.status == REVIEW:
+        has_row = view.pull is not None and view.pull.bank_transaction_id
+        return REASON_AMOUNT_OFF if has_row else REASON_TWO_ROWS
+    return REASON_NO_WORDS
 
 
 def list_pulls(db: Session, store_id: int, today: date | None = None) -> list[PullView]:
