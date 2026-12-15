@@ -83,6 +83,13 @@ def test_every_field_belongs_to_exactly_one_column():
     }
 
 
+def test_the_columns_are_called_in_and_out():
+    """Owner, 2026-12-15: named like Modisoft; the keys stay."""
+    labels = {c["column"]: c["label"] for c in FIELD_GROUPS}
+    assert labels["sales"] == "In"
+    assert labels["tenders"] == "Out"
+
+
 # ── The balance ─────────────────────────────────────────────
 
 

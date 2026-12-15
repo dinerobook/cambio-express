@@ -41,7 +41,7 @@ vi.mock("../api/storebook", async (importOriginal) => ({
 
 const LAYOUT = [
   {
-    column: "sales", label: "Sales",
+    column: "sales", label: "In",
     sections: [
       { key: "sales", label: "Sales", fields: [
         { key: "taxable_sales", label: "Taxable" },
@@ -59,7 +59,7 @@ const LAYOUT = [
     ],
   },
   {
-    column: "tenders", label: "Tenders",
+    column: "tenders", label: "Out",
     sections: [
       { key: "lotto_po", label: "Lotto PO", fields: [
         { key: "lotto_paid_out", label: "Lotto / lottery PO" },
