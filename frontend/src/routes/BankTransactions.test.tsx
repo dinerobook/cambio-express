@@ -162,9 +162,9 @@ describe("BankTransactions tabs", () => {
   it("opens on To reconcile, with each tab's count", () => {
     renderPage();
     expect(last()).toMatchObject({ tab: "to_reconcile" });
-    expect(screen.getByRole("tab", { name: "To reconcile (4)" }))
+    expect(screen.getByRole("tab", { name: "To review (4)" }))
       .toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Reconciled (12)" }))
+    expect(screen.getByRole("tab", { name: "Done (12)" }))
       .toHaveAttribute("aria-selected", "false");
     expect(screen.getByRole("tab", { name: "All" })).toBeInTheDocument();
   });
@@ -172,13 +172,13 @@ describe("BankTransactions tabs", () => {
   it("Reconciled and All change the list and come back to page 1", async () => {
     const user = userEvent.setup();
     renderPage("/?page=2");
-    await user.click(screen.getByRole("tab", { name: "Reconciled (12)" }));
+    await user.click(screen.getByRole("tab", { name: "Done (12)" }));
     await waitFor(() => expect(last()).toMatchObject({ tab: "reconciled", page: 1 }));
-    expect(screen.getByRole("tab", { name: "Reconciled (12)" }))
+    expect(screen.getByRole("tab", { name: "Done (12)" }))
       .toHaveAttribute("aria-selected", "true");
     await user.click(screen.getByRole("tab", { name: "All" }));
     await waitFor(() => expect(last()).toMatchObject({ tab: "" }));
-    await user.click(screen.getByRole("tab", { name: "To reconcile (4)" }));
+    await user.click(screen.getByRole("tab", { name: "To review (4)" }));
     await waitFor(() => expect(last()).toMatchObject({ tab: "to_reconcile" }));
   });
 
@@ -192,7 +192,7 @@ describe("BankTransactions tabs", () => {
   it("shows a dash, not a wrong count, while the list loads", () => {
     useBankTransactions.mockReturnValue({ ...EMPTY, data: undefined, isLoading: true });
     renderPage();
-    expect(screen.getByRole("tab", { name: "To reconcile (—)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "To review (—)" })).toBeInTheDocument();
   });
 
   it("no longer carries the old Uncategorized only box", () => {
@@ -203,8 +203,8 @@ describe("BankTransactions tabs", () => {
   it("reads in Spanish", () => {
     setLanguage("es");
     renderPage();
-    expect(screen.getByRole("tab", { name: "Por conciliar (4)" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Conciliados (12)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Por revisar (4)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Listos (12)" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Todos" })).toBeInTheDocument();
   });
 });
@@ -229,7 +229,7 @@ describe("BankTransactions in Spanish", () => {
   it("the filters, columns and row controls read in Spanish", () => {
     setLanguage("es");
     renderPage();
-    expect(screen.getByRole("heading", { name: "Movimientos bancarios" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Conciliar" })).toBeInTheDocument();
     expect(screen.getByText("1 movimientos · 1 sin categoría")).toBeInTheDocument();
     for (const name of ["Fecha", "Descripción", "Cuenta", "Categoría", "Monto"]) {
       expect(screen.getByRole("columnheader", { name: new RegExp(name) })).toBeInTheDocument();
@@ -311,16 +311,6 @@ describe("BankTransactions as Reconcile", () => {
     expect(screen.queryByLabelText("Search")).not.toBeInTheDocument();
     expect(screen.queryByText("INTERMEX ACH")).not.toBeInTheDocument();
     expect(last()).toMatchObject({ tab: "to_reconcile" });
-  });
-
-  it("stays Bank transactions with the switch off", () => {
-    useBankTransactions.mockReturnValue({
-      ...EMPTY, data: { ...EMPTY.data, rows: [row], total: 1, one_place: false },
-    });
-    renderPage();
-    expect(screen.getByRole("heading", { name: "Bank transactions" })).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: /Expected/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("columnheader", { name: /What it is/ })).not.toBeInTheDocument();
   });
 
   it("reads in Spanish", () => {

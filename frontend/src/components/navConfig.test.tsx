@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import {
-  CHECK_DESK_FLAG, CHECK_HOME, RECONCILE_FLAG, filterNavForRole, navTrail, sectionSlug, SUPPORT_LINK,
+  CHECK_DESK_FLAG, CHECK_HOME, filterNavForRole, navTrail, sectionSlug, SUPPORT_LINK,
 } from "./navConfig";
 import { canAccessWith } from "../lib/access";
 import { TEST_ADMIN } from "../test/setup";
@@ -490,18 +490,11 @@ describe("Chart of accounts in the sidebar", () => {
   });
 });
 
-describe("Bank transactions is called Reconcile with the store's switch", () => {
-  const label = (features?: string[]) =>
-    filterNavForRole("admin", ["bank_sync.read"], features)
+describe("Reconcile in the sidebar", () => {
+  it("is Reconcile for every store, with no switch", () => {
+    const label = filterNavForRole("admin", ["bank_sync.read"], [])
       .flatMap((g) => g.items)
       .find((i) => i.to === "/bank-transactions")?.label;
-
-  it("keeps its name without the switch", () => {
-    expect(label([])).toBe("Bank transactions");
-    expect(label(undefined)).toBe("Bank transactions");
-  });
-
-  it("is Reconcile while reconcile_one_place is on", () => {
-    expect(label([RECONCILE_FLAG])).toBe("Reconcile");
+    expect(label).toBe("Reconcile");
   });
 });

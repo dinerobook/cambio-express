@@ -29,9 +29,6 @@ export interface NavItem {
    *  them and the sidebar marks it open there (its page's other
    *  tabs, e.g. Store settings → Billing). */
   also?: string[];
-  /** Another name while an opt-in flag is on for the store (Bank
-   *  transactions is called Reconcile with `reconcile_one_place`). */
-  labelWith?: { flag: string; label: string };
 }
 
 export interface NavGroup {

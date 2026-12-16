@@ -19,6 +19,7 @@ from tests.conftest import login_admin, login_superadmin
 PERMANENT = (
     "bank_matching", "notification_bell", "pl_transactions",
     "ach_auto_reconcile", "transfer_receipt", "module_check_cashing",
+    "reconcile_one_place",
 )
 
 
@@ -70,7 +71,7 @@ def test_not_in_the_registry():
 def test_the_switches_that_stay_still_switch(test_store_id):
     from api.Modules.Billing.Services.feature_flags import opt_in_flag_enabled
     from api.Modules.Billing.Models import StoreFeatureOverride
-    for key in ("reconcile_one_place", "check_desk", "fuel_book", "register_day_book"):
+    for key in ("check_desk", "fuel_book", "register_day_book"):
         with db_session():
             assert opt_in_flag_enabled(db.session, test_store_id, key) is False
             db.session.add(StoreFeatureOverride(store_id=test_store_id, flag_key=key, enabled=True))
@@ -84,7 +85,7 @@ def test_off_the_superadmin_store_page_even_with_stored_rows(client, sa, test_st
     assert resp.status_code == 200, resp.text
     keys = {r["key"] for r in resp.json()["rows"]}
     assert not keys & set(PERMANENT)
-    assert "reconcile_one_place" in keys and "check_desk" in keys
+    assert "bank_sync" in keys and "check_desk" in keys
 
 
 @pytest.mark.parametrize("key", PERMANENT)

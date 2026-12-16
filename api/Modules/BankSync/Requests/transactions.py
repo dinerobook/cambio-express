@@ -70,8 +70,7 @@ class BankTransactionRow(BaseModel):
     matched_entries: list[MatchedEntry] = Field(default_factory=list)
     suggestion_count: int = 0
     dismissed_at: str = ""
-    # The row's one answer from the reconcile engine (only with the
-    # store's `reconcile_one_place` on; "" otherwise, INVARIANTS "One
+    # The row's one answer from the reconcile engine (INVARIANTS "One
     # engine"): on_books | ach | pl_line | tag | dismissed | void |
     # to_review; and for to_review, why: ach_amount_off | entries_fit
     # | not_on_books | no_rule.
@@ -101,9 +100,9 @@ class BankTransactionListResponse(BaseModel):
     # zero when the switch is off).
     matching_enabled: bool = False
     books_counts: "BooksCounts | None" = None
-    # The store's `reconcile_one_place` switch: the page is Reconcile,
-    # with an Expected tab holding `expected_count` items (BankSync
-    # INVARIANTS "One engine"). False / 0 with it off.
+    # Reconcile in one place (permanent, so always True): the page has
+    # an Expected tab holding `expected_count` items (BankSync
+    # INVARIANTS "One engine").
     one_place: bool = False
     expected_count: int = 0
 

@@ -9,7 +9,7 @@ ACH pull onto the daily book before the ACH matcher ever saw it, and
 "Match now" on the Bank page and "Check now" on ACH batches each ran
 only their own part.
 
-With the store's opt-in ``reconcile_one_place`` switch on, the bank
+For every store (``reconcile_one_place`` is permanent), the bank
 sync, "Match now" and "Check now" all call ``run`` and it goes:
 
 1. **A person's answer stands.** Nothing below touches a row a person

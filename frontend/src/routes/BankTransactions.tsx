@@ -36,8 +36,8 @@ import styles from "./BankTransactions.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { AnswerCell, ExpectedTable, RowPanel } from "../components/ReconcileParts";
 import { answerCsv } from "../lib/reconcile";
-import { BooksCell, BooksSummary, PossibleDoublesCard } from "./BankMatching";
-import { booksStatusLabel, canDismissRow } from "../lib/bankMatching";
+import { BooksSummary, PossibleDoublesCard } from "./BankMatching";
+import { canDismissRow } from "../lib/bankMatching";
 import { t as translate, tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
@@ -67,18 +67,11 @@ import { navWord } from "../i18n/navWords";
 // (matched / added from bank), needs a person (check match), or is
 // not on the books yet; admins can dismiss rows already handled.
 
-/** The page's tabs, in order. The URL keeps "" for the default tab
- *  so a plain link (the bell's) opens To reconcile. */
-const RECONCILE_TABS = [
-  { slug: "", label: "bankTxn.tabToReconcile", count: "to_reconcile_count" },
-  { slug: "reconciled", label: "bankTxn.tabReconciled", count: "reconciled_count" },
-  { slug: "all", label: "bankTxn.tabAll", count: null },
-] as const;
-
-/** With the store's `reconcile_one_place` on, the page is Reconcile:
- *  the same two lists named To review / Done, plus Expected (on the
- *  books, not in the bank yet; BankSync INVARIANTS "One engine"). */
-const ONE_PLACE_TABS = [
+/** The page's tabs, in order (Reconcile, one place for every store,
+ *  owner 2026-12-16; BankSync INVARIANTS "One engine"). The URL keeps
+ *  "" for the default tab so a plain link (the bell's) opens To
+ *  review. Expected: on the books, not in the bank yet. */
+const TABS = [
   { slug: "", label: "reconcile.tabToReview", count: "to_reconcile_count" },
   { slug: "reconciled", label: "reconcile.tabDone", count: "reconciled_count" },
   { slug: "expected", label: "reconcile.tabExpected", count: "expected_count" },
@@ -128,16 +121,13 @@ export default function BankTransactions() {
 
   const txns = useBankTransactions(filters);
   const matching = Boolean(txns.data?.matching_enabled);
-  const onePlace = Boolean(txns.data?.one_place);
-  const tabs = onePlace ? ONE_PLACE_TABS : RECONCILE_TABS;
-  const showExpected = onePlace && params.tab === "expected";
-  const pageTitle = onePlace ? navWord("Reconcile") : navWord("Bank transactions");
+  const showExpected = params.tab === "expected";
   const [ticked, setTicked] = useState<number[]>([]);
 
   if (identity?.store_id == null) {
     return (
       <PageShell>
-        <PageHeader title={navWord("Bank transactions")} />
+        <PageHeader title={navWord("Reconcile")} />
         <Empty>{t("bankTxn.signInAdmin")}</Empty>
       </PageShell>
     );
@@ -151,7 +141,7 @@ export default function BankTransactions() {
       <PageCrumbs />
 
       <PageHeader
-        title={pageTitle}
+        title={navWord("Reconcile")}
         subtitle={
           txns.data
             ? t("bankTxn.subtitle", {
@@ -257,7 +247,7 @@ export default function BankTransactions() {
         )}
 
         <TabsBar>
-          {tabs.map((tab) => (
+          {TABS.map((tab) => (
             <TabsButton
               key={tab.slug}
               active={params.tab === tab.slug}
@@ -287,7 +277,6 @@ export default function BankTransactions() {
           rows={txns.data?.rows}
           groups={groups}
           matching={matching}
-          onePlace={onePlace}
           ticked={ticked}
           onTick={(id, on) =>
             setTicked((t) => (on ? [...t, id] : t.filter((x) => x !== id)))}
@@ -327,15 +316,12 @@ export default function BankTransactions() {
 }
 
 function TxnTable({
-  rows, groups, matching, onePlace, ticked, onTick, onMakeRule, ...table
+  rows, groups, matching, ticked, onTick, onMakeRule, ...table
 }: {
   rows: BankTransactionRow[] | undefined;
   groups: BankCategoryGroup[] | undefined;
   /** The store has bank matching on: show the Daily book column. */
   matching: boolean;
-  /** Reconcile in one place: "What it is" instead of the Daily book
-   *  column, and each row opens to its panel. */
-  onePlace: boolean;
   ticked: number[];
   onTick: (id: number, on: boolean) => void;
   onMakeRule: (row: BankTransactionRow) => void;
@@ -365,15 +351,13 @@ function TxnTable({
         />
       ) : null,
     }] : [];
-    const booksColumn: DataColumn<BankTransactionRow>[] = onePlace ? [{
+    // "What it is": the server's one answer per row; the daily book
+    // match sits in the panel the row opens to.
+    const booksColumn: DataColumn<BankTransactionRow>[] = [{
       key: "answer", header: t("reconcile.whatItIs"),
       render: (r) => <AnswerCell row={r} />,
       csv: (r) => answerCsv(r),
-    }] : matching ? [{
-      key: "books", header: t("bankTxn.dailyBook"),
-      render: (r) => <BooksCell row={r} />,
-      csv: (r) => booksStatusLabel(r.books_status),
-    }] : [];
+    }];
     return [
       ...tickColumn,
       {
@@ -422,7 +406,7 @@ function TxnTable({
     ];
   }, [
     qc, identity?.store_id, groups, labels, bookable, onMakeRule,
-    matching, onePlace, ticked, onTick, t,
+    matching, ticked, onTick, t,
   ]);
   return (
     <DataTable
@@ -430,10 +414,10 @@ function TxnTable({
       columns={columns}
       rows={rows}
       rowKey={(r) => r.id}
-      expandable={onePlace ? {
+      expandable={{
         label: (r) => t("reconcile.openRow", { desc: r.description || t("bankTxn.transaction") }),
         render: (r) => <RowPanel row={r} matching={matching} />,
-      } : undefined}
+      }}
       emptyTitle={t("bankTxn.empty")}
     />
   );

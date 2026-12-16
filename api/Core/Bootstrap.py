@@ -95,18 +95,6 @@ DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
     ("bank_sync", "Bank sync (Stripe)",
      "Enable the Pro-tier Stripe Financial Connections bank sync for stores.",
      True),
-    # Off until a store is switched on (owner, 2026-12-16): one
-    # reconcile engine for the bank feed. Every sync, "Match now" and
-    # "Check now" run the same fixed order (ACH pulls, bank rules,
-    # daily book match) and the bell counts each thing to do once.
-    # Resolved with ``opt_in_flag_enabled`` — never fails open.
-    # api/Modules/BankSync/INVARIANTS.md "One engine".
-    ("reconcile_one_place", "Reconcile in one place",
-     "Every bank check runs one order: money transfer ACH pulls "
-     "first, then bank rules, then the daily book match, so a rule "
-     "never books an ACH pull onto the daily book and every bank row "
-     "gets one answer. The bell counts each row to review once.",
-     False),
     # Off until a store is switched on (owner, 2026-11-09): the new
     # standalone check cashing module (customers, companies, fees),
     # owner's store first while it is built. Resolved with

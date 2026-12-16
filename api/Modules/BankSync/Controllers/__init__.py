@@ -329,8 +329,7 @@ def expected_route(
 ) -> ExpectedResponse:
     """What the books say should reach the bank and no bank row took
     yet: ACH pulls due, and deposits / cash drops from the daily book
-    (BankSync INVARIANTS "One engine"). Read only; with the store's
-    ``reconcile_one_place`` off, ``enabled: false`` and no rows."""
+    (BankSync INVARIANTS "One engine"). Read only."""
     require_permission(claims, "bank_sync", "read")
     sid = resolve_store_scope(claims)
     from api.Modules.BankSync.Services import engine

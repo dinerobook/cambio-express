@@ -276,7 +276,7 @@ def sync_bank_transactions(
     if account_ids is not None:
         accounts_q = accounts_q.filter(StripeBankAccount.id.in_(account_ids))
     accounts = accounts_q.all()
-    # The one reconcile engine (opt-in `reconcile_one_place`,
+    # The one reconcile engine (permanent `reconcile_one_place`,
     # INVARIANTS "One engine") runs the rules itself, after the ACH
     # pulls: rows are only collected here.
     from api.Modules.BankSync.Services import engine

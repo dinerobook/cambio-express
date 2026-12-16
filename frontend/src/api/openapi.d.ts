@@ -2065,8 +2065,7 @@ export interface paths {
          * Expected Route
          * @description What the books say should reach the bank and no bank row took
          *     yet: ACH pulls due, and deposits / cash drops from the daily book
-         *     (BankSync INVARIANTS "One engine"). Read only; with the store's
-         *     ``reconcile_one_place`` off, ``enabled: false`` and no rows.
+         *     (BankSync INVARIANTS "One engine"). Read only.
          */
         get: operations["expected_route_bank_reconcile_expected_get"];
         put?: never;

@@ -43,8 +43,6 @@ export const CHECK_DESK_FLAG = "check_desk";
 export const REGISTER_DAY_FLAG = "register_day_book";
 // The fuel book (opt-in per store while it is built).
 export const FUEL_FLAG = "fuel_book";
-/** One place to reconcile the bank (BankSync INVARIANTS "One engine"). */
-export const RECONCILE_FLAG = "reconcile_one_place";
 // The check cashing app's home: every page under it is that app.
 export const CHECK_HOME = "/check-cashing";
 
@@ -283,10 +281,8 @@ export const NAV: NavGroup[] = [
     icon: iconBank(),
     items: [
       { to: "/bank",               label: "Bank accounts",     roles: STORE_LOGIN_ROLES, icon: iconBank(),    desc: "Connect and reconcile accounts." },
-      { to: "/bank-transactions",  label: "Bank transactions", roles: STORE_LOGIN_ROLES, icon: iconBank(),    desc: "Categorize imported transactions.",
-        // One place to reconcile (owner, 2026-12-16): the same page,
-        // renamed while the store has the switch on.
-        labelWith: { flag: RECONCILE_FLAG, label: "Reconcile" } },
+      // One place to reconcile every bank row (owner, 2026-12-16).
+      { to: "/bank-transactions",  label: "Reconcile",         roles: STORE_LOGIN_ROLES, icon: iconBank(),    desc: "Categorize imported transactions." },
       { to: "/bank/rules",         label: "Bank rules",        roles: STORE_LOGIN_ROLES, icon: iconRules(),   desc: "Auto-categorize and book transactions." },
       { to: "/superadmin/billing", label: "Billing",           roles: ["superadmin", "staff"], alt: ["/superadmin/discounts"], icon: iconBank(), desc: "Subscriptions, trials, deletions and discounts." },
     ],
@@ -570,19 +566,8 @@ export function filterNavForRole(
     .filter((g) => !g.impersonation || impersonating)
     // An item whose page is closed to this person but one of whose
     // tabs is open points at that tab instead (`alt`).
-    .map((g) => ({
-      ...g,
-      items: g.items.map((i) => named(toOpenTab(i, identity), features)).filter(visible),
-    }))
+    .map((g) => ({ ...g, items: g.items.map((i) => toOpenTab(i, identity)).filter(visible) }))
     .filter((g) => g.items.length > 0 || linkVisible(g));
-}
-
-/** The item's name for this store: `labelWith` while its flag is on
- *  (only a store's own flags count; a superadmin outside a store sees
- *  the usual name). */
-function named(item: NavItem, features?: string[]): NavItem {
-  if (!item.labelWith || !features?.includes(item.labelWith.flag)) return item;
-  return { ...item, label: item.labelWith.label };
 }
 
 function toOpenTab(item: NavItem, identity: { role: string; permissions: string[] }): NavItem {

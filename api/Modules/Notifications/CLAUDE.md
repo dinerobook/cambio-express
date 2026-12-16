@@ -89,7 +89,7 @@ the store's ACH pulls a person must decide on, `review` (two bank
 rows fit, or the amount is off) and `not_seen` (the pull day has
 passed and no bank debit fits; overdue). One item, linking to ACH
 batches; needs `batches.update` and the `ach_auto_reconcile` flag
-(`api/Modules/Batches/CLAUDE.md`). With `reconcile_one_place` on, a
+(`api/Modules/Batches/CLAUDE.md`). A
 `review` pull whose bank row is on the bank item is left out (one
 thing to do, counted once; BankSync INVARIANTS "One engine").
 

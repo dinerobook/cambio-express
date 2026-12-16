@@ -379,14 +379,13 @@ def test_check_now_runs_the_rules_too(client, sid, admin):
     assert _pull_state(sid) == ("reconciled", tid)
 
 
-def test_check_now_runs_rules_only_with_the_engine_on(client, sid, admin):
+def test_check_now_runs_rules_with_no_switch_even_a_stored_off(client, sid, admin):
+    """One place is permanent: an old stored off is ignored."""
     _two_days(sid)
     _schedule(sid)
     tid = _txn(sid, _account(sid), -4_000, MON, desc="OFFICE DEPOT")
     _rule(sid, "OFFICE", "pl_other_taxes")
-    assert client.post("/api/v2/batches/ach/run", headers=admin).status_code == 200
-    assert _get(tid) == ("", None)
-    _switch(sid, "reconcile_one_place")
+    _switch(sid, "reconcile_one_place", on=False)
     assert client.post("/api/v2/batches/ach/run", headers=admin).status_code == 200
     assert _get(tid) == ("pl_other_taxes", None)
 
@@ -462,10 +461,11 @@ def test_an_ach_row_and_a_row_on_the_books(client, sid, admin):
     assert rows[booked]["answer"] == "on_books"
 
 
-def test_switch_off_rows_carry_no_answer(client, sid, admin):
+def test_every_row_carries_an_answer_with_no_switch(client, sid, admin):
+    _switch(sid, "reconcile_one_place", on=False)
     _txn(sid, _account(sid), -4_000, MON, desc="Z")
     for r in _rows(client, admin).values():
-        assert (r["answer"], r["review_reason"], r["ach_pull"]) == ("", "", None)
+        assert (r["answer"], r["review_reason"]) == ("to_review", "no_rule")
 
 
 def test_another_store_is_untouched(client, sid, admin):
@@ -504,12 +504,13 @@ def _line(store_id, day, kind, cents):
         return line.id
 
 
-def test_expected_is_off_with_the_switch_off(client, sid, admin, pinned_clock):
+def test_expected_is_on_with_no_switch(client, sid, admin, pinned_clock):
+    _switch(sid, "reconcile_one_place", on=False)
     resp = client.get(EXPECTED, headers=admin)
     assert resp.status_code == 200
-    assert resp.json() == {"enabled": False, "rows": []}
+    assert resp.json() == {"enabled": True, "rows": []}
     body = client.get(TXNS, headers=admin).json()
-    assert (body["one_place"], body["expected_count"]) == (False, 0)
+    assert (body["one_place"], body["expected_count"]) == (True, 0)
 
 
 def test_expected_lists_pulls_and_unmatched_deposits(client, sid, admin, pinned_clock):

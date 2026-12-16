@@ -15,11 +15,11 @@ switch; it does nothing for a store until a company has an ACH
 schedule. The `enabled: false` / 403 `ach_auto_off` paths for a store
 with it off are no longer reached.
 
-**One engine.** With the store's `reconcile_one_place` on, the sync
+**One engine.** For every store (`reconcile_one_place` is permanent), the sync
 and "Check now" run the matcher through BankSync's `engine.run`:
 pulls first, then the bank rules, then the daily book match, and a
 debit a rule would tag is never taken on amount alone (BankSync
-INVARIANTS "One engine"). Off, `run_store` / `run_after_sync` as below.
+INVARIANTS "One engine").
 
 **The daily book is never written.** Owner's hard rule: the daily
 book is read (`ach_auto.day_figures`, `msb_mt_summary` /
