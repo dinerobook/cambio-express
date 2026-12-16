@@ -157,6 +157,8 @@ Library-owned, not renamed: `alembic_version`, `casbin_rule`.
 | `retail_fuel_day` | `FuelDay` | `Fuel` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_fuel_day_line` | `FuelDayLine` | `Fuel` | store | `retail_fuel_day.id`, `retail_fuel_grade.id`, `tenancy_store.id` | — |
 | `retail_fuel_grade` | `FuelGrade` | `Fuel` | store | `tenancy_store.id`, `tenancy_user.id` | — |
+| `retail_fuel_invoice` | `FuelInvoice` | `Fuel` | store | `tenancy_store.id`, `tenancy_user.id` | — |
+| `retail_fuel_invoice_line` | `FuelInvoiceLine` | `Fuel` | store | `retail_fuel_grade.id`, `retail_fuel_invoice.id`, `tenancy_store.id` | — |
 | `retail_hourly_sale` | `HourlySale` | `DayClose` | store | `tenancy_store.id` | — |
 | `retail_lottery_day_count` | `LotteryDayCount` | `Lottery` | store | `retail_lottery_pack.id`, `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_lottery_day_sheet` | `LotteryDaySheet` | `Lottery` | store | `tenancy_store.id`, `tenancy_user.id` | — |

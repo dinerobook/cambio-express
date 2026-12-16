@@ -348,7 +348,11 @@ class LineFigures:
     amount_sold_cents: int | None = None       # typed
     sold_gallons: float = 0.0                  # what counts
     sold_amount_cents: int = 0
-    delivered_gallons: float | None = None
+    delivered_gallons: float | None = None     # typed
+    # What the day's fuel invoices delivered of this grade, and their
+    # cost per gallon (cents); None without an invoice.
+    invoice_gallons: float | None = None
+    invoice_cost_per_gallon_cents: int | None = None
     blend_out_gallons: float = 0.0
     opening_inches: float | None = None
     opening_gallons: float | None = None
@@ -404,6 +408,10 @@ def fuel_day(db: Session, store_id: int, day: date) -> DayFigures:
     start = day - timedelta(days=LOOKBACK_DAYS)
     typed = _lines_between(db, store_id, start, day)
     register = register_sales(db, store_id, start, day)
+    from api.Modules.Fuel.Services.invoices import (
+        cost_per_gallon_cents, deliveries,
+    )
+    invoiced = deliveries(db, store_id, start, day)
     blends = [g for g in grades if g.kind == BLEND]
 
     def sold(d: date, grade: FuelGrade) -> float:
@@ -420,8 +428,11 @@ def fuel_day(db: Session, store_id: int, day: date) -> DayFigures:
         )
 
     def delivered(d: date, grade: FuelGrade) -> float:
+        """A typed number, else what the day's invoices delivered."""
         line = typed.get(d, {}).get(int(grade.id))
-        return float(line.delivered_gallons or 0) if line is not None else 0.0
+        if line is not None and line.delivered_gallons is not None:
+            return float(line.delivered_gallons)
+        return invoiced.get(d, {}).get(int(grade.id), (0.0, 0))[0]
 
     today_typed = typed.get(day, {})
     today_register = register.get(day, {})
@@ -443,6 +454,10 @@ def fuel_day(db: Session, store_id: int, day: date) -> DayFigures:
             fig.delivered_gallons = _gal(line.delivered_gallons)
             fig.closing_inches = _gal(line.closing_inches)
             fig.closing_gallons = _gal(line.closing_gallons)
+        inv = invoiced.get(day, {}).get(int(grade.id))
+        if inv is not None:
+            fig.invoice_gallons = inv[0]
+            fig.invoice_cost_per_gallon_cents = cost_per_gallon_cents(inv[1], inv[0])
         fig.sold_gallons = round(sold(day, grade), 3)
         fig.sold_amount_cents = (
             fig.amount_sold_cents if fig.amount_sold_cents is not None
@@ -534,6 +549,8 @@ def save_day(
     if notes is not None:
         row.notes = notes.strip()[:1000]
     register = register_sales(db, store_id, day, day).get(day, {})
+    from api.Modules.Fuel.Services.invoices import deliveries
+    invoiced = deliveries(db, store_id, day, day).get(day, {})
     existing = {int(line.grade_id): line for line in row.lines}
     for sent in lines or []:
         grade = _grade(db, store_id, int(sent["grade_id"]))
@@ -546,6 +563,14 @@ def save_day(
                 values["gallons_sold"] = None
             if values["amount_sold_cents"] == reg[1]:
                 values["amount_sold_cents"] = None
+        inv = invoiced.get(int(grade.id))
+        if (
+            inv is not None and values["delivered_gallons"] is not None
+            and round(float(values["delivered_gallons"]), 3) == inv[0]
+        ):
+            # The invoices' own figure: follow them, so a corrected
+            # invoice still reaches the day.
+            values["delivered_gallons"] = None
         line = existing.get(int(grade.id))
         if all(v is None for v in values.values()):
             if line is not None:

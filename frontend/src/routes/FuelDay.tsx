@@ -56,7 +56,8 @@ function boxesOf(line: FuelDayLine): Record<FieldKey, string> {
   return {
     gallons_sold: num(line.gallons_sold ?? line.register_gallons),
     amount_sold: amount == null ? "" : (amount / 100).toFixed(2),
-    delivered_gallons: num(line.delivered_gallons),
+    // The day's invoices fill Delivered until somebody types another.
+    delivered_gallons: num(line.delivered_gallons ?? line.invoice_gallons),
     closing_inches: num(line.closing_inches),
     closing_gallons: num(line.closing_gallons),
   };
@@ -352,6 +353,7 @@ function GradeRow({
   const tank = grade.kind === "tank";
   const typedGallons = parse(box.gallons_sold);
   const typedAmount = parse(box.amount_sold);
+  const typedDelivered = parse(box.delivered_gallons);
 
   const box_ = (
     key: FieldKey, label: string, step: string, extra?: ReactNode,
@@ -393,7 +395,22 @@ function GradeRow({
       ) : <div className={styles.blank} aria-hidden="true" />}
 
       {tank
-        ? box_("delivered_gallons", t("fuel.col.delivered"), "0.001")
+        ? box_("delivered_gallons", t("fuel.col.delivered"), "0.001", (
+          line.invoice_gallons != null ? (
+            <RegisterFigure
+              className={styles.reg}
+              value={fmtQuantity(line.invoice_gallons)}
+              text={line.invoice_cost_per_gallon_cents != null
+                ? t("fuel.inv.caption", {
+                  gallons: fmtQuantity(line.invoice_gallons),
+                  cost: fmtMoney2(line.invoice_cost_per_gallon_cents / 100),
+                })
+                : t("fuel.inv.captionNoCost", { gallons: fmtQuantity(line.invoice_gallons) })}
+              differs={typedDelivered == null
+                || Math.abs(typedDelivered - line.invoice_gallons) > 0.0005}
+            />
+          ) : undefined
+        ))
         : <div className={styles.blank} aria-hidden="true" />}
 
       {box_("gallons_sold", t("fuel.col.sold"), "0.001", (

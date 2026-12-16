@@ -175,7 +175,72 @@ class FuelDayLine(Base):
     )
 
 
+class FuelInvoice(Base):
+    """A fuel delivery's invoice from the jobber (owner, 2026-12-15;
+    the old back office's Fuel Invoices). The store types the invoice's
+    lines, one per tank grade: net gallons and that grade's amount. No
+    freight / tax / fee breakdown: the owner chose the total ("fees alag
+    dikhane ki zarurat q ha? total amount likh den gay"). The invoice
+    total is its lines added; cost per gallon is a line's amount over
+    its gallons. An invoice's gallons are the Fuel book's Delivered for
+    its date, unless a person typed another number there."""
+
+    __tablename__ = "retail_fuel_invoice"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    store_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    invoice_date: Mapped[date] = mapped_column(Date, nullable=False)
+    payee: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    invoice_no: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    # The bill of lading number on the delivery.
+    bol_no: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=utc_now,
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=utc_now, onupdate=utc_now,
+    )
+    updated_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("tenancy_user.id"), nullable=True,
+    )
+
+    lines: Mapped[list[FuelInvoiceLine]] = relationship(
+        "FuelInvoiceLine", back_populates="invoice",
+        cascade="all, delete-orphan", order_by="FuelInvoiceLine.id",
+    )
+
+
+class FuelInvoiceLine(Base):
+    """One tank grade on an invoice: net gallons delivered and what
+    they cost (cents)."""
+
+    __tablename__ = "retail_fuel_invoice_line"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    store_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    invoice_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("retail_fuel_invoice.id", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    grade_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("retail_fuel_grade.id"), nullable=False,
+        index=True,
+    )
+    net_gallons: Mapped[float] = mapped_column(Float, nullable=False)
+    amount_cents: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0,
+    )
+
+    invoice: Mapped[FuelInvoice] = relationship(
+        "FuelInvoice", back_populates="lines",
+    )
+
+
 __all__ = [
     "BLEND", "FuelBlendPart", "FuelDay", "FuelDayLine", "FuelGrade",
-    "GRADE_KINDS", "TANK",
+    "FuelInvoice", "FuelInvoiceLine", "GRADE_KINDS", "TANK",
 ]

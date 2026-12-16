@@ -52,6 +52,7 @@ function line(over: Record<string, unknown>) {
     register_gallons: null, register_amount_cents: null,
     gallons_sold: null, amount_sold_cents: null,
     sold_gallons: 0, sold_amount_cents: 0, delivered_gallons: null,
+    invoice_gallons: null, invoice_cost_per_gallon_cents: null,
     blend_out_gallons: 0, opening_inches: null, opening_gallons: null,
     opening_from: null, opening_estimated: false, books_gallons: null,
     closing_inches: null, closing_gallons: null, over_short_gallons: null,
@@ -115,6 +116,18 @@ beforeEach(() => {
   updateFuelDay.mockReset().mockImplementation(async () => day());
 });
 afterEach(() => setLanguage("en"));
+
+describe("FuelDay: the day's invoices fill Delivered", () => {
+  it("shows the invoice's gallons in the box and its cost per gallon under it", async () => {
+    fetchDay.mockResolvedValue(day({
+      lines: [line({ grade_id: 1, invoice_gallons: 7442, invoice_cost_per_gallon_cents: 285 })],
+    }));
+    renderPage();
+    expect(await screen.findByText("Invoice 7,442 gal · $2.85 / gal")).toBeInTheDocument();
+    const box = screen.getAllByLabelText(/Delivered/)[0] as HTMLInputElement;
+    expect(box.value).toBe("7442");
+  });
+});
 
 describe("FuelDay", () => {
   it("shows each grade's opening, sales, book inventory and over / short", async () => {

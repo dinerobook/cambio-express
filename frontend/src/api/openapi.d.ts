@@ -4251,6 +4251,46 @@ export interface paths {
         patch: operations["fuel_grade_update_route_fuel_grades__grade_id__patch"];
         trace?: never;
     };
+    "/fuel/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Invoices Route
+         * @description The store's fuel invoices, newest first; ``q`` matches the
+         *     payee, invoice or bill-of-lading number.
+         */
+        get: operations["list_invoices_route_fuel_invoices_get"];
+        put?: never;
+        /** Create Invoice Route */
+        post: operations["create_invoice_route_fuel_invoices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fuel/invoices/{invoice_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Invoice Route */
+        put: operations["update_invoice_route_fuel_invoices__invoice_id__put"];
+        post?: never;
+        /** Delete Invoice Route */
+        delete: operations["delete_invoice_route_fuel_invoices__invoice_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -12950,6 +12990,10 @@ export interface components {
             gallons_sold: number | null;
             /** Grade Id */
             grade_id: number;
+            /** Invoice Cost Per Gallon Cents */
+            invoice_cost_per_gallon_cents: number | null;
+            /** Invoice Gallons */
+            invoice_gallons: number | null;
             /** Large Over Short */
             large_over_short: boolean;
             /** Opening Estimated */
@@ -13064,6 +13108,94 @@ export interface components {
             grades: components["schemas"]["FuelBookGrade"][];
             /** Register Codes */
             register_codes: components["schemas"]["FuelRegisterCode"][];
+        };
+        /** FuelInvoiceLineIn */
+        FuelInvoiceLineIn: {
+            /**
+             * Amount Cents
+             * @default 0
+             */
+            amount_cents: number;
+            /** Grade Id */
+            grade_id: number;
+            /** Net Gallons */
+            net_gallons: number;
+        };
+        /** FuelInvoiceLineRow */
+        FuelInvoiceLineRow: {
+            /** Amount Cents */
+            amount_cents: number;
+            /** Cost Per Gallon Cents */
+            cost_per_gallon_cents: number | null;
+            /** Grade Id */
+            grade_id: number;
+            /** Grade Name */
+            grade_name: string;
+            /** Net Gallons */
+            net_gallons: number;
+        };
+        /**
+         * FuelInvoiceListResponse
+         * @description The list-endpoint envelope (api.Core.Pagination).
+         */
+        FuelInvoiceListResponse: {
+            /** Page */
+            page: number;
+            /** Rows */
+            rows: components["schemas"]["FuelInvoiceRow"][];
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** FuelInvoiceResponse */
+        FuelInvoiceResponse: {
+            invoice: components["schemas"]["FuelInvoiceRow"];
+        };
+        /** FuelInvoiceRow */
+        FuelInvoiceRow: {
+            /** Bol No */
+            bol_no: string;
+            /** Gallons */
+            gallons: number;
+            /** Id */
+            id: number;
+            /** Invoice Date */
+            invoice_date: string;
+            /** Invoice No */
+            invoice_no: string;
+            /** Lines */
+            lines: components["schemas"]["FuelInvoiceLineRow"][];
+            /** Payee */
+            payee: string;
+            /** Total Cents */
+            total_cents: number;
+        };
+        /**
+         * FuelInvoiceWriteRequest
+         * @description A fuel invoice: one line per tank grade. The total is its lines
+         *     (no fee or freight breakdown, owner 2026-12-15).
+         */
+        FuelInvoiceWriteRequest: {
+            /**
+             * Bol No
+             * @default
+             */
+            bol_no: string;
+            /** Invoice Date */
+            invoice_date: string;
+            /**
+             * Invoice No
+             * @default
+             */
+            invoice_no: string;
+            /** Lines */
+            lines: components["schemas"]["FuelInvoiceLineIn"][];
+            /**
+             * Payee
+             * @default
+             */
+            payee: string;
         };
         /**
          * FuelRegisterCode
@@ -29568,6 +29700,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FuelGradesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_invoices_route_fuel_invoices_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                page?: number;
+                per_page?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelInvoiceListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_invoice_route_fuel_invoices_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FuelInvoiceWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelInvoiceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_invoice_route_fuel_invoices__invoice_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                invoice_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FuelInvoiceWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelInvoiceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_invoice_route_fuel_invoices__invoice_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                invoice_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
                 };
             };
             /** @description Validation Error */
