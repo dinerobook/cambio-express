@@ -21,10 +21,9 @@ for today's store day are dropped, the rest sorted overdue first, then
 oldest day. Nothing about an item is stored: it is worked out live, so
 it disappears the moment its work is done.
 
-**Opt-in.** The per-store flag `notification_bell` (declared off in
-`DEFAULT_FEATURE_FLAGS`, resolved with `opt_in_flag_enabled`, which
-never fails open). Off → `enabled: false`, no items, dismiss 404s. No
-store on the session (superadmin, support, an owner at the umbrella)
+**On for every store** since 2026-12-16 (owner): `notification_bell`
+is in `PERMANENT_FLAG_KEYS` (api/CLAUDE.md invariant 6), no switch.
+No store on the session (superadmin, support, an owner at the umbrella)
 → `enabled: false`.
 
 **Dismissals** are the only rows: `BellDismissal`
@@ -99,8 +98,7 @@ about the PERSON rather than the store they are in, today only
 `store_invite.pending` (another store invited them,
 `Auth/Services/invites.py`). It needs no box (it is their own
 business), is collected wherever they are signed in, even where the
-store's `notification_bell` flag is off (the bell then shows with
-just these), and is never dismissed: the dismiss route refuses its
+store has no bell (no store on the session), and is never dismissed: the dismiss route refuses its
 kind (422) and its `BELL_ITEMS` row is `personal: true`, so no
 Dismiss button. It goes once the person answers it. Still read-only.
 

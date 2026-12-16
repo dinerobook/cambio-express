@@ -22,8 +22,10 @@
   `GET /return-checks/defaults` (`return_checks.create`). Only a
   starting value: the person can change it, the server never fills
   it in, and a saved check keeps the fee it was saved with.
-- The box shows on Money services only while the store has returned
-  checks (`module_check_cashing`, `RETURNED_CHECKS_MODULE` in
+- Returned checks are on for every store since 2026-12-16 (owner:
+  "a required feature"; `module_check_cashing` is in
+  `PERMANENT_FLAG_KEYS`, no switch). The box reads the module
+  (`module_check_cashing`, `RETURNED_CHECKS_MODULE` in
   `frontend/src/lib/storeModules.ts`); without it the page's save
   sends no fee, so a stored default is kept for when it comes back.
 

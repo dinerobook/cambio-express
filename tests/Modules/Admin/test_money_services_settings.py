@@ -80,7 +80,8 @@ def test_admin_reads_the_settings_with_every_service_on(client, test_store_id):
     assert [c["name"] for c in body["mt_companies"]] == ["Intermex", "Maxi", "Barri"]
     assert all(c["services"] == ALL_ON for c in body["mt_companies"])
     assert body["federal_tax_rate"] == 0.01
-    assert body["receipt_enabled"] is False
+    # The receipt is a permanent feature: on for every store.
+    assert body["receipt_enabled"] is True
     assert body["transfer_countries"]
 
 

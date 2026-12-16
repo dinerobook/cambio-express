@@ -1561,8 +1561,8 @@ rows (period P&L lines, customer buckets, statuses). The help articles
 The top-bar bell (`components/NotificationBell.tsx`) is the only place
 the app tells a signed-in person that work is waiting: a day not
 locked, cash due back, bank rows to check, an old returned check. It
-is behind the per-store `notification_bell` flag (Platform → Feature
-flags), off until switched on. Owner, 2026-11-04.
+is on for every store (owner, 2026-11-04; permanent, no switch, since
+2026-12-16).
 
 - **Fixed size, fixed spot.** The button is 2.25rem square between the
   install button and the theme toggle. Its count is a `CountBadge`

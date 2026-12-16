@@ -241,8 +241,8 @@ def test_receipt_route_does_not_shadow_transfer_detail(
     assert "store" not in body
 
 
-def test_receipt_is_refused_while_the_switch_is_off(client, test_store_id):
-    """Off is the default: the store gets a 403, never the receipt."""
+def test_receipt_works_even_with_a_stored_off(client, test_store_id):
+    """The receipt is permanent: an old stored off is ignored."""
     set_receipt_flag(test_store_id, False)
     with db_session():
         tid = _seed_transfer(test_store_id)
@@ -251,11 +251,10 @@ def test_receipt_is_refused_while_the_switch_is_off(client, test_store_id):
         f"/api/v2/transfers/{tid}/receipt?store_ids={test_store_id}",
         headers={"Authorization": f"Bearer {token}"},
     )
-    assert resp.status_code == 403
-    assert "off" in resp.get_json()["detail"].lower()
+    assert resp.status_code == 200, resp.text
 
 
-def test_the_switch_reaches_the_session_features(client, test_store_id):
+def test_the_receipt_is_always_in_the_session_features(client, test_store_id):
     """The SPA shows Print receipt from the session's ``features``."""
     token = _login_admin(client, test_store_id)
     on = client.get(
@@ -268,4 +267,4 @@ def test_the_switch_reaches_the_session_features(client, test_store_id):
         "/api/v2/auth/session-status",
         headers={"Authorization": f"Bearer {token}"},
     ).get_json()
-    assert "transfer_receipt" not in off["features"]
+    assert "transfer_receipt" in off["features"]

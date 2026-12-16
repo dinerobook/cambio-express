@@ -118,6 +118,19 @@ exception to fail-open: it reads its flag through `opt_in_flag_enabled`
 cashing as its own app behind the top-bar switch, frontend/CLAUDE.md),
 refuses every route with a 403 while off, and connects to no other
 module until it is finished.
+**Permanent features** (owner, 2026-12-16: "make them permanent
+features without switches for all"): `PERMANENT_FLAG_KEYS` in
+`api/Modules/Billing/Services/feature_flags.py` (`bank_matching`,
+`notification_bell`, `pl_transactions`, `ach_auto_reconcile`,
+`transfer_receipt`, `module_check_cashing`). Every resolver answers
+on for them whatever is stored; they are not in
+`DEFAULT_FEATURE_FLAGS`, not on the superadmin store page, and
+`PUT /feature-flags/{key}/stores/{id}` refuses them (409
+`flag_permanent`). Stored rows are left as they are, never read.
+Switches that stay: features still being built or tested
+(`reconcile_one_place`, `check_desk`, `register_day_book`,
+`fuel_book`), the business modules, add-ons and plans, and the store
+emails. When one of those is finished, move it to the set.
 
 **7. Audit log** — every superadmin mutation calls `record_audit(action,
 target_type, target_id, details)`; use `audit_superadmin(db, user, ...)`

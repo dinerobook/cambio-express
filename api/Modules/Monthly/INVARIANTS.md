@@ -302,8 +302,9 @@ stored value.
 
 ## Transactions — every dollar, one row (`pl_transactions`)
 
-Opt-in per store (`pl_transactions`, off by default, and only with
-`bank_matching` on — `ledger.pl_transactions_enabled`). The Monthly
+On for every store since 2026-12-16 (owner): `pl_transactions` and
+`bank_matching` are in `PERMANENT_FLAG_KEYS` (api/CLAUDE.md invariant
+6), no switch (`ledger.pl_transactions_enabled` reads them). The Monthly
 P&L's Transactions tab lists what the statement is made of:
 `GET /monthly/{year}/{month}/transactions`, built by
 `Services/ledger.py` from the same `summarize_monthly`.

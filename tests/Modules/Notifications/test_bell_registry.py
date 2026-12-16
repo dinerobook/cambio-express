@@ -53,11 +53,15 @@ def test_every_source_needs_a_real_permission():
 
 
 def test_modules_and_features_are_declared_flags():
-    assert bell.FEATURE_FLAG in DECLARED_FLAGS
+    """Every flag a source names is a switch in the registry, or a
+    permanent feature (always on, no switch)."""
+    from api.Modules.Billing.Services.feature_flags import PERMANENT_FLAG_KEYS
+    known = set(DECLARED_FLAGS) | PERMANENT_FLAG_KEYS
+    assert bell.FEATURE_FLAG in known
     for source in bell.SOURCES:
         for flag in (source.module, source.feature):
             if flag is not None:
-                assert flag in DECLARED_FLAGS, f"{source.kind}: {flag}"
+                assert flag in known, f"{source.kind}: {flag}"
         if source.module is not None:
             assert source.module.startswith("module_")
 

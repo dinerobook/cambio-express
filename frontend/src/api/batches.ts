@@ -130,8 +130,8 @@ export function useBatches(query: BatchListQuery = {}) {
 // ── ACH auto-reconcile (Batches CLAUDE.md, owner 2026-12-14) ──
 // Each company's ACH calendar, set once; DineroBook works out each
 // pull from the daily book, finds it in the bank and reconciles it.
-// Behind the store's `ach_auto_reconcile` switch: the reads answer
-// `enabled: false` while it is off.
+// `ach_auto_reconcile` is permanent (on for every store), so the
+// reads always answer `enabled: true`.
 
 export type AchSchedule = components["schemas"]["AchSchedule"];
 export type AchSetup = components["schemas"]["AchSetupResponse"];

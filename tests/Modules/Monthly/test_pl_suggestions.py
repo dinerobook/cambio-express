@@ -184,9 +184,10 @@ def test_accept_leaves_possible_doubles_and_locked_days_to_review(
     assert (_slug(twin), _slug(shut)) == ("", "")
 
 
-def test_accept_needs_the_switch_and_bank_update(client, test_store_id):
+def test_accept_needs_bank_update_and_no_switch(client, test_store_id):
     sid = test_store_id
-    assert client.post(ACCEPT, json={}, headers=_admin(client, sid)).status_code == 403
+    # P&L transactions is permanent: an admin accepts with no switch set.
+    assert client.post(ACCEPT, json={}, headers=_admin(client, sid)).status_code == 200
     _flags(sid)
     c, jwt = make_employee_client(sid, username_suffix="viewer", permissions={
         "monthly": {"read": True}, "bank_sync": {"read": True, "update": False},

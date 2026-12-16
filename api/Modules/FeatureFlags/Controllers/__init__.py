@@ -63,7 +63,14 @@ def upsert_override_route(
     globally; the target store must exist. Idempotent."""
     user = require_platform(db, claims, "sa_feature_flags", "update")
     from api.Modules.Billing.Models import FeatureFlag, StoreFeatureOverride
+    from api.Modules.Billing.Services.feature_flags import PERMANENT_FLAG_KEYS
     from api.Modules.Tenancy.Models import Store
+    if key in PERMANENT_FLAG_KEYS:
+        # On for every store (owner, 2026-12-16): nothing to switch.
+        raise HTTPException(status_code=409, detail={
+            "code": "flag_permanent",
+            "message": "This feature is on for every store and has no switch.",
+        })
     flag = db.query(FeatureFlag).filter(FeatureFlag.key == key).one_or_none()
     if flag is None:
         raise HTTPException(status_code=404, detail="Feature flag not found")

@@ -209,50 +209,37 @@ def _seed_everything(store_id):
 
 
 class TestOptIn:
-    def test_off_by_default_even_with_work_to_do(
+    def test_on_by_default_with_no_switch(
         self, client, admin, test_store_id, today,
     ):
         _seed_everything(test_store_id)
         body = _bell(client, admin)
-        assert body == {
-            "enabled": False, "store_day": None, "can_dismiss": False,
-            "items": [],
-        }
+        assert body["enabled"] is True
+        assert body["items"]
 
-    def test_dismiss_refused_while_off(self, client, admin, today):
+    def test_dismiss_works_with_no_switch(self, client, admin, today):
         resp = client.post(DISMISS, json={"key": "bank.to_check"},
                            headers=admin)
-        assert resp.status_code == 404
+        assert resp.status_code != 404
 
-    def test_declared_default_is_off(self):
+    def test_permanent_with_no_registry_row(self):
         from api.Core.Bootstrap import DEFAULT_FEATURE_FLAGS
-        row = [f for f in DEFAULT_FEATURE_FLAGS if f[0] == "notification_bell"]
-        assert row and row[0][3] is False
+        from api.Modules.Billing.Services.feature_flags import PERMANENT_FLAG_KEYS
+        assert "notification_bell" in PERMANENT_FLAG_KEYS
+        assert not [f for f in DEFAULT_FEATURE_FLAGS if f[0] == "notification_bell"]
 
-    def test_registry_row_turns_it_on_for_every_store(
+    def test_a_stored_off_is_ignored(
         self, client, admin, test_store_id, today,
     ):
         from api.Modules.Billing.Models import FeatureFlag
         with db_session():
             db.session.add(FeatureFlag(
                 key="notification_bell", label="Notification bell",
-                enabled_by_default=True,
-            ))
-            db.session.commit()
-        assert _bell(client, admin)["enabled"] is True
-
-    def test_store_override_off_beats_a_global_on(
-        self, client, admin, test_store_id, today,
-    ):
-        from api.Modules.Billing.Models import FeatureFlag
-        with db_session():
-            db.session.add(FeatureFlag(
-                key="notification_bell", label="Notification bell",
-                enabled_by_default=True,
+                enabled_by_default=False,
             ))
             db.session.commit()
         _flag(test_store_id, on=False)
-        assert _bell(client, admin)["enabled"] is False
+        assert _bell(client, admin)["enabled"] is True
 
     def test_on_and_nothing_to_do(self, client, admin, on):
         body = _bell(client, admin)
@@ -401,7 +388,8 @@ class TestBankRows:
         _bank_rows(on, 1, status="void", prefix="void")
         item = _item(client, admin, "bank.to_check")
         assert item["count"] == 3
-        assert item["view"] == "uncategorized"
+        # Bank matching is permanent, so the bell opens the review list.
+        assert item["view"] == "review"
 
     def test_all_tagged_shows_nothing(self, client, admin, on):
         _bank_rows(on, 2, category="bank_fee")
@@ -448,10 +436,11 @@ class TestReturnChecks:
                       status="recovered")
         assert "return_checks.pending" not in _kinds(client, admin)
 
-    def test_hidden_when_check_cashing_module_is_off(self, client, admin, on):
+    def test_shown_even_with_a_stored_off(self, client, admin, on):
+        # Returned checks is permanent: an old stored off is ignored.
         _return_check(on, bounced_on=TODAY - timedelta(days=40))
         _override(on, "module_check_cashing", False)
-        assert "return_checks.pending" not in _kinds(client, admin)
+        assert "return_checks.pending" in _kinds(client, admin)
 
     def test_employee_with_view_only_does_not_see_it(self, client, on):
         _return_check(on, bounced_on=TODAY - timedelta(days=40))
@@ -875,9 +864,10 @@ class TestAchPulls:
         assert item["count"] == 1 and item["urgency"] == "overdue"
         assert item["day"] == "2026-11-02"
 
-    def test_hidden_with_the_switch_off(self, client, admin, on):
+    def test_shown_even_with_a_stored_off(self, client, admin, on):
+        # ACH auto-reconcile is permanent: an old stored off is ignored.
         self._setup(on, flag=False)
-        assert "batches.ach_review" not in _kinds(client, admin)
+        assert "batches.ach_review" in _kinds(client, admin)
 
     def test_employee_without_batch_edit_does_not_see_it(self, client, on):
         self._setup(on)

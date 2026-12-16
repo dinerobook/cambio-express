@@ -37,11 +37,7 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
       "daily_book", "day_lock", "check_cashing", "check_cashing_manage",
       "money_services", "tv_display",
     ],
-    features: [
-      "module_money_services", "ach_auto_reconcile",
-      "module_check_cashing", "check_desk",
-      "addon_tv_display", "transfer_receipt",
-    ],
+    features: ["module_money_services", "check_desk", "addon_tv_display"],
   },
   {
     key: "retail",
@@ -59,9 +55,7 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
     key: "money",
     title: "perm.groupFinance",
     resources: ["bank_sync", "bank_dismiss", "monthly"],
-    features: [
-      "bank_sync", "bank_matching", "pl_transactions", "reconcile_one_place",
-    ],
+    features: ["bank_sync", "reconcile_one_place"],
   },
   {
     key: "store",
@@ -70,7 +64,8 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
       "users", "roles", "time_clock", "payroll", "settings", "billing",
       "support_tickets", "reports", "dashboard", "dashboard_overview",
     ],
-    features: ["notification_bell"],
+    // The bell is on for every store (owner, 2026-12-16): no switch.
+    features: [],
   },
   {
     // Every email a store gets, one switch each (owner, 2026-12-11:

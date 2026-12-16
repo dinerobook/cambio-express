@@ -82,18 +82,18 @@ def test_a_cash_kind_is_still_refused_on_a_locked_day(client, test_store_id):
         assert _report(sid, DAY).cash_expense == 0
 
 
-def test_switch_off_a_check_is_refused_as_before(client, test_store_id):
+def test_a_stored_off_changes_nothing_the_check_still_books(client, test_store_id):
+    """The P&L Transactions tab is permanent (owner, 2026-12-16): a
+    store whose old switch row says off gets the check carve-out too."""
     sid = test_store_id
     _flags(sid, pl=False)
     _locked_day(sid)
     with db_session():
         tid = _seed_txn(sid, _seed_account(sid), amount_cents=-4_000)
     resp = _categorize(client, tid, "check_expense", _login(client, sid))
-    assert resp.status_code == 409
+    assert resp.status_code == 200, resp.get_json()
     with db_session():
-        from api.Modules.BankSync.Models import BankTransaction
-        assert db.session.get(BankTransaction, tid).category_slug == ""
-        assert _report(sid, DAY).check_expense == 0
+        assert abs(_report(sid, DAY).check_expense - 40.0) < 0.005
 
 
 def test_a_check_line_comes_off_a_locked_day_too(client, test_store_id):

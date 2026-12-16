@@ -199,24 +199,18 @@ def test_calendar_maps_sales_days_to_bank_days():
 # ── Switch off ─────────────────────────────────────────────
 
 
-def test_switch_off_changes_nothing(client, test_store_id, admin):
-    sid = test_store_id
-    assert client.get(f"{ACH}/setup", headers=admin).json() == {
-        "enabled": False, "companies": [], "schedules": [], "parts": [],
-        "default_parts": {}}
-    assert _pulls(client, admin) == {"enabled": False, "pulls": [], "to_review": 0}
+def test_on_for_every_store_even_with_a_stored_off(client, test_store_id, admin):
+    """ACH auto-reconcile is permanent: an old stored off is ignored."""
+    _switch(test_store_id, on=False)
+    assert client.get(f"{ACH}/setup", headers=admin).json()["enabled"] is True
+    assert _pulls(client, admin)["enabled"] is True
     resp = client.get(f"{ACH}/day?day={THU.isoformat()}", headers=admin)
-    assert resp.json() == {"enabled": False, "states": []}
+    assert resp.json()["enabled"] is True
     r = client.post(f"{ACH}/schedules", json={
         "company": "Intermex", "pull_days": GRID, "parts": ["sends"],
         "starts_on": THU.isoformat()}, headers=admin)
-    assert r.status_code == 403 and r.json()["detail"]["code"] == "ach_auto_off"
-    assert client.post(f"{ACH}/run", headers=admin).status_code == 403
-    from api.Modules.Batches.Services.ach_auto import run_after_sync
-    with db_session():
-        run_after_sync(db.session, sid)
-        db.session.commit()
-    assert client.get("/api/v2/batches", headers=admin).json()["rows"] == []
+    assert r.status_code in (200, 201), r.text
+    assert client.post(f"{ACH}/run", headers=admin).status_code == 200
 
 
 # ── Exact match ────────────────────────────────────────────

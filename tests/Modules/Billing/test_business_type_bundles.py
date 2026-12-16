@@ -188,11 +188,11 @@ def test_superadmin_create_and_update_business_type(client):
 # ── module_check_cashing (P1-11) ───────────────────────────
 
 
-def test_check_cashing_on_for_every_type_override_wins(
+def test_returned_checks_on_for_every_type_even_with_a_stored_off(
     client, test_store_id,
 ):
-    """Every business type cashes checks by default; the per-store
-    override is the off switch for stores that don't."""
+    """Returned checks (module_check_cashing) is permanent: on for
+    every business type, and an old stored off is ignored."""
     from api.Modules.Billing.Services import store_feature_enabled
     from api.Modules.Billing.Models import StoreFeatureOverride
     from api.Modules.Tenancy.Models import Store
@@ -215,13 +215,13 @@ def test_check_cashing_on_for_every_type_override_wins(
         store = db.session.get(Store, test_store_id)
         assert store_feature_enabled(
             db.session, store, "module_check_cashing",
-        ) is False
+        ) is True
 
     token = login_admin(client, test_store_id)
     body = client.get(
         "/api/v2/auth/session-status", headers=_headers(token),
     ).json()
-    assert "module_check_cashing" not in body["features"]
+    assert "module_check_cashing" in body["features"]
 
 
 def test_every_module_flag_is_seeded_as_a_feature_flag_row():
@@ -231,9 +231,12 @@ def test_every_module_flag_is_seeded_as_a_feature_flag_row():
     a c-store that also sends money has no way to get its transfer
     pages back."""
     from api.Core.Bootstrap import DEFAULT_FEATURE_FLAGS
-    from api.Modules.Billing.Services.feature_flags import MODULE_FLAG_KEYS
+    from api.Modules.Billing.Services.feature_flags import (
+        MODULE_FLAG_KEYS, PERMANENT_FLAG_KEYS,
+    )
     seeded = {key for key, _label, _desc, _enabled in DEFAULT_FEATURE_FLAGS}
-    assert set(MODULE_FLAG_KEYS) <= seeded
+    # A permanent module has no switch, so it needs no row.
+    assert set(MODULE_FLAG_KEYS) - PERMANENT_FLAG_KEYS <= seeded
 
 
 def test_superadmin_can_turn_money_services_on_for_a_cstore(

@@ -68,7 +68,9 @@ def test_every_permission_area_is_in_exactly_one_group():
     assert stale == []
 
 
-def test_ach_auto_reconcile_sits_with_the_msb_work():
+def test_permanent_features_have_no_switch_in_any_group():
+    from api.Modules.Billing.Services.feature_flags import PERMANENT_FLAG_KEYS
     groups = _groups()
-    assert "ach_auto_reconcile" in groups["msb"]["features"]
+    for g in groups.values():
+        assert not set(g["features"]) & PERMANENT_FLAG_KEYS
     assert "batches" in groups["msb"]["resources"]
