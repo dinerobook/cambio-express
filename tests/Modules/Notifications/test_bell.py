@@ -903,3 +903,31 @@ class TestAchPulls:
             ach_auto.run_store(db.session, on, today=TODAY)
             db.session.commit()
         assert "batches.ach_review" not in _kinds(client, admin)
+
+
+    def test_one_place_counts_a_pull_on_the_bank_list_once(self, client, admin, on):
+        """With ``reconcile_one_place`` on, a pull whose bank row is on
+        the Bank page's To reconcile list is that row's to-do, not a
+        second one (BankSync INVARIANTS "One engine"). Off: as before."""
+        from api.Modules.BankSync.Models import BankTransaction, StripeBankAccount
+        from api.Modules.Batches.Services import ach_auto
+        from datetime import datetime
+        self._setup(on)
+        with db_session():
+            a = StripeBankAccount(store_id=on, stripe_account_id="fca_bell_one",
+                                  institution_name="B", last4="1", enabled=True)
+            db.session.add(a)
+            db.session.flush()
+            db.session.add(BankTransaction(
+                store_id=on, stripe_bank_account_id=a.id, stripe_transaction_id="t_bell_one",
+                amount_cents=-20_500, description="INTERMEX", status="posted",
+                posted_at=datetime(2026, 11, 2, 9)))
+            db.session.commit()
+            ach_auto.run_store(db.session, on, today=TODAY)
+            db.session.commit()
+        # Off: the amount-off pull is on both items.
+        assert _item(client, admin, "batches.ach_review")["count"] == 1
+        bank_before = _item(client, admin, "bank.to_check")["count"]
+        _override(on, "reconcile_one_place", True)
+        assert "batches.ach_review" not in _kinds(client, admin)
+        assert _item(client, admin, "bank.to_check")["count"] == bank_before

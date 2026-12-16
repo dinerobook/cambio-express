@@ -456,7 +456,13 @@ def reconcile_run_route(
     """Match every waiting bank row whose entry is surely on the
     books (sync does this on its own; this is the button)."""
     sid = _scope(db, claims, "bank_sync", "update")
-    n = reconcile.reconcile_store(db, sid)
+    from api.Modules.BankSync.Services import engine
+    if engine.enabled(db, sid):
+        # One engine (INVARIANTS "One engine"): ACH pulls, rules and
+        # the match in one order, whichever button starts it.
+        n = engine.run(db, sid).matched
+    else:
+        n = reconcile.reconcile_store(db, sid)
     _audit_bank_action(
         db, claims=claims, action="reconcile_bank",
         target_type="bank_transaction", target_id="-",

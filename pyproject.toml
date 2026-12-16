@@ -119,6 +119,7 @@ files = [
     "api/Modules/BankSync/Models/__init__.py",
     "api/Modules/BankSync/Repositories/accounts.py",
     "api/Modules/BankSync/Repositories/rules.py",
+    "api/Modules/BankSync/Services/engine.py",
     "api/Modules/BankSync/Repositories/transactions.py",
     "api/Modules/BankSync/Requests/accounts.py",
     "api/Modules/BankSync/Requests/rules.py",

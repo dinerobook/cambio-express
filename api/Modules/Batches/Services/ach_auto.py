@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from typing import Iterable
+from typing import Any, Callable, Iterable
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
@@ -487,11 +487,19 @@ def _pulls_by_key(db: Session, store_id: int) -> dict[tuple[str, str, date], ACH
     }
 
 
-def run_store(db: Session, store_id: int, today: date | None = None) -> RunResult:
+def run_store(
+    db: Session, store_id: int, today: date | None = None,
+    *, ruled: Callable[[Any], bool] | None = None,
+) -> RunResult:
     """Match every due pull of the store against the bank feed.
     Exact matches first, across every company and stream, so a row
     that is exactly one pull is never offered as another's near miss.
-    Idempotent; a linked pull is never touched again. Caller commits."""
+    Idempotent; a linked pull is never touched again. Caller commits.
+
+    ``ruled`` (the one reconcile engine, BankSync ``engine.py``, which
+    runs this before the bank rules) says a store or built-in rule
+    would tag the row: such a row is never taken on amount alone, so
+    rent of the same amount stays rent."""
     result = RunResult()
     if not enabled(db, store_id):
         return result
@@ -569,7 +577,8 @@ def run_store(db: Session, store_id: int, today: date | None = None) -> RunResul
                                       exclude=taken | _rejected(t.existing),
                                       words=False)
                 if abs(int(c.amount_cents)) == t.expected
-                and not _names_another(c.description, others, mine)]
+                and not _names_another(c.description, others, mine)
+                and not (ruled is not None and ruled(c))]
         if len(same) == 1:
             _link(db, t.sched, t.scheduled_on, t.days, t.expected, same[0],
                   existing=t.existing, state=RECONCILED, method="amount")

@@ -1,0 +1,273 @@
+"""The one reconcile engine: every bank row gets one answer, in one
+fixed order, wherever the work starts (owner, 2026-12-16, plan "One
+place to reconcile the bank").
+
+Before it, three things looked at the same bank row on their own
+clocks: the bank rules (on every sync), the daily book matcher (after
+the rules) and the ACH auto-reconcile (last). A rule could book an
+ACH pull onto the daily book before the ACH matcher ever saw it, and
+"Match now" on the Bank page and "Check now" on ACH batches each ran
+only their own part.
+
+With the store's opt-in ``reconcile_one_place`` switch on, the bank
+sync, "Match now" and "Check now" all call ``run`` and it goes:
+
+1. **A person's answer stands.** Nothing below touches a row a person
+   tagged, matched, accepted or dismissed (each step already skips
+   them; this order keeps it so).
+2. **ACH pulls** (``ach_auto_reconcile`` on, schedules set): a money
+   transfer company's pull takes its bank debit before any rule can
+   tag or book it. A debit a rule would tag is never taken on amount
+   alone.
+3. **Bank rules** on rows still untagged: store rules, then built-in
+   ones. Only rows this sync brought in may book a daily line (the
+   rule's own "auto post"), exactly as before.
+4. **ACH again** when a rule put an "MT ACH" tag on a row, so the
+   pull it belongs to is linked in the same run.
+5. **Daily book match** (``bank_matching`` on): a tagged row whose
+   entry is surely on the books is linked, never booked twice.
+
+The daily book is only ever written where it was before (a store
+rule's auto post on a fresh row, unchanged); the ACH step reads it.
+With the switch off nothing here runs and every caller does exactly
+what it did before. ``answers`` gives each row its one answer and,
+for a row that still needs a person, the reason, read live.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Iterable, Sequence
+
+from sqlalchemy import or_
+from sqlalchemy.orm import Session
+
+FEATURE_FLAG = "reconcile_one_place"
+
+# A row's one answer (``answers``).
+ON_BOOKS = "on_books"      # booked or matched to a daily book entry
+ACH = "ach"                # a money transfer company's ACH pull
+PL_LINE = "pl_line"        # a Monthly P&L line (or bank charges)
+TAG = "tag"                # another tag that books nothing
+DISMISSED = "dismissed"    # an admin said it was already handled
+VOID = "void"              # the bank voided it
+TO_REVIEW = "to_review"    # still needs a person
+
+# Why a row still needs a person, the first that fits.
+REASON_ACH_OFF = "ach_amount_off"   # an ACH pull found it, amount differs
+REASON_ENTRIES_FIT = "entries_fit"  # daily book entries could be it
+REASON_NOT_ON_BOOKS = "not_on_books"  # tagged for the daily book, no entry
+REASON_NO_RULE = "no_rule"          # nothing recognised it
+
+
+def enabled(db: Session, store_id: int) -> bool:
+    from api.Modules.Billing.Services.feature_flags import opt_in_flag_enabled
+    return opt_in_flag_enabled(db, store_id, FEATURE_FLAG)
+
+
+@dataclass
+class RunResult:
+    ach_reconciled: int = 0
+    ach_review: int = 0
+    tagged: int = 0
+    matched: int = 0
+
+
+def _untagged(db: Session, store_id: int) -> list[Any]:
+    from api.Modules.BankSync.Models import BankTransaction
+    return (
+        db.query(BankTransaction)
+          .filter(
+              BankTransaction.store_id == store_id,
+              BankTransaction.dismissed_at.is_(None),
+              or_(BankTransaction.category_slug.is_(None),
+                  BankTransaction.category_slug == ""),
+          )
+          .order_by(BankTransaction.posted_at, BankTransaction.id)
+          .all()
+    )
+
+
+class _Rules:
+    """The store's rule chain, for asking "would a rule tag this row?"
+    without tagging it."""
+
+    def __init__(self, db: Session, store_id: int) -> None:
+        from api.Modules.BankSync.Models import StripeBankAccount
+        from api.Modules.Tenancy.Models import Store
+        self.db = db
+        self.store_id = store_id
+        self.store = db.get(Store, store_id)
+        self.accounts = {
+            int(a.id): a for a in
+            db.query(StripeBankAccount).filter_by(store_id=store_id)
+        }
+
+    def account(self, row: Any) -> Any:
+        return self.accounts.get(int(row.stripe_bank_account_id))
+
+    def would_tag(self, row: Any) -> bool:
+        from api.Modules.BankSync.Services.builtin_rules import match_builtin_bank_rule
+        from api.Modules.BankSync.Services.matcher import find_matching_rule
+        if find_matching_rule(self.db, self.store_id, row) is not None:
+            return True
+        return bool(match_builtin_bank_rule(row, self.account(row), self.store))
+
+
+def _ach_on(db: Session, store_id: int) -> bool:
+    from api.Modules.Batches.Models import ACHSchedule
+    from api.Modules.Batches.Services import ach_auto
+    return ach_auto.enabled(db, store_id) and bool(
+        db.query(ACHSchedule.id).filter_by(store_id=store_id).first())
+
+
+def run(
+    db: Session, store_id: int, *, fresh_ids: Iterable[int] = (),
+) -> RunResult:
+    """One pass of the fixed order above over the whole store.
+    ``fresh_ids`` are the rows this sync inserted: only they may be
+    booked by a rule's auto post. Idempotent. Caller commits."""
+    from api.Modules.Batches.Services import ach_auto
+    from api.Modules.BankSync.Services import reconcile
+    from api.Modules.BankSync.Services.applier import apply_rules_to_uncategorized_row
+
+    out = RunResult()
+    fresh = {int(i) for i in fresh_ids}
+    rules = _Rules(db, store_id)
+    ach_on = _ach_on(db, store_id)
+    if ach_on:
+        res = ach_auto.run_store(db, store_id, ruled=rules.would_tag)
+        out.ach_reconciled += res.reconciled
+        out.ach_review += res.review
+    ach_tagged = False
+    for row in _untagged(db, store_id):
+        if apply_rules_to_uncategorized_row(
+            db, row, rules.account(row), allow_auto_post=int(row.id) in fresh,
+        ):
+            out.tagged += 1
+            ach_tagged = ach_tagged or str(row.category_slug or "").startswith("mt_ach_")
+    db.flush()
+    if ach_on and ach_tagged:
+        res = ach_auto.run_store(db, store_id, ruled=rules.would_tag)
+        out.ach_reconciled += res.reconciled
+        out.ach_review += res.review
+    if reconcile.matching_enabled(db, store_id):
+        out.matched = reconcile.reconcile_store(db, store_id)
+    db.flush()
+    return out
+
+
+# ── Reading: each row's one answer ─────────────────────────
+
+
+@dataclass
+class AchLink:
+    company: str
+    stream: str
+    scheduled_on: Any
+    state: str
+    expected_cents: int
+
+
+@dataclass
+class Answer:
+    kind: str
+    reason: str = ""
+    ach: AchLink | None = None
+
+
+def _pulls_for(db: Session, store_id: int, ids: Sequence[int]) -> dict[int, Any]:
+    from api.Modules.Batches.Models import ACHPull
+    if not ids:
+        return {}
+    return {
+        int(p.bank_transaction_id): p for p in
+        db.query(ACHPull).filter(
+            ACHPull.store_id == store_id,
+            ACHPull.bank_transaction_id.in_(list(ids)),
+        )
+    }
+
+
+def _is_pl(db: Session, store_id: int, slug: str) -> bool:
+    from api.Modules.BankSync.Services.categories import (
+        BANK_PL_CATEGORIES, is_bank_charge_family,
+    )
+    from api.Modules.Monthly.Services.custom_categories import category_id
+    return (slug in BANK_PL_CATEGORIES or is_bank_charge_family(slug)
+            or category_id(slug) is not None)
+
+
+def answers(
+    db: Session, store_id: int, txns: Sequence[Any],
+    states: dict[int, Any] | None,
+) -> dict[int, Answer]:
+    """Each row's one answer, and the reason when a person is still
+    needed. ``states`` is ``reconcile.books_states`` for the same rows
+    (None when the store has matching off). A fixed number of
+    queries per page."""
+    from api.Modules.Batches.Services import ach_auto
+    from api.Modules.BankSync.Services import reconcile
+
+    pulls = _pulls_for(db, store_id, [int(t.id) for t in txns])
+    review = set(reconcile._review_slugs())
+    out: dict[int, Answer] = {}
+    for t in txns:
+        tid = int(t.id)
+        st = (states or {}).get(tid)
+        status = st.status if st is not None else ""
+        slug = str(t.category_slug or "")
+        pull = pulls.get(tid)
+        link = AchLink(
+            company=str(pull.company), stream=str(pull.stream),
+            scheduled_on=pull.scheduled_on, state=str(pull.state),
+            expected_cents=int(pull.expected_cents or 0),
+        ) if pull is not None else None
+        if t.dismissed_at is not None:
+            out[tid] = Answer(DISMISSED)
+        elif (t.status or "") == "void":
+            out[tid] = Answer(VOID)
+        elif status in (reconcile.ADDED, reconcile.MATCHED) or (
+            st is None and t.daily_line_item_id
+        ):
+            out[tid] = Answer(ON_BOOKS)
+        elif link is not None and link.state in (ach_auto.RECONCILED, ach_auto.ACCEPTED):
+            out[tid] = Answer(ACH, ach=link)
+        elif link is not None:
+            out[tid] = Answer(TO_REVIEW, REASON_ACH_OFF, ach=link)
+        elif slug.startswith("mt_ach_"):
+            out[tid] = Answer(ACH)
+        elif slug and _is_pl(db, store_id, slug):
+            out[tid] = Answer(PL_LINE)
+        elif slug and slug not in review:
+            out[tid] = Answer(TAG)
+        elif status == reconcile.SUGGESTED:
+            out[tid] = Answer(TO_REVIEW, REASON_ENTRIES_FIT)
+        elif slug:
+            out[tid] = Answer(TO_REVIEW, REASON_NOT_ON_BOOKS)
+        else:
+            out[tid] = Answer(TO_REVIEW, REASON_NO_RULE)
+    return out
+
+
+def ach_rows_to_review(db: Session, store_id: int) -> set[tuple[str, str, Any]]:
+    """The ACH pulls (company, stream, day) that the Bank page already
+    counts, as the bank row they found: a pull in review linked to a
+    bank row the To reconcile tab holds. The bell's ACH item leaves
+    them out, so one thing to do is counted once."""
+    from api.Modules.Batches.Models import ACHPull
+    from api.Modules.Batches.Services import ach_auto
+    from api.Modules.BankSync.Models import BankTransaction
+    from api.Modules.BankSync.Services import reconcile
+
+    rows = (
+        db.query(ACHPull.company, ACHPull.stream, ACHPull.scheduled_on)
+          .join(BankTransaction, BankTransaction.id == ACHPull.bank_transaction_id)
+          .filter(
+              ACHPull.store_id == store_id,
+              ACHPull.state == ach_auto.REVIEW,
+              BankTransaction.store_id == store_id,
+              *reconcile.to_reconcile_clauses(db, store_id),
+          )
+          .all()
+    )
+    return {((c or "").lower(), s, d) for c, s, d in rows}

@@ -30,11 +30,14 @@ import styles from "./BankCategoryCell.module.css";
 // too: the cell offers to link that entry or to say it is different
 // money (Monthly INVARIANTS "Transactions").
 
-/** The fields the cell reads, so any list of bank rows can use it. */
+/** The fields the cell reads, so any list of bank rows can use it.
+ *  `books_status` "matched" = the row is linked to an entry the
+ *  cashier typed: it is on the books, so no "not booked" or "Pick a
+ *  day" (BankSync INVARIANTS "Matching"). */
 export type CategoryCellRow = Pick<
   BankTransactionRow,
   "id" | "category_slug" | "booked_on" | "report_date_override" | "bank_date"
->;
+> & Partial<Pick<BankTransactionRow, "books_status">>;
 
 export function BankCategoryCell({
   row, groups, labels, bookable, onChanged, onMakeRule,
@@ -126,7 +129,10 @@ export function BankCategoryCell({
     }
   }
 
-  const booksALine = Boolean(row.category_slug) && bookable.has(row.category_slug);
+  // A row matched to a typed entry is on the books already: it books
+  // no line of its own, so it is never "not booked".
+  const booksALine = Boolean(row.category_slug) && bookable.has(row.category_slug)
+    && row.books_status !== "matched";
 
   const label = labels.get(row.category_slug) ?? row.category_slug;
 

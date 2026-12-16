@@ -18,6 +18,13 @@ def collect_ach_review(ctx: BellContext) -> list[BellItem]:
     if not ach_auto.enabled(ctx.db, ctx.store_id):
         return []
     todo = ach_auto.needs_person(ach_auto.list_pulls(ctx.db, ctx.store_id, ctx.today))
+    from api.Modules.BankSync.Services import engine
+    if engine.enabled(ctx.db, ctx.store_id):
+        # One count (BankSync INVARIANTS "One engine"): a pull whose
+        # bank row is already on the bank item is not counted twice.
+        on_bank = engine.ach_rows_to_review(ctx.db, ctx.store_id)
+        todo = [v for v in todo
+                if ((v.company or "").lower(), v.stream, v.scheduled_on) not in on_bank]
     if not todo:
         return []
     oldest = min(v.scheduled_on for v in todo)

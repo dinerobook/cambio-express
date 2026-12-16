@@ -276,6 +276,12 @@ def sync_bank_transactions(
     if account_ids is not None:
         accounts_q = accounts_q.filter(StripeBankAccount.id.in_(account_ids))
     accounts = accounts_q.all()
+    # The one reconcile engine (opt-in `reconcile_one_place`,
+    # INVARIANTS "One engine") runs the rules itself, after the ACH
+    # pulls: rows are only collected here.
+    from api.Modules.BankSync.Services import engine
+    one_engine = engine.enabled(db, store.id)
+    fresh_ids: list[int] = []
     for acct in accounts:
         try:
             # Idempotent self-heal: ensure this account is
@@ -325,6 +331,11 @@ def sync_bank_transactions(
                 )
                 if inserted:
                     new_rows += 1
+                if one_engine:
+                    if inserted:
+                        fresh_ids.append(int(row.id))
+                    total += 1
+                    continue
                 # Apply rules whenever the row is uncategorised —
                 # both fresh inserts AND backfill of older rows
                 # that landed before a matching rule existed.
@@ -355,6 +366,19 @@ def sync_bank_transactions(
             )
     if total:
         db.commit()
+    if one_engine:
+        migrated = migrate_generic_bank_charge_per_account(db, store.id)
+        if migrated:
+            db.commit()
+        # The new rows are committed: a fault in the engine never
+        # turns a good sync into a failed one.
+        try:
+            engine.run(db, store.id, fresh_ids=fresh_ids)
+            db.commit()
+        except Exception:
+            db.rollback()
+            logger.exception("Reconcile engine after sync failed for store %s", store.id)
+        return new_rows, total, last_error
     # DB-side backfill: catch historical uncategorised rows that
     # fall OUTSIDE Stripe's 7-day API window — those never came
     # through the loop above. Pure DB, no API call, same rule

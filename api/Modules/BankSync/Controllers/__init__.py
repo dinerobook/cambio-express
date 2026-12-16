@@ -64,6 +64,7 @@ from api.Modules.BankSync.Requests import (
     CategorizeRequest,
     CategorizeResponse,
     MatchedEntry,
+    RowAchPull,
 )
 from api.Modules.BankSync.Services import (
     DailyBookLockedError,
@@ -141,10 +142,13 @@ def _entry(line: DailyLineItem) -> MatchedEntry:
 def _txn_row(
     r: BankTransaction, labels: dict[int, str], booked: dict[int, str],
     states: "dict[int, Any] | None" = None,
+    answers: "dict[int, Any] | None" = None,
 ) -> BankTransactionRow:
     line_id = r.daily_line_item_id
     booked_on = booked.get(int(line_id), "") if line_id else ""
     state = (states or {}).get(int(r.id))
+    ans = (answers or {}).get(int(r.id))
+    pull = ans.ach if ans is not None else None
     return BankTransactionRow(
         id=r.id,
         posted_at=r.posted_at.isoformat() if r.posted_at else "",
@@ -167,7 +171,26 @@ def _txn_row(
         matched_entries=[_entry(x) for x in state.lines] if state else [],
         suggestion_count=state.candidates if state else 0,
         dismissed_at=r.dismissed_at.isoformat() if r.dismissed_at else "",
+        answer=ans.kind if ans is not None else "",
+        review_reason=ans.reason if ans is not None else "",
+        ach_pull=RowAchPull(
+            company=pull.company, stream=pull.stream,
+            scheduled_on=pull.scheduled_on, state=pull.state,
+            expected_cents=pull.expected_cents,
+        ) if pull is not None else None,
     )
+
+
+def _answers(
+    db: Session, store_id: int, rows: list[BankTransaction],
+    states: "dict[int, Any] | None",
+) -> "dict[int, Any] | None":
+    """Each row's one answer, or None when the store has the one
+    reconcile engine off (the rows then read exactly as before)."""
+    from api.Modules.BankSync.Services import engine
+    if not engine.enabled(db, store_id):
+        return None
+    return engine.answers(db, store_id, rows, states)
 
 
 def _books_states(
@@ -256,7 +279,8 @@ def list_transactions_route(
         db, [r.daily_line_item_id for r in page_obj.rows],
     )
     states = _books_states(db, sid, page_obj.rows)
-    rows = [_txn_row(r, labels, booked, states) for r in page_obj.rows]
+    answers = _answers(db, sid, page_obj.rows, states)
+    rows = [_txn_row(r, labels, booked, states, answers) for r in page_obj.rows]
     counts = None
     if states is not None:
         from api.Modules.BankSync.Services.reconcile import books_counts
@@ -321,7 +345,8 @@ def _adapt_txn(db: Session, txn: BankTransaction) -> BankTransactionRow:
     labels = _account_labels(db, [txn.stripe_bank_account_id])
     booked = _booked_dates(db, [txn.daily_line_item_id])
     states = _books_states(db, int(txn.store_id), [txn])
-    return _txn_row(txn, labels, booked, states)
+    answers = _answers(db, int(txn.store_id), [txn], states)
+    return _txn_row(txn, labels, booked, states, answers)
 
 
 def _is_matched(db: Session, txn: BankTransaction) -> bool:

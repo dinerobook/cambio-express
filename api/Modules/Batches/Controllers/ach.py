@@ -284,11 +284,19 @@ def run_route(
     """"Check now": match every due pull against the bank rows already
     synced (the bank sync runs this by itself too)."""
     sid = _write_scope(db, claims)
-    res = ach_auto.run_store(db, sid)
+    from api.Modules.BankSync.Services import engine
+    if engine.enabled(db, sid):
+        # One engine (BankSync INVARIANTS "One engine"): the same order
+        # as every bank sync, so "Check now" never skips the rules.
+        eng = engine.run(db, sid)
+        reconciled, review = eng.ach_reconciled, eng.ach_review
+    else:
+        res = ach_auto.run_store(db, sid)
+        reconciled, review = res.reconciled, res.review
     _audit(db, claims, "run", target_id="store", label="ACH check now",
-           summary=f"reconciled={res.reconciled} review={res.review}")
+           summary=f"reconciled={reconciled} review={review}")
     db.commit()
-    return AchRunResponse(reconciled=res.reconciled, review=res.review)
+    return AchRunResponse(reconciled=reconciled, review=review)
 
 
 def _pull_answer(
