@@ -283,6 +283,22 @@ export const COVERED_FILES = [
   "routes/NotFound.tsx",
   "routes/Home.tsx",
   "routes/SectionHub.tsx",
+  // Shared pieces already on the translator, listed Dec 2026 so
+  // English can't creep back in unnoticed.
+  "components/AddressFields.tsx",
+  "components/DayBookChrome.tsx",
+  "components/EmployeeFields.tsx",
+  "components/EmployeeFormModal.tsx",
+  "components/LoginAccessForm.tsx",
+  "components/NavTileGrid.tsx",
+  "components/NavigateToAdd.tsx",
+  "components/PartyNameInput.tsx",
+  "components/ReportDayEntries.tsx",
+  "components/ReturnCheckFields.tsx",
+  "components/ReturnCheckFormModal.tsx",
+  "components/ReturnCheckStatusPill.tsx",
+  "components/dayEntriesDetails.tsx",
+  "routes/PeriodPLRedirect.tsx",
 ];
 
 const sources = import.meta.glob(

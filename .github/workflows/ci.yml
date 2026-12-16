@@ -159,3 +159,35 @@ jobs:
         # shows skip/xfail summaries so an unintended import-skip
         # doesn't quietly mask a regression.
         run: pytest tests/smoke/ -v --tb=short -rA
+
+  # ── SPA unit tests (Vitest) ─────────────────────────────────
+  # The ~3,000 SPA tests (screens, the kit, the consistency and
+  # Spanish guards) ran only on a developer's computer until Dec
+  # 2026, so a screen could break on main with CI green (#1137 was
+  # one). Four parallel shards keep the wall time near five
+  # minutes; each shard is its own job, so one red shard names the
+  # failing files in its own log.
+  spa-tests:
+    name: SPA tests (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run Vitest (shard ${{ matrix.shard }} of 4)
+        working-directory: frontend
+        run: npx vitest run --shard=${{ matrix.shard }}/4

@@ -9,9 +9,12 @@
 npm ci                                   # node_modules is absent in a fresh session
 npm run lint -- --max-warnings 0
 npm run build                            # tsc -b + vite build — the type check CI runs
-npx vitest run
+npx vitest run                           # CI runs it too, in 4 shards (spa-tests job)
 rm -rf dist                              # never commit the build
 ```
+CI runs all three: lint and build in the main job, Vitest in the
+`spa-tests` job (`--shard=N/4`). To rerun one failing shard locally:
+`npx vitest run --shard=2/4`.
 `npx tsc --noEmit` against the root tsconfig checks almost nothing (it
 is a solution file of project references) and passes on work CI
 rejects; `tsc -b` inside `npm run build` also compiles the `*.test.tsx`
