@@ -38,7 +38,8 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
       "money_services", "tv_display",
     ],
     features: [
-      "module_money_services", "module_check_cashing", "check_desk",
+      "module_money_services", "ach_auto_reconcile",
+      "module_check_cashing", "check_desk",
       "addon_tv_display", "transfer_receipt",
     ],
   },
@@ -85,8 +86,9 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
 ];
 
 /** The part a store permission area or feature key belongs to. One
- *  no part names (a flag added later) shows under Store, so nothing
- *  is ever hidden. */
+ *  no part names shows under Store, so nothing is ever hidden; every
+ *  switch the server declares must still be listed above (guard:
+ *  tests/Core/test_store_module_groups.py). */
 export function storeModuleOf(
   kind: "resources" | "features", key: string,
 ): StoreModuleKey {

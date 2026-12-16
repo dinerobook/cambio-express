@@ -135,10 +135,11 @@ DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
     # ``opt_in_flag_enabled`` — never fails open. Not the same as
     # ``module_check_cashing`` below (Returned checks + fee boxes).
     # api/Modules/CheckCashing/INVARIANTS.md.
-    ("check_desk", "Check cashing (new module)",
-     "The Check cashing sidebar group: check customers with their IDs, "
-     "companies, fees and settings. Being built; does not touch the "
-     "daily book or any other page.", False),
+    ("check_desk", "Check cashing desk app",
+     "The separate Check cashing app behind the top-bar switch: Cash a "
+     "check, check customers with their IDs, companies, fees and "
+     "settings, on one activated computer. Does not touch the daily "
+     "book or any other page.", False),
     # Off until a store is switched on (owner, 2026-11-22): the
     # store daily book takes the register's day close (taxable,
     # lottery, fuel, cards, payouts) and shows the register's figure
@@ -214,9 +215,10 @@ DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
     ("module_day_close", "Module: Daily book",
      "The Retail daily book: register / shift close totals and "
      "department sales.", True),
-    ("module_check_cashing", "Module: Check cashing",
-     "Returned-checks pages and the check-cashing entries in the "
-     "daily book.", True),
+    ("module_check_cashing", "Module: Returned checks and check fees",
+     "Returned checks pages and the check cashing entries in the "
+     "daily book. The desk app is the \"Check cashing desk app\" "
+     "switch.", True),
     ("module_price_book", "Module: Price book",
      "Item catalog, vendors and purchase invoices.", True),
 ]
