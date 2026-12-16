@@ -104,7 +104,13 @@ are kept for this and nothing creates new ones.
 per-store override → global default → **fail-open** (undeclared flag
 returns True). New optional features gate on `addon_<key>` (add-ons) or
 a descriptive key (`bank_sync`). Declare defaults
-in `_DEFAULT_FEATURE_FLAGS`.
+in `_DEFAULT_FEATURE_FLAGS`, and list the key in its part of
+`STORE_MODULE_GROUPS` (`frontend/src/lib/storeModules.ts`: MSB, Retail,
+Money, Store or Emails) so the superadmin store page shows it in the
+right tab (`tests/Core/test_store_module_groups.py`). The label and
+description in the registry are what that page shows; renaming one
+there reaches every store (the stored row's words are only a fallback
+for a flag the registry no longer declares).
 A module still being built (check cashing, `check_desk`) is the
 exception to fail-open: it reads its flag through `opt_in_flag_enabled`
 (off unless a superadmin turns it on for the store), lists the key in
