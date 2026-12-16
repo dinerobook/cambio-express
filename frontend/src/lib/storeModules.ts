@@ -59,7 +59,9 @@ export const STORE_MODULE_GROUPS: StoreModuleGroup[] = [
     key: "money",
     title: "perm.groupFinance",
     resources: ["bank_sync", "bank_dismiss", "monthly"],
-    features: ["bank_sync", "bank_matching", "pl_transactions"],
+    features: [
+      "bank_sync", "bank_matching", "pl_transactions", "reconcile_one_place",
+    ],
   },
   {
     key: "store",

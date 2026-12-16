@@ -9580,10 +9580,16 @@ export interface components {
              * @default
              */
             account_label: string;
+            ach_pull?: components["schemas"]["RowAchPull"] | null;
             /** Amount */
             amount: number;
             /** Amount Cents */
             amount_cents: number;
+            /**
+             * Answer
+             * @default
+             */
+            answer: string;
             /**
              * Bank Date
              * @default
@@ -9635,6 +9641,11 @@ export interface components {
              * @default
              */
             report_date_override: string;
+            /**
+             * Review Reason
+             * @default
+             */
+            review_reason: string;
             /**
              * Status
              * @default posted
@@ -17355,6 +17366,25 @@ export interface components {
         RosterResponse: {
             /** Employees */
             employees: components["schemas"]["api__Modules__Transfers__Requests__transfers__EmployeeRow"][];
+        };
+        /**
+         * RowAchPull
+         * @description The money transfer company ACH pull a bank row was found for.
+         */
+        RowAchPull: {
+            /** Company */
+            company: string;
+            /** Expected Cents */
+            expected_cents: number;
+            /**
+             * Scheduled On
+             * Format: date
+             */
+            scheduled_on: string;
+            /** State */
+            state: string;
+            /** Stream */
+            stream: string;
         };
         /** SalesBlock */
         SalesBlock: {

@@ -17,6 +17,18 @@ class MatchedEntry(BaseModel):
     note: str = ""
 
 
+class RowAchPull(BaseModel):
+    """The money transfer company ACH pull a bank row was found for."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    company: str
+    stream: str
+    scheduled_on: date
+    state: str
+    expected_cents: int
+
+
 class BankTransactionRow(BaseModel):
     """One row in the /bank/transactions list. Wire shape mirrors
     what the legacy template renders — id, date, label, amount in
@@ -54,6 +66,14 @@ class BankTransactionRow(BaseModel):
     matched_entries: list[MatchedEntry] = Field(default_factory=list)
     suggestion_count: int = 0
     dismissed_at: str = ""
+    # The row's one answer from the reconcile engine (only with the
+    # store's `reconcile_one_place` on; "" otherwise, INVARIANTS "One
+    # engine"): on_books | ach | pl_line | tag | dismissed | void |
+    # to_review; and for to_review, why: ach_amount_off | entries_fit
+    # | not_on_books | no_rule.
+    answer: str = ""
+    review_reason: str = ""
+    ach_pull: RowAchPull | None = None
 
 
 class BankTransactionListResponse(BaseModel):

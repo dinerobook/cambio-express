@@ -316,6 +316,48 @@ behaviour exactly.
   is off, and writes an audit row.
 
 
+## One engine — every bank row, one order (`engine.py`)
+
+Owner, 2026-12-16 ("one place to reconcile", plan
+https://claude.ai/artifact/VShVteRwKxb89MzfxjqZYJ). Per-store switch
+`reconcile_one_place`, **off by default** (`opt_in_flag_enabled`,
+never fails open). Off = every caller exactly as before.
+
+On, the bank sync, "Match now" (`POST /bank/reconcile/run`) and ACH
+"Check now" (`POST /batches/ach/run`) all call `engine.run`, which goes
+in ONE order over the whole store:
+
+1. **A person's answer stands** — a tagged, matched, accepted or
+   dismissed row is never touched (each step already skips them).
+2. **ACH pulls** (`ach_auto.run_store`, when `ach_auto_reconcile` is on
+   and a schedule exists) before any rule, so a store rule's auto post
+   can never book a money transfer pull onto the daily book. A debit a
+   store or built-in rule would tag is **never taken on amount alone**
+   (`run_store(ruled=...)`): rent of the same amount stays rent.
+3. **Bank rules** on untagged rows; only rows this sync inserted
+   (`fresh_ids`) may auto post, as before.
+4. **ACH again** when a rule put an `mt_ach_*` tag on a row.
+5. **Daily book match** (`reconcile_store`, when `bank_matching` is on).
+
+The sync no longer runs rules row by row while the switch is on; it
+collects the fresh ids, migrates the legacy `bank_charge` tags, then
+runs the engine in its own try / rollback (a fault never fails a sync).
+The engine writes the daily book only where the rules always did (a
+store rule's auto post on a fresh row); the ACH step only reads it.
+
+**One count.** The bell's ACH item leaves out a pull in `review` whose
+bank row is on the To reconcile list (`engine.ach_rows_to_review`): it
+is that row's to-do, counted once by the bank item.
+
+**One answer per row.** With the switch on, `BankTransactionRow`
+carries `answer` (`on_books` | `ach` | `pl_line` | `tag` | `dismissed`
+| `void` | `to_review`), `review_reason` for a row still to review
+(`ach_amount_off` | `entries_fit` | `not_on_books` | `no_rule`) and
+`ach_pull` (company, stream, day, state, expected) when a pull found
+the row — worked out live by `engine.answers`, never stored. Off, all
+three are empty. `test_reconcile_engine.py` holds this contract.
+
+
 ## Audit
 
 Every mutating endpoint writes an operator-audit row through
@@ -367,6 +409,8 @@ cd frontend && npx vitest run src/lib/bankRules.test.ts src/lib/bankRuleSuggest.
   src/routes/BankMatching.test.tsx src/routes/EditDailyBook.inBank.test.tsx
 ```
 
+`test_reconcile_engine.py` covers the one engine (order, the
+amount-alone guard, the sync, both buttons, row answers, switch off).
 `test_reconcile_tabs.py` covers the To reconcile / Reconciled tabs
 (both switch states, undo, counts, scope, access, the bell agreeing).
 `test_matching.py` covers matching: the switch, every tier and

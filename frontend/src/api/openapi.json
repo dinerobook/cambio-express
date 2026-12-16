@@ -3631,6 +3631,16 @@
             "title": "Account Label",
             "type": "string"
           },
+          "ach_pull": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RowAchPull"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "amount": {
             "title": "Amount",
             "type": "number"
@@ -3638,6 +3648,11 @@
           "amount_cents": {
             "title": "Amount Cents",
             "type": "integer"
+          },
+          "answer": {
+            "default": "",
+            "title": "Answer",
+            "type": "string"
           },
           "bank_date": {
             "default": "",
@@ -3704,6 +3719,11 @@
           "report_date_override": {
             "default": "",
             "title": "Report Date Override",
+            "type": "string"
+          },
+          "review_reason": {
+            "default": "",
+            "title": "Review Reason",
             "type": "string"
           },
           "status": {
@@ -22444,6 +22464,42 @@
           "employees"
         ],
         "title": "RosterResponse",
+        "type": "object"
+      },
+      "RowAchPull": {
+        "additionalProperties": false,
+        "description": "The money transfer company ACH pull a bank row was found for.",
+        "properties": {
+          "company": {
+            "title": "Company",
+            "type": "string"
+          },
+          "expected_cents": {
+            "title": "Expected Cents",
+            "type": "integer"
+          },
+          "scheduled_on": {
+            "format": "date",
+            "title": "Scheduled On",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "stream": {
+            "title": "Stream",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company",
+          "stream",
+          "scheduled_on",
+          "state",
+          "expected_cents"
+        ],
+        "title": "RowAchPull",
         "type": "object"
       },
       "SalesBlock": {

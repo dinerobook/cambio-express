@@ -15,6 +15,12 @@ every read answers `enabled: false`, every write 403 `ach_auto_off`,
 the sync hook does nothing, the bell item is hidden, the daily book
 pill shows nothing.
 
+**One engine.** With the store's `reconcile_one_place` on, the sync
+and "Check now" run the matcher through BankSync's `engine.run`:
+pulls first, then the bank rules, then the daily book match, and a
+debit a rule would tag is never taken on amount alone (BankSync
+INVARIANTS "One engine"). Off, `run_store` / `run_after_sync` as below.
+
 **The daily book is never written.** Owner's hard rule: the daily
 book is read (`ach_auto.day_figures`, `msb_mt_summary` /
 `msb_mt_service` / the money order charge) and nothing else. No

@@ -210,6 +210,7 @@ export function PLTransactions({
                   booked_on: r.booked_on ?? "",
                   report_date_override: r.report_date_override ?? "",
                   bank_date: r.bank_date ?? "",
+                  books_status: r.status === "matched" ? "matched" : "",
                 }}
                 groups={groups}
                 labels={catLabels}
