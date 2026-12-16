@@ -6,6 +6,10 @@
   DELETE /fuel/grades/{id}        delete a grade that holds nothing
   GET    /fuel/day/{day}          one day's fuel book (writes nothing)
   PATCH  /fuel/day/{day}          store what a person typed
+  GET    /fuel/invoices           the jobber's invoices (paged, ?q=)
+  POST   /fuel/invoices           add an invoice
+  PUT    /fuel/invoices/{id}      change an invoice
+  DELETE /fuel/invoices/{id}      delete an invoice
 
 Gated on the ``day_close`` resource like the daily book it sits
 beside (read to see, update to type or set up), and on the store's
@@ -13,12 +17,14 @@ beside (read to see, update to type or set up), and on the store's
 """
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
 from api.Core.Audit import audit_operator
 from api.Core.Clock import parse_iso_day
 from api.Core.Database import get_db
+from api.Core.Pagination import PaginationParams, paginate
+from api.Core.Responses import OkResponse
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import (
     require_permission, resolve_store_scope,
@@ -26,7 +32,8 @@ from api.Modules.Auth.Services.principal import (
 from api.Modules.Fuel.Requests import (
     FuelDayLineRow, FuelDayResponse, FuelDayTotals, FuelDayUpdateRequest,
     FuelGradeCreateRequest, FuelBookGrade, FuelGradesResponse,
-    FuelGradeUpdateRequest, FuelUnsetGrade,
+    FuelGradeUpdateRequest, FuelInvoiceLineRow, FuelInvoiceListResponse,
+    FuelInvoiceResponse, FuelInvoiceRow, FuelInvoiceWriteRequest, FuelUnsetGrade,
 )
 from api.Modules.Fuel.Services import (
     LARGE_OVER_SHORT_GALLONS, DayFigures, FuelError, FuelGradeInUse,
@@ -164,6 +171,8 @@ def _day_payload(db: Session, figures: DayFigures) -> FuelDayResponse:
                 sold_gallons=f.sold_gallons,
                 sold_amount_cents=f.sold_amount_cents,
                 delivered_gallons=f.delivered_gallons,
+                invoice_gallons=f.invoice_gallons,
+                invoice_cost_per_gallon_cents=f.invoice_cost_per_gallon_cents,
                 blend_out_gallons=f.blend_out_gallons,
                 opening_inches=f.opening_inches,
                 opening_gallons=f.opening_gallons,
@@ -240,3 +249,133 @@ def fuel_day_update_route(
 
 
 __all__ = ["router"]
+
+
+# ── Invoices ──────────────────────────────────────────────────
+
+
+def _invoice_row(inv: Any) -> FuelInvoiceRow:
+    from api.Modules.Fuel.Services.invoices import (
+        cost_per_gallon_cents, invoice_gallons, invoice_total_cents,
+    )
+    return FuelInvoiceRow(
+        id=int(inv.id), invoice_date=inv.invoice_date.isoformat(),
+        payee=inv.payee or "", invoice_no=inv.invoice_no or "",
+        bol_no=inv.bol_no or "", total_cents=invoice_total_cents(inv),
+        gallons=invoice_gallons(inv),
+        lines=[
+            FuelInvoiceLineRow(
+                grade_id=int(line.grade_id),
+                grade_name=_grade_name(inv, int(line.grade_id)),
+                net_gallons=round(float(line.net_gallons), 3),
+                amount_cents=int(line.amount_cents or 0),
+                cost_per_gallon_cents=cost_per_gallon_cents(
+                    int(line.amount_cents or 0), float(line.net_gallons),
+                ),
+            )
+            for line in inv.lines
+        ],
+    )
+
+
+def _grade_name(inv: Any, grade_id: int) -> str:
+    from sqlalchemy.orm import object_session
+    from api.Modules.Fuel.Models import FuelGrade
+    db = object_session(inv)
+    grade = db.get(FuelGrade, grade_id) if db is not None else None
+    return str(grade.name) if grade is not None else ""
+
+
+def _invoice_body(body: FuelInvoiceWriteRequest) -> dict[str, Any]:
+    data = body.model_dump()
+    data["invoice_date"] = parse_iso_day(body.invoice_date, field="invoice_date")
+    return data
+
+
+@router.get("/invoices", response_model=FuelInvoiceListResponse)
+def list_invoices_route(
+    q: str = Query("", max_length=80),
+    pagination: PaginationParams = Depends(),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> FuelInvoiceListResponse:
+    """The store's fuel invoices, newest first; ``q`` matches the
+    payee, invoice or bill-of-lading number."""
+    from api.Modules.Fuel.Services.invoices import list_invoices
+    store_id = _store(db, claims, "read")
+    term = q.strip() if len(q.strip()) >= 2 else ""
+    page = paginate(list_invoices(db, store_id, q=term), pagination, adapter=_invoice_row)
+    return FuelInvoiceListResponse(**page)
+
+
+@router.post("/invoices", response_model=FuelInvoiceResponse, status_code=201)
+def create_invoice_route(
+    body: FuelInvoiceWriteRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> FuelInvoiceResponse:
+    from api.Modules.Fuel.Services.invoices import (
+        FuelInvoiceError, create_invoice, describe,
+    )
+    store_id = _store(db, claims, "update")
+    try:
+        inv = create_invoice(db, store_id, _invoice_body(body), user_id=int(claims["sub"]))
+    except FuelInvoiceError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc))
+    audit_operator(
+        db, claims, action="create_fuel_invoice", target_type="fuel_invoice",
+        target_id=str(inv.id), summary=describe(inv),
+    )
+    db.commit()
+    return FuelInvoiceResponse(invoice=_invoice_row(inv))
+
+
+@router.put("/invoices/{invoice_id}", response_model=FuelInvoiceResponse)
+def update_invoice_route(
+    body: FuelInvoiceWriteRequest,
+    invoice_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> FuelInvoiceResponse:
+    from api.Modules.Fuel.Services.invoices import (
+        FuelInvoiceError, FuelInvoiceNotFound, describe, update_invoice,
+    )
+    store_id = _store(db, claims, "update")
+    try:
+        inv = update_invoice(
+            db, store_id, invoice_id, _invoice_body(body), user_id=int(claims["sub"]),
+        )
+    except FuelInvoiceNotFound as exc:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=str(exc))
+    except FuelInvoiceError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc))
+    audit_operator(
+        db, claims, action="update_fuel_invoice", target_type="fuel_invoice",
+        target_id=str(inv.id), summary=describe(inv),
+    )
+    db.commit()
+    return FuelInvoiceResponse(invoice=_invoice_row(inv))
+
+
+@router.delete("/invoices/{invoice_id}", response_model=OkResponse)
+def delete_invoice_route(
+    invoice_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> OkResponse:
+    from api.Modules.Fuel.Services.invoices import FuelInvoiceNotFound, delete_invoice
+    store_id = _store(db, claims, "update")
+    try:
+        label = delete_invoice(db, store_id, invoice_id)
+    except FuelInvoiceNotFound as exc:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=str(exc))
+    audit_operator(
+        db, claims, action="delete_fuel_invoice", target_type="fuel_invoice",
+        target_id=str(invoice_id), summary=label,
+    )
+    db.commit()
+    return OkResponse(ok=True)

@@ -80,6 +80,11 @@ class FuelDayLineRow(BaseModel):
     sold_gallons: float
     sold_amount_cents: int
     delivered_gallons: float | None
+    # What the day's fuel invoices delivered, and their cost per gallon
+    # in cents; null without an invoice. Delivered counts these unless a
+    # person typed `delivered_gallons`.
+    invoice_gallons: float | None
+    invoice_cost_per_gallon_cents: int | None
     blend_out_gallons: float
     opening_inches: float | None
     opening_gallons: float | None
@@ -147,3 +152,66 @@ __all__ = [
     "FuelGradeUpdateRequest", "FuelGradesResponse", "FuelRegisterCode",
     "FuelUnsetGrade",
 ]
+
+
+# ── Invoices (owner, 2026-12-15) ─────────────────────────────
+
+
+class FuelInvoiceLineIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    grade_id: int = Field(..., ge=1)
+    net_gallons: float = Field(..., gt=0, le=1_000_000)
+    amount_cents: int = Field(0, ge=0, le=10_000_000_000)
+
+
+class FuelInvoiceWriteRequest(BaseModel):
+    """A fuel invoice: one line per tank grade. The total is its lines
+    (no fee or freight breakdown, owner 2026-12-15)."""
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    invoice_date: str = Field(..., min_length=10, max_length=10)
+    payee: str = Field("", max_length=80)
+    invoice_no: str = Field("", max_length=40)
+    bol_no: str = Field("", max_length=40)
+    lines: list[FuelInvoiceLineIn] = Field(..., min_length=1, max_length=20)
+
+
+class FuelInvoiceLineRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    grade_id: int
+    grade_name: str
+    net_gallons: float
+    amount_cents: int
+    # amount / net gallons, in cents; null without gallons.
+    cost_per_gallon_cents: int | None
+
+
+class FuelInvoiceRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    invoice_date: str
+    payee: str
+    invoice_no: str
+    bol_no: str
+    total_cents: int
+    gallons: float
+    lines: list[FuelInvoiceLineRow]
+
+
+class FuelInvoiceListResponse(BaseModel):
+    """The list-endpoint envelope (api.Core.Pagination)."""
+    model_config = ConfigDict(extra="forbid")
+
+    rows: list[FuelInvoiceRow]
+    total: int
+    page: int
+    total_pages: int
+
+
+class FuelInvoiceResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    invoice: FuelInvoiceRow

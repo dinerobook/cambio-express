@@ -68,3 +68,42 @@ export async function updateFuelGrade(
 export async function deleteFuelGrade(id: number): Promise<FuelGrades> {
   return api<FuelGrades>(`${FUEL_GRADES_URL}/${id}`, { method: "DELETE" });
 }
+
+// ── Invoices (owner, 2026-12-15) ─────────────────────────────
+export type FuelInvoice = components["schemas"]["FuelInvoiceRow"];
+export type FuelInvoiceList = components["schemas"]["FuelInvoiceListResponse"];
+export type FuelInvoiceWrite = components["schemas"]["FuelInvoiceWriteRequest"];
+type FuelInvoiceResponse = components["schemas"]["FuelInvoiceResponse"];
+
+export const FUEL_INVOICES_URL = "/api/v2/fuel/invoices";
+
+export function fetchFuelInvoicesPage({
+  q = "", page = 1, perPage = 50,
+}: { q?: string; page?: number; perPage?: number } = {}): Promise<FuelInvoiceList> {
+  const qs = new URLSearchParams({ page: String(page), per_page: String(perPage) });
+  if (q) qs.set("q", q);
+  return api<FuelInvoiceList>(`${FUEL_INVOICES_URL}?${qs.toString()}`);
+}
+
+export function useFuelInvoices(query: { q?: string; page?: number; perPage?: number }) {
+  const identity = getCurrentIdentity();
+  const { q = "", page = 1, perPage = 50 } = query;
+  return useQuery<FuelInvoiceList>({
+    enabled: identity?.store_id != null,
+    queryKey: ["fuel", "invoices", identity?.store_id, q, page, perPage],
+    queryFn: () => fetchFuelInvoicesPage({ q, page, perPage }),
+    retry: false,
+  });
+}
+
+export function saveFuelInvoice(
+  id: number | null, body: FuelInvoiceWrite,
+): Promise<FuelInvoiceResponse> {
+  return id == null
+    ? api<FuelInvoiceResponse>(FUEL_INVOICES_URL, { method: "POST", json: body })
+    : api<FuelInvoiceResponse>(`${FUEL_INVOICES_URL}/${id}`, { method: "PUT", json: body });
+}
+
+export function deleteFuelInvoice(id: number): Promise<unknown> {
+  return api(`${FUEL_INVOICES_URL}/${id}`, { method: "DELETE" });
+}

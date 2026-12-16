@@ -161,6 +161,7 @@ export const COVERED_FILES = [
   "components/TeamTabs.tsx",
   "routes/FuelDay.tsx",
   "routes/FuelGrades.tsx",
+  "routes/FuelInvoices.tsx",
   "components/FuelTabs.tsx",
   "components/RegisterFigure.tsx",
   "api/storebook.ts",

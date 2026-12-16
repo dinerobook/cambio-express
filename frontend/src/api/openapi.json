@@ -12033,6 +12033,28 @@
             "title": "Grade Id",
             "type": "integer"
           },
+          "invoice_cost_per_gallon_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Cost Per Gallon Cents"
+          },
+          "invoice_gallons": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Gallons"
+          },
           "large_over_short": {
             "title": "Large Over Short",
             "type": "boolean"
@@ -12125,6 +12147,8 @@
           "sold_gallons",
           "sold_amount_cents",
           "delivered_gallons",
+          "invoice_gallons",
+          "invoice_cost_per_gallon_cents",
           "blend_out_gallons",
           "opening_inches",
           "opening_gallons",
@@ -12488,6 +12512,219 @@
           "register_codes"
         ],
         "title": "FuelGradesResponse",
+        "type": "object"
+      },
+      "FuelInvoiceLineIn": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "default": 0,
+            "maximum": 10000000000.0,
+            "minimum": 0.0,
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "grade_id": {
+            "minimum": 1.0,
+            "title": "Grade Id",
+            "type": "integer"
+          },
+          "net_gallons": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000.0,
+            "title": "Net Gallons",
+            "type": "number"
+          }
+        },
+        "required": [
+          "grade_id",
+          "net_gallons"
+        ],
+        "title": "FuelInvoiceLineIn",
+        "type": "object"
+      },
+      "FuelInvoiceLineRow": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "cost_per_gallon_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Gallon Cents"
+          },
+          "grade_id": {
+            "title": "Grade Id",
+            "type": "integer"
+          },
+          "grade_name": {
+            "title": "Grade Name",
+            "type": "string"
+          },
+          "net_gallons": {
+            "title": "Net Gallons",
+            "type": "number"
+          }
+        },
+        "required": [
+          "grade_id",
+          "grade_name",
+          "net_gallons",
+          "amount_cents",
+          "cost_per_gallon_cents"
+        ],
+        "title": "FuelInvoiceLineRow",
+        "type": "object"
+      },
+      "FuelInvoiceListResponse": {
+        "additionalProperties": false,
+        "description": "The list-endpoint envelope (api.Core.Pagination).",
+        "properties": {
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/FuelInvoiceRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "page",
+          "total_pages"
+        ],
+        "title": "FuelInvoiceListResponse",
+        "type": "object"
+      },
+      "FuelInvoiceResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "invoice": {
+            "$ref": "#/components/schemas/FuelInvoiceRow"
+          }
+        },
+        "required": [
+          "invoice"
+        ],
+        "title": "FuelInvoiceResponse",
+        "type": "object"
+      },
+      "FuelInvoiceRow": {
+        "additionalProperties": false,
+        "properties": {
+          "bol_no": {
+            "title": "Bol No",
+            "type": "string"
+          },
+          "gallons": {
+            "title": "Gallons",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_date": {
+            "title": "Invoice Date",
+            "type": "string"
+          },
+          "invoice_no": {
+            "title": "Invoice No",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/FuelInvoiceLineRow"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "payee": {
+            "title": "Payee",
+            "type": "string"
+          },
+          "total_cents": {
+            "title": "Total Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "invoice_date",
+          "payee",
+          "invoice_no",
+          "bol_no",
+          "total_cents",
+          "gallons",
+          "lines"
+        ],
+        "title": "FuelInvoiceRow",
+        "type": "object"
+      },
+      "FuelInvoiceWriteRequest": {
+        "additionalProperties": false,
+        "description": "A fuel invoice: one line per tank grade. The total is its lines\n(no fee or freight breakdown, owner 2026-12-15).",
+        "properties": {
+          "bol_no": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Bol No",
+            "type": "string"
+          },
+          "invoice_date": {
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "Invoice Date",
+            "type": "string"
+          },
+          "invoice_no": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Invoice No",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/FuelInvoiceLineIn"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "payee": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Payee",
+            "type": "string"
+          }
+        },
+        "required": [
+          "invoice_date",
+          "lines"
+        ],
+        "title": "FuelInvoiceWriteRequest",
         "type": "object"
       },
       "FuelRegisterCode": {
@@ -49310,6 +49547,334 @@
           }
         },
         "summary": "Fuel Grade Update Route",
+        "tags": [
+          "fuel"
+        ]
+      }
+    },
+    "/fuel/invoices": {
+      "get": {
+        "description": "The store's fuel invoices, newest first; ``q`` matches the\npayee, invoice or bill-of-lading number.",
+        "operationId": "list_invoices_route_fuel_invoices_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 80,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "per_page",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Per Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelInvoiceListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Invoices Route",
+        "tags": [
+          "fuel"
+        ]
+      },
+      "post": {
+        "operationId": "create_invoice_route_fuel_invoices_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FuelInvoiceWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelInvoiceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Invoice Route",
+        "tags": [
+          "fuel"
+        ]
+      }
+    },
+    "/fuel/invoices/{invoice_id}": {
+      "delete": {
+        "operationId": "delete_invoice_route_fuel_invoices__invoice_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Invoice Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Invoice Route",
+        "tags": [
+          "fuel"
+        ]
+      },
+      "put": {
+        "operationId": "update_invoice_route_fuel_invoices__invoice_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invoice_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Invoice Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FuelInvoiceWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelInvoiceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Invoice Route",
         "tags": [
           "fuel"
         ]

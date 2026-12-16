@@ -166,6 +166,7 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   // The fuel book sits beside the daily book: the same rights.
   { path: "/fuel", perm: "day_close.read" },
   { path: "/fuel/grades", perm: "day_close.read" },
+  { path: "/fuel/invoices", perm: "day_close.read" },
   { path: "/pos-import", perm: "day_close.update" },
   { path: "/transactions", perm: "day_close.read" },
   { path: "/transactions/items", perm: "day_close.read" },

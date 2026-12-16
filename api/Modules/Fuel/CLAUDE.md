@@ -29,8 +29,10 @@ One row per grade (`retail_fuel_day_line`, only what a person typed):
   kept over the register's; typing the register's own figure back
   stores "take the register's" (NULL), so a later report still
   reaches it.
-- **Delivered** and the **closing stick** (inches and gallons, both
-  typed: no tank chart) are typed. The register sends no tank
+- **Delivered** is the day's fuel invoices (below) unless a person
+  typed a number; typing the invoices' own figure back stores NULL, so
+  a corrected invoice still reaches the day. The **closing stick**
+  (inches and gallons, both typed: no tank chart) is typed. The register sends no tank
   readings (its TPM files arrive empty at the stores we have).
 - **A blend has no tank** (Plus = 66% Regular + 34% Super at the
   store we read). Its gallons sold come out of the tanks it is mixed
@@ -56,8 +58,19 @@ shares of grades with a tank, adding up to 100%. A grade in a blend
 keeps its tank; a grade holding typed figures or in a blend is never
 deleted (409).
 
+## Invoices (owner, 2026-12-15)
+`retail_fuel_invoice` + `retail_fuel_invoice_line`
+(`Services/invoices.py`, Fuel → Invoices tab): date, payee, invoice and
+BOL numbers, and per TANK grade the net gallons and the line's amount.
+No fee / freight / tax breakdown: the owner types the total ("fees alag
+dikhane ki zarurat q ha? total amount likh den gay"); the invoice total
+is its lines, cost per gallon = amount / gallons (shown under Delivered
+on the day, kept for fuel profit and over / short at cost later).
+Rights: `day_close.read` to list, `day_close.update` to add, change or
+delete (audited).
+
 ## Not built yet (`BACKLOG.md`)
-Fuel invoices (gallons delivered and the cost per gallon from the
-jobber's invoice), fuel payments and what is owed (unpaid invoices
-less the card sales the jobber keeps), the fuel page's link to the
-daily book's fuel line.
+Fuel payments and what is owed (unpaid invoices less the card sales the
+jobber keeps; owner 2026-12-15: an optional Fee box per card row, empty
+= 0, and fee-only rows), the fuel page's link to the daily book's fuel
+line.
