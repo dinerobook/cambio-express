@@ -67,12 +67,13 @@ straight to production** — nothing may break sign-in or daily use.
 
 ## Before you commit
 ```bash
-pytest tests/ -q                     # ~4,500 tests
+pytest tests/ -q                     # ~6,100 tests
 python -m mypy                       # strict ratchet (api/CLAUDE.md)
 cd frontend && npm run lint -- --max-warnings 0 && npm run build && npx vitest run
 ```
-All three must be clean. `npm run build` (not `tsc --noEmit`) is the
-type check CI runs; delete `frontend/dist` afterwards. Running the app
+All three must be clean, and CI runs every one of them (the SPA's
+Vitest suite in its own `spa-tests` job). `npm run build` (not
+`tsc --noEmit`) is the type check CI runs; delete `frontend/dist` afterwards. Running the app
 locally, seed logins and the cron scripts: `api/CLAUDE.md`.
 
 ## Git & PR workflow

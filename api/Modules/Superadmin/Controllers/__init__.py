@@ -902,13 +902,17 @@ def store_features_route(
         default = bundled if bundled is not None else (
             bool(flag.enabled_by_default) if flag is not None else reg_default
         )
+        # A registered flag's words come from the registry, so a
+        # renamed label reaches live stores (the boot seed only adds
+        # missing rows, and no screen edits a flag's words since the
+        # Feature flags page went in #1093). A flag only the database
+        # knows keeps its stored words.
+        stored_label = flag.label if flag is not None else ""
+        stored_desc = flag.description if flag is not None else ""
         rows.append(SuperadminStoreFeatureRow(
             key=key,
-            label=(flag.label if flag is not None and flag.label else label) or key,
-            description=(
-                flag.description if flag is not None and flag.description
-                else desc
-            ) or "",
+            label=(label or stored_label or key),
+            description=(desc or stored_desc or ""),
             kind=_kind(key),  # type: ignore[arg-type]
             default=bool(default),
             override=overrides.get(key),

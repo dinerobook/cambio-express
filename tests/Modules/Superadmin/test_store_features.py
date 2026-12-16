@@ -124,3 +124,46 @@ class TestStoreFeatures:
             headers={"Authorization": f"Bearer {token}"},
         )
         assert resp.status_code == 403
+
+
+class TestFeatureWords:
+    """A switch's label and description come from the registry
+    (``DEFAULT_FEATURE_FLAGS``): the boot seed never rewrites a stored
+    row, and no screen edits a flag's words since #1093, so a renamed
+    switch must not keep its old words on live stores."""
+
+    def test_registry_words_win_over_old_stored_words(self, client, sa_headers):
+        from api.Modules.Billing.Models import FeatureFlag
+        with db_session():
+            row = db.session.query(FeatureFlag).filter_by(key="check_desk").first()
+            row.label = "Check cashing (new module)"
+            row.description = "old words"
+            db.session.commit()
+        rows = _rows(client, sa_headers, _mk_store("msb"))
+        assert rows["check_desk"]["label"] == "Check cashing desk app"
+        assert "top-bar switch" in rows["check_desk"]["description"]
+        assert rows["module_check_cashing"]["label"] == (
+            "Module: Returned checks and check fees"
+        )
+
+    def test_a_flag_only_the_database_knows_keeps_its_words(
+        self, client, sa_headers,
+    ):
+        from api.Modules.Billing.Models import FeatureFlag
+        with db_session():
+            if not db.session.query(FeatureFlag).filter_by(key="zz_legacy").first():
+                db.session.add(FeatureFlag(
+                    key="zz_legacy", label="Legacy switch",
+                    description="Kept from the database", enabled_by_default=False,
+                ))
+                db.session.commit()
+        rows = _rows(client, sa_headers, _mk_store("msb"))
+        assert rows["zz_legacy"]["label"] == "Legacy switch"
+        assert rows["zz_legacy"]["description"] == "Kept from the database"
+
+    def test_a_store_login_cannot_read_the_switches(self, client, test_store_id):
+        from tests.conftest import login_admin
+        sid = _mk_store("msb")
+        headers = {"Authorization": f"Bearer {login_admin(client, test_store_id)}"}
+        resp = client.get(f"/api/v2/superadmin/stores/{sid}/features", headers=headers)
+        assert resp.status_code == 403
