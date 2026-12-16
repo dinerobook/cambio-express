@@ -142,6 +142,7 @@ def type_row(t: Any, department_count: int = 0) -> DepartmentTypeRow:
         allow_negative_sales=bool(t.allow_negative_sales),
         enable_margin=bool(t.enable_margin),
         book_side="out" if t.book_side == "out" else "in",
+        book_line=str(t.book_line) if t.book_line else None,
         sort_order=int(t.sort_order or 0),
         department_count=int(department_count),
     )
@@ -213,9 +214,11 @@ def list_department_types_route(
     form and picker (owner, 2026-12-10)."""
     resolve_store_scope(claims)
     require_permission(claims, "day_close", "read")
+    from api.Modules.DayClose.Services.department_types import book_lines
     types = list_types(db)
     return DepartmentTypeListResponse(
         types=[type_row(t) for t in types], groups=group_rows(db, types),
+        book_lines=list(book_lines()),
     )
 
 

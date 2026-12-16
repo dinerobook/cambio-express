@@ -75,6 +75,16 @@ Departments page lists the same numbers (`GET /dayclose/departments/
 missing`), each with "Set up", which opens the department form with
 the number and the register's own name for it filled in.
 
+**Payment numbers not set up** (`payment_types.unplaced`, owner
+2026-12-15: "har store ka MOP alag hota, map karna parega; jo missing
+hoga woh apne ko bata de k bhai yeh set karo"): the register's day
+report took money under a payment number (`sales / MOP / n`, non-zero)
+in the last 30 store days and the store has not said what it is on the
+Chart of accounts page's Payment types tab. One item for all such
+numbers; needs `chart_of_accounts.update`, the day close module and the
+`register_day_book` flag (nothing else reads the numbers). The rule
+lives once in `StoreBook/Services/payment_types.py` (`unplaced_summary`).
+
 **ACH pulls to check** (`batches.ach_review`, owner 2026-12-14):
 the store's ACH pulls a person must decide on, `review` (two bank
 rows fit, or the amount is off) and `not_seen` (the pull day has

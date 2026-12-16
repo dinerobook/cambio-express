@@ -90,6 +90,14 @@ REVENUE_MODES: tuple[str, ...] = (
 # book_side``). The two cashed lottery types pay money out.
 BOOK_SIDES: tuple[str, ...] = ("in", "out")
 OUT_SIDE_TYPES: frozenset[str] = frozenset({"lottery_cash", "lotto_cash"})
+# The starting types whose sales already have a place on the Daily book
+# (``DepartmentType.book_line``): merchandise in the tax report's
+# Taxable / Non tax split, fuel on the built-in fuel line.
+TAX_SPLIT_LINE = "merchandise"
+DEFAULT_BOOK_LINES: dict[str, str] = {
+    "merchandise": TAX_SPLIT_LINE,
+    "fuel": "fuel_amount",
+}
 
 # The groups every database starts with (seeded by the migration that
 # made ``retail_department_type_group``): Modisoft's own five "Depart
@@ -149,6 +157,12 @@ class DepartmentType(Base):
     # register reports such a department as a minus amount, which the
     # line subtracts). BOOK_SIDES.
     book_side   = Column(String(10), nullable=False, default="in", server_default="in")
+    # Where the Daily book puts the type's sales (owner, 2026-12-15: the
+    # superadmin changes everything about a type). NULL: the store's own
+    # line for the type (made by its first department, in ``book_side``);
+    # ``TAX_SPLIT_LINE``: the register's tax report, Taxable / Non tax;
+    # else a built-in line's key (``fuel_amount``).
+    book_line   = Column(String(30), nullable=True)
     sort_order  = Column(Integer, nullable=False, default=0)
     created_at  = Column(DateTime, default=utc_now)
     updated_at  = Column(DateTime, default=utc_now, onupdate=utc_now)
@@ -336,6 +350,6 @@ class HourlySale(Base):
 
 __all__ = [
     "BOOK_SIDES", "DEFAULT_DEPARTMENT_TYPES", "DEFAULT_TYPE_GROUPS", "DEPARTMENT_TYPES",
-    "OUT_SIDE_TYPES", "Department", "DepartmentSale", "DepartmentType", "DepartmentTypeGroup",
+    "DEFAULT_BOOK_LINES", "OUT_SIDE_TYPES", "TAX_SPLIT_LINE", "Department", "DepartmentSale", "DepartmentType", "DepartmentTypeGroup",
     "HourlySale", "REVENUE_MODES", "RegisterClose",
 ]

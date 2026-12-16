@@ -122,23 +122,23 @@ function linesOf(layout: typeof LAYOUT, over: Record<string, Record<string, unkn
     }))));
 }
 
-// The register's payment type numbers: 1 cash and 3 a card by the
-// starting guess, 4 set by the store, 8 never placed.
+// The register's payment type numbers: 1, 3 and 4 placed by the
+// store, 8 never placed.
 const PAYMENTS = [
   {
-    code: "1", name: "", place: "cash", default_place: "cash", is_set: false,
+    code: "1", name: "", place: "cash",
     last_date: "2026-09-14", last_amount_cents: 192_681,
   },
   {
-    code: "3", name: "", place: "card", default_place: "card", is_set: false,
+    code: "3", name: "", place: "card",
     last_date: "2026-09-14", last_amount_cents: 63_390,
   },
   {
-    code: "4", name: "Debit", place: "card", default_place: "card", is_set: true,
+    code: "4", name: "Debit", place: "card",
     last_date: "2026-09-14", last_amount_cents: 59_458,
   },
   {
-    code: "8", name: "", place: null, default_place: null, is_set: false,
+    code: "8", name: "", place: null,
     last_date: "2026-09-14", last_amount_cents: 732,
   },
 ];
@@ -675,9 +675,9 @@ describe("Chart of accounts: the store's own lines", () => {
     saveStoreBookAccounts.mockResolvedValue(page());
     renderPage("/account/chart-of-accounts?tab=payments");
     expect(await screen.findByRole("tab", { name: "Payment types", selected: true })).toBeInTheDocument();
-    // A number never set shows the starting guess; one never placed says so.
+    // A number never placed says so; a placed one does not.
     const three = within(screen.getByText("3").closest("tr") as HTMLElement);
-    expect(three.getByText("Starting guess: Cards line")).toBeInTheDocument();
+    expect(three.queryByText("Not placed")).not.toBeInTheDocument();
     const eight = within(screen.getByText("8").closest("tr") as HTMLElement);
     expect(eight.getByText("Not placed")).toBeInTheDocument();
     expect(eight.getByText("$7.32")).toBeInTheDocument();

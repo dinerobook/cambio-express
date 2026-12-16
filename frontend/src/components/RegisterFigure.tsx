@@ -10,17 +10,20 @@ import styles from "./RegisterFigure.module.css";
  *  it (`className`) and formats the figure (`value`: "$12.50",
  *  "508.114 gal"). */
 export function RegisterFigure({
-  id, value, differs, onUse, className,
+  id, value, differs, onUse, className, text: ownText,
 }: {
   id?: string;
   value: string;
+  /** The whole caption, said already, for a figure that is not the
+   *  register's own (the Daily book's expected closing cash). */
+  text?: string;
   differs: boolean;
   /** Left out when the box is read only: no button. */
   onUse?: () => void;
   className?: string;
 }) {
   const t = useT();
-  const text = t("sbDay.reg.value", { amount: value });
+  const text = ownText ?? t("sbDay.reg.value", { amount: value });
   return (
     <div
       id={id}

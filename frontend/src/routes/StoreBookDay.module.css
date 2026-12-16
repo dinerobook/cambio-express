@@ -127,6 +127,33 @@
   border-top: 1px solid var(--db-border);
 }
 
+.groupHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* A small text button beside a group's name (Show department sums). */
+.groupAction {
+  padding: 0.15rem 0.3rem;
+  border: 0;
+  border-radius: var(--db-radius-sm);
+  background: none;
+  color: var(--db-accent);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.groupAction:hover { background: var(--db-surface-2); }
+
+.groupAction:focus-visible {
+  outline: 2px solid var(--db-accent);
+  outline-offset: 2px;
+}
+
 .groupTitle {
   padding-top: 0.3rem;
   font-size: 0.72rem;

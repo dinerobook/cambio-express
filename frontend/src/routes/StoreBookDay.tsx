@@ -67,6 +67,11 @@ const COLUMN_TONE: Record<string, ColumnTone> = {
 };
 
 const NOTES_KEY = "notes";
+// The counted cash line; the day page shows what it needs to balance.
+const CLOSING_CASH = "closing_cash";
+// The group holding Taxable and Non tax, where the department sums
+// button sits.
+const SALES_SECTION = "sales";
 
 /** Worked out from other lines on the server: shown, never typed. */
 function isWorked(field: StoreBookField): boolean {
@@ -96,6 +101,9 @@ export default function StoreBookDay() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [confirmLock, setConfirmLock] = useState(false);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
+  // Taxable / Non tax as the departments add up: shown on a button,
+  // never put in the boxes (owner, 2026-12-15).
+  const [showDeptSums, setShowDeptSums] = useState(false);
 
   // Boxes typed in and not saved yet, each with how many times it
   // was typed in. A fresh answer from the server (a save of another
@@ -155,7 +163,12 @@ export default function StoreBookDay() {
         }
       }
     }
-    return { columns, overShort: columns.tenders - columns.sales };
+    const overShort = columns.tenders - columns.sales;
+    // The cash that would make the day balance: what a person counted,
+    // less the over / short. Never written into the box: Closing cash
+    // is what was counted (owner, 2026-12-15).
+    const expectedClosing = dollarsToCents(money[CLOSING_CASH] ?? 0) - overShort;
+    return { columns, overShort, expectedClosing };
   }, [data, money]);
 
   const locked = data?.is_locked ?? false;
@@ -165,6 +178,8 @@ export default function StoreBookDay() {
   const registerLines = useMemo(
     () => new Set(register?.lines ?? []), [register],
   );
+  const deptSplit: Record<string, number> = register?.department_split ?? {};
+  const hasDeptSums = Object.keys(deptSplit).length > 0;
 
   function store(next: StoreBookSheet) {
     qc.setQueryData(
@@ -407,8 +422,20 @@ export default function StoreBookDay() {
                         aria-labelledby={repeats ? undefined : titleId}
                       >
                         {!repeats && (
-                          <div id={titleId} className={styles.groupTitle}>
-                            {title}
+                          <div className={styles.groupHead}>
+                            <div id={titleId} className={styles.groupTitle}>
+                              {title}
+                            </div>
+                            {section.key === SALES_SECTION && hasDeptSums && (
+                              <button
+                                type="button"
+                                className={styles.groupAction}
+                                aria-pressed={showDeptSums}
+                                onClick={() => setShowDeptSums((v) => !v)}
+                              >
+                                {t(showDeptSums ? "sbDay.deptSumsHide" : "sbDay.deptSumsShow")}
+                              </button>
+                            )}
                           </div>
                         )}
                         {section.fields.map((f) => (
@@ -425,6 +452,13 @@ export default function StoreBookDay() {
                             }
                             original={data.originals[f.key]}
                             fed={registerLines.has(f.key)}
+                            expected={
+                              f.key === CLOSING_CASH
+                                ? totals.expectedClosing : undefined
+                            }
+                            deptSum={
+                              showDeptSums ? deptSplit[f.key] : undefined
+                            }
                             onMoney={(v) => {
                               touch(f.key);
                               setMoney((m) => ({ ...m, [f.key]: v }));
@@ -480,7 +514,7 @@ export default function StoreBookDay() {
  *  the gallons box beside fuel) on the right, and under them the
  *  register's figure when the register reported one. */
 function BookRow({
-  field, readOnly, value, gallonsValue, original, fed,
+  field, readOnly, value, gallonsValue, original, fed, expected, deptSum,
   onMoney, onCompanion, onCommit, onRestore,
 }: {
   field: StoreBookField;
@@ -492,6 +526,12 @@ function BookRow({
   /** The register fills this line: its figure shows, 0.00 when it
    *  sent nothing. */
   fed: boolean;
+  /** Cents the day needs here to balance (Closing cash only): shown
+   *  under the box, never put in it. */
+  expected?: number;
+  /** Cents the merchandise departments add up to on this line
+   *  (Taxable / Non tax), shown while the person asked for it. */
+  deptSum?: number;
   onMoney: (v: number) => void;
   onCompanion: (key: string, v: string) => void;
   onCommit: () => void;
@@ -545,7 +585,7 @@ function BookRow({
         <div className={styles.moneyBox}>
           <MoneyInput
             aria-label={label}
-            aria-describedby={hasRegister ? captionId : undefined}
+            aria-describedby={hasRegister || expected != null ? captionId : undefined}
             value={value}
             onChange={onMoney}
             disabled={readOnly}
@@ -563,6 +603,23 @@ function BookRow({
           // "Use" takes back a figure the register sent; with none
           // there is nothing to take.
           onUse={readOnly || original == null ? undefined : onRestore}
+        />
+      )}
+      {deptSum != null && (
+        <RegisterFigure
+          className={styles.reg}
+          value={fmtMoney2(deptSum / 100)}
+          text={t("sbDay.deptSum", { amount: fmtMoney2(deptSum / 100) })}
+          differs={deptSum !== cents}
+        />
+      )}
+      {!hasRegister && expected != null && (
+        <RegisterFigure
+          id={captionId}
+          className={styles.reg}
+          value={fmtMoney2(expected / 100)}
+          text={t("sbDay.expectedCash", { amount: fmtMoney2(expected / 100) })}
+          differs={expected !== cents}
         />
       )}
     </div>
@@ -634,6 +691,13 @@ function RegisterStrip({
 
       {register.problem === "waiting" && (
         <p className={styles.registerNote}>{t("sbDay.reg.waiting")}</p>
+      )}
+      {register.period_count > 1 && (
+        // A skipped close, then two closes filed under one day: the
+        // books add them together (owner, 2026-12-15).
+        <p className={`${styles.registerNote} ${styles.registerWarn}`}>
+          {t("sbDay.reg.twoCloses", { count: register.period_count })}
+        </p>
       )}
       {register.problem === "departments" && (
         <div className={`${styles.registerNote} ${styles.registerWarn}`}>

@@ -96,6 +96,8 @@ def _register_payload(
         unmapped=_register_items(figures.unmapped),
         unplaced=_register_items(figures.unplaced),
         lines=register_lines(db, store_id),
+        department_split=figures.department_split,
+        period_count=figures.period_count,
     )
 
 

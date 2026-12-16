@@ -16,19 +16,19 @@ A store says what each number is, on the Chart of accounts page:
   total (``outsideFuelSales``), so on no line of its own;
 * ``none``: the store has seen it and leaves it off the sheet.
 
-A number the store never set keeps the starting guess, so nothing
-changes for a store until it chooses (``default_place``): 1 is cash
-(the safe loan row proves it), 3 and 4 inside cards, 200 and up pay at
-the pump — read off one store's three days (5-7 Dec 2025). Any other
-number with no choice is reported as not placed, as before.
+There is no starting guess (owner, 2026-12-15: "har store ka MOP alag
+hota, map karna parega; jo missing hoga woh apne ko bata de k bhai yeh
+set karo"): a number the store never set is not placed, goes on no
+line, and the bell says so (``payment_types.unplaced``) once the
+register has used it in the last ``LOOK_BACK_DAYS`` store days.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Query, Session
 
 from api.Modules.PosImport.Models import PosMiscSummaryMovement
 from api.Modules.PosImport.Services.movement_ingest import DAY_REPORT_PERIOD
@@ -36,19 +36,10 @@ from api.Modules.StoreBook.Models import PAYMENT_PLACES, StorePaymentType
 from api.Modules.StoreBook.Services import StoreBookError
 
 CASH, CARD, PUMP, NONE = PAYMENT_PLACES
-OUTSIDE_PAYMENT_FLOOR = 200
 NAME_MAX = 40
-
-
-def default_place(code: str) -> str | None:
-    """The starting guess for a number the store never set."""
-    if code == "1":
-        return CASH
-    if code in ("3", "4"):
-        return CARD
-    if code.isdigit() and int(code) >= OUTSIDE_PAYMENT_FLOOR:
-        return PUMP
-    return None
+# How far back a number the register used still counts for the bell
+# (the same window as an unset department number).
+LOOK_BACK_DAYS = 30
 
 
 def saved_places(db: Session, store_id: int) -> dict[str, StorePaymentType]:
@@ -59,13 +50,23 @@ def saved_places(db: Session, store_id: int) -> dict[str, StorePaymentType]:
 
 
 def place_of(code: str, saved: dict[str, StorePaymentType]) -> str | None:
-    """Where a number goes: the store's choice, else the guess."""
+    """Where a number goes: the store's choice; None = not placed."""
     row = saved.get(code)
-    return str(row.place) if row is not None else default_place(code)
+    return str(row.place) if row is not None else None
 
 
 def _sort_key(code: str) -> tuple[int, int, str]:
     return (0, int(code), code) if code.isdigit() else (1, 0, code)
+
+
+def _mop_rows(db: Session, store_id: int) -> "Query[PosMiscSummaryMovement]":
+    """The register's business-day payment rows (``sales / MOP / n``)."""
+    return db.query(PosMiscSummaryMovement).filter(
+        PosMiscSummaryMovement.store_id == store_id,
+        PosMiscSummaryMovement.primary_report_period == DAY_REPORT_PERIOD,
+        PosMiscSummaryMovement.summary_code == "sales",
+        PosMiscSummaryMovement.summary_sub_code == "MOP",
+    )
 
 
 def _seen(db: Session, store_id: int) -> dict[str, tuple[date, int]]:
@@ -74,7 +75,7 @@ def _seen(db: Session, store_id: int) -> dict[str, tuple[date, int]]:
     q = (
         db.query(
             PosMiscSummaryMovement.summary_sub_code_modifier,
-            PosMiscSummaryMovement.business_date,
+            PosMiscSummaryMovement.book_date,
             func.sum(PosMiscSummaryMovement.summary_amount_cents),
         )
         .filter(
@@ -85,7 +86,7 @@ def _seen(db: Session, store_id: int) -> dict[str, tuple[date, int]]:
         )
         .group_by(
             PosMiscSummaryMovement.summary_sub_code_modifier,
-            PosMiscSummaryMovement.business_date,
+            PosMiscSummaryMovement.book_date,
         )
     )
     out: dict[str, tuple[date, int]] = {}
@@ -111,8 +112,6 @@ def payment_type_rows(db: Session, store_id: int) -> list[dict[str, Any]]:
             "code": code,
             "name": str(row.name or "") if row is not None else "",
             "place": place_of(code, saved),
-            "default_place": default_place(code),
-            "is_set": row is not None,
             "last_date": last[0].isoformat() if last else None,
             "last_amount_cents": last[1] if last else None,
         })
@@ -121,22 +120,42 @@ def payment_type_rows(db: Session, store_id: int) -> list[dict[str, Any]]:
 
 def card_numbers(db: Session, store_id: int) -> list[str]:
     """The numbers that go on the Cards line (the page's read-only
-    list): every reported or set number placed as a card, plus the
-    guessed card numbers the store has not moved."""
+    list): every number the store placed as a card."""
     saved = saved_places(db, store_id)
-    codes = set(saved) | set(_seen(db, store_id)) | {"3", "4"}
     return sorted(
-        (c for c in codes if place_of(c, saved) == CARD), key=_sort_key,
+        (c for c in saved if place_of(c, saved) == CARD), key=_sort_key,
     )
+
+
+def unplaced_summary(
+    db: Session, store_id: int, today: date,
+) -> tuple[int, date | None]:
+    """(how many numbers, the oldest day one was used) — the bell's
+    item: numbers the register used (a non-zero amount) in the last
+    ``LOOK_BACK_DAYS`` store days that the store has not placed."""
+    saved = set(saved_places(db, store_id))
+    first: dict[str, date] = {}
+    q = _mop_rows(db, store_id).filter(
+        PosMiscSummaryMovement.book_date >= today - timedelta(days=LOOK_BACK_DAYS),
+        PosMiscSummaryMovement.summary_amount_cents != 0,
+    ).with_entities(
+        PosMiscSummaryMovement.summary_sub_code_modifier,
+        func.min(PosMiscSummaryMovement.book_date),
+    ).group_by(PosMiscSummaryMovement.summary_sub_code_modifier)
+    for code, day in q:
+        key = str(code or "").strip()
+        if key and key not in saved:
+            first[key] = day
+    if not first:
+        return 0, None
+    return len(first), min(first.values())
 
 
 def save_payment_types(
     db: Session, store_id: int, items: list[dict[str, Any]], *,
     user_id: int | None,
 ) -> list[str]:
-    """Apply the page's choices: ``{code, place, name}`` each. A choice
-    equal to the guess with no name is stored as no row, so the number
-    keeps following the guess. Returns one short line per number that
+    """Apply the page's choices: ``{code, place, name}`` each. Returns one short line per number that
     changed, for the audit log; raises ``StoreBookError`` on a bad
     item (the caller rolls back)."""
     saved = saved_places(db, store_id)
@@ -155,10 +174,7 @@ def save_payment_types(
         name = str(item.get("name") or "").strip()[:NAME_MAX]
         row = saved.get(code)
         before = (place_of(code, saved), str(row.name or "") if row else "")
-        if place == default_place(code) and not name:
-            if row is not None:
-                db.delete(row)
-        elif row is None:
+        if row is None:
             db.add(StorePaymentType(
                 store_id=store_id, code=code, place=place, name=name,
                 updated_by=user_id,
@@ -173,7 +189,7 @@ def save_payment_types(
 
 
 __all__ = [
-    "CARD", "CASH", "NONE", "OUTSIDE_PAYMENT_FLOOR", "PUMP",
-    "card_numbers", "default_place", "payment_type_rows", "place_of",
-    "save_payment_types", "saved_places",
+    "CARD", "CASH", "LOOK_BACK_DAYS", "NONE", "PUMP",
+    "card_numbers", "payment_type_rows", "place_of",
+    "save_payment_types", "saved_places", "unplaced_summary",
 ]

@@ -199,3 +199,37 @@ def test_a_types_daily_book_side_round_trips(client, test_store_id):
     h = _h(login_admin(client, test_store_id))
     store_rows = client.get(STORE_TYPES, headers=h).json()["types"]
     assert next(r for r in store_rows if r["key"] == "lotto_cash")["book_side"] == "out"
+
+
+def test_a_types_daily_book_line_is_the_superadmins(client, test_store_id):
+    """Owner, 2026-12-15: the superadmin changes everything about a
+    type. Merchandise starts on the tax report's split and fuel on the
+    fuel line; any type can be put on a built-in line or back on the
+    store's own line for it ("")."""
+    sa = _sa(client)
+    rows = {r["key"]: r for r in client.get(TYPES, headers=sa).json()["types"]}
+    assert rows["merchandise"]["book_line"] == "merchandise"
+    assert rows["fuel"]["book_line"] == "fuel_amount"
+    assert rows["lottery_sell"]["book_line"] is None
+
+    tid = rows["lottery_sell"]["id"]
+    r = client.put(f"{TYPES}/{tid}", headers=sa, json={"book_line": "house_account"})
+    assert r.status_code == 200, r.text
+    assert r.json()["type"]["book_line"] == "house_account"
+    kept = client.put(f"{TYPES}/{tid}", headers=sa, json={"name": "Scratch-off"})
+    assert kept.json()["type"]["book_line"] == "house_account"
+    back = client.put(f"{TYPES}/{tid}", headers=sa, json={"book_line": ""})
+    assert back.json()["type"]["book_line"] is None
+    for bad in ("opening_balance", "closing_cash", "nowhere"):
+        assert client.put(
+            f"{TYPES}/{tid}", headers=sa, json={"book_line": bad},
+        ).status_code == 422
+    made = client.post(TYPES, headers=sa, json={
+        "name": "Car wash", "group_key": "services", "book_line": "merchandise",
+    })
+    assert made.status_code == 201, made.text
+    assert made.json()["type"]["book_line"] == "merchandise"
+    # The store's own read carries it.
+    h = _h(login_admin(client, test_store_id))
+    store_rows = client.get(STORE_TYPES, headers=h).json()["types"]
+    assert next(r for r in store_rows if r["key"] == "fuel")["book_line"] == "fuel_amount"

@@ -4178,6 +4178,7 @@
               "return_checks.pending",
               "check_cashing.ctr_due",
               "departments.missing",
+              "payment_types.unplaced",
               "store_invite.pending"
             ],
             "title": "Kind",
@@ -9801,6 +9802,13 @@
       "DepartmentTypeListResponse": {
         "additionalProperties": false,
         "properties": {
+          "book_lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Book Lines",
+            "type": "array"
+          },
           "groups": {
             "items": {
               "$ref": "#/components/schemas/DepartmentTypeGroupRow"
@@ -9818,7 +9826,8 @@
         },
         "required": [
           "types",
-          "groups"
+          "groups",
+          "book_lines"
         ],
         "title": "DepartmentTypeListResponse",
         "type": "object"
@@ -9846,6 +9855,17 @@
           "allow_tax": {
             "title": "Allow Tax",
             "type": "boolean"
+          },
+          "book_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Book Line"
           },
           "book_side": {
             "enum": [
@@ -9922,6 +9942,7 @@
           "allow_negative_sales",
           "enable_margin",
           "book_side",
+          "book_line",
           "sort_order",
           "department_count"
         ],
@@ -9953,6 +9974,18 @@
               }
             ],
             "title": "Allow Tax"
+          },
+          "book_line": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Book Line"
           },
           "book_side": {
             "anyOf": [
@@ -24743,32 +24776,11 @@
       },
       "StoreBookPaymentType": {
         "additionalProperties": false,
-        "description": "One register payment type number on the Chart of accounts page.\n`place` is where it goes (null: not placed, the day lists it);\n`default_place` is the starting guess for a number the store never\nset; `last_*` is the latest business day it was on and its amount\nthat day (null when the store set it but it never came).",
+        "description": "One register payment type number on the Chart of accounts page.\n`place` is where it goes (null: not placed, the day lists it and\nthe bell asks for it); `last_*` is the latest business day it was on and its amount\nthat day (null when the store set it but it never came).",
         "properties": {
           "code": {
             "title": "Code",
             "type": "string"
-          },
-          "default_place": {
-            "anyOf": [
-              {
-                "enum": [
-                  "cash",
-                  "card",
-                  "pump",
-                  "none"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Default Place"
-          },
-          "is_set": {
-            "title": "Is Set",
-            "type": "boolean"
           },
           "last_amount_cents": {
             "anyOf": [
@@ -24818,8 +24830,6 @@
           "code",
           "name",
           "place",
-          "default_place",
-          "is_set",
           "last_date",
           "last_amount_cents"
         ],
@@ -24828,7 +24838,7 @@
       },
       "StoreBookPaymentTypeChange": {
         "additionalProperties": false,
-        "description": "Say what one payment type number is. A place equal to the\nstarting guess with no name goes back to following the guess.",
+        "description": "Say what one payment type number is.",
         "properties": {
           "code": {
             "pattern": "^[A-Za-z0-9]{1,10}$",
@@ -24863,6 +24873,13 @@
         "additionalProperties": false,
         "description": "The register's day close for this day, for a store that has\nthe register feed switched on.\n\n`pending` means the register holds figures this sheet has not\ntaken yet; the page takes them (POST \u2026/register) when the person\nmay edit and the day is open. Times are naive UTC like every API\ntimestamp; `period_*` are the register's own clock read in the\nstore's zone.",
         "properties": {
+          "department_split": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Department Split",
+            "type": "object"
+          },
           "has_data": {
             "title": "Has Data",
             "type": "boolean"
@@ -24877,6 +24894,10 @@
           "pending": {
             "title": "Pending",
             "type": "boolean"
+          },
+          "period_count": {
+            "title": "Period Count",
+            "type": "integer"
           },
           "period_end": {
             "anyOf": [
@@ -24944,7 +24965,9 @@
           "received_at",
           "unmapped",
           "unplaced",
-          "lines"
+          "lines",
+          "department_split",
+          "period_count"
         ],
         "title": "StoreBookRegisterDay",
         "type": "object"

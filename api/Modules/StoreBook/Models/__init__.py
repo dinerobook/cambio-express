@@ -408,9 +408,8 @@ class StorePaymentType(Base):
 
     Passport's day close gives a way of paying as a NUMBER only, and the
     number is the store's own setup in Passport, so the store says what
-    each is (owner, 2026-12-14). No row = the starting guess
-    (``payment_types.default_place``), so a store that never chose
-    gets the figures it got before. ``place`` is one of
+    each is (owner, 2026-12-14). No row = not placed: on no
+    line, and the bell asks for it (owner, 2026-12-15). ``place`` is one of
     ``PAYMENT_PLACES``; ``name`` is the store's own word for it
     ("EBT"), optional.
     """

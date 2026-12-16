@@ -33,16 +33,18 @@ def _store(slug):
 
 def _fgm(store_id, day, sales, *, period=2, seq_start=1):
     """The register's fuel report for ``day``: grade → list of
-    (gallons, cents), one row per pump position."""
+    (gallons, cents), one row per pump position. An 11:59 PM store:
+    the report BEGAN the day before (its BusinessDate) and the books
+    file it under ``day``, which holds most of it."""
     seq = seq_start
     for grade, rows in sales.items():
         for position, (gallons, cents) in enumerate(rows, 1):
             db.session.add(PosFuelGradeMovement(
                 store_id=store_id, source_file="fgm.xml",
                 report_sequence_number=1, primary_report_period=period,
-                secondary_report_period=0, business_date=day,
-                begin_date=day, begin_time=time(23, 59),
-                end_date=day + timedelta(days=1), end_time=time(23, 58),
+                secondary_report_period=0, business_date=day - timedelta(days=1),
+                begin_date=day - timedelta(days=1), begin_time=time(23, 59),
+                end_date=day, end_time=time(23, 58),
                 detail_seq=seq, fuel_grade_id=grade,
                 fuel_position_id=str(position), price_tier_code="1",
                 sales_volume=gallons, sales_amount_cents=cents,

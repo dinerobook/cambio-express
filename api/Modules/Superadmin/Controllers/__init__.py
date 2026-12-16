@@ -2171,7 +2171,9 @@ def _types_answer(db: Session) -> DepartmentTypeListResponse:
 
     from api.Modules.DayClose.Controllers import group_rows, type_row
     from api.Modules.DayClose.Models import Department
-    from api.Modules.DayClose.Services.department_types import list_types
+    from api.Modules.DayClose.Services.department_types import (
+        book_lines, list_types,
+    )
     counts = dict(
         db.query(Department.department_type, _func.count(Department.id))
         .filter(Department.is_active == True)  # noqa: E712
@@ -2181,6 +2183,7 @@ def _types_answer(db: Session) -> DepartmentTypeListResponse:
     return DepartmentTypeListResponse(
         types=[type_row(t, int(counts.get(t.key, 0))) for t in types],
         groups=group_rows(db, types),
+        book_lines=list(book_lines()),
     )
 
 

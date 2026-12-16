@@ -52,9 +52,8 @@ The rules, checked to the cent on three real days (5-7 Dec 2025):
   each is (``payment_types``, the Chart of accounts page). A card
   number is added to Cards; cash, pay at the pump (already inside the
   outside total) and "none" go on no line. A number the store never
-  set keeps the starting guess (1 cash, 3 and 4 cards, 200 and up the
-  pump); any other number is reported in ``unplaced`` and put on no
-  line.
+  set is reported in ``unplaced`` and put on no line (no starting
+  guess, owner 2026-12-15; the bell asks for it).
 * The register's expected cash is NOT written to Closing cash: that
   box is what a person counted.
 * **The other day close figures** (``REGISTER_EXTRAS``: pay-ins, safe
@@ -77,7 +76,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from api.Modules.Billing.Services.feature_flags import opt_in_flag_enabled
-from api.Modules.DayClose.Models import Department
+from api.Modules.DayClose.Models import TAX_SPLIT_LINE, Department
 from api.Modules.PosImport.Models import (
     PosFuelGradeMovement,
     PosJournalFile,
@@ -99,7 +98,7 @@ from api.Modules.StoreBook.Services import (
 from api.Modules.StoreBook.Services.accounts import (
     FUEL_LINE, MERCHANDISE, MERCHANDISE_TYPE, NON_TAXABLE_LINE,
     NONE, TAXABLE_LINE, TYPE_LINES, department_net_cents,
-    splits_by_tax_report, targets_for,
+    splits_by_tax_report, targets_for, type_places,
 )
 from api.Modules.StoreBook.Services.lines import off_lines
 from api.Modules.StoreBook.Services.payment_types import (
@@ -160,6 +159,14 @@ class RegisterDay:
     # Reported, but on no line: an unknown payment type, a department
     # whose type has no line of its own.
     unplaced: list[RegisterItem] = field(default_factory=list)
+    # Shown, never used (owner, 2026-12-15): Taxable and Non tax as the
+    # merchandise departments add up, by their setup's ``is_taxable``.
+    # The sheet keeps the tax report's split; the day page shows these
+    # beside it on a button.
+    department_split: dict[str, int] = field(default_factory=dict)
+    # How many register closes (day periods) are filed under this day;
+    # more than one is added together and flagged on the page.
+    period_count: int = 0
 
 
 def register_day_enabled(db: Session, store_id: int) -> bool:
@@ -277,19 +284,29 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
         return out
     out.has_data = True
     out.period_start, out.period_end = _period([*tlm, *mcm, *msm, *fgm])
+    reports = [*tlm, *mcm, *msm, *fgm]
+    # The files these rows came from (the day is the books' day, which
+    # need not be the files' BusinessDate).
     out.received_at = (
         db.query(func.max(PosJournalFile.received_at))
-        .filter_by(
-            store_id=store_id, business_date=day, event_kind=MOVEMENT_KIND,
+        .filter(
+            PosJournalFile.store_id == store_id,
+            PosJournalFile.event_kind == MOVEMENT_KIND,
+            PosJournalFile.filename.in_({str(r.source_file) for r in reports}),
         )
         .scalar()
     )
+    # More than one register close filed under this day (a skipped
+    # close, then two in one day): their figures are added together
+    # and the page says so.
+    out.period_count = len({(r.begin_date, r.begin_time) for r in reports})
     if not (tlm and mcm and msm):
         out.problem = PROBLEM_WAITING
         return out
 
     departments = _departments_by_number(db, store_id)
     targets = targets_for(db, store_id, departments.values())
+    places = type_places(db)
     store_targets = list(targets.values())
 
     # ── Departments ─────────────────────────────────────────
@@ -300,6 +317,7 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     # two totals (see ``_out_of_taxed``).
     out_of_taxed = 0
     out_of_untaxed = 0
+    split = {TAXABLE_LINE: 0, NON_TAXABLE_LINE: 0}
     for r in mcm:
         code = str(r.merchandise_code)
         dept = departments.get(code)
@@ -313,9 +331,11 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
             continue
         target = targets[int(dept.id)]
         if target.line == MERCHANDISE:
+            side = TAXABLE_LINE if dept.is_taxable else NON_TAXABLE_LINE
+            split[side] += department_net_cents(r)
             continue
         cents = department_net_cents(r)
-        if _out_of_taxed(dept, target.line):
+        if _out_of_taxed(dept, target.line, places):
             out_of_taxed += cents
         else:
             out_of_untaxed += cents
@@ -356,6 +376,7 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
             return out
         values[TAXABLE_LINE] = taxable
         values[NON_TAXABLE_LINE] = non_taxable
+        out.department_split = split
     values["sales_tax"] = sum(
         int(r.tax_collected_amount_cents or 0) for r in tlm
     )
@@ -419,7 +440,7 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     return out
 
 
-def _out_of_taxed(dept: Department, line: str) -> bool:
+def _out_of_taxed(dept: Department, line: str, places: dict[str, str]) -> bool:
     """Whether a department put on ``line`` comes out of the tax
     report's TAXED total (else its untaxed total).
 
@@ -431,7 +452,7 @@ def _out_of_taxed(dept: Department, line: str) -> bool:
     if line == TAXABLE_LINE:
         return True
     kind = str(dept.department_type or MERCHANDISE_TYPE)
-    return kind == MERCHANDISE_TYPE and bool(dept.is_taxable)
+    return places.get(kind) == TAX_SPLIT_LINE and bool(dept.is_taxable)
 
 
 def is_pending(entry: StoreDailyEntry, figures: RegisterDay) -> bool:

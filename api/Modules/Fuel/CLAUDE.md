@@ -12,6 +12,11 @@ the fuel pages of the back office the stores use today; the formula
 below reproduced 17 real days of it (11/11 – 11/27/2026).
 
 ## The day
+The register's gallons and sales for a day are the fuel reports filed
+under that `book_date` (the date holding most of the close, not
+Passport's BusinessDate; StoreBook CLAUDE.md "Which day a register close
+belongs to").
+
 One row per grade (`retail_fuel_day_line`, only what a person typed):
 
     opening     = the last closing stick, carried forward

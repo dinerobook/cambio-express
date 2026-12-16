@@ -83,8 +83,14 @@ def test_the_type_decides_until_the_store_says_otherwise():
     assert default_target("money_order") == Target(NONE)
     assert default_target("service", by_type) == Target(NONE)
     assert default_target("misc") == Target(NONE)
-    for kind, (line, _effect) in TYPE_LINES.items():
-        assert line in TARGET_LINES, kind
+    for kind, line in TYPE_LINES.items():
+        assert line == "merchandise" or line in TARGET_LINES, kind
+    # The superadmin decides (a type's book_line): a house charge type
+    # on the built-in House account line, merchandise off the tax report.
+    places = {"house_charge": "house_account"}
+    assert default_target("house_charge", by_type, places=places) == Target(
+        "house_account", ADD)
+    assert default_target("merchandise", places=places) == Target(NONE)
 
 
 def test_a_department_cannot_be_put_on_these_lines():

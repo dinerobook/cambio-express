@@ -66,6 +66,19 @@ since nobody can count a drawer any more.
 flag `register_day_book`, off by default. Read the module's docstring
 before changing it; the short version:
 
+- **Which day a register close belongs to** (owner, 2026-12-15).
+  Passport's BusinessDate is the date a period BEGAN, so an 11:59 PM
+  store files almost all of the 6th under the 5th, and a skipped close
+  can put two different days under one BusinessDate. Every movement
+  row carries `book_date` (`PosImport.Models.book_date_for`: the date
+  of the period's midpoint; BusinessDate when there is no real end),
+  set on insert, backfilled by migration `d3a7f1c9b2e4`. The Daily
+  book, the Fuel book, the chart of accounts' last close and the
+  payment / department bells read by `book_date`
+  (`day_report_rows(..., by="book_date")`, the default). PosImport's
+  own import page and the ticket (PJR) pages keep Passport's
+  BusinessDate. Two closes on one book day are added together and the
+  day page says so (`period_count`). Shift reports are not read.
 - `register_day()` only reads PosImport's movement tables (the
   business-day reports) and the store's departments. `GET
   /storebook/{day}` reports it as `register_day` and writes nothing.
@@ -121,9 +134,13 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   kept out of the total), to `merchandise` (its sales stay in the tax report split) or
   to `none` (on no line; the day lists it).
 - **No row = the department follows its type** (`default_target`):
-  merchandise stays in the tax report split, fuel goes on the fuel
-  line (`TYPE_LINES`), every other type on **the store's own line for
+  the type's `book_line` (superadmin, Department types; owner
+  2026-12-15: "superadmin apne hisaab se sub change kar sake") says
+  where: `merchandise` = the tax report split, a built-in line's key
+  (fuel starts on `fuel_amount`), or NULL = **the store's own line for
   that type** (`Services/type_lines.py`, `StoreBookLine.type_key`).
+  Nothing in code is keyed on a type's name any more (`type_places`;
+  `TYPE_LINES` is only the starting list, migration `e8b1c4d7a2f5`).
   The table holds only what a store changed; a choice equal to the
   type is stored as no row. Never fill the table with defaults.
 - **A type's line is made by its first department** (owner,
@@ -170,10 +187,12 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   (the drawer, no line), `card` (added to Cards), `pump` (already in
   the register's pay-at-pump total, no line) or `none` (off the sheet,
   not listed as unplaced), with the store's own name for it. **No row
-  = the starting guess** (`default_place`: 1 cash, 3 and 4 cards, 200
-  and up the pump; any other number not placed), so a store that never
-  chose gets the figures it got before; a choice equal to the guess
-  with no name is stored as no row. The tab lists every number the
+  = not placed: there is no starting guess** (owner, 2026-12-15: "har
+  store ka MOP alag hota, map karna parega; jo missing hoga woh apne ko
+  bata de"). A number not placed goes on no line, the day lists it as
+  unplaced, and the bell's `payment_types.unplaced` item counts every
+  number the register used in the last 30 store days that the store
+  has not placed (`unplaced_summary`). Every choice is a row. The tab lists every number the
   register reported (its latest business-day amount) or the store
   set; saving goes through `PUT /storebook/accounts` (`payment_types`),
   audited with the departments.

@@ -23,10 +23,9 @@ import styles from "./StoreBookPaymentTypes.module.css";
 // in the next. So the store says what each number is. Cards on the
 // daily book adds up the numbers placed as cards; pay at the pump is
 // already in the register's own pay-at-pump total; cash and "not on the
-// sheet" go on no line. A number nobody set keeps the starting guess
-// (1 cash, 3 and 4 cards, 200 and up the pump), so nothing changes
-// until the store chooses. The rules live on the server
-// (`api/Modules/StoreBook/Services/payment_types.py`).
+// sheet" go on no line. A number nobody set is not placed (no
+// starting guess, owner 2026-12-15) and the bell asks for it. The
+// rules live on the server (`api/Modules/StoreBook/Services/payment_types.py`).
 
 const PLACES: { key: StoreBookPaymentPlace; label: MessageKey }[] = [
   { key: "cash", label: "pay.place.cash" },
@@ -36,10 +35,6 @@ const PLACES: { key: StoreBookPaymentPlace; label: MessageKey }[] = [
 ];
 
 type Draft = { place: StoreBookPaymentPlace | null; name: string };
-
-function placeLabel(place: StoreBookPaymentPlace | null | undefined): MessageKey | null {
-  return PLACES.find((p) => p.key === place)?.label ?? null;
-}
 
 export default function StoreBookPaymentTypes({
   data, onChange,
@@ -119,7 +114,6 @@ export default function StoreBookPaymentTypes({
       key: "place", header: t("pay.col.goesTo"), label: t("pay.col.goesTo"),
       render: (r) => {
         const place = current(r).place;
-        const guess = placeLabel(r.default_place);
         return (
           <div className={styles.place}>
             <Select
@@ -130,11 +124,7 @@ export default function StoreBookPaymentTypes({
               {place == null && <option value="" disabled>{t("pay.place.choose")}</option>}
               {PLACES.map((p) => <option key={p.key} value={p.key}>{t(p.label)}</option>)}
             </Select>
-            {place == null ? (
-              <Pill tone="warning" dot>{t("pay.notPlaced")}</Pill>
-            ) : !r.is_set && guess ? (
-              <span className={styles.hint}>{t("pay.guess", { place: t(guess) })}</span>
-            ) : null}
+            {place == null && <Pill tone="warning" dot>{t("pay.notPlaced")}</Pill>}
           </div>
         );
       },

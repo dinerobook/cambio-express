@@ -104,7 +104,7 @@ def register_codes(db: Session, store_id: int) -> dict[str, date]:
     rows = (
         db.query(
             PosFuelGradeMovement.fuel_grade_id,
-            func.max(PosFuelGradeMovement.business_date),
+            func.max(PosFuelGradeMovement.book_date),
         )
         .filter(
             PosFuelGradeMovement.store_id == store_id,
@@ -314,11 +314,11 @@ def register_sales(
         .filter(
             PosFuelGradeMovement.store_id == store_id,
             PosFuelGradeMovement.primary_report_period == DAY_REPORT_PERIOD,
-            PosFuelGradeMovement.business_date >= start,
-            PosFuelGradeMovement.business_date <= end,
+            PosFuelGradeMovement.book_date >= start,
+            PosFuelGradeMovement.book_date <= end,
         )
         .order_by(
-            PosFuelGradeMovement.business_date,
+            PosFuelGradeMovement.book_date,
             PosFuelGradeMovement.begin_date, PosFuelGradeMovement.begin_time,
             PosFuelGradeMovement.detail_seq,
         )
@@ -326,7 +326,7 @@ def register_sales(
     )
     by_day: dict[date, list[Any]] = {}
     for r in rows:
-        by_day.setdefault(r.business_date, []).append(r)
+        by_day.setdefault(r.book_date, []).append(r)
     return {
         day: {
             g.grade_id: (round(g.sales_volume, 3), int(g.sales_amount_cents))

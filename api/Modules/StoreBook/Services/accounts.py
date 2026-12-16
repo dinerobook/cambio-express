@@ -41,7 +41,9 @@ from typing import Any, Iterable
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from api.Modules.DayClose.Models import Department
+from api.Modules.DayClose.Models import (
+    DEFAULT_BOOK_LINES, TAX_SPLIT_LINE, Department, DepartmentType,
+)
 from api.Modules.DayClose.Services import pos_codes_by_department
 from api.Modules.PosImport.Models import PosMerchandiseCodeMovement
 from api.Modules.PosImport.Services.movement_ingest import day_report_rows
@@ -67,9 +69,20 @@ MERCHANDISE_TYPE = "merchandise"
 
 # Department type → built-in line, for the types that have one. Every
 # other type goes on the store's own line for it (``type_lines``).
-TYPE_LINES: dict[str, tuple[str, int]] = {
-    "fuel": (FUEL_LINE, ADD),
-}
+# Where each type's sales go on the sheet is the type's ``book_line``
+# (superadmin, Department types; owner 2026-12-15). This is the
+# starting list, used when no list from the database is passed.
+TYPE_LINES: dict[str, str] = dict(DEFAULT_BOOK_LINES)
+
+
+def type_places(db: Session) -> dict[str, str]:
+    """``{type key: book_line}`` for every type with a place of its own
+    on the sheet (the tax report's split, or a built-in line)."""
+    return {
+        str(key): str(line)
+        for key, line in db.query(DepartmentType.key, DepartmentType.book_line)
+        if line
+    }
 
 # A department may be put on any money line of the Sales and Tenders
 # columns except these: the opening balance is carried over, closing
@@ -117,22 +130,26 @@ class Target:
 def default_target(
     department_type: str | None,
     by_type: dict[str, tuple[str, int]] | None = None,
-    *, negative: bool = False,
+    *, negative: bool = False, places: dict[str, str] | None = None,
 ) -> Target:
     """Where a department goes when the store has not said: the tax
     report split, a built-in line, or the store's line for its type
     (``by_type``, from ``type_line_targets``). A negative department
     (``is_negative_sales``) pays money out: it goes on its type's
     payout line in Tenders when the type's own line is in Sales.
-    ``none`` when there is no line yet."""
+    ``none`` when there is no line yet. ``places`` is each type's
+    ``book_line`` (``type_places``); the starting list when left out."""
     kind = str(department_type or MERCHANDISE_TYPE)
     lines = by_type or {}
-    if negative and kind not in TYPE_LINES and payout_key(kind) in lines:
+    place = (TYPE_LINES if places is None else places).get(kind)
+    if negative and not place and payout_key(kind) in lines:
         line, effect = lines[payout_key(kind)]
         return Target(line, effect)
-    if kind == MERCHANDISE_TYPE:
+    if place == TAX_SPLIT_LINE:
         return Target(MERCHANDISE)
-    found = TYPE_LINES.get(kind) or lines.get(kind)
+    if place:
+        return Target(place, ADD)
+    found = lines.get(kind)
     if found is not None:
         line, effect = found
         return Target(line, effect)
@@ -160,6 +177,7 @@ def targets_for(
     chosen: dict[int, Target] = {}
     targets = frozenset(store_targets(db, store_id))
     by_type = type_line_targets(db, store_id)
+    places = type_places(db)
     for row in db.query(StoreBookAccount).filter_by(store_id=store_id).all():
         target = _stored_target(row, targets)
         if target is not None:
@@ -168,6 +186,7 @@ def targets_for(
         int(d.id): (
             chosen.get(int(d.id)) or default_target(
                 d.department_type, by_type, negative=bool(d.is_negative_sales),
+                places=places,
             )
         )
         for d in departments
@@ -204,7 +223,7 @@ def department_net_cents(row: Any) -> int:
 
 def _last_close_day(db: Session, store_id: int) -> date | None:
     day: date | None = (
-        db.query(func.max(PosMerchandiseCodeMovement.business_date))
+        db.query(func.max(PosMerchandiseCodeMovement.book_date))
         .filter(PosMerchandiseCodeMovement.store_id == store_id)
         .scalar()
     )
@@ -248,6 +267,7 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
     ]
     targets = targets_for(db, store_id, departments)
     by_type = type_line_targets(db, store_id)
+    places = type_places(db)
     day = _last_close_day(db, store_id)
     amounts = _last_amounts(db, store_id, day)
 
@@ -257,6 +277,7 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
         target = targets[int(d.id)]
         default = default_target(
             d.department_type, by_type, negative=bool(d.is_negative_sales),
+            places=places,
         )
         sold = [amounts[c] for c in dept_codes if c in amounts]
         rows.append({
@@ -339,6 +360,7 @@ def save_changes(
     }
     targets = frozenset(store_targets(db, store_id))
     by_type = type_line_targets(db, store_id)
+    places = type_places(db)
     seen: set[int] = set()
     changed: list[str] = []
     for change in changes:
@@ -354,7 +376,7 @@ def save_changes(
 
         default = default_target(
             dept.department_type, by_type,
-            negative=bool(dept.is_negative_sales),
+            negative=bool(dept.is_negative_sales), places=places,
         )
         line = change.get("line")
         if line is None:
@@ -402,6 +424,7 @@ __all__ = [
     "ADD", "AccountDepartmentNotFound", "FUEL_LINE",
     "MERCHANDISE", "MERCHANDISE_TYPE", "NONE", "NON_TAXABLE_LINE",
     "SUBTRACT", "TARGET_LINES", "TAXABLE_LINE", "TYPE_LINES", "Target",
+    "type_places",
     "store_targets",
     "default_target", "department_net_cents", "overview", "save_changes",
     "splits_by_tax_report", "targets_for",

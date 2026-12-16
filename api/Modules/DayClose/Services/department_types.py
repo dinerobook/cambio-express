@@ -27,7 +27,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from api.Modules.DayClose.Models import (
-    BOOK_SIDES, DEFAULT_DEPARTMENT_TYPES, DEFAULT_TYPE_GROUPS, OUT_SIDE_TYPES,
+    BOOK_SIDES, DEFAULT_BOOK_LINES, DEFAULT_DEPARTMENT_TYPES, DEFAULT_TYPE_GROUPS,
+    OUT_SIDE_TYPES, TAX_SPLIT_LINE,
     REVENUE_MODES, Department, DepartmentType, DepartmentTypeGroup,
 )
 
@@ -93,6 +94,17 @@ def _check(db: Session, fields: dict[str, Any]) -> None:
         raise DepartmentTypeError(
             f"Unknown revenue mode {fields['revenue_mode']!r}.", 422,
         )
+    if fields.get("book_line") and fields["book_line"] not in book_lines():
+        raise DepartmentTypeError(
+            f"Unknown Daily book line {fields['book_line']!r}.", 422,
+        )
+
+
+def book_lines() -> tuple[str, ...]:
+    """What a type's ``book_line`` may be: the tax report's split or a
+    built-in Daily book line a department may be put on."""
+    from api.Modules.StoreBook.Services.accounts import TARGET_LINES
+    return (TAX_SPLIT_LINE, *TARGET_LINES)
 
 
 def _name_taken(db: Session, name: str, exclude_id: int | None = None) -> bool:
@@ -108,6 +120,9 @@ def create_type(db: Session, *, name: str, **fields: Any) -> DepartmentType:
     name = name.strip()
     if _name_taken(db, name):
         raise DepartmentTypeError(f"A type named {name!r} already exists.")
+    if "book_line" in fields:
+        # "" is "the store's own line for the type".
+        fields["book_line"] = fields["book_line"] or None
     _check(db, fields)
     typ = DepartmentType(key=_key_from_name(db, name), name=name, **fields)
     if typ.revenue_mode != "commission_only":
@@ -130,6 +145,9 @@ def update_type(db: Session, type_id: int, **fields: Any) -> DepartmentType:
     for key, value in fields.items():
         if value is not None:
             setattr(typ, key, value)
+    if fields.get("book_line") == "":
+        # Back to the store's own line for the type.
+        typ.book_line = None
     if fields.get("commission_rate") == 0:
         typ.commission_rate = None
     if typ.revenue_mode != "commission_only":
@@ -293,6 +311,7 @@ def seed_default_types(db: Session) -> int:
             allow_tax=tax, default_track_inventory=inv,
             allow_negative_sales=neg, enable_margin=margin, sort_order=order,
             book_side="out" if key in OUT_SIDE_TYPES else "in",
+            book_line=DEFAULT_BOOK_LINES.get(key),
         ))
         added += 1
     db.flush()
@@ -303,6 +322,6 @@ __all__ = [
     "DepartmentTypeError", "apply_type_rules", "create_group", "create_type",
     "delete_group", "delete_type", "departments_using", "group_by_key",
     "keys_by_group", "list_groups", "list_types", "order_groups",
-    "rename_group", "require_type", "seed_default_types", "type_by_key",
+    "book_lines", "rename_group", "require_type", "seed_default_types", "type_by_key",
     "types_in_group", "update_type",
 ]
