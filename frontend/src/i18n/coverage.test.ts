@@ -184,6 +184,7 @@ export const COVERED_FILES = [
   "components/DepartmentImportModal.tsx",
   "components/DepartmentTypeOptions.tsx",
   "routes/Lottery.tsx",
+  "components/LotteryDaySheet.tsx",
   "routes/PriceBook.tsx",
   "routes/ModisoftImportModal.tsx",
   // Superadmin pages and the 2FA screens

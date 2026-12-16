@@ -179,6 +179,8 @@ export default function StoreBookDay() {
     () => new Set(register?.lines ?? []), [register],
   );
   const deptSplit: Record<string, number> = register?.department_split ?? {};
+  // The Lottery day sheet's over / short joins this one (owner 8j).
+  const lotteryOverShort = data?.lottery_over_short_cents ?? null;
   const hasDeptSums = Object.keys(deptSplit).length > 0;
 
   function store(next: StoreBookSheet) {
@@ -322,9 +324,11 @@ export default function StoreBookDay() {
           <>
             <OverShortReadout
               label={t("sbDay.overShort")}
-              tip={t("sbDay.overShortTip")}
-              value={totals.overShort / 100}
-              negative={totals.overShort < 0}
+              tip={lotteryOverShort == null
+                ? t("sbDay.overShortTip")
+                : t("sbDay.overShortTipLottery", { amount: fmtMoney2(lotteryOverShort / 100) })}
+              value={(totals.overShort + (lotteryOverShort ?? 0)) / 100}
+              negative={totals.overShort + (lotteryOverShort ?? 0) < 0}
             />
             {locked ? (
               <Pill tone="warning" dot>

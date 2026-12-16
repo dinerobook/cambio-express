@@ -13,6 +13,9 @@ Mounts at `/api/v2/lottery/*`:
   GET  /day/{date}               day-close summary (sold + value
                                  per pack; flags uncounted packs)
   POST /day/{date}/counts        upsert one pack's day-close count
+  GET  /sheet/{date}             the terminal's receipt against the
+                                 register (lottery over / short)
+  PUT  /sheet/{date}             save the day's receipt
 
 Cashiers (employees) hold lottery.create/read so they can enter
 day-close counts; game/pack lifecycle needs admin update rights.
@@ -64,6 +67,10 @@ from api.Modules.Lottery.Services import (
     return_pack,
     settle_pack,
     update_game,
+)
+
+from api.Modules.Lottery.Requests import (
+    LotterySheetResponse, LotterySheetRow, LotterySheetWriteRequest,
 )
 
 router = APIRouter(prefix="/lottery", tags=["lottery"])
@@ -349,3 +356,71 @@ def record_count_route(
     )
     db.commit()
     return _summary_response(db, sid, d)
+
+
+# ── The day sheet ─────────────────────────────────────────────
+
+
+def _sheet_response(db: Session, store_id: int, day: date) -> LotterySheetResponse:
+    from api.Modules.Lottery.Services.day_sheet import day_sheet
+    sheet = day_sheet(db, store_id, day)
+    return LotterySheetResponse(
+        date=day.isoformat(), saved=sheet.saved, values=sheet.values,
+        settlements_register=sheet.settlements_register_cents,
+        rows=[
+            LotterySheetRow(
+                key=r.key, receipt_cents=r.receipt_cents,
+                register_cents=r.register_cents,
+                over_short_cents=r.over_short_cents, typed=r.typed,
+            )
+            for r in sheet.rows
+        ],
+        balance_cents=sheet.balance_cents,
+        over_short_cents=sheet.over_short_cents,
+        updated_at=sheet.updated_at.isoformat() if sheet.updated_at else None,
+    )
+
+
+@router.get("/sheet/{day}", response_model=LotterySheetResponse)
+def lottery_sheet_route(
+    day: str = Path(..., min_length=10, max_length=10),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> LotterySheetResponse:
+    """The lottery terminal's receipt for one day against the
+    register's lottery departments (owner, 2026-12-15)."""
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "lottery", "read")
+    return _sheet_response(db, sid, parse_iso_day(day, field="day"))
+
+
+@router.put("/sheet/{day}", response_model=LotterySheetResponse)
+def save_lottery_sheet_route(
+    body: LotterySheetWriteRequest,
+    day: str = Path(..., min_length=10, max_length=10),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> LotterySheetResponse:
+    """Save the day's receipt. Cashiers hold lottery.create, like the
+    day-close counts."""
+    from api.Modules.Lottery.Services.day_sheet import (
+        LotterySheetError, save_sheet,
+    )
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "lottery", "create")
+    d = parse_iso_day(day, field="day")
+    try:
+        changed = save_sheet(
+            db, sid, d, body.model_dump(), user_id=int(claims["sub"]),
+        )
+    except LotterySheetError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc))
+    if changed:
+        audit_operator(
+            db, claims, action="save_lottery_sheet",
+            target_type="lottery_day_sheet", target_id=d.isoformat(),
+            summary=f"{d.isoformat()}: " + "; ".join(changed),
+        )
+    db.commit()
+    return _sheet_response(db, sid, d)

@@ -159,6 +159,7 @@ Library-owned, not renamed: `alembic_version`, `casbin_rule`.
 | `retail_fuel_grade` | `FuelGrade` | `Fuel` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_hourly_sale` | `HourlySale` | `DayClose` | store | `tenancy_store.id` | — |
 | `retail_lottery_day_count` | `LotteryDayCount` | `Lottery` | store | `retail_lottery_pack.id`, `tenancy_store.id`, `tenancy_user.id` | — |
+| `retail_lottery_day_sheet` | `LotteryDaySheet` | `Lottery` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_lottery_game` | `LotteryGame` | `Lottery` | store | `tenancy_store.id` | — |
 | `retail_lottery_pack` | `LotteryPack` | `Lottery` | store | `retail_lottery_game.id`, `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_pos_agent_credential` | `PosAgentCredential` | `PosImport` | store | `tenancy_store.id` | — |

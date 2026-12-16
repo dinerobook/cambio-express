@@ -4410,6 +4410,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lottery/sheet/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lottery Sheet Route
+         * @description The lottery terminal's receipt for one day against the
+         *     register's lottery departments (owner, 2026-12-15).
+         */
+        get: operations["lottery_sheet_route_lottery_sheet__day__get"];
+        /**
+         * Save Lottery Sheet Route
+         * @description Save the day's receipt. Cashiers hold lottery.create, like the
+         *     day-close counts.
+         */
+        put: operations["save_lottery_sheet_route_lottery_sheet__day__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/maintenance-status": {
         parameters: {
             query?: never;
@@ -14072,6 +14098,85 @@ export interface components {
              */
             username: string;
         };
+        /** LotterySheetResponse */
+        LotterySheetResponse: {
+            /** Balance Cents */
+            balance_cents: number;
+            /** Date */
+            date: string;
+            /** Over Short Cents */
+            over_short_cents: number;
+            /** Rows */
+            rows: components["schemas"]["LotterySheetRow"][];
+            /** Saved */
+            saved: boolean;
+            /** Settlements Register */
+            settlements_register: number | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** Values */
+            values: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * LotterySheetRow
+         * @description One comparison: the receipt's figure against the register's.
+         *     `key` is a receipt field, or "payouts" when the store rings both
+         *     kinds of prize under one department.
+         */
+        LotterySheetRow: {
+            /** Key */
+            key: string;
+            /** Over Short Cents */
+            over_short_cents: number;
+            /** Receipt Cents */
+            receipt_cents: number;
+            /** Register Cents */
+            register_cents: number;
+            /** Typed */
+            typed: boolean;
+        };
+        /**
+         * LotterySheetWriteRequest
+         * @description The lottery terminal's receipt for one day, in cents.
+         *     `settlements_register` null = take the register's scratch-off
+         *     sales; a number = what the store typed in its place.
+         */
+        LotterySheetWriteRequest: {
+            /**
+             * Adjustments
+             * @default 0
+             */
+            adjustments: number;
+            /**
+             * Commissions
+             * @default 0
+             */
+            commissions: number;
+            /**
+             * Inst Cashes
+             * @default 0
+             */
+            inst_cashes: number;
+            /**
+             * Net Cashes
+             * @default 0
+             */
+            net_cashes: number;
+            /**
+             * Online Sales
+             * @default 0
+             */
+            online_sales: number;
+            /**
+             * Settlements
+             * @default 0
+             */
+            settlements: number;
+            /** Settlements Register */
+            settlements_register?: number | null;
+        };
         /** LotterySnapshot */
         LotterySnapshot: {
             /** Active Packs */
@@ -18075,6 +18180,8 @@ export interface components {
             layout: components["schemas"]["StoreBookColumnSpec"][];
             /** Locked At */
             locked_at: string | null;
+            /** Lottery Over Short Cents */
+            lottery_over_short_cents: number | null;
             /** Notes */
             notes: string;
             /** Originals */
@@ -29855,6 +29962,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PackResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lottery_sheet_route_lottery_sheet__day__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                day: string;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotterySheetResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_lottery_sheet_route_lottery_sheet__day__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                day: string;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LotterySheetWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotterySheetResponse"];
                 };
             };
             /** @description Validation Error */

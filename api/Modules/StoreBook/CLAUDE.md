@@ -119,6 +119,16 @@ before changing it; the short version:
   Check a second store against its current back office before
   switching the flag on widely (`BACKLOG.md`).
 
+## The lottery over / short joins the day's
+The Lottery page's Day sheet (owner, 2026-12-15;
+`api/Modules/Lottery/Services/day_sheet.py`, table
+`retail_lottery_day_sheet`) holds the lottery terminal's receipt for the
+day and compares it with the register's lottery departments by type
+(`lotto_sell`, `lottery_sell`, `lotto_cash`, `lottery_cash`). Its over /
+short (money in: register − receipt; prizes out: receipt − register) is
+sent with the day as `lottery_over_short_cents` and the page adds it to
+its own over / short. Nothing is written into the sheet's lines.
+
 ## The chart of accounts
 `Services/accounts.py`, table `retail_store_book_account`, page
 `/account/chart-of-accounts` (sidebar: Account, beside Departments since

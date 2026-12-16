@@ -132,3 +132,52 @@ class DaySummaryResponse(BaseModel):
     total_sold: int
     total_value: float
     uncounted_active_packs: int
+
+
+# ── The day sheet (owner, 2026-12-15) ─────────────────────────
+
+_CENTS = 10_000_000_000
+
+
+class LotterySheetWriteRequest(BaseModel):
+    """The lottery terminal's receipt for one day, in cents.
+    `settlements_register` null = take the register's scratch-off
+    sales; a number = what the store typed in its place."""
+    model_config = ConfigDict(extra="forbid")
+
+    online_sales: int = Field(0, ge=0, le=_CENTS)
+    net_cashes: int = Field(0, ge=0, le=_CENTS)
+    inst_cashes: int = Field(0, ge=0, le=_CENTS)
+    settlements: int = Field(0, ge=0, le=_CENTS)
+    adjustments: int = Field(0, ge=-_CENTS, le=_CENTS)
+    commissions: int = Field(0, ge=0, le=_CENTS)
+    settlements_register: int | None = Field(None, ge=0, le=_CENTS)
+
+
+class LotterySheetRow(BaseModel):
+    """One comparison: the receipt's figure against the register's.
+    `key` is a receipt field, or "payouts" when the store rings both
+    kinds of prize under one department."""
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    receipt_cents: int
+    register_cents: int
+    over_short_cents: int
+    typed: bool
+
+
+class LotterySheetResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    date: str
+    saved: bool
+    values: dict[str, int]
+    settlements_register: int | None
+    rows: list[LotterySheetRow]
+    # What the receipt says the store owes the lottery.
+    balance_cents: int
+    # The rows added up; joins the Daily book's over / short. 0 until
+    # the day's receipt is typed.
+    over_short_cents: int
+    updated_at: str | None
