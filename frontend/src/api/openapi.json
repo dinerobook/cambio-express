@@ -3560,9 +3560,19 @@
               }
             ]
           },
+          "expected_count": {
+            "default": 0,
+            "title": "Expected Count",
+            "type": "integer"
+          },
           "matching_enabled": {
             "default": false,
             "title": "Matching Enabled",
+            "type": "boolean"
+          },
+          "one_place": {
+            "default": false,
+            "title": "One Place",
             "type": "boolean"
           },
           "page": {
@@ -11786,6 +11796,91 @@
           "login_only"
         ],
         "title": "EmployeesListResponse",
+        "type": "object"
+      },
+      "ExpectedResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ExpectedRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "title": "ExpectedResponse",
+        "type": "object"
+      },
+      "ExpectedRow": {
+        "additionalProperties": false,
+        "description": "One thing the books say should reach the bank and has no bank\nrow yet (Reconcile \u2192 Expected). ``kind`` ach_pull: a money\ntransfer company's pull, ``pull`` its detail; entry: a daily book\ndeposit or cash drop.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "entry_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Id"
+          },
+          "entry_kind": {
+            "default": "",
+            "title": "Entry Kind",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ach_pull",
+              "entry"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "pull": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AchPullRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "day",
+          "amount",
+          "status"
+        ],
+        "title": "ExpectedRow",
         "type": "object"
       },
       "FeesVsTaxResponse": {
@@ -23279,6 +23374,17 @@
           "expected_cents": {
             "title": "Expected Cents",
             "type": "integer"
+          },
+          "schedule_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Id"
           },
           "scheduled_on": {
             "format": "date",
@@ -39049,6 +39155,72 @@
           }
         },
         "summary": "Doubles Route",
+        "tags": [
+          "bank"
+        ]
+      }
+    },
+    "/bank/reconcile/expected": {
+      "get": {
+        "description": "What the books say should reach the bank and no bank row took\nyet: ACH pulls due, and deposits / cash drops from the daily book\n(BankSync INVARIANTS \"One engine\"). Read only; with the store's\n``reconcile_one_place`` off, ``enabled: false`` and no rows.",
+        "operationId": "expected_route_bank_reconcile_expected_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpectedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Expected Route",
         "tags": [
           "bank"
         ]

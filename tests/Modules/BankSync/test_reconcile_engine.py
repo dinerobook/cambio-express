@@ -435,8 +435,11 @@ def test_each_row_says_its_one_answer_and_why(client, sid, admin):
     rows = _rows(client, admin)
     assert rows[off]["answer"] == "to_review"
     assert rows[off]["review_reason"] == "ach_amount_off"
+    from api.Modules.Batches.Models import ACHSchedule
+    with db_session():
+        sched_id = db.session.query(ACHSchedule.id).filter_by(store_id=sid).scalar()
     assert rows[off]["ach_pull"] == {
-        "company": "Intermex", "stream": "transfers",
+        "schedule_id": sched_id, "company": "Intermex", "stream": "transfers",
         "scheduled_on": MON.isoformat(), "state": "review", "expected_cents": 159_000}
     assert (rows[pl]["answer"], rows[pl]["review_reason"]) == ("pl_line", "")
     assert rows[tag]["answer"] == "tag"
@@ -476,3 +479,117 @@ def test_another_store_is_untouched(client, sid, admin):
     _run(sid)
     assert _get(theirs) == ("", None)
     assert theirs not in _rows(client, admin)
+
+
+# ── Expected: on the books, not in the bank yet ────────────
+
+EXPECTED = "/api/v2/bank/reconcile/expected"
+
+
+@pytest.fixture
+def pinned_clock(monkeypatch):
+    import api.Core.Clock as clock
+    monkeypatch.setattr(clock, "store_local_today", lambda *_a, **_k: TODAY)
+
+
+def _line(store_id, day, kind, cents):
+    from api.Modules.DailyBook.Models import DailyLineItem, DailyReport
+    with db_session():
+        if db.session.query(DailyReport).filter_by(store_id=store_id, report_date=day).first() is None:
+            db.session.add(DailyReport(store_id=store_id, report_date=day))
+        line = DailyLineItem(store_id=store_id, report_date=day, kind=kind,
+                             amount_cents=cents, note="")
+        db.session.add(line)
+        db.session.commit()
+        return line.id
+
+
+def test_expected_is_off_with_the_switch_off(client, sid, admin, pinned_clock):
+    resp = client.get(EXPECTED, headers=admin)
+    assert resp.status_code == 200
+    assert resp.json() == {"enabled": False, "rows": []}
+    body = client.get(TXNS, headers=admin).json()
+    assert (body["one_place"], body["expected_count"]) == (False, 0)
+
+
+def test_expected_lists_pulls_and_unmatched_deposits(client, sid, admin, pinned_clock):
+    _switch(sid, "reconcile_one_place")
+    _switch(sid, "bank_matching")
+    _two_days(sid)
+    _schedule(sid)
+    late = _line(sid, TODAY - timedelta(days=20), "check_deposit", 50_000)
+    fresh = _line(sid, TODAY - timedelta(days=2), "drop", 30_000)
+    _line(sid, TODAY - timedelta(days=60), "drop", 1_000)            # too old
+    _line(sid, TODAY - timedelta(days=3), "cash_expense", 2_000)     # never expected
+    taken = _line(sid, TODAY - timedelta(days=4), "check_deposit", 7_000)
+    acct = _account(sid)
+    tid = _txn(sid, acct, 7_000, TODAY - timedelta(days=3), desc="DEPOSIT", slug="check_deposit")
+    from api.Modules.BankSync.Models import BankDailyMatch
+    with db_session():
+        db.session.add(BankDailyMatch(store_id=sid, bank_transaction_id=tid,
+                                      daily_line_item_id=taken, state="matched"))
+        db.session.commit()
+    resp = client.get(EXPECTED, headers=admin)
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["enabled"] is True
+    entries = {r["entry_id"]: r for r in body["rows"] if r["kind"] == "entry"}
+    assert set(entries) == {late, fresh}
+    assert entries[late]["status"] == "not_seen" and entries[late]["amount"] == 500.0
+    assert entries[late]["label"] == "Check deposit"
+    assert entries[fresh]["status"] == "waiting" and entries[fresh]["entry_kind"] == "drop"
+    pulls = [r for r in body["rows"] if r["kind"] == "ach_pull"]
+    mon = next(r for r in pulls if r["pull"]["scheduled_on"] == MON.isoformat())
+    assert mon["status"] == "not_seen" and mon["label"] == "Intermex"
+    assert mon["amount"] == 1590.0 and mon["pull"]["expected"] == 1590.0
+    assert client.get(TXNS, headers=admin).json()["expected_count"] == len(body["rows"])
+    assert client.get(TXNS, headers=admin).json()["one_place"] is True
+
+
+def test_a_pull_found_in_the_bank_leaves_expected(client, sid, admin, pinned_clock):
+    _switch(sid, "reconcile_one_place")
+    _two_days(sid)
+    _schedule(sid)
+    _txn(sid, _account(sid), -159_000, MON)
+    _run(sid)
+    rows = client.get(EXPECTED, headers=admin).json()["rows"]
+    assert MON.isoformat() not in [r["pull"]["scheduled_on"] for r in rows if r["pull"]]
+
+
+def test_expected_lists_entries_even_with_matching_stored_off(
+    client, sid, admin, pinned_clock,
+):
+    """Bank matching is permanent, so an old stored off changes nothing."""
+    _switch(sid, "reconcile_one_place")
+    _switch(sid, "bank_matching", on=False)
+    _line(sid, TODAY - timedelta(days=2), "drop", 30_000)
+    assert [r["entry_kind"] for r in client.get(EXPECTED, headers=admin).json()["rows"]
+            if r["kind"] == "entry"] == ["drop"]
+
+
+def test_expected_needs_bank_read_and_ach_rows_need_batches_read(client, sid, pinned_clock):
+    _switch(sid, "reconcile_one_place")
+    _switch(sid, "bank_matching")
+    _two_days(sid)
+    _schedule(sid)
+    _line(sid, TODAY - timedelta(days=2), "drop", 30_000)
+    _c, none = make_employee_client(sid, permissions={"bank_sync": {"read": False}})
+    assert client.get(EXPECTED, headers=_h(none)).status_code == 403
+    _c, bank_only = make_employee_client(sid, permissions={
+        "bank_sync": {"read": True}, "batches": {"read": False}})
+    kinds = {r["kind"] for r in client.get(EXPECTED, headers=_h(bank_only)).json()["rows"]}
+    assert kinds == {"entry"}
+    _c, both = make_employee_client(sid, permissions={
+        "bank_sync": {"read": True}, "batches": {"read": True}})
+    kinds = {r["kind"] for r in client.get(EXPECTED, headers=_h(both)).json()["rows"]}
+    assert kinds == {"entry", "ach_pull"}
+
+
+def test_expected_never_shows_another_store(client, sid, admin, pinned_clock):
+    from tests.Modules.Notifications.test_bell import _second_store
+    other = _second_store()
+    _switch(sid, "reconcile_one_place")
+    _switch(sid, "bank_matching")
+    _switch(other, "bank_matching")
+    _line(other, TODAY - timedelta(days=2), "drop", 30_000)
+    assert client.get(EXPECTED, headers=admin).json()["rows"] == []

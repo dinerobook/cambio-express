@@ -357,6 +357,22 @@ carries `answer` (`on_books` | `ach` | `pl_line` | `tag` | `dismissed`
 the row — worked out live by `engine.answers`, never stored. Off, all
 three are empty. `test_reconcile_engine.py` holds this contract.
 
+**The Reconcile page.** With the switch on, Money → Bank transactions
+is called Reconcile (`labelWith` in `navConfig.tsx`; the list answers
+`one_place: true`) with tabs To review / Done / Expected / All, a
+"What it is" column (`AnswerCell`) and rows that open to one panel
+(`RowPanel`: the answer, the daily book match, the ACH pull popup).
+The SPA only shows what the server decided.
+
+**Expected** (`GET /bank/reconcile/expected`, `engine.expected`,
+bank_sync.read; ACH rows also need batches.read): what the books say
+should reach the bank and has no bank row yet, newest first: ACH pulls
+waiting, not seen, changed, or in review with no bank row; and daily
+book check deposits, held check deposits and cash drops from the last
+35 days that no bank row matched or booked (`not_seen` once past a few
+days, else `waiting`). Read only; `expected_count` on the list feeds
+the tab. Off, it answers `enabled: false` and no rows.
+
 
 ## Audit
 

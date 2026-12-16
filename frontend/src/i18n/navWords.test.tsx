@@ -16,7 +16,11 @@ function navWords(): string[] {
   const words = new Set<string>([SUPPORT_LINK.label, "Check cashing"]);
   for (const g of [...NAV, ...CHECK_NAV]) {
     words.add(g.title);
-    for (const i of g.items) words.add(i.label);
+    for (const i of g.items) {
+      words.add(i.label);
+      // A store-switch name (Bank transactions → Reconcile) is a label too.
+      if (i.labelWith) words.add(i.labelWith.label);
+    }
   }
   return [...words];
 }

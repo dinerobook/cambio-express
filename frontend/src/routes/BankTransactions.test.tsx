@@ -261,3 +261,73 @@ describe("BankTransactions in Spanish", () => {
     expect(englishLeftovers(dialog, ["bankTxn.", "ruleForm.", "rule."])).toEqual([]);
   });
 });
+
+// One place to reconcile (owner, 2026-12-16): with the store's
+// `reconcile_one_place` on the page is Reconcile, with To review /
+// Done / Expected / All, a "What it is" column and rows that open.
+describe("BankTransactions as Reconcile", () => {
+  const row = {
+    id: 5, posted_at: "2026-10-03T12:00:00", description: "INTERMEX ACH",
+    account_id: 1, account_label: "MSB ••0230", category_slug: "",
+    amount: -1200, amount_cents: -120_000, booked_on: null,
+    answer: "to_review", review_reason: "no_rule",
+  };
+  const last = () => useBankTransactions.mock.lastCall![0];
+
+  beforeEach(() => {
+    useBankTransactions.mockReset();
+    useBankTransactions.mockReturnValue({
+      ...EMPTY,
+      data: {
+        ...EMPTY.data, rows: [row], total: 1, one_place: true,
+        to_reconcile_count: 1, reconciled_count: 7, expected_count: 2,
+      },
+    });
+  });
+
+  it("is called Reconcile, with the four tabs and their counts", () => {
+    renderPage();
+    expect(screen.getByRole("heading", { name: "Reconcile" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "To review (1)" }))
+      .toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Done (7)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Expected (2)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "All" })).toBeInTheDocument();
+  });
+
+  it("shows each row's answer and opens the row to its panel", async () => {
+    renderPage();
+    expect(screen.getByRole("columnheader", { name: /What it is/ })).toBeInTheDocument();
+    expect(screen.getAllByText("No rule or match recognised it.").length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole("button", { name: "Show what this is: INTERMEX ACH" }));
+    expect(screen.getAllByText("No rule or match recognised it.").length).toBeGreaterThan(1);
+  });
+
+  it("the Expected tab swaps the list for what the bank has not taken yet", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("tab", { name: "Expected (2)" }));
+    expect(await screen.findByText(/should reach the bank/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Search")).not.toBeInTheDocument();
+    expect(screen.queryByText("INTERMEX ACH")).not.toBeInTheDocument();
+    expect(last()).toMatchObject({ tab: "to_reconcile" });
+  });
+
+  it("stays Bank transactions with the switch off", () => {
+    useBankTransactions.mockReturnValue({
+      ...EMPTY, data: { ...EMPTY.data, rows: [row], total: 1, one_place: false },
+    });
+    renderPage();
+    expect(screen.getByRole("heading", { name: "Bank transactions" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Expected/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /What it is/ })).not.toBeInTheDocument();
+  });
+
+  it("reads in Spanish", () => {
+    setLanguage("es");
+    renderPage();
+    expect(screen.getByRole("heading", { name: "Conciliar" })).toBeInTheDocument();
+    expect(englishLeftovers(document.body, ["reconcile."])).toEqual([]);
+    setLanguage("en");
+  });
+});

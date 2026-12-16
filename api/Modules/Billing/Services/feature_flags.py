@@ -60,8 +60,10 @@ PERMANENT_FLAG_KEYS = frozenset({
 # ``register_day_book``: the Chart of accounts page (Retail).
 # ``fuel_book``: the Fuel page (Retail).
 # ``transfer_receipt``: Print receipt on a money transfer (MSB).
+# ``reconcile_one_place``: Bank transactions is called Reconcile.
 OPT_IN_NAV_FLAG_KEYS = (
     "check_desk", "register_day_book", "fuel_book", "transfer_receipt",
+    "reconcile_one_place",
 )
 
 _BUSINESS_TYPE_MODULE_DEFAULTS: dict[str, dict[str, bool]] = {

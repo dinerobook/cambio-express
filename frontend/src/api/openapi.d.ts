@@ -2054,6 +2054,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bank/reconcile/expected": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Expected Route
+         * @description What the books say should reach the bank and no bank row took
+         *     yet: ACH pulls due, and deposits / cash drops from the daily book
+         *     (BankSync INVARIANTS "One engine"). Read only; with the store's
+         *     ``reconcile_one_place`` off, ``enabled: false`` and no rows.
+         */
+        get: operations["expected_route_bank_reconcile_expected_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bank/reconcile/run": {
         parameters: {
             query?: never;
@@ -9713,10 +9736,20 @@ export interface components {
         BankTransactionListResponse: {
             books_counts?: components["schemas"]["BooksCounts"] | null;
             /**
+             * Expected Count
+             * @default 0
+             */
+            expected_count: number;
+            /**
              * Matching Enabled
              * @default false
              */
             matching_enabled: boolean;
+            /**
+             * One Place
+             * @default false
+             */
+            one_place: boolean;
             /** Page */
             page: number;
             /** Page Total Cents */
@@ -13014,6 +13047,52 @@ export interface components {
             login_only: components["schemas"]["LoginOnlyRow"][];
             /** Rows */
             rows: components["schemas"]["EmployeeRecord"][];
+        };
+        /** ExpectedResponse */
+        ExpectedResponse: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /** Rows */
+            rows?: components["schemas"]["ExpectedRow"][];
+        };
+        /**
+         * ExpectedRow
+         * @description One thing the books say should reach the bank and has no bank
+         *     row yet (Reconcile → Expected). ``kind`` ach_pull: a money
+         *     transfer company's pull, ``pull`` its detail; entry: a daily book
+         *     deposit or cash drop.
+         */
+        ExpectedRow: {
+            /** Amount */
+            amount: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Entry Id */
+            entry_id?: number | null;
+            /**
+             * Entry Kind
+             * @default
+             */
+            entry_kind: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ach_pull" | "entry";
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            pull?: components["schemas"]["AchPullRow"] | null;
+            /** Status */
+            status: string;
         };
         /** FeesVsTaxResponse */
         FeesVsTaxResponse: {
@@ -17879,6 +17958,8 @@ export interface components {
             company: string;
             /** Expected Cents */
             expected_cents: number;
+            /** Schedule Id */
+            schedule_id?: number | null;
             /**
              * Scheduled On
              * Format: date
@@ -25192,6 +25273,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PossibleDoublesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    expected_route_bank_reconcile_expected_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpectedResponse"];
                 };
             };
             /** @description Validation Error */

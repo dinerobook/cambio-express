@@ -102,12 +102,13 @@ def test_list_response_envelope(client, test_store_id):
         "rows", "total", "page", "per_page", "total_pages",
         "page_total_cents", "uncategorized_count",
         "to_reconcile_count", "reconciled_count",
-        "matching_enabled", "books_counts",
+        "matching_enabled", "books_counts", "one_place", "expected_count",
     }
     # No tab = every row; the counts say where it sits.
     assert body["to_reconcile_count"] == 1 and body["reconciled_count"] == 0
     # Matching is on for every store (permanent since 2026-12-16).
     assert body["matching_enabled"] is True
+    assert body["one_place"] is False and body["expected_count"] == 0
     assert body["books_counts"] == {
         "added": 0, "matched": 0, "to_review": 1, "dismissed": 0}
     assert body["total"] == 1

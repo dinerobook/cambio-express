@@ -43,6 +43,12 @@ export interface BankTransactionRow {
   matched_entries?: MatchedEntry[];
   suggestion_count?: number;
   dismissed_at?: string;
+  /** Reconcile in one place (BankSync INVARIANTS "One engine"): the
+   *  row's one answer, why it still needs a person, and the ACH pull
+   *  that found it. "" / null with the store's switch off. */
+  answer?: string;
+  review_reason?: string;
+  ach_pull?: components["schemas"]["RowAchPull"] | null;
 }
 
 /** `added` = the bank feed put it on the daily book; `matched` =
@@ -71,6 +77,10 @@ export interface BankTransactionListResponse {
   /** The store's bank-matching switch and its store-wide counts. */
   matching_enabled?: boolean;
   books_counts?: BooksCounts | null;
+  /** The store has Reconcile in one place on: the Expected tab and
+   *  how many items it holds. */
+  one_place?: boolean;
+  expected_count?: number;
 }
 
 export interface BankTransactionFilters {
@@ -151,6 +161,22 @@ export function useBankTransactions(filters: BankTransactionFilters) {
   });
 }
 
+
+// ── Reconcile → Expected (BankSync INVARIANTS "One engine") ──
+
+export type ExpectedRow = components["schemas"]["ExpectedRow"];
+export type ExpectedResponse = components["schemas"]["ExpectedResponse"];
+
+/** What the books say should reach the bank and no bank row took
+ *  yet: ACH pulls due and daily book deposits / cash drops. */
+export function useReconcileExpected(enabled: boolean) {
+  const identity = getCurrentIdentity();
+  return useQuery<ExpectedResponse>({
+    enabled: enabled && identity?.store_id != null,
+    queryKey: ["bank", "expected", identity?.store_id],
+    queryFn: () => api<ExpectedResponse>("/api/v2/bank/reconcile/expected"),
+  });
+}
 
 // ── Categories ─────────────────────────────────────────────
 //

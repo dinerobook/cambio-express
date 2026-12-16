@@ -77,7 +77,9 @@ def _schedule(s: ACHSchedule) -> AchSchedule:
     )
 
 
-def _pull(v: PullView) -> AchPullRow:
+def pull_row(v: PullView) -> AchPullRow:
+    """One pull on the wire; also the Reconcile page's Expected tab
+    (BankSync ``reconcile/expected``)."""
     p = v.pull
     return AchPullRow(
         schedule_id=v.schedule_id, company=v.company, stream=v.stream,  # type: ignore[arg-type]
@@ -213,7 +215,7 @@ def pulls_route(
         return AchPullsResponse(enabled=False, pulls=[], to_review=0)
     views = ach_auto.list_pulls(db, sid)
     return AchPullsResponse(
-        enabled=True, pulls=[_pull(v) for v in views],
+        enabled=True, pulls=[pull_row(v) for v in views],
         to_review=len(ach_auto.needs_person(views)),
     )
 
@@ -243,7 +245,7 @@ def pull_route(
     parts = ach_auto.parse_parts(sched.parts)
     _bank_day, first, last = ach_calendar.bank_window(day)
     return AchPullDetailResponse(
-        pull=_pull(view),
+        pull=pull_row(view),
         days=[
             AchDay(
                 day=f.day.isoformat(), has_book=f.has_book,
@@ -303,7 +305,7 @@ def _pull_answer(
     db: Session, sid: int, schedule_id: int, day: Any, learned_word: str = "",
 ) -> AchPullResponse:
     view, _c = ach_auto.pull_detail(db, sid, schedule_id, day)
-    return AchPullResponse(pull=_pull(view), learned_word=learned_word)
+    return AchPullResponse(pull=pull_row(view), learned_word=learned_word)
 
 
 @router.post("/ach/pull/accept", response_model=AchPullResponse)

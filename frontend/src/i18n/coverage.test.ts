@@ -140,6 +140,8 @@ export const COVERED_FILES = [
   "components/BankCategoryOptions.tsx",
   "lib/bankRules.ts",
   "lib/bankMatching.ts",
+  "lib/reconcile.ts",
+  "components/ReconcileParts.tsx",
   // Signup, subscription, support, TV display
   "routes/Signup.tsx",
   "routes/SubscribeSuccess.tsx",
