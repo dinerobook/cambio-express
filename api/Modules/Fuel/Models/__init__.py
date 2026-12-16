@@ -240,7 +240,93 @@ class FuelInvoiceLine(Base):
     )
 
 
+class FuelCardFee(Base):
+    """A fee the jobber takes on the card money it holds (owner,
+    2026-12-15): either on one day's card row (``code`` = the register's
+    payment number; an empty box is 0) or a fee of its own (``code``
+    NULL, e.g. a monthly fee). Rows exist only where a fee was typed."""
+
+    __tablename__ = "retail_fuel_card_fee"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    store_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    # The register's payment number; NULL = a fee of its own.
+    code: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    fee_cents: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    note: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    updated_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("tenancy_user.id"), nullable=True,
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=utc_now, onupdate=utc_now,
+    )
+
+
+class FuelPayment(Base):
+    """A payment settling the store's account with the jobber: the
+    invoices it pays (+), the card money it takes back (−) and fees.
+    ``amount_cents`` is what changed hands (invoices − cards); each
+    settled item is a ``FuelPaymentItem``."""
+
+    __tablename__ = "retail_fuel_payment"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    store_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    pay_date: Mapped[date] = mapped_column(Date, nullable=False)
+    payee: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    ref_no: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    bank: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime, default=utc_now)
+    updated_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("tenancy_user.id"), nullable=True,
+    )
+
+    items: Mapped[list[FuelPaymentItem]] = relationship(
+        "FuelPaymentItem", back_populates="payment",
+        cascade="all, delete-orphan", order_by="FuelPaymentItem.id",
+    )
+
+
+class FuelPaymentItem(Base):
+    """One thing a payment settled: an invoice, one day's card row
+    (day + payment number) or a fee of its own. ``amount_cents`` is
+    what it counted for, signed (an invoice +, card money −)."""
+
+    __tablename__ = "retail_fuel_payment_item"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    store_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    payment_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("retail_fuel_payment.id", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    # "invoice" | "card" | "fee"
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    invoice_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("retail_fuel_invoice.id"), nullable=True, index=True,
+    )
+    day: Mapped[date | None] = mapped_column(Date, nullable=True)
+    code: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    fee_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("retail_fuel_card_fee.id"), nullable=True,
+    )
+    amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+
+    payment: Mapped[FuelPayment] = relationship(
+        "FuelPayment", back_populates="items",
+    )
+
+
 __all__ = [
-    "BLEND", "FuelBlendPart", "FuelDay", "FuelDayLine", "FuelGrade",
-    "FuelInvoice", "FuelInvoiceLine", "GRADE_KINDS", "TANK",
+    "BLEND", "FuelBlendPart", "FuelCardFee", "FuelDay", "FuelDayLine",
+    "FuelGrade", "FuelInvoice", "FuelInvoiceLine", "FuelPayment",
+    "FuelPaymentItem", "GRADE_KINDS", "TANK",
 ]

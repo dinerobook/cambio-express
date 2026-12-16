@@ -9,7 +9,14 @@
   GET    /fuel/invoices           the jobber's invoices (paged, ?q=)
   POST   /fuel/invoices           add an invoice
   PUT    /fuel/invoices/{id}      change an invoice
-  DELETE /fuel/invoices/{id}      delete an invoice
+  DELETE /fuel/invoices/{id}      delete an invoice (not a paid one)
+  GET    /fuel/payments/open      unpaid invoices, card money, fees, due
+  PUT    /fuel/payments/card-fee  the fee on one day's card row
+  POST   /fuel/payments/fees      a fee of its own
+  DELETE /fuel/payments/fees/{id} delete an unpaid fee of its own
+  GET    /fuel/payments           payments made (paged)
+  POST   /fuel/payments           record a payment settling open items
+  DELETE /fuel/payments/{id}      undo a payment
 
 Gated on the ``day_close`` resource like the daily book it sits
 beside (read to see, update to type or set up), and on the store's
@@ -34,6 +41,9 @@ from api.Modules.Fuel.Requests import (
     FuelGradeCreateRequest, FuelBookGrade, FuelGradesResponse,
     FuelGradeUpdateRequest, FuelInvoiceLineRow, FuelInvoiceListResponse,
     FuelInvoiceResponse, FuelInvoiceRow, FuelInvoiceWriteRequest, FuelUnsetGrade,
+    FuelCardFeeRequest, FuelCardRow, FuelOpenResponse, FuelOwnFeeRequest,
+    FuelOwnFeeRow, FuelPaymentListResponse, FuelPaymentResponse, FuelPaymentRow,
+    FuelPaymentWriteRequest,
 )
 from api.Modules.Fuel.Services import (
     LARGE_OVER_SHORT_GALLONS, DayFigures, FuelError, FuelGradeInUse,
@@ -366,16 +376,199 @@ def delete_invoice_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> OkResponse:
-    from api.Modules.Fuel.Services.invoices import FuelInvoiceNotFound, delete_invoice
+    from api.Modules.Fuel.Services.invoices import (
+        FuelInvoiceError, FuelInvoiceNotFound, delete_invoice,
+    )
     store_id = _store(db, claims, "update")
     try:
         label = delete_invoice(db, store_id, invoice_id)
     except FuelInvoiceNotFound as exc:
         db.rollback()
         raise HTTPException(status_code=404, detail=str(exc))
+    except FuelInvoiceError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))
     audit_operator(
         db, claims, action="delete_fuel_invoice", target_type="fuel_invoice",
         target_id=str(invoice_id), summary=label,
+    )
+    db.commit()
+    return OkResponse(ok=True)
+
+
+# ── Payments ──────────────────────────────────────────────────
+
+
+def _open_answer(db: Session, store_id: int) -> FuelOpenResponse:
+    from api.Modules.Fuel.Services.payments import open_items
+    o = open_items(db, store_id)
+    return FuelOpenResponse(
+        invoices=[_invoice_row(i) for i in o.invoices],
+        cards=[
+            FuelCardRow(day=r.day.isoformat(), code=r.code, name=r.name,
+                        gross_cents=r.gross_cents, fee_cents=r.fee_cents,
+                        net_cents=r.net_cents)
+            for r in o.cards
+        ],
+        fees=[
+            FuelOwnFeeRow(id=f.id, day=f.day.isoformat(), fee_cents=f.fee_cents, note=f.note)
+            for f in o.fees
+        ],
+        invoices_cents=o.invoices_cents, cards_cents=o.cards_cents,
+        fees_cents=o.fees_cents, due_cents=o.due_cents,
+    )
+
+
+def _payment_row(p: Any) -> FuelPaymentRow:
+    kinds = [str(i.kind) for i in p.items]
+    return FuelPaymentRow(
+        id=int(p.id), pay_date=p.pay_date.isoformat(), payee=p.payee or "",
+        ref_no=p.ref_no or "", bank=p.bank or "", amount_cents=int(p.amount_cents or 0),
+        invoice_count=kinds.count("invoice"), card_count=kinds.count("card"),
+        fee_count=kinds.count("fee"),
+    )
+
+
+def _payment_refuse(db: Session, exc: Exception) -> HTTPException:
+    from api.Modules.Fuel.Services.payments import FuelPaymentNotFound
+    db.rollback()
+    if isinstance(exc, FuelPaymentNotFound):
+        return HTTPException(status_code=404, detail=str(exc))
+    return HTTPException(status_code=422, detail=str(exc))
+
+
+@router.get("/payments/open", response_model=FuelOpenResponse)
+def open_items_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> FuelOpenResponse:
+    """Unpaid invoices, the card money the jobber holds, fees, and what
+    the store owes (owner, 2026-12-15)."""
+    return _open_answer(db, _store(db, claims, "read"))
+
+
+@router.put("/payments/card-fee", response_model=FuelOpenResponse)
+def card_fee_route(
+    body: FuelCardFeeRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> FuelOpenResponse:
+    from api.Modules.Fuel.Services.payments import FuelPaymentError, set_card_fee
+    store_id = _store(db, claims, "update")
+    day = parse_iso_day(body.day, field="day")
+    try:
+        set_card_fee(db, store_id, day, body.code, body.fee_cents, user_id=int(claims["sub"]))
+    except FuelPaymentError as exc:
+        raise _payment_refuse(db, exc)
+    audit_operator(
+        db, claims, action="set_fuel_card_fee", target_type="fuel_card_fee",
+        target_id=f"{day.isoformat()}:{body.code}",
+        summary=f"{day.isoformat()} payment {body.code}: fee {body.fee_cents}",
+    )
+    db.commit()
+    return _open_answer(db, store_id)
+
+
+@router.post("/payments/fees", response_model=FuelOpenResponse, status_code=201)
+def own_fee_route(
+    body: FuelOwnFeeRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> FuelOpenResponse:
+    from api.Modules.Fuel.Services.payments import FuelPaymentError, add_own_fee
+    store_id = _store(db, claims, "update")
+    day = parse_iso_day(body.day, field="day")
+    try:
+        fee = add_own_fee(db, store_id, day, body.fee_cents, body.note, user_id=int(claims["sub"]))
+    except FuelPaymentError as exc:
+        raise _payment_refuse(db, exc)
+    audit_operator(
+        db, claims, action="add_fuel_fee", target_type="fuel_card_fee",
+        target_id=str(fee.id), summary=f"{day.isoformat()}: fee {body.fee_cents} {body.note}".strip(),
+    )
+    db.commit()
+    return _open_answer(db, store_id)
+
+
+@router.delete("/payments/fees/{fee_id}", response_model=FuelOpenResponse)
+def delete_own_fee_route(
+    fee_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> FuelOpenResponse:
+    from api.Modules.Fuel.Services.payments import (
+        FuelPaymentError, FuelPaymentNotFound, delete_own_fee,
+    )
+    store_id = _store(db, claims, "update")
+    try:
+        delete_own_fee(db, store_id, fee_id)
+    except (FuelPaymentError, FuelPaymentNotFound) as exc:
+        raise _payment_refuse(db, exc)
+    audit_operator(
+        db, claims, action="delete_fuel_fee", target_type="fuel_card_fee",
+        target_id=str(fee_id), summary=f"fee {fee_id} deleted",
+    )
+    db.commit()
+    return _open_answer(db, store_id)
+
+
+@router.get("/payments", response_model=FuelPaymentListResponse)
+def list_payments_route(
+    pagination: PaginationParams = Depends(),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> FuelPaymentListResponse:
+    from api.Modules.Fuel.Services.payments import list_payments
+    store_id = _store(db, claims, "read")
+    page = paginate(list_payments(db, store_id), pagination, adapter=_payment_row)
+    return FuelPaymentListResponse(**page)
+
+
+@router.post("/payments", response_model=FuelPaymentResponse, status_code=201)
+def create_payment_route(
+    body: FuelPaymentWriteRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> FuelPaymentResponse:
+    from api.Modules.Fuel.Services.payments import FuelPaymentError, create_payment
+    store_id = _store(db, claims, "update")
+    data = body.model_dump()
+    data["pay_date"] = parse_iso_day(body.pay_date, field="pay_date")
+    data["cards"] = [
+        {"day": parse_iso_day(c.day, field="cards"), "code": c.code} for c in body.cards
+    ]
+    try:
+        payment = create_payment(db, store_id, data, user_id=int(claims["sub"]))
+    except FuelPaymentError as exc:
+        raise _payment_refuse(db, exc)
+    row = _payment_row(payment)
+    audit_operator(
+        db, claims, action="create_fuel_payment", target_type="fuel_payment",
+        target_id=str(payment.id),
+        summary=(f"{row.pay_date} {row.payee or '-'} #{row.ref_no or '-'}: {row.amount_cents} cents "
+                 f"({row.invoice_count} invoices, {row.card_count} card rows, {row.fee_count} fees)"),
+    )
+    db.commit()
+    return FuelPaymentResponse(payment=row)
+
+
+@router.delete("/payments/{payment_id}", response_model=OkResponse)
+def delete_payment_route(
+    payment_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> OkResponse:
+    """Undo a payment: what it settled is open again."""
+    from api.Modules.Fuel.Services.payments import FuelPaymentNotFound, delete_payment
+    store_id = _store(db, claims, "update")
+    try:
+        payment = delete_payment(db, store_id, payment_id)
+    except FuelPaymentNotFound as exc:
+        raise _payment_refuse(db, exc)
+    audit_operator(
+        db, claims, action="delete_fuel_payment", target_type="fuel_payment",
+        target_id=str(payment_id),
+        summary=f"{payment.pay_date.isoformat()} {payment.amount_cents} cents deleted",
     )
     db.commit()
     return OkResponse(ok=True)

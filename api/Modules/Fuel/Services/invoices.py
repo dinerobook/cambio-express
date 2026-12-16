@@ -134,11 +134,22 @@ def create_invoice(
     return inv
 
 
+def _not_paid(db: Session, inv: FuelInvoice) -> None:
+    from api.Modules.Fuel.Models import FuelPaymentItem
+    if db.query(FuelPaymentItem.id).filter(
+        FuelPaymentItem.invoice_id == inv.id,
+    ).first() is not None:
+        raise FuelInvoiceError(
+            "That invoice is already paid; delete its payment first.",
+        )
+
+
 def update_invoice(
     db: Session, store_id: int, invoice_id: int, body: dict[str, Any], *,
     user_id: int | None,
 ) -> FuelInvoice:
     inv = get_invoice(db, store_id, invoice_id)
+    _not_paid(db, inv)
     _apply(db, inv, store_id, body)
     inv.updated_by = user_id
     db.flush()
@@ -147,6 +158,7 @@ def update_invoice(
 
 def delete_invoice(db: Session, store_id: int, invoice_id: int) -> str:
     inv = get_invoice(db, store_id, invoice_id)
+    _not_paid(db, inv)
     label = describe(inv)
     db.delete(inv)
     db.flush()

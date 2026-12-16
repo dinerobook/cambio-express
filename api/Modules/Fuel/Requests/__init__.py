@@ -215,3 +215,109 @@ class FuelInvoiceResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     invoice: FuelInvoiceRow
+
+
+# ── Payments (owner, 2026-12-15) ─────────────────────────────
+
+
+class FuelCardRow(BaseModel):
+    """One book day's card money the jobber holds, for one payment
+    number (named as the store named it on Payment types)."""
+    model_config = ConfigDict(extra="forbid")
+
+    day: str
+    code: str
+    name: str
+    gross_cents: int
+    fee_cents: int
+    net_cents: int
+
+
+class FuelOwnFeeRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    day: str
+    fee_cents: int
+    note: str
+
+
+class FuelOpenResponse(BaseModel):
+    """What no payment has settled: due = invoices − cards + fees."""
+    model_config = ConfigDict(extra="forbid")
+
+    invoices: list[FuelInvoiceRow]
+    cards: list[FuelCardRow]
+    fees: list[FuelOwnFeeRow]
+    invoices_cents: int
+    cards_cents: int
+    fees_cents: int
+    due_cents: int
+
+
+class FuelCardFeeRequest(BaseModel):
+    """The fee on one day's card row; 0 takes it off."""
+    model_config = ConfigDict(extra="forbid")
+
+    day: str = Field(..., min_length=10, max_length=10)
+    code: str = Field(..., min_length=1, max_length=10)
+    fee_cents: int = Field(..., ge=0, le=100_000_000)
+
+
+class FuelOwnFeeRequest(BaseModel):
+    """A fee of its own (no card row): a monthly fee, say."""
+    model_config = ConfigDict(extra="forbid")
+
+    day: str = Field(..., min_length=10, max_length=10)
+    fee_cents: int = Field(..., gt=0, le=100_000_000)
+    note: str = Field("", max_length=80)
+
+
+class FuelPaymentCardRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    day: str = Field(..., min_length=10, max_length=10)
+    code: str = Field(..., min_length=1, max_length=10)
+
+
+class FuelPaymentWriteRequest(BaseModel):
+    """A payment and what it settles: invoices (+), card rows (−),
+    fees of their own (+)."""
+    model_config = ConfigDict(extra="forbid")
+
+    pay_date: str = Field(..., min_length=10, max_length=10)
+    payee: str = Field("", max_length=80)
+    ref_no: str = Field("", max_length=40)
+    bank: str = Field("", max_length=80)
+    invoice_ids: list[int] = Field(default_factory=list, max_length=1000)
+    cards: list[FuelPaymentCardRef] = Field(default_factory=list, max_length=5000)
+    fee_ids: list[int] = Field(default_factory=list, max_length=1000)
+
+
+class FuelPaymentRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    pay_date: str
+    payee: str
+    ref_no: str
+    bank: str
+    amount_cents: int
+    invoice_count: int
+    card_count: int
+    fee_count: int
+
+
+class FuelPaymentListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rows: list[FuelPaymentRow]
+    total: int
+    page: int
+    total_pages: int
+
+
+class FuelPaymentResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    payment: FuelPaymentRow
