@@ -1,0 +1,114 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+
+import FuelPayments from "./FuelPayments";
+import { setLanguage } from "../i18n";
+import { callsTo, mockFetch } from "../test/fetchMock";
+import { renderRoute, signInAs } from "../test/renderRoute";
+import { englishLeftovers } from "../test/i18n";
+
+// Fuel payments (owner, 2026-12-15): due = unpaid invoices − the card
+// money the jobber holds (every card, inside and at the pump, less an
+// optional fee) + fees of their own. A payment ticks what it settles.
+
+const INVOICE = {
+  id: 7, invoice_date: "2026-11-11", payee: "SC Fuels", invoice_no: "IN-958583", bol_no: "",
+  total_cents: 2_120_970, gallons: 7442,
+  lines: [{ grade_id: 1, grade_name: "Regular", net_gallons: 7442, amount_cents: 2_120_970, cost_per_gallon_cents: 285 }],
+};
+const OPEN = {
+  invoices: [INVOICE],
+  cards: [
+    { day: "2026-11-11", code: "3", name: "Credit", gross_cents: 48_699, fee_cents: 0, net_cents: 48_699 },
+    { day: "2026-11-11", code: "202", name: "Out side credit", gross_cents: 97_223, fee_cents: 0, net_cents: 97_223 },
+  ],
+  fees: [{ id: 4, day: "2026-12-09", fee_cents: 3_200, note: "Monthly fee" }],
+  invoices_cents: 2_120_970, cards_cents: 145_922, fees_cents: 3_200,
+  due_cents: 2_120_970 - 145_922 + 3_200,
+};
+const PAYMENTS = { rows: [], total: 0, page: 1, total_pages: 1 };
+
+function routes(over: Record<string, unknown> = {}) {
+  return {
+    "GET /api/v2/fuel/payments/open": { body: OPEN },
+    "GET /api/v2/fuel/payments": { body: PAYMENTS },
+    "POST /api/v2/fuel/payments": { status: 201, body: { payment: {
+      id: 1, pay_date: "2026-11-12", payee: "", ref_no: "", bank: "", amount_cents: 0,
+      invoice_count: 1, card_count: 1, fee_count: 0,
+    } } },
+    "PUT /api/v2/fuel/payments/card-fee": { body: OPEN },
+    ...over,
+  };
+}
+
+afterEach(() => setLanguage("en"));
+
+describe("Fuel payments", () => {
+  it("shows what is open and what the store owes", async () => {
+    mockFetch(routes());
+    renderRoute(<FuelPayments />, { path: "/fuel/payments" });
+    expect(await screen.findByText("$19,782.48")).toBeInTheDocument();
+    expect(screen.getByText("Credit (3)")).toBeInTheDocument();
+    expect(screen.getByText("Out side credit (202)")).toBeInTheDocument();
+    expect(screen.getByText("Monthly fee")).toBeInTheDocument();
+  });
+
+  it("records a payment of what was ticked, and the amount follows the ticks", async () => {
+    const calls = mockFetch(routes());
+    renderRoute(<FuelPayments />, { path: "/fuel/payments" });
+    await userEvent.click(await screen.findByRole("button", { name: "Record payment" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("checkbox", { name: /invoice IN-958583/ }));
+    await userEvent.click(dialog.getByRole("checkbox", { name: /Out side credit/ }));
+    expect(dialog.getByText("Payment amount: $20,237.47")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(callsTo(calls, "POST /api/v2/fuel/payments")).toHaveLength(1));
+    expect(callsTo(calls, "POST /api/v2/fuel/payments")[0].body).toMatchObject({
+      invoice_ids: [7], cards: [{ day: "2026-11-11", code: "202" }], fee_ids: [],
+    });
+  });
+
+  it("asks for at least one tick", async () => {
+    const calls = mockFetch(routes());
+    renderRoute(<FuelPayments />, { path: "/fuel/payments" });
+    await userEvent.click(await screen.findByRole("button", { name: "Record payment" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    expect(dialog.getByText("Tick at least one invoice, card row or fee.")).toBeInTheDocument();
+    expect(callsTo(calls, "POST /api/v2/fuel/payments")).toHaveLength(0);
+  });
+
+  it("sets a card row's fee in cents", async () => {
+    const calls = mockFetch(routes());
+    renderRoute(<FuelPayments />, { path: "/fuel/payments" });
+    const row = within((await screen.findByText("Credit (3)")).closest("tr") as HTMLElement);
+    await userEvent.click(row.getByRole("button", { name: "Set fee" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.type(dialog.getByRole("textbox"), "12");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(callsTo(calls, "PUT /api/v2/fuel/payments/card-fee")).toHaveLength(1));
+    expect(callsTo(calls, "PUT /api/v2/fuel/payments/card-fee")[0].body).toEqual({
+      day: "2026-11-11", code: "3", fee_cents: 1_200,
+    });
+  });
+
+  it("offers nothing to change without day_close.update", async () => {
+    signInAs({ role: "employee", permissions: ["day_close.read"] });
+    mockFetch(routes());
+    renderRoute(<FuelPayments />, { path: "/fuel/payments" });
+    await screen.findByText("Credit (3)");
+    expect(screen.queryByRole("button", { name: "Record payment" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Set fee" })).not.toBeInTheDocument();
+  });
+
+  it("reads in Spanish", async () => {
+    setLanguage("es");
+    mockFetch(routes());
+    renderRoute(<FuelPayments />, { path: "/fuel/payments" });
+    await screen.findByText("Credit (3)");
+    await userEvent.click(screen.getByRole("button", { name: "Registrar pago" }));
+    await screen.findByRole("dialog");
+    expect(englishLeftovers(document.body, ["fuel."])).toEqual([]);
+  });
+});

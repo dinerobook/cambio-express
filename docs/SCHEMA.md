@@ -154,11 +154,14 @@ Library-owned, not renamed: `alembic_version`, `casbin_rule`.
 | `retail_department_type` | `DepartmentType` | `DayClose` | global | — | — |
 | `retail_department_type_group` | `DepartmentTypeGroup` | `DayClose` | global | — | — |
 | `retail_fuel_blend_part` | `FuelBlendPart` | `Fuel` | store | `retail_fuel_grade.id`, `tenancy_store.id` | — |
+| `retail_fuel_card_fee` | `FuelCardFee` | `Fuel` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_fuel_day` | `FuelDay` | `Fuel` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_fuel_day_line` | `FuelDayLine` | `Fuel` | store | `retail_fuel_day.id`, `retail_fuel_grade.id`, `tenancy_store.id` | — |
 | `retail_fuel_grade` | `FuelGrade` | `Fuel` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_fuel_invoice` | `FuelInvoice` | `Fuel` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_fuel_invoice_line` | `FuelInvoiceLine` | `Fuel` | store | `retail_fuel_grade.id`, `retail_fuel_invoice.id`, `tenancy_store.id` | — |
+| `retail_fuel_payment` | `FuelPayment` | `Fuel` | store | `tenancy_store.id`, `tenancy_user.id` | — |
+| `retail_fuel_payment_item` | `FuelPaymentItem` | `Fuel` | store | `retail_fuel_card_fee.id`, `retail_fuel_invoice.id`, `retail_fuel_payment.id`, `tenancy_store.id` | — |
 | `retail_hourly_sale` | `HourlySale` | `DayClose` | store | `tenancy_store.id` | — |
 | `retail_lottery_day_count` | `LotteryDayCount` | `Lottery` | store | `retail_lottery_pack.id`, `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_lottery_day_sheet` | `LotteryDaySheet` | `Lottery` | store | `tenancy_store.id`, `tenancy_user.id` | — |

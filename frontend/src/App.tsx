@@ -62,6 +62,7 @@ const StoreBookAccounts = lazy(() => import("./routes/StoreBookAccounts"));
 const FuelDay = lazy(() => import("./routes/FuelDay"));
 const FuelGrades = lazy(() => import("./routes/FuelGrades"));
 const FuelInvoices = lazy(() => import("./routes/FuelInvoices"));
+const FuelPayments = lazy(() => import("./routes/FuelPayments"));
 const Privacy = lazy(() => import("./routes/Privacy"));
 const Reports = lazy(() => import("./routes/Reports"));
 const ResetPassword = lazy(() => import("./routes/ResetPassword"));
@@ -296,6 +297,7 @@ export default function App() {
           <Route path="fuel"                   element={<Gate><FuelDay /></Gate>} />
           <Route path="fuel/grades"            element={<Gate><FuelGrades /></Gate>} />
           <Route path="fuel/invoices"          element={<Gate><FuelInvoices /></Gate>} />
+          <Route path="fuel/payments"          element={<Gate><FuelPayments /></Gate>} />
           {/* The old Day close page: its job is the daily book's now.
               Kept as a redirect for bookmarks and old links. */}
           <Route path="day-close"              element={<Navigate to="/store-book" replace />} />

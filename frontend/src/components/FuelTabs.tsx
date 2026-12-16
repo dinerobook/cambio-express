@@ -8,6 +8,7 @@ export function FuelTabs() {
     <TabsBar>
       <TabsLink to="/fuel" end>{t("fuel.tab.daily")}</TabsLink>
       <TabsLink to="/fuel/invoices">{t("fuel.tab.invoices")}</TabsLink>
+      <TabsLink to="/fuel/payments">{t("fuel.tab.payments")}</TabsLink>
       <TabsLink to="/fuel/grades">{t("fuel.tab.grades")}</TabsLink>
     </TabsBar>
   );
