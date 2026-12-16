@@ -4291,6 +4291,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/fuel/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Payments Route */
+        get: operations["list_payments_route_fuel_payments_get"];
+        put?: never;
+        /** Create Payment Route */
+        post: operations["create_payment_route_fuel_payments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fuel/payments/card-fee": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Card Fee Route */
+        put: operations["card_fee_route_fuel_payments_card_fee_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fuel/payments/fees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Own Fee Route */
+        post: operations["own_fee_route_fuel_payments_fees_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fuel/payments/fees/{fee_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Own Fee Route */
+        delete: operations["delete_own_fee_route_fuel_payments_fees__fee_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fuel/payments/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open Items Route
+         * @description Unpaid invoices, the card money the jobber holds, fees, and what
+         *     the store owes (owner, 2026-12-15).
+         */
+        get: operations["open_items_route_fuel_payments_open_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fuel/payments/{payment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Payment Route
+         * @description Undo a payment: what it settled is open again.
+         */
+        delete: operations["delete_payment_route_fuel_payments__payment_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -12968,6 +13078,37 @@ export interface components {
             sort_order: number;
         };
         /**
+         * FuelCardFeeRequest
+         * @description The fee on one day's card row; 0 takes it off.
+         */
+        FuelCardFeeRequest: {
+            /** Code */
+            code: string;
+            /** Day */
+            day: string;
+            /** Fee Cents */
+            fee_cents: number;
+        };
+        /**
+         * FuelCardRow
+         * @description One book day's card money the jobber holds, for one payment
+         *     number (named as the store named it on Payment types).
+         */
+        FuelCardRow: {
+            /** Code */
+            code: string;
+            /** Day */
+            day: string;
+            /** Fee Cents */
+            fee_cents: number;
+            /** Gross Cents */
+            gross_cents: number;
+            /** Name */
+            name: string;
+            /** Net Cents */
+            net_cents: number;
+        };
+        /**
          * FuelDayLineRow
          * @description One grade on the day. ``gallons_sold`` / ``amount_sold_cents``
          *     are what a person typed (null: the register's figure counts);
@@ -13196,6 +13337,125 @@ export interface components {
              * @default
              */
             payee: string;
+        };
+        /**
+         * FuelOpenResponse
+         * @description What no payment has settled: due = invoices − cards + fees.
+         */
+        FuelOpenResponse: {
+            /** Cards */
+            cards: components["schemas"]["FuelCardRow"][];
+            /** Cards Cents */
+            cards_cents: number;
+            /** Due Cents */
+            due_cents: number;
+            /** Fees */
+            fees: components["schemas"]["FuelOwnFeeRow"][];
+            /** Fees Cents */
+            fees_cents: number;
+            /** Invoices */
+            invoices: components["schemas"]["FuelInvoiceRow"][];
+            /** Invoices Cents */
+            invoices_cents: number;
+        };
+        /**
+         * FuelOwnFeeRequest
+         * @description A fee of its own (no card row): a monthly fee, say.
+         */
+        FuelOwnFeeRequest: {
+            /** Day */
+            day: string;
+            /** Fee Cents */
+            fee_cents: number;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** FuelOwnFeeRow */
+        FuelOwnFeeRow: {
+            /** Day */
+            day: string;
+            /** Fee Cents */
+            fee_cents: number;
+            /** Id */
+            id: number;
+            /** Note */
+            note: string;
+        };
+        /** FuelPaymentCardRef */
+        FuelPaymentCardRef: {
+            /** Code */
+            code: string;
+            /** Day */
+            day: string;
+        };
+        /** FuelPaymentListResponse */
+        FuelPaymentListResponse: {
+            /** Page */
+            page: number;
+            /** Rows */
+            rows: components["schemas"]["FuelPaymentRow"][];
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** FuelPaymentResponse */
+        FuelPaymentResponse: {
+            payment: components["schemas"]["FuelPaymentRow"];
+        };
+        /** FuelPaymentRow */
+        FuelPaymentRow: {
+            /** Amount Cents */
+            amount_cents: number;
+            /** Bank */
+            bank: string;
+            /** Card Count */
+            card_count: number;
+            /** Fee Count */
+            fee_count: number;
+            /** Id */
+            id: number;
+            /** Invoice Count */
+            invoice_count: number;
+            /** Pay Date */
+            pay_date: string;
+            /** Payee */
+            payee: string;
+            /** Ref No */
+            ref_no: string;
+        };
+        /**
+         * FuelPaymentWriteRequest
+         * @description A payment and what it settles: invoices (+), card rows (−),
+         *     fees of their own (+).
+         */
+        FuelPaymentWriteRequest: {
+            /**
+             * Bank
+             * @default
+             */
+            bank: string;
+            /** Cards */
+            cards?: components["schemas"]["FuelPaymentCardRef"][];
+            /** Fee Ids */
+            fee_ids?: number[];
+            /** Invoice Ids */
+            invoice_ids?: number[];
+            /** Pay Date */
+            pay_date: string;
+            /**
+             * Payee
+             * @default
+             */
+            payee: string;
+            /**
+             * Ref No
+             * @default
+             */
+            ref_no: string;
         };
         /**
          * FuelRegisterCode
@@ -29834,6 +30094,256 @@ export interface operations {
             };
             path: {
                 invoice_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_payments_route_fuel_payments_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelPaymentListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_payment_route_fuel_payments_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FuelPaymentWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelPaymentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    card_fee_route_fuel_payments_card_fee_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FuelCardFeeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelOpenResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    own_fee_route_fuel_payments_fees_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FuelOwnFeeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelOpenResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_own_fee_route_fuel_payments_fees__fee_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                fee_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelOpenResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_items_route_fuel_payments_open_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FuelOpenResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_payment_route_fuel_payments__payment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                payment_id: number;
             };
             cookie?: {
                 db_access_token?: string | null;

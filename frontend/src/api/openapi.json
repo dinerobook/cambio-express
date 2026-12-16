@@ -11955,6 +11955,77 @@
         "title": "FuelBookGrade",
         "type": "object"
       },
+      "FuelCardFeeRequest": {
+        "additionalProperties": false,
+        "description": "The fee on one day's card row; 0 takes it off.",
+        "properties": {
+          "code": {
+            "maxLength": 10,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "day": {
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "Day",
+            "type": "string"
+          },
+          "fee_cents": {
+            "maximum": 100000000.0,
+            "minimum": 0.0,
+            "title": "Fee Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "code",
+          "fee_cents"
+        ],
+        "title": "FuelCardFeeRequest",
+        "type": "object"
+      },
+      "FuelCardRow": {
+        "additionalProperties": false,
+        "description": "One book day's card money the jobber holds, for one payment\nnumber (named as the store named it on Payment types).",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "fee_cents": {
+            "title": "Fee Cents",
+            "type": "integer"
+          },
+          "gross_cents": {
+            "title": "Gross Cents",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "net_cents": {
+            "title": "Net Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "code",
+          "name",
+          "gross_cents",
+          "fee_cents",
+          "net_cents"
+        ],
+        "title": "FuelCardRow",
+        "type": "object"
+      },
       "FuelDayLineRow": {
         "additionalProperties": false,
         "description": "One grade on the day. ``gallons_sold`` / ``amount_sold_cents``\nare what a person typed (null: the register's figure counts);\n``sold_gallons`` / ``sold_amount_cents`` are what counts.",
@@ -12725,6 +12796,300 @@
           "lines"
         ],
         "title": "FuelInvoiceWriteRequest",
+        "type": "object"
+      },
+      "FuelOpenResponse": {
+        "additionalProperties": false,
+        "description": "What no payment has settled: due = invoices \u2212 cards + fees.",
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/FuelCardRow"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "cards_cents": {
+            "title": "Cards Cents",
+            "type": "integer"
+          },
+          "due_cents": {
+            "title": "Due Cents",
+            "type": "integer"
+          },
+          "fees": {
+            "items": {
+              "$ref": "#/components/schemas/FuelOwnFeeRow"
+            },
+            "title": "Fees",
+            "type": "array"
+          },
+          "fees_cents": {
+            "title": "Fees Cents",
+            "type": "integer"
+          },
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/FuelInvoiceRow"
+            },
+            "title": "Invoices",
+            "type": "array"
+          },
+          "invoices_cents": {
+            "title": "Invoices Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "invoices",
+          "cards",
+          "fees",
+          "invoices_cents",
+          "cards_cents",
+          "fees_cents",
+          "due_cents"
+        ],
+        "title": "FuelOpenResponse",
+        "type": "object"
+      },
+      "FuelOwnFeeRequest": {
+        "additionalProperties": false,
+        "description": "A fee of its own (no card row): a monthly fee, say.",
+        "properties": {
+          "day": {
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "Day",
+            "type": "string"
+          },
+          "fee_cents": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000000.0,
+            "title": "Fee Cents",
+            "type": "integer"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "fee_cents"
+        ],
+        "title": "FuelOwnFeeRequest",
+        "type": "object"
+      },
+      "FuelOwnFeeRow": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "fee_cents": {
+            "title": "Fee Cents",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "day",
+          "fee_cents",
+          "note"
+        ],
+        "title": "FuelOwnFeeRow",
+        "type": "object"
+      },
+      "FuelPaymentCardRef": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 10,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "day": {
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "code"
+        ],
+        "title": "FuelPaymentCardRef",
+        "type": "object"
+      },
+      "FuelPaymentListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/FuelPaymentRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "page",
+          "total_pages"
+        ],
+        "title": "FuelPaymentListResponse",
+        "type": "object"
+      },
+      "FuelPaymentResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "payment": {
+            "$ref": "#/components/schemas/FuelPaymentRow"
+          }
+        },
+        "required": [
+          "payment"
+        ],
+        "title": "FuelPaymentResponse",
+        "type": "object"
+      },
+      "FuelPaymentRow": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "bank": {
+            "title": "Bank",
+            "type": "string"
+          },
+          "card_count": {
+            "title": "Card Count",
+            "type": "integer"
+          },
+          "fee_count": {
+            "title": "Fee Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "invoice_count": {
+            "title": "Invoice Count",
+            "type": "integer"
+          },
+          "pay_date": {
+            "title": "Pay Date",
+            "type": "string"
+          },
+          "payee": {
+            "title": "Payee",
+            "type": "string"
+          },
+          "ref_no": {
+            "title": "Ref No",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "pay_date",
+          "payee",
+          "ref_no",
+          "bank",
+          "amount_cents",
+          "invoice_count",
+          "card_count",
+          "fee_count"
+        ],
+        "title": "FuelPaymentRow",
+        "type": "object"
+      },
+      "FuelPaymentWriteRequest": {
+        "additionalProperties": false,
+        "description": "A payment and what it settles: invoices (+), card rows (\u2212),\nfees of their own (+).",
+        "properties": {
+          "bank": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Bank",
+            "type": "string"
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/FuelPaymentCardRef"
+            },
+            "maxItems": 5000,
+            "title": "Cards",
+            "type": "array"
+          },
+          "fee_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "title": "Fee Ids",
+            "type": "array"
+          },
+          "invoice_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "title": "Invoice Ids",
+            "type": "array"
+          },
+          "pay_date": {
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "Pay Date",
+            "type": "string"
+          },
+          "payee": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Payee",
+            "type": "string"
+          },
+          "ref_no": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Ref No",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pay_date"
+        ],
+        "title": "FuelPaymentWriteRequest",
         "type": "object"
       },
       "FuelRegisterCode": {
@@ -49875,6 +50240,531 @@
           }
         },
         "summary": "Update Invoice Route",
+        "tags": [
+          "fuel"
+        ]
+      }
+    },
+    "/fuel/payments": {
+      "get": {
+        "operationId": "list_payments_route_fuel_payments_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "per_page",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Per Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelPaymentListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Payments Route",
+        "tags": [
+          "fuel"
+        ]
+      },
+      "post": {
+        "operationId": "create_payment_route_fuel_payments_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FuelPaymentWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelPaymentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Payment Route",
+        "tags": [
+          "fuel"
+        ]
+      }
+    },
+    "/fuel/payments/card-fee": {
+      "put": {
+        "operationId": "card_fee_route_fuel_payments_card_fee_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FuelCardFeeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelOpenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Card Fee Route",
+        "tags": [
+          "fuel"
+        ]
+      }
+    },
+    "/fuel/payments/fees": {
+      "post": {
+        "operationId": "own_fee_route_fuel_payments_fees_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FuelOwnFeeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelOpenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Own Fee Route",
+        "tags": [
+          "fuel"
+        ]
+      }
+    },
+    "/fuel/payments/fees/{fee_id}": {
+      "delete": {
+        "operationId": "delete_own_fee_route_fuel_payments_fees__fee_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fee_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Fee Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelOpenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Own Fee Route",
+        "tags": [
+          "fuel"
+        ]
+      }
+    },
+    "/fuel/payments/open": {
+      "get": {
+        "description": "Unpaid invoices, the card money the jobber holds, fees, and what\nthe store owes (owner, 2026-12-15).",
+        "operationId": "open_items_route_fuel_payments_open_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelOpenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Items Route",
+        "tags": [
+          "fuel"
+        ]
+      }
+    },
+    "/fuel/payments/{payment_id}": {
+      "delete": {
+        "description": "Undo a payment: what it settled is open again.",
+        "operationId": "delete_payment_route_fuel_payments__payment_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "payment_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Payment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Payment Route",
         "tags": [
           "fuel"
         ]

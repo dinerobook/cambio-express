@@ -107,3 +107,54 @@ export function saveFuelInvoice(
 export function deleteFuelInvoice(id: number): Promise<unknown> {
   return api(`${FUEL_INVOICES_URL}/${id}`, { method: "DELETE" });
 }
+
+// ── Payments (owner, 2026-12-15) ─────────────────────────────
+export type FuelOpen = components["schemas"]["FuelOpenResponse"];
+export type FuelCardRow = components["schemas"]["FuelCardRow"];
+export type FuelOwnFee = components["schemas"]["FuelOwnFeeRow"];
+export type FuelPayment = components["schemas"]["FuelPaymentRow"];
+export type FuelPaymentList = components["schemas"]["FuelPaymentListResponse"];
+export type FuelPaymentWrite = components["schemas"]["FuelPaymentWriteRequest"];
+
+const PAYMENTS_URL = "/api/v2/fuel/payments";
+
+export function useFuelOpen() {
+  const identity = getCurrentIdentity();
+  return useQuery<FuelOpen>({
+    enabled: identity?.store_id != null,
+    queryKey: ["fuel", "payments", "open", identity?.store_id],
+    queryFn: () => api<FuelOpen>(`${PAYMENTS_URL}/open`),
+    retry: false,
+  });
+}
+
+export function useFuelPayments() {
+  const identity = getCurrentIdentity();
+  return useQuery<FuelPaymentList>({
+    enabled: identity?.store_id != null,
+    queryKey: ["fuel", "payments", "made", identity?.store_id],
+    // The latest payments; older ones stay in the books.
+    queryFn: () => api<FuelPaymentList>(`${PAYMENTS_URL}?per_page=100`),
+    retry: false,
+  });
+}
+
+export function setFuelCardFee(body: { day: string; code: string; fee_cents: number }) {
+  return api<FuelOpen>(`${PAYMENTS_URL}/card-fee`, { method: "PUT", json: body });
+}
+
+export function addFuelFee(body: { day: string; fee_cents: number; note: string }) {
+  return api<FuelOpen>(`${PAYMENTS_URL}/fees`, { method: "POST", json: body });
+}
+
+export function deleteFuelFee(id: number) {
+  return api<FuelOpen>(`${PAYMENTS_URL}/fees/${id}`, { method: "DELETE" });
+}
+
+export function createFuelPayment(body: FuelPaymentWrite) {
+  return api<{ payment: FuelPayment }>(PAYMENTS_URL, { method: "POST", json: body });
+}
+
+export function deleteFuelPayment(id: number) {
+  return api(`${PAYMENTS_URL}/${id}`, { method: "DELETE" });
+}

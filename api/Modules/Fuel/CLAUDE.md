@@ -69,8 +69,23 @@ on the day, kept for fuel profit and over / short at cost later).
 Rights: `day_close.read` to list, `day_close.update` to add, change or
 delete (audited).
 
+## Payments (owner, 2026-12-15)
+`Services/payments.py`, Fuel → Payments tab. The jobber holds the card
+money of **every** card the store takes, inside and at the pump (owner:
+"saare cards"): the register payment numbers the store placed as `card`
+or `pump` on Chart of accounts → Payment types, named as the store named
+them. One card row per book day and payment number:
+
+    net  = gross − fee              (fee optional, empty = 0)
+    due  = unpaid invoices − unpaid card rows' net + fees of their own
+
+`retail_fuel_card_fee` holds a typed fee (a card row's, or one of its
+own with `code` NULL, e.g. a monthly fee). A payment
+(`retail_fuel_payment` + `_item`) settles invoices (+), card rows (−)
+and fees (+); what it settled is not open again until the payment is
+undone. A paid invoice cannot be changed or deleted (409); a paid card
+row's fee cannot change. Every write is audited.
+
 ## Not built yet (`BACKLOG.md`)
-Fuel payments and what is owed (unpaid invoices less the card sales the
-jobber keeps; owner 2026-12-15: an optional Fee box per card row, empty
-= 0, and fee-only rows), the fuel page's link to the daily book's fuel
-line.
+The fuel page's link to the daily book's fuel line; fuel profit and the
+over / short at cost on the Retail P&L.
