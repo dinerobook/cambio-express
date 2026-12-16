@@ -51,6 +51,9 @@ MODULE_FLAG_KEYS = (
 PERMANENT_FLAG_KEYS = frozenset({
     "bank_matching", "notification_bell", "pl_transactions",
     "ach_auto_reconcile", "transfer_receipt", "module_check_cashing",
+    # Owner, 2026-12-16 ("reconcile in one place ... a full feature
+    # without any switches"): Money → Reconcile and its one engine.
+    "reconcile_one_place",
 })
 
 # Opt-in flags that show a sidebar group or page, sent to the SPA

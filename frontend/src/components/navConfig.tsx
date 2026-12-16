@@ -281,7 +281,8 @@ export const NAV: NavGroup[] = [
     icon: iconBank(),
     items: [
       { to: "/bank",               label: "Bank accounts",     roles: STORE_LOGIN_ROLES, icon: iconBank(),    desc: "Connect and reconcile accounts." },
-      { to: "/bank-transactions",  label: "Bank transactions", roles: STORE_LOGIN_ROLES, icon: iconBank(),    desc: "Categorize imported transactions." },
+      // One place to reconcile every bank row (owner, 2026-12-16).
+      { to: "/bank-transactions",  label: "Reconcile",         roles: STORE_LOGIN_ROLES, icon: iconBank(),    desc: "Categorize imported transactions." },
       { to: "/bank/rules",         label: "Bank rules",        roles: STORE_LOGIN_ROLES, icon: iconRules(),   desc: "Auto-categorize and book transactions." },
       { to: "/superadmin/billing", label: "Billing",           roles: ["superadmin", "staff"], alt: ["/superadmin/discounts"], icon: iconBank(), desc: "Subscriptions, trials, deletions and discounts." },
     ],

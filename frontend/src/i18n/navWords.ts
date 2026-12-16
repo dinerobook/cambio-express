@@ -35,7 +35,7 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "Audit log": "Registro de auditoría",
   "Bank accounts": "Cuentas bancarias",
   "Bank rules": "Reglas bancarias",
-  "Bank transactions": "Movimientos bancarios",
+  "Reconcile": "Conciliar",
   "Billing": "Facturación",
   "Companies": "Empresas",
   "Customers": "Clientes",

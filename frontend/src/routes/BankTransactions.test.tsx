@@ -162,9 +162,9 @@ describe("BankTransactions tabs", () => {
   it("opens on To reconcile, with each tab's count", () => {
     renderPage();
     expect(last()).toMatchObject({ tab: "to_reconcile" });
-    expect(screen.getByRole("tab", { name: "To reconcile (4)" }))
+    expect(screen.getByRole("tab", { name: "To review (4)" }))
       .toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Reconciled (12)" }))
+    expect(screen.getByRole("tab", { name: "Done (12)" }))
       .toHaveAttribute("aria-selected", "false");
     expect(screen.getByRole("tab", { name: "All" })).toBeInTheDocument();
   });
@@ -172,13 +172,13 @@ describe("BankTransactions tabs", () => {
   it("Reconciled and All change the list and come back to page 1", async () => {
     const user = userEvent.setup();
     renderPage("/?page=2");
-    await user.click(screen.getByRole("tab", { name: "Reconciled (12)" }));
+    await user.click(screen.getByRole("tab", { name: "Done (12)" }));
     await waitFor(() => expect(last()).toMatchObject({ tab: "reconciled", page: 1 }));
-    expect(screen.getByRole("tab", { name: "Reconciled (12)" }))
+    expect(screen.getByRole("tab", { name: "Done (12)" }))
       .toHaveAttribute("aria-selected", "true");
     await user.click(screen.getByRole("tab", { name: "All" }));
     await waitFor(() => expect(last()).toMatchObject({ tab: "" }));
-    await user.click(screen.getByRole("tab", { name: "To reconcile (4)" }));
+    await user.click(screen.getByRole("tab", { name: "To review (4)" }));
     await waitFor(() => expect(last()).toMatchObject({ tab: "to_reconcile" }));
   });
 
@@ -192,7 +192,7 @@ describe("BankTransactions tabs", () => {
   it("shows a dash, not a wrong count, while the list loads", () => {
     useBankTransactions.mockReturnValue({ ...EMPTY, data: undefined, isLoading: true });
     renderPage();
-    expect(screen.getByRole("tab", { name: "To reconcile (—)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "To review (—)" })).toBeInTheDocument();
   });
 
   it("no longer carries the old Uncategorized only box", () => {
@@ -203,8 +203,8 @@ describe("BankTransactions tabs", () => {
   it("reads in Spanish", () => {
     setLanguage("es");
     renderPage();
-    expect(screen.getByRole("tab", { name: "Por conciliar (4)" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Conciliados (12)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Por revisar (4)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Listos (12)" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Todos" })).toBeInTheDocument();
   });
 });
@@ -229,7 +229,7 @@ describe("BankTransactions in Spanish", () => {
   it("the filters, columns and row controls read in Spanish", () => {
     setLanguage("es");
     renderPage();
-    expect(screen.getByRole("heading", { name: "Movimientos bancarios" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Conciliar" })).toBeInTheDocument();
     expect(screen.getByText("1 movimientos · 1 sin categoría")).toBeInTheDocument();
     for (const name of ["Fecha", "Descripción", "Cuenta", "Categoría", "Monto"]) {
       expect(screen.getByRole("columnheader", { name: new RegExp(name) })).toBeInTheDocument();
@@ -259,5 +259,65 @@ describe("BankTransactions in Spanish", () => {
     expect(within(dialog).getByRole("option", { name: "contiene" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Crear regla" })).toBeInTheDocument();
     expect(englishLeftovers(dialog, ["bankTxn.", "ruleForm.", "rule."])).toEqual([]);
+  });
+});
+
+// One place to reconcile (owner, 2026-12-16): with the store's
+// `reconcile_one_place` on the page is Reconcile, with To review /
+// Done / Expected / All, a "What it is" column and rows that open.
+describe("BankTransactions as Reconcile", () => {
+  const row = {
+    id: 5, posted_at: "2026-10-03T12:00:00", description: "INTERMEX ACH",
+    account_id: 1, account_label: "MSB ••0230", category_slug: "",
+    amount: -1200, amount_cents: -120_000, booked_on: null,
+    answer: "to_review", review_reason: "no_rule",
+  };
+  const last = () => useBankTransactions.mock.lastCall![0];
+
+  beforeEach(() => {
+    useBankTransactions.mockReset();
+    useBankTransactions.mockReturnValue({
+      ...EMPTY,
+      data: {
+        ...EMPTY.data, rows: [row], total: 1, one_place: true,
+        to_reconcile_count: 1, reconciled_count: 7, expected_count: 2,
+      },
+    });
+  });
+
+  it("is called Reconcile, with the four tabs and their counts", () => {
+    renderPage();
+    expect(screen.getByRole("heading", { name: "Reconcile" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "To review (1)" }))
+      .toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Done (7)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Expected (2)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "All" })).toBeInTheDocument();
+  });
+
+  it("shows each row's answer and opens the row to its panel", async () => {
+    renderPage();
+    expect(screen.getByRole("columnheader", { name: /What it is/ })).toBeInTheDocument();
+    expect(screen.getAllByText("No rule or match recognised it.").length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole("button", { name: "Show what this is: INTERMEX ACH" }));
+    expect(screen.getAllByText("No rule or match recognised it.").length).toBeGreaterThan(1);
+  });
+
+  it("the Expected tab swaps the list for what the bank has not taken yet", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("tab", { name: "Expected (2)" }));
+    expect(await screen.findByText(/should reach the bank/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Search")).not.toBeInTheDocument();
+    expect(screen.queryByText("INTERMEX ACH")).not.toBeInTheDocument();
+    expect(last()).toMatchObject({ tab: "to_reconcile" });
+  });
+
+  it("reads in Spanish", () => {
+    setLanguage("es");
+    renderPage();
+    expect(screen.getByRole("heading", { name: "Conciliar" })).toBeInTheDocument();
+    expect(englishLeftovers(document.body, ["reconcile."])).toEqual([]);
+    setLanguage("en");
   });
 });

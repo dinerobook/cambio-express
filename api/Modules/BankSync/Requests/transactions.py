@@ -1,5 +1,6 @@
 """Pydantic schemas for the bank-transactions list endpoint."""
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -22,6 +23,9 @@ class RowAchPull(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    # The pull's schedule (None when it was since deleted), so the
+    # Reconcile page can open the pull.
+    schedule_id: int | None = None
     company: str
     stream: str
     scheduled_on: date
@@ -66,8 +70,7 @@ class BankTransactionRow(BaseModel):
     matched_entries: list[MatchedEntry] = Field(default_factory=list)
     suggestion_count: int = 0
     dismissed_at: str = ""
-    # The row's one answer from the reconcile engine (only with the
-    # store's `reconcile_one_place` on; "" otherwise, INVARIANTS "One
+    # The row's one answer from the reconcile engine (INVARIANTS "One
     # engine"): on_books | ach | pl_line | tag | dismissed | void |
     # to_review; and for to_review, why: ach_amount_off | entries_fit
     # | not_on_books | no_rule.
@@ -97,6 +100,11 @@ class BankTransactionListResponse(BaseModel):
     # zero when the switch is off).
     matching_enabled: bool = False
     books_counts: "BooksCounts | None" = None
+    # Reconcile in one place (permanent, so always True): the page has
+    # an Expected tab holding `expected_count` items (BankSync
+    # INVARIANTS "One engine").
+    one_place: bool = False
+    expected_count: int = 0
 
 
 class BooksCounts(BaseModel):
@@ -263,10 +271,38 @@ class PossibleDoublesResponse(BaseModel):
     rows: list[PossibleDoubleRow] = Field(default_factory=list)
 
 
+class ExpectedRow(BaseModel):
+    """One thing the books say should reach the bank and has no bank
+    row yet (Reconcile → Expected). ``kind`` ach_pull: a money
+    transfer company's pull, ``pull`` its detail; entry: a daily book
+    deposit or cash drop."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["ach_pull", "entry"]
+    day: date
+    amount: float
+    status: str
+    label: str = ""
+    entry_id: int | None = None
+    entry_kind: str = ""
+    pull: "AchPullRow | None" = None
+
+
+class ExpectedResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    rows: list[ExpectedRow] = Field(default_factory=list)
+
+
 class ReconcileRunResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     matched: int = 0
 
 
+from api.Modules.Batches.Requests.ach import AchPullRow  # noqa: E402
+
 BankTransactionListResponse.model_rebuild()
+ExpectedRow.model_rebuild()

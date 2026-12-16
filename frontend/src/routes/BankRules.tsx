@@ -206,7 +206,7 @@ export default function BankRules() {
         actions={
           <div className={styles.headerActions}>
             <ButtonLink to="/bank-transactions" tone="secondary">
-              {navWord("Bank transactions")}
+              {navWord("Reconcile")}
             </ButtonLink>
             <ButtonLink to="/monthly/categories" tone="secondary">
               {t("rules.plCategories")}

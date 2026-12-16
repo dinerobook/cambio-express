@@ -478,8 +478,10 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   to that box asks first in a `ConfirmDialog` ("Already here from
   the bank?", "Add anyway" / "Don't add") — never a silent add, never
   a block.
-- **Bank page tabs**: `To reconcile (N)` (the default, a plain
-  `/bank-transactions` link opens it) · `Reconciled (N)` · `All`,
+- **Reconcile page tabs**: `To review (N)` (the default, a plain
+  `/bank-transactions` link opens it) · `Done (N)` · `Expected (N)`
+  (on the books, not in the bank yet) · `All`, each row a "What it
+  is" answer that opens to one panel (`<DataTable expandable>`),
   the kit `TabsBar` / `TabsButton` above the table, tab in the URL
   (`?tab=`). The server decides which rows still need a person with
   ONE rule, `reconcile.to_reconcile_clauses`, the same one the bell's
@@ -616,7 +618,7 @@ Known shared components, and what they own:
 | `DeskNoStore` (`components/DeskPage.tsx`) | a check cashing page's own "sign in to a store" frame |
 | `CheckPartyList` (`components/CheckPartyList.tsx`) | a check cashing customer / company list page with its own status tabs, search and CSV wiring |
 | `describeAppliedRule` (`lib/bankRules`) | your own "N tagged, N booked, N skipped (day locked)" toast text |
-| `BankCategoryCell` + `BankRuleFromRow` (`components/`) | a bank row's own category dropdown, "Change day" / locked-day recovery, double-count question ("Is it the same money as…") or "Make a rule" popup — the Bank transactions page and the Monthly P&L's Transactions tab render the same two |
+| `BankCategoryCell` + `BankRuleFromRow` (`components/`) | a bank row's own category dropdown, "Change day" / locked-day recovery, double-count question ("Is it the same money as…") or "Make a rule" popup — the Reconcile page and the Monthly P&L's Transactions tab render the same two |
 | `TransferForm` (`components/TransferForm.tsx`, schema + starting values in `lib/transferForm.ts`) | a new or edit money transfer page with its own fields, company / country lists, employee picker, payout / debit card rules or save flow — New transfer and Edit transfer both render it and keep only their title, trail and save call (they were two copies that drifted: Edit had no "(USD)" on the amounts and no roster error, New had no "(former)" employee) |
 | `MoneyInput` | `<input type="number">` + your own cents parsing |
 | `PartyNameInput` (`components/PartyNameInput.tsx`) | a plain text box for a returned check's company or customer — it suggests the names the store already used (a native `<datalist>`, never clipped) so the same party is typed the same way and the By company / By customer counts add up |
@@ -1062,7 +1064,7 @@ This is enforced by the kit, not by per-page checks:
   | **Dashboard** | a direct link | a direct link |
   | The work | **MSB**, **Retail** | **Customers**: Users (store logins), Stores |
   | **People** | Employees, Roles & access, Time clock, Payroll, Schedule, Punch credentials | — |
-  | **Money** | Bank accounts, Bank transactions, Bank rules | Billing |
+  | **Money** | Bank accounts, Reconcile, Bank rules | Billing |
   | **Reports** | in MSB and Retail (the accountant's own menu: Monthly P&L, Data export) | — |
   | **Setup** | Store settings (General, Money services, Billing, Referrals), Departments, Chart of accounts, TV display | — |
   | **Account** / **System** | Account: Notifications, My activity, Devices | System: Team (tabs Team, Team roles), Tickets, Audit log, Announcements, Maintenance, Devices |

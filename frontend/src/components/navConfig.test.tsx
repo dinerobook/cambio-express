@@ -489,3 +489,12 @@ describe("Chart of accounts in the sidebar", () => {
       .not.toContain("Chart of accounts");
   });
 });
+
+describe("Reconcile in the sidebar", () => {
+  it("is Reconcile for every store, with no switch", () => {
+    const label = filterNavForRole("admin", ["bank_sync.read"], [])
+      .flatMap((g) => g.items)
+      .find((i) => i.to === "/bank-transactions")?.label;
+    expect(label).toBe("Reconcile");
+  });
+});

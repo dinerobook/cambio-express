@@ -319,11 +319,13 @@ for "switch off" below are no longer reached.
 ## One engine — every bank row, one order (`engine.py`)
 
 Owner, 2026-12-16 ("one place to reconcile", plan
-https://claude.ai/artifact/VShVteRwKxb89MzfxjqZYJ). Per-store switch
-`reconcile_one_place`, **off by default** (`opt_in_flag_enabled`,
-never fails open). Off = every caller exactly as before.
+https://claude.ai/artifact/VShVteRwKxb89MzfxjqZYJ). **Permanent, on for
+every store** (owner, 2026-12-16: "a full feature without any
+switches"): `reconcile_one_place` is in `PERMANENT_FLAG_KEYS`, so every
+resolver answers on and a stored off is never read. The "off" branches
+left in `sync.py` / the run routes are unreachable.
 
-On, the bank sync, "Match now" (`POST /bank/reconcile/run`) and ACH
+The bank sync, "Match now" (`POST /bank/reconcile/run`) and ACH
 "Check now" (`POST /batches/ach/run`) all call `engine.run`, which goes
 in ONE order over the whole store:
 
@@ -339,7 +341,7 @@ in ONE order over the whole store:
 4. **ACH again** when a rule put an `mt_ach_*` tag on a row.
 5. **Daily book match** (`reconcile_store`, when `bank_matching` is on).
 
-The sync no longer runs rules row by row while the switch is on; it
+The sync no longer runs rules row by row; it
 collects the fresh ids, migrates the legacy `bank_charge` tags, then
 runs the engine in its own try / rollback (a fault never fails a sync).
 The engine writes the daily book only where the rules always did (a
@@ -349,13 +351,27 @@ store rule's auto post on a fresh row); the ACH step only reads it.
 bank row is on the To reconcile list (`engine.ach_rows_to_review`): it
 is that row's to-do, counted once by the bank item.
 
-**One answer per row.** With the switch on, `BankTransactionRow`
+**One answer per row.** `BankTransactionRow`
 carries `answer` (`on_books` | `ach` | `pl_line` | `tag` | `dismissed`
 | `void` | `to_review`), `review_reason` for a row still to review
 (`ach_amount_off` | `entries_fit` | `not_on_books` | `no_rule`) and
 `ach_pull` (company, stream, day, state, expected) when a pull found
-the row — worked out live by `engine.answers`, never stored. Off, all
-three are empty. `test_reconcile_engine.py` holds this contract.
+the row — worked out live by `engine.answers`, never stored. `test_reconcile_engine.py` holds this contract.
+
+**The Reconcile page.** Money → Reconcile (`/bank-transactions`,
+once called Bank transactions; the list answers `one_place: true`) with tabs To review / Done / Expected / All, a
+"What it is" column (`AnswerCell`) and rows that open to one panel
+(`RowPanel`: the answer, the daily book match, the ACH pull popup).
+The SPA only shows what the server decided.
+
+**Expected** (`GET /bank/reconcile/expected`, `engine.expected`,
+bank_sync.read; ACH rows also need batches.read): what the books say
+should reach the bank and has no bank row yet, newest first: ACH pulls
+waiting, not seen, changed, or in review with no bank row; and daily
+book check deposits, held check deposits and cash drops from the last
+35 days that no bank row matched or booked (`not_seen` once past a few
+days, else `waiting`). Read only; `expected_count` on the list feeds
+the tab.
 
 
 ## Audit

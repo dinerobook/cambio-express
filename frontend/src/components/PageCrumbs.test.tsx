@@ -42,7 +42,7 @@ describe("PageCrumbs", () => {
   it("does not match a route that only shares a prefix of letters", () => {
     // /bank-transactions is its own item, not under /bank.
     expect(trailAt("/bank-transactions", <PageCrumbs />).map((c) => c.text))
-      .toEqual(["Money", "Bank transactions"]);
+      .toEqual(["Money", "Reconcile"]);
   });
 
   it("hangs a page the sidebar does not list under the page named", () => {

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -95,7 +95,7 @@ function listOf(rows: BankTransactionRow[], matching = true) {
 
 function renderPage(at = "/") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const out = render(
     <QueryClientProvider client={qc}>
       <ToastProvider>
         <MemoryRouter initialEntries={[at]}>
@@ -104,9 +104,22 @@ function renderPage(at = "/") {
       </ToastProvider>
     </QueryClientProvider>,
   );
+  // On Reconcile the daily book match sits in the panel each row
+  // opens to: open them all, as a person checking each row would.
+  for (const b of screen.queryAllByRole("button", { name: /^Show what this is|^Mostrar qué es/ })) {
+    fireEvent.click(b);
+  }
+  return out;
 }
 
-const rowOf = (text: string) => screen.getByText(text).closest("tr")!;
+/** The row itself (its tick box). */
+const mainRow = (text: string) => screen.getByText(text).closest("tr")!;
+
+/** The open panel under the row with this text. */
+const rowOf = (text: string) => {
+  const tr = screen.getByText(text).closest("tr")!;
+  return (tr.nextElementSibling as HTMLElement | null) ?? tr;
+};
 
 function withPermissions(drop: string[] = [], add: string[] = []) {
   setCurrentIdentity({
@@ -147,7 +160,7 @@ describe("Bank page, matching switched off", () => {
 describe("Bank page, matching switched on", () => {
   it("shows one pill per row and the store's counts", () => {
     renderPage();
-    expect(screen.getByRole("columnheader", { name: "Daily book" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /What it is/ })).toBeInTheDocument();
     expect(within(rowOf("ATM DEPOSIT 11")).getByText("Matched")).toBeInTheDocument();
     expect(within(rowOf("ATM DEPOSIT 11")).getByRole("link", { name: /Cash drop/ }))
       .toHaveAttribute("href", "/daily/edit?date=2026-10-01");
@@ -161,10 +174,10 @@ describe("Bank page, matching switched on", () => {
 
   it("offers ticks only on rows nothing is booked for", () => {
     renderPage();
-    expect(within(rowOf("ATM DEPOSIT 13")).getByRole("checkbox")).toBeInTheDocument();
-    expect(within(rowOf("CHECK 14")).getByRole("checkbox")).toBeInTheDocument();
+    expect(within(mainRow("ATM DEPOSIT 13")).getByRole("checkbox")).toBeInTheDocument();
+    expect(within(mainRow("CHECK 14")).getByRole("checkbox")).toBeInTheDocument();
     for (const t of ["ATM DEPOSIT 11", "ATM DEPOSIT 12", "OLD 15"]) {
-      expect(within(rowOf(t)).queryByRole("checkbox")).not.toBeInTheDocument();
+      expect(within(mainRow(t)).queryByRole("checkbox")).not.toBeInTheDocument();
     }
   });
 
@@ -260,8 +273,8 @@ describe("Unmatch, dismiss, restore", () => {
   it("dismisses the ticked rows together", async () => {
     dismissTransactions.mockResolvedValue({ dismissed: 2, skipped: 0 });
     renderPage();
-    await userEvent.click(within(rowOf("ATM DEPOSIT 13")).getByRole("checkbox"));
-    await userEvent.click(within(rowOf("CHECK 14")).getByRole("checkbox"));
+    await userEvent.click(within(mainRow("ATM DEPOSIT 13")).getByRole("checkbox"));
+    await userEvent.click(within(mainRow("CHECK 14")).getByRole("checkbox"));
     await userEvent.click(screen.getByRole("button", { name: "Dismiss ticked (2)" }));
     const ask = screen.getByRole("dialog", { name: "Dismiss 2 transactions?" });
     await userEvent.click(within(ask).getByRole("button", { name: "Dismiss" }));

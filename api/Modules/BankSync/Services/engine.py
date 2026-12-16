@@ -9,7 +9,7 @@ ACH pull onto the daily book before the ACH matcher ever saw it, and
 "Match now" on the Bank page and "Check now" on ACH batches each ran
 only their own part.
 
-With the store's opt-in ``reconcile_one_place`` switch on, the bank
+For every store (``reconcile_one_place`` is permanent), the bank
 sync, "Match now" and "Check now" all call ``run`` and it goes:
 
 1. **A person's answer stands.** Nothing below touches a row a person
@@ -161,6 +161,7 @@ def run(
 
 @dataclass
 class AchLink:
+    schedule_id: int | None
     company: str
     stream: str
     scheduled_on: Any
@@ -208,7 +209,13 @@ def answers(
     from api.Modules.Batches.Services import ach_auto
     from api.Modules.BankSync.Services import reconcile
 
+    from api.Modules.Batches.Models import ACHSchedule
+
     pulls = _pulls_for(db, store_id, [int(t.id) for t in txns])
+    scheds = {
+        ((s.company or "").lower(), str(s.stream)): int(s.id)
+        for s in db.query(ACHSchedule).filter(ACHSchedule.store_id == store_id)
+    } if pulls else {}
     review = set(reconcile._review_slugs())
     out: dict[int, Answer] = {}
     for t in txns:
@@ -218,6 +225,7 @@ def answers(
         slug = str(t.category_slug or "")
         pull = pulls.get(tid)
         link = AchLink(
+            schedule_id=scheds.get(((pull.company or "").lower(), str(pull.stream))),
             company=str(pull.company), stream=str(pull.stream),
             scheduled_on=pull.scheduled_on, state=str(pull.state),
             expected_cents=int(pull.expected_cents or 0),
@@ -271,3 +279,93 @@ def ach_rows_to_review(db: Session, store_id: int) -> set[tuple[str, str, Any]]:
           .all()
     )
     return {((c or "").lower(), s, d) for c, s, d in rows}
+
+
+# ── Expected: on the books, not in the bank yet ────────────
+
+# The daily book money that should reach the bank by itself: deposits
+# and cash drops (owner's pick, 2026-12-16). Written checks clear when
+# the payee cashes them, so they are not "expected" on a date.
+EXPECTED_LINE_KINDS = ("check_deposit", "drop", "held_check_deposit")
+# How far back the tab looks (the ACH pulls list's own reach).
+EXPECTED_BACK_DAYS = 35
+WAITING = "waiting"      # the bank's window is still open
+NOT_SEEN = "not_seen"    # the window passed and no bank row took it
+
+
+@dataclass
+class Expected:
+    kind: str                 # "ach_pull" | "entry"
+    day: Any                  # the pull's bank day / the entry's day
+    amount_cents: int
+    status: str
+    label: str = ""
+    pull: Any = None          # ach_auto.PullView for an ACH pull
+    entry_id: int | None = None
+    entry_kind: str = ""
+
+
+def expected(
+    db: Session, store_id: int, today: Any, *, with_ach: bool,
+) -> list[Expected]:
+    """What the books say should reach the bank and has no bank row
+    yet, newest first: ACH pulls (``with_ach`` and the store's ACH
+    switch on) that are due, not seen, waiting for a pick or changed
+    since; and, with bank matching on, deposits and cash drops typed
+    in the daily book that no bank row matched or booked. Read only."""
+    from datetime import timedelta
+
+    from api.Modules.Batches.Services import ach_auto
+    from api.Modules.BankSync.Models import BankDailyMatch, BankTransaction
+    from api.Modules.BankSync.Services import reconcile
+    from api.Modules.DailyBook.Models import DailyLineItem
+
+    out: list[Expected] = []
+    if with_ach and ach_auto.enabled(db, store_id):
+        for v in ach_auto.list_pulls(db, store_id, today):
+            has_row = v.pull is not None and v.pull.bank_transaction_id
+            if v.status in (ach_auto.WAITING, ach_auto.NOT_SEEN, ach_auto.CHANGED) or (
+                v.status == ach_auto.REVIEW and not has_row
+            ):
+                out.append(Expected(
+                    kind="ach_pull", day=v.bank_day, amount_cents=int(v.expected_cents),
+                    status=v.status, label=v.company, pull=v,
+                ))
+    if reconcile.matching_enabled(db, store_id):
+        lo = today - timedelta(days=EXPECTED_BACK_DAYS)
+        taken = {
+            int(i) for (i,) in db.query(BankDailyMatch.daily_line_item_id).filter(
+                BankDailyMatch.store_id == store_id,
+                BankDailyMatch.state == reconcile.MATCHED,
+            )
+        } | {
+            int(i) for (i,) in db.query(BankTransaction.daily_line_item_id).filter(
+                BankTransaction.store_id == store_id,
+                BankTransaction.daily_line_item_id.isnot(None),
+            )
+        }
+        lines = (
+            db.query(DailyLineItem)
+              .filter(
+                  DailyLineItem.store_id == store_id,
+                  DailyLineItem.kind.in_(EXPECTED_LINE_KINDS),
+                  DailyLineItem.report_date >= lo,
+                  DailyLineItem.report_date <= today,
+                  DailyLineItem.amount_cents > 0,
+              )
+              .all()
+        )
+        for line in lines:
+            if int(line.id) in taken:
+                continue
+            rule = reconcile.MATCH_RULES[reconcile.TAG_FOR_LINE_KIND[str(line.kind)]]
+            late = today > line.report_date + timedelta(days=rule.after)
+            out.append(Expected(
+                kind="entry", day=line.report_date,
+                amount_cents=int(line.amount_cents or 0),
+                status=NOT_SEEN if late else WAITING,
+                label=reconcile.line_label(str(line.kind)),
+                entry_id=int(line.id), entry_kind=str(line.kind),
+            ))
+    out.sort(key=lambda e: (e.day, e.kind, e.entry_id or 0), reverse=True)
+    return out

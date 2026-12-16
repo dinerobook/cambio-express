@@ -63,6 +63,8 @@ from api.Modules.BankSync.Requests import (
     BooksCounts,
     CategorizeRequest,
     CategorizeResponse,
+    ExpectedResponse,
+    ExpectedRow,
     MatchedEntry,
     RowAchPull,
 )
@@ -174,7 +176,7 @@ def _txn_row(
         answer=ans.kind if ans is not None else "",
         review_reason=ans.reason if ans is not None else "",
         ach_pull=RowAchPull(
-            company=pull.company, stream=pull.stream,
+            schedule_id=pull.schedule_id, company=pull.company, stream=pull.stream,
             scheduled_on=pull.scheduled_on, state=pull.state,
             expected_cents=pull.expected_cents,
         ) if pull is not None else None,
@@ -301,7 +303,48 @@ def list_transactions_route(
         reconciled_count=page_obj.reconciled_count,
         matching_enabled=states is not None,
         books_counts=counts,
+        one_place=answers is not None,
+        expected_count=(
+            len(_expected(db, claims, sid)) if answers is not None else 0
+        ),
     )
+
+
+def _expected(db: Session, claims: dict[str, Any], sid: int) -> list[Any]:
+    """Reconcile → Expected for this caller: the ACH pulls only for
+    someone who may see ACH batches (``batches.read``)."""
+    from api.Core.Clock import store_local_today
+    from api.Modules.Auth.Services.principal import has_permission
+    from api.Modules.BankSync.Services import engine
+    return engine.expected(
+        db, sid, store_local_today(db, sid),
+        with_ach=has_permission(claims, "batches", "read"),
+    )
+
+
+@router.get("/reconcile/expected", response_model=ExpectedResponse)
+def expected_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> ExpectedResponse:
+    """What the books say should reach the bank and no bank row took
+    yet: ACH pulls due, and deposits / cash drops from the daily book
+    (BankSync INVARIANTS "One engine"). Read only."""
+    require_permission(claims, "bank_sync", "read")
+    sid = resolve_store_scope(claims)
+    from api.Modules.BankSync.Services import engine
+    if not engine.enabled(db, sid):
+        return ExpectedResponse(enabled=False)
+    from api.Modules.Batches.Controllers.ach import pull_row
+    return ExpectedResponse(enabled=True, rows=[
+        ExpectedRow(
+            kind=e.kind, day=e.day, amount=e.amount_cents / 100.0,
+            status=e.status, label=e.label, entry_id=e.entry_id,
+            entry_kind=e.entry_kind,
+            pull=pull_row(e.pull) if e.pull is not None else None,
+        )
+        for e in _expected(db, claims, sid)
+    ])
 
 
 @router.get("/rules", response_model=BankRuleListResponse)
