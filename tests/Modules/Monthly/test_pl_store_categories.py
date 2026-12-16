@@ -51,11 +51,12 @@ def _picker(client, sid):
     return {o["slug"]: o["label"] for g in groups for o in g["options"]}
 
 
-def test_off_the_store_has_none(client, test_store_id):
+def test_every_store_has_categories_with_no_switch(client, test_store_id):
+    """Permanent since 2026-12-16 (owner): no switch to turn on."""
     sid = test_store_id
     body = client.get(CATS, headers=_admin(client, sid)).get_json()
-    assert body == {"enabled": False, "rows": []}
-    assert _add(client, sid, "Ice").status_code == 403
+    assert body == {"enabled": True, "rows": []}
+    assert _add(client, sid, "Ice").status_code == 201
 
 
 def test_add_rename_archive_restore(client, test_store_id):
@@ -136,7 +137,7 @@ def test_a_month_with_only_a_store_category_still_reads(client, test_store_id):
     assert _month(client, sid)["report"]["total_expenses"] == 25.0
 
 
-def test_switch_off_hides_and_stops_counting(client, test_store_id):
+def test_a_stored_off_still_counts(client, test_store_id):
     sid = test_store_id
     _flags(sid)
     acct = _account(sid)
@@ -146,10 +147,10 @@ def test_switch_off_hides_and_stops_counting(client, test_store_id):
     _msb_day(sid, date(Y, M, 1), taxable_sales=100.0)
     _flags(sid, pl=False)
     r = _month(client, sid)["report"]
-    assert r["custom_lines"] == [] and r["total_expenses"] == 0.0
-    assert ice["slug"] not in _picker(client, sid)
+    assert r["custom_lines"] != [] and r["total_expenses"] == 25.0
+    assert ice["slug"] in _picker(client, sid)
     other = _bank(sid, acct, -100, datetime(Y, M, 6))
-    assert _categorize(client, sid, other, ice["slug"]).status_code == 422
+    assert _categorize(client, sid, other, ice["slug"]).status_code == 200
 
 
 def test_an_unarchived_unused_category_is_not_counted_until_tagged(

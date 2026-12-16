@@ -85,50 +85,16 @@ DROPPED_TABLES: list[str] = ["simplefin_config", "owner_invite_code"]
 
 # Feature flags seeded on first boot.
 # Each entry is (key, label, description, enabled_by_default).
+# A feature made permanent (``PERMANENT_FLAG_KEYS`` in
+# api/Modules/Billing/Services/feature_flags.py: bank matching, the
+# bell, the P&L Transactions tab, ACH auto-reconcile, the transfer
+# receipt, returned checks) has no switch and is not listed here.
 DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
     ("addon_tv_display", "Add-on: TV Display & Rates",
      "Show the TV Display add-on in the subscription page.", True),
     ("bank_sync", "Bank sync (Stripe)",
      "Enable the Pro-tier Stripe Financial Connections bank sync for stores.",
      True),
-    # Off until a store is switched on (owner, 2026-10-21): the
-    # owner's store first, every store once it has proven itself.
-    # BankSync INVARIANTS.md "Matching".
-    ("bank_matching", "Bank matched to daily book",
-     "Recognise a bank transaction that is already in the daily book, "
-     "link it instead of adding it twice, and let admins dismiss "
-     "transactions that were already handled.", False),
-    # Off until a store is switched on (owner, 2026-11-04): the
-    # top-bar bell, owner's store first. Resolved with
-    # ``opt_in_flag_enabled`` — never fails open.
-    # api/Modules/Notifications/CLAUDE.md.
-    ("notification_bell", "Notification bell",
-     "Show the bell in the top bar with the store's to-do items "
-     "(days not locked, cash due back, bank rows to check, old "
-     "returned checks).", False),
-    # Off until a store is switched on (owner, 2026-11-27): the
-    # Monthly P&L's Transactions tab, every dollar of the month in
-    # one list, categorized in place, counted on the day the daily
-    # book has it. Needs ``bank_matching`` on too. Resolved with
-    # ``opt_in_flag_enabled`` — never fails open.
-    # api/Modules/Monthly/INVARIANTS.md "Transactions".
-    ("pl_transactions", "Monthly P&L: transactions",
-     "The Transactions tab on the Monthly P&L: every bank row and "
-     "daily book entry of the month in one list, categorized in "
-     "place, with a rule from any row. Bank rows count in the month "
-     "the daily book has them. Needs Bank matched to daily book.",
-     False),
-    # Off until a store is switched on (owner, 2026-12-14): each money
-    # transfer company's ACH calendar, set up once, and its pulls
-    # found in the bank feed and reconciled with the daily book's
-    # figures. Reads the daily book, never writes it. Resolved with
-    # ``opt_in_flag_enabled`` — never fails open.
-    # api/Modules/Batches/CLAUDE.md "ACH auto-reconcile".
-    ("ach_auto_reconcile", "ACH batches: auto-reconcile",
-     "Set each money transfer company's ACH days once; DineroBook "
-     "works out each pull from the daily book, finds it in the bank "
-     "and marks the ACH batch and the bank row reconciled. Reads the "
-     "daily book, never changes it. Needs Bank sync.", False),
     # Off until a store is switched on (owner, 2026-12-16): one
     # reconcile engine for the bank feed. Every sync, "Match now" and
     # "Check now" run the same fixed order (ACH pulls, bank rules,
@@ -174,17 +140,6 @@ DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
      "The Retail Fuel page: each grade's gallons sold from the "
      "register, deliveries and the closing stick typed, the book "
      "inventory and the day's over / short in gallons.", False),
-    # Off until a store is switched on (owner, 2026-12-09: "on off ka
-    # switch"): the printable transfer receipt. On for a store, each
-    # transfer's page gets "Print receipt" and Settings → General the
-    # receipt's logo, footer and tax ID. Resolved with
-    # ``opt_in_flag_enabled`` — never fails open; the receipt route
-    # answers 403 while it is off.
-    ("transfer_receipt", "Transfer receipt",
-     "A Print receipt button on each money transfer: a paper receipt "
-     "for the customer with the store's name, the transfer, the fee, "
-     "the tax and what they paid. Its logo, footer and tax ID are set "
-     "in Settings → General.", False),
     # Every email a store gets has its own switch (owner, 2026-12-11:
     # "module ki terha card mein dal k switch laga do k chahiye k
     # nahi"). On by default, so nothing changes until the superadmin
@@ -227,10 +182,6 @@ DEFAULT_FEATURE_FLAGS: list[tuple[str, str, str, bool]] = [
     ("module_day_close", "Module: Daily book",
      "The Retail daily book: register / shift close totals and "
      "department sales.", True),
-    ("module_check_cashing", "Module: Returned checks and check fees",
-     "Returned checks pages and the check cashing entries in the "
-     "daily book. The desk app is the \"Check cashing desk app\" "
-     "switch.", True),
     ("module_price_book", "Module: Price book",
      "Item catalog, vendors and purchase invoices.", True),
 ]

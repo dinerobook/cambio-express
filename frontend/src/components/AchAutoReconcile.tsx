@@ -19,8 +19,8 @@ import {
 import styles from "./AchAutoReconcile.module.css";
 
 // ACH auto-reconcile on the ACH batches page (owner, 2026-12-14;
-// api/Modules/Batches/CLAUDE.md). Two cards, shown only while the
-// store has `ach_auto_reconcile` on:
+// api/Modules/Batches/CLAUDE.md). Two cards; `ach_auto_reconcile`
+// is permanent, on for every store:
 //
 //   * ACH schedule — each company's calendar, set up once in a popup
 //     (which bank day takes each sales day, the bank's words, the

@@ -40,6 +40,19 @@ MODULE_FLAG_KEYS = (
     "module_check_cashing", "module_price_book",
 )
 
+# Upgrades that became how DineroBook works (owner, 2026-12-16: "make
+# them permanent features without switches for all"): on for every
+# store, whatever a stored override or registry row says. They are
+# off the superadmin store page and an override for one is refused
+# (409 ``flag_permanent``). The stored rows stay untouched (no data
+# change) and are simply never read. A switch that is still being
+# built or tested, a business module, an add-on or a store email
+# keeps its switch.
+PERMANENT_FLAG_KEYS = frozenset({
+    "bank_matching", "notification_bell", "pl_transactions",
+    "ach_auto_reconcile", "transfer_receipt", "module_check_cashing",
+})
+
 # Opt-in flags that show a sidebar group or page, sent to the SPA
 # beside the module flags (``features`` on /auth/session-status) so
 # its nav can hide it. Resolved with ``opt_in_flag_enabled`` (never
@@ -127,7 +140,11 @@ def store_feature_enabled(
     Reads the same DB the legacy helper does; the only difference is
     the explicit `db` parameter so the Service can be exercised from
     any caller (FastAPI, CLI, tests).
+
+    A permanent feature (``PERMANENT_FLAG_KEYS``) is always on.
     """
+    if flag_key in PERMANENT_FLAG_KEYS:
+        return True
     if store is not None:
         override = (
             db.query(StoreFeatureOverride)
@@ -158,6 +175,8 @@ def stores_feature_enabled(
     global default → fail-open."""
     if not stores:
         return {}
+    if flag_key in PERMANENT_FLAG_KEYS:
+        return {int(s.id): True for s in stores}
     overrides = {
         int(row.store_id): bool(row.enabled)
         for row in db.query(StoreFeatureOverride).filter(
@@ -190,8 +209,11 @@ def opt_in_flag_enabled(db: Session, store_id: int, flag_key: str) -> bool:
     ``store_feature_enabled`` it never fails open: a database with no
     registry row yet (a test database, a boot before the seed) reads
     the declared default, so nothing changes for a store until it is
-    switched on. Used by ``bank_matching`` and ``notification_bell``.
+    switched on. A permanent feature (``PERMANENT_FLAG_KEYS``) is
+    always on.
     """
+    if flag_key in PERMANENT_FLAG_KEYS:
+        return True
     override = (
         db.query(StoreFeatureOverride)
           .filter_by(store_id=store_id, flag_key=flag_key)

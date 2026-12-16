@@ -142,9 +142,8 @@ class TestFeatureWords:
         rows = _rows(client, sa_headers, _mk_store("msb"))
         assert rows["check_desk"]["label"] == "Check cashing desk app"
         assert "top-bar switch" in rows["check_desk"]["description"]
-        assert rows["module_check_cashing"]["label"] == (
-            "Module: Returned checks and check fees"
-        )
+        # A permanent feature has no switch, so no row on the page.
+        assert "module_check_cashing" not in rows
 
     def test_a_flag_only_the_database_knows_keeps_its_words(
         self, client, sa_headers,

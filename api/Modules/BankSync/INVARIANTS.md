@@ -236,10 +236,10 @@ because every store's are different.
 `Services/reconcile.py`. Bank money often arrives days after a
 person typed it into the daily book. A bank row that is already on
 the books is **linked** to the typed entry, shown as reconciled,
-and never booked a second time. Per-store switch `bank_matching`
-(feature flag, **off by default**; test DBs with no flag row read
-the declared default, never fail open). Switch off = the old
-behaviour exactly.
+and never booked a second time. `bank_matching` is **permanent**
+since 2026-12-16 (owner): on for every store, no switch
+(`PERMANENT_FLAG_KEYS`, api/CLAUDE.md invariant 6). The code paths
+for "switch off" below are no longer reached.
 
 - **Match first, then post.** `categorize_transaction` looks for a
   sure match BEFORE the lock check and before booking. A sure match

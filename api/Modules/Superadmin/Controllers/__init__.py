@@ -883,7 +883,11 @@ def store_features_route(
     flags = {f.key: f for f in db.query(FeatureFlag).all()}
     registry = {key: (label, desc, enabled)
                 for key, label, desc, enabled in DEFAULT_FEATURE_FLAGS}
-    keys = list(registry) + sorted(k for k in flags if k not in registry)
+    from api.Modules.Billing.Services.feature_flags import PERMANENT_FLAG_KEYS
+    # A permanent feature has no switch, whatever row the database
+    # still holds for it (owner, 2026-12-16).
+    keys = list(registry) + sorted(
+        k for k in flags if k not in registry and k not in PERMANENT_FLAG_KEYS)
 
     def _kind(key: str) -> str:
         if key in MODULE_FLAG_KEYS:

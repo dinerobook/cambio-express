@@ -423,8 +423,8 @@ describe("<SuperadminStoreDrill> Modules tab", () => {
     featureRows = [
       feature("module_money_services", "Money services", { kind: "module", description: "Send money abroad." }),
       feature("fuel_book", "Fuel book"),
-      feature("bank_matching", "Bank matched to daily book", { effective: false, default: false }),
-      feature("notification_bell", "Notification bell", { override: false, effective: false }),
+      feature("reconcile_one_place", "Reconcile in one place", { effective: false, default: false }),
+      feature("old_flag", "Old flag", { override: false, effective: false }),
       feature("brand_new_flag", "Brand new flag"),
     ];
   });
@@ -451,11 +451,11 @@ describe("<SuperadminStoreDrill> Modules tab", () => {
     expect(within(part("MSB")).getByText("On")).toBeInTheDocument();
     expect(within(part("MSB")).queryByText("Fuel book")).toBeNull();
     expect(within(part("Retail")).getByText("Fuel book")).toBeInTheDocument();
-    expect(within(part("Money")).getByText("Bank matched to daily book")).toBeInTheDocument();
+    expect(within(part("Money")).getByText("Reconcile in one place")).toBeInTheDocument();
     expect(within(part("Money")).getByText("Off")).toBeInTheDocument();
     expect(within(part("Money")).getByText("Default for this store: off")).toBeInTheDocument();
     // Store also holds anything no part names, so nothing is hidden.
-    expect(within(part("Store")).getByText("Notification bell")).toBeInTheDocument();
+    expect(within(part("Store")).getByText("Old flag")).toBeInTheDocument();
     expect(within(part("Store")).getByText("Brand new flag")).toBeInTheDocument();
     expect(within(part("Store")).getByText(/Overridden \(default on\)/)).toBeInTheDocument();
     // The team is on another tab.
@@ -501,11 +501,11 @@ describe("<SuperadminStoreDrill> Modules tab", () => {
     await userEvent.click(screen.getByLabelText("Fuel book for this store"));
     await waitFor(() => expect(setStoreOverride).toHaveBeenCalledWith("fuel_book", 7, false));
     expect(await screen.findByText("Fuel book: off for this store.")).toBeInTheDocument();
-    await userEvent.click(screen.getByLabelText("Bank matched to daily book for this store"));
-    await waitFor(() => expect(setStoreOverride).toHaveBeenCalledWith("bank_matching", 7, true));
+    await userEvent.click(screen.getByLabelText("Reconcile in one place for this store"));
+    await waitFor(() => expect(setStoreOverride).toHaveBeenCalledWith("reconcile_one_place", 7, true));
 
     await clickRowAction(part("Store"), "Reset to default");
-    await waitFor(() => expect(clearStoreOverride).toHaveBeenCalledWith("notification_bell", 7));
+    await waitFor(() => expect(clearStoreOverride).toHaveBeenCalledWith("old_flag", 7));
   });
 
   it("a staff login without the modules right sees the cards but no switch", async () => {
@@ -816,8 +816,8 @@ describe("<SuperadminStoreDrill> in Spanish", () => {
       feature("module_money_services", "Money services", { kind: "module" }),
       feature("check_desk", "check_desk", { default: false, override: true }),
       feature("fuel_book", "Fuel book"),
-      feature("bank_matching", "Bank matching"),
-      feature("notification_bell", "Notification bell", { effective: false }),
+      feature("reconcile_one_place", "Reconcile in one place"),
+      feature("old_flag", "Old flag", { effective: false }),
     ];
     renderPage();
     await loaded();

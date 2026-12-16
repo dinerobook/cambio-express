@@ -106,9 +106,10 @@ def test_list_response_envelope(client, test_store_id):
     }
     # No tab = every row; the counts say where it sits.
     assert body["to_reconcile_count"] == 1 and body["reconciled_count"] == 0
-    # Matching is off until a store is switched on: nothing new shows.
-    assert body["matching_enabled"] is False
-    assert body["books_counts"] is None
+    # Matching is on for every store (permanent since 2026-12-16).
+    assert body["matching_enabled"] is True
+    assert body["books_counts"] == {
+        "added": 0, "matched": 0, "to_review": 1, "dismissed": 0}
     assert body["total"] == 1
     row = body["rows"][0]
     assert row["amount"] == -1.0

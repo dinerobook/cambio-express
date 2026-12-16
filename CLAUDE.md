@@ -10,7 +10,7 @@
 > | [`api/`](api/CLAUDE.md) | module map, `api/Core` helpers, the detail behind the backend invariants below, mypy ratchet, templates |
 > | `api/Modules/{Auth,BankSync,CheckCashing,DailyBook,Monthly,Transfers}/` | that module's `INVARIANTS.md` (imported, so it is always in view) |
 > | [`api/Modules/Customers/`](api/Modules/Customers/CLAUDE.md) | the Transfers invariants (customer upsert) |
-> | [`api/Modules/Batches/`](api/Modules/Batches/CLAUDE.md) | ACH batches and the opt-in ACH auto-reconcile (`ach_auto_reconcile`): per-company pull calendar set once, pulls matched to the bank on every sync, the daily book only READ (never written), its pill display only |
+> | [`api/Modules/Batches/`](api/Modules/Batches/CLAUDE.md) | ACH batches and the ACH auto-reconcile (`ach_auto_reconcile`, on for every store): per-company pull calendar set once, pulls matched to the bank on every sync, the daily book only READ (never written), its pill display only |
 > | [`api/Modules/ReturnChecks/`](api/Modules/ReturnChecks/CLAUDE.md) | returned checks: batches, the company / customer grouping rule, the planned check cashing link |
 > | [`api/Modules/Notifications/`](api/Modules/Notifications/CLAUDE.md) | the top-bar bell: how items are built, how to add one; every store email has its own switch (`email_*`, Modules → Emails, on by default) |
 > | [`api/Modules/StoreBook/`](api/Modules/StoreBook/CLAUDE.md) | the store daily book: its lines, the register's day close on them (opt-in, never over a typed number), and the chart of accounts that says which line each register department goes to, every line an account with a code, and formulas worked out on read (never stored) |
@@ -128,7 +128,9 @@ is in the file named after the arrow.
    global default → fail-open; declare defaults in
    `_DEFAULT_FEATURE_FLAGS`; a module still being built (check
    cashing, `check_desk`) is opt-in instead and connects to nothing
-   else until finished. → `api/CLAUDE.md`
+   else until finished. An upgrade that became how the app works is
+   permanent (`PERMANENT_FLAG_KEYS`): always on, no switch.
+   → `api/CLAUDE.md`
 7. **Audit log** — every superadmin mutation calls `record_audit(...)`
    (`audit_superadmin` / `audit_operator` from `api.Core.Audit`).
 8. **Stripe checkout** keeps `allow_promotion_codes=True` — discount

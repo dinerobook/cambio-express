@@ -9,11 +9,11 @@ https://claude.ai/artifact/6LeANahYUnKZ8pA4TXec9N).
 
 ## ACH auto-reconcile
 
-**Opt-in.** Per-store flag `ach_auto_reconcile` (declared off in
-`DEFAULT_FEATURE_FLAGS`, read with `opt_in_flag_enabled`). Off →
-every read answers `enabled: false`, every write 403 `ach_auto_off`,
-the sync hook does nothing, the bell item is hidden, the daily book
-pill shows nothing.
+**On for every store** since 2026-12-16 (owner): `ach_auto_reconcile`
+is in `PERMANENT_FLAG_KEYS` (api/CLAUDE.md invariant 6), so it has no
+switch; it does nothing for a store until a company has an ACH
+schedule. The `enabled: false` / 403 `ach_auto_off` paths for a store
+with it off are no longer reached.
 
 **One engine.** With the store's `reconcile_one_place` on, the sync
 and "Check now" run the matcher through BankSync's `engine.run`:

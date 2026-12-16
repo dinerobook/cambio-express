@@ -485,13 +485,11 @@ store's own lists, both managed under Settings → General, read by
 - `GET /transfers/choices` opens with `transfers.read` OR
   `batches.read` (both forms need it) and needs a store scope.
 
-## The printed receipt is opt-in (`transfer_receipt`)
+## The printed receipt (`transfer_receipt`)
 
-The owner, 2026-12-09: "on off ka switch". A store prints a
-customer receipt for a transfer only once the superadmin switches
-`transfer_receipt` on (store page → Modules, MSB part). It is an
-opt-in flag (`opt_in_flag_enabled`, never fails open, off by
-default):
+The owner, 2026-12-09: "on off ka switch"; then 2026-12-16: permanent,
+on for every store (`PERMANENT_FLAG_KEYS`, api/CLAUDE.md invariant 6),
+no switch. The rules below for "off" are no longer reached:
 - `GET /transfers/{id}/receipt` answers 403 while it is off.
 - The SPA shows "Print receipt" on the transfer's page, and the
   receipt's logo link, tax ID and footer on Settings → General, only

@@ -228,9 +228,10 @@ def test_month_end_a_row_counts_in_its_booking_days_month(client, test_store_id)
             f"/api/v2/monthly/{Y}/{month}", headers=_admin(client, sid),
         ).get_json()["report"]["accounting_charges"]
 
-    # Off: the bank's posting date, as before.
-    assert (line(11), line(12)) == (0.0, 25.0)
-    _flags(sid)
+    # Permanent: the booking day counts with no switch set...
+    assert (line(11), line(12)) == (25.0, 0.0)
+    # ...and an old stored off changes nothing.
+    _flags(sid, pl=False, matching=False)
     assert (line(11), line(12)) == (25.0, 0.0)
     _, rows = _all_rows(client, sid)
     assert [r["day"] for r in rows if r["line"] == "accounting_charges"] == [
@@ -337,13 +338,15 @@ def test_the_guard_ignores_entries_already_tied_to_a_bank_row(
     assert _categorize(client, sid, second, "pl_accounting_charges").status_code == 200
 
 
-def test_the_guard_is_off_without_the_switch(client, test_store_id):
+def test_the_guard_runs_even_with_a_stored_off(client, test_store_id):
     sid = test_store_id
-    _flags(sid, pl=False)
+    _flags(sid, pl=False, matching=False)
     acct = _account(sid)
     _entry(sid, date(Y, M, 3), "check_expense", 180.0)
     txn = _bank(sid, acct, -18000, datetime(Y, M, 20, 10))
-    assert _categorize(client, sid, txn, "pl_accounting_charges").status_code == 200
+    resp = _categorize(client, sid, txn, "pl_accounting_charges")
+    assert resp.status_code == 409
+    assert resp.get_json()["detail"]["code"] == "maybe_in_daily_book"
 
 
 def test_the_guard_leaves_daily_book_kinds_alone(client, test_store_id):
@@ -358,15 +361,11 @@ def test_the_guard_leaves_daily_book_kinds_alone(client, test_store_id):
 # ── switch, access, scope ───────────────────────────────────
 
 
-def test_off_unless_both_switches_are_on(client, test_store_id):
-    assert _get(client, test_store_id).status_code == 403
+def test_on_for_every_store_whatever_is_stored(client, test_store_id):
+    assert _get(client, test_store_id).status_code == 200
     _flags(test_store_id, pl=True, matching=False)
-    resp = _get(client, test_store_id)
-    assert resp.status_code == 403
-    assert resp.get_json()["detail"]["code"] == "pl_transactions_off"
-    _flags(test_store_id, pl=False, matching=True)
-    assert _get(client, test_store_id).status_code == 403
-    _flags(test_store_id)
+    assert _get(client, test_store_id).status_code == 200
+    _flags(test_store_id, pl=False, matching=False)
     assert _get(client, test_store_id).status_code == 200
 
 
@@ -417,10 +416,8 @@ def test_the_month_says_whether_the_tab_is_on(client, test_store_id):
             f"/api/v2/monthly/{Y}/{M}", headers=_admin(client, test_store_id),
         ).get_json()["transactions_enabled"]
 
-    assert on() is False
-    _flags(test_store_id, pl=True, matching=False)
-    assert on() is False
-    _flags(test_store_id)
+    assert on() is True
+    _flags(test_store_id, pl=False, matching=False)
     assert on() is True
 
 

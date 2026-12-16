@@ -138,8 +138,8 @@ const TransactionDetail = lazy(
 );
 const TimeClockPaystub = lazy(() => import("./routes/TimeClockPaystub"));
 const TransferDetail = lazy(() => import("./routes/TransferDetail"));
-// The printable receipt opens only for a store whose superadmin
-// switched on ``transfer_receipt`` (the server answers 403 otherwise).
+// The printable receipt: ``transfer_receipt`` is a permanent feature,
+// on for every store (PERMANENT_FLAG_KEYS).
 const TransferReceipt = lazy(() => import("./routes/TransferReceipt"));
 const Transfers = lazy(() => import("./routes/Transfers"));
 const TVDisplayAdmin = lazy(() => import("./routes/TVDisplayAdmin"));

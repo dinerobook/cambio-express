@@ -143,22 +143,18 @@ def _checks_deposit(store_id, day):
 # ── the switch ──────────────────────────────────────────────
 
 
-def test_switch_off_books_exactly_as_before(test_store_id):
-    """Off (the default for every store): the bank row still books
-    a second entry. Nothing changes until a store is switched on."""
-    a = _account(test_store_id)
-    _line(test_store_id, "check_deposit", 1234.00, MON)
-    tid = _txn(test_store_id, a, 123_400, MON + timedelta(days=2))
-    assert _categorize(tid, "check_deposit") is not None
-    assert _lines(test_store_id, "check_deposit") == 2
-    assert _matched_ids(tid) == []
-
-
-def test_switch_reads_off_with_no_registry_row(test_store_id):
+def test_matching_is_on_for_every_store_with_no_switch(test_store_id):
+    """Permanent since 2026-12-16 (owner): a store never switched on
+    links the bank row to the typed entry instead of booking it twice,
+    and a stored "off" from before is ignored."""
     from api.Modules.BankSync.Services.reconcile import matching_enabled
-    with db_session():
-        assert matching_enabled(db.session, test_store_id) is False
-    _switch_on(test_store_id)
+    a = _account(test_store_id)
+    lid = _line(test_store_id, "check_deposit", 1234.00, MON)
+    tid = _txn(test_store_id, a, 123_400, MON + timedelta(days=2))
+    assert _categorize(tid, "check_deposit") is None
+    assert _lines(test_store_id, "check_deposit") == 1
+    assert _matched_ids(tid) == [lid]
+    _switch_on(test_store_id, False)
     with db_session():
         assert matching_enabled(db.session, test_store_id) is True
 
@@ -385,7 +381,7 @@ def test_retagging_drops_the_match(on):
 # ── the Bank page ───────────────────────────────────────────
 
 
-def test_list_shows_status_and_counts_only_with_switch_on(client, test_store_id, admin):
+def test_list_shows_status_and_counts(client, test_store_id, admin):
     a = _account(test_store_id)
     lid = _line(test_store_id, "check_deposit", 300.00, MON)
     tid = _txn(test_store_id, a, 30_000, MON + timedelta(days=1))
@@ -401,10 +397,10 @@ def test_list_shows_status_and_counts_only_with_switch_on(client, test_store_id,
     assert body["books_counts"] == {"added": 0, "matched": 1, "to_review": 1, "dismissed": 0}
     review = client.get(f"{BANK}/transactions?books=review", headers=admin).get_json()
     assert [r["id"] for r in review["rows"]] != [tid] and review["total"] == 1
+    # Permanent (owner, 2026-12-16): a stored "off" changes nothing.
     _switch_on(test_store_id, False)
     body = client.get(f"{BANK}/transactions", headers=admin).get_json()
-    assert body["matching_enabled"] is False
-    assert all(r["books_status"] == "" for r in body["rows"])
+    assert body["matching_enabled"] is True
 
 
 def test_suggested_row_lists_candidates_and_confirms(client, on, admin):
@@ -518,12 +514,12 @@ def test_match_works_on_a_locked_day(client, on, admin):
 
 
 def test_doubles_list_and_keep_the_typed_entry(client, test_store_id, admin):
-    """Before the switch: the bank added an entry the cashier had
+    """Before matching: the bank added an entry the cashier had
     typed too. The list shows it; "keep typed" removes the bank's."""
     a = _account(test_store_id)
     typed = _line(test_store_id, "check_deposit", 640.00, MON)
     tid = _txn(test_store_id, a, 64_000, MON + timedelta(days=1))
-    _categorize(tid, "check_deposit")   # switch off: booked twice
+    _categorize(tid, "check_deposit", match=False)   # booked twice (before matching)
     assert abs(_checks_deposit(test_store_id, MON) - 640.0) < 0.005
     assert abs(_checks_deposit(test_store_id, MON + timedelta(days=1)) - 640.0) < 0.005
     _switch_on(test_store_id)
@@ -542,7 +538,7 @@ def test_not_a_double_is_remembered(client, test_store_id, admin):
     a = _account(test_store_id)
     typed = _line(test_store_id, "check_deposit", 640.00, MON)
     tid = _txn(test_store_id, a, 64_000, MON + timedelta(days=1))
-    _categorize(tid, "check_deposit")
+    _categorize(tid, "check_deposit", match=False)   # booked twice (before matching)
     _switch_on(test_store_id)
     assert client.post(f"{BANK}/transactions/{tid}/reject", json={"line_ids": [typed]},
                        headers=admin).status_code == 200
@@ -554,7 +550,7 @@ def test_keep_typed_on_a_locked_day_is_409(client, test_store_id, admin):
     a = _account(test_store_id)
     typed = _line(test_store_id, "check_deposit", 640.00, MON)
     tid = _txn(test_store_id, a, 64_000, MON + timedelta(days=1))
-    _categorize(tid, "check_deposit")
+    _categorize(tid, "check_deposit", match=False)   # booked twice (before matching)
     with db_session():
         lock_report(db.session, test_store_id, MON + timedelta(days=1))
         db.session.commit()
@@ -686,27 +682,6 @@ def test_employee_defaults_do_not_include_dismiss():
     assert "bank_dismiss.update" in RBAC_DEFAULTS["admin"]
     assert "bank_dismiss.update" not in RBAC_DEFAULTS["employee"]
     assert "owner" not in RBAC_DEFAULTS
-
-
-def test_routes_refuse_with_the_switch_off(client, test_store_id, admin):
-    a = _account(test_store_id)
-    tid = _txn(test_store_id, a, 10_000, MON)
-    for method, path, body in (
-        ("get", f"/transactions/{tid}/candidates", None),
-        ("post", f"/transactions/{tid}/match", {"line_ids": [1]}),
-        ("post", f"/transactions/{tid}/reject", {"line_ids": [1]}),
-        ("post", f"/transactions/{tid}/unmatch", None),
-        ("post", f"/transactions/{tid}/restore", None),
-        ("post", f"/transactions/{tid}/use-entry", {"line_id": 1}),
-        ("post", "/transactions/dismiss", {"ids": [tid]}),
-        ("get", "/reconcile/doubles", None),
-        ("post", "/reconcile/run", None),
-    ):
-        fn = getattr(client, method)
-        resp = fn(BANK + path, headers=admin) if body is None and method == "get" \
-            else fn(BANK + path, json=body, headers=admin)
-        assert resp.status_code == 403, path
-        assert resp.get_json()["detail"]["code"] == "matching_off"
 
 
 def test_another_stores_rows_and_entries_are_404(client, on, admin):

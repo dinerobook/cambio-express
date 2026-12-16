@@ -628,8 +628,8 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
         />
       </Card>
 
-      {/* The printed transfer receipt's logo, footer and tax ID: only
-          while the platform has switched ``transfer_receipt`` on. */}
+      {/* The printed transfer receipt's logo, footer and tax ID: on for
+          every store (``transfer_receipt`` is permanent). */}
       {settings.receipt_enabled && (
         <Card>
           <SectionTitle>

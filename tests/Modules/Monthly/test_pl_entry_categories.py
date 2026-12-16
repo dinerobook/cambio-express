@@ -206,13 +206,17 @@ def test_what_can_move_and_where(client, test_store_id):
     assert not targets & {"pl_mt_commission_in_bank", "pl_other_expense_4", inc["slug"]}
 
 
-def test_off_nothing_moves(client, test_store_id):
+def test_a_stored_off_changes_nothing(client, test_store_id):
+    """Permanent since 2026-12-16 (owner): an old "off" row is ignored,
+    the move stays and can be undone."""
     sid = test_store_id
     _flags(sid)
     e = _entry(sid, date(Y, M, 3), "cash_expense", 50.0)
     _put(client, sid, e, "pl_accounting_charges")
     _flags(sid, pl=False)
-    assert _put(client, sid, e, "").status_code == 403
+    r = _report(client, sid)
+    assert (r["cash_expenses"], r["accounting_charges"]) == (0.0, 50.0)
+    assert _put(client, sid, e, "").status_code == 200
     r = _report(client, sid)
     assert (r["cash_expenses"], r["accounting_charges"]) == (50.0, 0.0)
 
