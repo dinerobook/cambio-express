@@ -93,7 +93,7 @@ public class ConnectTests
     [Fact]
     public async Task A_refused_code_shows_the_servers_sentence()
     {
-        var detail = "This connect code does not work: it was mistyped, already used, or is older than 10 minutes. Make a new one in DineroBook: Register import → Automatic uploads.";
+        var detail = "This connect code does not work: it was mistyped, already used, or is older than 10 minutes. Make a new one in DineroBook: Account → Devices → Connect a computer.";
         var (client, _) = Make(401, JsonSerializer.Serialize(new { detail }));
         var sink = new Sink();
         var r = await client.ConnectAsync("K7M4Q2XP9HD3", "x", null, sink, CancellationToken.None);

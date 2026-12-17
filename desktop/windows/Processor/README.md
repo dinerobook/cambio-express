@@ -189,8 +189,9 @@ BOOutbox share, `\\10.5.48.2\XMLGateway\BOOutBox` at Gilbarco sites
    administrator** (setup changes the computer; the Status and Log
    tabs work without it).
 4. **Setup → 1. Connect.** On dinerobook.com (any device, signed in as
-   someone with the Day close edit permission — the admin or owner),
-   open **Register import → Automatic uploads → Connect a computer**. It
+   someone with the Register connection permission — the store's
+   Admin), open **Account → Devices** and, under Register computers,
+   press **Connect a computer**. It
    shows a code and its barcode, good for 10 minutes and one use. In the
    Manager choose **Connect…** and scan the barcode with the store's
    scanner (it types the code and presses Enter), or type the code.
@@ -249,8 +250,8 @@ Install, **Stop** the service, copy the agent's `uploaded.txt` to
 `%ProgramData%\DineroBook\Processor\state\sent.txt` (same format), and
 **Start** it. Without that every old file is sent once more and comes
 back `duplicate`, which is harmless but takes hours on a big folder. The old key keeps
-working until revoked: revoke it in DineroBook, **Register import →
-Automatic uploads**.
+working until revoked: revoke it in DineroBook, **Account → Devices →
+Register computers** ("Revoke this computer").
 
 ## Files on the PC
 

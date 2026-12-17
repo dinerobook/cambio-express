@@ -4145,6 +4145,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/developer/files/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete Files Route
+         * @description Delete every staged file of the store whose business date (or,
+         *     with none, the day it was received) is in ``[start, end]`` — the
+         *     rows and their XML, any kind. Booked data stays. 409 when the
+         *     range holds a day not booked yet or reaches the open day. Only a
+         *     superadmin signed in as the store; audited in the platform log and
+         *     the store's.
+         */
+        post: operations["delete_files_route_developer_files_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/developer/files/delete-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Delete Preview Route
+         * @description Reads only. The days a delete may not touch (the open day and
+         *     every later one, and each business day not booked yet) and, for a
+         *     range, how many files it holds by kind and which of its days are
+         *     locked. ``can_delete`` says whether this login may delete.
+         */
+        get: operations["delete_preview_route_developer_files_delete_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/developer/files/{file_id}": {
         parameters: {
             query?: never;
@@ -5122,82 +5170,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/posimport/mapping": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Mapping Route */
-        get: operations["list_mapping_route_posimport_mapping_get"];
-        /** Set Mapping Route */
-        put: operations["set_mapping_route_posimport_mapping_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/posimport/movement": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Movement Day Route
-         * @description The register's own movement reports for one business day
-         *     (G-7), read-only: fuel by grade, departments, tax levels and the
-         *     miscellaneous summary, plus the files received. Nothing here is
-         *     booked anywhere. Same permission as the staged-days list it sits
-         *     beside.
-         */
-        get: operations["movement_day_route_posimport_movement_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/posimport/naxml/commit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Commit Naxml Route */
-        post: operations["commit_naxml_route_posimport_naxml_commit_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/posimport/naxml/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Preview Naxml Route */
-        post: operations["preview_naxml_route_posimport_naxml_preview_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/posimport/naxml/pricebook-export": {
         parameters: {
             query?: never;
@@ -5257,40 +5229,6 @@ export interface paths {
         get: operations["pricebook_preview_route_posimport_pricebook_preview_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/posimport/staged": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Staged Days Route */
-        get: operations["staged_days_route_posimport_staged_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/posimport/staged/commit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Commit Staged Route */
-        post: operations["commit_staged_route_posimport_staged_commit_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12667,6 +12605,54 @@ export interface components {
             /** Track Inventory */
             track_inventory?: boolean | null;
         };
+        /** DevDeleteFilesRequest */
+        DevDeleteFilesRequest: {
+            /** End */
+            end: string;
+            /** Start */
+            start: string;
+        };
+        /** DevDeleteFilesResponse */
+        DevDeleteFilesResponse: {
+            /** Deleted */
+            deleted: number;
+            /** End */
+            end: string;
+            /** Failed */
+            failed: number;
+            /** Journal */
+            journal: number;
+            /** Reports */
+            reports: number;
+            /** Start */
+            start: string;
+        };
+        /**
+         * DevDeletePreviewResponse
+         * @description What a delete would remove, and the days it may not touch.
+         */
+        DevDeletePreviewResponse: {
+            /** Blocked Dates */
+            blocked_dates: string[];
+            /** Can Delete */
+            can_delete: boolean;
+            /** End */
+            end: string;
+            /** Failed */
+            failed: number;
+            /** Journal */
+            journal: number;
+            /** Open Day */
+            open_day: string;
+            /** Reports */
+            reports: number;
+            /** Start */
+            start: string;
+            /** Total */
+            total: number;
+            /** Unbooked Dates */
+            unbooked_dates: string[];
+        };
         /** DevFileDetailResponse */
         DevFileDetailResponse: {
             /** Encoding */
@@ -13310,17 +13296,6 @@ export interface components {
             /** Name */
             name: string;
         };
-        /** FuelGradeRow */
-        FuelGradeRow: {
-            /** Amount */
-            amount: number;
-            /** Description */
-            description: string;
-            /** Gallons */
-            gallons: number;
-            /** Grade Id */
-            grade_id: string;
-        };
         /** FuelGradeUpdateRequest */
         FuelGradeUpdateRequest: {
             /** Blend */
@@ -13687,17 +13662,6 @@ export interface components {
             /** By User Id */
             by_user_id: number;
         };
-        /** ImportDepartmentRow */
-        ImportDepartmentRow: {
-            /** Amount */
-            amount: number;
-            /** Department Id */
-            department_id: number | null;
-            /** Department Name */
-            department_name: string;
-            /** Merchandise Code */
-            merchandise_code: string;
-        };
         /** ImportIssueExample */
         ImportIssueExample: {
             /** Line */
@@ -13713,35 +13677,6 @@ export interface components {
             count: number;
             /** Examples */
             examples: components["schemas"]["ImportIssueExample"][];
-        };
-        /** ImportRegisterRow */
-        ImportRegisterRow: {
-            /** Business Date */
-            business_date: string;
-            /** Card Total */
-            card_total: number;
-            /** Cash Total */
-            cash_total: number;
-            /** Departments */
-            departments: components["schemas"]["ImportDepartmentRow"][];
-            /** Fuel */
-            fuel: components["schemas"]["FuelGradeRow"][];
-            /** Net Sales */
-            net_sales: number;
-            /** Opening Cash */
-            opening_cash: number | null;
-            /** Other Total */
-            other_total: number;
-            /** Refund Count */
-            refund_count: number;
-            /** Refunds */
-            refunds: number;
-            /** Register Label */
-            register_label: string;
-            /** Sale Count */
-            sale_count: number;
-            /** Sales Tax */
-            sales_tax: number;
         };
         /**
          * IntermexCommitRequest
@@ -14882,32 +14817,6 @@ export interface components {
             /** Message */
             message: string;
         };
-        /** MappingListResponse */
-        MappingListResponse: {
-            /** Mappings */
-            mappings: components["schemas"]["MappingRow"][];
-        };
-        /** MappingRow */
-        MappingRow: {
-            /** Department Id */
-            department_id: number;
-            /** Department Name */
-            department_name: string;
-            /** Merchandise Code */
-            merchandise_code: string;
-        };
-        /** MappingWriteRequest */
-        MappingWriteRequest: {
-            /** Mappings */
-            mappings: components["schemas"]["MappingWriteRow"][];
-        };
-        /** MappingWriteRow */
-        MappingWriteRow: {
-            /** Department Id */
-            department_id: number;
-            /** Merchandise Code */
-            merchandise_code: string;
-        };
         /**
          * MatchCandidateRow
          * @description One answer to "which entry is this bank row": one entry, or
@@ -15680,100 +15589,6 @@ export interface components {
             /** Months */
             months: components["schemas"]["MonthLogged"][];
         };
-        /** MovementDayResponse */
-        MovementDayResponse: {
-            /** Day */
-            day: string;
-            /** Departments */
-            departments: components["schemas"]["MovementDepartmentRow"][];
-            /** Files */
-            files: components["schemas"]["MovementFileRow"][];
-            /** Fuel */
-            fuel: components["schemas"]["MovementFuelRow"][];
-            /** Item Amount */
-            item_amount: number;
-            /** Item Quantity */
-            item_quantity: number;
-            /** Item Rows */
-            item_rows: number;
-            /** Misc */
-            misc: components["schemas"]["MovementMiscRow"][];
-            /** Tax Levels */
-            tax_levels: components["schemas"]["MovementTaxRow"][];
-        };
-        /** MovementDepartmentRow */
-        MovementDepartmentRow: {
-            /** Amount */
-            amount: number;
-            /** Description */
-            description: string;
-            /** Merchandise Code */
-            merchandise_code: string;
-            /** Quantity */
-            quantity: number;
-            /** Refunds */
-            refunds: number;
-            /** Transactions */
-            transactions: number;
-        };
-        /** MovementFileRow */
-        MovementFileRow: {
-            /** Family */
-            family: string;
-            /** Filename */
-            filename: string;
-            /** Parse Error */
-            parse_error: string;
-            /** Received At */
-            received_at: string | null;
-        };
-        /** MovementFuelRow */
-        MovementFuelRow: {
-            /** Amount */
-            amount: number;
-            /** Gallons */
-            gallons: number;
-            /** Grade Id */
-            grade_id: string;
-            /** Meter Amount */
-            meter_amount: number;
-            /** Meter Gallons */
-            meter_gallons: number;
-            /** Positions */
-            positions: number;
-        };
-        /** MovementMiscRow */
-        MovementMiscRow: {
-            /** Amount */
-            amount: number;
-            /** Code */
-            code: string;
-            /** Count */
-            count: number;
-            /** Modifier */
-            modifier: string | null;
-            /** Role */
-            role: string;
-            /** Sub Code */
-            sub_code: string;
-            /** Tender Code */
-            tender_code: string;
-            /** Tender Sub Code */
-            tender_sub_code: string;
-        };
-        /** MovementTaxRow */
-        MovementTaxRow: {
-            /** Tax Collected */
-            tax_collected: number;
-            /** Tax Exempt Sales */
-            tax_exempt_sales: number;
-            /** Tax Forgiven Sales */
-            tax_forgiven_sales: number;
-            /** Tax Level Id */
-            tax_level_id: string;
-            /** Taxable Sales */
-            taxable_sales: number;
-        };
         /**
          * MsbBankAccountOption
          * @description A connected bank account the MSB account can be picked from.
@@ -15875,42 +15690,6 @@ export interface components {
         MyStoresResponse: {
             /** Stores */
             stores: components["schemas"]["SwitchableStoreRow"][];
-        };
-        /** NaxmlCommitRequest */
-        NaxmlCommitRequest: {
-            /** Content Base64 */
-            content_base64: string;
-            /** Day */
-            day: string;
-        };
-        /** NaxmlCommitResponse */
-        NaxmlCommitResponse: {
-            /** Closes Written */
-            closes_written: number;
-            /** Day */
-            day: string;
-            /** Registers */
-            registers: string[];
-        };
-        /** NaxmlPreviewResponse */
-        NaxmlPreviewResponse: {
-            /** Business Dates */
-            business_dates: string[];
-            /** Event Count */
-            event_count: number;
-            /** File Count */
-            file_count: number;
-            /** Parse Errors */
-            parse_errors: string[];
-            /** Registers */
-            registers: components["schemas"]["ImportRegisterRow"][];
-            /** Unmapped Codes */
-            unmapped_codes: string[];
-        };
-        /** NaxmlUploadRequest */
-        NaxmlUploadRequest: {
-            /** Content Base64 */
-            content_base64: string;
         };
         /** NewVsReturningResponse */
         NewVsReturningResponse: {
@@ -18503,29 +18282,6 @@ export interface components {
             state?: string | null;
             /** Zip Code */
             zip_code?: string | null;
-        };
-        /** StagedCommitRequest */
-        StagedCommitRequest: {
-            /** Day */
-            day: string;
-        };
-        /** StagedDayRow */
-        StagedDayRow: {
-            /** Business Date */
-            business_date: string;
-            /** Committed */
-            committed: boolean;
-            /** Error Count */
-            error_count: number;
-            /** File Count */
-            file_count: number;
-            /** Report Count */
-            report_count: number;
-        };
-        /** StagedDaysResponse */
-        StagedDaysResponse: {
-            /** Days */
-            days: components["schemas"]["StagedDayRow"][];
         };
         /**
          * StatusOkResponse
@@ -29781,6 +29537,81 @@ export interface operations {
             };
         };
     };
+    delete_files_route_developer_files_delete_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DevDeleteFilesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevDeleteFilesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_preview_route_developer_files_delete_preview_get: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM-DD */
+                start?: string;
+                /** @description YYYY-MM-DD */
+                end?: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevDeletePreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     file_detail_route_developer_files__file_id__get: {
         parameters: {
             query?: never;
@@ -31936,186 +31767,6 @@ export interface operations {
             };
         };
     };
-    list_mapping_route_posimport_mapping_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MappingListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_mapping_route_posimport_mapping_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MappingWriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MappingListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    movement_day_route_posimport_movement_get: {
-        parameters: {
-            query: {
-                /** @description YYYY-MM-DD business day */
-                day: string;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MovementDayResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    commit_naxml_route_posimport_naxml_commit_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NaxmlCommitRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NaxmlCommitResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    preview_naxml_route_posimport_naxml_preview_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NaxmlUploadRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NaxmlPreviewResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     pricebook_export_route_posimport_naxml_pricebook_export_get: {
         parameters: {
             query?: {
@@ -32203,76 +31854,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PriceBookHarvestResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    staged_days_route_posimport_staged_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StagedDaysResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    commit_staged_route_posimport_staged_commit_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                db_access_token?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StagedCommitRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NaxmlCommitResponse"];
                 };
             };
             /** @description Validation Error */

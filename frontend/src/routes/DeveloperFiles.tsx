@@ -1,11 +1,13 @@
+import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 
 import { useSessionStatus } from "../api/account";
 import {
-  devFileTypeLabel, useDevFiles, type DevFileRow,
+  devFileTypeLabel, useDevDeletePreview, useDevFiles, type DevFileRow,
 } from "../api/developer";
+import { DeleteFilesDialog } from "../components/DeleteFilesDialog";
 import {
-  AppLink, Card, DataTable, DateInput, InfoTip, Input, KpiCard, KpiGrid,
+  AppLink, Button, Card, DataTable, DateInput, InfoTip, Input, KpiCard, KpiGrid,
   PageHeader, PageShell, Pill, Section, Select, tokens, type DataColumn,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -26,7 +28,9 @@ import styles from "./DeveloperFiles.module.css";
 // Every Passport file the register sent, newest first, starting on
 // the ones that did NOT import (the readers could not read them, so
 // nothing from them reached any tab). The filters live in the URL,
-// so a link opens the exact list. Read only.
+// so a link opens the exact list. It only reads, but for "Delete
+// files": a superadmin deletes the files of a range of booked days
+// (DeleteFilesDialog; the server refuses a day not booked yet).
 
 // "all" rather than "": the URL drops a filter at its default, and
 // the default here is "Not imported".
@@ -97,6 +101,10 @@ export default function DeveloperFiles() {
     page: filters.page, perPage: filters.perPage,
   }, impersonating);
   const data = list.data;
+  // The days a delete may not touch, and whether this login may
+  // delete at all (a staff login's tab only reads).
+  const locks = useDevDeletePreview("", "", impersonating);
+  const [deleting, setDeleting] = useState(false);
 
   if (session.data && !impersonating) {
     return <Navigate to={homePathFor(identity)} replace />;
@@ -116,7 +124,19 @@ export default function DeveloperFiles() {
           store: session.data?.store_name ?? "",
           id: identity?.store_id ?? "",
         })}
+        actions={locks.data?.can_delete ? (
+          <Button tone="danger" onClick={() => setDeleting(true)}>
+            {t("dev.del.button")}
+          </Button>
+        ) : undefined}
       />
+      {locks.data?.can_delete && (
+        <DeleteFilesDialog
+          open={deleting}
+          onClose={() => setDeleting(false)}
+          locks={locks.data}
+        />
+      )}
 
       {data && (
         <KpiGrid>

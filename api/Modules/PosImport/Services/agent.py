@@ -14,9 +14,15 @@ and the server does everything else.
   (store, filename) so agent retries are idempotent. Raw XML is
   kept gzipped so day commits re-parse originals and parser fixes
   can re-book history.
-* Commit: the operator books a staged business day through the
-  same ``commit_business_day`` path as manual uploads — same
-  mapping gate, same audit, same idempotent day replacement.
+* Booking: a staged business day books itself once the register's
+  day rolls (``auto_commit_rolled_days``) through
+  ``commit_business_day`` — the mapping gate, a system audit row, an
+  idempotent day replacement. There is no manual upload or "Book
+  day" button (owner, 2026-12-16).
+* Late files: a journal file for a day already booked (not the open
+  day) marks that day for re-booking; ``redate_one_old_day`` books it
+  again on a later upload, once no file of that day has arrived for
+  ``LATE_FILE_QUIET`` — a burst of late files is one re-book.
 * Movement reports (G-7): the same folder also holds Passport's
   period reports. They are staged here too (``IS_JOURNAL`` keeps
   every journal reader away from them) and stored by
@@ -28,7 +34,9 @@ import gzip
 import hashlib
 import secrets
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
+
+from typing import Any
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -61,6 +69,11 @@ from api.Modules.PosImport.Services.naxml import (
 
 KEY_PREFIX = "pak_"
 MAX_AGENT_FILE_BYTES = 4 * 1024 * 1024
+
+# A day marked for re-booking by a late file waits until none of its
+# files arrived for this long, so a burst of late files (a store
+# computer catching up) re-books the day once, on a later upload.
+LATE_FILE_QUIET = timedelta(seconds=10)
 
 # Staged files that are register events. Movement reports share the
 # staging table (raw kept, idempotent per filename) but are never a
@@ -184,6 +197,10 @@ class StageResult:
     # of its period to arrive: the day's transactions now know their
     # period and need re-dating (``rebook_after_day_report``).
     redate_day: date | None = None
+    # A journal file for a business day that is already booked and is
+    # not the open (newest) day: the day is marked for re-booking
+    # (``mark_late_day``), done by ``redate_one_old_day``.
+    late_day: date | None = None
 
 
 def is_booked(db: Session, store_id: int, day: date) -> bool:
@@ -196,7 +213,38 @@ def is_booked(db: Session, store_id: int, day: date) -> bool:
     ).first() is not None
 
 
-def _booked_days(db: Session, store_id: int, days: list[date]) -> set[date]:
+def newest_business_date(db: Session, store_id: int) -> date | None:
+    """The store's open register day: the newest business date of its
+    staged journal files (None before any)."""
+    newest: date | None = (
+        db.query(func.max(PosJournalFile.business_date))
+        .filter(
+            PosJournalFile.store_id == store_id,
+            PosJournalFile.business_date.isnot(None),
+            IS_JOURNAL,
+        )
+        .scalar()
+    )
+    return newest
+
+
+def mark_late_day(db: Session, store_id: int, day: date) -> None:
+    """Mark booked business day ``day`` for re-booking: a register file
+    of it arrived after it was booked. ``redate_one_old_day`` picks it
+    up (the same marker as a day booked before reporting dates)."""
+    from api.Modules.PosImport.Models import PosTransaction
+
+    db.query(PosTransaction).filter(
+        PosTransaction.store_id == store_id,
+        PosTransaction.business_date == day,
+    ).update(
+        {PosTransaction.dated_by_period: False},
+        synchronize_session=False,
+    )
+
+
+def booked_days(db: Session, store_id: int, days: list[date]) -> set[date]:
+    """The days of ``days`` booked from the journal (``is_booked``)."""
     from api.Modules.PosImport.Models import PosTransaction
 
     if not days:
@@ -317,6 +365,13 @@ def stage_journal_file(
     completion whose deposit sits on an earlier, already-booked day
     reports that day in ``rebook_day``.
 
+    A NEW journal file whose business day is already booked and is
+    not the store's newest (open) day is a late file: the day is
+    marked for re-booking (``late_day``) and booked again on a later
+    upload, so its closes and transactions take the file in. The day
+    comes from the event's BusinessDate, never the JournalHeader. A
+    re-sent file (same name) is a duplicate and changes nothing.
+
     A movement report (G-7) is staged the same way, marked
     ``event_kind="movement"``, and its rows replace that report's
     rows in the movement tables at once — a re-sent report under a
@@ -410,6 +465,16 @@ def stage_journal_file(
     ):
         _bump_hourly(db, store_id, deposit, -deposit.sales_cents)
 
+    late_day: date | None = None
+    if (
+        event is not None
+        and business_date is not None
+        and is_booked(db, store_id, business_date)
+    ):
+        newest = newest_business_date(db, store_id)
+        if newest is not None and business_date < newest:
+            late_day = business_date
+
     rebook_day: date | None = None
     if (
         deposit is not None
@@ -431,84 +496,12 @@ def stage_journal_file(
     )
     db.add(row)
     db.flush()
+    if late_day is not None:
+        mark_late_day(db, store_id, late_day)
     return StageResult(
         file=row, duplicate=False, rebook_day=rebook_day,
-        redate_day=redate_day,
+        redate_day=redate_day, late_day=late_day,
     )
-
-
-@dataclass
-class StagedDay:
-    business_date: date
-    file_count: int
-    error_count: int
-    committed: bool
-    report_count: int = 0
-
-
-def staged_days(db: Session, store_id: int) -> list[StagedDay]:
-    """Business days with staged files, newest first, flagged when
-    the day already has imported closes (i.e. was committed —
-    possibly before more files arrived)."""
-    rows = (
-        db.query(
-            PosJournalFile.business_date,
-            func.count(PosJournalFile.id),
-        )
-        .filter(
-            PosJournalFile.store_id == store_id,
-            PosJournalFile.business_date.isnot(None),
-            IS_JOURNAL,
-        )
-        .group_by(PosJournalFile.business_date)
-        .order_by(PosJournalFile.business_date.desc())
-        .all()
-    )
-    error_days = {
-        d for (d,) in db.query(PosJournalFile.business_date)
-        .filter(
-            PosJournalFile.store_id == store_id,
-            PosJournalFile.parse_error != "",
-            PosJournalFile.business_date.isnot(None),
-            IS_JOURNAL,
-        )
-        .distinct()
-        .all()
-    }
-    report_counts = dict(
-        db.query(
-            PosJournalFile.business_date,
-            func.count(PosJournalFile.id),
-        )
-        .filter(
-            PosJournalFile.store_id == store_id,
-            PosJournalFile.business_date.isnot(None),
-            PosJournalFile.event_kind == MOVEMENT_KIND,
-        )
-        .group_by(PosJournalFile.business_date)
-        .all()
-    )
-    committed_days = _booked_days(db, store_id, [d for d, _ in rows])
-    out = []
-    for day, count in rows:
-        errors = 0
-        if day in error_days:
-            errors = (
-                db.query(func.count(PosJournalFile.id))
-                .filter_by(
-                    store_id=store_id, business_date=day,
-                )
-                .filter(PosJournalFile.parse_error != "", IS_JOURNAL)
-                .scalar()
-            ) or 0
-        out.append(StagedDay(
-            business_date=day,
-            file_count=int(count),
-            error_count=int(errors),
-            committed=day in committed_days,
-            report_count=int(report_counts.get(day, 0)),
-        ))
-    return out
 
 
 AUTO_COMMIT_LOOKBACK_DAYS = 3
@@ -525,13 +518,13 @@ def auto_commit_rolled_days(db: Session, store_id: int) -> list:
         complete" signal),
       * D is not booked yet: no stored transactions (its closes may
         sit on the next date, its majority date) and no close typed
-        by hand on D — manual entries are never doubled up, and late
-        files for an already-booked day stay a manual re-commit
-        (which replaces idempotently),
+        by hand on D — manual entries are never doubled up (late
+        files for an already-booked day re-book it through
+        ``redate_one_old_day``),
       * no file for D has a parse error (a parser fix re-parses
         history — don't book a known-partial day),
       * D is inside a short lookback window — the backlog from a
-        fresh agent install stays a reviewed, manual warm start,
+        fresh agent install is not booked in one go,
       * every merchandise code is mapped (commit_business_day's
         gate) — an unmapped day is skipped silently and retried on
         the next upload, so mapping completion is all an operator
@@ -540,7 +533,6 @@ def auto_commit_rolled_days(db: Session, store_id: int) -> list:
     Each booked day writes a system operator-audit row. Caller
     commits. Returns the CommitDayResult list (empty = nothing was
     ready)."""
-    from datetime import timedelta
 
     from api.Modules.Audit.Services import record_operator_action
     from api.Modules.PosImport.Services.ingest import (
@@ -577,7 +569,7 @@ def auto_commit_rolled_days(db: Session, store_id: int) -> list:
     # Booked from the journal (its transactions are stored — its
     # closes may sit on the next date, its majority date), or a close
     # typed by hand on that date, which is never doubled up.
-    booked_dates = _booked_days(db, store_id, candidates) | {
+    booked_dates = booked_days(db, store_id, candidates) | {
         d for (d,) in db.query(RegisterClose.report_date)
         .filter(
             RegisterClose.store_id == store_id,
@@ -644,10 +636,10 @@ def rebook_for_late_completion(
     re-commit does.
 
     Refused (None) when the day is not booked from the journal, or
-    when its stored transactions hold a file that was never staged:
-    such a day was booked from a manual upload, and re-booking it
-    from staged files alone would drop that upload's tickets. The
-    operator re-commits it by hand. Caller commits."""
+    when its stored transactions hold a file that is not staged:
+    such a day was booked from an old manual upload (or its files
+    were deleted on the Developer tab), and re-booking it from staged
+    files alone would drop those tickets. Caller commits."""
     if not is_booked(db, store_id, day):
         return None
     return _rebook_from_staged(
@@ -661,9 +653,10 @@ def _rebook_from_staged(
     db: Session, store_id: int, day: date, *, why: str,
 ) -> CommitDayResult | None:
     """Re-book a booked business day from its staged files, with a
-    system audit row. None (nothing changed) when the day was booked
-    from a manual upload — re-booking from staged files alone would
-    drop that upload's transactions — or cannot be booked now."""
+    system audit row. None (nothing changed) when the day holds
+    transactions whose files are not staged (an old manual upload, or
+    files deleted on the Developer tab) — re-booking from staged files
+    alone would drop them — or cannot be booked now."""
     from api.Modules.Audit.Services import record_operator_action
     from api.Modules.PosImport.Models import PosTransaction
     from api.Modules.PosImport.Services.ingest import commit_business_day
@@ -715,12 +708,15 @@ def rebook_after_day_report(
 
 
 def redate_one_old_day(db: Session, store_id: int) -> date | None:
-    """Re-book the newest business day booked before reporting dates
-    existed, so old history moves to its majority date too — one day
-    per call, run after each agent upload. A day that cannot be
-    re-booked keeps its dates and is marked done. Under a per-store
-    lock on Postgres, so parallel uploads never re-book one day
-    twice at once. Caller commits. Returns the day handled."""
+    """Re-book the newest business day marked for it — booked before
+    reporting dates existed, or sent a late register file since it was
+    booked (``mark_late_day``) — one day per call, run after each
+    agent upload. A day one of whose files arrived less than
+    ``LATE_FILE_QUIET`` ago waits for a later upload, so a burst of
+    late files is one re-book. A day that cannot be re-booked keeps
+    its dates and is marked done. Under a per-store lock on Postgres,
+    so parallel uploads never re-book one day twice at once. Caller
+    commits. Returns the day handled."""
     from sqlalchemy import text
 
     from api.Modules.PosImport.Models import PosTransaction
@@ -732,21 +728,35 @@ def redate_one_old_day(db: Session, store_id: int) -> date | None:
         ).scalar()
         if not got:
             return None
+    # Days a file arrived for just now; never NULL (NOT IN with a
+    # NULL matches nothing).
+    arriving = (
+        db.query(PosJournalFile.business_date)
+        .filter(
+            PosJournalFile.store_id == store_id,
+            PosJournalFile.business_date.isnot(None),
+            PosJournalFile.received_at > utc_now() - LATE_FILE_QUIET,
+        )
+    )
     day = (
         db.query(PosTransaction.business_date)
         .filter(
             PosTransaction.store_id == store_id,
             PosTransaction.dated_by_period.is_(False),
+            PosTransaction.business_date.notin_(arriving),
         )
         .order_by(PosTransaction.business_date.desc())
         .limit(1)
         .scalar()
     )
     if day is None:
-        return None
+        return _book_one_backlog_day(db, store_id, arriving)
     result = _rebook_from_staged(
         db, store_id, day,
-        why="old day moved to its register day's date",
+        why=(
+            LATE_FILES_WHY if _has_late_files(db, store_id, day)
+            else "old day moved to its register day's date"
+        ),
     )
     if result is None:
         db.query(PosTransaction).filter(
@@ -757,6 +767,116 @@ def redate_one_old_day(db: Session, store_id: int) -> date | None:
             synchronize_session=False,
         )
     return day
+
+
+LATE_FILES_WHY = "late register files arrived"
+
+
+def _book_one_backlog_day(
+    db: Session, store_id: int, arriving: Any,
+) -> date | None:
+    """Book the newest rolled business day that was never booked and is
+    older than auto-commit's look-back window — a fresh computer's
+    backlog, or days an outage kept back — one per upload, so nothing
+    the register sent is left unbooked now that the import page and
+    its "Book day" button are gone (owner, 2026-12-16). Same gates as
+    auto-commit: a newer business day exists, no file of the day has a
+    parse error, no close typed by hand on it; a day with an unmapped
+    department number is skipped and tried again after mapping."""
+    from datetime import timedelta
+
+    from api.Modules.Audit.Services import record_operator_action
+    from api.Modules.PosImport.Models import PosTransaction
+    from api.Modules.PosImport.Services.ingest import commit_business_day
+
+    latest = (
+        db.query(func.max(PosJournalFile.business_date))
+        .filter(
+            PosJournalFile.store_id == store_id,
+            PosJournalFile.business_date.isnot(None),
+            IS_JOURNAL,
+        )
+        .scalar()
+    )
+    if latest is None:
+        return None
+    window_start = latest - timedelta(days=AUTO_COMMIT_LOOKBACK_DAYS)
+    booked = db.query(PosTransaction.business_date).filter(
+        PosTransaction.store_id == store_id,
+    )
+    typed = db.query(RegisterClose.report_date).filter(
+        RegisterClose.store_id == store_id,
+        RegisterClose.source != IMPORT_SOURCE,
+    )
+    broken = db.query(PosJournalFile.business_date).filter(
+        PosJournalFile.store_id == store_id,
+        PosJournalFile.business_date.isnot(None),
+        PosJournalFile.parse_error != "",
+        IS_JOURNAL,
+    )
+    candidates = [
+        d for (d,) in db.query(PosJournalFile.business_date)
+        .filter(
+            PosJournalFile.store_id == store_id,
+            PosJournalFile.business_date.isnot(None),
+            PosJournalFile.business_date < window_start,
+            PosJournalFile.business_date.notin_(booked),
+            PosJournalFile.business_date.notin_(typed),
+            PosJournalFile.business_date.notin_(broken),
+            PosJournalFile.business_date.notin_(arriving),
+            IS_JOURNAL,
+        )
+        .distinct()
+        .order_by(PosJournalFile.business_date.desc())
+        .all()
+    ]
+    # One attempt per upload: a day that cannot be booked yet (a
+    # department number not mapped — the bell says so) waits, and the
+    # next upload tries again, without re-reading every older day.
+    for day in candidates[:1]:
+        try:
+            result = commit_business_day(
+                db, store_id, day,
+                events=staged_events_for_day(db, store_id, day),
+                created_by=None,
+            )
+        except PosImportError:
+            return None
+        record_operator_action(
+            db,
+            store_id=store_id,
+            user_id=None,
+            user_name="Gilbarco site agent",
+            user_role="system",
+            target_type="register_close",
+            target_id=day.isoformat(),
+            action="commit_pos_import_auto",
+            summary=(
+                f"booked older day {day.isoformat()}: "
+                f"{result.closes_written} register close(s)"
+            ),
+        )
+        return day
+    return None
+
+
+def _has_late_files(db: Session, store_id: int, day: date) -> bool:
+    """True when ``day`` has a readable staged journal file that none
+    of its stored transactions came from: it arrived after the day
+    was booked."""
+    from api.Modules.PosImport.Models import PosTransaction
+
+    booked_files = db.query(PosTransaction.source_file).filter(
+        PosTransaction.store_id == store_id,
+        PosTransaction.business_date == day,
+    )
+    return db.query(PosJournalFile.id).filter(
+        PosJournalFile.store_id == store_id,
+        PosJournalFile.business_date == day,
+        PosJournalFile.parse_error == "",
+        IS_JOURNAL,
+        PosJournalFile.filename.notin_(booked_files),
+    ).first() is not None
 
 
 def staged_events_for_day(
@@ -785,10 +905,12 @@ def staged_events_for_day(
 
 
 __all__ = [
-    "IS_JOURNAL", "KEY_PREFIX", "MAX_AGENT_FILE_BYTES", "AgentStoreBlock",
-    "StageResult", "StagedDay", "agent_store_block",
+    "IS_JOURNAL", "KEY_PREFIX", "LATE_FILE_QUIET", "LATE_FILES_WHY",
+    "MAX_AGENT_FILE_BYTES", "AgentStoreBlock",
+    "StageResult", "agent_store_block",
     "authenticate_agent", "issue_agent_key", "list_agent_keys",
-    "is_booked", "rebook_after_day_report", "rebook_for_late_completion",
+    "booked_days", "is_booked", "mark_late_day", "newest_business_date",
+    "rebook_after_day_report", "rebook_for_late_completion",
     "redate_one_old_day", "revoke_agent_key",
-    "stage_journal_file", "staged_days", "staged_events_for_day",
+    "stage_journal_file", "staged_events_for_day",
 ]

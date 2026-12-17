@@ -1,36 +1,31 @@
-"""PosImport — ingest: payload loading, preview, commit.
+"""PosImport — ingest: booking one Passport business day.
 
-The upload contract mirrors ReportImport's Intermex flow: the
-client sends raw bytes (one PJR XML, or a ZIP of many) base64'd
-in a JSON body; preview parses in memory and returns the day
-aggregates + mapping status; commit RE-PARSES server-side (the
-client never sends money numbers) and books ONE business day into
-the DayClose module via ``upsert_register_close`` with
-``source="gilbarco"``.
+DineroBook Manager sends every register file as it is written
+(``agent.stage_journal_file``); a business day is booked from its
+staged files by ``commit_business_day``, which RE-PARSES the
+originals server-side (nobody sends money numbers) and writes the
+DayClose register closes via ``upsert_register_close`` with
+``source="gilbarco"``. There is no manual upload (owner, 2026-12-16).
 
-Commit is a hard gate on the merchandise-code mapping: any code
-present in the day's data that has no ``PosMerchandiseMap`` row
-blocks the commit with the offending codes listed — the operator
-maps codes to their own Department catalog first (HANDOFF.md §2
-product principle: the site's numeric codes MEAN whatever the
-operator says they mean).
+Booking is gated on the merchandise-code mapping: any code present
+in the day's data that has no ``PosMerchandiseMap`` row refuses the
+booking with the offending codes listed. The store maps its codes to
+its own departments on the Departments page (DayClose
+``_set_pos_codes``): the site's numeric codes MEAN whatever the
+operator says they mean.
 
-Re-importing the same day replaces the previously imported
-closes (the DayClose upsert key), so re-running after a fix is
-safe and idempotent.
+Re-booking the same day replaces the previously booked closes (the
+DayClose upsert key), so it is safe and idempotent.
 """
 from __future__ import annotations
 
-import hashlib
-import io
 import re
-import zipfile
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import date
 
 from sqlalchemy.orm import Session
 
-from api.Modules.DayClose.Models import Department, RegisterClose
+from api.Modules.DayClose.Models import RegisterClose
 from api.Modules.DayClose.Services import upsert_register_close
 from api.Modules.PosImport.Models import PosMerchandiseMap
 from api.Modules.PosImport.Services.naxml import (
@@ -44,86 +39,11 @@ from api.Modules.PosImport.Services.naxml import (
     supersede_prepaid_deposits,
 )
 
-# Decoded-payload ceiling. A full month of journals from a busy
-# site is ~135MB raw; a single day is a few MB. Zips compress
-# ~10x. Anything past this is almost certainly a mistake.
-MAX_PAYLOAD_BYTES = 256 * 1024 * 1024
-MAX_ZIP_MEMBERS = 40_000
-
 IMPORT_SOURCE = "gilbarco"
 
 
 class PosImportError(Exception):
-    """User-safe ingest failure (bad payload, unmapped codes…)."""
-
-
-@dataclass
-class LoadedPayload:
-    events: list[PjrEvent] = field(default_factory=list)
-    parse_errors: list[str] = field(default_factory=list)  # "name: why"
-    file_count: int = 0
-    # sha256 of every parsed file's bytes — lets a commit recognise a
-    # staged copy of a file the upload carries under another name.
-    content_hashes: set[str] = field(default_factory=set)
-
-
-def load_pjr_payload(data: bytes) -> LoadedPayload:
-    """Decode an upload — a single PJR XML document or a ZIP of
-    them — into parsed events. Individual bad files are reported,
-    not fatal; a payload with zero parseable events is. Every event
-    carries a ``source_file`` (the persisted transaction's
-    idempotence key — without one ``rebuild_transactions`` skips it)."""
-    if len(data) > MAX_PAYLOAD_BYTES:
-        raise PosImportError("Upload too large.")
-    loaded = LoadedPayload()
-    if data[:2] == b"PK":
-        try:
-            archive = zipfile.ZipFile(io.BytesIO(data))
-        except zipfile.BadZipFile:
-            raise PosImportError("Corrupt ZIP archive.")
-        names = [
-            n for n in archive.namelist()
-            if n.lower().endswith(".xml") and not n.endswith("/")
-        ]
-        if len(names) > MAX_ZIP_MEMBERS:
-            raise PosImportError("ZIP contains too many files.")
-        for name in names:
-            loaded.file_count += 1
-            # The member's basename — the same name the site agent
-            # stages the file under (``stage_journal_file``), so a
-            # manual upload and the agent agree on which file is
-            # which (``with_staged_events``).
-            base = name.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
-            try:
-                with archive.open(name) as f:
-                    raw = f.read(4 * 1024 * 1024)
-                event = parse_pjr(raw)
-            except PosJournalParseError as exc:
-                loaded.parse_errors.append(f"{base}: {exc}")
-                continue
-            event.source_file = base
-            loaded.events.append(event)
-            loaded.content_hashes.add(hashlib.sha256(raw).hexdigest())
-    else:
-        loaded.file_count = 1
-        try:
-            event = parse_pjr(data)
-        except PosJournalParseError as exc:
-            loaded.parse_errors.append(f"upload: {exc}")
-        else:
-            # No filename travels with a single-file upload; a
-            # content hash keys the persisted transaction instead.
-            digest = hashlib.sha256(data).hexdigest()
-            event.source_file = f"upload-{digest[:16]}.xml"
-            loaded.events.append(event)
-            loaded.content_hashes.add(digest)
-    if not loaded.events:
-        raise PosImportError(
-            "No parseable POS journal files in the upload."
-            + (f" First error: {loaded.parse_errors[0]}"
-               if loaded.parse_errors else ""),
-        )
-    return loaded
+    """User-safe ingest failure (bad file, unmapped codes…)."""
 
 
 # ── Mapping ────────────────────────────────────────────────
@@ -136,40 +56,6 @@ def list_mappings(db: Session, store_id: int) -> list[PosMerchandiseMap]:
         .order_by(PosMerchandiseMap.merchandise_code)
         .all()
     )
-
-
-def set_mappings(
-    db: Session, store_id: int, mappings: dict[str, int],
-) -> list[PosMerchandiseMap]:
-    """Upsert merchandise-code → department mappings. Departments
-    must belong to the store; unknown ids fail the whole write."""
-    if mappings:
-        dept_ids = set(mappings.values())
-        owned = {
-            d.id for d in db.query(Department)
-            .filter(
-                Department.store_id == store_id,
-                Department.id.in_(dept_ids),
-            )
-            .all()
-        }
-        if dept_ids - owned:
-            raise PosImportError("Department not found")
-    existing = {m.merchandise_code: m for m in list_mappings(db, store_id)}
-    for code, dept_id in mappings.items():
-        code = code.strip()
-        if not code:
-            continue
-        row = existing.get(code)
-        if row is None:
-            db.add(PosMerchandiseMap(
-                store_id=store_id, merchandise_code=code,
-                department_id=dept_id,
-            ))
-        else:
-            row.department_id = dept_id
-    db.flush()
-    return list_mappings(db, store_id)
 
 
 def mapping_status(
@@ -190,68 +76,6 @@ def mapping_status(
 
 
 # ── Commit ─────────────────────────────────────────────────
-
-
-def _event_identity(e: PjrEvent) -> tuple[str, str, str, str] | None:
-    """The POS event a journal file records, independent of its file
-    name — only when the file carries Passport's EventSequenceID
-    (the site's own monotonically increasing event counter); without
-    it two files are never assumed to be the same event."""
-    if not e.event_sequence_id:
-        return None
-    return (e.kind, e.register_id, e.event_sequence_id, e.transaction_id)
-
-
-def with_staged_events(
-    db: Session, store_id: int, day: date, loaded: LoadedPayload,
-) -> list[PjrEvent]:
-    """The upload's events plus the day's staged agent files the
-    upload does not already contain.
-
-    A commit rebuilds the day's hourly buckets, item movement and
-    transactions from the events it is given, replacing what was
-    stored. Committing an upload on its own therefore threw away
-    every staged file it did not repeat — a partial upload silently
-    truncated the day. A staged file is left out when the upload
-    holds the same file: same name, same bytes, or the same POS
-    event (sequence id), so nothing is counted twice. Unparseable
-    staged files are skipped, as ``staged_events_for_day`` does. A
-    store without the site agent has no staged files and gets the
-    upload unchanged."""
-    import gzip
-
-    from api.Modules.PosImport.Models import PosJournalFile
-
-    files = (
-        db.query(PosJournalFile)
-        .filter_by(store_id=store_id, business_date=day)
-        .order_by(PosJournalFile.id)
-        .all()
-    )
-    events = list(loaded.events)
-    if not files:
-        return events
-    names = {e.source_file for e in events if e.source_file}
-    identities = {
-        ident for ident in (_event_identity(e) for e in events)
-        if ident is not None
-    }
-    for f in files:
-        if f.filename in names:
-            continue
-        try:
-            raw = gzip.decompress(f.content_gz)
-            event = parse_pjr(raw)
-        except (PosJournalParseError, OSError):
-            continue
-        if hashlib.sha256(raw).hexdigest() in loaded.content_hashes:
-            continue
-        ident = _event_identity(event)
-        if ident is not None and ident in identities:
-            continue
-        event.source_file = f.filename
-        events.append(event)
-    return events
 
 
 # SQLite caps bound parameters per statement; a day holds a few
@@ -633,7 +457,7 @@ def commit_business_day(
     registers: list[str] = []
     closes = 0
     # All or nothing: a date that cannot be booked (a neighbour day
-    # booked from a manual upload, a code unmapped since) leaves the
+    # booked from files no longer staged, a code unmapped since) leaves the
     # earlier booking exactly as it was.
     with db.begin_nested():
         rebuild_transactions(db, store_id, day, events)
@@ -707,7 +531,8 @@ def _events_shown_on(
         if names - {e.source_file for e in staged}:
             raise PosImportError(
                 f"{bd.isoformat()} shares {shown.isoformat()} and was "
-                "booked from a manual upload; book it again first.",
+                "booked from files that are not all staged (an old "
+                "manual upload, or files deleted on the Developer tab).",
             )
         supersede_prepaid_deposits(
             staged, staged_prepay_completions(db, store_id, bd, staged),
@@ -820,11 +645,9 @@ def _book_reporting_date(
 
 
 __all__ = [
-    "CommitDayResult", "IMPORT_SOURCE", "LoadedPayload",
-    "MAX_PAYLOAD_BYTES", "PosImportError", "commit_business_day",
-    "list_mappings", "load_pjr_payload", "mapping_status",
+    "CommitDayResult", "IMPORT_SOURCE", "PosImportError",
+    "commit_business_day", "list_mappings", "mapping_status",
     "rebuild_hourly_sales", "rebuild_item_day_sales",
     "rebuild_transactions",
-    "register_label_for", "set_mappings", "staged_prepay_completions",
-    "with_staged_events",
+    "register_label_for", "staged_prepay_completions",
 ]

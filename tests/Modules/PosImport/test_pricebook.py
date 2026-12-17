@@ -130,12 +130,8 @@ def test_harvest_newest_price_wins_and_maps_departments(
     dept = client.post("/api/v2/dayclose/departments", headers=h, json={
         "name": "Ice",
     }).json()["department"]
-    resp = client.put("/api/v2/posimport/mapping", headers=h, json={
-        "mappings": [
-            {"merchandise_code": "17", "department_id": dept["id"]},
-        ],
-    })
-    assert resp.status_code == 200
+    from tests.Modules.PosImport.test_ingest import _map_codes
+    _map_codes(client, h, {"17": dept["id"]})
 
     body = client.get(
         "/api/v2/posimport/pricebook/preview", headers=h,

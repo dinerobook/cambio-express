@@ -50,41 +50,11 @@ export function cashierLabel(id: string, name: string): string {
   return name ? t("posTx.cashierNamed", { name, id }) : `#${id}`;
 }
 
+// ── Register computers (Account → Devices) ──────────────────
 // Typed straight off the FastAPI OpenAPI spec (CLAUDE.md standard).
-export type NaxmlPreview = components["schemas"]["NaxmlPreviewResponse"];
-export type ImportRegisterRow = components["schemas"]["ImportRegisterRow"];
-export type MappingRow = components["schemas"]["MappingRow"];
-export type NaxmlCommitResult = components["schemas"]["NaxmlCommitResponse"];
-export type StagedDay = components["schemas"]["StagedDayRow"];
-
-type MappingListResponse = components["schemas"]["MappingListResponse"];
 type AgentKeyListResponse = components["schemas"]["AgentKeyListResponse"];
+export type AgentKeyRow = components["schemas"]["AgentKeyRow"];
 export type AgentPairing = components["schemas"]["AgentPairingResponse"];
-type StagedDaysResponse = components["schemas"]["StagedDaysResponse"];
-
-export async function previewNaxml(
-  contentBase64: string,
-): Promise<NaxmlPreview> {
-  return api<NaxmlPreview>("/api/v2/posimport/naxml/preview", {
-    method: "POST", json: { content_base64: contentBase64 },
-  });
-}
-
-export async function saveMappings(
-  mappings: Array<{ merchandise_code: string; department_id: number }>,
-): Promise<MappingListResponse> {
-  return api<MappingListResponse>("/api/v2/posimport/mapping", {
-    method: "PUT", json: { mappings },
-  });
-}
-
-export async function commitNaxml(
-  contentBase64: string, day: string,
-): Promise<NaxmlCommitResult> {
-  return api<NaxmlCommitResult>("/api/v2/posimport/naxml/commit", {
-    method: "POST", json: { content_base64: contentBase64, day },
-  });
-}
 
 export function useAgentKeys(enabled = true) {
   return useQuery<AgentKeyListResponse>({
@@ -107,37 +77,6 @@ export async function revokeAgentKey(
   return api<AgentKeyListResponse>(
     `/api/v2/posimport/agent-keys/${id}/revoke`, { method: "POST" },
   );
-}
-
-export function useStagedDays() {
-  return useQuery<StagedDaysResponse>({
-    queryKey: ["posimport", "staged"],
-    queryFn: () => api<StagedDaysResponse>("/api/v2/posimport/staged"),
-    refetchInterval: 60_000,   // agent pushes land continuously
-  });
-}
-
-// The register's own movement reports for one business day (G-7),
-// read-only: fuel by grade, departments, tax levels, payouts / drops.
-export type MovementDay = components["schemas"]["MovementDayResponse"];
-export type MovementMiscRow = components["schemas"]["MovementMiscRow"];
-
-export function useMovementDay(day: string) {
-  return useQuery<MovementDay>({
-    enabled: Boolean(day),
-    queryKey: ["posimport", "movement", day],
-    queryFn: () => api<MovementDay>(
-      `/api/v2/posimport/movement?day=${encodeURIComponent(day)}`,
-    ),
-  });
-}
-
-export async function commitStagedDay(
-  day: string,
-): Promise<NaxmlCommitResult> {
-  return api<NaxmlCommitResult>("/api/v2/posimport/staged/commit", {
-    method: "POST", json: { day },
-  });
 }
 
 // ── Price-book warm start (P2-3) ─────────────────────────────

@@ -1,4 +1,4 @@
-"""PosImport site-agent flow (P1-9 PR3): keys, staging, commit.
+"""PosImport site-agent flow (P1-9 PR3): keys, staging, booking.
 
 The invariants under test:
 
@@ -8,16 +8,14 @@ The invariants under test:
     (opaque 401),
   * upload staging is idempotent per filename and records the
     business date; unparseable files stage with the error,
-  * staged-days listing counts files + errors and flags committed
-    days,
-  * committing a staged day books DayClose closes through the
-    same mapping gate as manual uploads,
-  * employees cannot manage keys or staged commits (403).
+  * booking a staged day writes DayClose closes behind the mapping
+    gate,
+  * employees cannot manage keys (403).
 """
 import base64
 
 from tests.Modules.PosImport.test_ingest import (
-    _mk_department, _map_codes, _outside_fuel_sale,
+    _book, _mk_department, _map_codes, _outside_fuel_sale,
 )
 from tests.Modules.PosImport.test_naxml import _sale
 from tests.conftest import login_admin, make_employee_client
@@ -33,7 +31,7 @@ def _admin(client, test_store_id):
 
 def _issue_key(client, h, label="Back office PC"):
     """The store's agent key, made the one way there is: a connect
-    code made on Automatic uploads, redeemed as DineroBook Manager
+    code made on Account → Devices, redeemed as DineroBook Manager
     does."""
     resp = client.post("/api/v2/posimport/agent-pairing", headers=h)
     assert resp.status_code == 201, resp.text
@@ -114,7 +112,14 @@ def test_upload_staging_idempotent_and_error_capture(
     assert body["business_date"] is None
 
 
-def test_staged_days_and_commit(client, test_store_id):
+def test_staged_day_books_behind_the_mapping_gate(client, test_store_id):
+    import pytest
+
+    from api.Modules.PosImport.Services import PosImportError
+    from api.Modules.PosImport.Services.agent import is_booked
+    from datetime import date
+    from tests._app import db, db_session
+
     h = _admin(client, test_store_id)
     key = _issue_key(client, h)["key"]
 
@@ -122,31 +127,16 @@ def test_staged_days_and_commit(client, test_store_id):
     _agent_upload(client, key, "PJR0002.xml", _outside_fuel_sale())
     _agent_upload(client, key, "PJRBAD.xml", "garbage")
 
-    days = client.get(
-        "/api/v2/posimport/staged", headers=h,
-    ).json()["days"]
-    assert days == [{
-        "business_date": "2024-10-14", "file_count": 2,
-        "error_count": 0, "committed": False, "report_count": 0,
-    }]
-
-    # Commit gate: unmapped codes block, then mapping unblocks.
-    resp = client.post("/api/v2/posimport/staged/commit", headers=h,
-                       json={"day": "2024-10-14"})
-    assert resp.status_code == 422
+    # Booking gate: unmapped codes block, then mapping unblocks.
+    with pytest.raises(PosImportError):
+        _book(test_store_id, "2024-10-14")
     misc = _mk_department(client, h, "Misc")
     fuel = _mk_department(client, h, "Fuel")
     _map_codes(client, h, {"17": misc["id"], "1024": fuel["id"]})
 
-    resp = client.post("/api/v2/posimport/staged/commit", headers=h,
-                       json={"day": "2024-10-14"})
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["closes_written"] == 2
-
-    days = client.get(
-        "/api/v2/posimport/staged", headers=h,
-    ).json()["days"]
-    assert days[0]["committed"] is True
+    assert _book(test_store_id, "2024-10-14").closes_written == 2
+    with db_session():
+        assert is_booked(db.session, test_store_id, date(2024, 10, 14))
 
     day = client.get(
         "/api/v2/dayclose/day/2024-10-14", headers=h,
@@ -157,7 +147,7 @@ def test_staged_days_and_commit(client, test_store_id):
     assert all(c["source"] == "gilbarco" for c in day["closes"])
 
 
-def test_employee_denied_key_and_staged_surfaces(client, test_store_id):
+def test_employee_denied_key_surfaces(client, test_store_id):
     emp_client, emp_jwt = make_employee_client(test_store_id)
     emp_h = _headers(emp_jwt)
     assert client.post(
@@ -165,9 +155,6 @@ def test_employee_denied_key_and_staged_surfaces(client, test_store_id):
     ).status_code == 403
     assert client.get(
         "/api/v2/posimport/agent-keys", headers=emp_h,
-    ).status_code == 403
-    assert client.get(
-        "/api/v2/posimport/staged", headers=emp_h,
     ).status_code == 403
 
 
@@ -201,19 +188,15 @@ def test_auto_commit_books_day_when_it_rolls(client, test_store_id):
     assert len(day["closes"]) == 1
     assert day["closes"][0]["source"] == "gilbarco"
 
-    # The staged list shows it committed; Nov 2 is still open.
-    days = {
-        d["business_date"]: d["committed"]
-        for d in client.get(
-            "/api/v2/posimport/staged", headers=h,
-        ).json()["days"]
-    }
-    assert days["2024-11-01"] is True
-    assert days["2024-11-02"] is False
+    # Nov 1 is booked; Nov 2 is still open.
+    from datetime import date
 
     from api.Modules.Audit.Models import OperatorAuditLog
+    from api.Modules.PosImport.Services.agent import is_booked
     from tests._app import db, db_session
     with db_session():
+        assert is_booked(db.session, test_store_id, date(2024, 11, 1))
+        assert not is_booked(db.session, test_store_id, date(2024, 11, 2))
         row = (
             db.session.query(OperatorAuditLog)
             .filter_by(
@@ -230,7 +213,7 @@ def test_auto_commit_books_day_when_it_rolls(client, test_store_id):
 def test_auto_commit_gates(client, test_store_id):
     """Unmapped codes hold a rolled day (it books after mapping on
     the next upload); a day with manual closes is never doubled;
-    days outside the lookback window stay a manual warm start."""
+    days outside the lookback window are not booked."""
     h = _admin(client, test_store_id)
     key = _issue_key(client, h)["key"]
 
@@ -311,14 +294,15 @@ def test_oversized_agent_upload_is_refused_before_decoding(client, test_store_id
 
 
 def test_upload_at_the_ceiling_still_validates():
-    from api.Modules.PosImport.Requests import AgentUploadRequest, NaxmlUploadRequest
+    from api.Modules.PosImport.Requests import AgentUploadRequest
     from api.Modules.PosImport.Services.agent import MAX_AGENT_FILE_BYTES
-    from api.Modules.PosImport.Services.ingest import MAX_PAYLOAD_BYTES
     exact = base64.b64encode(b"x" * MAX_AGENT_FILE_BYTES).decode()
     AgentUploadRequest(filename="a.xml", content_base64=exact)
-    limit = NaxmlUploadRequest.model_fields["content_base64"].metadata
-    assert any(getattr(m, "max_length", None) == (MAX_PAYLOAD_BYTES + 2) // 3 * 4
-               for m in limit)
+    limit = AgentUploadRequest.model_fields["content_base64"].metadata
+    assert any(
+        getattr(m, "max_length", None) == (MAX_AGENT_FILE_BYTES + 2) // 3 * 4
+        for m in limit
+    )
 
 
 def test_no_key_is_made_by_hand(client, test_store_id):

@@ -1,4 +1,4 @@
-"""Developer — read-only tools for a superadmin signed in AS a store.
+"""Developer — a superadmin's tools inside a store (read only, one delete).
 
 The store's Developer tab (owner, 2026-11-20: "developer tab store k
 andar … tab hi dikhe jab super admin … impersonate ho k login kare")
@@ -11,6 +11,10 @@ Who may call it: only an impersonation token (``impersonated_by``)
 whose impersonator is still an active superadmin. Never the store's
 own people, its owner or an accountant, whatever their permissions.
 The store is the token's own (``resolve_store_scope``): no store id
-is read from the client. Every route is a GET and writes no audit row (invariant 7 covers
-mutations; starting the impersonation is audited).
+is read from the client. Every route is a GET and writes nothing,
+except one (owner, 2026-12-16): ``POST /developer/files/delete``
+deletes the store's staged files over a range of booked days — never
+a day not booked yet, never the booked data. Only a superadmin may
+call it (a staff impersonator's tab stays read only), and it writes
+an audit row in the platform log and the store's (invariant 7).
 """

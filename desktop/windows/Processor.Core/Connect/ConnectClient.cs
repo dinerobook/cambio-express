@@ -47,7 +47,7 @@ public static class ConnectCode
 
 /// <summary>
 /// "Connect" in DineroBook Manager: the person at the store scans (or
-/// types) the connect code someone made on DineroBook's Register import
+/// types) the connect code someone made on DineroBook's Account → Devices
 /// page, and <c>POST /api/v2/posimport/agent/pair</c> answers with the
 /// store's agent key. Nobody types a name or a password (owner,
 /// 2026-11-19). The computer's previous key, when it has one, rides along
@@ -57,7 +57,7 @@ public sealed class ConnectClient(HttpClient http, Uri apiBase, RateWindow guard
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
-    /// <summary>The label the key gets on the store's Register import page.</summary>
+    /// <summary>The label the key gets in the store's Register computers list (Account → Devices).</summary>
     public static string KeyLabel(string computerName)
     {
         var label = $"{computerName} – DineroBook Processor";
@@ -114,7 +114,7 @@ public sealed class ConnectClient(HttpClient http, Uri apiBase, RateWindow guard
         catch (Exception ex)
         {
             return ConnectResult.Fail("The key could not be saved on this computer: " + ex.Message +
-                                      " Revoke it in DineroBook (Register import → Automatic uploads) and connect again.");
+                                      " Revoke it in DineroBook (Account → Devices → Register computers) and connect again.");
         }
         return new ConnectResult(true, $"This computer now sends {answer.Store.StoreName}'s register files.", answer.Store);
     }

@@ -15,16 +15,14 @@
 Fixtures are SYNTHETIC, shaped like real Passport 22.01 files — no
 store data in the repo.
 """
-import io
 import re
-import zipfile
 from datetime import date
 
 import pytest
 
 from api.Modules.PosImport.Services import (
-    aggregate_events, commit_business_day, load_pjr_payload, parse_pjr,
-    stage_journal_file, staged_events_for_day, with_staged_events,
+    aggregate_events, commit_business_day, parse_pjr,
+    stage_journal_file, staged_events_for_day,
 )
 from api.Modules.PosImport.Services.agent import rebook_for_late_completion
 from api.Modules.PosImport.Services.naxml import (
@@ -210,11 +208,15 @@ def _store(slug):
 
 def _map_all(sid, *codes):
     from api.Modules.DayClose.Models import Department
-    from api.Modules.PosImport.Services import set_mappings
+    from api.Modules.PosImport.Models import PosMerchandiseMap
     dept = Department(store_id=sid, name=f"Everything {sid}")
     db.session.add(dept)
     db.session.flush()
-    set_mappings(db.session, sid, {c: int(dept.id) for c in codes})
+    for code in codes:
+        db.session.add(PosMerchandiseMap(
+            store_id=sid, merchandise_code=code, department_id=int(dept.id),
+        ))
+    db.session.flush()
 
 
 def _stage(sid, name, doc):
@@ -838,38 +840,23 @@ def test_commit_finds_a_completion_staged_on_the_next_day():
         assert _close(sid, DAY2).gross_sales_cents == 3200
 
 
-def test_upload_commit_sees_a_completion_staged_later():
-    """The manual-upload path (upload ∪ staged) gets the same
-    cross-day lookup."""
-    with db_session():
-        sid = _store("prepay-upload")
-        _map_all(sid, "10", "17", "1024")
-        _stage(sid, "PJR-comp.xml", _cross_day_completion())
-        loaded = load_pjr_payload(_zip(_cross_day_deposit(), _sale(business_date=D)))
-        commit_business_day(
-            db.session, sid, DAY,
-            events=with_staged_events(db.session, sid, DAY, loaded),
-            created_by=None,
-        )
-        db.session.commit()
-        assert _close(sid, DAY).gross_sales_cents == 299
+def _events(*docs):
+    """Parsed events with file names, as the staged files carry them."""
+    events = []
+    for i, doc in enumerate(docs):
+        event = parse_pjr(doc.encode("ISO-8859-1"))
+        event.source_file = f"PJR{i:04}.xml"
+        events.append(event)
+    return events
 
 
-def test_one_upload_holding_both_days_pairs_them():
-    loaded = load_pjr_payload(_zip(
+def test_one_set_of_events_holding_both_days_pairs_them():
+    events = _events(
         _cross_day_deposit(), _sale(business_date=D), _cross_day_completion(),
-    ))
-    by_day = {a.business_date: a for a in aggregate_events(loaded.events)}
+    )
+    by_day = {a.business_date: a for a in aggregate_events(events)}
     assert by_day[DAY].net_sales_cents == 299
     assert by_day[DAY2].net_sales_cents == 3200
-
-
-def _zip(*docs):
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as z:
-        for i, doc in enumerate(docs):
-            z.writestr(f"PJR{i:04}.xml", doc.encode("ISO-8859-1"))
-    return buf.getvalue()
 
 
 # ── 2. Prepaid fuel: the site agent ────────────────────────
@@ -961,24 +948,29 @@ def test_completion_after_the_day_was_booked_rebooks_it(client, test_store_id):
         assert len(audit) == 2
         assert "re-booked" in audit[-1].summary
 
-    resp = client.post("/api/v2/posimport/staged/commit", headers=h,
-                       json={"day": D2})
-    assert resp.status_code == 200, resp.text
     with db_session():
+        commit_business_day(
+            db.session, test_store_id, DAY2,
+            events=staged_events_for_day(db.session, test_store_id, DAY2),
+            created_by=None,
+        )
+        db.session.commit()
         assert _close(test_store_id, DAY2).gross_sales_cents == 299 + 3200
 
 
 def test_rebook_is_refused_when_the_day_holds_upload_only_tickets():
-    """A day booked from a manual upload holds tickets that were
-    never staged; re-booking from staged files would drop them."""
+    """A day booked from an old manual upload (or whose files were
+    deleted on the Developer tab) holds tickets that are not staged;
+    re-booking from staged files would drop them."""
     with db_session():
         sid = _store("prepay-rebook-refused")
         _map_all(sid, "10", "17", "1024")
         _stage(sid, "PJR-dep.xml", _cross_day_deposit())
-        loaded = load_pjr_payload(_zip(_sale(business_date=D)))  # never staged
+        [unstaged] = _events(_sale(business_date=D))
+        unstaged.source_file = "upload-0123456789abcdef.xml"
         commit_business_day(
             db.session, sid, DAY,
-            events=with_staged_events(db.session, sid, DAY, loaded),
+            events=staged_events_for_day(db.session, sid, DAY) + [unstaged],
             created_by=None,
         )
         result = _stage(sid, "PJR-comp.xml", _cross_day_completion())

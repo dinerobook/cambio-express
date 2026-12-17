@@ -56,8 +56,10 @@ since nobody can count a drawer any more.
   (`commit_business_day`): the dashboard's sales, the department
   reports and the accountant's journal export read them. Only the
   screen is gone.
-- The one link to the register import page (`/pos-import`) is on the
-  month page's header.
+- There is no register import page any more (owner, 2026-12-16): every
+  file comes from DineroBook Manager and a day books itself; a late
+  file re-books its day (`PosImport/Services/agent.py`). The store
+  computer is connected on Account → Devices.
 - `GET /dayclose/day/{day}`, `POST /dayclose/day/{day}/closes` and
   `DELETE /dayclose/closes/{id}` have no SPA caller now (`BACKLOG.md`).
 
@@ -75,7 +77,7 @@ before changing it; the short version:
   set on insert, backfilled by migration `d3a7f1c9b2e4`. The Daily
   book, the Fuel book, the chart of accounts' last close and the
   payment / department bells read by `book_date`
-  (`day_report_rows(..., by="book_date")`, the default). Two closes on
+  (`day_report_rows`, always by `book_date`). Two closes on
   one book day are added together and the day page says so
   (`period_count`). Shift reports are not read.
 - **One date for a register day** (owner, 2026-12-16, "ek din ki ek

@@ -3,24 +3,27 @@
 Every file the register sent is already kept: ``PosJournalFile``
 (``retail_pos_journal_file``) stages each upload with its gzipped
 raw XML and, when it could not be read, the reason
-(``parse_error``). This module only reads those rows — it books
-nothing and changes nothing.
+(``parse_error``). This module reads those rows and books nothing.
+The one write is ``delete_files``: a superadmin deletes the staged
+files of a range of booked days (never a day not booked yet, never
+the booked data).
 
 "Not imported" means the readers could not read the file (it is
 not well-formed XML, not a Passport document, or holds no event
 they know), so nothing from it reached any tab. A file that did
-read is "imported"; whether its day is booked yet is the POS import
-page's business, not this list's.
+read is "imported"; whether its day is booked yet is not this list's
+business (a day books itself once the register's day rolls).
 """
 from __future__ import annotations
 
 import codecs
 import gzip
 import re
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from sqlalchemy import case, func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Session, load_only
 
 from api.Core.Clock import iso_or_none
@@ -70,23 +73,39 @@ class DeveloperQueryError(ValueError):
     """A filter the list does not know (the message is user-safe)."""
 
 
+def _impersonator(db: Session, claims: dict[str, Any]) -> Any:
+    """The active login behind an impersonation token, or None."""
+    by = claims.get("impersonated_by")
+    if by is None:
+        return None
+    try:
+        user_id = int(by)
+    except (TypeError, ValueError):
+        return None
+    from api.Modules.Tenancy.Models import User
+    user = db.get(User, user_id)
+    if user is None or not user.is_active:
+        return None
+    return user
+
+
+def superadmin_developer(db: Session, claims: dict[str, Any]) -> Any:
+    """The superadmin ``User`` behind an impersonation token, or None.
+    Deleting files needs this: a staff login's Developer tab is read
+    only (``sa_developer`` has View alone)."""
+    user = _impersonator(db, claims)
+    if user is None or str(user.role or "") != "superadmin":
+        return None
+    return user
+
+
 def is_developer(db: Session, claims: dict[str, Any]) -> bool:
     """True only on an impersonation token whose impersonator is
     still an active superadmin, or an active staff login whose staff
     role has the Developer tab. The store's own people, owners and
     accountants are never developers, whatever they are granted."""
-    by = claims.get("impersonated_by")
-    if by is None:
-        return False
-    try:
-        user_id = int(by)
-    except (TypeError, ValueError):
-        return False
-    from api.Modules.Tenancy.Models import User
-    user = db.get(User, user_id)
+    user = _impersonator(db, claims)
     if user is None:
-        return False
-    if not user.is_active:
         return False
     if str(user.role or "") == "superadmin":
         return True
@@ -255,6 +274,166 @@ def file_detail(
     }
 
 
+# ── Deleting files by date range ───────────────────────────
+#
+# Owner, 2026-12-16: a superadmin signed in as the store can delete
+# the store's staged files over a range of days — every kind (journal,
+# day reports, failed files), the ``PosJournalFile`` row and its XML.
+# Booked data (transactions, closes, the Daily book, Fuel, item
+# movement, the movement tables) is never touched. A day that is not
+# booked yet can never be in the range: a business date with journal
+# files but no stored transactions, and the store's open day (its
+# newest business date) and every day after it.
+
+
+class DeleteRangeError(ValueError):
+    """The range cannot be deleted (the message is user-safe)."""
+
+
+@dataclass
+class DeleteLocks:
+    """The days a delete range may not touch."""
+
+    # The store's open day: its newest file's business date (the
+    # store's own today when it has none). It and every later day
+    # are refused.
+    open_day: date
+    # Business dates before the open day with journal files and no
+    # stored transactions: not booked yet.
+    unbooked: list[date]
+
+
+@dataclass
+class DeletePlan:
+    start: date
+    end: date
+    journal: int = 0
+    reports: int = 0
+    failed: int = 0
+    # Days of the range that are locked (``DeleteLocks``); the open
+    # day stands for itself and every day after it.
+    blocked: list[date] = field(default_factory=list)
+
+    @property
+    def total(self) -> int:
+        return self.journal + self.reports + self.failed
+
+
+def delete_locks(db: Session, store_id: int) -> DeleteLocks:
+    from api.Core.Clock import store_local_today
+    from api.Modules.PosImport.Services.agent import IS_JOURNAL, booked_days
+
+    newest = (
+        db.query(func.max(PosJournalFile.business_date))
+        .filter(
+            PosJournalFile.store_id == store_id,
+            PosJournalFile.business_date.isnot(None),
+        )
+        .scalar()
+    )
+    journal_days = [
+        d for (d,) in db.query(PosJournalFile.business_date)
+        .filter(
+            PosJournalFile.store_id == store_id,
+            PosJournalFile.business_date.isnot(None),
+            IS_JOURNAL,
+        )
+        .distinct()
+        .all()
+    ]
+    booked = booked_days(db, store_id, journal_days)
+    open_day = newest or store_local_today(db, store_id)
+    return DeleteLocks(
+        open_day=open_day,
+        unbooked=sorted(
+            d for d in journal_days if d not in booked and d < open_day
+        ),
+    )
+
+
+def _in_range(db: Session, store_id: int, start: date, end: date) -> Any:
+    """Files of ``[start, end]``: by business date, or — a file that
+    has none — by the store-local day it was received."""
+    from datetime import timedelta
+
+    from api.Core.Clock import local_day_start_utc
+    from api.Modules.Tenancy.Models import Store
+
+    store = db.get(Store, store_id)
+    zone = str(store.timezone or "") if store is not None else None
+    return and_(
+        PosJournalFile.store_id == store_id,
+        or_(
+            and_(
+                PosJournalFile.business_date.isnot(None),
+                PosJournalFile.business_date >= start,
+                PosJournalFile.business_date <= end,
+            ),
+            and_(
+                PosJournalFile.business_date.is_(None),
+                PosJournalFile.received_at >= local_day_start_utc(start, zone),
+                PosJournalFile.received_at
+                < local_day_start_utc(end + timedelta(days=1), zone),
+            ),
+        ),
+    )
+
+
+def delete_plan(
+    db: Session, store_id: int, start: date, end: date,
+) -> DeletePlan:
+    """What deleting ``[start, end]`` would remove, by kind, and the
+    locked days in it. Reads only."""
+    if start > end:
+        raise DeleteRangeError("The start date is after the end date.")
+    locks = delete_locks(db, store_id)
+    plan = DeletePlan(start=start, end=end)
+    plan.blocked = [d for d in locks.unbooked if start <= d <= end]
+    if end >= locks.open_day:
+        plan.blocked.append(max(start, locks.open_day))
+    # A file nothing could read (or that holds no event) is "failed",
+    # whatever it was meant to be.
+    failed = or_(
+        PosJournalFile.parse_error != "", PosJournalFile.event_kind == "",
+    )
+    journal, reports, broken = db.query(
+        func.sum(case(
+            (and_(~failed, PosJournalFile.event_kind != MOVEMENT_KIND), 1),
+            else_=0,
+        )),
+        func.sum(case(
+            (and_(~failed, PosJournalFile.event_kind == MOVEMENT_KIND), 1),
+            else_=0,
+        )),
+        func.sum(case((failed, 1), else_=0)),
+    ).filter(_in_range(db, store_id, start, end)).one()
+    plan.journal = int(journal or 0)
+    plan.reports = int(reports or 0)
+    plan.failed = int(broken or 0)
+    return plan
+
+
+def delete_files(
+    db: Session, store_id: int, start: date, end: date,
+) -> DeletePlan:
+    """Delete every staged file of ``[start, end]`` (rows and XML).
+    Refused (``DeleteRangeError``) when the range holds a day that is
+    not booked yet or reaches the open day. Booked data is left as
+    it is. Caller audits and commits."""
+    plan = delete_plan(db, store_id, start, end)
+    if plan.blocked:
+        raise DeleteRangeError(
+            "This range holds days that are not booked yet: "
+            + ", ".join(d.isoformat() for d in plan.blocked)
+            + ". Pick days before them.",
+        )
+    db.query(PosJournalFile).filter(
+        _in_range(db, store_id, start, end),
+    ).delete(synchronize_session=False)
+    db.flush()
+    return plan
+
+
 def safe_filename(name: str) -> str:
     """The file name for a Content-Disposition header: no quotes,
     slashes or line breaks reach the header."""
@@ -263,7 +442,9 @@ def safe_filename(name: str) -> str:
 
 
 __all__ = [
-    "DeveloperQueryError", "KINDS", "SHOW_LIMIT_BYTES", "STATUSES",
-    "declared_encoding", "file_detail", "file_row", "is_developer",
-    "list_files", "raw_file", "safe_filename", "store_name", "summary",
+    "DeleteLocks", "DeletePlan", "DeleteRangeError", "DeveloperQueryError",
+    "KINDS", "SHOW_LIMIT_BYTES", "STATUSES", "declared_encoding",
+    "delete_files", "delete_locks", "delete_plan", "file_detail",
+    "file_row", "is_developer", "list_files", "raw_file", "safe_filename",
+    "store_name", "summary", "superadmin_developer",
 ]

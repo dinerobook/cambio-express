@@ -1,113 +1,13 @@
 """PosImport — Request/response schemas.
 
 Money crosses the API as dollars floats (the app-wide contract).
-Uploads are base64 in the JSON body (the ReportImport precedent):
-one PJR XML file or a ZIP of many.
+A register file arrives base64 in the JSON body, one per call, from
+DineroBook Manager (``AgentUploadRequest``).
 """
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.Core.Uploads import b64_len as _b64_len
 from api.Modules.PosImport.Services.agent import MAX_AGENT_FILE_BYTES
-from api.Modules.PosImport.Services.ingest import MAX_PAYLOAD_BYTES
-
-
-class NaxmlUploadRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    content_base64: str = Field(
-        ..., min_length=1, max_length=_b64_len(MAX_PAYLOAD_BYTES),
-    )
-
-
-class NaxmlCommitRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    content_base64: str = Field(
-        ..., min_length=1, max_length=_b64_len(MAX_PAYLOAD_BYTES),
-    )
-    day: str = Field(..., min_length=10, max_length=10)  # YYYY-MM-DD
-
-
-class FuelGradeRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    grade_id: str
-    description: str
-    gallons: float
-    amount: float
-
-
-class ImportDepartmentRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    merchandise_code: str
-    amount: float
-    department_id: int | None   # mapped target, if any
-    department_name: str
-
-
-class ImportRegisterRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    business_date: str
-    register_label: str
-    net_sales: float
-    sales_tax: float
-    refunds: float
-    cash_total: float
-    card_total: float
-    other_total: float
-    sale_count: int
-    refund_count: int
-    opening_cash: float | None
-    departments: list[ImportDepartmentRow]
-    fuel: list[FuelGradeRow]
-
-
-class NaxmlPreviewResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    file_count: int
-    event_count: int
-    parse_errors: list[str]
-    business_dates: list[str]
-    registers: list[ImportRegisterRow]
-    unmapped_codes: list[str]
-
-
-class MappingRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    merchandise_code: str
-    department_id: int
-    department_name: str
-
-
-class MappingListResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    mappings: list[MappingRow]
-
-
-class MappingWriteRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    mappings: list["MappingWriteRow"] = Field(..., max_length=500)
-
-
-class MappingWriteRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    merchandise_code: str = Field(..., min_length=1, max_length=20)
-    department_id: int = Field(..., ge=1)
-
-
-class NaxmlCommitResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    day: str
-    closes_written: int
-    registers: list[str]
 
 
 # ── Site agent (Phase B) ───────────────────────────────────
@@ -179,30 +79,6 @@ class AgentKeyListResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     keys: list[AgentKeyRow]
-
-
-class StagedDayRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    business_date: str
-    file_count: int
-    error_count: int
-    committed: bool
-    # Movement reports (G-7) staged for the day — not in file_count,
-    # which counts register events only.
-    report_count: int
-
-
-class StagedDaysResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    days: list[StagedDayRow]
-
-
-class StagedCommitRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    day: str = Field(..., min_length=10, max_length=10)
 
 
 class PriceBookHarvestRow(BaseModel):
@@ -497,80 +373,3 @@ class PosCashierWriteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     cashiers: list[PosCashierName] = Field(..., max_length=200)
-
-
-# ── Movement reports (G-7, read-only) ──────────────────────
-
-
-class MovementFileRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    family: str            # FGM / ISM / MCM / MSM / TLM / TPM, "" if unknown
-    filename: str
-    received_at: str | None
-    parse_error: str
-
-
-class MovementFuelRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    grade_id: str
-    gallons: float
-    amount: float
-    # Lifetime pump meters at the end of the day, one reading per
-    # position (never added across price tiers).
-    meter_gallons: float
-    meter_amount: float
-    positions: int
-
-
-class MovementDepartmentRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    merchandise_code: str
-    description: str
-    quantity: float
-    amount: float
-    refunds: float
-    transactions: int
-
-
-class MovementTaxRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    tax_level_id: str
-    taxable_sales: float
-    tax_collected: float
-    tax_exempt_sales: float
-    tax_forgiven_sales: float
-
-
-class MovementMiscRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    code: str
-    sub_code: str
-    modifier: str | None
-    tender_code: str
-    tender_sub_code: str
-    # The register's own figure: dollars for most codes, but some
-    # (statistics, percentages) are plain numbers.
-    amount: float
-    count: float
-    # "subtotal" adds up the "part" rows of its code below it; never
-    # add both. "" = a row on its own.
-    role: str
-
-
-class MovementDayResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    day: str
-    files: list[MovementFileRow]
-    fuel: list[MovementFuelRow]
-    departments: list[MovementDepartmentRow]
-    tax_levels: list[MovementTaxRow]
-    misc: list[MovementMiscRow]
-    item_rows: int
-    item_quantity: float
-    item_amount: float

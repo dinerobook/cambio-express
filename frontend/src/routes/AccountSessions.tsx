@@ -14,6 +14,9 @@ import {
   type DataColumn, useToast,
 } from "../components/ui";
 import styles from "./AccountSessions.module.css";
+import { RegisterComputers } from "../components/RegisterComputers";
+import { canDo } from "../lib/access";
+import { getCurrentIdentity } from "../lib/auth";
 import { formatDate, formatShortDate, parseTimestamp } from "../lib/datetime";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { t, tn, useT } from "../i18n";
@@ -25,6 +28,11 @@ import { navWord } from "../i18n/navWords";
 // flagged via the JWT's ``sid`` claim and rendered as
 // non-revocable from the UI (the API still allows it, but
 // dropping yourself out of your own page is bad UX).
+//
+// Below them, the store's register computers (DineroBook Manager):
+// "Connect a computer" and the connected ones, for someone with
+// `register_connection.update` while a store is picked (owner,
+// 2026-12-16, moved here from the Register import page).
 
 export default function AccountSessions() {
   const queryClient = useQueryClient();
@@ -101,6 +109,8 @@ export default function AccountSessions() {
 
   const sessions = data.sessions;
   const otherCount = sessions.filter((s) => !s.is_current).length;
+  const showComputers = getCurrentIdentity()?.store_id != null
+    && canDo("register_connection.update");
 
   return (
     <PageShell>
@@ -150,6 +160,7 @@ export default function AccountSessions() {
         </Card>
       </Section>
 
+      {showComputers && <RegisterComputers />}
 
       <ConfirmDialog
         open={confirmingRevokeOthers}

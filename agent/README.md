@@ -7,8 +7,8 @@
 > how to move one over. DineroBook no longer makes a key by hand
 > (2026-12-11): a key comes only from connecting DineroBook Manager, so
 > the install steps below are kept for reference. A store running this
-> script keeps its key until it is revoked on **Register import →
-> Automatic uploads**.
+> script keeps its key until it is revoked on **Account → Devices →
+> Register computers** ("Revoke this computer").
 
 A tiny watcher that runs on the store's back-office PC, watches
 the folder where Gilbarco Passport writes its NAXML files, and
@@ -51,10 +51,9 @@ parsing improves.
 
 ## Day-to-day
 
-- Files upload within seconds of Passport writing them; the day
-  shows up under **Day close → Import from register → staged days**
-  and can be booked with one click once your department codes are
-  mapped (a one-time setup).
+- Files upload within seconds of Passport writing them; a day books
+  itself once the register's day rolls and your department codes are
+  mapped on the Departments page (a one-time setup).
 - `uploaded.txt` (next to the script) remembers what's been sent.
   Deleting it is safe — the server ignores duplicates.
 - Movement reports are stored as the register wrote them and shown

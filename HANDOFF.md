@@ -233,12 +233,14 @@ doubt, write it here rather than leaving it in chat.
    full month — 17,723 files), aggregates per (business day,
    register) with pay-at-pump grouped as one virtual register,
    and books days into DayClose behind a hard merchandise-code →
-   Department mapping gate. Two paths: manual upload (XML or ZIP)
-   on /pos-import, and the thin stdlib-only Windows site agent
-   (agent/ — install runbook in agent/README.md) pushing files to
-   a key-authenticated staging endpoint the moment Passport
-   writes them (keys sha256-stored, shown once; staged days book
-   with one click). Parse stays SERVER-side by design — fleet
+   Department mapping gate. Files reach it one way: a store
+   computer (DineroBook Manager, `desktop/windows/Processor/`;
+   the older stdlib-only agent in agent/) pushes each to a
+   key-authenticated staging endpoint the moment Passport writes
+   it, and a day books itself once the register's day rolls (a
+   late file re-books its day). The manual upload page
+   (/pos-import) was removed 2026-12-16; the computer is
+   connected on Account → Devices. Parse stays SERVER-side by design — fleet
    agents never need updates for parser work; raw gzipped XML is
    kept for re-parse. NAXML also covers Verifone Ruby/Commander
    exports (future format, same module). Fuel-grade data (FGM

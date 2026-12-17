@@ -84,3 +84,29 @@ export function devFileTypeLabel(row: Pick<DevFileRow, "kind" | "event_kind">): 
 export function devFileRawUrl(id: number, download = false): string {
   return `/api/v2/developer/files/${id}/raw${download ? "?download=1" : ""}`;
 }
+
+// ── Delete files (a range of booked days) ────────────────────
+// The preview reads only: the days that cannot be picked and, for a
+// range, what it holds. The delete is a superadmin's alone
+// (`can_delete`); the server re-checks every locked day.
+
+export type DevDeletePreview = components["schemas"]["DevDeletePreviewResponse"];
+export type DevDeleteResult = components["schemas"]["DevDeleteFilesResponse"];
+
+export function useDevDeletePreview(start: string, end: string, enabled = true) {
+  const qs = start && end
+    ? `?${new URLSearchParams({ start, end }).toString()}` : "";
+  return useQuery<DevDeletePreview>({
+    enabled,
+    queryKey: ["developer", "delete-preview", start, end],
+    queryFn: () => api<DevDeletePreview>(
+      `/api/v2/developer/files/delete-preview${qs}`,
+    ),
+  });
+}
+
+export function deleteDevFiles(start: string, end: string): Promise<DevDeleteResult> {
+  return api<DevDeleteResult>("/api/v2/developer/files/delete", {
+    method: "POST", json: { start, end },
+  });
+}

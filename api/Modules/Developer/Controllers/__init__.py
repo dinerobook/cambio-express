@@ -7,6 +7,13 @@ Mounts at ``/api/v2/developer/*`` (module docstring: who may call):
   GET  /developer/files/{id}/raw     the file itself, as plain text
                                      (``?download=1``: the exact
                                      bytes, as an attachment)
+  GET  /developer/files/delete-preview
+                                     what deleting a range of days
+                                     would remove, and the days that
+                                     cannot be picked (read only)
+  POST /developer/files/delete       delete the store's files of a
+                                     range of booked days (superadmin
+                                     only, audited)
 
 The raw route never answers as XML: a file from a register is
 untrusted input, and served as XML a browser would render (and
@@ -20,23 +27,29 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from sqlalchemy.orm import Session
 
+from api.Core.Audit import audit_operator, audit_superadmin
 from api.Core.Clock import parse_iso_day
 from api.Core.Database import get_db
 from api.Core.Pagination import PaginationParams
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import resolve_store_scope
 from api.Modules.Developer.Requests import (
+    DevDeleteFilesRequest, DevDeleteFilesResponse, DevDeletePreviewResponse,
     DevFileDetailResponse, DevFileListResponse,
 )
 from api.Modules.Developer.Services import (
-    DeveloperQueryError, file_detail, is_developer, list_files, raw_file,
-    safe_filename, store_name,
+    DeleteRangeError, DeveloperQueryError, delete_files, delete_locks,
+    delete_plan, file_detail, is_developer, list_files, raw_file,
+    safe_filename, store_name, superadmin_developer,
 )
 
 router = APIRouter(prefix="/developer", tags=["developer"])
 
 _REFUSED = (
     "Only a superadmin signed in as this store can open the Developer tab."
+)
+_REFUSED_DELETE = (
+    "Only a superadmin signed in as this store can delete its files."
 )
 
 
@@ -76,6 +89,95 @@ def list_files_route(
         raise HTTPException(status_code=422, detail=str(exc))
     return DevFileListResponse(
         **result, store_id=sid, store_name=store_name(db, sid),
+    )
+
+
+@router.get("/files/delete-preview", response_model=DevDeletePreviewResponse)
+def delete_preview_route(
+    start: str = Query("", max_length=10, description="YYYY-MM-DD"),
+    end: str = Query("", max_length=10, description="YYYY-MM-DD"),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> DevDeletePreviewResponse:
+    """Reads only. The days a delete may not touch (the open day and
+    every later one, and each business day not booked yet) and, for a
+    range, how many files it holds by kind and which of its days are
+    locked. ``can_delete`` says whether this login may delete."""
+    sid = _developer_store(db, claims)
+    locks = delete_locks(db, sid)
+    counts = {"journal": 0, "reports": 0, "failed": 0, "total": 0}
+    blocked: list[str] = []
+    if start and end:
+        try:
+            plan = delete_plan(
+                db, sid, parse_iso_day(start, field="start"),
+                parse_iso_day(end, field="end"),
+            )
+        except DeleteRangeError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        counts = {
+            "journal": plan.journal, "reports": plan.reports,
+            "failed": plan.failed, "total": plan.total,
+        }
+        blocked = [d.isoformat() for d in plan.blocked]
+    return DevDeletePreviewResponse(
+        can_delete=superadmin_developer(db, claims) is not None,
+        open_day=locks.open_day.isoformat(),
+        unbooked_dates=[d.isoformat() for d in locks.unbooked],
+        start=start if start and end else "",
+        end=end if start and end else "",
+        blocked_dates=blocked,
+        **counts,
+    )
+
+
+@router.post("/files/delete", response_model=DevDeleteFilesResponse)
+def delete_files_route(
+    body: DevDeleteFilesRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> DevDeleteFilesResponse:
+    """Delete every staged file of the store whose business date (or,
+    with none, the day it was received) is in ``[start, end]`` — the
+    rows and their XML, any kind. Booked data stays. 409 when the
+    range holds a day not booked yet or reaches the open day. Only a
+    superadmin signed in as the store; audited in the platform log and
+    the store's."""
+    sid = _developer_store(db, claims)
+    superadmin = superadmin_developer(db, claims)
+    if superadmin is None:
+        raise HTTPException(status_code=403, detail=_REFUSED_DELETE)
+    start = parse_iso_day(body.start, field="start")
+    end = parse_iso_day(body.end, field="end")
+    if start > end:
+        raise HTTPException(
+            status_code=422, detail="The start date is after the end date.",
+        )
+    try:
+        plan = delete_files(db, sid, start, end)
+    except DeleteRangeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    if plan.total:
+        what = (
+            f"{plan.total} register file(s) deleted for "
+            f"{start.isoformat()} to {end.isoformat()}: "
+            f"{plan.journal} journal, {plan.reports} report(s), "
+            f"{plan.failed} failed"
+        )
+        audit_operator(
+            db, claims, action="delete_register_files",
+            target_type="pos_journal_file",
+            target_id=f"{start.isoformat()}..{end.isoformat()}",
+            summary=what, store_id=sid,
+        )
+        audit_superadmin(
+            db, superadmin, action="delete_register_files",
+            target_type="store", target_id=str(sid), details=what,
+        )
+    db.commit()
+    return DevDeleteFilesResponse(
+        start=start.isoformat(), end=end.isoformat(), deleted=plan.total,
+        journal=plan.journal, reports=plan.reports, failed=plan.failed,
     )
 
 

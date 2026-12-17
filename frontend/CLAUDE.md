@@ -232,7 +232,9 @@ only while a superadmin is signed in AS the store
 shell): the register's files and their raw XML, for debugging. Its pages
 send anyone else home, and the server refuses its routes to everyone but
 an active superadmin on an impersonation token (`api/Modules/Developer`).
-Nothing in it writes, so it works on a read-only impersonation.
+It only reads, but one action: Files → "Delete files" deletes the
+store's files over a range of booked days (a superadmin only, never a
+day not booked yet or the open day; the server re-checks and audits).
 **A separate app inside DineroBook** (today only check cashing) is not
 a group in `NAV`: it has its own table (`CHECK_NAV`) and the top-bar
 "Back office | Check cashing" switch (`WorkspaceSwitch`) swaps the

@@ -75,7 +75,6 @@ const PurchaseInvoices = lazy(() => import("./routes/PurchaseInvoices"));
 const PurchaseInvoiceForm = lazy(
   () => import("./routes/PurchaseInvoiceForm"),
 );
-const PosImport = lazy(() => import("./routes/PosImport"));
 const ReturnChecks = lazy(() => import("./routes/ReturnChecks"));
 const ReturnCheckBatches = lazy(() => import("./routes/ReturnCheckBatches"));
 const ReturnCheckBatch = lazy(() => import("./routes/ReturnCheckBatch"));
@@ -301,7 +300,6 @@ export default function App() {
           {/* The old Day close page: its job is the daily book's now.
               Kept as a redirect for bookmarks and old links. */}
           <Route path="day-close"              element={<Navigate to="/store-book" replace />} />
-          <Route path="pos-import"             element={<Gate><PosImport /></Gate>} />
           {/* Reading a ticket is a reporting act — day_close.read,
               not the update right that books a day. */}
           <Route path="transactions"           element={<Gate><Transactions /></Gate>} />

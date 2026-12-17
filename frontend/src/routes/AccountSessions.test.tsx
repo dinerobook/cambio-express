@@ -8,11 +8,15 @@ import AccountSessions from "./AccountSessions";
 import type { ActiveSessionRow } from "../api/account";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
+import { setCurrentIdentity } from "../lib/auth";
+import { TEST_ADMIN } from "../test/setup";
 
 // Devices page (Account → Devices): every browser the person is signed
 // in on, on the kit <DataTable>. The current one is marked and has no
 // Sign out; any other signs out on click, and a refusal says so.
-// "Sign out everywhere else" asks first.
+// "Sign out everywhere else" asks first. Below, the store's register
+// computers: Connect a computer (a code to type or scan) and the
+// connected ones, each revocable after a question.
 
 let state: {
   data?: { sessions: ActiveSessionRow[] };
@@ -21,6 +25,25 @@ let state: {
 const refetch = vi.fn();
 const revokeSession = vi.fn();
 const revokeOtherSessions = vi.fn();
+
+let keys: Array<{
+  id: number; label: string; created_at: string;
+  last_used_at: string | null; revoked: boolean;
+}>;
+const createAgentPairing = vi.fn();
+const revokeAgentKey = vi.fn();
+
+vi.mock("../api/posimport", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../api/posimport")>();
+  return {
+    ...real,
+    useAgentKeys: () => ({
+      data: { keys }, isLoading: false, isError: false, refetch: vi.fn(),
+    }),
+    createAgentPairing: () => createAgentPairing(),
+    revokeAgentKey: (id: number) => revokeAgentKey(id),
+  };
+});
 
 vi.mock("../api/account", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/account")>();
@@ -63,6 +86,19 @@ describe("AccountSessions", () => {
     refetch.mockReset();
     revokeSession.mockReset();
     revokeOtherSessions.mockReset();
+    createAgentPairing.mockReset();
+    revokeAgentKey.mockReset();
+    setCurrentIdentity(TEST_ADMIN);
+    keys = [
+      {
+        id: 4, label: "Back office PC", created_at: "2026-12-01T15:00:00",
+        last_used_at: "2026-12-15T20:30:00", revoked: false,
+      },
+      {
+        id: 3, label: "", created_at: "2026-11-01T15:00:00",
+        last_used_at: null, revoked: true,
+      },
+    ];
     state = {
       data: {
         sessions: [
@@ -79,7 +115,8 @@ describe("AccountSessions", () => {
 
   it("lists each device on the shared table, the current one marked", () => {
     renderPage();
-    expect(screen.getAllByRole("columnheader").map((h) => h.textContent))
+    const [devices] = screen.getAllByRole("table");
+    expect(within(devices).getAllByRole("columnheader").map((h) => h.textContent))
       .toEqual(["Device", "Last activity", "Signed in", "IP", ""]);
     const here = screen.getByText("This device").closest("tr")!;
     expect(within(here).getByText("Chrome on macOS")).toBeInTheDocument();
@@ -123,5 +160,57 @@ describe("AccountSessions", () => {
     expect(screen.getByText(/Couldn't load sessions/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /retry/i }));
     expect(refetch).toHaveBeenCalled();
+  });
+
+  it("connects a store computer with a code to type or scan", async () => {
+    createAgentPairing.mockResolvedValue({
+      code: "ABCD-EFGH", expires_at: "2026-12-16T20:10:00", minutes: 10,
+    });
+    renderPage();
+    expect(screen.getByRole("heading", { name: "Register computers" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Connect a computer" }));
+    expect(createAgentPairing).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("ABCD-EFGH")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Barcode for connect code ABCD-EFGH" }))
+      .toBeInTheDocument();
+    expect(screen.getByText(
+      "Type or scan this code in DineroBook Manager on the store computer.",
+    )).toBeInTheDocument();
+    expect(screen.getByText(/This code works once, until/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Make a new code" })).toBeInTheDocument();
+  });
+
+  it("lists the connected computers and revokes one after asking", async () => {
+    revokeAgentKey.mockResolvedValue({ keys: [] });
+    renderPage();
+    const pc = screen.getByText("Back office PC").closest("tr")!;
+    expect(within(pc).getByText("Active")).toBeInTheDocument();
+    const old = screen.getByText("No name").closest("tr")!;
+    expect(within(old).getByText("Never")).toBeInTheDocument();
+    expect(within(old).getByText("Revoked")).toBeInTheDocument();
+    expect(within(old).queryByRole("button")).not.toBeInTheDocument();
+
+    await userEvent.click(within(pc).getByRole("button", { name: "Revoke this computer" }));
+    expect(revokeAgentKey).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent('"Back office PC" stops sending');
+    await userEvent.click(within(dialog).getByRole("button", { name: "Revoke this computer" }));
+    await waitFor(() => expect(revokeAgentKey).toHaveBeenCalledWith(4));
+    expect(await screen.findByText("Computer revoked.")).toBeInTheDocument();
+  });
+
+  it("hides the computers from someone without the box", () => {
+    setCurrentIdentity({
+      ...TEST_ADMIN, role: "employee", permissions: ["day_close.read"],
+    });
+    renderPage();
+    expect(screen.queryByText("Register computers")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Connect a computer" })).not.toBeInTheDocument();
+  });
+
+  it("hides the computers when no store is picked", () => {
+    setCurrentIdentity({ ...TEST_ADMIN, role: "superadmin", store_id: null });
+    renderPage();
+    expect(screen.queryByText("Register computers")).not.toBeInTheDocument();
   });
 });
