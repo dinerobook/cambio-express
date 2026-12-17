@@ -193,6 +193,7 @@ Library-owned, not renamed: `alembic_version`, `casbin_rule`.
 | `retail_store_daily_entry_original` | `StoreDailyEntryOriginal` | `StoreBook` | store | `retail_store_daily_entry.id` | — |
 | `retail_store_daily_line_value` | `StoreDailyLineValue` | `StoreBook` | store | `retail_store_book_line.id`, `retail_store_daily_entry.id` | — |
 | `retail_store_payment_type` | `StorePaymentType` | `StoreBook` | store | `tenancy_store.id`, `tenancy_user.id` | — |
+| `retail_store_register_book_start` | `StoreRegisterBookStart` | `StoreBook` | store | `tenancy_store.id` | — |
 | `retail_vendor` | `Vendor` | `Catalog` | store | `tenancy_store.id` | — |
 
 ## `notify_`

@@ -74,6 +74,7 @@ const REGISTER = {
   period_start: "2026-09-15T04:59:45", period_end: "2026-09-16T04:59:18",
   received_at: "2026-09-16T05:01:00", unmapped: [], unplaced: [],
   department_split: {}, period_count: 1,
+  sales_check: null, card_brands: [], chevron_rewards_cents: 0,
   lines: [
     "lottery_sales", "lotto_sales", "money_order", "money_order_fee",
     "check_fees", "cards", "fuel_amount",
@@ -678,5 +679,72 @@ describe("Store daily book: lines worked out by the chart of accounts", () => {
     expect(screen.getByText("Not in the cash count")).toBeInTheDocument();
     // Sales counts Lottery only: the subtotal is out of the total.
     expect(screen.getAllByText("$2,713.00").length).toBeGreaterThan(0);
+  });
+});
+
+
+describe("Store daily book: what the day's transactions say", () => {
+  const BRANDS = {
+    line: "cards", total_cents: 18_000, register_cents: 55_000,
+    difference_cents: -37_000,
+    rows: [
+      { group: "visa", name: "Visa", amount_cents: 10_000, count: 1 },
+      { group: "debit", name: "Debit", amount_cents: 2_000, count: 3 },
+      { group: "fleet", name: "WEX", amount_cents: 6_000, count: 2 },
+    ],
+  };
+
+  it("opens Cards into its brands, read only, with the difference", async () => {
+    fetchDay.mockResolvedValue(sheet({
+      values: FROM_REGISTER, originals: FROM_REGISTER,
+      register_day: { ...REGISTER, card_brands: [BRANDS] },
+    }));
+    const user = userEvent.setup();
+    renderPage();
+    const toggle = await screen.findByText("Show card brands");
+    await user.click(toggle);
+    expect(screen.getByText("Hide card brands")).toBeInTheDocument();
+    expect(screen.getByText("Visa · 1 payment")).toBeInTheDocument();
+    expect(screen.getByText("Debit · 3 payments")).toBeInTheDocument();
+    expect(screen.getByText("Fleet: WEX · 2 payments")).toBeInTheDocument();
+    expect(screen.getByText("Total of the brands")).toBeInTheDocument();
+    expect(screen.getByText("Difference from the register ($550.00)")).toBeInTheDocument();
+    expect(screen.getByText("-$370.00")).toBeInTheDocument();
+    // The box keeps the register's figure.
+    expect((screen.getByLabelText("Cards") as HTMLInputElement).value).toMatch(/^550/);
+  });
+
+  it("has no brand list or Chevron line without them", async () => {
+    fetchDay.mockResolvedValue(TAKEN);
+    renderPage();
+    await screen.findByLabelText("Cards");
+    expect(screen.queryByText("Show card brands")).not.toBeInTheDocument();
+    expect(screen.queryByText("Chevron Rewards (owed back)")).not.toBeInTheDocument();
+  });
+
+  it("shows Chevron Rewards owed back, in no total", async () => {
+    fetchDay.mockResolvedValue(sheet({
+      register_day: { ...REGISTER, chevron_rewards_cents: 1_234 },
+    }));
+    renderPage();
+    expect(await screen.findByText("Chevron Rewards (owed back)")).toBeInTheDocument();
+    expect(screen.getByText("$12.34")).toBeInTheDocument();
+    expect(screen.getByText(/^Not in the total\. The Chevron Rewards/)).toBeInTheDocument();
+  });
+
+  it("says whether the transactions add up to the register's sales", async () => {
+    fetchDay.mockResolvedValue(sheet({
+      register_day: {
+        ...REGISTER,
+        sales_check: {
+          entry_date: DAY, transactions_cents: 1_699_000, register_cents: 1_700_000,
+        },
+      },
+    }));
+    renderPage();
+    expect(await screen.findByText(
+      "Transactions $16,990.00 · Daily book $17,000.00 · difference $10.00",
+    )).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Different from the register." })).toBeInTheDocument();
   });
 });

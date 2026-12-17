@@ -19,6 +19,7 @@ _MIGRATION = _VERSIONS / "f2b8d4e6a1c7_add_store_daily_entry.py"
 _LATER = (
     _VERSIONS / "a4c9e2f7b3d1_add_store_daily_fee_lines.py",
     _VERSIONS / "e7a2c9d4b6f1_daily_book_register_lines.py",
+    _VERSIONS / "f2b8d4a6c9e1_daily_book_register_extras.py",
 )
 # The revision that retired lines (2026-12-10): their columns stay in
 # the table, emptied, and the model no longer maps them.

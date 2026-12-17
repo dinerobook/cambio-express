@@ -12,9 +12,15 @@ import {
 import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 import { PageCrumbs } from "../components/PageCrumbs";
+import styles from "./StoreBookMonth.module.css";
 
 // /app/store-book — the month calendar. One cell per day with its
 // sales total and lock state; click through to the day sheet.
+//
+// With the register Daily book on, a day whose transactions and
+// register day close both exist gets a separate ✓ / ✗ beside its
+// number (owner, 2026-12-16, S4): do the day's transactions add up to
+// the register's sales? The over / short pill stays as it is.
 
 export default function StoreBookMonth() {
   const t = useT();
@@ -41,6 +47,24 @@ export default function StoreBookMonth() {
   const byDate = new Map(
     (data?.rows ?? []).map((r) => [r.entry_date, r]),
   );
+  const checks = new Map(
+    (data?.sales_checks ?? []).map((c) => [c.entry_date, c]),
+  );
+
+  function checkFor(iso: string) {
+    const c = checks.get(iso);
+    if (!c) return undefined;
+    const ok = c.transactions_cents === c.register_cents;
+    return {
+      ok,
+      word: ok ? t("sbMonth.check.match") : t("sbMonth.check.differs"),
+      detail: t("sbMonth.check.detail", {
+        transactions: fmtMoney2(c.transactions_cents / 100),
+        book: fmtMoney2(c.register_cents / 100),
+        difference: fmtMoney2(Math.abs(c.transactions_cents - c.register_cents) / 100),
+      }),
+    };
+  }
 
   return (
     <PageShell>
@@ -100,19 +124,30 @@ export default function StoreBookMonth() {
             month={month}
             today={todayIso()}
             hrefFor={(iso) => `/store-book/day?date=${iso}`}
-            ariaLabelFor={(iso) => t("sbMonth.openDay", { date: iso })}
+            ariaLabelFor={(iso) => {
+              // The link's name replaces its content for a screen
+              // reader, so the day's mark is said in it too.
+              const open = t("sbMonth.openDay", { date: iso });
+              const check = checkFor(iso);
+              return check ? `${open}. ${check.word}: ${check.detail}` : open;
+            }}
             dayFor={(iso) => {
               const row = byDate.get(iso);
-              if (!row) return undefined;
+              const check = checkFor(iso);
+              if (!row) return check ? { check } : undefined;
               return {
                 hasData: true,
                 locked: row.is_locked,
                 primary: fmtMoney2(row.sales_cents / 100),
                 variance: row.over_short_cents / 100,
                 varianceTitle: t("sbMonth.overShortTitle"),
+                check,
               };
             }}
           />
+          {checks.size > 0 && (
+            <p className={styles.checkNote}>{t("sbMonth.check.note")}</p>
+          )}
         </Card>
       )}
 

@@ -113,6 +113,22 @@
 
 .plainSummary::-webkit-details-marker { display: none; }
 
+/* `prominent`: a big, plain target for a figure read every day. */
+.prominentSummary {
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--db-border);
+  background: var(--db-surface-2);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.prominentSummary:hover {
+  border-color: var(--db-accent);
+}
+
 .plainSummary:hover {
   color: var(--db-text);
 }

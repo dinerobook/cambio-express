@@ -36,6 +36,7 @@ from api.Modules.PosImport.Services.transactions import (
 )
 from api.Modules.StoreBook.Requests import (
     StoreBookAccountsResponse, StoreBookAccountsUpdateRequest,
+    StoreBookCardBrand, StoreBookCardBrandList, StoreBookSalesCheck,
     StoreBookLineCreateRequest, StoreBookLineRow, StoreBookLineUpdateRequest,
     StoreBookDayResponse, StoreBookLockRequest, StoreBookMonthResponse,
     StoreBookMonthRow, StoreBookRegisterDay, StoreBookRegisterItem,
@@ -55,9 +56,14 @@ from api.Modules.StoreBook.Services.lines import (
     LineNotFound, add_line, delete_line, layout_for, lines_overview,
     own_values, update_line,
 )
+from api.Modules.StoreBook.Services.day_transactions import (
+    card_brands, chevron_rewards_cents, sales_checks,
+)
 from api.Modules.StoreBook.Services.register_day import (
-    RegisterDayNotReady, RegisterItem, is_pending, pull_register_day,
-    register_day, register_day_enabled, register_lines,
+    RegisterDayBeforeStart, RegisterDayNotReady, RegisterItem,
+    before_register_start, is_pending, pull_register_day, register_day,
+    register_day_enabled, register_day_open, register_from_date,
+    register_lines,
 )
 
 router = APIRouter(prefix="/storebook", tags=["storebook"])
@@ -73,13 +79,53 @@ def _register_items(items: list[RegisterItem]) -> list[StoreBookRegisterItem]:
     ]
 
 
+def _sales_check(
+    db: Session, store_id: int, day: date,
+) -> StoreBookSalesCheck | None:
+    found = sales_checks(db, store_id, day, day).get(day)
+    if found is None:
+        return None
+    return StoreBookSalesCheck(
+        entry_date=day.isoformat(), transactions_cents=found[0],
+        register_cents=found[1],
+    )
+
+
+def _card_brands(
+    db: Session, store_id: int, day: date, register_values: dict[str, int] | None,
+) -> list[StoreBookCardBrandList]:
+    out: list[StoreBookCardBrandList] = []
+    for brands in card_brands(db, store_id, day):
+        register = (
+            register_values.get(brands.line)
+            if register_values is not None else None
+        )
+        out.append(StoreBookCardBrandList(
+            line=brands.line,  # type: ignore[arg-type]
+            rows=[
+                StoreBookCardBrand(
+                    group=r.group,  # type: ignore[arg-type]
+                    name=r.name, amount_cents=r.amount_cents, count=r.count,
+                )
+                for r in brands.rows
+            ],
+            total_cents=brands.total_cents,
+            register_cents=register,
+            difference_cents=(
+                brands.total_cents - register if register is not None else None
+            ),
+        ))
+    return out
+
+
 def _register_payload(
     db: Session, entry: StoreDailyEntry,
 ) -> StoreBookRegisterDay | None:
     """The register's day close beside the sheet, or None for a store
-    without the register feed. Reads only."""
+    without the register feed and for a day before it was switched on
+    (P16 part 2). Reads only."""
     store_id = int(entry.store_id)
-    if not register_day_enabled(db, store_id):
+    if not register_day_open(db, store_id, entry.entry_date):
         return None
     figures = register_day(db, store_id, entry.entry_date)
     zone = store_timezone(db, store_id)
@@ -98,6 +144,14 @@ def _register_payload(
         lines=register_lines(db, store_id),
         department_split=figures.department_split,
         period_count=figures.period_count,
+        sales_check=_sales_check(db, store_id, entry.entry_date),
+        card_brands=_card_brands(
+            db, store_id, entry.entry_date,
+            figures.values if figures.ready else None,
+        ),
+        chevron_rewards_cents=chevron_rewards_cents(
+            db, store_id, entry.entry_date,
+        ),
     )
 
 
@@ -126,7 +180,12 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
             key: float(getattr(entry, key, 0) or 0)
             for key in COUNT_FIELDS
         },
-        originals=originals_for(entry),
+        # A day before the register Daily book was switched on shows no
+        # register figure (P16 part 2), whatever an earlier pull left.
+        originals=(
+            {} if before_register_start(db, store_id, entry.entry_date)
+            else originals_for(entry)
+        ),
         totals=StoreBookTotals(
             sales_cents=totals["sales"],
             tenders_cents=totals["tenders"],
@@ -190,6 +249,10 @@ def storebook_month_route(
     return StoreBookMonthResponse(
         year=year, month=month,
         rows=[StoreBookMonthRow(**r) for r in rows],
+        sales_checks=_month_checks(
+            db, store_id, date(year, month, 1),
+            date(year, month, monthrange(year, month)[1]),
+        ),
         total_sales_cents=sum(r["sales_cents"] for r in rows),
         total_fuel_gallons=round(
             sum(float(e.fuel_gallons or 0) for e in entries), 3,
@@ -198,6 +261,27 @@ def storebook_month_route(
             int(e.fuel_amount_cents or 0) for e in entries
         ),
     )
+
+
+def _month_checks(
+    db: Session, store_id: int, start: date, end: date,
+) -> list[StoreBookSalesCheck]:
+    """S4: the days of the month whose transactions and register day
+    close both exist, from the day the register Daily book was switched
+    on; none for a store without it."""
+    if not register_day_enabled(db, store_id):
+        return []
+    since = register_from_date(db, store_id)
+    return [
+        StoreBookSalesCheck(
+            entry_date=day.isoformat(), transactions_cents=mine,
+            register_cents=theirs,
+        )
+        for day, (mine, theirs) in sorted(
+            sales_checks(db, store_id, start, end).items(),
+        )
+        if since is None or day >= since
+    ]
 
 
 def _require_register_feed(db: Session, store_id: int) -> None:
@@ -475,6 +559,13 @@ def storebook_restore_route(
     require_permission(claims, "day_close", "update")
     store_id = resolve_store_scope(claims)
     entry = get_or_create_entry(db, store_id, parse_iso_day(day, field="day"))
+    if before_register_start(db, store_id, entry.entry_date):
+        # "Use" is not offered before the switch (P16 part 2).
+        raise HTTPException(
+            status_code=409,
+            detail="This day is before the register Daily book was "
+            "switched on, so it stays as it was.",
+        )
     try:
         restore_original(db, entry, body.field_key)
     except DayLockedError as exc:
@@ -511,7 +602,7 @@ def storebook_register_route(
     entry = get_or_create_entry(db, store_id, parse_iso_day(day, field="day"))
     try:
         pull_register_day(db, entry)
-    except (DayLockedError, RegisterDayNotReady) as exc:
+    except (DayLockedError, RegisterDayNotReady, RegisterDayBeforeStart) as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     audit_operator(
         db, claims, target_type="store_daily_entry", action="update",

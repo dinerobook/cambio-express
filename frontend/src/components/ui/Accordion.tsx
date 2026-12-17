@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Card } from "./Card";
 import { Caret } from "./Caret";
@@ -60,19 +60,34 @@ export function Accordion({
  *  `<details>` / `<summary>` and the same caret on the left as
  *  `<Accordion>` and an opening table row (UI-STANDARDS §5
  *  "Open and close"). For advanced or rarely used controls only:
- *  adding a thing opens a popup (invariant 25), never a disclosure. */
+ *  adding a thing opens a popup (invariant 25), never a disclosure.
+ *
+ *  `prominent`: a figure a person reads every day sits behind it (the
+ *  Daily book's card brands), so the line is a full-size target
+ *  (44 px, normal text, a border) instead of a muted one, and
+ *  `summaryOpen` says what a click does now that it is open ("Hide
+ *  card brands"). The caret still leads. */
 export function Disclosure({
-  summary, children, defaultOpen = false,
+  summary, summaryOpen, children, defaultOpen = false, prominent = false,
 }: {
   summary: ReactNode;
+  summaryOpen?: ReactNode;
   children: ReactNode;
   defaultOpen?: boolean;
+  prominent?: boolean;
 }) {
+  const [isOpen, setOpen] = useState(defaultOpen);
   return (
-    <details className={styles.details} open={defaultOpen || undefined}>
-      <summary className={styles.plainSummary}>
+    <details
+      className={styles.details}
+      open={defaultOpen || undefined}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary
+        className={`${styles.plainSummary} ${prominent ? styles.prominentSummary : ""}`}
+      >
         <span className={styles.caret}><Caret /></span>
-        <span>{summary}</span>
+        <span>{isOpen && summaryOpen != null ? summaryOpen : summary}</span>
       </summary>
       <div className={styles.plainBody}>{children}</div>
     </details>

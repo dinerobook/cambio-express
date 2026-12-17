@@ -86,7 +86,7 @@ def test_a_store_that_adds_nothing_has_the_registers_lines():
         # The setup page names every line, the ones that are off too.
         everything = layout_for(db.session, sid, include_hidden=True)
         assert [c["column"] for c in everything] == ["sales", "tenders"]
-        assert len(_keys(everything, "sales") + _keys(everything, "tenders")) == 16
+        assert len(_keys(everything, "sales") + _keys(everything, "tenders")) == 18
 
 
 def test_an_added_line_sits_at_the_end_of_its_column():
@@ -571,7 +571,9 @@ def test_the_chart_of_accounts_lists_the_stores_lines(client, test_store_id):
         "key": key, "name": "EBT", "section": "store_lines",
         "column": "tenders", "custom": True, "hidden": False, "in_use": False,
         "always_on": False, "in_total": True, "type_key": None,
-        "type_payout": False, "code": "EBT", "category": "tender",
+        # EBT is a built-in line's code (P9): the store's own takes
+        # the next free one.
+        "type_payout": False, "code": "EBT_2", "category": "tender",
         "source": "entry", "formula": None, "carry_from": None,
         "used_by": None,
     }

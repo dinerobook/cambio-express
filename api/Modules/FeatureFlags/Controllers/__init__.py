@@ -95,10 +95,21 @@ def upsert_override_route(
         o.enabled = body.enabled
         o.updated_at = utc_now()
         o.updated_by = user.id
+    details = f"enabled={body.enabled}"
+    from api.Modules.StoreBook.Services.register_day import (
+        REGISTER_DAY_FLAG, record_register_start,
+    )
+    if key == REGISTER_DAY_FLAG and body.enabled:
+        # Days before this store day stay as they were (owner,
+        # 2026-12-16, P16 part 2); switching off and on keeps the first.
+        from api.Core.Clock import store_local_today
+        today = store_local_today(db, store_id)
+        if record_register_start(db, store_id, today, user_id=user.id):
+            details += f", register daily book from {today.isoformat()}"
     audit_superadmin(
         db, user, action="set_feature_override", target_type="feature_flag",
         target_id=f"{key}:{store_id}",
-        details=f"enabled={body.enabled}",
+        details=details,
     )
     db.commit()
     # A flag may open or close a module: the Admin follows at once.

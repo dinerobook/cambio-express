@@ -78,6 +78,14 @@ The rules, checked to the cent on three real days (5-7 Dec 2025):
   discounts had a figure on the three days checked.
 * **A line the store switched off** (``lines.off_lines``) is never
   filled.
+* **EBT and Loyalty rewards** (owner, 2026-12-16, P9 / P7) take the
+  numbers the store placed there, like Cards; each is a register line
+  only once a number is placed on it.
+* **Days before the switch** (owner, 2026-12-16, P16 part 2): a day
+  before the store day the flag was first switched on
+  (``StoreRegisterBookStart``) is treated as a store without the feed:
+  no register figure, no red, no Use, never pulled
+  (``register_day_open``).
 """
 from __future__ import annotations
 
@@ -104,7 +112,9 @@ from api.Modules.PosImport.Services.movement_ingest import (
     day_report_rows,
     msm_roles,
 )
-from api.Modules.StoreBook.Models import StoreDailyEntry
+from api.Modules.StoreBook.Models import (
+    StoreDailyEntry, StoreRegisterBookStart,
+)
 from api.Modules.StoreBook.Services import (
     DayLockedError, StoreBookError, apply_import, is_locked, originals_for,
 )
@@ -116,7 +126,7 @@ from api.Modules.StoreBook.Services.accounts import (
 )
 from api.Modules.StoreBook.Services.lines import off_lines
 from api.Modules.StoreBook.Services.payment_types import (
-    CARD, place_of, saved_places,
+    PLACE_LINES, place_of, placed_lines, saved_places,
 )
 
 REGISTER_DAY_FLAG = "register_day_book"
@@ -144,6 +154,11 @@ REGISTER_EXTRAS: dict[str, tuple[str, str, str | None]] = {
 
 class RegisterDayNotReady(StoreBookError):
     """The register's figures for the day cannot be used (yet)."""
+
+
+class RegisterDayBeforeStart(StoreBookError):
+    """The day is before the register Daily book was switched on for
+    the store: it stays as it was."""
 
 
 @dataclass
@@ -185,6 +200,51 @@ class RegisterDay:
 
 def register_day_enabled(db: Session, store_id: int) -> bool:
     return opt_in_flag_enabled(db, store_id, REGISTER_DAY_FLAG)
+
+
+def register_from_date(db: Session, store_id: int) -> date | None:
+    """The store day the register Daily book was first switched on;
+    None = no limit (no recorded switch)."""
+    day: date | None = (
+        db.query(StoreRegisterBookStart.from_date)
+        .filter(StoreRegisterBookStart.store_id == store_id)
+        .scalar()
+    )
+    return day
+
+
+def before_register_start(db: Session, store_id: int, day: date) -> bool:
+    """True for a day before the register Daily book was switched on
+    for the store (P16 part 2): it stays as it was."""
+    start = register_from_date(db, store_id)
+    return start is not None and day < start
+
+
+def register_day_open(db: Session, store_id: int, day: date) -> bool:
+    """Whether the register's day close takes part in this day: the
+    feed is on for the store and the day is not before it was switched
+    on. Everything that shows, compares or pulls register figures for
+    a day asks this."""
+    return (
+        register_day_enabled(db, store_id)
+        and not before_register_start(db, store_id, day)
+    )
+
+
+def record_register_start(
+    db: Session, store_id: int, day: date, *, user_id: int | None,
+) -> bool:
+    """Note ``day`` (the store's today) as the day the register Daily
+    book was switched on, when no date is held yet: switching it off
+    and on again keeps the first. True when a row was written. The
+    caller commits (the superadmin's switch, audited there)."""
+    if register_from_date(db, store_id) is not None:
+        return False
+    db.add(StoreRegisterBookStart(
+        store_id=store_id, from_date=day, created_by=user_id,
+    ))
+    db.flush()
+    return True
 
 
 def _departments_by_number(
@@ -277,8 +337,8 @@ def register_lines(db: Session, store_id: int) -> list[str]:
     departments = _departments_by_number(db, store_id)
     targets = list(targets_for(db, store_id, departments.values()).values())
     lines = {
-        "sales_tax", "cards", "gas_pos_cards", "paid_out_purchases",
-        *REGISTER_EXTRAS,
+        "sales_tax", "gas_pos_cards", "paid_out_purchases",
+        *REGISTER_EXTRAS, *placed_lines(saved_places(db, store_id)),
     }
     if splits_by_tax_report(targets):
         lines |= {TAXABLE_LINE, NON_TAXABLE_LINE}
@@ -471,10 +531,14 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     # been put on one of these lines too.
     values["paid_out_purchases"] = values.get("paid_out_purchases", 0) - payouts
     places = saved_places(db, store_id)
-    values["cards"] = values.get("cards", 0) + sum(
-        cents for code, cents in payments.items()
-        if place_of(code, places) == CARD
-    )
+    # Cards, EBT, Loyalty rewards: the numbers placed on each. Cards is
+    # always the register's; the other two once a number is on them.
+    for line in placed_lines(places):
+        values[line] = values.get(line, 0)
+    for code, cents in payments.items():
+        line = PLACE_LINES.get(place_of(code, places) or "")
+        if line is not None:
+            values[line] = values.get(line, 0) + cents
     if outside is not None:
         values["gas_pos_cards"] = values.get("gas_pos_cards", 0) + outside
     for code in sorted(payments, key=lambda c: (len(c), c)):
@@ -542,6 +606,11 @@ def pull_register_day(db: Session, entry: StoreDailyEntry) -> RegisterDay:
         raise DayLockedError(
             "This day is locked. Unlock it before making changes.",
         )
+    if before_register_start(db, int(entry.store_id), entry.entry_date):
+        raise RegisterDayBeforeStart(
+            "This day is before the register Daily book was switched on, "
+            "so it stays as it was.",
+        )
     figures = register_day(db, int(entry.store_id), entry.entry_date)
     if not figures.ready:
         raise RegisterDayNotReady(
@@ -558,7 +627,9 @@ __all__ = [
     "PROBLEM_DEPARTMENTS",
     "PROBLEM_TAX_SPLIT", "PROBLEM_WAITING", "REGISTER_DAY_FLAG",
     "REGISTER_EXTRAS",
-    "RegisterDay", "RegisterDayNotReady", "RegisterItem", "TYPE_LINES",
-    "is_pending", "pull_register_day", "register_day",
-    "register_day_enabled",
+    "RegisterDay", "RegisterDayBeforeStart", "RegisterDayNotReady",
+    "RegisterItem", "TYPE_LINES",
+    "before_register_start", "is_pending", "pull_register_day",
+    "record_register_start", "register_day", "register_day_enabled",
+    "register_day_open", "register_from_date",
 ]

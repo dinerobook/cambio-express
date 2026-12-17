@@ -24715,6 +24715,104 @@
         "title": "StoreBookAccountsUpdateRequest",
         "type": "object"
       },
+      "StoreBookCardBrand": {
+        "additionalProperties": false,
+        "description": "One card brand on one Daily book line: what the day's counted\ntransactions took on it. `name` is \"\" for `unknown` (no brand\nsent); a brand the app does not know is `other`, named as the\nregister sent it.",
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "group": {
+            "enum": [
+              "visa",
+              "mastercard",
+              "discover",
+              "amex",
+              "debit",
+              "fleet",
+              "ebt",
+              "gift",
+              "other",
+              "unknown"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "group",
+          "name",
+          "amount_cents",
+          "count"
+        ],
+        "title": "StoreBookCardBrand",
+        "type": "object"
+      },
+      "StoreBookCardBrandList": {
+        "additionalProperties": false,
+        "description": "A card line (Cards, Gas POS cards) by brand, read-only (P5).\n`register_cents` is the register's figure for the line (null when\nthe day close is not ready); `difference_cents` = the brands' total\nless it (null with no register figure).",
+        "properties": {
+          "difference_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference Cents"
+          },
+          "line": {
+            "enum": [
+              "cards",
+              "gas_pos_cards"
+            ],
+            "title": "Line",
+            "type": "string"
+          },
+          "register_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Register Cents"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/StoreBookCardBrand"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total_cents": {
+            "title": "Total Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "line",
+          "rows",
+          "total_cents",
+          "register_cents",
+          "difference_cents"
+        ],
+        "title": "StoreBookCardBrandList",
+        "type": "object"
+      },
       "StoreBookColumnSpec": {
         "additionalProperties": false,
         "properties": {
@@ -25313,6 +25411,13 @@
             "title": "Rows",
             "type": "array"
           },
+          "sales_checks": {
+            "items": {
+              "$ref": "#/components/schemas/StoreBookSalesCheck"
+            },
+            "title": "Sales Checks",
+            "type": "array"
+          },
           "total_fuel_cents": {
             "title": "Total Fuel Cents",
             "type": "integer"
@@ -25334,6 +25439,7 @@
           "year",
           "month",
           "rows",
+          "sales_checks",
           "total_sales_cents",
           "total_fuel_gallons",
           "total_fuel_cents"
@@ -25421,7 +25527,9 @@
                   "cash",
                   "card",
                   "pump",
-                  "none"
+                  "none",
+                  "ebt",
+                  "loyalty"
                 ],
                 "type": "string"
               },
@@ -25462,7 +25570,9 @@
               "cash",
               "card",
               "pump",
-              "none"
+              "none",
+              "ebt",
+              "loyalty"
             ],
             "title": "Place",
             "type": "string"
@@ -25479,6 +25589,17 @@
         "additionalProperties": false,
         "description": "The register's day close for this day, for a store that has\nthe register feed switched on.\n\n`pending` means the register holds figures this sheet has not\ntaken yet; the page takes them (POST \u2026/register) when the person\nmay edit and the day is open. Times are naive UTC like every API\ntimestamp; `period_*` are the register's own clock read in the\nstore's zone.",
         "properties": {
+          "card_brands": {
+            "items": {
+              "$ref": "#/components/schemas/StoreBookCardBrandList"
+            },
+            "title": "Card Brands",
+            "type": "array"
+          },
+          "chevron_rewards_cents": {
+            "title": "Chevron Rewards Cents",
+            "type": "integer"
+          },
           "department_split": {
             "additionalProperties": {
               "type": "integer"
@@ -25546,6 +25667,16 @@
             ],
             "title": "Received At"
           },
+          "sales_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreBookSalesCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "unmapped": {
             "items": {
               "$ref": "#/components/schemas/StoreBookRegisterItem"
@@ -25573,7 +25704,10 @@
           "unplaced",
           "lines",
           "department_split",
-          "period_count"
+          "period_count",
+          "sales_check",
+          "card_brands",
+          "chevron_rewards_cents"
         ],
         "title": "StoreBookRegisterDay",
         "type": "object"
@@ -25627,6 +25761,31 @@
           "field_key"
         ],
         "title": "StoreBookRestoreRequest",
+        "type": "object"
+      },
+      "StoreBookSalesCheck": {
+        "additionalProperties": false,
+        "description": "One day's sales two ways (owner, 2026-12-16, S4): the pre-tax\nsales of the day's transactions that count toward sales, and the\nregister day close's own sales figure for the same date. Sent only\nwhen both exist.",
+        "properties": {
+          "entry_date": {
+            "title": "Entry Date",
+            "type": "string"
+          },
+          "register_cents": {
+            "title": "Register Cents",
+            "type": "integer"
+          },
+          "transactions_cents": {
+            "title": "Transactions Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entry_date",
+          "transactions_cents",
+          "register_cents"
+        ],
+        "title": "StoreBookSalesCheck",
         "type": "object"
       },
       "StoreBookSectionSpec": {

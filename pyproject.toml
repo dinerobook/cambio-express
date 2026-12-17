@@ -211,6 +211,9 @@ files = [
     "api/Modules/PosImport/Services/movement.py",
     "api/Modules/PosImport/Services/pairing.py",
     "api/Modules/PosImport/Services/reporting_date.py",
+    # ── api/Modules/StoreBook ────────────────────────────────
+    # The day's transactions beside the day close (S4, P5, P8).
+    "api/Modules/StoreBook/Services/day_transactions.py",
     # ── api/Modules/Reports ──────────────────────────────────
     "api/Modules/Reports/Repositories/transfers.py",
     "api/Modules/Reports/Requests/common.py",
