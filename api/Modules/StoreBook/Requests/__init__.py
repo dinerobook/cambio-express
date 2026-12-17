@@ -69,6 +69,48 @@ class StoreBookRegisterItem(BaseModel):
     amount_cents: int
 
 
+class StoreBookSalesCheck(BaseModel):
+    """One day's sales two ways (owner, 2026-12-16, S4): the pre-tax
+    sales of the day's transactions that count toward sales, and the
+    register day close's own sales figure for the same date. Sent only
+    when both exist."""
+    model_config = ConfigDict(extra="forbid")
+
+    entry_date: str
+    transactions_cents: int
+    register_cents: int
+
+
+class StoreBookCardBrand(BaseModel):
+    """One card brand on one Daily book line: what the day's counted
+    transactions took on it. `name` is "" for `unknown` (no brand
+    sent); a brand the app does not know is `other`, named as the
+    register sent it."""
+    model_config = ConfigDict(extra="forbid")
+
+    group: Literal[
+        "visa", "mastercard", "discover", "amex", "debit", "fleet", "ebt",
+        "gift", "other", "unknown",
+    ]
+    name: str
+    amount_cents: int
+    count: int
+
+
+class StoreBookCardBrandList(BaseModel):
+    """A card line (Cards, Gas POS cards) by brand, read-only (P5).
+    `register_cents` is the register's figure for the line (null when
+    the day close is not ready); `difference_cents` = the brands' total
+    less it (null with no register figure)."""
+    model_config = ConfigDict(extra="forbid")
+
+    line: Literal["cards", "gas_pos_cards"]
+    rows: list[StoreBookCardBrand]
+    total_cents: int
+    register_cents: int | None
+    difference_cents: int | None
+
+
 class StoreBookRegisterDay(BaseModel):
     """The register's day close for this day, for a store that has
     the register feed switched on.
@@ -103,6 +145,14 @@ class StoreBookRegisterDay(BaseModel):
     # holds most of each close's time). More than one means a close was
     # skipped and two landed on one day: added together, flagged.
     period_count: int
+    # The day's transactions beside the day close (S4); null unless
+    # both exist.
+    sales_check: StoreBookSalesCheck | None
+    # Cards and Gas POS cards by brand, from the transactions (P5).
+    card_brands: list[StoreBookCardBrandList]
+    # The Chevron Rewards discount on the day's transactions, as a plus
+    # figure: what Chevron owes back (P8). In no total.
+    chevron_rewards_cents: int
 
 
 class StoreBookDayResponse(BaseModel):
@@ -182,6 +232,9 @@ class StoreBookMonthResponse(BaseModel):
     year: int
     month: int
     rows: list[StoreBookMonthRow]
+    # Days whose transactions and register day close both exist, each
+    # with both sales figures (S4): the calendar marks them ✓ or ✗.
+    sales_checks: list[StoreBookSalesCheck]
     total_sales_cents: int
     total_fuel_gallons: float
     total_fuel_cents: int
@@ -300,7 +353,7 @@ class StoreBookLineRow(BaseModel):
     used_by: str | None
 
 
-PaymentPlace = Literal["cash", "card", "pump", "none"]
+PaymentPlace = Literal["cash", "card", "pump", "none", "ebt", "loyalty"]
 
 
 class StoreBookPaymentType(BaseModel):

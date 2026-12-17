@@ -5,13 +5,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   pullStoreBookRegister, restoreStoreBookField, setStoreBookLock,
   updateStoreBookDay, useStoreBookDay, storeBookLabel,
+  type StoreBookCardBrandList, type StoreBookCardBrand,
   type StoreBookDay as StoreBookSheet, type StoreBookField,
   type StoreBookRegisterDay, type StoreBookRegisterItem,
 } from "../api/storebook";
 import {
-  Alert, Button, ButtonLink, Card, ConfirmDialog, ErrorState, Field,
-  Input, Loading, MoneyInput, PageShell, PeriodStepper, Pill, Textarea,
-  useToast,
+  Alert, Button, ButtonLink, Card, ConfirmDialog, Disclosure, ErrorState,
+  Field, InfoList, InfoRow, Input, Loading, MoneyInput, PageShell,
+  PeriodStepper, Pill, Textarea, useToast,
 } from "../components/ui";
 import {
   ColumnHeader, DayStepLabel, DayToolbar, LockButton, OverShortReadout,
@@ -20,14 +21,14 @@ import {
 import { canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
-import { fmtMoney2 } from "../lib/formatters";
+import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   addDaysIso, formatDateTime, formatDayLabel, formatTime, todayIso,
 } from "../lib/datetime";
 import styles from "./StoreBookDay.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { RegisterFigure } from "../components/RegisterFigure";
-import { useT } from "../i18n";
+import { tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
 // /app/store-book/day?date=YYYY-MM-DD — one store day.
@@ -52,6 +53,13 @@ import { navWord } from "../i18n/navWords";
 // 0.00 when nothing came (owner, 2026-12-11); a line it never fills
 // (Opening balance, Closing cash, a line with no department on it)
 // shows nothing under the box.
+//
+// From the day's transactions, never put in a box (owner, 2026-12-16):
+// the register strip says whether they add up to the register's sales
+// (S4); Cards and Gas POS cards open into their card brands (P5); and
+// the Out column ends with what Chevron owes back for its Rewards
+// discount (P8), in no total. A day before the register Daily book was
+// switched on has no `register_day`, so none of it shows (P16).
 
 // MoneyInput works in DOLLARS; the API and the totals work in
 // cents. These two are the only place the boundary is crossed.
@@ -182,6 +190,12 @@ export default function StoreBookDay() {
   // The Lottery day sheet's over / short joins this one (owner 8j).
   const lotteryOverShort = data?.lottery_over_short_cents ?? null;
   const hasDeptSums = Object.keys(deptSplit).length > 0;
+  const brandsByLine = useMemo(() => {
+    const out: Record<string, StoreBookCardBrandList> = {};
+    for (const b of register?.card_brands ?? []) out[b.line] = b;
+    return out;
+  }, [register]);
+  const chevronCents = register?.chevron_rewards_cents ?? 0;
 
   function store(next: StoreBookSheet) {
     qc.setQueryData(
@@ -473,11 +487,15 @@ export default function StoreBookDay() {
                             }}
                             onCommit={() => saveRow(f)}
                             onRestore={() => { void onRestore(f.key); }}
+                            brands={brandsByLine[f.key]}
                           />
                         ))}
                       </div>
                     );
                   })}
+                  {column.column === "tenders" && chevronCents !== 0 && (
+                    <ChevronRewardsRow cents={chevronCents} />
+                  )}
                 </Card>
               </div>
             ))}
@@ -519,7 +537,7 @@ export default function StoreBookDay() {
  *  register's figure when the register reported one. */
 function BookRow({
   field, readOnly, value, gallonsValue, original, fed, expected, deptSum,
-  onMoney, onCompanion, onCommit, onRestore,
+  onMoney, onCompanion, onCommit, onRestore, brands,
 }: {
   field: StoreBookField;
   readOnly: boolean;
@@ -540,6 +558,8 @@ function BookRow({
   onCompanion: (key: string, v: string) => void;
   onCommit: () => void;
   onRestore: () => void;
+  /** Cards / Gas POS cards: the day's card brands, read only. */
+  brands?: StoreBookCardBrandList;
 }) {
   const t = useT();
   const captionId = useId();
@@ -626,6 +646,80 @@ function BookRow({
           differs={expected !== cents}
         />
       )}
+      {brands && brands.rows.length > 0 && (
+        <div className={styles.brands}>
+          <CardBrands brands={brands} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+/** A card line's brands (owner, 2026-12-16, P5): what the day's
+ *  transactions took on each, with how many payments, and the
+ *  difference from the register's figure for the line when there is
+ *  one. Read only: it never changes the box or a total. */
+function CardBrands({ brands }: { brands: StoreBookCardBrandList }) {
+  const t = useT();
+  const name = (b: StoreBookCardBrand) => {
+    if (b.group === "debit") return t("sbDay.brands.debit");
+    if (b.group === "gift") return t("sbDay.brands.gift");
+    if (b.group === "unknown") return t("sbDay.brands.unknown");
+    if (b.group === "fleet") return t("sbDay.brands.fleet", { name: b.name });
+    return b.name;
+  };
+  const difference = brands.difference_cents;
+  return (
+    <Disclosure
+      prominent
+      summary={t("sbDay.brands.show")}
+      summaryOpen={t("sbDay.brands.hide")}
+    >
+      <InfoList>
+        {brands.rows.map((b) => (
+          <InfoRow
+            key={`${b.group}:${b.name}`}
+            label={tn("sbDay.brands.row", b.count, fmtNumber, { name: name(b) })}
+            value={fmtMoney2(b.amount_cents / 100)}
+            money
+          />
+        ))}
+        <InfoRow
+          label={t("sbDay.brands.total")}
+          value={fmtMoney2(brands.total_cents / 100)}
+          money
+        />
+        {difference != null && difference !== 0 && (
+          <InfoRow
+            label={t("sbDay.brands.difference", {
+              register: fmtMoney2((brands.register_cents ?? 0) / 100),
+            })}
+            value={fmtMoney2(difference / 100)}
+            emphasis
+          />
+        )}
+      </InfoList>
+      <p className={styles.brandsNote}>{t("sbDay.brands.note")}</p>
+    </Disclosure>
+  );
+}
+
+
+/** What Chevron owes back for its Rewards fuel discount on this day
+ *  (owner, 2026-12-16, P8): shown at the end of Out, never added into
+ *  a total, connected to nothing until the owner says how it is paid. */
+function ChevronRewardsRow({ cents }: { cents: number }) {
+  const t = useT();
+  return (
+    <div className={styles.group}>
+      <div className={styles.row}>
+        <span className={styles.rowLabel}>
+          {t("sbDay.chevron.label")}
+          <span className={styles.rowNote}>{t("sbDay.chevron.note")}</span>
+        </span>
+        <span className={styles.infoValue}>{fmtMoney2(cents / 100)}</span>
+      </div>
     </div>
   );
 }
@@ -693,6 +787,9 @@ function RegisterStrip({
         </Button>
       </div>
 
+      {register.sales_check && (
+        <SalesCheck check={register.sales_check} />
+      )}
       {register.problem === "waiting" && (
         <p className={styles.registerNote}>{t("sbDay.reg.waiting")}</p>
       )}
@@ -742,6 +839,33 @@ function RegisterStrip({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Do the day's transactions add up to the register's sales? (S4, the
+ *  same comparison as the month calendar's ✓ / ✗.) */
+function SalesCheck({
+  check,
+}: {
+  check: NonNullable<StoreBookRegisterDay["sales_check"]>;
+}) {
+  const t = useT();
+  const differs = check.transactions_cents !== check.register_cents;
+  return (
+    <div className={styles.registerNote}>
+      <RegisterFigure
+        className={styles.salesCheck}
+        value=""
+        differs={differs}
+        text={t("sbDay.reg.salesCheck", {
+          transactions: fmtMoney2(check.transactions_cents / 100),
+          book: fmtMoney2(check.register_cents / 100),
+          difference: fmtMoney2(
+            Math.abs(check.transactions_cents - check.register_cents) / 100,
+          ),
+        })}
+      />
     </div>
   );
 }

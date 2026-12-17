@@ -53,6 +53,11 @@ describe("StoreBookMonth", () => {
           entry_date: "2026-12-03", sales_cents: 196300, over_short_cents: -2463,
           is_locked: true, deposit_cents: 0, tenders_cents: 0,
         }],
+        sales_checks: [
+          { entry_date: "2026-12-03", transactions_cents: 1_699_000, register_cents: 1_700_000 },
+          // A day with no sheet yet still gets its mark.
+          { entry_date: "2026-12-04", transactions_cents: 50_000, register_cents: 50_000 },
+        ],
       },
       isLoading: false, isError: false,
     };
@@ -71,6 +76,27 @@ describe("StoreBookMonth", () => {
     const day = screen.getByRole("link", { name: /2026-12-03/ });
     expect(day).toHaveAttribute("href", "/store-book/day?date=2026-12-03");
     expect(day).toHaveTextContent("$1,963.00");
+  });
+
+  // S4 (owner, 2026-12-16): a separate mark, symbol + word, both totals
+  // on hover and read out; the over / short pill stays as it is.
+  it("marks each day whose transactions match the register's sales", () => {
+    renderPage();
+    const bad = screen.getByRole("img", {
+      name: "Differs: Transactions $16,990.00 · Daily book $17,000.00 · difference $10.00",
+    });
+    expect(bad).toHaveAttribute("title",
+      "Transactions $16,990.00 · Daily book $17,000.00 · difference $10.00");
+    expect(screen.getByRole("img", { name: /^Matches: Transactions \$500\.00/ })).toBeInTheDocument();
+    expect(screen.getByText("−$24.63")).toBeInTheDocument();
+    expect(screen.getByText(/✓ Matches: the day's transactions/)).toBeInTheDocument();
+  });
+
+  it("has no marks or key when no day can be checked", () => {
+    state = { ...state, data: { ...state.data!, sales_checks: [] } };
+    renderPage();
+    expect(screen.queryByRole("img", { name: /^(Matches|Differs):/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/✓ Matches/)).not.toBeInTheDocument();
   });
 
   it("wraps forward into January of the next year", async () => {

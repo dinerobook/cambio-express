@@ -1,0 +1,8 @@
+/* The month calendar's ✓ / ✗ key, under the grid: plain words for
+   what the marks mean (older users read it once and know). */
+.checkNote {
+  margin: 0.85rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--db-text-muted);
+}

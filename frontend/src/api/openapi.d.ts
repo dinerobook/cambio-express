@@ -18476,6 +18476,48 @@ export interface components {
             /** Payment Types */
             payment_types?: components["schemas"]["StoreBookPaymentTypeChange"][];
         };
+        /**
+         * StoreBookCardBrand
+         * @description One card brand on one Daily book line: what the day's counted
+         *     transactions took on it. `name` is "" for `unknown` (no brand
+         *     sent); a brand the app does not know is `other`, named as the
+         *     register sent it.
+         */
+        StoreBookCardBrand: {
+            /** Amount Cents */
+            amount_cents: number;
+            /** Count */
+            count: number;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "visa" | "mastercard" | "discover" | "amex" | "debit" | "fleet" | "ebt" | "gift" | "other" | "unknown";
+            /** Name */
+            name: string;
+        };
+        /**
+         * StoreBookCardBrandList
+         * @description A card line (Cards, Gas POS cards) by brand, read-only (P5).
+         *     `register_cents` is the register's figure for the line (null when
+         *     the day close is not ready); `difference_cents` = the brands' total
+         *     less it (null with no register figure).
+         */
+        StoreBookCardBrandList: {
+            /** Difference Cents */
+            difference_cents: number | null;
+            /**
+             * Line
+             * @enum {string}
+             */
+            line: "cards" | "gas_pos_cards";
+            /** Register Cents */
+            register_cents: number | null;
+            /** Rows */
+            rows: components["schemas"]["StoreBookCardBrand"][];
+            /** Total Cents */
+            total_cents: number;
+        };
         /** StoreBookColumnSpec */
         StoreBookColumnSpec: {
             /** Column */
@@ -18701,6 +18743,8 @@ export interface components {
             month: number;
             /** Rows */
             rows: components["schemas"]["StoreBookMonthRow"][];
+            /** Sales Checks */
+            sales_checks: components["schemas"]["StoreBookSalesCheck"][];
             /** Total Fuel Cents */
             total_fuel_cents: number;
             /** Total Fuel Gallons */
@@ -18742,7 +18786,7 @@ export interface components {
             /** Name */
             name: string;
             /** Place */
-            place: ("cash" | "card" | "pump" | "none") | null;
+            place: ("cash" | "card" | "pump" | "none" | "ebt" | "loyalty") | null;
         };
         /**
          * StoreBookPaymentTypeChange
@@ -18760,7 +18804,7 @@ export interface components {
              * Place
              * @enum {string}
              */
-            place: "cash" | "card" | "pump" | "none";
+            place: "cash" | "card" | "pump" | "none" | "ebt" | "loyalty";
         };
         /**
          * StoreBookRegisterDay
@@ -18774,6 +18818,10 @@ export interface components {
          *     store's zone.
          */
         StoreBookRegisterDay: {
+            /** Card Brands */
+            card_brands: components["schemas"]["StoreBookCardBrandList"][];
+            /** Chevron Rewards Cents */
+            chevron_rewards_cents: number;
             /** Department Split */
             department_split: {
                 [key: string]: number;
@@ -18796,6 +18844,7 @@ export interface components {
             ready: boolean;
             /** Received At */
             received_at: string | null;
+            sales_check: components["schemas"]["StoreBookSalesCheck"] | null;
             /** Unmapped */
             unmapped: components["schemas"]["StoreBookRegisterItem"][];
             /** Unplaced */
@@ -18827,6 +18876,21 @@ export interface components {
         StoreBookRestoreRequest: {
             /** Field Key */
             field_key: string;
+        };
+        /**
+         * StoreBookSalesCheck
+         * @description One day's sales two ways (owner, 2026-12-16, S4): the pre-tax
+         *     sales of the day's transactions that count toward sales, and the
+         *     register day close's own sales figure for the same date. Sent only
+         *     when both exist.
+         */
+        StoreBookSalesCheck: {
+            /** Entry Date */
+            entry_date: string;
+            /** Register Cents */
+            register_cents: number;
+            /** Transactions Cents */
+            transactions_cents: number;
         };
         /** StoreBookSectionSpec */
         StoreBookSectionSpec: {

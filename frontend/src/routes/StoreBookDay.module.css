@@ -240,3 +240,36 @@
   grid-column: 1 / -1;
   justify-self: end;
 }
+
+/* A card line's brands, under its box (Cards, Gas POS cards): the
+   whole width of the line. */
+.brands {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding-top: 0.25rem;
+}
+
+.brandsNote {
+  margin: 0.6rem 0 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--db-text-muted);
+}
+
+/* A figure shown for information only (Chevron Rewards owed back):
+   read, never typed, so no box around it. */
+.infoValue {
+  justify-self: end;
+  font-family: var(--db-font-mono);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--db-text);
+  white-space: nowrap;
+}
+
+/* The day's transactions beside the register's sales: a sentence, so
+   a little larger than a figure under a box. */
+.salesCheck {
+  font-family: var(--db-font-body);
+  font-size: 0.85rem;
+}

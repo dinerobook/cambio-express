@@ -88,6 +88,19 @@ FIELD_GROUPS: list[dict] = [
                 {"key": "gas_pos_cards", "label": "Gas POS cards"},
                 {"key": "house_account", "label": "House account",
                  "default_off": True},
+                # The payment type numbers the store marks as EBT
+                # (owner, 2026-12-16, P9): a line of its own, in Out
+                # like Cards. Switched on by the first number placed
+                # there (``payment_types.save_payment_types``).
+                {"key": "ebt", "label": "EBT", "default_off": True},
+            ]},
+            # The store's own loyalty reward paid as a tender (Cartzie's
+            # ``loyaltyOffer``, owner 2026-12-16, P7): the store funds
+            # it, so it is counted in Out or the day looks short by it.
+            # Switched on like EBT.
+            {"key": "loyalty_rewards", "label": "Loyalty rewards", "fields": [
+                {"key": "loyalty_rewards", "label": "Loyalty rewards",
+                 "default_off": True},
             ]},
             {"key": "paid_out", "label": "Paid out", "fields": [
                 {"key": "paid_out_purchases", "label": "Purchases"},
@@ -211,6 +224,10 @@ BUILTIN_CATEGORY: dict[str, str] = {
     # goods sold, as Modisoft keeps its Cash Purchases.
     "paid_out_purchases": "cogs",
     "safe_drop": "asset",
+    "ebt": "tender",
+    # The store's own discount, paid as a tender: contra-revenue, like
+    # discounts (owner's paste, 2026-12-16).
+    "loyalty_rewards": "revenue",
 }
 # A store's own line starts with the category its column suggests.
 COLUMN_CATEGORY: dict[str, str] = {
@@ -276,6 +293,9 @@ class StoreDailyEntry(Base):
     cards_cents               = _money("cards")
     gas_pos_cards_cents       = _money("gas_pos_cards")
     house_account_cents       = _money("house_account")
+    # Added 2026-12-17 (P9, P7): 0 on every earlier row.
+    ebt_cents                 = _money("ebt")
+    loyalty_rewards_cents     = _money("loyalty_rewards")
     paid_out_purchases_cents  = _money("paid_out_purchases")
     safe_drop_cents           = _money("safe_drop")
 
@@ -408,8 +428,11 @@ class StoreBookAccount(Base):
 # Where one of the register's payment type numbers goes (the store's
 # choice on the Chart of accounts page, ``Services/payment_types.py``):
 # the cash drawer, the Cards line, pay at the pump (already in the
-# register's pay-at-pump total) or nowhere.
-PAYMENT_PLACES: tuple[str, str, str, str] = ("cash", "card", "pump", "none")
+# register's pay-at-pump total), nowhere, the EBT line (P9) or the
+# Loyalty rewards line (P7, the store's own reward paid as a tender).
+PAYMENT_PLACES: tuple[str, ...] = (
+    "cash", "card", "pump", "none", "ebt", "loyalty",
+)
 
 
 class StorePaymentType(Base):
@@ -518,6 +541,30 @@ class StoreDailyLineValue(Base):
     line = relationship("StoreBookLine")
 
 
+class StoreRegisterBookStart(Base):
+    """The store day the register Daily book (flag
+    ``register_day_book``) was first switched on for a store (owner,
+    2026-12-16, P16 part 2): a day before it stays as it was, with no
+    register figure, no red, no Use, and is never pulled.
+
+    Written when a superadmin switches the flag on and no row exists
+    yet; switching it off and on again keeps the first date. No row
+    while the flag is on (a store switched on before this table, with
+    no stored switch) = no limit. Migration ``f2b8d4a6c9e1`` set the
+    stores already on.
+    """
+
+    __tablename__ = "retail_store_register_book_start"
+    id         = Column(Integer, primary_key=True)
+    store_id   = Column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False,
+        unique=True, index=True,
+    )
+    from_date  = Column(Date, nullable=False)
+    created_at = Column(DateTime, default=utc_now)
+    created_by = Column(Integer, nullable=True)
+
+
 # The key of a store's own line on the sheet and in the API.
 LINE_KEY_PREFIX = "line:"
 
@@ -541,7 +588,7 @@ __all__ = [
     "FIELD_COMPANION", "FIELD_GROUPS", "NOT_IN_TOTAL_FIELDS",
     "RETIRED_COUNT_FIELDS", "RETIRED_FIELDS",
     "LINE_KEY_PREFIX", "MONEY_FIELDS", "PAYMENT_PLACES", "StoreBookAccount",
-    "StoreBookLine", "StorePaymentType",
+    "StoreBookLine", "StorePaymentType", "StoreRegisterBookStart",
     "StoreDailyEntry", "StoreDailyEntryOriginal", "StoreDailyLineValue",
     "line_id_of", "line_key",
 ]

@@ -60,12 +60,14 @@ def test_the_sheet_keeps_only_the_registers_own_lines():
         "discounts", "store_coupons", "closing_cash", "cards",
         "gas_pos_cards", "house_account", "paid_out_purchases",
         "safe_drop",
+        # Payment places of their own (owner, 2026-12-16, P9 / P7).
+        "ebt", "loyalty_rewards",
     }
     assert COUNT_FIELDS == ("fuel_gallons",)
     assert ALWAYS_ON_FIELDS == {"opening_balance", "closing_cash"}
     assert DEFAULT_OFF_FIELDS == {
         "pay_ins", "safe_loan", "refunds", "discounts", "store_coupons",
-        "house_account", "safe_drop",
+        "house_account", "safe_drop", "ebt", "loyalty_rewards",
     }
     assert NOT_IN_TOTAL_FIELDS == {"refunds", "discounts", "store_coupons"}
     assert not set(RETIRED_FIELDS) & set(MONEY_FIELDS)

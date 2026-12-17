@@ -574,6 +574,12 @@ the same (owner, 2026-12-13; the owner picked the caret's side):
 - No `<details>` / `<summary>`, caret drawing or row-opening state
   outside the kit: `consistencyGuards.test.ts` "one open/close
   pattern" fails on it.
+- **A figure read every day behind a disclosure** (the Daily book's
+  card brands under Cards, owner 2026-12-16) is `<Disclosure
+  prominent summary="Show card brands" summaryOpen="Hide card
+  brands">`: the same caret first, but a full-size target (44 px,
+  normal text, a border) and words that say what a click does now.
+  The muted line stays for rarely used controls.
 
 ## 6. Reuse before you build — MANDATORY
 
@@ -611,7 +617,7 @@ Known shared components, and what they own:
 
 | Use this | Instead of |
 |---|---|
-| `MonthCalendar` + `MonthCalendarLegend` | a month grid, cell states, money/variance containment |
+| `MonthCalendar` + `MonthCalendarLegend` | a month grid, cell states, money/variance containment; a day's separate check mark (`check`: ✓ / ✗ + a word, both figures on hover and read out, never mixed into the over / short pill — the Daily book's "transactions match the register's sales", owner 2026-12-16) |
 | `PeriodStepper` (+ `shiftMonth` / `addDaysIso` / `mondayOfIso` / `monthRangeIso` / `formatWeekRange` in `lib/datetime`) | a ← / label / → day, week or month bar, its "Previous month" labels, "Today" button, ← / → key handling, or your own month/week arithmetic |
 | `useStoreSelection` | a hand-rolled "Select all / N of M selected" store picker |
 | `ReportCenterPage` (`components/ReportCenter.tsx`) | a reports landing page with its own list fetch, scope message and load-error card — Reports is one page |

@@ -21,9 +21,24 @@ def _load():
     return module
 
 
+# Later revisions that add built-in lines, and so built-in codes.
+LATER = (
+    ROOT / "alembic" / "versions" / "f2b8d4a6c9e1_daily_book_register_extras.py",
+)
+
+
+def _load_later(path: Path):
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def test_the_revision_lists_match_the_model():
     m = _load()
-    assert m._TAKEN == set(BUILTIN_CODES.values()) | RESERVED
+    later = {code for path in LATER for code in _load_later(path)._NEW_CODES}
+    assert m._TAKEN | later == set(BUILTIN_CODES.values()) | RESERVED
     for column, category in m._COLUMN_CATEGORY.items():
         assert COLUMN_CATEGORY[column] == category
     for name in ("Lotto payout", "7-Eleven fee", "  ", "Money order"):

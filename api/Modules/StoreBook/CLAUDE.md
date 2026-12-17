@@ -23,7 +23,9 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
   plus Opening balance and Closing cash, which are always on
   (`ALWAYS_ON_FIELDS`). The register's other day close figures (pay-ins,
   safe loan, refunds, discounts, store coupons, house account, safe
-  drop) start off (`DEFAULT_OFF_FIELDS`). Refunds, discounts and store
+  drop) start off (`DEFAULT_OFF_FIELDS`), and so do EBT and Loyalty
+  rewards (2026-12-17), switched on by the first payment type number
+  placed there. Refunds, discounts and store
   coupons are already taken off Taxable / Non tax, so they are shown
   and never added into a total (`NOT_IN_TOTAL_FIELDS`, `in_total`
   false). Everything else (lottery, money orders, deposits...) is a
@@ -133,9 +135,53 @@ before changing it; the short version:
   lines, and each shows the register's figure, 0.00 when it sent
   nothing; every other line shows nothing under its box. The fuel book
   shows 0 under its sold boxes the same way.
+- **Days before the switch stay as they were** (owner, 2026-12-16,
+  P16 part 2, "haan theek hai"). `retail_store_register_book_start`
+  (`StoreRegisterBookStart`) holds the store day `register_day_book`
+  was FIRST switched on: the superadmin's switch writes it
+  (`record_register_start`, in the audited PUT
+  `/feature-flags/register_day_book/stores/{id}`); off and on again
+  keeps the first date; migration `f2b8d4a6c9e1` dated the stores
+  already on by their stored switch (store time). A day before it is a
+  store without the feed (`register_day_open`): no `register_day`, no
+  originals in the answer (so no figure, no red, no Use), the pull and
+  restore routes refuse it (409), the month calendar gives it no ✓ /
+  ✗. No row while the flag is on = no limit.
 - The figures were checked to the cent on three days of ONE store.
   Check a second store against its current back office before
   switching the flag on widely (`BACKLOG.md`).
+
+## The day's transactions beside the day close
+`Services/day_transactions.py` (owner, 2026-12-16). Read from
+PosImport's transactions by REPORTING date (`counts_toward_sales`,
+normal lines and tenders only), shown with `register_day` (so only with
+the feed on and from the switch-on day), never written onto the sheet
+and never in a total.
+
+- **S4 — ✓ / ✗ on the month calendar** (`sales_checks`): the pre-tax
+  sales of the day's transactions (`net − tax`) beside the day close's
+  own sales figure, MSM `totalizer / sales / sales`
+  (`accounts.totalizer_sales_cents`, the figure `mcm_reports_net`
+  trusts). Equal to the cent = ✓, else ✗; a day missing either side
+  gets no mark. A separate mark (symbol + word, both totals on hover),
+  the over / short pill unchanged; the day page says the same sentence
+  in its register strip. No bell. Never checked on one real store
+  with both files (no sample site has both).
+- **P5 — card brands** (`card_brands`): a card tender's brand is only
+  in the journal (`card_brand`, from ProviderID); MSM has numbers. The
+  inside card tenders open under Cards, the pay-at-the-pump ones
+  (`outside*`) under Gas POS cards, so each list is compared with the
+  line its money is on (all of them under Cards would always "differ"
+  by the pump total). `brand_of` gives one name per brand (MASTERCARD /
+  MC → Mastercard, WEX FLEET → Fleet: WEX, a debit tender with no
+  brand → Debit); a name it does not know (CHEVRON/GE, P97, CT ACCESS)
+  shows as sent. `difference_cents` = brands − the register's figure
+  for the line, shown as a last row when not 0.
+- **P8 — Chevron Rewards owed back** (`chevron_rewards_cents`): the
+  line promotions with reason `loyaltyDiscount`, as a plus figure,
+  shown at the end of Out in no total. Chevron pays it back; whether as
+  a minus on the jobber's statement or a bank deposit the owner will
+  say (P8b), so it is connected to no fuel payment and no bank line.
 
 ## The lottery over / short joins the day's
 The Lottery page's Day sheet (owner, 2026-12-15;
@@ -265,7 +311,17 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   bata de"). A number not placed goes on no line, the day lists it as
   unplaced, and the bell's `payment_types.unplaced` item counts every
   number the register used in the last 30 store days that the store
-  has not placed (`unplaced_summary`). Every choice is a row. The tab lists every number the
+  has not placed (`unplaced_summary`). Every choice is a row.
+  Two more places (owner, 2026-12-16): `ebt` (P9, "haan EBT ki alag
+  line hogi") and `loyalty` (P7: Cartzie's `loyaltyOffer` is a TENDER
+  the store funds: items 9.98 + tax .82 = loyaltyOffer 1.00 + card
+  9.80, so the $1 must sit in Out or the day looks short). Each adds
+  its numbers to a built-in Out line of its own, EBT and Loyalty
+  rewards (`PLACE_LINES`), both `default_off`: the first number put
+  there switches the line on (`save_payment_types`, audited with it);
+  a store that switched it off again keeps it off until it puts a new
+  number there. A line becomes a register line only once a number is
+  on it. Still no starting guess. The tab lists every number the
   register reported (its latest business-day amount) or the store
   set; saving goes through `PUT /storebook/accounts` (`payment_types`),
   audited with the departments.

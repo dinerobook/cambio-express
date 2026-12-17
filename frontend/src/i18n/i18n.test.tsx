@@ -39,7 +39,7 @@ function placeholders(s: string): string[] {
 // Words that are the same in both languages on purpose.
 const SAME_IN_BOTH: MessageKey[] = [
   // A payment program's name.
-  "dept.ebt",
+  "dept.ebt", "sb.ebt",
   "login.copyright",
   // Placeholders and punctuation only.
   "posTx.tender.withBrand",

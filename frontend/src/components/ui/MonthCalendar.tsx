@@ -36,6 +36,12 @@ export interface MonthCalendarDay {
   hasData?: boolean;
   /** Tooltip for the variance pill. */
   varianceTitle?: string;
+  /** A separate check mark beside the day number (the Daily book's
+   *  "do the transactions add up to the register's sales?"): ✓ with
+   *  `okWord` when `ok`, ✗ with `badWord` when not. `detail` is said
+   *  on hover and read out with the mark; the symbol and the word carry
+   *  the meaning, the colour only repeats it. */
+  check?: { ok: boolean; word: string; detail: string };
 }
 
 
@@ -122,6 +128,30 @@ export function MonthCalendar({
             <>
               <div className={styles.cellHeader}>
                 <span className={styles.cellDay}>{day}</span>
+                {info?.check && (
+                  <span
+                    className={`${styles.check} ${
+                      info.check.ok ? styles.checkOk : styles.checkBad
+                    }`}
+                    role="img"
+                    aria-label={`${info.check.word}: ${info.check.detail}`}
+                    title={info.check.detail}
+                  >
+                    <svg
+                      width="12" height="12" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" strokeWidth="3.2"
+                      strokeLinecap="round" strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      {info.check.ok
+                        ? <path d="M5 12.5l4.5 4.5L19 7.5" />
+                        : <path d="M6 6l12 12M18 6L6 18" />}
+                    </svg>
+                    <span className={styles.checkWord} aria-hidden="true">
+                      {info.check.word}
+                    </span>
+                  </span>
+                )}
                 {info?.locked && (
                   <svg
                     width="12" height="12" viewBox="0 0 24 24"

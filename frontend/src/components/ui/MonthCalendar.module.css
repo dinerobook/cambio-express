@@ -147,6 +147,47 @@
   }
 }
 
+/* The Daily book's ✓ / ✗ beside the day number: its own mark, never
+   mixed into the over / short pill. Symbol + word; the colour only
+   repeats them. The word shows where the cell has room for it. */
+.check {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-left: auto;
+  margin-right: 0.25rem;
+  min-width: 0;
+  padding: 0.12rem 0.3rem;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  font-family: var(--db-font-body);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.checkOk {
+  color: var(--db-accent);
+}
+
+.checkBad {
+  color: var(--db-negative);
+  background: color-mix(in srgb, var(--db-negative) 12%, transparent);
+}
+
+.checkWord {
+  display: none;
+}
+
+@container (min-width: 7.5rem) {
+  .checkWord {
+    display: inline;
+  }
+}
+
 .lockIcon {
   color: var(--db-warning);
   flex-shrink: 0;

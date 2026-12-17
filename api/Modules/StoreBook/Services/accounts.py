@@ -326,7 +326,7 @@ def department_net_cents(row: Any, *, net_mcm: bool) -> int:
     return department_amounts(row, net_mcm=net_mcm).net_cents
 
 
-def _totalizer_sales_cents(msm: list[Any]) -> int | None:
+def totalizer_sales_cents(msm: list[Any]) -> int | None:
     """The day's ``totalizer / sales / sales`` (every sale the register
     rang, pre-tax), added over the day's reports; None when no report
     has it. The register repeats some totalizer rows, so each report's
@@ -365,7 +365,7 @@ def mcm_reports_net(mcm: list[Any], msm: list[Any]) -> bool:
     )
     if adjust == 0:
         return False
-    total = _totalizer_sales_cents(msm)
+    total = totalizer_sales_cents(msm)
     if total is None:
         return False
     sales = sum(int(r.sales_amount_cents or 0) for r in mcm)
@@ -434,7 +434,7 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
     # Imported here: ``register_day`` reads this module's targets.
     from api.Modules.StoreBook.Services.lines import off_lines
     from api.Modules.StoreBook.Services.payment_types import (
-        card_numbers, payment_type_rows,
+        EBT, LOYALTY, PLACE_LINES, card_numbers, payment_type_rows,
     )
     from api.Modules.StoreBook.Services.register_day import (
         REGISTER_EXTRAS, register_day,
@@ -513,6 +513,14 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
         {"line": "gas_pos_cards", "source": "pay_at_pump", "detail": ""},
         {"line": "paid_out_purchases", "source": "payouts", "detail": ""},
     ]
+    # EBT and Loyalty rewards: the numbers placed on them, once any is.
+    for place in (EBT, LOYALTY):
+        numbers = card_numbers(db, store_id, place)
+        if numbers:
+            fixed.append({
+                "line": PLACE_LINES[place], "source": "payment_types",
+                "detail": ", ".join(numbers),
+            })
     # The register's other day close figures, on the lines switched on.
     off = off_lines(db, store_id)
     fixed = [f for f in fixed if f["line"] not in off]
@@ -668,5 +676,5 @@ __all__ = [
     "type_places",
     "store_targets",
     "default_target", "department_net_cents", "overview", "save_changes",
-    "splits_by_tax_report", "targets_for",
+    "splits_by_tax_report", "targets_for", "totalizer_sales_cents",
 ]

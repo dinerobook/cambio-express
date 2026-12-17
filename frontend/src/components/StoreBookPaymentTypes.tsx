@@ -32,6 +32,11 @@ const PLACES: { key: StoreBookPaymentPlace; label: MessageKey }[] = [
   { key: "card", label: "pay.place.card" },
   { key: "pump", label: "pay.place.pump" },
   { key: "none", label: "pay.place.none" },
+  // Lines of their own, switched on by the first number put there
+  // (owner, 2026-12-16): EBT (P9) and the store's own loyalty reward
+  // paid as a tender, e.g. Cartzie (P7).
+  { key: "ebt", label: "pay.place.ebt" },
+  { key: "loyalty", label: "pay.place.loyalty" },
 ];
 
 type Draft = { place: StoreBookPaymentPlace | null; name: string };
