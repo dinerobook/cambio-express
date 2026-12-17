@@ -12,9 +12,9 @@ import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
-// The store's department setup (Account → Departments). Pinned: the empty catalog offers a starter
-// set (created in the reader's language, since the names become the
-// store's own); a department deactivates rather than deletes; a
+// The store's department setup (Account → Departments). Pinned: the empty catalog offers
+// Add department and Import, never a ready-made list; a department
+// deletes only with the Delete box; a
 // refused save shows inside the popup; the Modisoft-style setup
 // fields (register number, type, tax, age, NACS) are sent as typed;
 // a register number already held by another department is caught at
@@ -59,16 +59,6 @@ function renderManager() {
   );
 }
 
-// The starter set is a list to tick (owner, 2026-12-10).
-async function pickAllStarters(
-  all = "All of them", add = /^Add 8 departments$/, open = /starter/i,
-) {
-  await userEvent.click(screen.getByRole("button", { name: open }));
-  const picker = await screen.findByRole("dialog");
-  await userEvent.click(within(picker).getByRole("checkbox", { name: all }));
-  await userEvent.click(within(picker).getByRole("button", { name: add }));
-}
-
 async function openAdd() {
   // An empty list offers it in its card too; the header's is first.
   await userEvent.click(screen.getAllByRole("button", { name: "+ Add department" })[0]);
@@ -85,35 +75,20 @@ beforeEach(() => {
 });
 
 describe("<DepartmentsManager>", () => {
-  it("adds the starter set on an empty catalog, in order", async () => {
+  it("offers Add department and Import on an empty catalog, no ready-made list", async () => {
+    // Owner, 2026-12-16: "starter departments ki list nahi rakhni bhai,
+    // import ya add department ka option de diya hai".
     renderManager();
-    await pickAllStarters();
-    await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(8));
-    expect(createDepartment).toHaveBeenNthCalledWith(1, { name: "Grocery", sort_order: 10 });
-    expect(createDepartment).toHaveBeenNthCalledWith(7, {
-      name: "Lottery", sort_order: 70,
-      department_type: "lottery_sell", is_taxable: false, min_age: 18,
-    });
-    expect(createDepartment).toHaveBeenLastCalledWith({ name: "Other", sort_order: 80 });
+    expect(screen.getByText("No departments yet")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "+ Add department" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Import from Modisoft" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /starter/i })).toBeNull();
+    await openAdd();
+    expect(createDepartment).not.toHaveBeenCalled();
   });
 
   // Owner, 2026-12-10: no Active / Inactive; Add, Edit and Delete,
   // with Delete off for a store's Admin until the platform gives it.
-  it("adds only the starter departments ticked, and offers one at a time too", async () => {
-    // Owner, 2026-12-10: "add starter department karta hu toh sare
-    // ajate ha … ek ek kar k banane ka option ho".
-    departments = [];
-    renderManager();
-    expect(screen.getAllByRole("button", { name: "+ Add department" })).toHaveLength(2);
-    await userEvent.click(screen.getByRole("button", { name: "Add starter departments" }));
-    const picker = await screen.findByRole("dialog", { name: "Add starter departments" });
-    expect(within(picker).getByRole("button", { name: /^Add 0 departments$/ })).toBeDisabled();
-    await userEvent.click(within(picker).getByRole("checkbox", { name: "Snacks & Candy" }));
-    await userEvent.click(within(picker).getByRole("button", { name: "Add 1 department" }));
-    await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(1));
-    expect(createDepartment).toHaveBeenCalledWith({ name: "Snacks & Candy", sort_order: 30 });
-  });
-
   it("has no Delete without the Delete box, and no Active switch", () => {
     departments = [TOBACCO];
     renderManager();
@@ -332,14 +307,11 @@ describe("<DepartmentsManager>", () => {
     ));
   });
 
-  it("reads in Spanish, and creates the starter set in Spanish", async () => {
+  it("reads in Spanish", async () => {
     setLanguage("es");
     const { unmount } = renderManager();
     expect(screen.getByText("Todavía no hay departamentos")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["dept."])).toEqual([]);
-    await pickAllStarters("Todos", /^Agregar 8 departamentos$/, /iniciales/i);
-    await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(8));
-    expect(createDepartment).toHaveBeenNthCalledWith(1, { name: "Abarrotes", sort_order: 10 });
     unmount();
 
     departments = [TOBACCO];
