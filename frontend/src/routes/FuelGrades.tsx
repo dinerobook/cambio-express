@@ -329,6 +329,7 @@ function EditGrade({
 }) {
   const t = useT();
   const [name, setName] = useState(grade.name);
+  const [code, setCode] = useState(grade.code);
   const [kind, setKind] = useState<FuelGradeKind>(grade.kind);
   const mix = useBlendMix(
     grades.filter((g) => g.kind === "tank" && g.id !== grade.id), grade.blend,
@@ -339,12 +340,13 @@ function EditGrade({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!mixOk || !name.trim()) return;
+    if (!mixOk || !name.trim() || !code.trim()) return;
     setBusy(true);
     setError(null);
     try {
       onSaved(await updateFuelGrade(grade.id, {
         name: name.trim(),
+        ...(code.trim() !== grade.code ? { code: code.trim() } : {}),
         kind,
         ...(kind === "blend" ? { blend: mix.parts } : {}),
       }));
@@ -359,9 +361,17 @@ function EditGrade({
     <Modal open onClose={onClose} title={t("fuel.grades.editTitle", { name: grade.name })} disabled={busy}>
       <form className={styles.editForm} onSubmit={(e) => { void onSubmit(e); }}>
         {error && <Alert tone="error">{error}</Alert>}
-        <Field label={t("fuel.grades.name")} required>
-          <Input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
-        </Field>
+        <div className={styles.addFields}>
+          <Field label={t("fuel.grades.code")} hint={t("fuel.grades.codeHint")} required>
+            <Input
+              value={code} maxLength={10} inputMode="numeric"
+              onChange={(e) => setCode(e.target.value)}
+            />
+          </Field>
+          <Field label={t("fuel.grades.name")} required>
+            <Input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+          </Field>
+        </div>
         <Field label={t("fuel.grades.kind")} hint={t("fuel.grades.kindHint")}>
           <SegmentedControl
             aria-label={t("fuel.grades.kind")}
@@ -379,7 +389,7 @@ function EditGrade({
           <Button tone="secondary" onClick={onClose} disabled={busy}>
             {t("common.cancel")}
           </Button>
-          <Button type="submit" busy={busy} disabled={!mixOk || !name.trim()}>
+          <Button type="submit" busy={busy} disabled={!mixOk || !name.trim() || !code.trim()}>
             {t("fuel.grades.save")}
           </Button>
         </ModalActions>

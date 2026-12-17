@@ -13326,6 +13326,8 @@ export interface components {
         FuelGradeUpdateRequest: {
             /** Blend */
             blend?: components["schemas"]["FuelBlendPartWrite"][] | null;
+            /** Code */
+            code?: string | null;
             /** Kind */
             kind?: ("tank" | "blend") | null;
             /** Name */
@@ -13397,6 +13399,11 @@ export interface components {
             invoice_no: string;
             /** Lines */
             lines: components["schemas"]["FuelInvoiceLineRow"][];
+            /**
+             * Paid
+             * @default false
+             */
+            paid: boolean;
             /** Payee */
             payee: string;
             /** Total Cents */

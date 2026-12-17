@@ -12813,6 +12813,19 @@
             ],
             "title": "Blend"
           },
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "kind": {
             "anyOf": [
               {
@@ -13028,6 +13041,11 @@
             },
             "title": "Lines",
             "type": "array"
+          },
+          "paid": {
+            "default": false,
+            "title": "Paid",
+            "type": "boolean"
           },
           "payee": {
             "title": "Payee",

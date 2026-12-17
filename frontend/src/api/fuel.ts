@@ -130,13 +130,16 @@ export function useFuelOpen() {
   });
 }
 
-export function useFuelPayments() {
+export function useFuelPayments(query: { page?: number; perPage?: number } = {}) {
   const identity = getCurrentIdentity();
+  const { page = 1, perPage = 50 } = query;
   return useQuery<FuelPaymentList>({
     enabled: identity?.store_id != null,
-    queryKey: ["fuel", "payments", "made", identity?.store_id],
-    // The latest payments; older ones stay in the books.
-    queryFn: () => api<FuelPaymentList>(`${PAYMENTS_URL}?per_page=100`),
+    queryKey: ["fuel", "payments", "made", identity?.store_id, page, perPage],
+    // Every payment, page by page: an old one can still be undone.
+    queryFn: () => api<FuelPaymentList>(
+      `${PAYMENTS_URL}?page=${page}&per_page=${perPage}`,
+    ),
     retry: false,
   });
 }

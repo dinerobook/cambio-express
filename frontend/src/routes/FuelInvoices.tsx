@@ -5,16 +5,16 @@ import {
   deleteFuelInvoice, fetchFuelInvoicesPage, saveFuelInvoice, useFuelGrades,
   useFuelInvoices, type FuelGrade, type FuelInvoice,
 } from "../api/fuel";
-import { apiErrorMessage } from "../lib/api";
+import { ApiError, apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
 import { csvMoney } from "../lib/csv";
 import { csvDate, formatDate, todayIso } from "../lib/datetime";
 import { fmtMoney2, fmtQuantity } from "../lib/formatters";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  Alert, Button, Card, ConfirmDialog, DataTable, DateInput, Field, InfoTip,
-  Input, Modal, ModalActions, MoneyInput, PageHeader, PageShell, RowActions,
-  useToast, type DataColumn,
+  Alert, Button, ButtonLink, Card, ConfirmDialog, DataTable, DateInput, EmptyState,
+  Field, InfoTip, Input, Modal, ModalActions, MoneyInput, PageHeader, PageShell,
+  Pill, RowActions, useToast, type DataColumn,
 } from "../components/ui";
 import { FuelTabs } from "../components/FuelTabs";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -31,7 +31,7 @@ import styles from "./FuelInvoices.module.css";
 const gal = fmtQuantity;
 
 function columns(
-  t: Translate, onEdit: (r: FuelInvoice) => void, onDelete: (r: FuelInvoice) => void,
+  t: Translate, onDelete: (r: FuelInvoice) => void,
 ): DataColumn<FuelInvoice>[] {
   return [
     {
@@ -47,7 +47,9 @@ function columns(
     },
     {
       key: "grades", header: t("fuel.inv.grades"),
-      render: (r) => r.lines.map((l) => `${l.grade_name} ${gal(l.net_gallons)}`).join(", "),
+      render: (r) => r.lines.map((l) => t("fuel.inv.gradeGallons", {
+        grade: l.grade_name, gallons: gal(l.net_gallons),
+      })).join(", "),
       csv: (r) => r.lines.map((l) => `${l.grade_name} ${l.net_gallons}`).join("; "),
     },
     {
@@ -61,13 +63,21 @@ function columns(
       csv: (r) => csvMoney(r.total_cents / 100),
     },
     {
+      // A payment settled it: it can no longer change (delete the
+      // payment first), so it says so instead of failing on Save.
+      key: "paid", header: t("fuel.inv.status"),
+      render: (r) => (r.paid
+        ? <Pill tone="success">{t("fuel.inv.paid")}</Pill>
+        : <Pill tone="neutral">{t("fuel.inv.unpaid")}</Pill>),
+      csv: (r) => (r.paid ? t("fuel.inv.paid") : t("fuel.inv.unpaid")),
+    },
+    {
       key: "actions", header: "", align: "right",
-      render: (r) => (
+      render: (r) => (r.paid ? null : (
         <RowActions actions={[
-          { label: t("common.edit"), onClick: () => onEdit(r), perm: "day_close.update" },
           { label: t("common.delete"), onClick: () => onDelete(r), tone: "danger", perm: "day_close.update" },
         ]} />
-      ),
+      )),
     },
   ];
 }
@@ -81,15 +91,17 @@ export default function FuelInvoices() {
   const { data, isLoading, isError, error, refetch } = useFuelInvoices(query);
   const grades = useFuelGrades();
   const tanks = (grades.data?.grades ?? []).filter((g) => g.kind === "tank");
+  const noTanks = grades.isSuccess && tanks.length === 0;
+  const off = error instanceof ApiError && error.status === 404;
   const canEdit = canDo("day_close.update");
   const [editing, setEditing] = useState<FuelInvoice | "new" | null>(null);
   const [deleting, setDeleting] = useState<FuelInvoice | null>(null);
   const [busy, setBusy] = useState(false);
 
   function refresh() {
-    void qc.invalidateQueries({ queryKey: ["fuel", "invoices"] });
-    // Delivered on the day follows the invoices.
-    void qc.invalidateQueries({ queryKey: ["fuel", "day"] });
+    // The day's Delivered and the Payments tab's unpaid invoices both
+    // follow the invoices.
+    void qc.invalidateQueries({ queryKey: ["fuel"] });
   }
 
   async function doDelete() {
@@ -114,12 +126,30 @@ export default function FuelInvoices() {
         title={<>{navWord("Fuel")}<InfoTip text={t("fuel.inv.tip")} /></>}
         subtitle={t("fuel.inv.subtitle")}
         actions={canEdit ? (
-          <Button onClick={() => setEditing("new")} disabled={tanks.length === 0}>
+          <Button onClick={() => setEditing("new")} disabled={tanks.length === 0}
+            title={noTanks ? t("fuel.inv.noTanksTitle") : undefined}>
             {t("fuel.inv.add")}
           </Button>
         ) : undefined}
       />
       <FuelTabs />
+      {off ? (
+        <Card><EmptyState title={t("fuel.off.title")} body={t("fuel.off.body")} /></Card>
+      ) : noTanks ? (
+        // An invoice is typed per tank grade: say what to set up first
+        // instead of a greyed-out Add button.
+        <Card>
+          <EmptyState
+            title={t("fuel.inv.noTanksTitle")}
+            body={t("fuel.inv.noTanksBody")}
+            cta={(
+              <ButtonLink to="/fuel/grades" tone="primary" size="sm">
+                {t("fuel.empty.cta")}
+              </ButtonLink>
+            )}
+          />
+        </Card>
+      ) : (
       <Card>
         <DataTable
           toolbar={(
@@ -132,9 +162,15 @@ export default function FuelInvoices() {
               />
             </Field>
           )}
-          columns={columns(t, (r) => setEditing(r), (r) => setDeleting(r))}
+          columns={columns(t, (r) => setDeleting(r))}
           rows={data?.rows}
           rowKey={(r) => r.id}
+          // The row opens the invoice (UI-STANDARDS §7 "Opening a row");
+          // a paid one is settled and stays as it is.
+          onRowClick={canEdit ? (r) => { if (!r.paid) setEditing(r); } : undefined}
+          rowLabel={(r) => t("fuel.inv.openNamed", {
+            number: r.invoice_no || formatDate(r.invoice_date),
+          })}
           isLoading={isLoading} isError={isError} error={error}
           onRetry={() => { void refetch(); }}
           emptyTitle={filters.params.q ? t("fuel.inv.noMatches") : t("fuel.inv.empty")}
@@ -150,6 +186,7 @@ export default function FuelInvoices() {
           }}
         />
       </Card>
+      )}
       {editing != null && (
         <InvoiceModal
           row={editing === "new" ? null : editing}
@@ -227,7 +264,7 @@ function InvoiceModal({ row, tanks, onClose, onSaved }: {
   }
 
   return (
-    <Modal open onClose={onClose} title={row ? t("fuel.inv.editTitle") : t("fuel.inv.add")} size="lg">
+    <Modal open onClose={onClose} title={row ? t("fuel.inv.editTitle") : t("fuel.inv.add")} size="lg" disabled={busy}>
       <form onSubmit={onSubmit} className={styles.form} noValidate>
         {error && <Alert tone="error">{error}</Alert>}
         <div className={styles.head}>

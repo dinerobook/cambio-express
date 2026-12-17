@@ -184,6 +184,22 @@ describe("FuelGrades", () => {
     expect(await screen.findByText("Grade saved.")).toBeInTheDocument();
   });
 
+  it("corrects a grade number typed wrong, in the grade's own popup", async () => {
+    updateFuelGrade.mockResolvedValue(grades());
+    renderPage();
+    await item("Diesel");
+    await userEvent.click(screen.getByRole("button", { name: "Open Diesel" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const code = dialog.getByLabelText(/^Register grade number/);
+    expect(code).toHaveValue("004");
+    await userEvent.clear(code);
+    await userEvent.type(code, "040");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updateFuelGrade).toHaveBeenCalledWith(4, {
+      name: "Diesel", code: "040", kind: "tank",
+    }));
+  });
+
   it("deletes a grade that holds nothing, after asking", async () => {
     deleteFuelGrade.mockResolvedValue(grades({ grades: [REGULAR, PLUS, SUPER] }));
     renderPage();

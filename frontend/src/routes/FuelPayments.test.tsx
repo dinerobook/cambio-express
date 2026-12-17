@@ -69,6 +69,42 @@ describe("Fuel payments", () => {
     });
   });
 
+  it("ticks a whole section with one button", async () => {
+    const calls = mockFetch(routes());
+    renderRoute(<FuelPayments />, { path: "/fuel/payments" });
+    await userEvent.click(await screen.findByRole("button", { name: "Record payment" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "Tick all" }));
+    expect(dialog.getByRole("checkbox", { name: /Credit/ })).toBeChecked();
+    expect(dialog.getByRole("checkbox", { name: /Out side credit/ })).toBeChecked();
+    expect(dialog.getByRole("button", { name: "Untick all" })).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(callsTo(calls, "POST /api/v2/fuel/payments")).toHaveLength(1));
+    expect(callsTo(calls, "POST /api/v2/fuel/payments")[0].body).toMatchObject({
+      cards: [{ day: "2026-11-11", code: "3" }, { day: "2026-11-11", code: "202" }],
+    });
+  });
+
+  it("asks before deleting a fee of its own", async () => {
+    const calls = mockFetch(routes({ "DELETE /api/v2/fuel/payments/fees/4": { body: OPEN } }));
+    renderRoute(<FuelPayments />, { path: "/fuel/payments" });
+    const row = within((await screen.findByText("Monthly fee")).closest("tr") as HTMLElement);
+    await userEvent.click(row.getByRole("button", { name: "Delete" }));
+    expect(callsTo(calls, "DELETE /api/v2/fuel/payments/fees/4")).toHaveLength(0);
+    const confirm = within(await screen.findByRole("dialog"));
+    expect(confirm.getByText("Delete this $32.00 fee?")).toBeInTheDocument();
+    await userEvent.click(confirm.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(callsTo(calls, "DELETE /api/v2/fuel/payments/fees/4")).toHaveLength(1));
+  });
+
+  it("keeps Record payment shut when nothing is open", async () => {
+    mockFetch(routes({ "GET /api/v2/fuel/payments/open": { body: {
+      invoices: [], cards: [], fees: [], invoices_cents: 0, cards_cents: 0, fees_cents: 0, due_cents: 0,
+    } } }));
+    renderRoute(<FuelPayments />, { path: "/fuel/payments" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Record payment" })).toBeDisabled());
+  });
+
   it("asks for at least one tick", async () => {
     const calls = mockFetch(routes());
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
@@ -82,8 +118,8 @@ describe("Fuel payments", () => {
   it("sets a card row's fee in cents", async () => {
     const calls = mockFetch(routes());
     renderRoute(<FuelPayments />, { path: "/fuel/payments" });
-    const row = within((await screen.findByText("Credit (3)")).closest("tr") as HTMLElement);
-    await userEvent.click(row.getByRole("button", { name: "Set fee" }));
+    // The card row opens its fee (UI-STANDARDS §7: the row is the way in).
+    await userEvent.click(await screen.findByText("Credit (3)"));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.type(dialog.getByRole("textbox"), "12");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));

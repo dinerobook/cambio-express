@@ -140,7 +140,8 @@ def fuel_grade_update_route(
     try:
         changed = update_grade(
             db, store_id, grade_id,
-            name=body.name, kind=body.kind, sort_order=body.sort_order,
+            name=body.name, code=body.code, kind=body.kind,
+            sort_order=body.sort_order,
             blend=(
                 None if body.blend is None
                 else [(p.source_grade_id, p.percent) for p in body.blend]
@@ -276,7 +277,7 @@ __all__ = ["router"]
 # ── Invoices ──────────────────────────────────────────────────
 
 
-def _invoice_row(inv: Any) -> FuelInvoiceRow:
+def _invoice_row(inv: Any, *, paid: bool = False) -> FuelInvoiceRow:
     from api.Modules.Fuel.Services.invoices import (
         cost_per_gallon_cents, invoice_gallons, invoice_total_cents,
     )
@@ -297,6 +298,7 @@ def _invoice_row(inv: Any) -> FuelInvoiceRow:
             )
             for line in inv.lines
         ],
+        paid=paid,
     )
 
 
@@ -324,9 +326,14 @@ def list_invoices_route(
     """The store's fuel invoices, newest first; ``q`` matches the
     payee, invoice or bill-of-lading number."""
     from api.Modules.Fuel.Services.invoices import list_invoices
+    from api.Modules.Fuel.Services.payments import paid_invoice_ids
     store_id = _store(db, claims, "read")
     term = q.strip() if len(q.strip()) >= 2 else ""
-    page = paginate(list_invoices(db, store_id, q=term), pagination, adapter=_invoice_row)
+    paid = paid_invoice_ids(db, store_id)
+    page = paginate(
+        list_invoices(db, store_id, q=term), pagination,
+        adapter=lambda inv: _invoice_row(inv, paid=int(inv.id) in paid),
+    )
     return FuelInvoiceListResponse(**page)
 
 

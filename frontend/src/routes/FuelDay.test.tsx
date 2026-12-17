@@ -217,7 +217,7 @@ describe("FuelDay", () => {
     fetchDay.mockResolvedValue(day({ lines: [line({ grade_id: 1 })] }));
     renderPage();
     const regular = await gradeRow("Regular");
-    expect(regular.getByText("No stick reading before this day")).toBeInTheDocument();
+    expect(regular.getByText("First day: type today's closing stick — tomorrow opens from it")).toBeInTheDocument();
   });
 
   it("points out a grade the register sold that is not set up", async () => {

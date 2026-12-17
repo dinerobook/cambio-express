@@ -7,12 +7,13 @@ import {
   type FuelCardRow, type FuelOpen, type FuelOwnFee, type FuelPayment,
 } from "../api/fuel";
 import type { FuelInvoice } from "../api/fuel";
-import { apiErrorMessage } from "../lib/api";
+import { ApiError, apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
 import { formatDate, todayIso } from "../lib/datetime";
 import { fmtMoney2, fmtQuantity } from "../lib/formatters";
+import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  Alert, Button, Card, Checkbox, ConfirmDialog, DataTable, DateInput, Field,
+  Alert, Button, Card, Checkbox, ConfirmDialog, DataTable, DateInput, EmptyState, Field,
   InfoTip, Input, KpiCard, KpiGrid, Modal, ModalActions, MoneyInput,
   PageHeader, PageShell, RowActions, Section, useToast, type DataColumn,
 } from "../components/ui";
@@ -37,12 +38,14 @@ export default function FuelPayments() {
   const qc = useQueryClient();
   const toast = useToast();
   const open = useFuelOpen();
-  const made = useFuelPayments();
+  const filters = useUrlFilterState({}, { pageSizeKey: "fuel-payments" });
+  const made = useFuelPayments({ page: filters.page, perPage: filters.perPage });
   const canEdit = canDo("day_close.update");
   const [paying, setPaying] = useState(false);
   const [feeFor, setFeeFor] = useState<FuelCardRow | null>(null);
   const [addingFee, setAddingFee] = useState(false);
   const [undoing, setUndoing] = useState<FuelPayment | null>(null);
+  const [removingFee, setRemovingFee] = useState<FuelOwnFee | null>(null);
   const [busy, setBusy] = useState(false);
 
   // A change answers with the open items; the page reads them again.
@@ -50,13 +53,18 @@ export default function FuelPayments() {
     void qc.invalidateQueries({ queryKey: ["fuel", "payments"] });
   }
 
-  async function removeFee(fee: FuelOwnFee) {
+  async function removeFee() {
+    if (!removingFee) return;
+    setBusy(true);
     try {
-      await deleteFuelFee(fee.id);
+      await deleteFuelFee(removingFee.id);
+      setRemovingFee(null);
       refreshOpen();
       toast({ message: t("fuel.pay.feeDeleted"), tone: "success" });
     } catch (err) {
       toast({ message: apiErrorMessage(err, t("fuel.pay.saveFailed")), tone: "error" });
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -85,18 +93,10 @@ export default function FuelPayments() {
   ];
   const cardCols: DataColumn<FuelCardRow>[] = [
     { key: "day", header: t("fuel.pay.day"), render: (r) => <span className="ds-mono">{formatDate(r.day)}</span> },
-    { key: "card", header: t("fuel.pay.card"), render: (r) => r.name ? `${r.name} (${r.code})` : t("fuel.pay.number", { code: r.code }) },
+    { key: "card", header: t("fuel.pay.card"), render: (r) => r.name ? t("fuel.pay.cardNamed", { name: r.name, code: r.code }) : t("fuel.pay.number", { code: r.code }) },
     { key: "gross", header: t("fuel.pay.gross"), align: "right", render: (r) => <span className="ds-mono">{money(r.gross_cents)}</span> },
     { key: "fee", header: t("fuel.pay.fee"), align: "right", render: (r) => <span className="ds-mono">{money(r.fee_cents)}</span> },
     { key: "net", header: t("fuel.pay.net"), align: "right", render: (r) => <span className="ds-mono">{money(r.net_cents)}</span> },
-    {
-      key: "actions", header: "", align: "right",
-      render: (r) => (
-        <RowActions actions={[
-          { label: t("fuel.pay.setFee"), onClick: () => setFeeFor(r), perm: "day_close.update" },
-        ]} />
-      ),
-    },
   ];
   const feeCols: DataColumn<FuelOwnFee>[] = [
     { key: "day", header: t("fuel.pay.day"), render: (r) => <span className="ds-mono">{formatDate(r.day)}</span> },
@@ -106,7 +106,7 @@ export default function FuelPayments() {
       key: "actions", header: "", align: "right",
       render: (r) => (
         <RowActions actions={[
-          { label: t("common.delete"), onClick: () => { void removeFee(r); }, tone: "danger", perm: "day_close.update" },
+          { label: t("common.delete"), onClick: () => setRemovingFee(r), tone: "danger", perm: "day_close.update" },
         ]} />
       ),
     },
@@ -131,6 +131,12 @@ export default function FuelPayments() {
     },
   ];
 
+  const nothingOpen = !!data
+    && data.invoices.length + data.cards.length + data.fees.length === 0;
+  // The fuel book switched off for this store answers 404: say so,
+  // like the Day and Grades tabs, instead of "could not load".
+  const off = open.error instanceof ApiError && open.error.status === 404;
+
   return (
     <PageShell>
       <PageCrumbs under="/fuel" current={t("fuel.tab.payments")} />
@@ -138,10 +144,18 @@ export default function FuelPayments() {
         title={<>{navWord("Fuel")}<InfoTip text={t("fuel.pay.tip")} /></>}
         subtitle={t("fuel.pay.subtitle")}
         actions={canEdit ? (
-          <Button onClick={() => setPaying(true)} disabled={!data}>{t("fuel.pay.record")}</Button>
+          <Button
+            onClick={() => setPaying(true)} disabled={!data || nothingOpen}
+            title={nothingOpen ? t("fuel.pay.nothingOpen") : undefined}
+          >
+            {t("fuel.pay.record")}
+          </Button>
         ) : undefined}
       />
       <FuelTabs />
+      {off ? (
+        <Card><EmptyState title={t("fuel.off.title")} body={t("fuel.off.body")} /></Card>
+      ) : (<>
       {data && (
         <KpiGrid>
           <KpiCard label={t("fuel.pay.unpaidInvoices")} value={money(data.invoices_cents)} />
@@ -168,6 +182,9 @@ export default function FuelPayments() {
         <Card>
           <DataTable
             columns={cardCols} rows={data?.cards} rowKey={cardKey}
+            // The row opens its fee (UI-STANDARDS §7 "Opening a row").
+            onRowClick={canEdit ? (r) => setFeeFor(r) : undefined}
+            rowLabel={(r) => t("fuel.pay.setFeeFor", { day: formatDate(r.day), code: r.code })}
             isLoading={open.isLoading} isError={open.isError} error={open.error}
             onRetry={() => { void open.refetch(); }}
             emptyTitle={t("fuel.pay.noCards")} emptyBody={t("fuel.pay.noCardsBody")}
@@ -196,9 +213,15 @@ export default function FuelPayments() {
             isLoading={made.isLoading} isError={made.isError} error={made.error}
             onRetry={() => { void made.refetch(); }}
             emptyTitle={t("fuel.pay.noPayments")}
+            page={made.data && {
+              page: made.data.page, totalPages: made.data.total_pages, total: made.data.total,
+              onPage: filters.setPage,
+              perPage: filters.perPage, onPerPage: filters.setPerPage,
+            }}
           />
         </Card>
       </Section>
+      </>)}
 
       {paying && data && (
         <PayModal
@@ -235,6 +258,16 @@ export default function FuelPayments() {
           }}
         />
       )}
+      <ConfirmDialog
+        open={removingFee != null}
+        title={t("fuel.pay.feeDeleteTitle", { amount: removingFee ? money(removingFee.fee_cents) : "" })}
+        message={t("fuel.pay.feeDeleteBody")}
+        confirmLabel={t("common.delete")}
+        confirmTone="danger"
+        busy={busy}
+        onConfirm={() => { void removeFee(); }}
+        onCancel={() => setRemovingFee(null)}
+      />
       <ConfirmDialog
         open={undoing != null}
         title={t("fuel.pay.undoTitle", { amount: undoing ? money(undoing.amount_cents) : "" })}
@@ -324,6 +357,18 @@ function PayModal({ open, onClose, onSaved }: {
     if (next.has(key)) next.delete(key); else next.add(key);
     apply(next);
   };
+  // A month of card rows is ~120 ticks: one button ticks a section.
+  const tickAll = <K,>(set: Set<K>, keys: K[], apply: (s: Set<K>) => void) => {
+    const all = keys.length > 0 && keys.every((k) => set.has(k));
+    return (
+      <Button
+        tone="secondary" size="sm" type="button" disabled={busy}
+        onClick={() => apply(all ? new Set<K>() : new Set(keys))}
+      >
+        {all ? t("fuel.pay.untickAll") : t("fuel.pay.tickAll")}
+      </Button>
+    );
+  };
   const amount = open.invoices.filter((i) => invoices.has(i.id)).reduce((s, i) => s + i.total_cents, 0)
     - open.cards.filter((c) => cards.has(cardKey(c))).reduce((s, c) => s + c.net_cents, 0)
     + open.fees.filter((f) => fees.has(f.id)).reduce((s, f) => s + f.fee_cents, 0);
@@ -371,7 +416,10 @@ function PayModal({ open, onClose, onSaved }: {
           </Field>
         </div>
         <div className={styles.pick}>
-          <h3 className={styles.pickTitle}>{t("fuel.pay.unpaidInvoices")}</h3>
+          <div className={styles.pickHead}>
+            <h3 className={styles.pickTitle}>{t("fuel.pay.unpaidInvoices")}</h3>
+            {open.invoices.length > 1 && tickAll(invoices, open.invoices.map((i) => i.id), setInvoices)}
+          </div>
           {open.invoices.length === 0 && <p className={styles.none}>{t("fuel.pay.noInvoices")}</p>}
           {open.invoices.map((i) => (
             <Checkbox key={i.id} checked={invoices.has(i.id)} disabled={busy}
@@ -381,7 +429,10 @@ function PayModal({ open, onClose, onSaved }: {
               })}
             </Checkbox>
           ))}
-          <h3 className={styles.pickTitle}>{t("fuel.pay.cardMoney")}</h3>
+          <div className={styles.pickHead}>
+            <h3 className={styles.pickTitle}>{t("fuel.pay.cardMoney")}</h3>
+            {open.cards.length > 1 && tickAll(cards, open.cards.map(cardKey), setCards)}
+          </div>
           {open.cards.length === 0 && <p className={styles.none}>{t("fuel.pay.noCards")}</p>}
           {open.cards.map((c) => (
             <Checkbox key={cardKey(c)} checked={cards.has(cardKey(c))} disabled={busy}
@@ -391,7 +442,12 @@ function PayModal({ open, onClose, onSaved }: {
               })}
             </Checkbox>
           ))}
-          {open.fees.length > 0 && <h3 className={styles.pickTitle}>{t("fuel.pay.fees")}</h3>}
+          {open.fees.length > 0 && (
+            <div className={styles.pickHead}>
+              <h3 className={styles.pickTitle}>{t("fuel.pay.fees")}</h3>
+              {open.fees.length > 1 && tickAll(fees, open.fees.map((f) => f.id), setFees)}
+            </div>
+          )}
           {open.fees.map((f) => (
             <Checkbox key={f.id} checked={fees.has(f.id)} disabled={busy}
               onChange={() => toggle(fees, f.id, setFees)}>

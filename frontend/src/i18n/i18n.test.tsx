@@ -38,6 +38,8 @@ function placeholders(s: string): string[] {
 
 // Words that are the same in both languages on purpose.
 const SAME_IN_BOTH: MessageKey[] = [
+  // Only placeholders: a name and a number, the same in any language.
+  "fuel.pay.cardNamed", "fuel.inv.gradeGallons",
   // A payment program's name.
   "dept.ebt", "sb.ebt",
   "login.copyright",

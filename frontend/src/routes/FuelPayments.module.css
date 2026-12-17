@@ -42,3 +42,12 @@
   font-family: var(--db-font-mono);
   font-weight: 600;
 }
+
+/* A section title with its "Tick all" button on the right. */
+.pickHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
