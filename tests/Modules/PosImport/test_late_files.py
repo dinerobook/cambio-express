@@ -186,3 +186,36 @@ def test_staging_reports_the_late_day():
         assert stage("S-3.xml", D1).late_day == d1
         assert stage("S-4.xml", D2).late_day is None    # the open day
         db.session.rollback()
+
+
+def test_days_older_than_the_auto_book_window_are_booked_one_per_upload(
+    client, test_store_id,
+):
+    """A fresh computer sends a backlog: days older than auto-commit's
+    3-day look-back were booked from the import page's "Book day"
+    button, now gone. Each upload books one such day, newest first, so
+    nothing the register sent stays unbooked (owner, 2026-12-16)."""
+    from api.Modules.PosImport.Models import PosJournalFile
+    h, key = _setup(client, test_store_id)
+    # The newest day first, then the backlog behind it (outside the
+    # 3-day window, so auto-commit never books it).
+    _agent_upload(client, key, "NEW-0.xml", _sale(business_date="2025-02-01"))
+    for i, day in enumerate(["2025-01-01", "2025-01-02"]):
+        _agent_upload(client, key, f"OLD-{i}.xml", _sale(business_date=day))
+    assert _transactions(test_store_id, "2025-01-02") == []
+    with db_session():
+        # Not "just arrived": the quiet wait must not hold them back.
+        db.session.query(PosJournalFile).filter_by(store_id=test_store_id).update(
+            {PosJournalFile.received_at: utc_now() - timedelta(minutes=5)},
+        )
+        db.session.commit()
+    _agent_upload(client, key, "NEW-1.xml", _sale(business_date="2025-02-02"))
+    assert _transactions(test_store_id, "2025-01-02") == ["OLD-1.xml"]
+    assert _transactions(test_store_id, "2025-01-01") == []
+    with db_session():
+        db.session.query(PosJournalFile).filter_by(store_id=test_store_id).update(
+            {PosJournalFile.received_at: utc_now() - timedelta(minutes=5)},
+        )
+        db.session.commit()
+    _agent_upload(client, key, "NEW-2.xml", _sale(business_date="2025-02-02"))
+    assert _transactions(test_store_id, "2025-01-01") == ["OLD-0.xml"]

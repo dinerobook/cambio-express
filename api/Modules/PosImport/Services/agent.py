@@ -36,6 +36,8 @@ import secrets
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from typing import Any
+
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -748,7 +750,7 @@ def redate_one_old_day(db: Session, store_id: int) -> date | None:
         .scalar()
     )
     if day is None:
-        return None
+        return _book_one_backlog_day(db, store_id, arriving)
     result = _rebook_from_staged(
         db, store_id, day,
         why=(
@@ -768,6 +770,94 @@ def redate_one_old_day(db: Session, store_id: int) -> date | None:
 
 
 LATE_FILES_WHY = "late register files arrived"
+
+
+def _book_one_backlog_day(
+    db: Session, store_id: int, arriving: Any,
+) -> date | None:
+    """Book the newest rolled business day that was never booked and is
+    older than auto-commit's look-back window — a fresh computer's
+    backlog, or days an outage kept back — one per upload, so nothing
+    the register sent is left unbooked now that the import page and
+    its "Book day" button are gone (owner, 2026-12-16). Same gates as
+    auto-commit: a newer business day exists, no file of the day has a
+    parse error, no close typed by hand on it; a day with an unmapped
+    department number is skipped and tried again after mapping."""
+    from datetime import timedelta
+
+    from api.Modules.Audit.Services import record_operator_action
+    from api.Modules.PosImport.Models import PosTransaction
+    from api.Modules.PosImport.Services.ingest import commit_business_day
+
+    latest = (
+        db.query(func.max(PosJournalFile.business_date))
+        .filter(
+            PosJournalFile.store_id == store_id,
+            PosJournalFile.business_date.isnot(None),
+            IS_JOURNAL,
+        )
+        .scalar()
+    )
+    if latest is None:
+        return None
+    window_start = latest - timedelta(days=AUTO_COMMIT_LOOKBACK_DAYS)
+    booked = db.query(PosTransaction.business_date).filter(
+        PosTransaction.store_id == store_id,
+    )
+    typed = db.query(RegisterClose.report_date).filter(
+        RegisterClose.store_id == store_id,
+        RegisterClose.source != IMPORT_SOURCE,
+    )
+    broken = db.query(PosJournalFile.business_date).filter(
+        PosJournalFile.store_id == store_id,
+        PosJournalFile.business_date.isnot(None),
+        PosJournalFile.parse_error != "",
+        IS_JOURNAL,
+    )
+    candidates = [
+        d for (d,) in db.query(PosJournalFile.business_date)
+        .filter(
+            PosJournalFile.store_id == store_id,
+            PosJournalFile.business_date.isnot(None),
+            PosJournalFile.business_date < window_start,
+            PosJournalFile.business_date.notin_(booked),
+            PosJournalFile.business_date.notin_(typed),
+            PosJournalFile.business_date.notin_(broken),
+            PosJournalFile.business_date.notin_(arriving),
+            IS_JOURNAL,
+        )
+        .distinct()
+        .order_by(PosJournalFile.business_date.desc())
+        .all()
+    ]
+    # One attempt per upload: a day that cannot be booked yet (a
+    # department number not mapped — the bell says so) waits, and the
+    # next upload tries again, without re-reading every older day.
+    for day in candidates[:1]:
+        try:
+            result = commit_business_day(
+                db, store_id, day,
+                events=staged_events_for_day(db, store_id, day),
+                created_by=None,
+            )
+        except PosImportError:
+            return None
+        record_operator_action(
+            db,
+            store_id=store_id,
+            user_id=None,
+            user_name="Gilbarco site agent",
+            user_role="system",
+            target_type="register_close",
+            target_id=day.isoformat(),
+            action="commit_pos_import_auto",
+            summary=(
+                f"booked older day {day.isoformat()}: "
+                f"{result.closes_written} register close(s)"
+            ),
+        )
+        return day
+    return None
 
 
 def _has_late_files(db: Session, store_id: int, day: date) -> bool:
