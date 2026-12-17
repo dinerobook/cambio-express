@@ -197,8 +197,12 @@ class StoreBookAccountDepartment(BaseModel):
     stay in the register's tax report split) or `none` (on no line).
     `effect` is 1 to add the department's sales to the line and -1 to
     subtract them. `default_*` is what the department's type says;
-    `last_amount_cents` is what it sold on the latest day close (null
-    when it did not appear on it).
+    `last_amount_cents` is what it sold on the latest day close, net
+    (null when it did not appear on it). `discount_line` /
+    `refund_line` are the lines its discounts (with promotions) and its
+    refunds go to, null = left in its sales; `last_discount_cents` /
+    `last_refund_cents` are those figures on the latest close, as the
+    register signs them (minus).
     """
     model_config = ConfigDict(extra="forbid")
 
@@ -212,7 +216,11 @@ class StoreBookAccountDepartment(BaseModel):
     default_line: str
     default_effect: Literal[1, -1]
     is_default: bool
+    discount_line: str | None
+    refund_line: str | None
     last_amount_cents: int | None
+    last_discount_cents: int | None
+    last_refund_cents: int | None
 
 
 class StoreBookAccountFixed(BaseModel):
@@ -327,12 +335,17 @@ class StoreBookAccountsResponse(BaseModel):
 
 class StoreBookAccountChange(BaseModel):
     """Put one department on a line. `line` null puts it back on what
-    its type says."""
+    its type says. `discount_line` / `refund_line` send its discounts
+    (with promotions) and its refunds to a line of their own; null
+    leaves them in its sales, and a field not sent keeps what is
+    stored."""
     model_config = ConfigDict(extra="forbid")
 
     department_id: int = Field(..., ge=1)
     line: str | None = Field(None, min_length=1, max_length=40)
     effect: Literal[1, -1] = 1
+    discount_line: str | None = Field(None, min_length=1, max_length=40)
+    refund_line: str | None = Field(None, min_length=1, max_length=40)
 
 
 class StoreBookPaymentTypeChange(BaseModel):

@@ -14,7 +14,7 @@ import { formatDayLabel } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
-  Alert, Button, ButtonLink, Card, EmptyState, ErrorState,
+  Alert, Button, ButtonLink, Card, EmptyState, ErrorState, Field,
   FormActions, InfoTip, Input, PageHeader, PageShell, PageSkeleton,
   Pill, Section, SegmentedControl, Select, TabsBar, TabsButton,
   useToast,
@@ -37,7 +37,10 @@ import styles from "./StoreBookAccounts.module.css";
 //
 // A department goes to a daily book line, to MERCHANDISE (its sales
 // stay in the register's tax report split, Taxable / Non tax) or to
-// NONE (on no line).
+// NONE (on no line). Its discounts and its refunds may go to lines of
+// their own ("Discounts go to" / "Refunds go to", default "Leave in
+// sales"; owner 2026-12-16): its sales line then holds the net sale
+// less what was taken apart, so its lines still add up to the net.
 //
 // Three tabs (`?tab=lines` / `?tab=payments` deep-link the others):
 // Departments (where each one goes), Lines (the store's own lines: add,
@@ -48,7 +51,13 @@ import styles from "./StoreBookAccounts.module.css";
 const MERCHANDISE = "merchandise";
 const NONE = "none";
 
-type Choice = { line: string; effect: 1 | -1 };
+type Choice = {
+  line: string;
+  effect: 1 | -1;
+  // Where its discounts / refunds go; null = left in its sales.
+  discount: string | null;
+  refund: string | null;
+};
 type Show = "all" | "changed" | "none";
 
 const FIXED_SOURCE: Record<string, MessageKey> = {
@@ -73,7 +82,8 @@ function isLine(line: string): boolean {
 
 function sameChoice(a: Choice, b: Choice): boolean {
   // The effect only means something on a real line.
-  return a.line === b.line && (!isLine(a.line) || a.effect === b.effect);
+  return a.line === b.line && (!isLine(a.line) || a.effect === b.effect)
+    && a.discount === b.discount && a.refund === b.refund;
 }
 
 /** A cents amount with its sign always written: +$497.00, -$120.00. */
@@ -179,12 +189,16 @@ export default function StoreBookAccounts() {
   );
 
   const departments = data?.departments ?? [];
-  const saved = (d: StoreBookAccountDepartment): Choice =>
-    ({ line: d.line, effect: d.effect });
+  const saved = (d: StoreBookAccountDepartment): Choice => ({
+    line: d.line, effect: d.effect,
+    discount: d.discount_line, refund: d.refund_line,
+  });
   const choiceOf = (d: StoreBookAccountDepartment): Choice =>
     draft[d.department_id] ?? saved(d);
-  const defaultOf = (d: StoreBookAccountDepartment): Choice =>
-    ({ line: d.default_line, effect: d.default_effect });
+  const defaultOf = (d: StoreBookAccountDepartment): Choice => ({
+    line: d.default_line, effect: d.default_effect,
+    discount: null, refund: null,
+  });
 
   const pending = departments.filter((d) => !sameChoice(choiceOf(d), saved(d)));
   const dirty = pending.length > 0;
@@ -216,6 +230,7 @@ export default function StoreBookAccounts() {
           return {
             department_id: d.department_id, line: choice.line,
             effect: isLine(choice.line) ? choice.effect : 1,
+            discount_line: choice.discount, refund_line: choice.refund,
           };
         }),
       });
@@ -474,11 +489,16 @@ function DepartmentRow({
   // person sees what is stored instead of a silently different value.
   const knownLine = !onLine || lineNames.has(choice.line);
 
+  // What its sales line keeps: the net sale less what goes apart.
+  const salesPart = sold == null ? null : sold
+    - (choice.discount ? d.last_discount_cents ?? 0 : 0)
+    - (choice.refund ? d.last_refund_cents ?? 0 : 0);
+
   let result: string;
   if (choice.line === MERCHANDISE) result = t("coa.result.merchandise");
   else if (choice.line === NONE) result = t("coa.result.none");
-  else if (sold == null) result = "—";
-  else result = signedMoney(choice.effect * sold);
+  else if (salesPart == null) result = "—";
+  else result = signedMoney(choice.effect * salesPart);
 
   return (
     <li className={styles.row} data-unsaved={!isSaved || undefined}>
@@ -515,6 +535,7 @@ function DepartmentRow({
           value={choice.line} disabled={disabled}
           aria-label={t("coa.goesToOf", { name: d.name })}
           onChange={(e) => onChoose({
+            ...choice,
             line: e.target.value,
             // A fresh line starts on what the type says when that is
             // its line, else on plain "add".
@@ -547,7 +568,7 @@ function DepartmentRow({
             fullWidth disabled={disabled}
             aria-label={t("coa.effectOf", { name: d.name })}
             value={choice.effect}
-            onChange={(effect) => onChoose({ line: choice.line, effect })}
+            onChange={(effect) => onChoose({ ...choice, effect })}
             options={[
               {
                 value: 1,
@@ -570,6 +591,76 @@ function DepartmentRow({
           {result}
         </span>
       </div>
+
+      {/* A department on no line puts nothing on the sheet, its
+          discounts and refunds included: the two choices disappear. */}
+      {choice.line !== NONE && (
+        <div className={styles.apart}>
+          <ApartSelect
+            label={t("coa.apart.discounts")}
+            ariaLabel={t("coa.apart.discountsOf", { name: d.name })}
+            value={choice.discount}
+            cents={d.last_discount_cents}
+            groups={groups} lineNames={lineNames} disabled={disabled}
+            onChange={(discount) => onChoose({ ...choice, discount })}
+          />
+          <ApartSelect
+            label={t("coa.apart.refunds")}
+            ariaLabel={t("coa.apart.refundsOf", { name: d.name })}
+            value={choice.refund}
+            cents={d.last_refund_cents}
+            groups={groups} lineNames={lineNames} disabled={disabled}
+            onChange={(refund) => onChoose({ ...choice, refund })}
+          />
+        </div>
+      )}
     </li>
+  );
+}
+
+/** Where a department's discounts (or its refunds) go: "Leave in
+ *  sales", or one of the lines a department may be put on. */
+function ApartSelect({
+  label, ariaLabel, value, cents, groups, lineNames, disabled, onChange,
+}: {
+  label: string;
+  ariaLabel: string;
+  value: string | null;
+  cents: number | null;
+  groups: LineGroup[];
+  lineNames: Map<string, string>;
+  disabled: boolean;
+  onChange: (next: string | null) => void;
+}) {
+  const t = useT();
+  // A line the sheet dropped since this was saved still shows.
+  const known = value == null || lineNames.has(value);
+  return (
+    <Field
+      label={label}
+      hint={cents ? t("coa.apart.last", { amount: fmtMoney2(cents / 100) }) : undefined}
+    >
+      <Select
+        value={value ?? ""} disabled={disabled} aria-label={ariaLabel}
+        onChange={(e) => onChange(e.target.value || null)}
+      >
+        <option value="">{t("coa.apart.inSales")}</option>
+        {groups.map((group) => (
+          <optgroup key={group.label} label={group.label}>
+            {group.lines
+              // A hidden line is offered only while it is the choice.
+              .filter((line) => !line.hidden || line.key === value)
+              .map((line) => (
+                <option key={line.key} value={line.key}>
+                  {line.hidden
+                    ? t("coa.lines.hiddenOption", { name: line.label })
+                    : line.label}
+                </option>
+              ))}
+          </optgroup>
+        ))}
+        {!known && value && <option value={value}>{value}</option>}
+      </Select>
+    </Field>
   );
 }

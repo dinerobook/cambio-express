@@ -79,7 +79,9 @@ def missing_numbers(
     """Every such number, the latest seller first."""
     from api.Modules.PosImport.Models import PosMerchandiseCodeMovement as Mcm
     from api.Modules.PosImport.Services.movement_ingest import day_report_rows
-    from api.Modules.StoreBook.Services.accounts import department_net_cents
+    from api.Modules.StoreBook.Services.accounts import (
+        day_mcm_is_net, department_net_cents,
+    )
 
     spans = _unheld(db, store_id, today).with_entities(
         Mcm.merchandise_code,
@@ -88,16 +90,17 @@ def missing_numbers(
     ).group_by(Mcm.merchandise_code).all()
     out: list[MissingNumber] = []
     for code, first, last in spans:
-        rows = [
-            r for r in day_report_rows(db, Mcm, store_id, last)
-            if str(r.merchandise_code) == str(code)
-        ]
+        day_rows = day_report_rows(db, Mcm, store_id, last)
+        net_mcm = day_mcm_is_net(db, store_id, last, day_rows)
+        rows = [r for r in day_rows if str(r.merchandise_code) == str(code)]
         names = [str(r.description or "").strip() for r in rows]
         out.append(MissingNumber(
             code=str(code),
             name=next((n for n in names if n), ""),
             first_day=first, last_day=last,
-            last_amount_cents=sum(department_net_cents(r) for r in rows),
+            last_amount_cents=sum(
+                department_net_cents(r, net_mcm=net_mcm) for r in rows
+            ),
         ))
     out.sort(key=lambda m: (-m.last_day.toordinal(), m.code))
     return out

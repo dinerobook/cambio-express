@@ -89,7 +89,9 @@ def register_by_type(db: Session, store_id: int, day: date) -> tuple[dict[str, i
         PosMerchandiseCodeMovement, PosMerchandiseMap,
     )
     from api.Modules.PosImport.Services.movement_ingest import day_report_rows
-    from api.Modules.StoreBook.Services.accounts import department_net_cents
+    from api.Modules.StoreBook.Services.accounts import (
+        day_mcm_is_net, department_net_cents,
+    )
 
     types_by_code: dict[str, str] = {
         str(code): str(kind)
@@ -110,10 +112,12 @@ def register_by_type(db: Session, store_id: int, day: date) -> tuple[dict[str, i
         ).distinct()
     }
     out = {kind: 0 for kind in LOTTERY_TYPES}
-    for row in day_report_rows(db, PosMerchandiseCodeMovement, store_id, day):
+    rows = day_report_rows(db, PosMerchandiseCodeMovement, store_id, day)
+    net_mcm = day_mcm_is_net(db, store_id, day, rows)
+    for row in rows:
         kind = types_by_code.get(str(row.merchandise_code))
         if kind is not None:
-            out[kind] += department_net_cents(row)
+            out[kind] += department_net_cents(row, net_mcm=net_mcm)
     # Prizes come as minus sales; the sheet shows what was paid out.
     for _receipt, kind in PAYOUTS:
         out[kind] = abs(out[kind])

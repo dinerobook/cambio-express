@@ -111,7 +111,8 @@
     "dept dept"
     "goes goes"
     "effect effect"
-    "sold result";
+    "sold result"
+    "apart apart";
   gap: 0.75rem 1rem;
   padding: 1rem;
   border-top: 1px solid var(--db-border-subtle);
@@ -236,6 +237,16 @@
   display: none;
 }
 
+/* Where the department's discounts and refunds go: two full-size
+   selects, stacked on a phone, side by side from a tablet up. */
+.apart {
+  grid-area: apart;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem 1rem;
+  min-width: 0;
+}
+
 .noMatch {
   margin: 0;
   padding: 1.5rem 1rem;
@@ -301,7 +312,12 @@
     grid-template-areas:
       "dept dept"
       "goes effect"
-      "sold result";
+      "sold result"
+      "apart apart";
+  }
+
+  .apart {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -334,6 +350,17 @@
     grid-template-areas: "dept sold goes effect result";
     column-gap: 1rem;
     align-items: center;
+  }
+
+  /* The two choices sit under the line and its plus / minus. */
+  .row {
+    grid-template-areas:
+      "dept sold goes effect result"
+      ". . apart apart apart";
+  }
+
+  .apart {
+    margin-top: 0.6rem;
   }
 
   .head {

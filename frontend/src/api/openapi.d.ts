@@ -18295,11 +18295,16 @@ export interface components {
         /**
          * StoreBookAccountChange
          * @description Put one department on a line. `line` null puts it back on what
-         *     its type says.
+         *     its type says. `discount_line` / `refund_line` send its discounts
+         *     (with promotions) and its refunds to a line of their own; null
+         *     leaves them in its sales, and a field not sent keeps what is
+         *     stored.
          */
         StoreBookAccountChange: {
             /** Department Id */
             department_id: number;
+            /** Discount Line */
+            discount_line?: string | null;
             /**
              * Effect
              * @default 1
@@ -18308,6 +18313,8 @@ export interface components {
             effect: 1 | -1;
             /** Line */
             line?: string | null;
+            /** Refund Line */
+            refund_line?: string | null;
         };
         /**
          * StoreBookAccountDepartment
@@ -18317,8 +18324,12 @@ export interface components {
          *     stay in the register's tax report split) or `none` (on no line).
          *     `effect` is 1 to add the department's sales to the line and -1 to
          *     subtract them. `default_*` is what the department's type says;
-         *     `last_amount_cents` is what it sold on the latest day close (null
-         *     when it did not appear on it).
+         *     `last_amount_cents` is what it sold on the latest day close, net
+         *     (null when it did not appear on it). `discount_line` /
+         *     `refund_line` are the lines its discounts (with promotions) and its
+         *     refunds go to, null = left in its sales; `last_discount_cents` /
+         *     `last_refund_cents` are those figures on the latest close, as the
+         *     register signs them (minus).
          */
         StoreBookAccountDepartment: {
             /**
@@ -18332,6 +18343,8 @@ export interface components {
             department_id: number;
             /** Department Type */
             department_type: string;
+            /** Discount Line */
+            discount_line: string | null;
             /**
              * Effect
              * @enum {integer}
@@ -18343,12 +18356,18 @@ export interface components {
             is_default: boolean;
             /** Last Amount Cents */
             last_amount_cents: number | null;
+            /** Last Discount Cents */
+            last_discount_cents: number | null;
+            /** Last Refund Cents */
+            last_refund_cents: number | null;
             /** Line */
             line: string;
             /** Name */
             name: string;
             /** Pos Codes */
             pos_codes: string[];
+            /** Refund Line */
+            refund_line: string | null;
         };
         /**
          * StoreBookAccountFixed

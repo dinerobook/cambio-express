@@ -200,10 +200,55 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   line, so the Sales column still equals what the register sold. Only
   a store with no `merchandise` department left gets plain sums
   (`splits_by_tax_report`).
-- A department's figure is its sales after refunds and promotions
-  (`department_net_cents`); the register's own totals (tax, cards,
-  pay-at-pump, payouts) are ADDED to a line, never put over what a
-  department was put on it.
+- A department's figure is its NET sale, after discounts, promotions
+  and refunds (`department_amounts` / `department_net_cents`, the one
+  copy: the Daily book, the chart's latest close, the Lottery day sheet
+  and the missing-numbers list all read it); the register's own totals
+  (tax, cards, pay-at-pump, payouts) are ADDED to a line, never put
+  over what a department was put on it.
+- **Gross or net MCM, per day** (`mcm_reports_net`). MCM `SalesAmount`
+  is gross when Passport's "Calculate Net Sales for MCM and ISM" is off
+  (Brew: 3389.84 − 3.84 promotions = MSM 3386.00; 3007.69 − 3.99
+  refunds = 3003.70) and already net when it is on. The day's MSM
+  `totalizer / sales / sales` (each report's first, added over the
+  day's reports) decides: Σ SalesAmount equal to it (±1¢) while Σ
+  SalesAmount + the minus amounts is not → net, the gross is worked
+  back (net − discounts − refunds). Anything else (no MSM, no
+  discounts or refunds, neither matching) → gross, as before. Never
+  subtract twice. `DiscountAmount` is taken off with `PromotionAmount`
+  since 2026-12-16 (it was left in before; always 0 in the samples).
+- **Discounts and refunds on lines of their own** (owner, 2026-12-16,
+  P17). Each department has its sales line plus an optional
+  `discount_line` (DiscountAmount + PromotionAmount) and `refund_line`
+  (RefundAmount) on `retail_store_book_account` (migration
+  `b6e3d9a1f4c7`; NULL = left in its sales). The four cases
+  (`DepartmentAmounts.sales_line_cents`; gross 1,000, discounts −50,
+  refunds −20): both apart → 1,000 / −50 / −20; discounts only → 980 /
+  −50; refunds only → 950 / −20; neither → 930, exactly as before.
+  **The department's lines always add up to its net sale**, so a
+  negative department (a payout) keeps its sign. Pre-tax only: TLM tax
+  is never mixed in.
+  - The amounts taken apart go on their line as the register signs
+    them (minus) on a Sales line, subtracted (a plus figure) on a
+    Tenders line (`apart_effect`): In minus Out is the net sale either
+    way.
+  - A `merchandise` department stays in the tax report split (net):
+    what it takes apart is added back to its Taxable / Non tax side
+    (by its `is_taxable`), so the day's total is unchanged. A
+    department on a line by hand is still taken out of the tax report
+    at its net.
+  - A department on `none`, or a discount / refund line that is
+    switched off or no longer on the sheet, keeps them in its sales:
+    no money is ever dropped.
+  - Only the department's discount or refund taken apart while it
+    still follows its type is stored with `line = "type"`
+    (`FOLLOW_TYPE`), so it keeps following its type; both back in the
+    sales and the type's line = no row. A save that leaves the two
+    fields out keeps them as stored.
+  - A line with a department's discounts or refunds on it is in use
+    (cannot be deleted or change column).
+  - The MSM "Refunds" / "Discounts" lines stay shown, never in the
+    total, and are never a place for these (`NOT_IN_TOTAL_FIELDS`).
 - **A moved department must leave its old line.** `apply_import(...,
   complete=True)` empties a box the register filled and no longer
   reports (a typed number stays) and drops its original;

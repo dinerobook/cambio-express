@@ -24225,12 +24225,25 @@
       },
       "StoreBookAccountChange": {
         "additionalProperties": false,
-        "description": "Put one department on a line. `line` null puts it back on what\nits type says.",
+        "description": "Put one department on a line. `line` null puts it back on what\nits type says. `discount_line` / `refund_line` send its discounts\n(with promotions) and its refunds to a line of their own; null\nleaves them in its sales, and a field not sent keeps what is\nstored.",
         "properties": {
           "department_id": {
             "minimum": 1.0,
             "title": "Department Id",
             "type": "integer"
+          },
+          "discount_line": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Line"
           },
           "effect": {
             "default": 1,
@@ -24253,6 +24266,19 @@
               }
             ],
             "title": "Line"
+          },
+          "refund_line": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refund Line"
           }
         },
         "required": [
@@ -24263,7 +24289,7 @@
       },
       "StoreBookAccountDepartment": {
         "additionalProperties": false,
-        "description": "One register department on the Chart of accounts page.\n\n`line` is a daily book money line, or `merchandise` (its sales\nstay in the register's tax report split) or `none` (on no line).\n`effect` is 1 to add the department's sales to the line and -1 to\nsubtract them. `default_*` is what the department's type says;\n`last_amount_cents` is what it sold on the latest day close (null\nwhen it did not appear on it).",
+        "description": "One register department on the Chart of accounts page.\n\n`line` is a daily book money line, or `merchandise` (its sales\nstay in the register's tax report split) or `none` (on no line).\n`effect` is 1 to add the department's sales to the line and -1 to\nsubtract them. `default_*` is what the department's type says;\n`last_amount_cents` is what it sold on the latest day close, net\n(null when it did not appear on it). `discount_line` /\n`refund_line` are the lines its discounts (with promotions) and its\nrefunds go to, null = left in its sales; `last_discount_cents` /\n`last_refund_cents` are those figures on the latest close, as the\nregister signs them (minus).",
         "properties": {
           "default_effect": {
             "enum": [
@@ -24284,6 +24310,17 @@
           "department_type": {
             "title": "Department Type",
             "type": "string"
+          },
+          "discount_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Line"
           },
           "effect": {
             "enum": [
@@ -24312,6 +24349,28 @@
             ],
             "title": "Last Amount Cents"
           },
+          "last_discount_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Discount Cents"
+          },
+          "last_refund_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Refund Cents"
+          },
           "line": {
             "title": "Line",
             "type": "string"
@@ -24326,6 +24385,17 @@
             },
             "title": "Pos Codes",
             "type": "array"
+          },
+          "refund_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refund Line"
           }
         },
         "required": [
@@ -24339,7 +24409,11 @@
           "default_line",
           "default_effect",
           "is_default",
-          "last_amount_cents"
+          "discount_line",
+          "refund_line",
+          "last_amount_cents",
+          "last_discount_cents",
+          "last_refund_cents"
         ],
         "title": "StoreBookAccountDepartment",
         "type": "object"

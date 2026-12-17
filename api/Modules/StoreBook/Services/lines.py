@@ -39,7 +39,7 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from api.Modules.DayClose.Models import Department
@@ -205,7 +205,12 @@ def _in_use(db: Session, store_id: int, line: StoreBookLine) -> bool:
         db.query(func.count(StoreBookAccount.id))
         .filter(
             StoreBookAccount.store_id == store_id,
-            StoreBookAccount.line == key,
+            # A department on it, or its discounts or refunds.
+            or_(
+                StoreBookAccount.line == key,
+                StoreBookAccount.discount_line == key,
+                StoreBookAccount.refund_line == key,
+            ),
         ).scalar()
     )
     # Departments that land on it by their type (a payout line: the
