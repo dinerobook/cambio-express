@@ -200,6 +200,24 @@ def date_events(
     return used
 
 
+def hour_slot(event: Any, shown: date) -> int | None:
+    """Where an event goes on the hourly chart of the date it is shown
+    on: hours counted from that date's midnight, so a register day that
+    runs 5 Dec 23:50 → 6 Dec 23:50 (shown on 6 Dec) has its first sale
+    in slot -1 (11 PM on 5 Dec) and its last in slot 23 (11 PM on
+    6 Dec), never added together (owner, 2026-12-16). A 6 AM store's
+    after-midnight sales go to slots 24-29. The hour is the event's
+    own ``event_hour``; its date is the date of the stamp that hour
+    came from. None when the event has no clock hour."""
+    hour = event.event_hour
+    if hour is None:
+        return None
+    for stamp in (event.started_at, event.ended_at):
+        if stamp is not None and stamp.hour == hour:
+            return int((stamp.date() - shown).days) * 24 + int(hour)
+    return int(hour)
+
+
 def live_date(
     db: Session, store_id: int, day: date, at: datetime | None,
 ) -> date:
@@ -213,6 +231,6 @@ def live_date(
 
 
 __all__ = [
-    "Period", "date_events", "date_for",
+    "Period", "date_events", "date_for", "hour_slot",
     "live_date", "load_periods", "majority_date", "provisional_date",
 ]

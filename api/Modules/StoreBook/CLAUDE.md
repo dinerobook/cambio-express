@@ -89,6 +89,12 @@ before changing it; the short version:
   `PosItemDaySale.business_date` hold that date; a transaction keeps
   Passport's `business_date` only as its booking link. A page that
   lists or sums register data never files it under BusinessDate.
+  The hourly chart runs in time order across the register day:
+  `HourlySale.hour` is the hour counted from the shown date's midnight
+  (`reporting_date.hour_slot`: -1 = 11 PM the night before, 24 =
+  midnight after), so a day crossing midnight never adds two nights'
+  11 PM together; the Dashboard sends the `slots` and labels a slot on
+  another date, or a repeated hour, with its date (`hourSlotLabels`).
 - `register_day()` only reads PosImport's movement tables (the
   business-day reports) and the store's departments. `GET
   /storebook/{day}` reports it as `register_day` and writes nothing.

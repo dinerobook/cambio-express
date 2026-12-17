@@ -13606,11 +13606,19 @@
               }
             ],
             "title": "Previous Total"
+          },
+          "slots": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Slots",
+            "type": "array"
           }
         },
         "required": [
           "current_date",
           "previous_date",
+          "slots",
           "current",
           "previous",
           "current_total",

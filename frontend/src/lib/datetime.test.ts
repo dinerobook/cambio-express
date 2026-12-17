@@ -7,7 +7,31 @@ import {
   storeNow, toIsoDate, todayIso, utcToZonedInput, zonedInputToUtcIso,
   WEEKDAY_NAMES_SHORT, daysInMonth, formatWeekRange, isoDate, mondayOfIso,
   monthRangeIso, shiftMonth, weekdayOfIso, csvDate, csvTimestamp,
+  hourSlotLabels,
 } from "./datetime";
+
+describe("hourSlotLabels", () => {
+  it("keeps a midnight-crossing day's two 11 PMs apart, in time order", () => {
+    // Store B: 5 Dec 23:50 → 6 Dec 23:50, shown on 6 Dec.
+    const labels = hourSlotLabels([-1, 0, 1, 14, 23], "2025-12-06");
+    expect(labels[0]).toBe("11 PM (Dec 5)");
+    expect(labels[1]).toBe("12 AM");
+    expect(labels[2]).toBe("1 AM");
+    expect(labels[3]).toBe("2 PM");
+    expect(labels[4]).toBe("11 PM (Dec 6)");
+  });
+
+  it("dates the after-midnight hours of a 6 AM store", () => {
+    const labels = hourSlotLabels([6, 23, 24, 29], "2025-12-05");
+    expect(labels).toEqual(["6 AM", "11 PM", "12 AM (Dec 6)", "5 AM (Dec 6)"]);
+  });
+
+  it("is plain hours for a day inside one date", () => {
+    expect(hourSlotLabels([0, 12, 23], "2025-12-05")).toEqual([
+      "12 AM", "12 PM", "11 PM",
+    ]);
+  });
+});
 
 describe("formatDate", () => {
   it("renders a bare YYYY-MM-DD as that calendar day (no tz shift)", () => {

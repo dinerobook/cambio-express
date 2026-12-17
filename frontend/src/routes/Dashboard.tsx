@@ -54,8 +54,8 @@ import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { homePathFor } from "../lib/access";
 import {
-  formatDateTime, formatShortDate, formatTime, getOpenStatus, monthName,
-  weekdayNameLong,
+  formatDateTime, formatShortDate, formatTime, getOpenStatus, hourSlotLabels,
+  monthName, weekdayNameLong,
 } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 
@@ -311,7 +311,9 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
             <div style={{ height: "16rem" }}>
               <Line
                 data={{
-                  labels: Array.from({ length: 24 }, (_, h) => String(h)),
+                  labels: hourSlotLabels(
+                    d.sales.hourly.slots, d.sales.hourly.current_date,
+                  ),
                   datasets: [
                     ...(d.sales.hourly.previous
                       ? [{

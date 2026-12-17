@@ -180,7 +180,9 @@ def test_real_shaped_files_bucket_by_their_own_hour(client, test_store_id):
     )
     assert resp.status_code == 200, resp.text
     assert _buckets(test_store_id, day) == {}
-    assert _buckets(test_store_id, "2025-01-11") == expected
+    # On the 11th's chart the night's first sale (23:10 on the 10th) is
+    # its own first bar, slot -1 — never the 11th's 11 PM.
+    assert _buckets(test_store_id, "2025-01-11") == {-1: 299, 7: 598, 16: 299}
 
 
 def test_staging_increments_and_commit_rebuilds(client, test_store_id):

@@ -13677,6 +13677,8 @@ export interface components {
             previous_date: string | null;
             /** Previous Total */
             previous_total: number | null;
+            /** Slots */
+            slots: number[];
         };
         /** ImpersonationInfo */
         ImpersonationInfo: {

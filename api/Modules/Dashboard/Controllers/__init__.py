@@ -392,19 +392,29 @@ def _hourly_block(db: Session, store_id: int) -> dict[str, Any] | None:
         .all()
     )
 
-    def _series(day: date) -> list[float]:
-        arr = [0.0] * 24
-        for r in rows:
-            if r.report_date == day and 0 <= int(r.hour) <= 23:
-                arr[int(r.hour)] += float(r.amount_cents or 0) / 100.0
-        return arr
-
+    # A bucket's ``hour`` is its slot from the day's midnight
+    # (PosImport reporting_date.hour_slot): -1 is 11 PM the night
+    # before, 24 is midnight the next day. The chart runs over every
+    # slot either day used, in time order, plus the whole of 0-23.
     current, previous = dates[0], (dates[1] if len(dates) > 1 else None)
+    slots = sorted(
+        set(range(24))
+        | {int(r.hour) for r in rows if r.report_date in (current, previous)},
+    )
+
+    def _series(day: date) -> list[float]:
+        sums = dict.fromkeys(slots, 0.0)
+        for r in rows:
+            if r.report_date == day:
+                sums[int(r.hour)] += float(r.amount_cents or 0) / 100.0
+        return [round(sums[s], 2) for s in slots]
+
     cur = _series(current)
     prev = _series(previous) if previous else None
     return {
         "current_date": current.isoformat(),
         "previous_date": previous.isoformat() if previous else None,
+        "slots": slots,
         "current": cur,
         "previous": prev,
         "current_total": round(sum(cur), 2),

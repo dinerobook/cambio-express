@@ -331,16 +331,23 @@ def rebuild_hourly_sales(
     (they still count toward day totals, just not the chart).
     Buckets hold the pre-tax sale (``sales_cents``), the same basis
     as the booked gross_sales; a superseded prepay deposit is
-    skipped (callers mark it first — ``commit_business_day``)."""
+    skipped (callers mark it first — ``commit_business_day``).
+
+    ``hour`` is the slot on the day's chart (``reporting_date.
+    hour_slot``): hours from the shown date's midnight, so a register
+    day that began before midnight has its first hour at -1 and its
+    late hours past 23 — two different nights' 11 PM never mix."""
     from api.Modules.DayClose.Models import HourlySale
+    from api.Modules.PosImport.Services.reporting_date import hour_slot
 
     sums: dict[int, int] = {}
     for e in events:
-        if not e.counts_toward_sales:
+        if not e.counts_toward_sales or e.business_date != day:
             continue
-        if e.business_date != day or e.event_hour is None:
+        slot = hour_slot(e, day)
+        if slot is None:
             continue
-        sums[e.event_hour] = sums.get(e.event_hour, 0) + e.sales_cents
+        sums[slot] = sums.get(slot, 0) + e.sales_cents
     (
         db.query(HourlySale)
         .filter_by(

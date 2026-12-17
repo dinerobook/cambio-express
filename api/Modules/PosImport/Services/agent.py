@@ -276,12 +276,16 @@ def _bump_hourly(
     """Add ``cents`` to the live hourly preview, on the date the books
     will show ``event`` on (``reporting_date.live_date``)."""
     from api.Modules.DayClose.Models import HourlySale
-    from api.Modules.PosImport.Services.reporting_date import live_date
+    from api.Modules.PosImport.Services.reporting_date import (
+        hour_slot, live_date,
+    )
 
     if event.business_date is None or event.event_hour is None:
         return
     day = live_date(db, store_id, event.business_date, event.event_time)
-    hour = event.event_hour
+    hour = hour_slot(event, day)
+    if hour is None:
+        return
     bucket = (
         db.query(HourlySale)
         .filter_by(
