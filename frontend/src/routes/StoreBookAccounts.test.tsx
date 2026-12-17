@@ -79,6 +79,8 @@ function dept(over: Record<string, unknown>) {
     is_active: true, line: "merchandise", effect: 1,
     default_line: "merchandise", default_effect: 1, is_default: true,
     last_amount_cents: null,
+    discount_line: null, refund_line: null,
+    last_discount_cents: null, last_refund_cents: null,
     ...over,
   };
 }
@@ -261,7 +263,10 @@ describe("Chart of accounts", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
     expect(saveStoreBookAccounts.mock.calls[0][0]).toEqual({ departments: [
-      { department_id: 2, line: "lotto_paid_out", effect: 1 },
+      {
+      department_id: 2, line: "lotto_paid_out", effect: 1,
+      discount_line: null, refund_line: null,
+    },
     ] });
     expect(await screen.findByText("Chart of accounts saved.")).toBeInTheDocument();
     await waitFor(() =>
@@ -281,7 +286,10 @@ describe("Chart of accounts", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
     expect(saveStoreBookAccounts.mock.calls[0][0]).toEqual({ departments: [
-      { department_id: 2, line: "none", effect: 1 },
+      {
+      department_id: 2, line: "none", effect: 1,
+      discount_line: null, refund_line: null,
+    },
     ] });
   });
 
@@ -320,7 +328,10 @@ describe("Chart of accounts", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
     expect(saveStoreBookAccounts.mock.calls[0][0]).toEqual({ departments: [
-      { department_id: 3, line: "lotto_sales", effect: 1 },
+      {
+      department_id: 3, line: "lotto_sales", effect: 1,
+      discount_line: null, refund_line: null,
+    },
     ] });
   });
 
@@ -433,6 +444,74 @@ describe("Chart of accounts", () => {
     expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
+  it("sends a department's discounts and refunds to lines of their own", async () => {
+    const DRINKS = dept({
+      department_id: 6, name: "Drinks", pos_codes: ["30"],
+      department_type: "merchandise", line: "lottery_sales", is_default: false,
+      // Net 930.00: gross 1,000.00, discounts -50.00, refunds -20.00.
+      last_amount_cents: 93_000,
+      last_discount_cents: -5_000, last_refund_cents: -2_000,
+    });
+    fetchAccounts.mockResolvedValue(page({ departments: [GROCERY, DRINKS] }));
+    saveStoreBookAccounts.mockResolvedValue(page({ departments: [GROCERY, DRINKS] }));
+    renderPage();
+    const drinks = await row("Drinks");
+    const discounts = drinks.getByLabelText("Drinks: discounts go to");
+    const refunds = drinks.getByLabelText("Drinks: refunds go to");
+    // Left in the sales until the store says otherwise.
+    expect(discounts).toHaveValue("");
+    expect(refunds).toHaveValue("");
+    expect(within(discounts).getAllByRole("option")[0])
+      .toHaveTextContent("Leave in sales");
+    expect(drinks.getByText("Discounts go to")).toBeInTheDocument();
+    expect(drinks.getByText("Refunds go to")).toBeInTheDocument();
+    expect(drinks.getByText("Latest close: -$50.00")).toBeInTheDocument();
+    expect(drinks.getByText("Latest close: -$20.00")).toBeInTheDocument();
+    // Neither apart: the sales line holds the net sale.
+    expect(drinks.getByText("+$930.00")).toBeInTheDocument();
+
+    await userEvent.selectOptions(discounts, "paid_out_expenses");
+    // Discounts apart: gross less refunds.
+    expect(drinks.getByText("+$980.00")).toBeInTheDocument();
+    await userEvent.selectOptions(refunds, "cards");
+    // Both apart: the gross.
+    expect(drinks.getByText("+$1,000.00")).toBeInTheDocument();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
+    expect(saveStoreBookAccounts.mock.calls[0][0]).toEqual({ departments: [{
+      department_id: 6, line: "lottery_sales", effect: 1,
+      discount_line: "paid_out_expenses", refund_line: "cards",
+    }] });
+  });
+
+  it("puts them back in the sales, and hides them for a department on no line", async () => {
+    fetchAccounts.mockResolvedValue(page({
+      departments: [{
+        ...GROCERY, discount_line: "paid_out_expenses", is_default: false,
+      }, PHONE],
+    }));
+    saveStoreBookAccounts.mockResolvedValue(page());
+    renderPage();
+    const grocery = await row("Grocery");
+    const discounts = grocery.getByLabelText("Grocery: discounts go to");
+    expect(discounts).toHaveValue("paid_out_expenses");
+    expect(grocery.getByText("Changed")).toBeInTheDocument();
+    await userEvent.selectOptions(discounts, "");
+    expect(grocery.queryByText("Changed")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
+    expect(saveStoreBookAccounts.mock.calls[0][0]).toEqual({ departments: [{
+      department_id: 1, line: "merchandise", effect: 1,
+      discount_line: null, refund_line: null,
+    }] });
+
+    const phone = await row("Phone cards");
+    expect(phone.queryByLabelText("Phone cards: discounts go to")).not.toBeInTheDocument();
+    expect(phone.queryByLabelText("Phone cards: refunds go to")).not.toBeInTheDocument();
+  });
+
   it("reads in Spanish", async () => {
     setLanguage("es");
     renderPage();
@@ -441,6 +520,10 @@ describe("Chart of accounts", () => {
       .toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { name: /Catálogo de cuentas/ }))
       .toBeInTheDocument();
+    expect(paidOut.getByLabelText("Lottery Paid Out: los descuentos van a"))
+      .toHaveValue("");
+    expect(paidOut.getAllByRole("option", { name: "Dejar en ventas" }))
+      .toHaveLength(2);
     expect(englishLeftovers(document.body, ["coa."])).toEqual([]);
   });
 });

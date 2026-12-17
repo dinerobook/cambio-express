@@ -361,7 +361,9 @@ def storebook_accounts_update_route(
     require_permission(claims, "chart_of_accounts", "update")
     try:
         changed = save_changes(
-            db, store_id, [c.model_dump() for c in body.departments],
+            # Not sent = as stored (discount / refund lines).
+            db, store_id,
+            [c.model_dump(exclude_unset=True) for c in body.departments],
             user_id=int(claims["sub"]),
         ) if body.departments else []
         changed += save_payment_types(

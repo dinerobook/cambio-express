@@ -34,7 +34,7 @@ How the figures are worked out from these is in ``register_day``.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any, Iterable
 
@@ -45,7 +45,9 @@ from api.Modules.DayClose.Models import (
     DEFAULT_BOOK_LINES, TAX_SPLIT_LINE, Department, DepartmentType,
 )
 from api.Modules.DayClose.Services import pos_codes_by_department
-from api.Modules.PosImport.Models import PosMerchandiseCodeMovement
+from api.Modules.PosImport.Models import (
+    PosMerchandiseCodeMovement, PosMiscSummaryMovement,
+)
 from api.Modules.PosImport.Services.movement_ingest import day_report_rows
 from api.Modules.StoreBook.Models import (
     ALWAYS_ON_FIELDS, FIELD_COLUMN, MONEY_FIELDS, NOT_IN_TOTAL_FIELDS,
@@ -58,6 +60,10 @@ from api.Modules.StoreBook.Services.type_lines import (
 
 MERCHANDISE = "merchandise"
 NONE = "none"
+# Stored in ``StoreBookAccount.line`` when a store only took a
+# department's discounts or refunds apart: the department itself keeps
+# following its type.
+FOLLOW_TYPE = "type"
 ADD = 1
 SUBTRACT = -1
 
@@ -116,11 +122,42 @@ class AccountDepartmentNotFound(StoreBookError):
     """A change names a department that is not this store's."""
 
 
+def target_columns(db: Session, store_id: int) -> dict[str, str]:
+    """``{line key: column}`` for every line a department may be put
+    on (``store_targets``)."""
+    own = {
+        line_key(int(i)): str(column)
+        for i, column in db.query(StoreBookLine.id, StoreBookLine.column)
+        .filter(
+            StoreBookLine.store_id == store_id,
+            StoreBookLine.builtin_key.is_(None),
+        )
+    }
+    return {
+        key: FIELD_COLUMN.get(key) or own.get(key, "")
+        for key in store_targets(db, store_id)
+    }
+
+
+def apart_effect(line: str, columns: dict[str, str]) -> int:
+    """How a department's discounts or refunds go on their own line.
+    They arrive as minus amounts: on a Sales line they are added (the
+    In column then holds the net sale), on a Tenders line subtracted
+    (Out holds what was given back as a plus figure, beside the gross
+    on the sales line). Either way the department leaves In minus Out
+    exactly as its net sale did."""
+    return SUBTRACT if columns.get(line) == "tenders" else ADD
+
+
 @dataclass(frozen=True)
 class Target:
-    """Where a department's sales go."""
+    """Where a department's sales go, and the lines its discounts
+    (with promotions) and its refunds go to when taken apart (None =
+    left in its sales)."""
     line: str
     effect: int = ADD
+    discount_line: str | None = None
+    refund_line: str | None = None
 
     @property
     def is_line(self) -> bool:
@@ -160,11 +197,13 @@ def _stored_target(
     row: StoreBookAccount, targets: frozenset[str],
 ) -> Target | None:
     """The store's own choice, or None when the row names a line the
-    sheet no longer has (the department then follows its type)."""
+    sheet no longer has or ``FOLLOW_TYPE`` (the department then follows
+    its type). Only the main line: the discount and refund lines are
+    ``_stored_apart``."""
     line = str(row.line or "")
     if line in (MERCHANDISE, NONE):
         return Target(line)
-    if line not in targets:
+    if line == FOLLOW_TYPE or line not in targets:
         return None
     return Target(line, SUBTRACT if int(row.effect or ADD) < 0 else ADD)
 
@@ -175,6 +214,7 @@ def targets_for(
     """``{department id: where it goes}`` for these departments: the
     store's own choice, else what the department's type says."""
     chosen: dict[int, Target] = {}
+    apart: dict[int, tuple[str | None, str | None]] = {}
     targets = frozenset(store_targets(db, store_id))
     by_type = type_line_targets(db, store_id)
     places = type_places(db)
@@ -182,15 +222,29 @@ def targets_for(
         target = _stored_target(row, targets)
         if target is not None:
             chosen[int(row.department_id)] = target
-    return {
-        int(d.id): (
-            chosen.get(int(d.id)) or default_target(
-                d.department_type, by_type, negative=bool(d.is_negative_sales),
-                places=places,
-            )
+        apart[int(row.department_id)] = _stored_apart(row, targets)
+    out: dict[int, Target] = {}
+    for d in departments:
+        target = chosen.get(int(d.id)) or default_target(
+            d.department_type, by_type, negative=bool(d.is_negative_sales),
+            places=places,
         )
-        for d in departments
-    }
+        discount, refund = apart.get(int(d.id), (None, None))
+        out[int(d.id)] = replace(
+            target, discount_line=discount, refund_line=refund,
+        )
+    return out
+
+
+def _stored_apart(
+    row: StoreBookAccount, targets: frozenset[str],
+) -> tuple[str | None, str | None]:
+    """The row's discount and refund lines; one the sheet no longer
+    offers is left in the sales (None)."""
+    def known(value: Any) -> str | None:
+        line = str(value or "")
+        return line if line in targets else None
+    return known(row.discount_line), known(row.refund_line)
 
 
 def splits_by_tax_report(targets: Iterable[Target]) -> bool:
@@ -206,16 +260,129 @@ def splits_by_tax_report(targets: Iterable[Target]) -> bool:
     return not any(t.line in (TAXABLE_LINE, NON_TAXABLE_LINE) for t in seen)
 
 
-def department_net_cents(row: Any) -> int:
-    """What a department sold on the day report, after refunds and
-    promotions. The register's ``SalesAmount`` leaves both in (they
-    arrive as their own minus amounts), while its tax report has them
-    taken off, so this is the figure the two reports agree on."""
-    return (
-        int(row.sales_amount_cents or 0)
-        + int(row.refund_amount_cents or 0)
+# ── A department's figures on the day report (MCM) ─────────────
+#
+# The one place a department's sale is worked out from the register's
+# department report. MCM gives each department its ``SalesAmount`` and,
+# beside it, its discounts, promotions and refunds as minus amounts.
+# Whether ``SalesAmount`` already has those taken off depends on the
+# store's Passport ("Calculate Net Sales for MCM and ISM"): off at Brew
+# (gross), and a store may have it on (net). ``mcm_reports_net`` tells
+# the two apart per day; ``department_amounts`` then gives the gross,
+# the discounts and the refunds, which always add up to the net sale.
+
+
+@dataclass(frozen=True)
+class DepartmentAmounts:
+    """One department's day, pre-tax, signed as the register signs
+    them: ``discount_cents`` (DiscountAmount + PromotionAmount) and
+    ``refund_cents`` are minus amounts, and gross + discounts +
+    refunds is the net sale, the figure the tax report agrees with."""
+    gross_cents: int
+    discount_cents: int
+    refund_cents: int
+
+    @property
+    def net_cents(self) -> int:
+        return self.gross_cents + self.discount_cents + self.refund_cents
+
+    def sales_line_cents(
+        self, *, discount_apart: bool, refund_apart: bool,
+    ) -> int:
+        """What the department's sales line gets (owner, 2026-12-16):
+        its net sale, less whatever goes to a line of its own. Both
+        apart: the gross. Only discounts apart: gross less refunds.
+        Only refunds apart: gross less discounts. Neither: the net, as
+        before. The sales line plus the lines taken apart is always
+        the net sale, so a negative department (a payout) keeps its
+        sign."""
+        cents = self.net_cents
+        if discount_apart:
+            cents -= self.discount_cents
+        if refund_apart:
+            cents -= self.refund_cents
+        return cents
+
+
+def department_amounts(row: Any, *, net_mcm: bool) -> DepartmentAmounts:
+    """One MCM row's figures. ``net_mcm`` is the day's
+    ``mcm_reports_net``: when True ``SalesAmount`` already has the
+    discounts and refunds taken off, so they are added back for the
+    gross instead of taken off a second time."""
+    sales = int(row.sales_amount_cents or 0)
+    discount = (
+        int(row.discount_amount_cents or 0)
         + int(row.promotion_amount_cents or 0)
     )
+    refund = int(row.refund_amount_cents or 0)
+    gross = sales - discount - refund if net_mcm else sales
+    return DepartmentAmounts(gross, discount, refund)
+
+
+def department_net_cents(row: Any, *, net_mcm: bool) -> int:
+    """What a department sold on the day report, after discounts,
+    promotions and refunds: the figure the register's tax report
+    agrees with."""
+    return department_amounts(row, net_mcm=net_mcm).net_cents
+
+
+def _totalizer_sales_cents(msm: list[Any]) -> int | None:
+    """The day's ``totalizer / sales / sales`` (every sale the register
+    rang, pre-tax), added over the day's reports; None when no report
+    has it. The register repeats some totalizer rows, so each report's
+    first one is read."""
+    seen: set[tuple[Any, Any]] = set()
+    total: int | None = None
+    for r in msm:
+        report = (r.begin_date, r.begin_time)
+        if report in seen:
+            continue
+        if (
+            r.summary_code == "totalizer" and r.summary_sub_code == "sales"
+            and r.summary_sub_code_modifier == "sales"
+        ):
+            seen.add(report)
+            total = (total or 0) + int(r.summary_amount_cents or 0)
+    return total
+
+
+def mcm_reports_net(mcm: list[Any], msm: list[Any]) -> bool:
+    """True when the day's MCM ``SalesAmount`` already has discounts,
+    promotions and refunds taken off (Passport's "Calculate Net Sales
+    for MCM and ISM" on).
+
+    The day's MSM totalizer is what the register sold, net. When the
+    departments' SalesAmount alone adds up to it (to the cent), they
+    are net; when SalesAmount plus the minus amounts does, they are
+    gross. Checked on three Brew days (gross): 3389.84 − 3.84
+    promotions = 3386.00, 3007.69 − 3.99 refunds = 3003.70. A day with
+    no discounts or refunds, no MSM, or neither sum matching keeps the
+    gross reading, which is what every day was read as before."""
+    adjust = sum(
+        int(r.discount_amount_cents or 0) + int(r.promotion_amount_cents or 0)
+        + int(r.refund_amount_cents or 0)
+        for r in mcm
+    )
+    if adjust == 0:
+        return False
+    total = _totalizer_sales_cents(msm)
+    if total is None:
+        return False
+    sales = sum(int(r.sales_amount_cents or 0) for r in mcm)
+    return abs(sales - total) <= 1 and abs(sales + adjust - total) > 1
+
+
+def day_mcm_is_net(
+    db: Session, store_id: int, day: date, mcm: list[Any] | None = None,
+) -> bool:
+    """``mcm_reports_net`` for the store's register day ``day`` (its
+    book date). ``mcm`` saves reading the department report twice."""
+    if mcm is None:
+        mcm = day_report_rows(db, PosMerchandiseCodeMovement, store_id, day)
+    if not mcm:
+        return False
+    msm = day_report_rows(db, PosMiscSummaryMovement, store_id, day)
+    return mcm_reports_net(mcm, msm)
 
 
 # ── The page ───────────────────────────────────────────────────
@@ -232,15 +399,31 @@ def _last_close_day(db: Session, store_id: int) -> date | None:
 
 def _last_amounts(
     db: Session, store_id: int, day: date | None,
-) -> dict[str, int]:
-    """``{department number: net cents}`` on the latest day report."""
+) -> dict[str, DepartmentAmounts]:
+    """``{department number: its figures}`` on the latest day report."""
     if day is None:
         return {}
-    out: dict[str, int] = {}
-    for row in day_report_rows(db, PosMerchandiseCodeMovement, store_id, day):
+    rows = day_report_rows(db, PosMerchandiseCodeMovement, store_id, day)
+    net_mcm = day_mcm_is_net(db, store_id, day, rows)
+    out: dict[str, DepartmentAmounts] = {}
+    for row in rows:
         code = str(row.merchandise_code)
-        out[code] = out.get(code, 0) + department_net_cents(row)
+        out[code] = _plus(
+            out.get(code), department_amounts(row, net_mcm=net_mcm),
+        )
     return out
+
+
+def _plus(
+    a: DepartmentAmounts | None, b: DepartmentAmounts,
+) -> DepartmentAmounts:
+    if a is None:
+        return b
+    return DepartmentAmounts(
+        a.gross_cents + b.gross_cents,
+        a.discount_cents + b.discount_cents,
+        a.refund_cents + b.refund_cents,
+    )
 
 
 def overview(db: Session, store_id: int) -> dict[str, Any]:
@@ -291,7 +474,17 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
             "default_line": default.line,
             "default_effect": default.effect,
             "is_default": target == default,
-            "last_amount_cents": sum(sold) if sold else None,
+            "discount_line": target.discount_line,
+            "refund_line": target.refund_line,
+            "last_amount_cents": (
+                sum(a.net_cents for a in sold) if sold else None
+            ),
+            "last_discount_cents": (
+                sum(a.discount_cents for a in sold) if sold else None
+            ),
+            "last_refund_cents": (
+                sum(a.refund_cents for a in sold) if sold else None
+            ),
         })
 
     last_close: dict[str, Any] | None = None
@@ -341,9 +534,13 @@ def save_changes(
     user_id: int | None,
 ) -> list[str]:
     """Apply the page's changes. Each is ``{department_id, line,
-    effect}``; a ``line`` of None puts the department back on what its
-    type says. A choice that equals the default is stored as no row,
-    so the department keeps following its type afterwards.
+    effect}`` and, when sent, ``discount_line`` / ``refund_line`` (a
+    line key, or None to leave them in the sales; not sent = as
+    stored). A ``line`` of None puts the department back on what its
+    type says. A choice that equals the default (its type's line,
+    nothing taken apart) is stored as no row, so the department keeps
+    following its type afterwards; with only discounts or refunds
+    taken apart the row's ``line`` is ``FOLLOW_TYPE``.
 
     Returns one short line per department that actually changed, for
     the audit log. Raises ``AccountDepartmentNotFound`` for a
@@ -380,11 +577,11 @@ def save_changes(
         )
         line = change.get("line")
         if line is None:
-            wanted = default
+            main = default
         elif line in (MERCHANDISE, NONE):
-            wanted = Target(str(line))
+            main = Target(str(line))
         elif line in targets:
-            wanted = Target(
+            main = Target(
                 str(line),
                 SUBTRACT if int(change.get("effect") or ADD) < 0 else ADD,
             )
@@ -392,36 +589,80 @@ def save_changes(
             raise StoreBookError(f"Unknown daily book line {line!r}.")
 
         row = stored.get(dept_id)
-        before = (
+        stored_main = (
             _stored_target(row, targets) if row is not None else None
         ) or default
+        stored_apart = (
+            _stored_apart(row, targets) if row is not None else (None, None)
+        )
+        before = replace(
+            stored_main,
+            discount_line=stored_apart[0], refund_line=stored_apart[1],
+        )
+        wanted = replace(
+            main,
+            discount_line=_apart_line(change, "discount_line", stored_apart[0], targets),
+            refund_line=_apart_line(change, "refund_line", stored_apart[1], targets),
+        )
         if wanted == default:
             if row is not None:
                 db.delete(row)
                 stored.pop(dept_id, None)
-        elif row is None:
-            row = StoreBookAccount(
-                store_id=store_id, department_id=dept_id,
-                line=wanted.line, effect=wanted.effect, updated_by=user_id,
-            )
-            db.add(row)
-            stored[dept_id] = row
         else:
-            row.line = wanted.line
-            row.effect = wanted.effect
-            row.updated_by = user_id
+            line_value = FOLLOW_TYPE if main == default else wanted.line
+            if row is None:
+                row = StoreBookAccount(
+                    store_id=store_id, department_id=dept_id,
+                    line=line_value, effect=wanted.effect,
+                    updated_by=user_id,
+                )
+                db.add(row)
+                stored[dept_id] = row
+            else:
+                row.line = line_value
+                row.effect = wanted.effect
+                row.updated_by = user_id
+            row.discount_line = wanted.discount_line
+            row.refund_line = wanted.refund_line
         if wanted != before:
-            sign = "-" if wanted.effect == SUBTRACT and wanted.is_line else "+"
-            changed.append(
-                f"{dept.name}: {wanted.line}"
-                + (f" ({sign})" if wanted.is_line else ""),
-            )
+            changed.append(_change_words(str(dept.name), wanted, before))
     db.flush()
     return changed
 
 
+def _apart_line(
+    change: dict[str, Any], key: str, stored: str | None,
+    targets: frozenset[str],
+) -> str | None:
+    """The discount or refund line a change asks for: not sent = as
+    stored, None = left in the sales, else one of the store's lines."""
+    if key not in change:
+        return stored
+    value = change[key]
+    if value is None:
+        return None
+    if value not in targets:
+        raise StoreBookError(f"Unknown daily book line {value!r}.")
+    return str(value)
+
+
+def _change_words(name: str, wanted: Target, before: Target) -> str:
+    """One department's change, for the audit log."""
+    parts: list[str] = []
+    if (wanted.line, wanted.effect) != (before.line, before.effect):
+        sign = "-" if wanted.effect == SUBTRACT and wanted.is_line else "+"
+        parts.append(wanted.line + (f" ({sign})" if wanted.is_line else ""))
+    if wanted.discount_line != before.discount_line:
+        parts.append(f"discounts to {wanted.discount_line or 'sales'}")
+    if wanted.refund_line != before.refund_line:
+        parts.append(f"refunds to {wanted.refund_line or 'sales'}")
+    return f"{name}: " + ", ".join(parts)
+
+
 __all__ = [
-    "ADD", "AccountDepartmentNotFound", "FUEL_LINE",
+    "ADD", "AccountDepartmentNotFound", "DepartmentAmounts", "FOLLOW_TYPE",
+    "FUEL_LINE", "apart_effect", "day_mcm_is_net", "department_amounts",
+    "mcm_reports_net", "target_columns",
     "MERCHANDISE", "MERCHANDISE_TYPE", "NONE", "NON_TAXABLE_LINE",
     "SUBTRACT", "TARGET_LINES", "TAXABLE_LINE", "TYPE_LINES", "Target",
     "type_places",

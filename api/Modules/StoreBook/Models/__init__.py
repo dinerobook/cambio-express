@@ -372,6 +372,13 @@ class StoreBookAccount(Base):
     line and -1 to subtract them: a paid-out department arrives as a
     minus amount, and subtracting it leaves the positive figure a
     paid-out line holds.
+
+    ``discount_line`` / ``refund_line`` (owner, 2026-12-16): the line
+    the department's discounts (DiscountAmount + PromotionAmount) and
+    its refunds go to; NULL = left in its sales. With either set and
+    the department still where its type puts it, ``line`` is ``type``
+    (``Services.accounts.FOLLOW_TYPE``), so it keeps following its
+    type. The department's lines always add up to its net sale.
     """
 
     __tablename__ = "retail_store_book_account"
@@ -385,6 +392,8 @@ class StoreBookAccount(Base):
     )
     line       = Column(String(40), nullable=False)
     effect     = Column(SmallInteger, nullable=False, default=1)
+    discount_line = Column(String(40), nullable=True)
+    refund_line   = Column(String(40), nullable=True)
     updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
     updated_by = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
 
