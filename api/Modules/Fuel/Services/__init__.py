@@ -199,7 +199,7 @@ def _assert_free(
 
 def add_grade(
     db: Session, store_id: int, *, code: str, name: str, kind: str = TANK,
-    user_id: int | None,
+    blend: list[tuple[int, float]] | None = None, user_id: int | None,
 ) -> FuelGrade:
     code = _clean_code(code)
     name = _clean_name(name)
@@ -214,6 +214,13 @@ def add_grade(
     )
     db.add(grade)
     db.flush()
+    if blend:
+        # A blend's mix can be set as it is added (owner, 2026-12-17:
+        # choosing Blend shows the shares in the same popup).
+        if kind != BLEND:
+            raise FuelError("Only a blend is mixed from other grades.")
+        _set_blend(db, store_id, grade, blend)
+        db.flush()
     return grade
 
 

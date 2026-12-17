@@ -12751,6 +12751,21 @@
       "FuelGradeCreateRequest": {
         "additionalProperties": false,
         "properties": {
+          "blend": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FuelBlendPartWrite"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blend"
+          },
           "code": {
             "maxLength": 10,
             "minLength": 1,

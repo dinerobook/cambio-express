@@ -42,19 +42,21 @@ class FuelGradesResponse(BaseModel):
     register_codes: list[FuelRegisterCode]
 
 
+class FuelBlendPartWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    source_grade_id: int
+    percent: float = Field(..., gt=0, le=100)
+
+
 class FuelGradeCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     code: str = Field(..., min_length=1, max_length=10)
     name: str = Field(..., min_length=1, max_length=40)
     kind: GradeKind = "tank"
-
-
-class FuelBlendPartWrite(BaseModel):
-    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-
-    source_grade_id: int
-    percent: float = Field(..., gt=0, le=100)
+    # A blend's mix, typed in the same popup (owner, 2026-12-17).
+    blend: list[FuelBlendPartWrite] | None = Field(None, max_length=4)
 
 
 class FuelGradeUpdateRequest(BaseModel):

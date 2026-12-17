@@ -13309,6 +13309,8 @@ export interface components {
         };
         /** FuelGradeCreateRequest */
         FuelGradeCreateRequest: {
+            /** Blend */
+            blend?: components["schemas"]["FuelBlendPartWrite"][] | null;
             /** Code */
             code: string;
             /**

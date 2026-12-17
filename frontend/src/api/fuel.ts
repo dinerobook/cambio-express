@@ -14,6 +14,8 @@ export type FuelDayUpdateBody = components["schemas"]["FuelDayUpdateRequest"];
 export type FuelGrades = components["schemas"]["FuelGradesResponse"];
 export type FuelGrade = components["schemas"]["FuelBookGrade"];
 export type FuelGradeKind = FuelGrade["kind"];
+export type FuelGradeCreateBody =
+  components["schemas"]["FuelGradeCreateRequest"];
 export type FuelGradeUpdateBody =
   components["schemas"]["FuelGradeUpdateRequest"];
 
@@ -51,10 +53,10 @@ export async function updateFuelDay(
 
 export async function addFuelGrade(
   code: string, name: string, kind: FuelGradeKind,
+  blend?: FuelGradeCreateBody["blend"],
 ): Promise<FuelGrades> {
-  return api<FuelGrades>(FUEL_GRADES_URL, {
-    method: "POST", json: { code, name, kind },
-  });
+  const body: FuelGradeCreateBody = { code, name, kind, ...(blend ? { blend } : {}) };
+  return api<FuelGrades>(FUEL_GRADES_URL, { method: "POST", json: body });
 }
 
 export async function updateFuelGrade(
