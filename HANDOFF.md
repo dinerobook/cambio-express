@@ -149,9 +149,9 @@ doubt, write it here rather than leaving it in chat.
 >   principle, 2026-08-23): departments, vendors, sub-departments,
 >   registers, MT companies, lottery games — anything that names
 >   the store's world is user-definable CRUD, never hardcoded.
->   Ship sensible prefills as an explicit one-click offer (see the
->   day-close "Add starter departments" empty state), never
->   auto-seeded, always editable after. Deactivate-not-delete so
+>   Never auto-seed a catalog; an empty one offers Add and Import
+>   (the starter departments list was removed, owner 2026-12-16).
+>   Always editable after. Deactivate-not-delete so
 >   customizing never orphans history. Sub-departments are the
 >   designed extension: a nullable `Department.parent_id` when the
 >   price book lands — extend that table, don't invent a second
@@ -213,8 +213,8 @@ doubt, write it here rather than leaving it in chat.
    state report + daily-book auto-posting are follow-ups
    (the P1-7 integration point).
 7. ✅ SHIPPED (PRs #862 backend + #863 frontend) — Generalized
-   day-close: per-store Department catalog (operator-owned CRUD +
-   one-click starter prefill), RegisterClose Z-report rows
+   day-close: per-store Department catalog (operator-owned CRUD;
+   its starter prefill was removed 2026-12-16), RegisterClose Z-report rows
    (gross/tax/tenders, optional counted drawer cash) keyed unique
    on (store, date, register, shift) with upsert-replace
    semantics, department sale lines. Derived-not-stored:
