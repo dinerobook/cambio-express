@@ -231,6 +231,9 @@ class RegisterClose(Base):
     __tablename__ = "retail_register_close"
     id             = Column(Integer, primary_key=True)
     store_id       = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
+    # An imported close sits on its register day's majority date, the
+    # day the books show it on (PosImport reporting_date, 2026-12-16) —
+    # not Passport's BusinessDate, which can be the day before.
     report_date    = Column(Date, nullable=False)
     # Free-form labels — "Register 1", "Front", "Morning". shift_label
     # defaults to "" (not NULL) so it participates in the unique key:
@@ -338,6 +341,7 @@ class HourlySale(Base):
     __tablename__ = "retail_hourly_sale"
     id           = Column(Integer, primary_key=True)
     store_id     = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
+    # The reporting date (see RegisterClose.report_date).
     report_date  = Column(Date, nullable=False, index=True)
     hour         = Column(Integer, nullable=False)  # 0..23
     amount_cents = Column(BigInteger, nullable=False, default=0)

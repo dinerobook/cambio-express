@@ -65,8 +65,8 @@ function qtyLabel(r: PosLineRow): string {
 const columns = (): DataColumn<PosLineRow>[] => [
   {
     key: "time", header: t("posTx.colTime"), sortKey: "time", sortFirst: "desc",
-    render: (r) => <span className={styles.nowrap}>{r.at ? formatTimestamp(r.at) : r.business_date}</span>,
-    csv: (r) => (r.at ? csvTimestamp(r.at) : r.business_date),
+    render: (r) => <span className={styles.nowrap}>{r.at ? formatTimestamp(r.at) : r.reporting_date}</span>,
+    csv: (r) => (r.at ? csvTimestamp(r.at) : r.reporting_date),
   },
   {
     key: "ticket", header: t("posTx.colTicket"),

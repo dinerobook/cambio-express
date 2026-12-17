@@ -480,6 +480,18 @@ def agent_upload_route(
                 db, int(cred.store_id), result.rebook_day,
             )
         auto_commit_rolled_days(db, int(cred.store_id))
+    if result.redate_day is not None:
+        # A booked day's close report: its transactions take their
+        # period's date now (one date for a register day).
+        from api.Modules.PosImport.Services.agent import (
+            rebook_after_day_report,
+        )
+        rebook_after_day_report(db, int(cred.store_id), result.redate_day)
+    if not result.duplicate:
+        # Days booked before reporting dates existed move to theirs,
+        # one per upload, newest first.
+        from api.Modules.PosImport.Services.agent import redate_one_old_day
+        redate_one_old_day(db, int(cred.store_id))
     db.commit()
     return AgentUploadResponse(
         staged=not result.duplicate,

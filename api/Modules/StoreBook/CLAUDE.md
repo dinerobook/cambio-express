@@ -75,10 +75,20 @@ before changing it; the short version:
   set on insert, backfilled by migration `d3a7f1c9b2e4`. The Daily
   book, the Fuel book, the chart of accounts' last close and the
   payment / department bells read by `book_date`
-  (`day_report_rows(..., by="book_date")`, the default). PosImport's
-  own import page and the ticket (PJR) pages keep Passport's
-  BusinessDate. Two closes on one book day are added together and the
-  day page says so (`period_count`). Shift reports are not read.
+  (`day_report_rows(..., by="book_date")`, the default). Two closes on
+  one book day are added together and the day page says so
+  (`period_count`). Shift reports are not read.
+- **One date for a register day** (owner, 2026-12-16, "ek din ki ek
+  date"). Every transaction takes its register day's date, its
+  `reporting_date` (`PosImport/Services/reporting_date.py`): the
+  `book_date` of the day close period that holds it, or a provisional
+  date until that report arrives. Retail → Transactions, the Dashboard
+  (register closes, hourly, department and store sales) and Store
+  reports → Item movement read it, so they show a day where the Daily
+  book does. `RegisterClose.report_date`, `HourlySale.report_date` and
+  `PosItemDaySale.business_date` hold that date; a transaction keeps
+  Passport's `business_date` only as its booking link. A page that
+  lists or sums register data never files it under BusinessDate.
 - `register_day()` only reads PosImport's movement tables (the
   business-day reports) and the store's departments. `GET
   /storebook/{day}` reports it as `register_day` and writes nothing.

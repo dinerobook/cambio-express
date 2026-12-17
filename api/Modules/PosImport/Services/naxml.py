@@ -282,6 +282,17 @@ class PjrEvent:
     # replaces exactly one however often the matching runs (a day's
     # commit runs it three times).
     replaced_unlinked: bool = False
+    # The day the books show this event on (one date for a register
+    # day, owner 2026-12-16): its day close's majority date. Set at
+    # booking by ``reporting_date.date_events``, never by the parse.
+    reporting_date: date | None = None
+
+    @property
+    def event_time(self) -> datetime | None:
+        """When the event happened: its end, else its start (the
+        owner's rule for every time a transaction shows or sorts by,
+        2026-11-20)."""
+        return self.ended_at or self.started_at
 
     @property
     def sales_cents(self) -> int:

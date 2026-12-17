@@ -162,10 +162,14 @@ def test_real_shaped_files_bucket_by_their_own_hour(client, test_store_id):
         ))
         assert resp.status_code == 200, resp.text
     expected = {23: 299, 7: 598, 16: 299}
-    assert _buckets(test_store_id, day) == expected
+    # Live, with no day close report yet, each sale sits on its own
+    # date: the night's first sale on the 10th, the rest on the 11th.
+    assert _buckets(test_store_id, day) == {23: 299}
+    assert _buckets(test_store_id, "2025-01-11") == {7: 598, 16: 299}
 
     # Drop the live preview: the commit must rebuild the same shape
-    # from the staged files alone.
+    # from the staged files alone — all of it on the 11th, the date
+    # holding most of the register day (one date for a register day).
     with db_session():
         db.session.query(HourlySale).filter_by(
             store_id=test_store_id,
@@ -175,7 +179,8 @@ def test_real_shaped_files_bucket_by_their_own_hour(client, test_store_id):
         "/api/v2/posimport/staged/commit", headers=h, json={"day": day},
     )
     assert resp.status_code == 200, resp.text
-    assert _buckets(test_store_id, day) == expected
+    assert _buckets(test_store_id, day) == {}
+    assert _buckets(test_store_id, "2025-01-11") == expected
 
 
 def test_staging_increments_and_commit_rebuilds(client, test_store_id):

@@ -20498,6 +20498,10 @@
             "title": "Regular Price",
             "type": "number"
           },
+          "reporting_date": {
+            "title": "Reporting Date",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -20520,6 +20524,7 @@
           "transaction_id",
           "transaction_no",
           "business_date",
+          "reporting_date",
           "at",
           "kind",
           "register_id",
@@ -20650,6 +20655,10 @@
             "title": "Register Id",
             "type": "string"
           },
+          "reporting_date": {
+            "title": "Reporting Date",
+            "type": "string"
+          },
           "source_file": {
             "title": "Source File",
             "type": "string"
@@ -20711,6 +20720,7 @@
         "required": [
           "id",
           "business_date",
+          "reporting_date",
           "source_file",
           "kind",
           "register_id",
@@ -20963,6 +20973,10 @@
             "title": "Register Id",
             "type": "string"
           },
+          "reporting_date": {
+            "title": "Reporting Date",
+            "type": "string"
+          },
           "started_at": {
             "anyOf": [
               {
@@ -20998,6 +21012,7 @@
         "required": [
           "id",
           "business_date",
+          "reporting_date",
           "kind",
           "register_id",
           "cashier_id",

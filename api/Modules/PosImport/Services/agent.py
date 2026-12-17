@@ -180,6 +180,66 @@ class StageResult:
     # day that is already booked: that day still counts the deposit
     # and needs re-booking (``rebook_for_late_completion``).
     rebook_day: date | None = None
+    # A business-day close report for an already-booked day, the first
+    # of its period to arrive: the day's transactions now know their
+    # period and need re-dating (``rebook_after_day_report``).
+    redate_day: date | None = None
+
+
+def is_booked(db: Session, store_id: int, day: date) -> bool:
+    """True when Passport business day ``day`` has been booked from
+    the journal (its transactions are stored)."""
+    from api.Modules.PosImport.Models import PosTransaction
+
+    return db.query(PosTransaction.id).filter_by(
+        store_id=store_id, business_date=day,
+    ).first() is not None
+
+
+def _booked_days(db: Session, store_id: int, days: list[date]) -> set[date]:
+    from api.Modules.PosImport.Models import PosTransaction
+
+    if not days:
+        return set()
+    return {
+        d for (d,) in db.query(PosTransaction.business_date)
+        .filter(
+            PosTransaction.store_id == store_id,
+            PosTransaction.business_date.in_(days),
+        )
+        .distinct()
+        .all()
+    }
+
+
+def _is_new_day_period(db: Session, store_id: int, header) -> bool:
+    """True when ``header`` is a closed business-day period no report
+    of this store has stated yet (checked before the report is
+    stored) — the moment a booked day's dates can change."""
+    from api.Modules.PosImport.Services.movement_ingest import (
+        DAY_REPORT_PERIOD, FAMILY_MODELS,
+    )
+
+    if (
+        header.primary_report_period != DAY_REPORT_PERIOD
+        or header.end_date is None or header.end_time is None
+        or header.end_date.year >= 2100
+    ):
+        return False
+    for model in FAMILY_MODELS.values():
+        if model is None:
+            continue
+        if db.query(model.id).filter_by(
+            store_id=store_id,
+            business_date=header.business_date,
+            begin_date=header.begin_date,
+            begin_time=header.begin_time,
+            end_date=header.end_date,
+            end_time=header.end_time,
+            primary_report_period=DAY_REPORT_PERIOD,
+        ).first() is not None:
+            return False
+    return True
 
 
 def _staged_prepay_partners(
@@ -211,10 +271,17 @@ def _staged_prepay_partners(
 
 
 def _bump_hourly(
-    db: Session, store_id: int, day: date, hour: int, cents: int,
+    db: Session, store_id: int, event: PjrEvent, cents: int,
 ) -> None:
+    """Add ``cents`` to the live hourly preview, on the date the books
+    will show ``event`` on (``reporting_date.live_date``)."""
     from api.Modules.DayClose.Models import HourlySale
+    from api.Modules.PosImport.Services.reporting_date import live_date
 
+    if event.business_date is None or event.event_hour is None:
+        return
+    day = live_date(db, store_id, event.business_date, event.event_time)
+    hour = event.event_hour
     bucket = (
         db.query(HourlySale)
         .filter_by(
@@ -268,6 +335,7 @@ def stage_journal_file(
     event_kind = ""
     parse_error = ""
     event = None
+    redate_day: date | None = None
     # G-7: route by document. A movement report (FGM / ISM / MCM /
     # MSM / TLM / TPM) is written to its own tables right away;
     # anything else is a journal file, parsed exactly as before.
@@ -283,9 +351,12 @@ def stage_journal_file(
         if report is not None:
             event_kind = MOVEMENT_KIND
             business_date = report.header.business_date
+            new_period = _is_new_day_period(db, store_id, report.header)
             ingest_movement_report(
                 db, store_id, report, source_file=filename,
             )
+            if new_period and is_booked(db, store_id, business_date):
+                redate_day = business_date
         else:
             try:
                 event = parse_pjr(content)
@@ -325,10 +396,7 @@ def stage_journal_file(
             and any(p.completes_prepay for p in partners)
         )
     ):
-        _bump_hourly(
-            db, store_id, business_date, event.event_hour,
-            event.sales_cents,
-        )
+        _bump_hourly(db, store_id, event, event.sales_cents)
     # A completion restates its deposit: take the deposit back out
     # of the preview, so the ticket counts once, from here.
     if (
@@ -336,10 +404,7 @@ def stage_journal_file(
         and deposit.business_date is not None
         and deposit.event_hour is not None
     ):
-        _bump_hourly(
-            db, store_id, deposit.business_date, deposit.event_hour,
-            -deposit.sales_cents,
-        )
+        _bump_hourly(db, store_id, deposit, -deposit.sales_cents)
 
     rebook_day: date | None = None
     if (
@@ -347,10 +412,7 @@ def stage_journal_file(
         and deposit.business_date is not None
         and business_date is not None
         and deposit.business_date < business_date
-        and db.query(RegisterClose.id).filter_by(
-            store_id=store_id, report_date=deposit.business_date,
-            source=IMPORT_SOURCE,
-        ).first() is not None
+        and is_booked(db, store_id, deposit.business_date)
     ):
         rebook_day = deposit.business_date
 
@@ -365,7 +427,10 @@ def stage_journal_file(
     )
     db.add(row)
     db.flush()
-    return StageResult(file=row, duplicate=False, rebook_day=rebook_day)
+    return StageResult(
+        file=row, duplicate=False, rebook_day=rebook_day,
+        redate_day=redate_day,
+    )
 
 
 @dataclass
@@ -419,15 +484,7 @@ def staged_days(db: Session, store_id: int) -> list[StagedDay]:
         .group_by(PosJournalFile.business_date)
         .all()
     )
-    committed_days = {
-        d for (d,) in db.query(RegisterClose.report_date)
-        .filter(
-            RegisterClose.store_id == store_id,
-            RegisterClose.source == IMPORT_SOURCE,
-        )
-        .distinct()
-        .all()
-    }
+    committed_days = _booked_days(db, store_id, [d for d, _ in rows])
     out = []
     for day, count in rows:
         errors = 0
@@ -462,10 +519,11 @@ def auto_commit_rolled_days(db: Session, store_id: int) -> list:
         site's day has rolled (Passport's BusinessDate advances at
         the site day close, so this is the authoritative "day D is
         complete" signal),
-      * D has NO RegisterClose rows from ANY source — manual
-        entries are never doubled up, and late files for an
-        already-booked day stay a manual re-commit (which replaces
-        idempotently),
+      * D is not booked yet: no stored transactions (its closes may
+        sit on the next date, its majority date) and no close typed
+        by hand on D — manual entries are never doubled up, and late
+        files for an already-booked day stay a manual re-commit
+        (which replaces idempotently),
       * no file for D has a parse error (a parser fix re-parses
         history — don't book a known-partial day),
       * D is inside a short lookback window — the backlog from a
@@ -512,11 +570,15 @@ def auto_commit_rolled_days(db: Session, store_id: int) -> list:
     ]
     if not candidates:
         return []
-    booked_dates = {
+    # Booked from the journal (its transactions are stored — its
+    # closes may sit on the next date, its majority date), or a close
+    # typed by hand on that date, which is never doubled up.
+    booked_dates = _booked_days(db, store_id, candidates) | {
         d for (d,) in db.query(RegisterClose.report_date)
         .filter(
             RegisterClose.store_id == store_id,
             RegisterClose.report_date.in_(candidates),
+            RegisterClose.source != IMPORT_SOURCE,
         )
         .distinct()
         .all()
@@ -582,37 +644,41 @@ def rebook_for_late_completion(
     such a day was booked from a manual upload, and re-booking it
     from staged files alone would drop that upload's tickets. The
     operator re-commits it by hand. Caller commits."""
+    if not is_booked(db, store_id, day):
+        return None
+    return _rebook_from_staged(
+        db, store_id, day,
+        why="a fuel prepay taken that day was completed on a later "
+        "business day",
+    )
+
+
+def _rebook_from_staged(
+    db: Session, store_id: int, day: date, *, why: str,
+) -> CommitDayResult | None:
+    """Re-book a booked business day from its staged files, with a
+    system audit row. None (nothing changed) when the day was booked
+    from a manual upload — re-booking from staged files alone would
+    drop that upload's transactions — or cannot be booked now."""
     from api.Modules.Audit.Services import record_operator_action
     from api.Modules.PosImport.Models import PosTransaction
     from api.Modules.PosImport.Services.ingest import commit_business_day
 
-    booked = (
-        db.query(RegisterClose)
-        .filter_by(store_id=store_id, report_date=day, source=IMPORT_SOURCE)
-        .first()
-    )
-    if booked is None:
-        return None
     staged_names = (
         db.query(PosJournalFile.filename)
         .filter_by(store_id=store_id, business_date=day)
     )
-    upload_only = (
-        db.query(PosTransaction.id)
-        .filter(
-            PosTransaction.store_id == store_id,
-            PosTransaction.business_date == day,
-            PosTransaction.source_file.notin_(staged_names),
-        )
-        .first()
-    )
-    if upload_only is not None:
+    if db.query(PosTransaction.id).filter(
+        PosTransaction.store_id == store_id,
+        PosTransaction.business_date == day,
+        PosTransaction.source_file.notin_(staged_names),
+    ).first() is not None:
         return None
     try:
         result = commit_business_day(
             db, store_id, day,
             events=staged_events_for_day(db, store_id, day),
-            created_by=booked.created_by,
+            created_by=None,
         )
     except PosImportError:
         return None
@@ -625,12 +691,68 @@ def rebook_for_late_completion(
         target_type="register_close",
         target_id=day.isoformat(),
         action="commit_pos_import_auto",
-        summary=(
-            f"re-booked {day.isoformat()}: a fuel prepay taken that day "
-            f"was completed on a later business day"
-        ),
+        summary=f"re-booked {day.isoformat()}: {why}",
     )
     return result
+
+
+def rebook_after_day_report(
+    db: Session, store_id: int, day: date,
+) -> CommitDayResult | None:
+    """A booked day's close report arrived: book it again so every
+    transaction takes its period's date (one date for a register
+    day). Caller commits."""
+    if not is_booked(db, store_id, day):
+        return None
+    return _rebook_from_staged(
+        db, store_id, day,
+        why="its day close report arrived, dating its transactions",
+    )
+
+
+def redate_one_old_day(db: Session, store_id: int) -> date | None:
+    """Re-book the newest business day booked before reporting dates
+    existed, so old history moves to its majority date too — one day
+    per call, run after each agent upload. A day that cannot be
+    re-booked keeps its dates and is marked done. Under a per-store
+    lock on Postgres, so parallel uploads never re-book one day
+    twice at once. Caller commits. Returns the day handled."""
+    from sqlalchemy import text
+
+    from api.Modules.PosImport.Models import PosTransaction
+
+    if db.get_bind().dialect.name == "postgresql":
+        got = db.execute(
+            text("SELECT pg_try_advisory_xact_lock(hashtext(:key))"),
+            {"key": f"pos-redate-{store_id}"},
+        ).scalar()
+        if not got:
+            return None
+    day = (
+        db.query(PosTransaction.business_date)
+        .filter(
+            PosTransaction.store_id == store_id,
+            PosTransaction.dated_by_period.is_(False),
+        )
+        .order_by(PosTransaction.business_date.desc())
+        .limit(1)
+        .scalar()
+    )
+    if day is None:
+        return None
+    result = _rebook_from_staged(
+        db, store_id, day,
+        why="old day moved to its register day's date",
+    )
+    if result is None:
+        db.query(PosTransaction).filter(
+            PosTransaction.store_id == store_id,
+            PosTransaction.business_date == day,
+        ).update(
+            {PosTransaction.dated_by_period: True},
+            synchronize_session=False,
+        )
+    return day
 
 
 def staged_events_for_day(
@@ -662,6 +784,7 @@ __all__ = [
     "IS_JOURNAL", "KEY_PREFIX", "MAX_AGENT_FILE_BYTES", "AgentStoreBlock",
     "StageResult", "StagedDay", "agent_store_block",
     "authenticate_agent", "issue_agent_key", "list_agent_keys",
-    "rebook_for_late_completion", "revoke_agent_key",
+    "is_booked", "rebook_after_day_report", "rebook_for_late_completion",
+    "redate_one_old_day", "revoke_agent_key",
     "stage_journal_file", "staged_days", "staged_events_for_day",
 ]

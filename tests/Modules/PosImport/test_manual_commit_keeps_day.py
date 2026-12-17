@@ -51,12 +51,15 @@ def _manual_commit(client, h, content_b64):
     return resp.json()
 
 
-def _stored(store_id):
-    """(transactions, hourly buckets, item rows, Register 1 close)."""
+def _stored(store_id, shown=DAY):
+    """(transactions, hourly buckets, item rows, Register 1 close):
+    the transactions of business day DAY, the rest on ``shown``, the
+    date the books show the day on (one date for a register day)."""
     from datetime import date
     from api.Modules.DayClose.Models import HourlySale, RegisterClose
     from api.Modules.PosImport.Models import PosItemDaySale, PosTransaction
     day = date.fromisoformat(DAY)
+    on = date.fromisoformat(shown)
     with db_session():
         txns = sorted(
             t.source_file for t in db.session.query(PosTransaction)
@@ -64,14 +67,14 @@ def _stored(store_id):
         )
         hourly = {
             h.hour: h.amount_cents for h in db.session.query(HourlySale)
-            .filter_by(store_id=store_id, report_date=day)
+            .filter_by(store_id=store_id, report_date=on)
         }
         items = {
             i.pos_code: i.amount_cents for i in db.session.query(PosItemDaySale)
-            .filter_by(store_id=store_id, business_date=day)
+            .filter_by(store_id=store_id, business_date=on)
         }
         rc = db.session.query(RegisterClose).filter_by(
-            store_id=store_id, report_date=day,
+            store_id=store_id, report_date=on,
             register_label="Register 1",
         ).one()
         close = (rc.gross_sales_cents, rc.cash_counted, rc.notes)
@@ -130,14 +133,15 @@ def test_manual_commit_without_agent_persists_transactions(
     dept = _mk_department(client, h, "Grocery")
     _map_codes(client, h, {"10": dept["id"]})
     _manual_commit(client, h, _zip(**{"PJR-A.xml": DOC_A}))
-    txns, hourly, items, close = _stored(test_store_id)
+    # Its one sale rang on 9 Dec, so the books show the day on 9 Dec.
+    txns, hourly, items, close = _stored(test_store_id, "2025-12-09")
     assert txns == ["PJR-A.xml"]
     assert set(hourly) == {13}
     assert close[0] == 300
     # A single-file upload is keyed by its content and stays idempotent.
     _manual_commit(client, h, _single(DOC_A))
     _manual_commit(client, h, _single(DOC_A))
-    txns, _, _, close = _stored(test_store_id)
+    txns, _, _, close = _stored(test_store_id, "2025-12-09")
     assert len(txns) == 1 and txns[0].startswith("upload-")
     assert close[0] == 300
 

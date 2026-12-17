@@ -229,7 +229,12 @@ def test_reports_never_trigger_or_block_auto_commit(
     assert day["closes"] == []
 
     _agent_upload(client, agent_key, "PJR-d2.xml", _sale(business_date="2025-12-06"))
+    # The day's close report runs 5 Dec 23:59 → 6 Dec 23:59, so the
+    # books show the day on 6 Dec, its majority date (one date for a
+    # register day) — nothing stays on 5 Dec.
     day = client.get("/api/v2/dayclose/day/2025-12-05", headers=h).json()
+    assert day["closes"] == []
+    day = client.get("/api/v2/dayclose/day/2025-12-06", headers=h).json()
     assert len(day["closes"]) == 1
     assert day["closes"][0]["gross_sales"] == pytest.approx(2.99)
 
@@ -247,7 +252,9 @@ def test_commit_reads_only_journal_files(client, test_store_id, agent_key):
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["closes_written"] == 1
-    day = client.get("/api/v2/dayclose/day/2025-12-05", headers=h).json()
+    # Shown on 6 Dec, the majority date of its 5 Dec 23:59 → 6 Dec
+    # 23:59 period.
+    day = client.get("/api/v2/dayclose/day/2025-12-06", headers=h).json()
     assert day["closes"][0]["gross_sales"] == pytest.approx(2.99)
     # The movement rows are still there, untouched by the commit.
     assert _count(PosMerchandiseCodeMovement) == 2

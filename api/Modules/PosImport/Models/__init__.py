@@ -16,12 +16,19 @@ from typing import Any
 
 from sqlalchemy import (
     BigInteger, Boolean, Column, Date, DateTime, Float, ForeignKey,
-    Index, Integer, LargeBinary, String, Time, UniqueConstraint,
+    Index, Integer, LargeBinary, String, Time, UniqueConstraint, false,
 )
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
 from api.Core.Database import Base
 from api.Core.Clock import utc_now
+
+
+def _reporting_date_default(context: Any) -> date | None:
+    """Column default: a row written without a reporting date is shown
+    on its business date (what every page did before 2026-12-16)."""
+    value = context.get_current_parameters().get("business_date")
+    return value if isinstance(value, date) else None
 
 
 class PosMerchandiseMap(Base):
@@ -124,6 +131,9 @@ class PosItemDaySale(Base):
     __tablename__ = "retail_pos_item_day_sale"
     id               = Column(Integer, primary_key=True)
     store_id         = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
+    # The REPORTING date (the register day's majority date,
+    # Services/reporting_date.py), despite the column's old name:
+    # rows are rebuilt per reporting date since 2026-12-16.
     business_date    = Column(Date, nullable=False, index=True)
     pos_code         = Column(String(30), nullable=False)
     description      = Column(String(160), nullable=False, default="")
@@ -170,7 +180,20 @@ class PosTransaction(Base):
     __tablename__ = "retail_pos_transaction"
     id            = Column(Integer, primary_key=True)
     store_id      = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
+    # Passport's BusinessDate: the day the register day BEGAN. The
+    # link to its booking (a day is booked and rebuilt by it), never
+    # the date a page shows the transaction under.
     business_date = Column(Date, nullable=False, index=True)
+    # The day the books show it on: its register day's majority date
+    # (Services/reporting_date.py, owner 2026-12-16 "ek din ki ek
+    # date"). Every page that lists or sums transactions reads this.
+    reporting_date = Column(Date, nullable=True, default=_reporting_date_default)
+    # False on rows booked before reporting dates existed (their
+    # reporting_date is a copy of business_date); the agent re-books
+    # such days one at a time (agent.redate_one_old_day).
+    dated_by_period = Column(
+        Boolean, nullable=False, default=False, server_default=false(),
+    )
     source_file   = Column(String(120), nullable=False)
     # sale | refund | void | other | financial
     kind          = Column(String(16), nullable=False, default="")
@@ -215,6 +238,14 @@ class PosTransaction(Base):
     detail_type           = Column(String(40), nullable=False, default="")
     __table_args__ = (
         UniqueConstraint("store_id", "source_file"),
+        Index(
+            "ix_retail_pos_transaction_reporting_date",
+            "store_id", "reporting_date",
+        ),
+        Index(
+            "ix_retail_pos_transaction_dated_by_period",
+            "store_id", "dated_by_period",
+        ),
     )
 
     lines = relationship(
@@ -269,6 +300,8 @@ class PosTransactionLine(Base):
     )
     store_id       = Column(Integer, nullable=False, index=True)
     business_date  = Column(Date, nullable=False, index=True)
+    # Its transaction's reporting date, copied for range queries.
+    reporting_date = Column(Date, nullable=True, default=_reporting_date_default)
     line_seq       = Column(Integer, nullable=False, default=0)
     status         = Column(String(10), nullable=False, default="normal")
     pos_code       = Column(String(30), nullable=False, default="")
@@ -287,6 +320,10 @@ class PosTransactionLine(Base):
     fuel_position  = Column(String(10), nullable=False, default="")
     gallons        = Column(Float, nullable=False, default=0.0)
 
+    __table_args__ = (
+        Index("ix_retail_pos_transaction_line_reporting_date", "store_id", "reporting_date"),
+    )
+
     transaction = relationship("PosTransaction", back_populates="lines")
 
 
@@ -303,11 +340,17 @@ class PosTransactionTender(Base):
     )
     store_id      = Column(Integer, nullable=False, index=True)
     business_date = Column(Date, nullable=False, index=True)
+    # Its transaction's reporting date, copied for range queries.
+    reporting_date = Column(Date, nullable=True, default=_reporting_date_default)
     status        = Column(String(10), nullable=False, default="normal")
     code          = Column(String(30), nullable=False, default="")
     sub_code      = Column(String(30), nullable=False, default="")
     amount_cents  = Column(BigInteger, nullable=False, default=0)
     is_change     = Column(Boolean, nullable=False, default=False)
+
+    __table_args__ = (
+        Index("ix_retail_pos_transaction_tender_reporting_date", "store_id", "reporting_date"),
+    )
 
     transaction = relationship("PosTransaction", back_populates="tenders")
 
