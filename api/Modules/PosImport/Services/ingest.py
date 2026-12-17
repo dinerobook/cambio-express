@@ -32,10 +32,8 @@ from api.Modules.PosImport.Services.naxml import (
     OUTSIDE_REGISTER_KEY,
     OUTSIDE_REGISTER_LABEL,
     PjrEvent,
-    PosJournalParseError,
     RegisterDayAggregate,
     aggregate_events,
-    parse_pjr,
     supersede_prepaid_deposits,
 )
 
@@ -78,29 +76,25 @@ def mapping_status(
 # ── Commit ─────────────────────────────────────────────────
 
 
-# SQLite caps bound parameters per statement; a day holds a few
-# hundred prepays at most, so this only ever splits a huge backlog.
-_KEY_CHUNK = 500
-
-
 def staged_prepay_completions(
     db: Session, store_id: int, day: date, events: list[PjrEvent],
 ) -> list[PjrEvent]:
     """Staged completions, from any business day, for the prepay
     deposits (and chained completions) ``events`` holds on ``day``
-    and does not already pair.
+    and does not already pair — a void completion among them (P13).
 
     A prepay rung just before the site's day close is pumped after
     it, so Passport books the completion to the NEXT business day
-    and it is not among the day's own files. The staged files'
-    ``prepay_key`` finds it with one indexed lookup instead of a
-    parse of every later file. Files ``events`` already holds (by
-    name) and unparseable files are skipped. The result only marks
+    and it is not among the day's own files. The staged ``prepay_key``
+    (of a file, and of every indexed event) finds it with an indexed
+    lookup instead of a parse of every later file. Events ``events``
+    already holds (by name), repeats of a transaction staged first
+    elsewhere and unreadable files are skipped. The result only marks
     what it restates (``supersede_prepaid_deposits``); it is never
     summed."""
-    import gzip
-
-    from api.Modules.PosImport.Models import PosJournalFile
+    from api.Modules.PosImport.Services.agent import (
+        staged_events_with_prepay_keys,
+    )
 
     supersede_prepaid_deposits(events)
     # A completion's staged prepay_key is the identity of the event
@@ -113,29 +107,11 @@ def staged_prepay_completions(
     if not keys:
         return []
     held = {e.source_file for e in events if e.source_file}
-    found: list[PjrEvent] = []
-    for start in range(0, len(keys), _KEY_CHUNK):
-        rows = (
-            db.query(PosJournalFile)
-            .filter(
-                PosJournalFile.store_id == store_id,
-                PosJournalFile.prepay_key.in_(keys[start:start + _KEY_CHUNK]),
-            )
-            .order_by(PosJournalFile.id)
-            .all()
-        )
-        for f in rows:
-            if f.filename in held:
-                continue
-            try:
-                event = parse_pjr(gzip.decompress(f.content_gz))
-            except (PosJournalParseError, OSError):
-                continue
-            if not event.completes_prepay:
-                continue  # the deposit's own staged copy
-            event.source_file = f.filename
-            found.append(event)
-    return found
+    return [
+        e for e in staged_events_with_prepay_keys(db, store_id, keys)
+        # The deposit's own staged copy is not a completion.
+        if e.ends_prepay and e.source_file not in held
+    ]
 
 
 def register_label_for(register_key: str) -> str:
@@ -334,6 +310,8 @@ def rebuild_transactions(
             superseded=e.superseded,
             superseded_by_file=(e.superseded_by_file or "")[:120],
             detail_type=(e.detail_type or "")[:40],
+            loyalty_program=(e.loyalty_program or None),
+            prepay_voided=e.prepay_voided or e.voids_prepay,
         )
         db.add(txn)
         db.flush()  # need txn.id for the children
@@ -361,6 +339,14 @@ def rebuild_transactions(
                 fuel_grade_id=(line.fuel_grade_id or "")[:10],
                 fuel_position=(line.fuel_position or "")[:10],
                 gallons=float(line.gallons or 0),
+                promotion_id=line.promotion_id or None,
+                promotion_reason=line.promotion_reason or None,
+                promotion_cents=line.promotion_cents,
+                price_override_cents=line.price_override_cents,
+                price_override_reason=(
+                    line.price_override_reason
+                    if line.price_override_cents is not None else None
+                ),
             ))
         for tender in e.tenders:
             db.add(PosTransactionTender(
@@ -373,6 +359,7 @@ def rebuild_transactions(
                 sub_code=(tender.sub_code or "")[:30],
                 amount_cents=int(tender.amount_cents or 0),
                 is_change=tender.is_change,
+                card_brand=tender.card_brand or None,
             ))
         written += 1
 

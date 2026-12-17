@@ -3,9 +3,10 @@ import { Navigate, useParams } from "react-router-dom";
 import { useSessionStatus } from "../api/account";
 import { devFileRawUrl, devFileTypeLabel, useDevFile } from "../api/developer";
 import {
-  Alert, ButtonLink, Card, CopyButton, ErrorState, KpiCard, KpiGrid,
+  Alert, AppLink, ButtonLink, Card, CopyButton, ErrorState, KpiCard, KpiGrid,
   Loading, PageHeader, PageShell, Pill, Section, tokens,
 } from "../components/ui";
+import { DevRepeatPill } from "../components/DevRepeatPill";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { homePathFor } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
@@ -105,12 +106,27 @@ export default function DeveloperFile() {
         </Alert>
       )}
 
+      {file.repeat && (
+        <Alert tone={file.repeat === "different" ? "warning" : "info"}>
+          {file.repeat === "different"
+            ? t("dev.sameTx.noteDiffers") : t("dev.sameTx.noteSame")}
+        </Alert>
+      )}
+      {!file.repeat && detail.same_transaction.length > 0 && (
+        <Alert tone="info">{t("dev.sameTx.noteFirst")}</Alert>
+      )}
+
       <KpiGrid>
         <KpiCard
           label={t("dev.colStatus")}
-          value={file.imported
-            ? <Pill tone="success">{t("dev.imported")}</Pill>
-            : <Pill tone="negative">{t("dev.notImported")}</Pill>}
+          value={(
+            <span className={styles.pills}>
+              {file.imported
+                ? <Pill tone="success">{t("dev.imported")}</Pill>
+                : <Pill tone="negative">{t("dev.notImported")}</Pill>}
+              <DevRepeatPill row={file} />
+            </span>
+          )}
         />
         <KpiCard label={t("dev.fileType")} value={devFileTypeLabel(file)} />
         <KpiCard
@@ -125,6 +141,32 @@ export default function DeveloperFile() {
           sub={t("dev.encodingValue", { encoding: detail.encoding })}
         />
       </KpiGrid>
+
+      {detail.same_transaction.length > 0 && (
+        <Section title={t("dev.sameTx.title")}>
+          <Card>
+            <ul className={styles.related}>
+              {detail.same_transaction.map((other) => (
+                <li key={other.filename} className={styles.relatedRow}>
+                  {other.id !== null ? (
+                    <AppLink to={`/developer/files/${other.id}`} className="ds-link" style={MONO}>
+                      {other.filename}
+                    </AppLink>
+                  ) : (
+                    <span style={MONO}>{t("dev.sameTx.gone", { file: other.filename })}</span>
+                  )}
+                  <Pill tone={other.role === "first" ? "success" : "neutral"}>
+                    {other.role === "first" ? t("dev.sameTx.first") : t("dev.sameTx.repeat")}
+                  </Pill>
+                  <Pill tone={other.differs ? "negative" : "neutral"}>
+                    {other.differs ? t("dev.sameTx.differs") : t("dev.sameTx.same")}
+                  </Pill>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </Section>
+      )}
 
       {detail.truncated && <Alert tone="warning">{t("dev.truncated")}</Alert>}
 

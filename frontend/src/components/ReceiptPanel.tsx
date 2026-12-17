@@ -82,7 +82,32 @@ export function TicketNotes({ tx }: { tx: PosTransactionDetail }) {
   const voided = tx.lines.filter((l) => l.status === "cancel").length;
   return (
     <>
-      {tx.superseded && (
+      {/* A prepay that ended in a void: the customer got all the
+          money back, so neither ticket counts (P13). */}
+      {tx.prepay_voided && (
+        <Alert tone="info">
+          <strong>{t("posTx.prepayVoided")}</strong>
+          {" "}
+          {t("posTx.prepayVoidedNote")}
+          {tx.superseded && tx.superseded_by_id !== null && (
+            <>
+              {" "}
+              <AppLink to={`/transactions/${tx.superseded_by_id}`} className="ds-link">
+                {t("posTx.openVoid")}
+              </AppLink>
+            </>
+          )}
+          {!tx.superseded && tx.linked_id !== null && (
+            <>
+              {" "}
+              <AppLink to={`/transactions/${tx.linked_id}`} className="ds-link">
+                {t("posTx.openPrepay")}
+              </AppLink>
+            </>
+          )}
+        </Alert>
+      )}
+      {tx.superseded && !tx.prepay_voided && (
         <Alert tone="info">
           {t("posTx.supersededNote")}
           {tx.superseded_by_id !== null && (
@@ -116,7 +141,7 @@ export function TicketNotes({ tx }: { tx: PosTransactionDetail }) {
             : t("posTx.voidedMany", { count: voided })}
         </Alert>
       )}
-      {tx.kind === "void" && (
+      {tx.kind === "void" && !tx.prepay_voided && (
         <Alert tone="warning">{t("posTx.voidTicketNote")}</Alert>
       )}
     </>

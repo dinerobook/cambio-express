@@ -48,6 +48,7 @@ from api.Modules.PosImport.Services.naxml import (
     LINE_STATUS_NORMAL,
     aggregate_events,
     parse_pjr,
+    parse_pjr_events,
 )
 
 __all__ = [
@@ -87,5 +88,6 @@ __all__ = [
     "mapping_status",
     "rebuild_transactions",
     "parse_pjr",
+    "parse_pjr_events",
     "register_label_for",
 ]

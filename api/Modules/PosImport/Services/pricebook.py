@@ -26,7 +26,7 @@ operator-triggered call, revisit if it ever runs on a hot path.
 """
 from __future__ import annotations
 
-import gzip
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
 
@@ -36,11 +36,11 @@ from api.Modules.Catalog.Models import PriceBookItem
 from api.Modules.Catalog.Services import create_item
 from api.Modules.DayClose.Models import Department
 from api.Modules.PosImport.Models import PosJournalFile, PosMerchandiseMap
-from api.Modules.PosImport.Services.agent import IS_JOURNAL
+from api.Modules.PosImport.Services.agent import IS_JOURNAL, file_events
 from api.Modules.PosImport.Services.naxml import (
     LINE_STATUS_NORMAL,
+    PjrEvent,
     PosJournalParseError,
-    parse_pjr,
 )
 
 SEED_SOURCE = "gilbarco"
@@ -76,11 +76,15 @@ def harvest_price_book(
         .all()
     )
     by_code: dict[str, HarvestedItem] = {}
-    for f in files:
-        try:
-            event = parse_pjr(gzip.decompress(f.content_gz))
-        except (PosJournalParseError, OSError):
-            continue
+    def readable() -> Iterator[PjrEvent]:
+        for f in files:
+            try:
+                # Every event of the file (a combined file holds many).
+                yield from file_events(f)
+            except (PosJournalParseError, OSError):
+                continue
+
+    for event in readable():
         if event.business_date is None:
             continue
         for item in event.items:

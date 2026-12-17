@@ -42,6 +42,7 @@ const SAME_IN_BOTH: MessageKey[] = [
   "dept.ebt",
   "login.copyright",
   // Placeholders and punctuation only.
+  "posTx.tender.withBrand",
   "range.label", "pl.rangeLeftOutLine", "ach.minusPart", "ach.pullTitle",
   // A formula's line codes, which never translate.
   "coa.form.formulaPlaceholder",

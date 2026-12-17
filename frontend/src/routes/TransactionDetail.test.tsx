@@ -39,6 +39,8 @@ const detail = {
     has_voided_line: true,
     superseded: false,
     superseded_by_id: null,
+    prepay_voided: false,
+    loyalty_program: "",
     linked_reason: "",
     linked_transaction_no: "",
     linked_id: null,
@@ -59,6 +61,11 @@ const detail = {
         fuel_grade_id: "",
         fuel_position: "",
         gallons: 0,
+        promotion_id: "",
+        promotion_reason: "",
+        promotion: null,
+        price_override: null,
+        price_override_reason: "",
       },
       {
         line_seq: 2,
@@ -76,12 +83,17 @@ const detail = {
         fuel_grade_id: "",
         fuel_position: "",
         gallons: 0,
+        promotion_id: "",
+        promotion_reason: "",
+        promotion: null,
+        price_override: null,
+        price_override_reason: "",
       },
     ],
     tenders: [
       {
         code: "cash", sub_code: "generic", amount: 12,
-        is_change: false, status: "normal",
+        is_change: false, status: "normal", card_brand: "",
       },
     ],
   },
@@ -233,6 +245,95 @@ describe("TransactionDetail", () => {
     renderDetail();
     expect(screen.getByText("reemplazado")).toBeInTheDocument();
     expect(screen.getByText(/Parte de un prepago de gasolina/)).toBeInTheDocument();
+    expect(englishLeftovers(document.body, ["posTx."])).toEqual([]);
+    setLanguage("en");
+    detailOverride = {};
+  });
+
+  it("shows a line's promotion and keyed price in plain words", () => {
+    const line = detail.transaction.lines[1];
+    detailOverride = {
+      has_voided_line: false,
+      lines: [
+        {
+          ...line, description: "JUICE", amount: 4, regular_price: 3.49,
+          promotion_id: "13937", promotion_reason: "managerPromotion",
+          promotion: -2.98,
+        },
+        {
+          ...line, line_seq: 3, description: "COLA", amount: 2.99,
+          regular_price: 3.49, price_override: 2.99,
+          price_override_reason: "managerPromotion",
+        },
+      ],
+    };
+    renderDetail();
+    expect(screen.getByText("Promotion -$2.98 (manager promotion)")).toBeInTheDocument();
+    expect(screen.getByText("Price changed from $3.49 to $2.99")).toBeInTheDocument();
+    // The keyed price says it once: no second "Regular" flag.
+    expect(screen.queryByText("Regular $3.49")).not.toBeInTheDocument();
+    detailOverride = {};
+  });
+
+  it("names a loyalty reward by its program and a card by its brand", () => {
+    detailOverride = {
+      loyalty_program: "CARTZIE",
+      tenders: [
+        { code: "loyaltyOffer", sub_code: "generic", amount: 1, is_change: false, status: "normal", card_brand: "" },
+        { code: "creditCards", sub_code: "generic", amount: 11, is_change: false, status: "normal", card_brand: "AMEX" },
+      ],
+    };
+    renderDetail();
+    expect(screen.getByText("Loyalty reward (Cartzie)")).toBeInTheDocument();
+    expect(screen.getByText("Credit card · AMEX")).toBeInTheDocument();
+    detailOverride = {};
+  });
+
+  it("calls a loyaltyOffer with no program just a loyalty reward", () => {
+    detailOverride = {
+      tenders: [
+        { code: "loyaltyOffer", sub_code: "generic", amount: 1, is_change: false, status: "normal", card_brand: "" },
+      ],
+    };
+    renderDetail();
+    expect(screen.getByText("Loyalty reward")).toBeInTheDocument();
+    detailOverride = {};
+  });
+
+  it("says a voided prepay handed all the money back", () => {
+    detailOverride = {
+      kind: "void", has_voided_line: false, prepay_voided: true,
+      linked_reason: "fuelPrepay", linked_transaction_no: "1475", linked_id: 41,
+    };
+    renderDetail();
+    expect(screen.getAllByText("Prepay voided — money returned").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/got all the money back/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the prepay ticket" })).toBeInTheDocument();
+    expect(screen.queryByText(/The whole ticket was voided/)).not.toBeInTheDocument();
+    detailOverride = {};
+  });
+
+  it("reads the new words in Spanish", () => {
+    const line = detail.transaction.lines[1];
+    detailOverride = {
+      superseded: true, superseded_by_id: 43, prepay_voided: true,
+      loyalty_program: "CARTZIE",
+      lines: [{
+        ...line, promotion_reason: "loyaltyDiscount", promotion: -1.48,
+        price_override: 2.99,
+      }],
+      tenders: [
+        { code: "loyaltyOffer", sub_code: "generic", amount: 1, is_change: false, status: "normal", card_brand: "" },
+        { code: "creditCards", sub_code: "generic", amount: 11, is_change: false, status: "normal", card_brand: "AMEX" },
+      ],
+    };
+    setLanguage("es");
+    renderDetail();
+    expect(screen.getAllByText("Prepago anulado — dinero devuelto").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Promoción -$1.48 (descuento de lealtad)")).toBeInTheDocument();
+    expect(screen.getByText("Precio cambiado de $12.00 a $2.99")).toBeInTheDocument();
+    expect(screen.getByText("Recompensa de lealtad (Cartzie)")).toBeInTheDocument();
+    expect(screen.getByText("Tarjeta de crédito · AMEX")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["posTx."])).toEqual([]);
     setLanguage("en");
     detailOverride = {};

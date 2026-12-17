@@ -3,8 +3,12 @@ wedge, HANDOFF.md §2).
 
 Passport writes one PJR*.xml file per register event to its
 back-office share. Each file is a ``NAXML-POSJournal`` document
-holding exactly one event — a sale, refund, void, register
-open/close ("other"), or financial event (safe drop). This module
+holding one event — a sale, refund, void, register open/close
+("other"), or financial event (safe drop). With its "Combine PJR"
+option it writes many events into one CPJR*.xml file instead;
+``parse_pjr_events`` reads every event of a file, and each is its
+own transaction (``event_source_name``: the file's name for the
+first event, ``<name>#<n>`` for the n-th). This module
 turns those files into typed events and rolls a batch of them up
 into per-(business day, register) aggregates that map 1:1 onto
 the DayClose module's RegisterClose + DepartmentSale shapes.
@@ -69,8 +73,12 @@ Ground truth from a real Passport 22.01 site (23 business days,
   refund completion exists, the deposit leaves every money total
   (``supersede_prepaid_deposits``); it stays in the transaction
   viewer, marked superseded. A completion written as a VoidEvent
-  supersedes nothing: voids never count, so dropping the deposit
-  would drop the sale. Passport can chain completions (the pump
+  means the ticket was voided and the customer got ALL the money
+  back (owner, 2026-12-16, P13): it supersedes the deposit too
+  (``voids_prepay``, the deposit marked ``prepay_voided``), and as a
+  void it counts nothing itself — the ticket is no sale, no cash and
+  no gallons anywhere. (7 such tickets in both real exports; until
+  then the deposit kept counting.) Passport can chain completions (the pump
   stops, then the change is handed back): the later one names the
   earlier one, which is superseded the same way. On a real export
   of 105,152 files: 4,661 links, no event restated twice, three
@@ -94,8 +102,7 @@ Ground truth from a real Passport 22.01 site (23 business days,
     is paired by register and transaction number instead (2
     deposits, $149.67).
 
-  A deposit completed only by a void, or followed by nothing,
-  still counts, as before.
+  A deposit followed by nothing still counts, as before.
 * Change back to the customer appears as a negative cash tender
   with ``ChangeFlag="yes"`` — summing tenders as-is yields net
   cash taken in.
@@ -111,6 +118,7 @@ is just reported and skipped.
 """
 from __future__ import annotations
 
+import hashlib
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -190,6 +198,18 @@ class PjrItemLine:
     actual_price_cents: int = 0
     selling_units: str = ""
     tax_level_id: str = ""
+    # P12 (owner, 2026-12-16: shown when a ticket is opened). The
+    # line's own ``Promotion`` (PromotionID, PromotionReason,
+    # PromotionAmount — a minus amount already inside SalesAmount) and
+    # ``PriceOverride`` (PriceOverridePrice, PriceOverrideReason).
+    # Display data, never money: the line's amount is already net.
+    # ``promotion_cents`` / ``price_override_cents`` are None when the
+    # line has none.
+    promotion_id: str = ""
+    promotion_reason: str = ""
+    promotion_cents: int | None = None
+    price_override_cents: int | None = None
+    price_override_reason: str = ""
 
 
 @dataclass
@@ -201,6 +221,11 @@ class PjrTender:
     # Same rule as PjrItemLine.status — a tender on a cancelled
     # line never counts toward a drawer total.
     status: str = LINE_STATUS_NORMAL
+    # The card network that authorized it (the tender's
+    # ``Authorization/ProviderID``: VISA, AMEX, WEX FLEET…), "" on
+    # cash and when the file names none. Only the brand: the account
+    # number, holder name and every other card detail stay unread.
+    card_brand: str = ""
 
 
 @dataclass
@@ -254,10 +279,11 @@ class PjrEvent:
     offline: bool = False
     suspended: bool = False
     grand_total_cents: int = 0
-    # Filename the event was parsed from. Set by the caller that
-    # loaded it (parse_pjr sees bytes, not a name); it is what makes
-    # the persisted transaction idempotent across re-commits — one
-    # event per file, so re-parsing replaces rather than duplicates.
+    # The name the event is stored under: its file's name, with
+    # ``#<n>`` for the n-th event of a combined file
+    # (``event_source_name``). Set by the caller that loaded it
+    # (``name_events`` — the parse sees bytes, not a name); it is what
+    # makes the persisted transaction idempotent across re-commits.
     source_file: str = ""
     # Fuel prepay (see the module docstring). A deposit holds a
     # normal-status FuelPrepayLine; a completion carries the link to
@@ -286,6 +312,19 @@ class PjrEvent:
     # day, owner 2026-12-16): its day close's majority date. Set at
     # booking by ``reporting_date.date_events``, never by the parse.
     reporting_date: date | None = None
+    # The event's own LoyaltyInfo/LoyaltyProgramName (CARTZIE,
+    # CHEVRON REWARDS), from the event's Extension — never the
+    # JournalHeader's copy. "" when the ticket names none.
+    loyalty_program: str = ""
+    # Set by ``supersede_prepaid_deposits``: a prepay ticket a void
+    # completion superseded — the customer got all the money back
+    # (owner, 2026-12-16, P13). Counted nowhere, like any superseded
+    # deposit; the flag only says why.
+    prepay_voided: bool = False
+    # A fingerprint of everything inside the event element (tags,
+    # attributes and text, whitespace aside): two files holding the
+    # same transaction with the same content share it (P11).
+    content_hash: str = ""
 
     @property
     def event_time(self) -> datetime | None:
@@ -333,14 +372,34 @@ class PjrEvent:
 
     @property
     def completes_prepay(self) -> bool:
-        """A completion that supersedes its deposit. Only a sale or
-        refund does: a void completion counts for nothing, so letting
-        it drop the deposit would drop the sale."""
+        """A sale or refund completion: it supersedes its deposit and
+        carries the ticket from then on. (A void completion supersedes
+        it too, but carries nothing — ``voids_prepay``.)"""
         return (
             self.link_reason == LINK_REASON_FUEL_PREPAY
             and self.kind in SALES_KINDS
             and bool(self.prepay_key)
         )
+
+    @property
+    def voids_prepay(self) -> bool:
+        """A prepay completion Passport wrote as a VoidEvent: the
+        ticket was voided and the customer got ALL the money back
+        (owner, 2026-12-16, P13). It supersedes the ticket it names,
+        and as a void it counts nothing itself — so the prepaid
+        ticket counts nowhere: no sale, no cash, no gallons."""
+        return (
+            self.link_reason == LINK_REASON_FUEL_PREPAY
+            and self.kind == "void"
+            and bool(self.prepay_key)
+        )
+
+    @property
+    def ends_prepay(self) -> bool:
+        """A completion that supersedes the ticket it names: a sale or
+        refund completion (``completes_prepay``), or a void one
+        (``voids_prepay``)."""
+        return self.completes_prepay or self.voids_prepay
 
     @property
     def is_prepay_deposit(self) -> bool:
@@ -500,6 +559,37 @@ def _event_hour(event_el) -> int | None:
     return None
 
 
+def _with_extras(line: PjrItemLine, sale_el) -> PjrItemLine:
+    """``line`` with its promotions and price override (P12), read
+    from the sale line's own ``Promotion`` / ``PriceOverride``
+    children. A line may carry more than one promotion: their amounts
+    add up and their ids and reasons are listed once each. Display
+    data only — the line's amount already has them in it."""
+    promos = sale_el.findall("Promotion")
+    if promos:
+        ids: list[str] = []
+        reasons: list[str] = []
+        total = 0
+        for promo in promos:
+            pid = _text(promo, "PromotionID")
+            reason = _text(promo, "PromotionReason")
+            if pid and pid not in ids:
+                ids.append(pid)
+            if reason and reason not in reasons:
+                reasons.append(reason)
+            total += _cents(promo, "PromotionAmount")
+        line.promotion_id = ", ".join(ids)[:40]
+        line.promotion_reason = ", ".join(reasons)[:40]
+        line.promotion_cents = total
+    override = sale_el.find("PriceOverride")
+    if override is not None and _text(override, "PriceOverridePrice"):
+        line.price_override_cents = _cents(override, "PriceOverridePrice")
+        line.price_override_reason = _text(
+            override, "PriceOverrideReason",
+        )[:40]
+    return line
+
+
 def _parse_item_line(line_el, *, status: str = LINE_STATUS_NORMAL,
                      line_seq: int = 0) -> list[PjrItemLine]:
     """Every ItemLine / FuelLine / MerchandiseCodeLine under one
@@ -514,7 +604,7 @@ def _parse_item_line(line_el, *, status: str = LINE_STATUS_NORMAL,
     for item in line_el.findall(".//ItemLine"):
         fmt_el = item.find(".//ItemCode/POSCodeFormat")
         entry_el = item.find(".//EntryMethod")
-        items.append(PjrItemLine(
+        items.append(_with_extras(PjrItemLine(
             merchandise_code=_text(item, "MerchandiseCode"),
             description=_text(item, "Description"),
             quantity=_float(item, "SalesQuantity"),
@@ -532,9 +622,9 @@ def _parse_item_line(line_el, *, status: str = LINE_STATUS_NORMAL,
             actual_price_cents=_cents(item, "ActualSalesPrice"),
             selling_units=_text(item, "SellingUnits"),
             tax_level_id=_text(item, "ItemTax/TaxLevelID"),
-        ))
+        ), item))
     for fuel in line_el.findall(".//FuelLine"):
-        items.append(PjrItemLine(
+        items.append(_with_extras(PjrItemLine(
             merchandise_code=_text(fuel, "MerchandiseCode"),
             description=_text(fuel, "Description"),
             quantity=_float(fuel, "SalesQuantity"),
@@ -546,13 +636,13 @@ def _parse_item_line(line_el, *, status: str = LINE_STATUS_NORMAL,
             status=status,
             line_seq=line_seq,
             actual_price_cents=_cents(fuel, "ActualSalesPrice"),
-        ))
+        ), fuel))
     for dept in line_el.findall(".//MerchandiseCodeLine"):
         # Keyed to a department, never scanned: no ItemCode, so
         # pos_code stays "" and the item-movement and price-book
         # passes (which need a scan code) skip it, while the
         # department rollup and the transaction viewer count it.
-        items.append(PjrItemLine(
+        items.append(_with_extras(PjrItemLine(
             merchandise_code=_text(dept, "MerchandiseCode"),
             description=_text(dept, "Description"),
             quantity=_float(dept, "SalesQuantity"),
@@ -562,12 +652,22 @@ def _parse_item_line(line_el, *, status: str = LINE_STATUS_NORMAL,
             line_seq=line_seq,
             actual_price_cents=_cents(dept, "ActualSalesPrice"),
             tax_level_id=_text(dept, "ItemTax/TaxLevelID"),
-        ))
+        ), dept))
     return items
 
 
 def parse_pjr(data: bytes | str) -> PjrEvent:
-    """Parse one PJR*.xml POSJournal file into a typed event."""
+    """Parse a POSJournal file and return its FIRST event — the whole
+    file for a one-event PJR*.xml. Every reader that books or stages
+    uses ``parse_pjr_events`` (a combined file holds many)."""
+    return parse_pjr_events(data)[0]
+
+
+def parse_pjr_events(data: bytes | str) -> list[PjrEvent]:
+    """Every event of a POSJournal file, in the order the file holds
+    them. A PJR*.xml file holds one; Passport's "Combine PJR" option
+    writes many into one CPJR*.xml file, and each is its own
+    transaction. Name them with ``name_events``."""
     if isinstance(data, str):
         data = data.encode("ISO-8859-1", errors="replace")
     try:
@@ -579,19 +679,52 @@ def parse_pjr(data: bytes | str) -> PjrEvent:
             "Not a NAXML POSJournal document "
             f"(root <{root.tag}>).",
         )
-
-    event_el = None
-    kind = ""
-    for tag, k in _EVENT_KINDS.items():
-        event_el = root.find(".//" + tag)
-        if event_el is not None:
-            kind = k
-            break
-    if event_el is None:
+    found = [el for el in root.iter() if el.tag in _EVENT_KINDS]
+    if not found:
         raise PosJournalParseError(
             "POSJournal contains no recognized event.",
         )
+    return [_parse_event(el, _EVENT_KINDS[el.tag]) for el in found]
 
+
+def event_source_name(filename: str, seq: int) -> str:
+    """The name an event of a staged file is stored under (the
+    transaction's ``source_file``): the file's own name for its first
+    event — so a one-event file is stored exactly as it always was —
+    and ``<filename>#<n>`` for the n-th (n from 2) of a combined
+    file."""
+    return filename if seq <= 1 else f"{filename}#{seq}"
+
+
+def file_of_source(source_file: str) -> str:
+    """The staged file an event name (``event_source_name``) came
+    from."""
+    head, sep, tail = source_file.rpartition("#")
+    return head if sep and tail.isdigit() else source_file
+
+
+def name_events(events: list[PjrEvent], filename: str) -> list[PjrEvent]:
+    """Give every event of one file its ``source_file``; returns
+    ``events``."""
+    for seq, event in enumerate(events, 1):
+        event.source_file = event_source_name(filename, seq)
+    return events
+
+
+def _content_hash(event_el) -> str:
+    """``PjrEvent.content_hash``: every element's tag, attributes and
+    trimmed text, in document order. Whitespace and the file around
+    the event (its headers, its name) play no part."""
+    digest = hashlib.sha256()
+    for el in event_el.iter():
+        attrs = ";".join(f"{k}={v}" for k, v in sorted(el.attrib.items()))
+        text = (el.text or "").strip()
+        digest.update(f"<{el.tag}|{attrs}|{text}>".encode("utf-8"))
+    return digest.hexdigest()
+
+
+def _parse_event(event_el, kind: str) -> PjrEvent:
+    """One event element of a POSJournal file."""
     outside_el = event_el.find(".//OutsideSalesFlag")
     event = PjrEvent(
         kind=kind,
@@ -611,6 +744,12 @@ def parse_pjr(data: bytes | str) -> PjrEvent:
         training_mode=_flag(event_el, "TrainingModeFlag"),
         offline=_flag(event_el, "OfflineFlag"),
         suspended=_flag(event_el, "SuspendFlag"),
+        # The event's own Extension only: the JournalHeader carries a
+        # copy, and its tags are never read (owner, 2026-11-18).
+        loyalty_program=_text(
+            event_el, "Extension/LoyaltyInfo/LoyaltyProgramName",
+        )[:60],
+        content_hash=_content_hash(event_el),
     )
 
     link = event_el.find(".//LinkedTransactionInfo")
@@ -669,6 +808,11 @@ def parse_pjr(data: bytes | str) -> PjrEvent:
                     and change_el.get("value") == "yes"
                 ),
                 status=status,
+                # The brand the card network named. (AccountInfo's
+                # AccountName repeats it on real files, but that block
+                # also holds the card number and holder names, so it
+                # is never read.)
+                card_brand=_text(tender, "Authorization/ProviderID")[:30],
             ))
 
     summary = event_el.find(".//TransactionSummary")
@@ -698,8 +842,13 @@ def supersede_prepaid_deposits(
     newly marked."""
     pool = [*events, *completions]
     by_key: dict[str, PjrEvent] = {}
+    # A sale or refund completion first: when the same ticket has one
+    # and a void naming it too, the ticket that counts wins.
     for ev in pool:
         if ev.completes_prepay:
+            by_key.setdefault(ev.prepay_key, ev)
+    for ev in pool:
+        if ev.voids_prepay:
             by_key.setdefault(ev.prepay_key, ev)
     marked = 0
     for ev in events:
@@ -710,6 +859,8 @@ def supersede_prepaid_deposits(
             continue
         ev.superseded = True
         ev.superseded_by_file = completion.source_file
+        # Voided: the customer got all the money back (P13).
+        ev.prepay_voided = completion.voids_prepay
         marked += 1
     return marked + _supersede_unlinked(events, pool)
 
@@ -966,6 +1117,7 @@ __all__ = [
     "OUTSIDE_REGISTER_LABEL", "SALES_KINDS",
     "PjrEvent", "PjrItemLine", "PjrPrepayLine", "PjrTender",
     "PosJournalParseError", "RegisterDayAggregate",
-    "UNLINKED_RESTATE_WINDOW", "aggregate_events", "parse_pjr",
+    "UNLINKED_RESTATE_WINDOW", "aggregate_events", "event_source_name",
+    "file_of_source", "name_events", "parse_pjr", "parse_pjr_events",
     "prepay_link_key", "supersede_prepaid_deposits",
 ]

@@ -6,6 +6,7 @@ import {
   devFileTypeLabel, useDevDeletePreview, useDevFiles, type DevFileRow,
 } from "../api/developer";
 import { DeleteFilesDialog } from "../components/DeleteFilesDialog";
+import { DevRepeatPill } from "../components/DevRepeatPill";
 import {
   AppLink, Button, Card, DataTable, DateInput, InfoTip, Input, KpiCard, KpiGrid,
   PageHeader, PageShell, Pill, Section, Select, tokens, type DataColumn,
@@ -37,6 +38,8 @@ import styles from "./DeveloperFiles.module.css";
 const STATUSES: { value: string; label: MessageKey }[] = [
   { value: "not_imported", label: "dev.notImported" },
   { value: "imported", label: "dev.imported" },
+  // P11: a transaction that arrived again in another file, changed.
+  { value: "different", label: "dev.different" },
   { value: "all", label: "dev.statusAll" },
 ];
 
@@ -70,13 +73,25 @@ const columns = (): DataColumn<DevFileRow>[] => [
   },
   {
     key: "status", header: t("dev.colStatus"),
-    render: (r) => (r.imported
-      ? <Pill tone="success">{t("dev.imported")}</Pill>
-      : <Pill tone="negative">{t("dev.notImported")}</Pill>),
+    render: (r) => (
+      <div className={styles.statusCell}>
+        {r.imported
+          ? <Pill tone="success">{t("dev.imported")}</Pill>
+          : <Pill tone="negative">{t("dev.notImported")}</Pill>}
+        <DevRepeatPill row={r} />
+      </div>
+    ),
   },
   {
     key: "reason", header: t("dev.colReason"),
-    render: (r) => <span className={styles.reason}>{r.reason || "—"}</span>,
+    render: (r) => (r.repeat_of_file ? (
+      // A repeat (P11) links to the file whose copy counts.
+      r.repeat_of_id !== null ? (
+        <AppLink to={`/developer/files/${r.repeat_of_id}`} className="ds-link">
+          {t("dev.repeatOf", { file: r.repeat_of_file })}
+        </AppLink>
+      ) : t("dev.repeatOf", { file: r.repeat_of_file })
+    ) : <span className={styles.reason}>{r.reason || "—"}</span>),
   },
 ];
 
@@ -145,6 +160,11 @@ export default function DeveloperFiles() {
             label={t("dev.kpiNotImported")}
             value={fmtNumber(data.summary.not_imported)}
             tone={data.summary.not_imported > 0 ? "negative" : "positive"}
+          />
+          <KpiCard
+            label={t("dev.kpiDifferent")}
+            value={fmtNumber(data.summary.different_content)}
+            tone={data.summary.different_content > 0 ? "negative" : "positive"}
           />
           <KpiCard
             label={t("dev.kpiLast")}

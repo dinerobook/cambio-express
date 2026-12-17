@@ -22,16 +22,21 @@ const broken = {
   id: 7, filename: "PJR3402603031228513195298.xml", kind: "unknown",
   event_kind: "", business_date: null, received_at: "2026-03-03T18:28:51",
   imported: false, reason: "Not well-formed XML.",
+  repeat: "", repeat_of_id: null, repeat_of_file: "",
 };
 const sale = {
   id: 8, filename: "PJR3402603031230003195302.xml", kind: "journal",
   event_kind: "sale", business_date: "2026-03-02",
   received_at: "2026-03-03T18:30:00", imported: true, reason: "",
+  repeat: "", repeat_of_id: null, repeat_of_file: "",
 };
 
 const list = (over: Record<string, unknown> = {}) => ({
   rows: [broken], total: 1, page: 1, total_pages: 1,
-  summary: { files: 1240, not_imported: 1, last_received_at: "2026-03-03T18:30:00" },
+  summary: {
+    files: 1240, not_imported: 1, different_content: 0,
+    last_received_at: "2026-03-03T18:30:00",
+  },
   store_id: 1, store_name: "Luck Stop", ...over,
 });
 
@@ -57,6 +62,38 @@ describe("Developer tab — the store's files", () => {
     expect(sent.url.searchParams.get("status")).toBe("not_imported");
     expect(sent.url.searchParams.get("sort")).toBe("received");
     expect(sent.url.searchParams.get("direction")).toBe("desc");
+  });
+
+  it("shows a repeated transaction with other content and links its first file", async () => {
+    const repeat = {
+      ...sale, id: 9, filename: "PJR-again.xml",
+      repeat: "different", repeat_of_id: 8, repeat_of_file: sale.filename,
+    };
+    const calls = mockFetch({
+      "GET /api/v2/auth/session-status": { body: impersonating },
+      "GET /api/v2/developer/files": {
+        body: list({
+          rows: [repeat],
+          summary: {
+            files: 1240, not_imported: 0, different_content: 1,
+            last_received_at: "2026-03-03T18:30:00",
+          },
+        }),
+      },
+    });
+    const user = userEvent.setup();
+    renderRoute(<DeveloperFiles />, { path: "/developer/files" });
+    const row = (await screen.findByText("PJR-again.xml")).closest("tr")!;
+    expect(within(row).getByText("Same transaction, different content")).toBeInTheDocument();
+    const link = within(row).getByRole("link", { name: `Repeats ${sale.filename}` });
+    expect(link).toHaveAttribute("href", expect.stringContaining("/developer/files/8"));
+    expect(screen.getAllByText("Same transaction, different content").length).toBeGreaterThanOrEqual(2);
+
+    await user.selectOptions(screen.getByLabelText("Status"), "different");
+    await waitFor(() => {
+      const sent = calls.filter((c) => c.url.pathname === "/api/v2/developer/files").at(-1)!;
+      expect(sent.url.searchParams.get("status")).toBe("different");
+    });
   });
 
   it("sends the filters and opens a file from its row", async () => {

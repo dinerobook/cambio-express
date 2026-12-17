@@ -16,6 +16,14 @@ class DevFileRow(BaseModel):
     imported: bool
     # Why it did not import ("" when it did).
     reason: str
+    # P11 — the file brought a transaction already staged from another
+    # file (same register, transaction number and event start):
+    # "different" (other content), "same" (sent before), "" (no).
+    # Never counted; the first copy is the one booked.
+    repeat: str
+    # That first file (null when it is gone).
+    repeat_of_id: int | None
+    repeat_of_file: str
 
 
 class DevFileSummary(BaseModel):
@@ -23,6 +31,9 @@ class DevFileSummary(BaseModel):
 
     files: int
     not_imported: int
+    # Files whose transaction was already staged from another file,
+    # with other content (P11).
+    different_content: int
     last_received_at: str | None
 
 
@@ -36,8 +47,21 @@ class DevFileListResponse(BaseModel):
     store_name: str
 
 
+class DevRelatedFile(BaseModel):
+    """Another file holding the same transaction (P11)."""
+
+    # Null when that file is gone (deleted on this tab).
+    id: int | None
+    filename: str
+    # "first" — the copy that counts, this file repeats it; "repeat" —
+    # a later file repeating this one's transaction.
+    role: str
+    differs: bool
+
+
 class DevFileDetailResponse(BaseModel):
     file: DevFileRow
+    same_transaction: list[DevRelatedFile]
     store_id: int
     store_name: str
     size_bytes: int

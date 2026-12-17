@@ -14,7 +14,9 @@ which the parser already computed with cancelled lines excluded.
 The same holds for a fuel prepay deposit its completion superseded
 (naxml module docstring): the ticket is listed, flagged, and points
 at its completion, but no total here adds it — the completion
-restates the whole ticket.
+restates the whole ticket. A prepay whose completion is a void is
+flagged ``prepay_voided`` (the customer got all the money back): its
+deposit is superseded and the void counts nothing, so neither adds.
 
 And for every event that is not a sale or refund (``SALES_KINDS``):
 a VoidEvent keeps Passport's full ``TransactionTotalGrandAmount``
@@ -290,6 +292,7 @@ def list_transactions(
                 "offline": bool(t.offline),
                 "suspended": bool(t.suspended),
                 "superseded": bool(t.superseded),
+                "prepay_voided": bool(t.prepay_voided),
             }
             for t in rows
         ],
@@ -380,6 +383,8 @@ def transaction_detail(
         "has_voided_line": bool(txn.has_voided_line),
         "superseded": bool(txn.superseded),
         "superseded_by_id": completion_id,
+        "prepay_voided": bool(txn.prepay_voided),
+        "loyalty_program": txn.loyalty_program or "",
         "linked_reason": txn.linked_reason or "",
         "linked_transaction_no": txn.linked_transaction_no or "",
         "linked_id": deposit_id,
@@ -400,6 +405,11 @@ def transaction_detail(
                 "fuel_grade_id": line.fuel_grade_id or "",
                 "fuel_position": line.fuel_position or "",
                 "gallons": float(line.gallons or 0.0),
+                "promotion_id": line.promotion_id or "",
+                "promotion_reason": line.promotion_reason or "",
+                "promotion": _dollars_or_none(line.promotion_cents),
+                "price_override": _dollars_or_none(line.price_override_cents),
+                "price_override_reason": line.price_override_reason or "",
             }
             for line in sorted(txn.lines, key=lambda l: int(l.line_seq or 0))
         ],
@@ -410,10 +420,15 @@ def transaction_detail(
                 "amount": to_dollars(tender.amount_cents),
                 "is_change": bool(tender.is_change),
                 "status": tender.status or "normal",
+                "card_brand": tender.card_brand or "",
             }
             for tender in txn.tenders
         ],
     }
+
+
+def _dollars_or_none(cents: Any) -> float | None:
+    return None if cents is None else to_dollars(int(cents))
 
 
 def department_names(db: Session, store_id: int) -> dict[str, str]:

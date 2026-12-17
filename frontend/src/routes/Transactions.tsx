@@ -95,7 +95,8 @@ const columns = (): DataColumn<PosTransactionRow>[] => [
       r.training_mode ? t("posTx.training") : "",
       r.offline ? t("posTx.offline") : "",
       r.suspended ? t("posTx.suspended") : "",
-      r.superseded ? t("posTx.superseded") : "",
+      r.prepay_voided ? t("posTx.prepayVoided") : "",
+      r.superseded && !r.prepay_voided ? t("posTx.superseded") : "",
     ].filter(Boolean).join("; "),
     render: (r) => (
       <div className={styles.flags}>
@@ -106,7 +107,8 @@ const columns = (): DataColumn<PosTransactionRow>[] => [
         {r.training_mode && <Pill tone="neutral">{t("posTx.training")}</Pill>}
         {r.offline && <Pill tone="warning">{t("posTx.offline")}</Pill>}
         {r.suspended && <Pill tone="warning">{t("posTx.suspended")}</Pill>}
-        {r.superseded && <Pill tone="neutral">{t("posTx.superseded")}</Pill>}
+        {r.prepay_voided && <Pill tone="neutral">{t("posTx.prepayVoided")}</Pill>}
+        {r.superseded && !r.prepay_voided && <Pill tone="neutral">{t("posTx.superseded")}</Pill>}
       </div>
     ),
   },

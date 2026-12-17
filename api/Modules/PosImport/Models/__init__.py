@@ -119,6 +119,63 @@ class PosJournalFile(Base):
     )
 
 
+class PosJournalEvent(Base):
+    """One register event of a staged journal file, as staging read it
+    — the index the stagers look things up by without re-parsing.
+
+    Two reasons it exists (owner, 2026-12-16):
+
+    * **Combined files.** Passport's "Combine PJR" option writes many
+      events into one CPJR*.xml file. Each event has its own row:
+      ``source_file`` is the name its transaction is stored under
+      (``naxml.event_source_name``: the file's name for the first
+      event, ``<name>#<n>`` after it), with its own business date and
+      prepay key.
+    * **The same transaction twice (P11).** A transaction is named by
+      its register + transaction number + event start (the event's own
+      fields, never the JournalHeader: ``PjrEvent.identity_key``). When
+      a second file brings a transaction already staged, its row keeps
+      ``repeat_of`` = the first copy's ``source_file`` and never counts
+      (``staged_events_for_day`` leaves it out); ``repeat_differs``
+      says its content is not the same as the first's (shown on the
+      store's Developer tab → Files). The first copy stays as booked.
+
+    Written for every journal file staged since this table exists;
+    files staged before it have none (a one-event file's own row
+    carries its business date and prepay key, and its transaction is
+    found through ``PosTransaction``)."""
+
+    __tablename__ = "retail_pos_journal_event"
+    id             = Column(Integer, primary_key=True)
+    store_id       = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False)
+    file_id        = Column(
+        Integer, ForeignKey("retail_pos_journal_file.id", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    # 1-based position in its file.
+    seq            = Column(Integer, nullable=False, default=1)
+    source_file    = Column(String(120), nullable=False)
+    business_date  = Column(Date, nullable=True)
+    event_kind     = Column(String(16), nullable=False, default="")
+    identity_key   = Column(String(80), nullable=False, default="")
+    prepay_key     = Column(String(80), nullable=False, default="")
+    content_hash   = Column(String(64), nullable=False, default="")
+    repeat_of      = Column(String(120), nullable=False, default="")
+    repeat_differs = Column(Boolean, nullable=False, default=False)
+    __table_args__ = (
+        UniqueConstraint(
+            "store_id", "source_file",
+            name="uq_retail_pos_journal_event_store_source",
+        ),
+        Index("ix_retail_pos_journal_event_identity", "store_id", "identity_key"),
+        Index("ix_retail_pos_journal_event_prepay_key", "store_id", "prepay_key"),
+        Index(
+            "ix_retail_pos_journal_event_business_date",
+            "store_id", "business_date",
+        ),
+    )
+
+
 class PosItemDaySale(Base):
     """Per-item net sales for one business day (G-2 — item
     movement). Rebuilt from the staged journal originals at every
@@ -159,8 +216,9 @@ class PosTransaction(Base):
     These rows are DERIVED, never authored: every (re)commit of a
     business day rebuilds them from the staged originals, the same
     self-healing posture as ``PosItemDaySale`` and ``HourlySale``.
-    ``source_file`` is what makes that idempotent — one event per
-    file, so re-parsing replaces rather than duplicates.
+    ``source_file`` is what makes that idempotent: the event's own
+    name (its file's, or ``<file>#<n>`` for the n-th event of a
+    combined file), so re-parsing replaces rather than duplicates.
 
     ``started_at`` / ``ended_at`` / ``receipt_at`` (and
     ``linked_started_at``) are the register's own wall clock, stored
@@ -236,6 +294,16 @@ class PosTransaction(Base):
     # "close"). "" on every sale, refund and void. The Transactions
     # page's "No sales" view filters on it (NO_SALE_DETAIL).
     detail_type           = Column(String(40), nullable=False, default="")
+    # The event's own loyalty program (LoyaltyInfo/LoyaltyProgramName:
+    # CARTZIE, CHEVRON REWARDS); NULL when it names none. A
+    # ``loyaltyOffer`` tender is shown as that program's reward (P7).
+    loyalty_program       = Column(String(60), nullable=True)
+    # A fuel prepay ticket that ended in a void — the customer got all
+    # the money back (P13): on the deposit the void superseded and on
+    # the void completion itself. Counted nowhere either way.
+    prepay_voided         = Column(
+        Boolean, nullable=False, default=False, server_default=false(),
+    )
     __table_args__ = (
         UniqueConstraint("store_id", "source_file"),
         Index(
@@ -319,6 +387,16 @@ class PosTransactionLine(Base):
     fuel_grade_id  = Column(String(10), nullable=False, default="")
     fuel_position  = Column(String(10), nullable=False, default="")
     gallons        = Column(Float, nullable=False, default=0.0)
+    # P12 — shown when a ticket is opened, never money (the amount
+    # already has them in it). The line's Promotion: its id(s), its
+    # reason (managerPromotion, loyaltyDiscount — the Chevron Rewards
+    # fuel discount) and its amount (minus). Its PriceOverride: the
+    # price the cashier keyed and why. NULL when the line has none.
+    promotion_id          = Column(String(40), nullable=True)
+    promotion_reason      = Column(String(40), nullable=True)
+    promotion_cents       = Column(BigInteger, nullable=True)
+    price_override_cents  = Column(BigInteger, nullable=True)
+    price_override_reason = Column(String(40), nullable=True)
 
     __table_args__ = (
         Index("ix_retail_pos_transaction_line_reporting_date", "store_id", "reporting_date"),
@@ -347,6 +425,11 @@ class PosTransactionTender(Base):
     sub_code      = Column(String(30), nullable=False, default="")
     amount_cents  = Column(BigInteger, nullable=False, default=0)
     is_change     = Column(Boolean, nullable=False, default=False)
+    # The card network's name for the card (Authorization/ProviderID:
+    # VISA, AMEX, WEX FLEET…); NULL on cash and when none was sent.
+    # Only the brand — never a card number, holder name or other card
+    # data.
+    card_brand    = Column(String(30), nullable=True)
 
     __table_args__ = (
         Index("ix_retail_pos_transaction_tender_reporting_date", "store_id", "reporting_date"),
@@ -597,7 +680,8 @@ class PosTaxLevelMovement(_MovementReportRow, Base):
 
 __all__ = [
     "PosAgentCredential", "PosFuelGradeMovement", "PosItemDaySale",
-    "PosItemSalesMovement", "PosJournalFile", "PosMerchandiseCodeMovement",
+    "PosItemSalesMovement", "PosJournalEvent", "PosJournalFile",
+    "PosMerchandiseCodeMovement",
     "PosMerchandiseMap", "PosMiscSummaryMovement", "PosTaxLevelMovement",
     "PosTransaction", "PosTransactionLine", "PosTransactionTender",
 ]
