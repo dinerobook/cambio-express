@@ -163,3 +163,11 @@ def test_an_invoice_row_says_it_is_paid(client, test_store_id):
     rows = client.get("/api/v2/fuel/invoices", headers=_h(tok)).get_json()["rows"]
     by_id = {r["id"]: r["paid"] for r in rows}
     assert by_id == {paid_id: True, unpaid_id: False}
+
+
+def test_cost_per_gallon_rounds_half_up_like_the_popup():
+    from api.Modules.Fuel.Services.invoices import cost_per_gallon_cents
+    # $21,000.00 for 8,000 gal = 262.5 cents: $2.63, as the popup shows.
+    assert cost_per_gallon_cents(2_100_000, 8000) == 263
+    assert cost_per_gallon_cents(2_120_970, 7442) == 285
+    assert cost_per_gallon_cents(100, 0) is None

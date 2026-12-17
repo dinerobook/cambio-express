@@ -13,7 +13,7 @@ import { formatDate, todayIso } from "../lib/datetime";
 import { fmtMoney2, fmtQuantity } from "../lib/formatters";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  Alert, Button, Card, Checkbox, ConfirmDialog, DataTable, DateInput, EmptyState, Field,
+  Alert, Button, ButtonLink, Card, Checkbox, ConfirmDialog, DataTable, DateInput, EmptyState, Field,
   InfoTip, Input, KpiCard, KpiGrid, Modal, ModalActions, MoneyInput,
   PageHeader, PageShell, RowActions, Section, useToast, type DataColumn,
 } from "../components/ui";
@@ -187,7 +187,20 @@ export default function FuelPayments() {
             rowLabel={(r) => t("fuel.pay.setFeeFor", { day: formatDate(r.day), code: r.code })}
             isLoading={open.isLoading} isError={open.isError} error={open.error}
             onRetry={() => { void open.refetch(); }}
-            emptyTitle={t("fuel.pay.noCards")} emptyBody={t("fuel.pay.noCardsBody")}
+            emptyTitle={t("fuel.pay.noCards")}
+            // Say where to place the payment numbers, one click away.
+            emptyBody={(
+              <>
+                <span>{t("fuel.pay.noCardsBody")}</span>
+                {canEdit && (
+                  <span className={styles.emptyCta}>
+                    <ButtonLink to="/account/chart-of-accounts?tab=payments" tone="secondary" size="sm">
+                      {t("fuel.pay.placeTypes")}
+                    </ButtonLink>
+                  </span>
+                )}
+              </>
+            )}
           />
         </Card>
       </Section>

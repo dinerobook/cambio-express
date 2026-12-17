@@ -51,3 +51,9 @@
   gap: 0.5rem;
   margin-top: 0.5rem;
 }
+
+/* The empty card-money note's link to Chart of accounts → Payment types. */
+.emptyCta {
+  display: block;
+  margin-top: 0.75rem;
+}

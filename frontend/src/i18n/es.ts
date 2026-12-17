@@ -4959,6 +4959,7 @@ export const es: Record<MessageKey, string> = {
   "fuel.pay.net": "Neto",
   "fuel.pay.note": "Nota",
   "fuel.pay.setFee": "Poner cargo",
+  "fuel.pay.placeTypes": "Ubicar los tipos de pago",
   "fuel.pay.cardNamed": "{name} ({code})",
   "fuel.pay.setFeeFor": "Poner el cargo del {day}, número de pago {code}",
   "fuel.pay.nothingOpen": "No hay nada pendiente de pagar.",

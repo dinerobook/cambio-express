@@ -4955,6 +4955,7 @@ export const en = {
   "fuel.pay.net": "Net",
   "fuel.pay.note": "Note",
   "fuel.pay.setFee": "Set fee",
+  "fuel.pay.placeTypes": "Place the payment types",
   "fuel.pay.cardNamed": "{name} ({code})",
   "fuel.pay.setFeeFor": "Set the fee for {day}, payment number {code}",
   "fuel.pay.nothingOpen": "Nothing is open to pay.",
