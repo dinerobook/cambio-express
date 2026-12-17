@@ -274,6 +274,9 @@ class PosTransactionRow(BaseModel):
 
     id: int
     business_date: str
+    # The day the books show it on: its register day's majority
+    # date. business_date is Passport's (the day it began).
+    reporting_date: str
     kind: str
     register_id: str
     cashier_id: str
@@ -337,6 +340,9 @@ class PosTransactionDetail(BaseModel):
 
     id: int
     business_date: str
+    # The day the books show it on: its register day's majority
+    # date. business_date is Passport's (the day it began).
+    reporting_date: str
     source_file: str
     kind: str
     register_id: str
@@ -403,6 +409,9 @@ class PosLineRow(BaseModel):
     transaction_id: int
     transaction_no: str
     business_date: str
+    # The day the books show it on: its register day's majority
+    # date. business_date is Passport's (the day it began).
+    reporting_date: str
     # When the ticket rang: its own end time, else its start (UTC).
     at: str | None
     kind: str

@@ -119,8 +119,8 @@ def list_transaction_lines(
         ))
         .filter(
             PosTransactionLine.store_id == store_id,
-            PosTransactionLine.business_date >= start,
-            PosTransactionLine.business_date <= end,
+            PosTransactionLine.reporting_date >= start,
+            PosTransactionLine.reporting_date <= end,
             counts_toward_sales(),
             PosTransactionLine.status == (
                 LINE_STATUS_CANCEL if show == SHOW_VOIDED else LINE_STATUS_NORMAL
@@ -164,7 +164,7 @@ def list_transaction_lines(
     ordered = order_by_slug(
         query, SORTS, sort, direction,
         default=(
-            PosTransactionLine.business_date.desc(), _event_time().desc(),
+            PosTransactionLine.reporting_date.desc(), _event_time().desc(),
             PosTransactionLine.id.desc(),
         ),
         tiebreak=(PosTransactionLine.id.desc(),),
@@ -217,6 +217,7 @@ def _row(
         "transaction_id": txn.id,
         "transaction_no": txn.transaction_no or "",
         "business_date": line.business_date.isoformat(),
+        "reporting_date": (line.reporting_date or line.business_date).isoformat(),
         "at": register_stamp(txn.ended_at or txn.started_at, tz),
         "kind": txn.kind or "",
         "register_id": txn.register_id or "",

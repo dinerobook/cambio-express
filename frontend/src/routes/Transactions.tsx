@@ -62,10 +62,10 @@ const columns = (): DataColumn<PosTransactionRow>[] => [
     key: "time", header: t("posTx.colTime"),
     render: (r) => (
       <span className={styles.nowrap}>
-        {at(r) ? formatTimestamp(at(r)) : r.business_date}
+        {at(r) ? formatTimestamp(at(r)) : r.reporting_date}
       </span>
     ),
-    csv: (r) => (at(r) ? csvTimestamp(at(r)) : r.business_date),
+    csv: (r) => (at(r) ? csvTimestamp(at(r)) : r.reporting_date),
   },
   {
     key: "ticket", header: t("posTx.colTicket"),

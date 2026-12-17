@@ -25,7 +25,7 @@ import hashlib
 import io
 import re
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 from sqlalchemy.orm import Session
@@ -466,9 +466,14 @@ def rebuild_transactions(
     for e in events:
         if e.business_date != day or not e.source_file:
             continue
+        # The day the books show it on (reporting_date module); an
+        # undated event keeps its BusinessDate, as before.
+        shown = e.reporting_date or day
         txn = PosTransaction(
             store_id=store_id,
             business_date=day,
+            reporting_date=shown,
+            dated_by_period=e.reporting_date is not None,
             source_file=e.source_file[:120],
             kind=e.kind,
             register_id=(e.register_id or "")[:20],
@@ -507,6 +512,7 @@ def rebuild_transactions(
                 transaction_id=txn.id,
                 store_id=store_id,
                 business_date=day,
+                reporting_date=shown,
                 line_seq=line.line_seq,
                 status=line.status,
                 pos_code=(line.pos_code or "")[:30],
@@ -530,6 +536,7 @@ def rebuild_transactions(
                 transaction_id=txn.id,
                 store_id=store_id,
                 business_date=day,
+                reporting_date=shown,
                 status=tender.status,
                 code=(tender.code or "")[:30],
                 sub_code=(tender.sub_code or "")[:30],
@@ -566,13 +573,24 @@ def commit_business_day(
     db: Session, store_id: int, day: date, *,
     events: list[PjrEvent], created_by: int | None,
 ) -> CommitDayResult:
-    """Book one business day's aggregates into DayClose. Leaves
-    commit to the Controller (invariant #7 pattern).
+    """Book one Passport business day. Leaves commit to the
+    Controller (invariant #7 pattern).
 
     Every prepay deposit with a completion — in ``events`` or staged
     on a later business day — is marked superseded first, so the
     closes, hourly buckets, item movement and stored transactions
-    below all count the ticket once, from its completion."""
+    below all count the ticket once, from its completion.
+
+    One date for a register day (owner, 2026-12-16): each event gets
+    its reporting date (``reporting_date.date_events``), the day's
+    transactions are rebuilt with it, and every reporting date the
+    day touches now — or touched before this booking — is booked
+    again from all the events shown on it (``_book_reporting_date``),
+    so a day that moves from 5 Dec to 6 Dec leaves nothing behind on
+    5 Dec."""
+    from api.Modules.PosImport.Models import PosTransaction
+    from api.Modules.PosImport.Services.reporting_date import date_events
+
     supersede_prepaid_deposits(
         events, staged_prepay_completions(db, store_id, day, events),
     )
@@ -583,7 +601,128 @@ def commit_business_day(
         raise PosImportError(
             f"The upload has no activity for {day.isoformat()}.",
         )
-    mapped, unmapped = mapping_status(db, store_id, days)
+    _, unmapped = mapping_status(db, store_id, days)
+    if unmapped:
+        raise PosImportError(
+            "Unmapped merchandise codes: " + ", ".join(unmapped)
+            + ". Map every code to one of your departments first.",
+        )
+
+    shown_before = {
+        d for (d,) in db.query(PosTransaction.reporting_date)
+        .filter(
+            PosTransaction.store_id == store_id,
+            PosTransaction.business_date == day,
+            PosTransaction.reporting_date.isnot(None),
+        )
+        .distinct()
+        .all()
+    }
+    # A register's hand-typed drawer count or note follows the
+    # register to the day its close now sits on.
+    kept = _typed_on_closes(db, store_id, shown_before | {day})
+    shown_now = date_events(db, store_id, day, events)
+
+    registers: list[str] = []
+    closes = 0
+    # All or nothing: a date that cannot be booked (a neighbour day
+    # booked from a manual upload, a code unmapped since) leaves the
+    # earlier booking exactly as it was.
+    with db.begin_nested():
+        rebuild_transactions(db, store_id, day, events)
+        for shown in sorted(shown_before | shown_now | {day}):
+            labels = _book_reporting_date(
+                db, store_id, shown, day=day, events=events,
+                created_by=created_by, kept=kept,
+            )
+            closes += len(labels)
+            registers.extend(lb for lb in labels if lb not in registers)
+    return CommitDayResult(
+        day=day, closes_written=closes, registers=registers,
+    )
+
+
+def _typed_on_closes(
+    db: Session, store_id: int, dates: set[date],
+) -> dict[str, tuple[float | None, str]]:
+    """Per register: the drawer count and a typed (non-import) note on
+    its imported closes on ``dates`` — what a re-booking must keep."""
+    kept: dict[str, tuple[float | None, str]] = {}
+    rows = (
+        db.query(RegisterClose)
+        .filter(
+            RegisterClose.store_id == store_id,
+            RegisterClose.report_date.in_(sorted(dates)),
+            RegisterClose.source == IMPORT_SOURCE,
+            RegisterClose.shift_label == "",
+        )
+        .all()
+    )
+    for row in rows:
+        counted = (
+            float(row.cash_counted) if row.cash_counted is not None else None
+        )
+        note = "" if _is_import_note(row.notes) else str(row.notes)
+        if counted is None and not note:
+            continue
+        kept.setdefault(str(row.register_label), (counted, note))
+    return kept
+
+
+def _events_shown_on(
+    db: Session, store_id: int, shown: date, *,
+    day: date, events: list[PjrEvent],
+) -> list[PjrEvent]:
+    """Every event the books show on ``shown``: this booking's own
+    (``day``) plus those of other business days whose stored
+    transactions carry that date, re-read from their staged files."""
+    from api.Modules.PosImport.Models import PosTransaction
+    from api.Modules.PosImport.Services.agent import staged_events_for_day
+
+    pool = [
+        e for e in events
+        if e.business_date == day and (e.reporting_date or day) == shown
+    ]
+    others: dict[date, set[str]] = {}
+    for bd, name in (
+        db.query(PosTransaction.business_date, PosTransaction.source_file)
+        .filter(
+            PosTransaction.store_id == store_id,
+            PosTransaction.reporting_date == shown,
+            PosTransaction.business_date != day,
+        )
+        .all()
+    ):
+        others.setdefault(bd, set()).add(name)
+    for bd in sorted(others):
+        staged = staged_events_for_day(db, store_id, bd)
+        names = others[bd]
+        if names - {e.source_file for e in staged}:
+            raise PosImportError(
+                f"{bd.isoformat()} shares {shown.isoformat()} and was "
+                "booked from a manual upload; book it again first.",
+            )
+        supersede_prepaid_deposits(
+            staged, staged_prepay_completions(db, store_id, bd, staged),
+        )
+        pool.extend(e for e in staged if e.source_file in names)
+    # The aggregates group by business_date: give every event the
+    # date it is shown on (copies — the caller's events keep theirs).
+    return [replace(e, business_date=shown) for e in pool]
+
+
+def _book_reporting_date(
+    db: Session, store_id: int, shown: date, *,
+    day: date, events: list[PjrEvent], created_by: int | None,
+    kept: dict[str, tuple[float | None, str]],
+) -> list[str]:
+    """Rebuild everything the books show on ``shown`` — the register
+    closes, hourly buckets and item movement — from every event shown
+    on it. Returns the registers written. A date left with no events
+    loses its imported rows."""
+    pool = _events_shown_on(db, store_id, shown, day=day, events=events)
+    aggs = [a for a in aggregate_events(pool) if a.business_date == shown]
+    mapped, unmapped = mapping_status(db, store_id, aggs)
     if unmapped:
         raise PosImportError(
             "Unmapped merchandise codes: " + ", ".join(unmapped)
@@ -591,7 +730,7 @@ def commit_business_day(
         )
 
     registers: list[str] = []
-    for agg in days:
+    for agg in aggs:
         dept_cents: dict[int, int] = {}
         for code, cents in agg.departments.items():
             # Two codes may map to one department — sum them.
@@ -614,11 +753,12 @@ def commit_business_day(
         )
         # The journal knows the register's totals, not what the
         # cashier counted or wrote: a re-commit keeps the drawer
-        # count and any note a person typed on the close.
+        # count and any note a person typed on the close — also when
+        # the register's day moved to this date.
         existing = (
             db.query(RegisterClose)
             .filter_by(
-                store_id=store_id, report_date=day,
+                store_id=store_id, report_date=shown,
                 register_label=label, shift_label="",
             )
             .first()
@@ -630,8 +770,13 @@ def commit_business_day(
         )
         if existing is not None and not _is_import_note(existing.notes):
             note = str(existing.notes)
+        carried_count, carried_note = kept.get(label, (None, ""))
+        if cash_counted is None:
+            cash_counted = carried_count
+        if carried_note and _is_import_note(note):
+            note = carried_note
         upsert_register_close(
-            db, store_id, day,
+            db, store_id, shown,
             register_label=label,
             shift_label="",
             gross_sales=agg.net_sales_cents / 100.0,
@@ -646,12 +791,25 @@ def commit_business_day(
             source=IMPORT_SOURCE,
         )
         registers.append(label)
-    rebuild_hourly_sales(db, store_id, day, events)
-    rebuild_item_day_sales(db, store_id, day, events)
-    rebuild_transactions(db, store_id, day, events)
-    return CommitDayResult(
-        day=day, closes_written=len(days), registers=registers,
-    )
+
+    # An imported close an earlier booking left on this date, for a
+    # register with no events here any more (its day moved), goes.
+    for row in (
+        db.query(RegisterClose)
+        .filter(
+            RegisterClose.store_id == store_id,
+            RegisterClose.report_date == shown,
+            RegisterClose.source == IMPORT_SOURCE,
+            RegisterClose.shift_label == "",
+        )
+        .all()
+    ):
+        if row.register_label not in registers:
+            db.delete(row)
+    db.flush()
+    rebuild_hourly_sales(db, store_id, shown, pool)
+    rebuild_item_day_sales(db, store_id, shown, pool)
+    return registers
 
 
 __all__ = [

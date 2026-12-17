@@ -94,6 +94,11 @@ def _event_time() -> ColumnElement[Any]:
     return func.coalesce(PosTransaction.ended_at, PosTransaction.started_at)
 
 
+def _shown(row: Any) -> date:
+    """The day the books show a transaction (or line) on."""
+    return row.reporting_date or row.business_date
+
+
 def _is_no_sale() -> ColumnElement[bool]:
     return and_(
         PosTransaction.kind == "other",
@@ -109,8 +114,8 @@ def _scope_query(
     everything but the kind tab, so the tabs can count it."""
     query = db.query(PosTransaction).filter(
         PosTransaction.store_id == store_id,
-        PosTransaction.business_date >= start,
-        PosTransaction.business_date <= end,
+        PosTransaction.reporting_date >= start,
+        PosTransaction.reporting_date <= end,
     )
     if register_id:
         query = query.filter(PosTransaction.register_id == register_id)
@@ -127,8 +132,8 @@ def _scope_query(
             db.query(PosTransactionLine.transaction_id)
             .filter(
                 PosTransactionLine.store_id == store_id,
-                PosTransactionLine.business_date >= start,
-                PosTransactionLine.business_date <= end,
+                PosTransactionLine.reporting_date >= start,
+                PosTransactionLine.reporting_date <= end,
                 func.lower(PosTransactionLine.description)
                 .contains(needle.lower()),
             )
@@ -237,7 +242,7 @@ def list_transactions(
     rows = (
         query
         .order_by(
-            PosTransaction.business_date.desc(),
+            PosTransaction.reporting_date.desc(),
             _event_time().desc(),
             PosTransaction.id.desc(),
         )
@@ -266,6 +271,7 @@ def list_transactions(
             {
                 "id": t.id,
                 "business_date": t.business_date.isoformat(),
+                "reporting_date": _shown(t).isoformat(),
                 "kind": t.kind or "",
                 "register_id": t.register_id or "",
                 "cashier_id": t.cashier_id or "",
@@ -350,6 +356,7 @@ def transaction_detail(
     return {
         "id": txn.id,
         "business_date": txn.business_date.isoformat(),
+        "reporting_date": _shown(txn).isoformat(),
         "source_file": txn.source_file or "",
         "kind": txn.kind or "",
         "register_id": txn.register_id or "",

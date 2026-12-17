@@ -65,7 +65,7 @@ export default function TransactionDetail() {
       <PageCrumbs current={tx.transaction_no || `#${tx.id}`} />
       <PageHeader
         title={t("posTx.ticketTitle", { ticket: tx.transaction_no || `#${tx.id}` })}
-        subtitle={at ? formatTimestamp(at) : tx.business_date}
+        subtitle={at ? formatTimestamp(at) : tx.reporting_date}
         actions={
           <div className={styles.flags}>
             {tx.detail_type
@@ -91,6 +91,7 @@ export default function TransactionDetail() {
         <Section title={t("posTx.register")}>
           <Card>
             <dl className={styles.meta}>
+              <MetaRow label={t("posTx.reportingDate")} value={tx.reporting_date} />
               <MetaRow label={t("posTx.businessDate")} value={tx.business_date} />
               <MetaRow label={t("posTx.register")} value={tx.register_id || "—"} />
               <MetaRow

@@ -112,10 +112,14 @@ def _register_activity(
         counts_toward_sales,
     )
 
+    # The day the books show it on (one date for a register day).
     latest = (
-        db.query(PosTransaction.business_date)
-        .filter(PosTransaction.store_id == store_id)
-        .order_by(PosTransaction.business_date.desc())
+        db.query(PosTransaction.reporting_date)
+        .filter(
+            PosTransaction.store_id == store_id,
+            PosTransaction.reporting_date.isnot(None),
+        )
+        .order_by(PosTransaction.reporting_date.desc())
         .first()
     )
     if latest is None:
@@ -127,7 +131,7 @@ def _register_activity(
     # counting both would double the receipt and its money.
     base = db.query(PosTransaction).filter(
         PosTransaction.store_id == store_id,
-        PosTransaction.business_date == target,
+        PosTransaction.reporting_date == target,
         PosTransaction.superseded.is_(False),
     )
     counted = base.filter(counts_toward_sales())
@@ -152,7 +156,7 @@ def _register_activity(
         .filter(
             counts_toward_sales(),
             PosTransactionLine.store_id == store_id,
-            PosTransactionLine.business_date == target,
+            PosTransactionLine.reporting_date == target,
             PosTransactionLine.is_fuel.is_(True),
             PosTransactionLine.status != "cancel",
         )
@@ -187,7 +191,7 @@ def _recent_receipts(
         db.query(PosTransaction)
         .filter(PosTransaction.store_id == store_id)
         .order_by(
-            PosTransaction.business_date.desc(),
+            PosTransaction.reporting_date.desc(),
             func.coalesce(
                 PosTransaction.ended_at, PosTransaction.started_at,
             ).desc(),

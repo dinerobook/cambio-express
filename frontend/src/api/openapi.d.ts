@@ -16607,6 +16607,8 @@ export interface components {
             register_id: string;
             /** Regular Price */
             regular_price: number;
+            /** Reporting Date */
+            reporting_date: string;
             /** Status */
             status: string;
             /** Transaction Id */
@@ -16658,6 +16660,8 @@ export interface components {
             receipt_at: string | null;
             /** Register Id */
             register_id: string;
+            /** Reporting Date */
+            reporting_date: string;
             /** Source File */
             source_file: string;
             /** Started At */
@@ -16765,6 +16769,8 @@ export interface components {
             receipt_at: string | null;
             /** Register Id */
             register_id: string;
+            /** Reporting Date */
+            reporting_date: string;
             /** Started At */
             started_at: string | null;
             /** Superseded */
