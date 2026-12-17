@@ -20,7 +20,7 @@ const ticket = {
   register_id: "R1", cashier_id: "91", cashier_name: "", item_count: 3,
   tax: 0.84, grand_total: 12.34, gross: 11.5, kind: "sale",
   has_voided_line: true, training_mode: false, offline: false, suspended: false,
-  superseded: false,
+  superseded: false, prepay_voided: false,
 };
 
 const counts = { all: 80, sale: 70, refund: 4, void: 2, voided_items: 3, no_sale: 5 };
@@ -40,13 +40,16 @@ const detail = {
     offline: false, suspended: false, gross: 11.5, net: 12.34, tax: 0.84,
     grand_total: 12.34, has_voided_line: false, superseded: false,
     superseded_by_id: null, linked_reason: "", linked_transaction_no: "", linked_id: null,
+    prepay_voided: false, loyalty_program: "",
     lines: [{
       line_seq: 1, status: "normal", pos_code: "012345678905", description: "COFFEE LARGE",
       entry_method: "scan", merchandise_code: "10", department_name: "Hot drinks",
       quantity: 1, amount: 11.5, actual_price: 11.5, regular_price: 11.5,
       is_fuel: false, fuel_grade_id: "", fuel_position: "", gallons: 0,
+      promotion_id: "", promotion_reason: "", promotion: null,
+      price_override: null, price_override_reason: "",
     }],
-    tenders: [{ code: "cash", sub_code: "generic", amount: 12.34, is_change: false, status: "normal" }],
+    tenders: [{ code: "cash", sub_code: "generic", amount: 12.34, is_change: false, status: "normal", card_brand: "" }],
   },
 };
 

@@ -79,7 +79,9 @@ STORE_OWNED_MODELS: list[str] = [
     "PosTransactionLine", "PosTransactionTender", "PosTransaction",
     # A connect code names the key it became: purge it first.
     "PosAgentPairing",
-    "PosAgentCredential", "PosItemDaySale", "PosJournalFile",
+    # A staged file's events FK the file: purge them first.
+    "PosAgentCredential", "PosItemDaySale", "PosJournalEvent",
+    "PosJournalFile",
     # Cashier names the store typed (no FKs).
     "PosCashier",
     # POS movement reports (G-7): no FKs between them.
@@ -169,7 +171,8 @@ def _store_owned_models() -> list[tuple[type, str]]:
     )
     from api.Modules.PosImport.Models import (
         PosAgentCredential, PosAgentPairing, PosCashier, PosFuelGradeMovement,
-        PosItemDaySale, PosItemSalesMovement, PosJournalFile, PosMerchandiseCodeMovement,
+        PosItemDaySale, PosItemSalesMovement, PosJournalEvent, PosJournalFile,
+        PosMerchandiseCodeMovement,
         PosMerchandiseMap, PosMiscSummaryMovement, PosTaxLevelMovement,
         PosTransaction, PosTransactionLine, PosTransactionTender,
     )
@@ -251,6 +254,8 @@ def _store_owned_models() -> list[tuple[type, str]]:
         (PosAgentPairing, "store_id"),
         (PosAgentCredential, "store_id"),
         (PosItemDaySale, "store_id"),
+        # A staged file's events FK the file — before it.
+        (PosJournalEvent, "store_id"),
         (PosJournalFile, "store_id"),
         (PosCashier, "store_id"),
         (PosFuelGradeMovement, "store_id"),

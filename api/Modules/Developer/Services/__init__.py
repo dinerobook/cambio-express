@@ -13,6 +13,14 @@ not well-formed XML, not a Passport document, or holds no event
 they know), so nothing from it reached any tab. A file that did
 read is "imported"; whether its day is booked yet is not this list's
 business (a day books itself once the register's day rolls).
+
+"Same transaction, different content" (owner, 2026-12-16, P11): a
+file that brought a transaction already staged from another file
+(same register, transaction number and event start), with other
+content. It never counted — the first copy is the one booked — and
+each such file links to the first one (``PosJournalEvent.repeat_of``).
+A repeat with the same content is shown too ("Sent before"), never as
+a problem.
 """
 from __future__ import annotations
 
@@ -23,13 +31,14 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from sqlalchemy import and_, case, func, or_
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, load_only
 
 from api.Core.Clock import iso_or_none
 from api.Core.Pagination import PaginationParams, paginate
-from api.Modules.PosImport.Models import PosJournalFile
+from api.Modules.PosImport.Models import PosJournalEvent, PosJournalFile
 from api.Modules.PosImport.Services.movement import MOVEMENT_KIND
+from api.Modules.PosImport.Services.naxml import file_of_source
 
 KIND_JOURNAL = "journal"
 KIND_MOVEMENT = "movement"
@@ -38,7 +47,16 @@ KINDS = ("", KIND_JOURNAL, KIND_MOVEMENT, KIND_UNKNOWN)
 
 STATUS_NOT_IMPORTED = "not_imported"
 STATUS_IMPORTED = "imported"
-STATUSES = ("", STATUS_NOT_IMPORTED, STATUS_IMPORTED)
+# P11: a file that repeats a transaction staged first from another
+# file, with other content.
+STATUS_DIFFERENT = "different"
+STATUSES = ("", STATUS_NOT_IMPORTED, STATUS_IMPORTED, STATUS_DIFFERENT)
+
+# ``DevFileRow.repeat``: what a file is to a transaction staged first
+# from another file.
+REPEAT_NONE = ""
+REPEAT_SAME = "same"
+REPEAT_DIFFERENT = "different"
 
 # ``PosJournalFile`` declares ``Column(...)`` attributes, which mypy
 # types as ``Column[T]`` rather than ORM attributes (api/CLAUDE.md,
@@ -139,7 +157,123 @@ def file_row(f: PosJournalFile) -> dict[str, Any]:
         "received_at": iso_or_none(f.received_at),
         "imported": not reason,
         "reason": reason,
+        "repeat": REPEAT_NONE,
+        "repeat_of_id": None,
+        "repeat_of_file": "",
     }
+
+
+def _differing_files() -> Any:
+    """Ids of files holding a repeat with other content (P11)."""
+    return (
+        select(PosJournalEvent.file_id)
+        .where(PosJournalEvent.repeat_differs.is_(True))
+    )
+
+
+def _file_ids_by_name(
+    db: Session, store_id: int, names: set[str],
+) -> dict[str, int]:
+    if not names:
+        return {}
+    return {
+        str(name): int(fid) for fid, name in (
+            db.query(PosJournalFile.id, PosJournalFile.filename)
+            .filter(
+                PosJournalFile.store_id == store_id,
+                PosJournalFile.filename.in_(sorted(names)),
+            )
+        )
+    }
+
+
+def mark_repeats(
+    db: Session, store_id: int, rows: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Fill ``repeat`` / ``repeat_of_*`` on list rows (``file_row``)
+    for the files that repeat a transaction staged first elsewhere —
+    one query for the page."""
+    ids = [int(r["id"]) for r in rows]
+    if not ids:
+        return rows
+    found: dict[int, tuple[str, bool]] = {}
+    for fid, first, differs in (
+        db.query(
+            PosJournalEvent.file_id, PosJournalEvent.repeat_of,
+            PosJournalEvent.repeat_differs,
+        )
+        .filter(
+            PosJournalEvent.store_id == store_id,
+            PosJournalEvent.file_id.in_(ids),
+            PosJournalEvent.repeat_of != "",
+        )
+        .order_by(PosJournalEvent.seq)
+    ):
+        seen = found.get(int(fid))
+        # A combined file with several repeats: "different" wins.
+        if seen is None or (bool(differs) and not seen[1]):
+            found[int(fid)] = (str(first), bool(differs))
+    files = _file_ids_by_name(
+        db, store_id, {file_of_source(first) for first, _ in found.values()},
+    )
+    for r in rows:
+        hit = found.get(int(r["id"]))
+        if hit is None:
+            continue
+        first, differs = hit
+        r["repeat"] = REPEAT_DIFFERENT if differs else REPEAT_SAME
+        r["repeat_of_file"] = file_of_source(first)
+        r["repeat_of_id"] = files.get(file_of_source(first))
+    return rows
+
+
+def same_transaction_files(
+    db: Session, store_id: int, f: PosJournalFile,
+) -> list[dict[str, Any]]:
+    """Every other file that holds a transaction of ``f`` (P11): the
+    first copy when ``f`` repeats one, and every repeat of ``f``'s own
+    transactions. Each with whether its content differs."""
+    names = [
+        str(n) for (n,) in db.query(PosJournalEvent.source_file).filter(
+            PosJournalEvent.store_id == store_id,
+            PosJournalEvent.file_id == f.id,
+        )
+    ] or [str(f.filename)]
+    related: dict[str, dict[str, Any]] = {}
+    for first, differs in (
+        db.query(PosJournalEvent.repeat_of, PosJournalEvent.repeat_differs)
+        .filter(
+            PosJournalEvent.store_id == store_id,
+            PosJournalEvent.file_id == f.id,
+            PosJournalEvent.repeat_of != "",
+        )
+    ):
+        name = file_of_source(str(first))
+        row = related.setdefault(name, {
+            "filename": name, "role": "first", "differs": False,
+        })
+        row["differs"] = bool(row["differs"]) or bool(differs)
+    for fid, differs in (
+        db.query(PosJournalEvent.file_id, PosJournalEvent.repeat_differs)
+        .filter(
+            PosJournalEvent.store_id == store_id,
+            PosJournalEvent.repeat_of.in_(names),
+            PosJournalEvent.file_id != f.id,
+        )
+    ):
+        other = db.get(PosJournalFile, int(fid))
+        if other is None:
+            continue
+        row = related.setdefault(str(other.filename), {
+            "filename": str(other.filename), "role": "repeat",
+            "differs": False,
+        })
+        row["differs"] = bool(row["differs"]) or bool(differs)
+    ids = _file_ids_by_name(db, store_id, set(related))
+    return [
+        {**row, "id": ids.get(name)}
+        for name, row in sorted(related.items())
+    ]
 
 
 def summary(db: Session, store_id: int) -> dict[str, Any]:
@@ -153,9 +287,18 @@ def summary(db: Session, store_id: int) -> dict[str, Any]:
         .filter(PosJournalFile.store_id == store_id)
         .one()
     )
+    different = (
+        db.query(func.count(func.distinct(PosJournalEvent.file_id)))
+        .filter(
+            PosJournalEvent.store_id == store_id,
+            PosJournalEvent.repeat_differs.is_(True),
+        )
+        .scalar()
+    )
     return {
         "files": int(total or 0),
         "not_imported": int(not_imported or 0),
+        "different_content": int(different or 0),
         "last_received_at": iso_or_none(last),
     }
 
@@ -195,6 +338,8 @@ def list_files(
         query = query.filter(PosJournalFile.parse_error != "")
     elif status == STATUS_IMPORTED:
         query = query.filter(PosJournalFile.parse_error == "")
+    elif status == STATUS_DIFFERENT:
+        query = query.filter(PosJournalFile.id.in_(_differing_files()))
     if kind == KIND_MOVEMENT:
         query = query.filter(PosJournalFile.event_kind == MOVEMENT_KIND)
     elif kind == KIND_JOURNAL:
@@ -213,10 +358,12 @@ def list_files(
         column.desc() if direction == "desc" else column.asc(),
         PosJournalFile.id.desc(),
     )
-    return paginate(
+    page = paginate(
         query, pagination, adapter=file_row,
         extras={"summary": summary(db, store_id)},
     )
+    page["rows"] = mark_repeats(db, store_id, page["rows"])
+    return page
 
 
 def _get(db: Session, store_id: int, file_id: int) -> PosJournalFile | None:
@@ -265,7 +412,8 @@ def file_detail(
     encoding = declared_encoding(raw)
     shown = raw[:SHOW_LIMIT_BYTES]
     return {
-        "file": file_row(f),
+        "file": mark_repeats(db, store_id, [file_row(f)])[0],
+        "same_transaction": same_transaction_files(db, store_id, f),
         "size_bytes": len(raw),
         "xml": shown.decode(encoding, errors="replace"),
         "encoding": encoding,
@@ -427,6 +575,15 @@ def delete_files(
             + ", ".join(d.isoformat() for d in plan.blocked)
             + ". Pick days before them.",
         )
+    doomed = db.query(PosJournalFile.id).filter(
+        _in_range(db, store_id, start, end),
+    )
+    # Their indexed events first (the FK cascades on Postgres; SQLite
+    # enforces none).
+    db.query(PosJournalEvent).filter(
+        PosJournalEvent.store_id == store_id,
+        PosJournalEvent.file_id.in_(doomed.scalar_subquery()),
+    ).delete(synchronize_session=False)
     db.query(PosJournalFile).filter(
         _in_range(db, store_id, start, end),
     ).delete(synchronize_session=False)
@@ -445,6 +602,7 @@ __all__ = [
     "DeleteLocks", "DeletePlan", "DeleteRangeError", "DeveloperQueryError",
     "KINDS", "SHOW_LIMIT_BYTES", "STATUSES", "declared_encoding",
     "delete_files", "delete_locks", "delete_plan", "file_detail",
-    "file_row", "is_developer", "list_files", "raw_file", "safe_filename",
+    "file_row", "is_developer", "list_files", "mark_repeats", "raw_file",
+    "safe_filename", "same_transaction_files",
     "store_name", "summary", "superadmin_developer",
 ]

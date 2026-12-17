@@ -279,12 +279,10 @@ def agent_upload_route(
             auto_commit_rolled_days,
             rebook_for_late_completion,
         )
-        # A prepay completed after its deposit's day was booked: that
-        # day still counts the deposit, so book it again.
-        if result.rebook_day is not None:
-            rebook_for_late_completion(
-                db, int(cred.store_id), result.rebook_day,
-            )
+        # A prepay completed (or voided) after its deposit's day was
+        # booked: that day still counts the deposit, so book it again.
+        for day in result.rebook_days:
+            rebook_for_late_completion(db, int(cred.store_id), day)
         auto_commit_rolled_days(db, int(cred.store_id))
     if result.redate_day is not None:
         # A booked day's close report: its transactions take their

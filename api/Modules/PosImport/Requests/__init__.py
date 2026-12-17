@@ -178,6 +178,9 @@ class PosTransactionRow(BaseModel):
     # A fuel prepay deposit whose completion restates it: listed,
     # never added to a total.
     superseded: bool
+    # A fuel prepay that ended in a void — the customer got all the
+    # money back: on its deposit and on the void. Counted nowhere.
+    prepay_voided: bool
 
 
 class PosTransactionLineRow(BaseModel):
@@ -199,6 +202,16 @@ class PosTransactionLineRow(BaseModel):
     fuel_grade_id: str
     fuel_position: str
     gallons: float
+    # The line's promotion (already inside ``amount``, never taken off
+    # again): its id(s), reason (managerPromotion, loyaltyDiscount…)
+    # and amount (minus), null when it has none.
+    promotion_id: str
+    promotion_reason: str
+    promotion: float | None
+    # The price the cashier keyed over the shelf price
+    # (``regular_price``) and why; null when not overridden.
+    price_override: float | None
+    price_override_reason: str
 
 
 class PosTransactionTenderRow(BaseModel):
@@ -209,6 +222,9 @@ class PosTransactionTenderRow(BaseModel):
     amount: float
     is_change: bool
     status: str
+    # The card's brand as the card network named it (VISA, AMEX,
+    # WEX FLEET…); "" on cash and when none was sent.
+    card_brand: str
 
 
 class PosTransactionDetail(BaseModel):
@@ -245,6 +261,12 @@ class PosTransactionDetail(BaseModel):
     # are null when the other half is not imported.
     superseded: bool
     superseded_by_id: int | None
+    # A fuel prepay that ended in a void: the customer got all the
+    # money back (on the deposit and on the void). Counted nowhere.
+    prepay_voided: bool
+    # The ticket's loyalty program (CARTZIE, CHEVRON REWARDS); "" when
+    # none. A ``loyaltyOffer`` tender is that program's reward.
+    loyalty_program: str
     linked_reason: str
     linked_transaction_no: str
     linked_id: int | None

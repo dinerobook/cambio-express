@@ -404,19 +404,71 @@ def test_refund_completion_supersedes_a_refund_deposit():
     assert agg.departments == {"40": -5000, "1024": 2000}
 
 
-def test_void_completion_keeps_the_deposit():
+def test_void_completion_hands_all_the_money_back():
     """Passport sometimes writes the completion as a VoidEvent with
-    normal lines. Voids never count, so letting it supersede the
-    deposit would drop a real sale — the deposit keeps counting
-    until the owner decides otherwise."""
+    normal lines: the ticket was voided and the customer got ALL the
+    money back (owner, 2026-12-16, P13). The void supersedes the
+    deposit, and as a void counts nothing itself: no sale, no cash, no
+    gallons anywhere."""
     deposit = _parse(_deposit(), "PJR-dep.xml")
     void = _parse(_completion(tag="VoidEvent"), "PJR-void.xml")
     assert void.kind == "void" and void.completes_prepay is False
-    [agg] = aggregate_events([deposit, void])
-    assert deposit.superseded is False
-    assert agg.sale_count == 1
-    assert agg.net_sales_cents == 4200
-    assert agg.cash_cents == 4216
+    assert void.voids_prepay is True
+    aggs = aggregate_events([deposit, void])
+    assert deposit.superseded is True
+    assert deposit.superseded_by_file == "PJR-void.xml"
+    assert deposit.prepay_voided is True
+    assert sum(a.sale_count for a in aggs) == 0
+    assert sum(a.net_sales_cents for a in aggs) == 0
+    assert sum(a.cash_cents for a in aggs) == 0
+    assert all(not a.fuel for a in aggs)
+
+
+def test_a_sale_completion_wins_over_a_void_naming_the_same_deposit():
+    """The pump's sale completion carries the ticket; a void naming the
+    same deposit then changes nothing."""
+    deposit = _parse(_deposit(), "PJR-dep.xml")
+    void = _parse(
+        _completion(tag="VoidEvent", txn="1479", start=f"{D} 13:00:00"),
+        "PJR-void.xml",
+    )
+    sale = _parse(_completion(), "PJR-comp.xml")
+    [agg] = aggregate_events([deposit, void, sale])
+    assert deposit.superseded_by_file == "PJR-comp.xml"
+    assert deposit.prepay_voided is False
+    assert agg.net_sales_cents == 3200
+
+
+def test_voided_prepay_counts_nowhere_once_booked(test_store_id):
+    """Booked: the deposit and the void are both listed, flagged
+    "prepay voided", and the day holds neither (no close, no hourly
+    bucket, no fuel)."""
+    from api.Modules.PosImport.Models import PosTransaction
+
+    with db_session():
+        sid = _store("prepay-voided")
+        _map_all(sid, "10", "1024")
+        _stage(sid, "PJR-dep.xml", _deposit())
+        assert _hourly(sid, DAY) != {}
+        _stage(sid, "PJR-void.xml", _completion(tag="VoidEvent"))
+        # The live preview took the deposit back out.
+        assert _hourly(sid, DAY) == {}
+        _stage(sid, "PJR-other.xml", _sale(business_date=D, merch="10"))
+        commit_business_day(
+            db.session, sid, DAY,
+            events=staged_events_for_day(db.session, sid, DAY),
+            created_by=None,
+        )
+        db.session.commit()
+        assert _close(sid, DAY).gross_sales_cents == 299
+        rows = {
+            t.source_file: t for t in
+            db.session.query(PosTransaction).filter_by(store_id=sid)
+        }
+        assert rows["PJR-dep.xml"].superseded is True
+        assert rows["PJR-dep.xml"].prepay_voided is True
+        assert rows["PJR-void.xml"].prepay_voided is True
+        assert rows["PJR-other.xml"].prepay_voided is False
 
 
 def test_deposit_without_a_completion_still_counts():

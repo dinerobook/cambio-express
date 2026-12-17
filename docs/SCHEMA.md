@@ -173,6 +173,7 @@ Library-owned, not renamed: `alembic_version`, `casbin_rule`.
 | `retail_pos_fuel_grade_movement` | `PosFuelGradeMovement` | `PosImport` | store | `tenancy_store.id` | — |
 | `retail_pos_item_day_sale` | `PosItemDaySale` | `PosImport` | store | `tenancy_store.id` | — |
 | `retail_pos_item_sales_movement` | `PosItemSalesMovement` | `PosImport` | store | `tenancy_store.id` | — |
+| `retail_pos_journal_event` | `PosJournalEvent` | `PosImport` | store | `retail_pos_journal_file.id`, `tenancy_store.id` | — |
 | `retail_pos_journal_file` | `PosJournalFile` | `PosImport` | store | `tenancy_store.id` | — |
 | `retail_pos_merchandise_code_movement` | `PosMerchandiseCodeMovement` | `PosImport` | store | `tenancy_store.id` | — |
 | `retail_pos_merchandise_map` | `PosMerchandiseMap` | `PosImport` | store | `retail_department.id`, `tenancy_store.id` | — |

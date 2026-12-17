@@ -100,14 +100,17 @@ describe("Transactions — Items", () => {
           gross: 7.58, net: 5.95, tax: 0.45, grand_total: 5.95, has_voided_line: false,
           superseded: false, superseded_by_id: null, linked_reason: "",
           linked_transaction_no: "", linked_id: null,
+          prepay_voided: false, loyalty_program: "",
           lines: [{
             line_seq: 1, status: "normal", pos_code: "810030510482",
             description: "ALANI WATERMELON WAVE", entry_method: "scan",
             merchandise_code: "10", department_name: "Taxable", quantity: 2,
             amount: 5.5, actual_price: 5.5, regular_price: 3.79, is_fuel: false,
             fuel_grade_id: "", fuel_position: "", gallons: 0,
+            promotion_id: "", promotion_reason: "", promotion: null,
+            price_override: null, price_override_reason: "",
           }],
-          tenders: [{ code: "creditCards", sub_code: "generic", amount: 5.95, is_change: false, status: "normal" }],
+          tenders: [{ code: "creditCards", sub_code: "generic", amount: 5.95, is_change: false, status: "normal", card_brand: "" }],
         } },
       },
     });

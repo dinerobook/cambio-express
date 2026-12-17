@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 import {
-  cashierLabel, eventDetailLabel, tenderLabel, ticketKindLabel,
-  type PosTransactionDetail,
+  cashierLabel, eventDetailLabel, promotionReasonLabel, tenderLabel,
+  ticketKindLabel, type PosTransactionDetail,
 } from "../api/posimport";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { formatDayLabel, formatTime } from "../lib/datetime";
@@ -97,7 +97,9 @@ export function Receipt({
               {tx.tenders.map((tender, i) => (
                 <Total
                   key={`${tender.code}-${i}`}
-                  label={tender.is_change ? t("posTx.changeDue") : tenderLabel(tender.code)}
+                  label={tender.is_change ? t("posTx.changeDue") : tenderLabel(tender.code, {
+                    brand: tender.card_brand, program: tx.loyalty_program,
+                  })}
                   value={fmtMoney2(tender.amount)}
                   tone={tender.status === "cancel" ? "void" : undefined}
                 />
@@ -122,9 +124,25 @@ function ReceiptLine({ line }: { line: Line }) {
   const shown = cancelled ? line.regular_price * qty : line.amount;
   const unit = cancelled ? line.regular_price : Math.abs(line.amount) / qty;
   // Sold under the shelf price: an override, or a deal (2 for $6).
-  const belowRegular = !cancelled && !line.is_fuel
+  // A keyed price says so itself (below), with both prices.
+  const overridden = !cancelled && line.price_override !== null;
+  const belowRegular = !cancelled && !line.is_fuel && !overridden
     && line.regular_price > 0 && line.amount !== 0
     && unit < line.regular_price - 0.005;
+  // What the register says changed the price (P12) — already inside
+  // the amount, never taken off again.
+  const notes: string[] = [];
+  if (!cancelled && line.promotion !== null && line.promotion !== 0) {
+    const reason = promotionReasonLabel(line.promotion_reason);
+    notes.push(reason
+      ? t("posTx.promotionLine", { amount: fmtMoney2(line.promotion), reason })
+      : t("posTx.promotionLineBare", { amount: fmtMoney2(line.promotion) }));
+  }
+  if (overridden && line.price_override !== null) {
+    notes.push(t("posTx.priceChanged", {
+      from: fmtMoney2(line.regular_price), to: fmtMoney2(line.price_override),
+    }));
+  }
   const dept = line.department_name
     || (line.merchandise_code ? t("posTx.deptNumber", { code: line.merchandise_code }) : "");
   const sub: ReactNode[] = [];
@@ -168,6 +186,9 @@ function ReceiptLine({ line }: { line: Line }) {
             ))}
           </span>
         )}
+        {notes.map((note) => (
+          <span key={note} className={`${styles.note} ${styles.flag}`}>{note}</span>
+        ))}
       </span>
       <span className={styles.amount}>{shown ? fmtMoney2(shown) : "—"}</span>
     </li>

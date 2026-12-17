@@ -12660,6 +12660,8 @@ export interface components {
             file: components["schemas"]["DevFileRow"];
             /** Line Count */
             line_count: number;
+            /** Same Transaction */
+            same_transaction: components["schemas"]["DevRelatedFile"][];
             /** Size Bytes */
             size_bytes: number;
             /** Store Id */
@@ -12705,18 +12707,40 @@ export interface components {
             reason: string;
             /** Received At */
             received_at: string | null;
+            /** Repeat */
+            repeat: string;
+            /** Repeat Of File */
+            repeat_of_file: string;
+            /** Repeat Of Id */
+            repeat_of_id: number | null;
         };
         /**
          * DevFileSummary
          * @description The store's files as a whole, whatever the filters.
          */
         DevFileSummary: {
+            /** Different Content */
+            different_content: number;
             /** Files */
             files: number;
             /** Last Received At */
             last_received_at: string | null;
             /** Not Imported */
             not_imported: number;
+        };
+        /**
+         * DevRelatedFile
+         * @description Another file holding the same transaction (P11).
+         */
+        DevRelatedFile: {
+            /** Differs */
+            differs: boolean;
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: number | null;
+            /** Role */
+            role: string;
         };
         /** DiscountCodeListResponse */
         DiscountCodeListResponse: {
@@ -16431,12 +16455,16 @@ export interface components {
             linked_reason: string;
             /** Linked Transaction No */
             linked_transaction_no: string;
+            /** Loyalty Program */
+            loyalty_program: string;
             /** Net */
             net: number;
             /** Offline */
             offline: boolean;
             /** Outside */
             outside: boolean;
+            /** Prepay Voided */
+            prepay_voided: boolean;
             /** Receipt At */
             receipt_at: string | null;
             /** Register Id */
@@ -16494,6 +16522,16 @@ export interface components {
             merchandise_code: string;
             /** Pos Code */
             pos_code: string;
+            /** Price Override */
+            price_override: number | null;
+            /** Price Override Reason */
+            price_override_reason: string;
+            /** Promotion */
+            promotion: number | null;
+            /** Promotion Id */
+            promotion_id: string;
+            /** Promotion Reason */
+            promotion_reason: string;
             /** Quantity */
             quantity: number;
             /** Regular Price */
@@ -16546,6 +16584,8 @@ export interface components {
             kind: string;
             /** Offline */
             offline: boolean;
+            /** Prepay Voided */
+            prepay_voided: boolean;
             /** Receipt At */
             receipt_at: string | null;
             /** Register Id */
@@ -16569,6 +16609,8 @@ export interface components {
         PosTransactionTenderRow: {
             /** Amount */
             amount: number;
+            /** Card Brand */
+            card_brand: string;
             /** Code */
             code: string;
             /** Is Change */

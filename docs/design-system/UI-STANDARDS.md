@@ -874,8 +874,14 @@ needed if the kit had been checked first.
     gave the number, `cashierLabel`), every line with its scan code
     and department, the regular price in `--db-paper-flag` when the
     register sold below it, voided lines struck through in
-    `--db-paper-void` at the price they rang and never added, then
-    the totals and how it was paid (`tenderLabel`). A no-sale or a
+    `--db-paper-void` at the price they rang and never added, a
+    line's promotion ("Promotion -$2.98 (manager promotion)") and
+    keyed price ("Price changed from $3.49 to $2.99") on rows of their
+    own under it, in plain words at the line's own size (already
+    inside the amount, never taken off again), then the totals and
+    how it was paid (`tenderLabel`: a card with its brand, "Credit
+    card · AMEX"; a `loyaltyOffer` as the program's reward, "Loyalty
+    reward (Cartzie)"). A no-sale or a
     register open / close prints what happened instead of lines.
     Both Transactions views (Receipts, and Items — every line sold,
     Modisoft's item report) open it BESIDE the list: `<ReceiptSplit>`

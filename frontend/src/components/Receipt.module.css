@@ -136,6 +136,13 @@
   font-weight: 600;
 }
 
+/* A line's promotion or keyed price (P12), on its own row under the
+   line in plain words — the same size as the line, not small print. */
+.note {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
 /* A voided line: struck through in red, never added up. */
 .voided .name,
 .voided .amount,

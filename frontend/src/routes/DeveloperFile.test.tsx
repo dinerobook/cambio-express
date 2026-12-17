@@ -23,8 +23,10 @@ const detail = (over: Record<string, unknown> = {}, file: Record<string, unknown
     id: 7, filename: "PJR3402603031228513195298.xml", kind: "unknown",
     event_kind: "", business_date: null, received_at: "2026-03-03T18:28:51",
     imported: false, reason: "Not a NAXML POSJournal document (root <ItemMaintenance>).",
+    repeat: "", repeat_of_id: null, repeat_of_file: "",
     ...file,
   },
+  same_transaction: [],
   store_id: 1, store_name: "Luck Stop", size_bytes: 5123, xml: XML,
   encoding: "iso8859-1", truncated: false, line_count: 4,
   ...over,
@@ -51,6 +53,30 @@ describe("Developer tab — one file", () => {
     expect(xml.children).toHaveLength(4);
     expect(xml.textContent).toBe(`${XML}\n`);
     expect(screen.getByRole("heading", { name: "PJR3402603031228513195298.xml" })).toBeInTheDocument();
+  });
+
+  it("links the other files holding the same transaction", async () => {
+    mockFetch({
+      "GET /api/v2/auth/session-status": { body: impersonating },
+      "GET /api/v2/developer/files/7": {
+        body: detail({
+          same_transaction: [
+            { id: 5, filename: "PJR-first.xml", role: "first", differs: true },
+          ],
+        }, {
+          kind: "journal", event_kind: "sale", imported: true, reason: "",
+          repeat: "different", repeat_of_id: 5, repeat_of_file: "PJR-first.xml",
+        }),
+      },
+    });
+    at();
+    expect(await screen.findByText("Same transaction in other files")).toBeInTheDocument();
+    expect(screen.getByText(/already arrived in another file/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "PJR-first.xml" }))
+      .toHaveAttribute("href", expect.stringContaining("/developer/files/5"));
+    expect(screen.getByText("First copy — counted")).toBeInTheDocument();
+    expect(screen.getByText("Different content")).toBeInTheDocument();
+    expect(screen.getByText("Same transaction, different content")).toBeInTheDocument();
   });
 
   it("opens the raw text in a new tab and downloads the exact file", async () => {

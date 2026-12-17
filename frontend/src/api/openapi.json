@@ -10686,6 +10686,13 @@
             "title": "Line Count",
             "type": "integer"
           },
+          "same_transaction": {
+            "items": {
+              "$ref": "#/components/schemas/DevRelatedFile"
+            },
+            "title": "Same Transaction",
+            "type": "array"
+          },
           "size_bytes": {
             "title": "Size Bytes",
             "type": "integer"
@@ -10709,6 +10716,7 @@
         },
         "required": [
           "file",
+          "same_transaction",
           "store_id",
           "store_name",
           "size_bytes",
@@ -10812,6 +10820,25 @@
               }
             ],
             "title": "Received At"
+          },
+          "repeat": {
+            "title": "Repeat",
+            "type": "string"
+          },
+          "repeat_of_file": {
+            "title": "Repeat Of File",
+            "type": "string"
+          },
+          "repeat_of_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Of Id"
           }
         },
         "required": [
@@ -10822,7 +10849,10 @@
           "business_date",
           "received_at",
           "imported",
-          "reason"
+          "reason",
+          "repeat",
+          "repeat_of_id",
+          "repeat_of_file"
         ],
         "title": "DevFileRow",
         "type": "object"
@@ -10830,6 +10860,10 @@
       "DevFileSummary": {
         "description": "The store's files as a whole, whatever the filters.",
         "properties": {
+          "different_content": {
+            "title": "Different Content",
+            "type": "integer"
+          },
           "files": {
             "title": "Files",
             "type": "integer"
@@ -10853,9 +10887,46 @@
         "required": [
           "files",
           "not_imported",
+          "different_content",
           "last_received_at"
         ],
         "title": "DevFileSummary",
+        "type": "object"
+      },
+      "DevRelatedFile": {
+        "description": "Another file holding the same transaction (P11).",
+        "properties": {
+          "differs": {
+            "title": "Differs",
+            "type": "boolean"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "role",
+          "differs"
+        ],
+        "title": "DevRelatedFile",
         "type": "object"
       },
       "DiscountCodeListResponse": {
@@ -20139,6 +20210,10 @@
             "title": "Linked Transaction No",
             "type": "string"
           },
+          "loyalty_program": {
+            "title": "Loyalty Program",
+            "type": "string"
+          },
           "net": {
             "title": "Net",
             "type": "number"
@@ -20149,6 +20224,10 @@
           },
           "outside": {
             "title": "Outside",
+            "type": "boolean"
+          },
+          "prepay_voided": {
+            "title": "Prepay Voided",
             "type": "boolean"
           },
           "receipt_at": {
@@ -20255,6 +20334,8 @@
           "has_voided_line",
           "superseded",
           "superseded_by_id",
+          "prepay_voided",
+          "loyalty_program",
           "linked_reason",
           "linked_transaction_no",
           "linked_id",
@@ -20328,6 +20409,40 @@
             "title": "Pos Code",
             "type": "string"
           },
+          "price_override": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Override"
+          },
+          "price_override_reason": {
+            "title": "Price Override Reason",
+            "type": "string"
+          },
+          "promotion": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Promotion"
+          },
+          "promotion_id": {
+            "title": "Promotion Id",
+            "type": "string"
+          },
+          "promotion_reason": {
+            "title": "Promotion Reason",
+            "type": "string"
+          },
           "quantity": {
             "title": "Quantity",
             "type": "number"
@@ -20356,7 +20471,12 @@
           "is_fuel",
           "fuel_grade_id",
           "fuel_position",
-          "gallons"
+          "gallons",
+          "promotion_id",
+          "promotion_reason",
+          "promotion",
+          "price_override",
+          "price_override_reason"
         ],
         "title": "PosTransactionLineRow",
         "type": "object"
@@ -20469,6 +20589,10 @@
             "title": "Offline",
             "type": "boolean"
           },
+          "prepay_voided": {
+            "title": "Prepay Voided",
+            "type": "boolean"
+          },
           "receipt_at": {
             "anyOf": [
               {
@@ -20541,7 +20665,8 @@
           "training_mode",
           "offline",
           "suspended",
-          "superseded"
+          "superseded",
+          "prepay_voided"
         ],
         "title": "PosTransactionRow",
         "type": "object"
@@ -20552,6 +20677,10 @@
           "amount": {
             "title": "Amount",
             "type": "number"
+          },
+          "card_brand": {
+            "title": "Card Brand",
+            "type": "string"
           },
           "code": {
             "title": "Code",
@@ -20575,7 +20704,8 @@
           "sub_code",
           "amount",
           "is_change",
-          "status"
+          "status",
+          "card_brand"
         ],
         "title": "PosTransactionTenderRow",
         "type": "object"

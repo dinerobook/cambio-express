@@ -39,8 +39,43 @@ const TENDER_LABELS: Record<string, MessageKey> = {
   loyaltyOffer: "posTx.tender.loyaltyOffer",
   check: "posTx.tender.check",
 };
-export function tenderLabel(code: string): string {
-  return Object.hasOwn(TENDER_LABELS, code) ? t(TENDER_LABELS[code]) : code;
+export function tenderLabel(
+  code: string,
+  { brand = "", program = "" }: { brand?: string; program?: string } = {},
+): string {
+  // A loyaltyOffer is a payment the store funds: the reward of the
+  // ticket's loyalty program ("Loyalty reward (Cartzie)").
+  if (code === "loyaltyOffer" && program) {
+    return t("posTx.tender.loyaltyReward", { program: programName(program) });
+  }
+  const name = Object.hasOwn(TENDER_LABELS, code) ? t(TENDER_LABELS[code]) : code;
+  // A card names its brand: "Credit card · AMEX".
+  return brand ? t("posTx.tender.withBrand", { tender: name, brand }) : name;
+}
+
+/** A loyalty program as the register spells it ("CARTZIE",
+ *  "CHEVRON REWARDS"), in plain capitals: "Cartzie", "Chevron
+ *  Rewards". A name with its own small letters stays as sent. */
+export function programName(name: string): string {
+  const trimmed = name.trim();
+  if (trimmed !== trimmed.toUpperCase()) return trimmed;
+  return trimmed.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+}
+
+// Why a line sold for less (or more): Passport's PromotionReason /
+// PriceOverrideReason, in plain words. An unknown reason shows as sent.
+const REASON_LABELS: Record<string, MessageKey> = {
+  managerPromotion: "posTx.reason.managerPromotion",
+  loyaltyDiscount: "posTx.reason.loyaltyDiscount",
+  combinationOffer: "posTx.reason.combinationOffer",
+};
+export function promotionReasonLabel(reason: string): string {
+  return reason
+    .split(",")
+    .map((r) => r.trim())
+    .filter(Boolean)
+    .map((r) => (Object.hasOwn(REASON_LABELS, r) ? t(REASON_LABELS[r]) : r))
+    .join(", ");
 }
 
 /** "Noel (#91)" once the store named the number, else "#91"; "—"

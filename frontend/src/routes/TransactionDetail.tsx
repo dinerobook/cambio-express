@@ -76,7 +76,8 @@ export default function TransactionDetail() {
             {tx.offline && <Pill tone="warning">{t("posTx.offline")}</Pill>}
             {tx.suspended && <Pill tone="warning">{t("posTx.suspended")}</Pill>}
             {tx.outside && <Pill tone="neutral">{t("posTx.payAtPump")}</Pill>}
-            {tx.superseded && <Pill tone="neutral">{t("posTx.superseded")}</Pill>}
+            {tx.prepay_voided && <Pill tone="neutral">{t("posTx.prepayVoided")}</Pill>}
+            {tx.superseded && !tx.prepay_voided && <Pill tone="neutral">{t("posTx.superseded")}</Pill>}
           </div>
         }
       />
