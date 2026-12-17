@@ -38,6 +38,7 @@ export function MoneyInput({
   value, onChange, label, hint, error,
   disabled, readOnly, required, prefix = "$", placeholder,
   align = "right", style, fullWidth = false, dense = false,
+  allowNegative = false,
   "aria-label": ariaLabel, "aria-describedby": describedBy,
 }: {
   /** Current numeric value.  `0` renders as empty input. */
@@ -69,6 +70,10 @@ export function MoneyInput({
   /** Tighter side padding for a box in a table cell (the daily book's
    *  money-transfer grid), so a narrow column still shows ~7 digits. */
   dense?: boolean;
+  /** Let a leading "-" through, for the rare figure that can be below
+   *  zero (the lottery receipt's adjustments). Off by default: every
+   *  other money box keeps refusing a minus. */
+  allowNegative?: boolean;
   "aria-label"?: string;
   /** Id of text outside the box that explains it (the register's
    *  figure under a daily book line). Read out with the box, after
@@ -170,7 +175,7 @@ export function MoneyInput({
           readOnly={readOnly}
           required={required}
           onChange={(e) => {
-            const cleaned = sanitizeDecimal(e.target.value);
+            const cleaned = sanitizeDecimal(e.target.value, allowNegative);
             setDraft(cleaned);
             onChange(parseDraft(cleaned));
           }}
@@ -225,7 +230,7 @@ export function MoneyInput({
 /** Parse a sanitized draft string back to its numeric value.
  *  Empty / lone dot / NaN all collapse to 0. */
 function parseDraft(draft: string): number {
-  if (draft === "" || draft === ".") return 0;
+  if (draft === "" || draft === "." || draft === "-" || draft === "-.") return 0;
   const n = Number(draft);
   return Number.isFinite(n) ? n : 0;
 }
@@ -250,16 +255,18 @@ function formatDisplay(v: number): string {
 /** Strip everything except digits + the FIRST decimal point.
  *  Empty string sentinel means "this is zero" so the parent
  *  doesn't need a special-case sentinel.  Negative values are
- *  rejected — there are no negative amounts in the daily book
- *  (`over_short` can be negative but is handled in code, not
- *  the keyboard). */
-function sanitizeDecimal(raw: string): string {
+ *  rejected unless `allowNegative` — there are no negative amounts
+ *  in the daily book (`over_short` can be negative but is handled in
+ *  code, not the keyboard).  With it, one leading "-" is kept. */
+function sanitizeDecimal(raw: string, allowNegative = false): string {
+  const minus = allowNegative && raw.trimStart().startsWith("-") ? "-" : "";
   const noJunk = raw.replace(/[^\d.]/g, "");
   // Collapse multiple dots to the first one only.
   const firstDot = noJunk.indexOf(".");
-  if (firstDot < 0) return noJunk;
+  if (firstDot < 0) return minus + noJunk;
   return (
-    noJunk.slice(0, firstDot + 1)
+    minus
+    + noJunk.slice(0, firstDot + 1)
     + noJunk.slice(firstDot + 1).replace(/\./g, "")
   );
 }

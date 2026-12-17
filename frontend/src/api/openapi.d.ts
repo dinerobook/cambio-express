@@ -4579,6 +4579,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lottery/packs/{pack_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Pack Route */
+        put: operations["update_pack_route_lottery_packs__pack_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lottery/packs/{pack_id}/activate": {
         parameters: {
             query?: never;
@@ -13577,6 +13594,8 @@ export interface components {
         GameRow: {
             /** Game Number */
             game_number: string;
+            /** Has Counts */
+            has_counts: boolean;
             /** Id */
             id: number;
             /** Is Active */
@@ -16144,6 +16163,7 @@ export interface components {
         };
         /** PackReceiveRequest */
         PackReceiveRequest: {
+            activate?: components["schemas"]["PackActivateRequest"] | null;
             /** Game Id */
             game_id: number;
             /** Pack Number */
@@ -16161,6 +16181,8 @@ export interface components {
             activated_on: string | null;
             /** Bin Number */
             bin_number: string;
+            /** Counted */
+            counted: boolean;
             /** Game Id */
             game_id: number;
             /** Game Name */
@@ -16183,6 +16205,16 @@ export interface components {
             ticket_price: number;
             /** Tickets Per Pack */
             tickets_per_pack: number;
+        };
+        /**
+         * PackUpdateRequest
+         * @description Fix a pack's bin or opening ticket (only while it has no count).
+         */
+        PackUpdateRequest: {
+            /** Bin Number */
+            bin_number?: string | null;
+            /** Opening Ticket */
+            opening_ticket?: number | null;
         };
         /**
          * PasskeyRegisterBeginResponse
@@ -30737,6 +30769,45 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_pack_route_lottery_packs__pack_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pack_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

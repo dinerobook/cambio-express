@@ -118,6 +118,38 @@ describe("Lottery day sheet", () => {
     expect(screen.getByText("Register payouts (both kinds) $120.00")).toBeInTheDocument();
   });
 
+  it("takes a negative adjustment and saves it as minus cents", async () => {
+    const user = userEvent.setup();
+    renderSheet();
+    const adj = screen.getByLabelText("Adjustments");
+    await user.type(adj, "-12.50");
+    expect(adj).toHaveValue("-12.50");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(saveLotterySheet).toHaveBeenCalledTimes(1));
+    expect(saveLotterySheet.mock.calls[0][1]).toMatchObject({ adjustments: -1_250 });
+  });
+
+  it("shows no over / short on a day nobody typed, until a figure is typed", async () => {
+    const user = userEvent.setup();
+    const empty = {
+      ...SHEET, saved: false, over_short_cents: 0, balance_cents: 0,
+      values: {
+        online_sales: 0, net_cashes: 0, inst_cashes: 0,
+        settlements: 0, adjustments: 0, commissions: 0,
+      },
+    };
+    useLotterySheet.mockReturnValue({ ...answer, data: empty });
+    renderSheet();
+    const card = screen.getByText("Lottery over / short").parentElement!;
+    // The register took $80 online and $300 of settlements, but with
+    // no receipt there is nothing to compare.
+    expect(card).toHaveTextContent("$0.00");
+    await user.type(screen.getByLabelText("Net online sales"), "80");
+    // Typed: the comparison starts (settlements $300 not on the receipt yet,
+    // prizes $5 + $120 paid by the register).
+    expect(card).not.toHaveTextContent("$0.00");
+  });
+
   it("has no Save without lottery.create", () => {
     setCurrentIdentity({ ...TEST_ADMIN, role: "employee", permissions: ["lottery.read"] });
     renderSheet();

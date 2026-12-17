@@ -4,9 +4,13 @@ Mounts at `/api/v2/lottery/*`:
 
   GET  /games                    list games (?include_inactive=1)
   POST /games                    create game
-  PUT  /games/{id}               update game / deactivate
-  GET  /packs                    list packs (?status=)
-  POST /packs                    receive a pack
+  PUT  /games/{id}               update game / deactivate (price and
+                                 pack size only until a pack is counted)
+  GET  /packs                    list packs (?status=, one or a comma
+                                 list: received,active)
+  POST /packs                    receive a pack (optionally put it on
+                                 sale in the same save)
+  PUT  /packs/{id}               fix bin / opening ticket (no count yet)
   POST /packs/{id}/activate      received → active (bin + opening #)
   POST /packs/{id}/settle        active → settled
   POST /packs/{id}/return        received|active → returned
@@ -52,11 +56,14 @@ from api.Modules.Lottery.Requests import (
     PackReceiveRequest,
     PackResponse,
     PackRow,
+    PackUpdateRequest,
 )
 from api.Modules.Lottery.Services import (
     LotteryNotFoundError,
     LotteryStateError,
     activate_pack,
+    counted_game_ids,
+    counted_pack_ids,
     create_game,
     day_summary,
     list_games,
@@ -67,6 +74,7 @@ from api.Modules.Lottery.Services import (
     return_pack,
     settle_pack,
     update_game,
+    update_pack,
 )
 
 from api.Modules.Lottery.Requests import (
@@ -76,16 +84,17 @@ from api.Modules.Lottery.Requests import (
 router = APIRouter(prefix="/lottery", tags=["lottery"])
 
 
-def _game_row(g) -> GameRow:
+def _game_row(g, counted: set[int]) -> GameRow:
     return GameRow(
         id=g.id, game_number=g.game_number or "", name=g.name or "",
         ticket_price=g.ticket_price,
         tickets_per_pack=int(g.tickets_per_pack or 0),
         is_active=bool(g.is_active),
+        has_counts=g.id in counted,
     )
 
 
-def _pack_row(p: LotteryPack) -> PackRow:
+def _pack_row(p: LotteryPack, counted: set[int]) -> PackRow:
     return PackRow(
         id=p.id, game_id=p.game_id,
         game_number=p.game.game_number or "",
@@ -99,6 +108,7 @@ def _pack_row(p: LotteryPack) -> PackRow:
         activated_on=p.activated_on.isoformat() if p.activated_on else None,
         settled_on=p.settled_on.isoformat() if p.settled_on else None,
         opening_ticket=int(p.opening_ticket or 0),
+        counted=p.id in counted,
     )
 
 
@@ -113,8 +123,9 @@ def list_games_route(
 ) -> GameListResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "lottery", "read")
+    counted = counted_game_ids(db, sid)
     return GameListResponse(
-        games=[_game_row(g) for g in list_games(
+        games=[_game_row(g, counted) for g in list_games(
             db, sid, include_inactive=include_inactive,
         )],
     )
@@ -143,7 +154,7 @@ def create_game_route(
                 f"${game.ticket_price:,.2f} x{game.tickets_per_pack}",
     )
     db.commit()
-    return GameResponse(game=_game_row(game))
+    return GameResponse(game=_game_row(game, set()))
 
 
 @router.put("/games/{game_id}", response_model=GameResponse)
@@ -165,13 +176,17 @@ def update_game_route(
         )
     except LotteryNotFoundError:
         raise HTTPException(status_code=404, detail="Game not found")
+    except LotteryStateError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
     audit_operator(
         db, claims, action="update_lottery_game",
         target_type="lottery_game", target_id=str(game.id),
-        summary=f"game #{game.game_number} updated",
+        summary=f"game #{game.game_number} {game.name} "
+                f"${game.ticket_price:,.2f} x{game.tickets_per_pack}"
+                + ("" if game.is_active else " (inactive)"),
     )
     db.commit()
-    return GameResponse(game=_game_row(game))
+    return GameResponse(game=_game_row(game, counted_game_ids(db, sid)))
 
 
 # ── Packs ──────────────────────────────────────────────────
@@ -179,16 +194,18 @@ def update_game_route(
 
 @router.get("/packs", response_model=PackListResponse)
 def list_packs_route(
-    status: str | None = Query(None),
+    status: str | None = Query(None, max_length=80),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> PackListResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "lottery", "read")
-    if status is not None and status not in PACK_STATUSES:
+    wanted = [s.strip() for s in status.split(",")] if status is not None else []
+    if any(s not in PACK_STATUSES for s in wanted):
         raise HTTPException(status_code=422, detail="Unknown pack status")
+    counted = counted_pack_ids(db, sid)
     return PackListResponse(
-        packs=[_pack_row(p) for p in list_packs(db, sid, status=status)],
+        packs=[_pack_row(p, counted) for p in list_packs(db, sid, status=wanted)],
     )
 
 
@@ -200,24 +217,51 @@ def receive_pack_route(
 ) -> PackResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "lottery", "update")
+    received_on = parse_iso_day(body.received_on, field="received_on")
+    activated_on = (
+        parse_iso_day(body.activate.activated_on, field="activated_on")
+        if body.activate is not None else None
+    )
     try:
         pack = receive_pack(
             db, sid, game_id=body.game_id,
             pack_number=body.pack_number.strip(),
-            received_on=parse_iso_day(body.received_on, field="received_on"),
+            received_on=received_on,
             created_by=int(claims["sub"]),
         )
+        # "Put on sale now": one save, so a refused activation leaves
+        # no half-done pack behind.
+        if body.activate is not None and activated_on is not None:
+            if activated_on < received_on:
+                raise LotteryStateError(
+                    "A pack can't go on sale before the day it was received.",
+                )
+            activate_pack(
+                db, sid, pack.id, activated_on=activated_on,
+                opening_ticket=body.activate.opening_ticket,
+                bin_number=body.activate.bin_number.strip(),
+            )
     except LotteryNotFoundError:
+        db.rollback()
         raise HTTPException(status_code=404, detail="Game not found")
     except LotteryStateError as exc:
+        db.rollback()
         raise HTTPException(status_code=409, detail=str(exc))
     audit_operator(
         db, claims, action="receive_lottery_pack",
         target_type="lottery_pack", target_id=str(pack.id),
         summary=f"pack {pack.pack_number} game #{pack.game.game_number}",
     )
+    if body.activate is not None:
+        audit_operator(
+            db, claims, action="activate_lottery_pack",
+            target_type="lottery_pack", target_id=str(pack.id),
+            summary=f"pack {pack.pack_number} game #{pack.game.game_number} "
+                    f"→ {pack.status} bin={pack.bin_number or '-'} "
+                    f"opening={pack.opening_ticket}",
+        )
     db.commit()
-    return PackResponse(pack=_pack_row(pack))
+    return PackResponse(pack=_pack_row(pack, set()))
 
 
 def _pack_transition(
@@ -236,10 +280,26 @@ def _pack_transition(
         db, claims, action=action,
         target_type="lottery_pack", target_id=str(pack.id),
         summary=f"pack {pack.pack_number} game #{pack.game.game_number} "
-                f"→ {pack.status}",
+                f"→ {pack.status} bin={pack.bin_number or '-'} "
+                f"opening={pack.opening_ticket}",
     )
     db.commit()
-    return PackResponse(pack=_pack_row(pack))
+    return PackResponse(pack=_pack_row(pack, counted_pack_ids(db, sid)))
+
+
+@router.put("/packs/{pack_id}", response_model=PackResponse)
+def update_pack_route(
+    pack_id: int = Path(..., ge=1),
+    body: PackUpdateRequest = ...,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> PackResponse:
+    return _pack_transition(
+        db, claims, pack_id, fn=update_pack,
+        action="update_lottery_pack",
+        bin_number=body.bin_number.strip() if body.bin_number is not None else None,
+        opening_ticket=body.opening_ticket,
+    )
 
 
 @router.post("/packs/{pack_id}/activate", response_model=PackResponse)
@@ -269,6 +329,7 @@ def settle_pack_route(
         db, claims, pack_id, fn=settle_pack,
         action="settle_lottery_pack",
         settled_on=parse_iso_day(body.on, field="on"),
+        created_by=int(claims["sub"]),
     )
 
 

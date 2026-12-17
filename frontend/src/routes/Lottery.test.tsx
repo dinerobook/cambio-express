@@ -14,18 +14,25 @@ import { englishLeftovers } from "../test/i18n";
 
 // Lottery is cash: a closing count decides tickets sold and the
 // lottery money in the drawer. Pinned here:
-//   - Day close: a count saves only when it is a whole number that
-//     changed, and goes to the server as a number for that day.
+//   - Day close: one "Save all counts" sends every changed whole-number
+//     count for that day; a refused one names its pack; typed counts
+//     ask before another day drops them.
 //   - An uncounted pack is flagged in the KPI strip.
-//   - Add game: the ticket price is a MoneyInput, so "$2.50" typed
-//     reaches the API as 2.5.
-//   - Without lottery.create the Save control is not shown.
+//   - Packs: settle / return ask first with the day it happened; the
+//     row opens the pack (bin / opening ticket until it is counted);
+//     Receive can put the pack on sale and keep going.
+//   - Games: the row opens the game; price and pack size lock once
+//     counted; Deactivate asks first.
+//   - Without the right the controls are not shown.
 
 const recordLotteryCount = vi.fn();
 const createLotteryGame = vi.fn();
 const settleLotteryPack = vi.fn();
 const returnLotteryPack = vi.fn();
 const updateLotteryGame = vi.fn();
+const updateLotteryPack = vi.fn();
+const receiveLotteryPack = vi.fn();
+const activateLotteryPack = vi.fn();
 const useLotteryDay = vi.fn();
 const useLotteryPacks = vi.fn();
 const useLotteryGames = vi.fn();
@@ -59,9 +66,12 @@ vi.mock("../api/lottery", async (importOriginal) => {
     settleLotteryPack: (...a: unknown[]) => settleLotteryPack(...a),
     returnLotteryPack: (...a: unknown[]) => returnLotteryPack(...a),
     updateLotteryGame: (...a: unknown[]) => updateLotteryGame(...a),
+    updateLotteryPack: (...a: unknown[]) => updateLotteryPack(...a),
+    receiveLotteryPack: (...a: unknown[]) => receiveLotteryPack(...a),
+    activateLotteryPack: (...a: unknown[]) => activateLotteryPack(...a),
     useLotteryDay: (day: string) => useLotteryDay(day),
-    useLotteryGames: () => useLotteryGames(),
-    useLotteryPacks: () => useLotteryPacks(),
+    useLotteryGames: (inactive?: boolean) => useLotteryGames(inactive),
+    useLotteryPacks: (status?: string) => useLotteryPacks(status),
     useLotterySheet: (day: string) => useLotterySheet(day),
   };
 });
@@ -73,7 +83,13 @@ const ok = <T,>(data: T) => ({
 // refetch.
 const DAY_CACHE = new Map<string, unknown>();
 
+const GAME = {
+  id: 1, game_number: "2417", name: "Lucky 7s", ticket_price: 5,
+  tickets_per_pack: 100, is_active: true, has_counts: false,
+};
+
 beforeEach(() => {
+  setCurrentIdentity(TEST_ADMIN);
   DAY_CACHE.clear();
   useLotteryDay.mockReset().mockImplementation((day: string) => {
     if (!DAY_CACHE.has(day)) DAY_CACHE.set(day, ok({ ...daySummary, date: day }));
@@ -81,6 +97,10 @@ beforeEach(() => {
   });
   useLotteryGames.mockReset().mockReturnValue(ok({ games: [] }));
   useLotteryPacks.mockReset().mockReturnValue(ok({ packs: [] }));
+  for (const fn of [
+    recordLotteryCount, createLotteryGame, settleLotteryPack, returnLotteryPack,
+    updateLotteryGame, updateLotteryPack, receiveLotteryPack, activateLotteryPack,
+  ]) fn.mockReset().mockResolvedValue({});
   // One object per day, like the query cache: a new one per render
   // would look like a fresh answer every time.
   const sheets = new Map<string, unknown>();
@@ -114,55 +134,59 @@ function renderSheet() {
   );
 }
 
-describe("Lottery day close", () => {
-  beforeEach(() => {
-    recordLotteryCount.mockReset();
-    recordLotteryCount.mockResolvedValue({});
-  });
+async function openTab(name: string) {
+  await userEvent.click(screen.getByRole("tab", { name }));
+}
 
+describe("Lottery day close", () => {
   it("shows the day's totals and flags the uncounted pack", () => {
     renderPage();
     expect(screen.getByText("Lottery total").parentElement).toHaveTextContent("$60.00");
     expect(screen.getByText("Tickets sold").parentElement).toHaveTextContent("12");
     expect(screen.getByText("Uncounted packs").parentElement).toHaveTextContent("1");
     // The uncounted pack's row is shown with an empty count box.
-    expect(screen.getByLabelText("Closing count for pack 0099999")).toHaveValue(null);
+    expect(screen.getByLabelText("Closing count for pack 0099999")).toHaveValue("");
   });
 
-  it("enables Save only for a changed whole-number count", async () => {
+  it("has one Save for every pack, enabled only by a changed whole number", async () => {
     renderPage();
+    expect(screen.getAllByRole("button", { name: "Save all counts" })).toHaveLength(1);
+    const save = screen.getByRole("button", { name: "Save all counts" });
     const input = screen.getByLabelText("Closing count for pack 0012345");
-    const save = within(input.closest("tr")!).getByRole("button", { name: "Save" });
     expect(save).toBeDisabled();              // unchanged
     await userEvent.clear(input);
     await userEvent.type(input, "-3");
-    expect(save).toBeDisabled();              // negative
+    expect(save).toBeDisabled();              // not a whole number
+    expect(screen.getByText(/whole number, 0 or more/)).toBeInTheDocument();
     await userEvent.clear(input);
     await userEvent.type(input, "25");
     expect(save).toBeEnabled();
   });
 
-  it("saves the count as a number for the chosen day", async () => {
+  it("saves every changed count as a number for the chosen day", async () => {
     renderPage();
-    const input = screen.getByLabelText("Closing count for pack 0099999");
-    await userEvent.type(input, "7");
-    await userEvent.click(within(input.closest("tr")!).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(recordLotteryCount).toHaveBeenCalledTimes(1));
+    await userEvent.clear(screen.getByLabelText("Closing count for pack 0012345"));
+    await userEvent.type(screen.getByLabelText("Closing count for pack 0012345"), "30");
+    await userEvent.type(screen.getByLabelText("Closing count for pack 0099999"), "7");
+    await userEvent.click(screen.getByRole("button", { name: "Save all counts" }));
+    await waitFor(() => expect(recordLotteryCount).toHaveBeenCalledTimes(2));
     const [day, body] = recordLotteryCount.mock.calls[0];
     expect(day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(body).toEqual({ pack_id: 6, closing_ticket: 7 });
-    expect(await screen.findByText("Count saved.")).toBeInTheDocument();
+    expect(body).toEqual({ pack_id: 5, closing_ticket: 30 });
+    expect(recordLotteryCount.mock.calls[1][1]).toEqual({ pack_id: 6, closing_ticket: 7 });
+    expect(await screen.findByText("Counts saved.")).toBeInTheDocument();
   });
 
-  it("shows the server's reason when a count is refused", async () => {
+  it("names the pack whose count the server refused and keeps it typed", async () => {
     recordLotteryCount.mockRejectedValue(
       new ApiError(409, "That day is locked.", null),
     );
     renderPage();
     const input = screen.getByLabelText("Closing count for pack 0099999");
     await userEvent.type(input, "7");
-    await userEvent.click(within(input.closest("tr")!).getByRole("button", { name: "Save" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("That day is locked.");
+    await userEvent.click(screen.getByRole("button", { name: "Save all counts" }));
+    expect(await screen.findByText("Pack 0099999: That day is locked.")).toBeInTheDocument();
+    expect(input).toHaveValue("7");
   });
 
   it("hides Save from someone who cannot record counts", () => {
@@ -171,19 +195,211 @@ describe("Lottery day close", () => {
       permissions: ["lottery.read"],
     });
     renderPage();
-    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save all counts" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Closing count for pack 0099999")).toBeDisabled();
+  });
+});
+
+describe("Lottery day close — date switch", () => {
+  function nextDay() {
+    DAY_CACHE.set("2026-10-08", ok({
+      ...daySummary, date: "2026-10-08",
+      rows: daySummary.rows.map((r) => ({
+        ...r, closing_ticket: null, counted: false, previous_reference: 22,
+      })),
+    }));
+  }
+
+  it("asks before another day drops typed counts, and does not carry them over", async () => {
+    renderPage();
+    const input = screen.getByLabelText("Closing count for pack 0012345");
+    await userEvent.clear(input);
+    await userEvent.type(input, "30");
+    nextDay();
+    fireEvent.change(screen.getByLabelText("Count date"), {
+      target: { value: "2026-10-08" },
+    });
+    const dialog = await screen.findByRole("dialog", { name: "Discard unsaved changes?" });
+    // Keep editing: still the same day, the count still typed.
+    await userEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Closing count for pack 0012345")).toHaveValue("30");
+
+    fireEvent.change(screen.getByLabelText("Count date"), {
+      target: { value: "2026-10-08" },
+    });
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Leave" }));
+    await waitFor(() =>
+      expect(useLotteryDay).toHaveBeenLastCalledWith("2026-10-08"));
+    expect(screen.getByLabelText("Closing count for pack 0012345")).toHaveValue("");
+  });
+
+  it("switches straight away when nothing is typed", async () => {
+    renderPage();
+    nextDay();
+    fireEvent.change(screen.getByLabelText("Count date"), {
+      target: { value: "2026-10-08" },
+    });
+    await waitFor(() =>
+      expect(useLotteryDay).toHaveBeenLastCalledWith("2026-10-08"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+const PACK = {
+  id: 9, game_id: 1, game_number: "2417", game_name: "Lucky 7s",
+  pack_number: "0012345", status: "active", bin_number: "3",
+  opening_ticket: 0, received_on: "2026-10-01", activated_on: "2026-10-02",
+  settled_on: null, ticket_price: 5, tickets_per_pack: 100, counted: false,
+};
+
+describe("Lottery packs — settle / return ask first", () => {
+  beforeEach(() => {
+    useLotteryPacks.mockReturnValue(ok({ packs: [PACK] }));
+  });
+
+  it.each([
+    ["Settle", () => settleLotteryPack, "Settled on"],
+    ["Return to state", () => returnLotteryPack, "Returned on"],
+  ])("%s confirms in a dialog with its day; Cancel sends nothing", async (label, fn, dateLabel) => {
+    renderPage();
+    await openTab("Packs");
+    const row = screen.getByText("0012345").closest("tr")!;
+    await userEvent.click(within(row).getByRole("button", { name: label }));
+    let dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(fn()).not.toHaveBeenCalled();
+
+    await userEvent.click(within(row).getByRole("button", { name: label }));
+    dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(dateLabel), {
+      target: { value: "2026-10-05" },
+    });
+    await userEvent.click(within(dialog).getByRole("button", { name: label }));
+    await waitFor(() => expect(fn()).toHaveBeenCalledWith(9, "2026-10-05"));
+  });
+
+  it("shows a refusal inside the dialog", async () => {
+    settleLotteryPack.mockRejectedValue(new ApiError(409, "Pack has uncounted days.", null));
+    renderPage();
+    await openTab("Packs");
+    const row = screen.getByText("0012345").closest("tr")!;
+    await userEvent.click(within(row).getByRole("button", { name: "Settle" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Settle" }));
+    expect(await within(dialog).findByText("Pack has uncounted days.")).toBeInTheDocument();
+  });
+});
+
+describe("Lottery packs — list, row and receive", () => {
+  it("lists packs on sale or received first, and filters by status", async () => {
+    renderPage();
+    await openTab("Packs");
+    expect(useLotteryPacks).toHaveBeenLastCalledWith("received,active");
+    await userEvent.selectOptions(screen.getByLabelText("Which packs"), "All packs");
+    expect(useLotteryPacks).toHaveBeenLastCalledWith(undefined);
+    await userEvent.selectOptions(screen.getByLabelText("Which packs"), "Settled");
+    expect(useLotteryPacks).toHaveBeenLastCalledWith("settled");
+  });
+
+  it("opens the pack from its row and saves its bin and opening ticket", async () => {
+    useLotteryPacks.mockReturnValue(ok({ packs: [PACK] }));
+    renderPage();
+    await openTab("Packs");
+    // The action column has no header.
+    expect(screen.getAllByRole("columnheader").at(-1)).toHaveTextContent("");
+    await userEvent.click(screen.getByRole("button", { name: "Open Pack 0012345" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pack 0012345" });
+    const bin = within(dialog).getByLabelText("Display bin");
+    await userEvent.clear(bin);
+    await userEvent.type(bin, "7");
+    const opening = within(dialog).getByLabelText(/Opening ticket #/);
+    await userEvent.clear(opening);
+    await userEvent.type(opening, "12");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateLotteryPack).toHaveBeenCalledWith(9, {
+      bin_number: "7", opening_ticket: 12,
+    }));
+    expect(await screen.findByText("Pack saved.")).toBeInTheDocument();
+  });
+
+  it("a counted pack opens read-only", async () => {
+    useLotteryPacks.mockReturnValue(ok({ packs: [{ ...PACK, counted: true }] }));
+    renderPage();
+    await openTab("Packs");
+    await userEvent.click(screen.getByRole("button", { name: "Open Pack 0012345" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/already has a day-close count/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Display bin")).toBeDisabled();
+    expect(within(dialog).queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+  });
+
+  it("puts a received pack on sale on the day picked", async () => {
+    useLotteryPacks.mockReturnValue(ok({ packs: [{ ...PACK, status: "received", activated_on: null }] }));
+    renderPage();
+    await openTab("Packs");
+    const row = screen.getByText("0012345").closest("tr")!;
+    await userEvent.click(within(row).getByRole("button", { name: "Activate" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Display bin"), "5");
+    fireEvent.change(within(dialog).getByLabelText("On sale from"), {
+      target: { value: "2026-10-03" },
+    });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Activate" }));
+    await waitFor(() => expect(activateLotteryPack).toHaveBeenCalledWith(9, {
+      activated_on: "2026-10-03", opening_ticket: 0, bin_number: "5",
+    }));
+    expect(await screen.findByText("Pack 0012345 is on sale.")).toBeInTheDocument();
+  });
+
+  it("with no games, Receive offers Add game instead of an empty list", async () => {
+    renderPage();
+    await openTab("Packs");
+    await userEvent.click(screen.getByRole("button", { name: "+ Receive pack" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Add a game first")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("combobox")).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "+ Add game" }));
+    expect(await screen.findByRole("dialog", { name: "Add a game" })).toBeInTheDocument();
+  });
+
+  it("receives and puts on sale in one save, then keeps going with the same game", async () => {
+    useLotteryGames.mockReturnValue(ok({ games: [GAME] }));
+    renderPage();
+    await openTab("Packs");
+    await userEvent.click(screen.getByRole("button", { name: "+ Receive pack" }));
+    const dialog = await screen.findByRole("dialog", { name: "Receive a pack" });
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^Game/), "1");
+    await userEvent.type(within(dialog).getByLabelText(/^Pack number/), "0001");
+    await userEvent.click(within(dialog).getByLabelText("Put it on sale now"));
+    await userEvent.type(within(dialog).getByLabelText("Display bin"), "2");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save and add another" }));
+    await waitFor(() => expect(receiveLotteryPack).toHaveBeenCalledTimes(1));
+    expect(receiveLotteryPack.mock.calls[0][0]).toEqual({
+      game_id: 1, pack_number: "0001", received_on: expect.any(String),
+      activate: { activated_on: expect.any(String), opening_ticket: 0, bin_number: "2" },
+    });
+    expect(await screen.findByText("Pack 0001 received and put on sale.")).toBeInTheDocument();
+    // Still open, the game kept, the pack number and bin cleared.
+    expect(within(dialog).getByLabelText(/^Game/)).toHaveValue("1");
+    expect(within(dialog).getByLabelText(/^Pack number/)).toHaveValue("");
+    expect(within(dialog).getByLabelText("Display bin")).toHaveValue("");
+
+    await userEvent.type(within(dialog).getByLabelText(/^Pack number/), "0002");
+    await userEvent.click(within(dialog).getByLabelText("Put it on sale now"));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Receive" }));
+    await waitFor(() => expect(receiveLotteryPack).toHaveBeenCalledTimes(2));
+    expect(receiveLotteryPack.mock.calls[1][0]).toMatchObject({
+      game_id: 1, pack_number: "0002", activate: null,
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Receive a pack" })).not.toBeInTheDocument());
   });
 });
 
 describe("Lottery add game", () => {
-  beforeEach(() => {
-    createLotteryGame.mockReset();
-    createLotteryGame.mockResolvedValue({});
-  });
-
-  it("sends the ticket price as dollars", async () => {
+  it("sends the ticket price as dollars and confirms with a toast", async () => {
     renderPage();
-    await userEvent.click(screen.getByRole("tab", { name: "Games" }));
+    await openTab("Games");
     await userEvent.click(screen.getByRole("button", { name: "+ Add game" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.type(within(dialog).getByLabelText(/State game #/), "2417");
@@ -195,88 +411,18 @@ describe("Lottery add game", () => {
       game_number: "2417", name: "Lucky 7s",
       ticket_price: 2.5, tickets_per_pack: 100,
     }));
+    expect(await screen.findByText("Game #2417 added.")).toBeInTheDocument();
   });
 });
 
-describe("Lottery day close — date switch", () => {
-  it("does not carry a typed count over to another day", async () => {
-    renderPage();
-    const input = screen.getByLabelText("Closing count for pack 0012345");
-    await userEvent.clear(input);
-    await userEvent.type(input, "30");
-    // The next day: the same pack, not counted yet.
-    DAY_CACHE.set("2026-10-08", ok({
-      ...daySummary, date: "2026-10-08",
-      rows: daySummary.rows.map((r) => ({
-        ...r, closing_ticket: null, counted: false, previous_reference: 22,
-      })),
-    }));
-    fireEvent.change(screen.getByLabelText("Count date"), {
-      target: { value: "2026-10-08" },
-    });
-    await waitFor(() =>
-      expect(useLotteryDay).toHaveBeenLastCalledWith("2026-10-08"));
-    expect(screen.getByLabelText("Closing count for pack 0012345"))
-      .toHaveValue(null);
-  });
-});
-
-const PACK = {
-  id: 9, game_id: 1, game_number: "2417", game_name: "Lucky 7s",
-  pack_number: "0012345", status: "active", bin_number: "3",
-  opening_ticket: 0, received_on: "2026-10-01", activated_on: "2026-10-02",
-};
-
-describe("Lottery packs — settle / return ask first", () => {
-  beforeEach(() => {
-    settleLotteryPack.mockReset().mockResolvedValue({});
-    returnLotteryPack.mockReset().mockResolvedValue({});
-    useLotteryPacks.mockReturnValue(ok({ packs: [PACK] }));
-  });
-
-  it.each([
-    ["Settle", () => settleLotteryPack, "Settle"],
-    ["Return to state", () => returnLotteryPack, "Return to state"],
-  ])("%s confirms in a dialog; Cancel sends nothing", async (label, fn, confirm) => {
-    renderPage();
-    await userEvent.click(screen.getByRole("tab", { name: "Packs" }));
-    const row = screen.getByText("0012345").closest("tr")!;
-    await userEvent.click(within(row).getByRole("button", { name: label }));
-    let dialog = await screen.findByRole("dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(fn()).not.toHaveBeenCalled();
-
-    await userEvent.click(within(row).getByRole("button", { name: label }));
-    dialog = await screen.findByRole("dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: confirm }));
-    await waitFor(() => expect(fn()).toHaveBeenCalledWith(9, expect.any(String)));
-  });
-
-  it("shows a refusal inside the dialog", async () => {
-    settleLotteryPack.mockRejectedValue(new ApiError(409, "Pack has uncounted days.", null));
-    renderPage();
-    await userEvent.click(screen.getByRole("tab", { name: "Packs" }));
-    const row = screen.getByText("0012345").closest("tr")!;
-    await userEvent.click(within(row).getByRole("button", { name: "Settle" }));
-    const dialog = await screen.findByRole("dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Settle" }));
-    expect(await within(dialog).findByText("Pack has uncounted days.")).toBeInTheDocument();
-  });
-});
-
-describe("Lottery games — lottery.update gates the controls", () => {
-  const GAME = {
-    id: 1, game_number: "2417", name: "Lucky 7s", ticket_price: 5,
-    tickets_per_pack: 100, is_active: true,
-  };
+describe("Lottery games — rows, edits and lottery.update", () => {
   beforeEach(() => {
     useLotteryGames.mockReturnValue(ok({ games: [GAME] }));
   });
 
   it("shows Add game and Deactivate to someone with lottery.update", async () => {
-    setCurrentIdentity(TEST_ADMIN);
     renderPage();
-    await userEvent.click(screen.getByRole("tab", { name: "Games" }));
+    await openTab("Games");
     expect(screen.getByRole("button", { name: "+ Add game" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Deactivate" })).toBeInTheDocument();
   });
@@ -287,25 +433,69 @@ describe("Lottery games — lottery.update gates the controls", () => {
       permissions: ["lottery.read", "lottery.create"],
     });
     renderPage();
-    await userEvent.click(screen.getByRole("tab", { name: "Games" }));
+    await openTab("Games");
     expect(screen.queryByRole("button", { name: "+ Add game" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Deactivate" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open Game #2417" })).not.toBeInTheDocument();
+  });
+
+  it("shows inactive games through a checkbox", async () => {
+    renderPage();
+    await openTab("Games");
+    expect(useLotteryGames).toHaveBeenLastCalledWith(false);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Show inactive" }));
+    expect(useLotteryGames).toHaveBeenLastCalledWith(true);
+  });
+
+  it("opens the game from its row and fixes its price while uncounted", async () => {
+    renderPage();
+    await openTab("Games");
+    await userEvent.click(screen.getByRole("button", { name: "Open Game #2417" }));
+    const dialog = await screen.findByRole("dialog", { name: "Game #2417" });
+    const price = within(dialog).getByLabelText(/^Ticket price/);
+    await userEvent.clear(price);
+    await userEvent.type(price, "10");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateLotteryGame).toHaveBeenCalledWith(1, {
+      name: "Lucky 7s", ticket_price: 10, tickets_per_pack: 100,
+    }));
+    expect(await screen.findByText("Game saved.")).toBeInTheDocument();
+  });
+
+  it("locks price and pack size once a pack is counted", async () => {
+    useLotteryGames.mockReturnValue(ok({ games: [{ ...GAME, has_counts: true }] }));
+    renderPage();
+    await openTab("Games");
+    await userEvent.click(screen.getByRole("button", { name: "Open Game #2417" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText(/^Ticket price/)).toBeDisabled();
+    expect(within(dialog).getByLabelText(/Tickets per pack/)).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateLotteryGame).toHaveBeenCalledWith(1, { name: "Lucky 7s" }));
+  });
+
+  it("asks before deactivating a game", async () => {
+    renderPage();
+    await openTab("Games");
+    await userEvent.click(screen.getByRole("button", { name: "Deactivate" }));
+    const dialog = await screen.findByRole("dialog", { name: "Deactivate game #2417?" });
+    expect(updateLotteryGame).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
+    await waitFor(() => expect(updateLotteryGame).toHaveBeenCalledWith(1, { is_active: false }));
+    expect(await screen.findByText("Game #2417 deactivated.")).toBeInTheDocument();
   });
 
   it("reads in Spanish on every tab", async () => {
-    setCurrentIdentity(TEST_ADMIN);
     useLotteryPacks.mockReturnValue(ok({ packs: [PACK, { ...PACK, id: 10, pack_number: "0077", status: "lost" }] }));
-    useLotteryGames.mockReturnValue(ok({ games: [{
-      id: 1, game_number: "2417", name: "Lucky 7s", ticket_price: 5, tickets_per_pack: 60, is_active: true,
-    }] }));
     setLanguage("es");
     renderPage();
     expect(screen.getByRole("heading", { name: /Lotería/ })).toBeInTheDocument();
     expect(screen.getByText("Boletos vendidos")).toBeInTheDocument();
     expect(screen.getByLabelText("Conteo al cierre del paquete 0099999")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Guardar todos los conteos" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["lot."])).toEqual([]);
 
-    await userEvent.click(screen.getByRole("tab", { name: "Paquetes" }));
+    await openTab("Paquetes");
     expect(screen.getByText("0012345").closest("tr")).toHaveTextContent("activo");
     // A status the SPA does not list shows as sent.
     expect(screen.getByText("0077").closest("tr")).toHaveTextContent("lost");
@@ -313,8 +503,14 @@ describe("Lottery games — lottery.update gates the controls", () => {
     expect(await screen.findByRole("dialog", { name: "¿Liquidar el paquete 0012345?" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["lot."])).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Recibir paquete" }));
+    const receive = await screen.findByRole("dialog", { name: "Recibir un paquete" });
+    await userEvent.click(within(receive).getByLabelText("Ponerlo a la venta ahora"));
+    expect(within(receive).getByRole("button", { name: "Guardar y agregar otro" })).toBeInTheDocument();
+    expect(englishLeftovers(document.body, ["lot."])).toEqual([]);
+    await userEvent.click(within(receive).getByRole("button", { name: "Cancelar" }));
 
-    await userEvent.click(screen.getByRole("tab", { name: "Juegos" }));
+    await openTab("Juegos");
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent))
       .toEqual(expect.arrayContaining(["# de juego", "Precio del boleto", "Boletos / paquete"]));
     await userEvent.click(screen.getByRole("button", { name: "+ Agregar juego" }));

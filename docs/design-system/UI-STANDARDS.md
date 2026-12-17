@@ -297,7 +297,7 @@ Rules:
 - Not guarded: sign-in / sign-up / password / 2FA screens, forms
   inside a `<Modal>` (closing one is explicit), autosave pages (the
   store daily book saves on blur), single-field row editors with
-  their own Save (lottery counts, pay rate), and pick-then-push
+  their own Save (pay rate), and pick-then-push
   tools that hold no typed data (bulk permissions).
 - `lib/sourceGuards.test.ts` fails on a `beforeunload` listener or
   an "Unsaved changes" label written outside the guard.

@@ -161,4 +161,30 @@ describe("<MoneyInput>", () => {
     render(<MoneyInput value={0} onChange={() => {}} label="Cash" />);
     expect(input()).not.toBeRequired();
   });
+
+  it("allowNegative keeps one leading minus and sends a negative number", async () => {
+    const seen: number[] = [];
+    function Neg() {
+      const [v, setV] = useState(0);
+      return (
+        <MoneyInput
+          value={v} allowNegative label="Adjustments"
+          onChange={(next) => { setV(next); seen.push(next); }}
+        />
+      );
+    }
+    render(<Neg />);
+    await userEvent.type(input(), "-12.5");
+    expect(input().value).toBe("-12.5");
+    expect(seen.at(-1)).toBe(-12.5);
+    // A minus typed in the middle is junk, not a sign.
+    await userEvent.clear(input());
+    await userEvent.type(input(), "3-4");
+    expect(input().value).toBe("34");
+  });
+
+  it("shows a negative value it is given", () => {
+    render(<MoneyInput value={-7.25} onChange={() => {}} allowNegative label="Adjustments" />);
+    expect(input().value).toBe("-7.25");
+  });
 });
