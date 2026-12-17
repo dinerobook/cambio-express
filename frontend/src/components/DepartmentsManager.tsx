@@ -21,7 +21,7 @@ import styles from "./DepartmentsManager.module.css";
 import { DepartmentImportModal } from "./DepartmentImportModal";
 import { DepartmentTypeOptions } from "./DepartmentTypeOptions";
 import { ratePercentText, typeHint, typeName } from "../lib/departmentTypes";
-import { t, tn, useT, type MessageKey } from "../i18n";
+import { t, tn, useT } from "../i18n";
 
 // The store's department setup (Account → Departments, the one place
 // departments are set up; owner, 2026-11-19). Modelled on
@@ -38,28 +38,6 @@ import { t, tn, useT, type MessageKey } from "../i18n";
 const ADD_PERM = "departments.create";
 const EDIT_PERM = "departments.update";
 const DELETE_PERM = "departments.delete";
-
-// Offered as a one-click prefill on the empty catalog — never
-// auto-seeded. The operator owns the catalog (HANDOFF.md §2 product
-// principle): prefills are a starting point to edit, not a fixed
-// vocabulary. Created in the reader's language: once saved they are
-// the store's own names, typed text like any other.
-const STARTER_DEPARTMENTS: {
-  name: MessageKey;
-  extra?: { department_type?: DepartmentType; is_taxable?: boolean; min_age?: number };
-}[] = [
-  { name: "dept.starter.grocery" },
-  { name: "dept.starter.beverages" },
-  { name: "dept.starter.snacks" },
-  { name: "dept.starter.tobacco", extra: { min_age: 21 } },
-  { name: "dept.starter.beer", extra: { min_age: 21 } },
-  { name: "dept.starter.deli" },
-  {
-    name: "dept.starter.lottery",
-    extra: { department_type: "lottery_sell", is_taxable: false, min_age: 18 },
-  },
-  { name: "dept.starter.other" },
-];
 
 const POS_CODE = /^[0-9A-Za-z]{1,20}$/;
 const NACS_CODE = /^[0-9A-Za-z]{0,10}$/;
@@ -93,9 +71,7 @@ export default function DepartmentsManager() {
   // the number and the register's own name for it.
   const [prefill, setPrefill] = useState<MissingDepartmentNumber | null>(null);
   const [editing, setEditing] = useState<Department | null>(null);
-  const [seeding, setSeeding] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [picking, setPicking] = useState(false);
   const [deleting, setDeleting] = useState<Department | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [query, setQuery] = useState("");
@@ -135,29 +111,6 @@ export default function DepartmentsManager() {
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: ["dayclose"] });
-  }
-
-  // The starter set opens as a list to pick from (owner, 2026-12-10:
-  // "add starter department karta hu toh sare ajate ha … ek ek kar k
-  // banane ka option ho"): only the ticked ones are made.
-  async function addStarterSet(picked: number[]) {
-    setSeeding(true);
-    try {
-      for (const i of picked) {
-        const item = STARTER_DEPARTMENTS[i];
-        await createDepartment({
-          name: t(item.name), sort_order: (i + 1) * 10, ...item.extra,
-        });
-      }
-      setPicking(false);
-      refresh();
-      toast({ message: t("dept.starterAdded"), tone: "success" });
-    } catch (err) {
-      refresh();
-      toastApiError(err, t("dept.starterFailed"));
-    } finally {
-      setSeeding(false);
-    }
   }
 
   async function onDelete() {
@@ -271,22 +224,19 @@ export default function DepartmentsManager() {
           onRetry={() => { void departments.refetch(); }}
         />
       )}
+      {/* No ready-made list to pick from (owner, 2026-12-16): a new
+          store adds its own departments or imports them. */}
       {empty && (
         <EmptyState
           title={t("dept.empty")}
           body={t("dept.emptyBody")}
           cta={
             <div className={styles.actions}>
-              <Button size="sm" perm={ADD_PERM} onClick={() => setAdding(true)}>
+              <Button size="lg" perm={ADD_PERM} onClick={() => setAdding(true)}>
                 {t("dept.add")}
               </Button>
-              <Button size="sm" tone="secondary" perm={ADD_PERM} disabled={seeding}
-                onClick={() => setPicking(true)}
-              >
-                {t("dept.addStarter")}
-              </Button>
               <Button
-                size="sm" tone="secondary" perm={ADD_PERM} disabled={seeding}
+                size="lg" tone="secondary" perm={ADD_PERM}
                 onClick={() => setImporting(true)}
               >
                 {t("deptImport.open")}
@@ -348,13 +298,6 @@ export default function DepartmentsManager() {
         onClose={() => setImporting(false)}
         onDone={() => { setImporting(false); refresh(); }}
       />
-      {picking && (
-        <StarterPicker
-          busy={seeding}
-          onClose={() => setPicking(false)}
-          onAdd={(picked) => { void addStarterSet(picked); }}
-        />
-      )}
       <ConfirmDialog
         open={deleting != null}
         title={t("dept.deleteTitle", { name: deleting?.name ?? "" })}
@@ -453,55 +396,6 @@ function parseRatePercent(text: string): number | null {
   const pct = Number(s);
   if (!(pct >= 0 && pct <= 100)) return Number.NaN;
   return Number((pct / 100).toFixed(6));
-}
-
-/** The starter departments as a list to tick (none ticked at first). */
-function StarterPicker({ busy, onClose, onAdd }: {
-  busy: boolean;
-  onClose: () => void;
-  onAdd: (picked: number[]) => void;
-}) {
-  useT();
-  const [picked, setPicked] = useState<number[]>([]);
-  const all = STARTER_DEPARTMENTS.map((_, i) => i);
-  function toggle(i: number) {
-    setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i].sort((a, b) => a - b)));
-  }
-  return (
-    <Modal open onClose={onClose} title={t("dept.starterTitle")}>
-      <p className={styles.note}>{t("dept.starterIntro")}</p>
-      <div className={styles.starterList}>
-        <Checkbox
-          checked={picked.length === all.length}
-          onChange={(on) => setPicked(on ? all : [])}
-          disabled={busy}
-        >
-          {t("dept.starterAll")}
-        </Checkbox>
-        {STARTER_DEPARTMENTS.map((item, i) => (
-          <Checkbox
-            key={item.name}
-            checked={picked.includes(i)}
-            onChange={() => toggle(i)}
-            disabled={busy}
-          >
-            {t(item.name)}
-          </Checkbox>
-        ))}
-      </div>
-      <ModalActions>
-        <Button type="button" tone="secondary" onClick={onClose} disabled={busy}>
-          {t("common.cancel")}
-        </Button>
-        <Button
-          type="button" busy={busy} disabled={busy || picked.length === 0}
-          onClick={() => onAdd(picked)}
-        >
-          {tn("dept.starterAdd", picked.length, fmtNumber)}
-        </Button>
-      </ModalActions>
-    </Modal>
-  );
 }
 
 /** Dollars a person typed ("12.50") as cents; "" is none, NaN is bad. */

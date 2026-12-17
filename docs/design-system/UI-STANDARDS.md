@@ -1033,9 +1033,9 @@ This is enforced by the kit, not by per-page checks:
   in). A group's key never changes, so a rename moves no type; every
   picker orders its groups the superadmin's way (`groupedTypes`) and
   names a starting group in the person's language (`groupName`).
-  "Add starter
-  departments" opens a list to tick, never adds all at once, and an
-  empty list offers "+ Add department" beside it.
+  There is no ready-made list of departments to pick from (owner,
+  2026-12-16): an empty list offers "+ Add department" and "Import
+  from Modisoft", the same two buttons as the page header.
 - **The store's Admin role is the platform's to edit** (owner,
   2026-12-10). The superadmin store page's Roles tab lists Admin
   first, with what it opens and an Edit popup (the shared
@@ -1505,9 +1505,7 @@ renames shows as sent. A ticket kind shows through `ticketKindLabel()`
 (`api/posimport.ts`); one it does not know shows as sent. The rest of
 the back office too: purchase invoices and their form, register
 import, the price book (items, vendors, departments and their popups)
-and lottery (day close, packs, games). The starter departments are
-created in the reader's language, since once saved they are the
-store's own names. The first platform pages: permissions, platform
+and lottery (day close, packs, games). The first platform pages: permissions, platform
 reports, the platform audit log, discounts, maintenance, rule
 templates, controls, the email log, setup progress, health, stores and
 tickets, and the 2FA screens (code step, recovery code, enrolment). A
