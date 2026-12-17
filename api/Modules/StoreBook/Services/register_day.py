@@ -36,9 +36,22 @@ The rules, checked to the cent on three real days (5-7 Dec 2025):
   between two lines, it never adds or loses any. A store with no
   ``merchandise`` department left and one on Taxable or Non tax gets
   plain sums on both (``accounts.splits_by_tax_report``).
-* **A department's figure is its sales after refunds and
-  promotions** (``accounts.department_net_cents``): MCM
-  ``SalesAmount`` leaves both in, TLM has them taken off.
+* **A department's figure is its net sale**, after discounts,
+  promotions and refunds (``accounts.department_amounts``), the figure
+  TLM agrees with. MCM ``SalesAmount`` is gross at Brew (Passport's
+  "Calculate Net Sales" off) and net where a store has it on: the day's
+  MSM totalizer tells the two apart (``accounts.mcm_reports_net``), so
+  nothing is taken off twice.
+* **A department's discounts and refunds may go to lines of their
+  own** (owner, 2026-12-16): its sales line then gets the net less
+  what was taken apart (``DepartmentAmounts.sales_line_cents``: both
+  apart = gross), and its lines always add up to its net sale. A
+  discount or refund line in Tenders is subtracted
+  (``accounts.apart_effect``). For a ``merchandise`` department the
+  amount taken apart is added back to its Taxable / Non tax side (by
+  its ``is_taxable``), so the day's total stays the same. A department
+  on no line, or a discount / refund line switched off, keeps them in
+  its sales.
 * **MCM lists only the departments that sold that day.** A line the
   store has a department on that sold nothing is a register line of
   $0.00; a line no department is on is not a register line at all.
@@ -97,8 +110,9 @@ from api.Modules.StoreBook.Services import (
 )
 from api.Modules.StoreBook.Services.accounts import (
     FUEL_LINE, MERCHANDISE, MERCHANDISE_TYPE, NON_TAXABLE_LINE,
-    NONE, TAXABLE_LINE, TYPE_LINES, department_net_cents,
-    splits_by_tax_report, targets_for, type_places,
+    NONE, TAXABLE_LINE, TYPE_LINES, Target, apart_effect,
+    department_amounts, mcm_reports_net, splits_by_tax_report,
+    target_columns, targets_for, type_places,
 )
 from api.Modules.StoreBook.Services.lines import off_lines
 from api.Modules.StoreBook.Services.payment_types import (
@@ -269,7 +283,25 @@ def register_lines(db: Session, store_id: int) -> list[str]:
     if splits_by_tax_report(targets):
         lines |= {TAXABLE_LINE, NON_TAXABLE_LINE}
     lines |= {t.line for t in targets if t.is_line}
+    lines |= {
+        line for t in targets if t.line != NONE
+        for line in (t.discount_line, t.refund_line) if line
+    }
     return sorted(lines - off_lines(db, store_id))
+
+
+def _apart_lines(
+    target: Target, off: set[str],
+) -> tuple[str | None, str | None]:
+    """The discount and refund lines a department's figures go to on
+    the day: none for a department on no line (all of it is unplaced),
+    and a line the store switched off keeps them in the sales, so no
+    money is lost."""
+    if target.line == NONE:
+        return None, None
+    def usable(line: str | None) -> str | None:
+        return line if line and line not in off else None
+    return usable(target.discount_line), usable(target.refund_line)
 
 
 def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
@@ -308,6 +340,10 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     targets = targets_for(db, store_id, departments.values())
     places = type_places(db)
     store_targets = list(targets.values())
+    off = off_lines(db, store_id)
+    columns = target_columns(db, store_id)
+    # Is the day's SalesAmount gross or net? (Passport's setting.)
+    net_mcm = mcm_reports_net(mcm, msm)
 
     # ── Departments ─────────────────────────────────────────
     # What each line gets from the departments put on it, and what
@@ -318,6 +354,9 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     out_of_taxed = 0
     out_of_untaxed = 0
     split = {TAXABLE_LINE: 0, NON_TAXABLE_LINE: 0}
+    # What merchandise departments took apart to lines of their own,
+    # added back to their side of the tax report (which is net).
+    added_back = {TAXABLE_LINE: 0, NON_TAXABLE_LINE: 0}
     for r in mcm:
         code = str(r.merchandise_code)
         dept = departments.get(code)
@@ -330,11 +369,27 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
                 ))
             continue
         target = targets[int(dept.id)]
+        amounts = department_amounts(r, net_mcm=net_mcm)
+        cents = amounts.net_cents
+        discount_line, refund_line = _apart_lines(target, off)
+        sales_cents = amounts.sales_line_cents(
+            discount_apart=discount_line is not None,
+            refund_apart=refund_line is not None,
+        )
+        for apart_line, apart_cents in (
+            (discount_line, amounts.discount_cents),
+            (refund_line, amounts.refund_cents),
+        ):
+            if apart_line is not None:
+                line_cents[apart_line] = (
+                    line_cents.get(apart_line, 0)
+                    + apart_effect(apart_line, columns) * apart_cents
+                )
         if target.line == MERCHANDISE:
             side = TAXABLE_LINE if dept.is_taxable else NON_TAXABLE_LINE
-            split[side] += department_net_cents(r)
+            split[side] += sales_cents
+            added_back[side] += sales_cents - cents
             continue
-        cents = department_net_cents(r)
         if _out_of_taxed(dept, target.line, places):
             out_of_taxed += cents
         else:
@@ -347,7 +402,7 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
                 ))
             continue
         line_cents[target.line] = (
-            line_cents.get(target.line, 0) + target.effect * cents
+            line_cents.get(target.line, 0) + target.effect * sales_cents
         )
     if out.unmapped:
         out.problem = PROBLEM_DEPARTMENTS
@@ -364,8 +419,8 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
             int(r.taxable_sales_amount_cents or 0) for r in tlm
             if int(r.tax_collected_amount_cents or 0) == 0
         )
-        taxable = taxed - out_of_taxed
-        non_taxable = untaxed - out_of_untaxed
+        taxable = taxed - out_of_taxed + added_back[TAXABLE_LINE]
+        non_taxable = untaxed - out_of_untaxed + added_back[NON_TAXABLE_LINE]
         if non_taxable < 0 or taxable < 0:
             # A department put on another line sits in a level the
             # split takes it out of: fuel, lottery or a service in a
@@ -387,6 +442,9 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     for target in store_targets:
         if target.is_line:
             values.setdefault(target.line, 0)
+        for apart in _apart_lines(target, off):
+            if apart is not None:
+                values.setdefault(apart, 0)
     for line, cents in line_cents.items():
         values[line] = values.get(line, 0) + cents
     counts: dict[str, float] = {}
@@ -399,7 +457,6 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     payouts = 0
     outside: int | None = None
     payments: dict[str, int] = {}
-    off = off_lines(db, store_id)
     extras = {line: 0 for line in REGISTER_EXTRAS if line not in off}
     for report in _by_report(msm):
         payouts += _payouts_cents(report)

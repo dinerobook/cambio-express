@@ -108,13 +108,13 @@ def test_a_department_cannot_be_put_on_these_lines():
 def test_a_departments_figure_is_its_sales_after_refunds_and_promotions():
     row = SimpleNamespace(
         sales_amount_cents=34_380, refund_amount_cents=-399,
-        promotion_amount_cents=-186,
+        promotion_amount_cents=-186, discount_amount_cents=0,
     )
-    assert department_net_cents(row) == 33_795
+    assert department_net_cents(row, net_mcm=False) == 33_795
     assert department_net_cents(SimpleNamespace(
         sales_amount_cents=-49_700, refund_amount_cents=None,
-        promotion_amount_cents=None,
-    )) == -49_700
+        promotion_amount_cents=None, discount_amount_cents=None,
+    ), net_mcm=False) == -49_700
 
 
 def test_a_store_that_changes_nothing_keeps_its_figures():
