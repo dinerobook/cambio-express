@@ -44,7 +44,7 @@ public static class ServerContract
     /// <summary>POST <c>{code, label}</c>, optional <see cref="AgentKeyHeader"/>
     /// (the computer's previous key, revoked) → 200 <c>{id, label, key,
     /// store_id, store_name, connected_by}</c>. Public: the one-time connect
-    /// code made on the Register import page is the credential, so nobody at
+    /// code made on Account → Devices is the credential, so nobody at
     /// the store types a name or a password.</summary>
     public const string PairPath = "/api/v2/posimport/agent/pair";
 

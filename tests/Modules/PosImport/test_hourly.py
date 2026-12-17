@@ -10,7 +10,7 @@ The invariants under test:
     totals unaffected either way),
   * each staged sale/refund increments its store-level hour bucket
     live; duplicate uploads never double-count,
-  * committing a day REBUILDS its buckets from the staged
+  * booking a day REBUILDS its buckets from the staged
     originals (self-healing, idempotent),
   * the admin dashboard's sales block carries the two most recent
     hourly days as the chart payload.
@@ -18,7 +18,9 @@ The invariants under test:
 from tests.Modules.PosImport.test_agent import (
     _admin, _agent_upload, _headers, _issue_key,
 )
-from tests.Modules.PosImport.test_ingest import _map_codes, _mk_department
+from tests.Modules.PosImport.test_ingest import (
+    _book, _map_codes, _mk_department,
+)
 from tests.Modules.PosImport.test_naxml import _sale
 from tests._app import db, db_session
 
@@ -175,10 +177,7 @@ def test_real_shaped_files_bucket_by_their_own_hour(client, test_store_id):
             store_id=test_store_id,
         ).delete()
         db.session.commit()
-    resp = client.post(
-        "/api/v2/posimport/staged/commit", headers=h, json={"day": day},
-    )
-    assert resp.status_code == 200, resp.text
+    _book(test_store_id, day)
     assert _buckets(test_store_id, day) == {}
     # On the 11th's chart the night's first sale (23:10 on the 10th) is
     # its own first bar, slot -1 — never the 11th's 11 PM.
@@ -220,12 +219,8 @@ def test_staging_increments_and_commit_rebuilds(client, test_store_id):
         13: 598, 20: 299,
     }
 
-    # Manual re-commit also rebuilds, not doubles.
-    resp = client.post(
-        "/api/v2/posimport/staged/commit", headers=h,
-        json={"day": "2025-01-10"},
-    )
-    assert resp.status_code == 200, resp.text
+    # Booking the day again also rebuilds, not doubles.
+    _book(test_store_id, "2025-01-10")
     assert _buckets(test_store_id, "2025-01-10") == {
         13: 598, 20: 299,
     }

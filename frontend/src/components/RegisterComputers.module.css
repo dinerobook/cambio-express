@@ -1,0 +1,38 @@
+/* Account → Devices → Register computers (RegisterComputers.tsx):
+   the connect code DineroBook Manager reads, big and plain. */
+
+.intro {
+  margin: 0 0 1rem;
+  color: var(--db-text);
+  font-size: 1rem;
+  line-height: 1.5;
+  max-width: 60ch;
+}
+
+.code {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+
+.help {
+  margin: 0;
+  color: var(--db-text);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.codeText {
+  font-family: var(--db-font-mono);
+  font-size: 1.75rem;
+  letter-spacing: 0.08em;
+  color: var(--db-text);
+}
+
+.until {
+  margin: 0;
+  color: var(--db-text-muted);
+  font-size: 0.95rem;
+}

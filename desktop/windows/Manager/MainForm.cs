@@ -428,7 +428,7 @@ internal sealed class MainForm : Form
         _account.Text = settings.StoreName.Length > 0
             ? $"This computer sends {settings.StoreName}'s register files" +
               (settings.KeyLabel.Length > 0 ? $" (key “{settings.KeyLabel}”)." : ".")
-            : "Not connected yet. On DineroBook, open Register import → Automatic uploads → Connect a computer, then choose Connect here and scan the code.";
+            : "Not connected yet. On DineroBook, open Account → Devices → Connect a computer, then choose Connect here and scan the code.";
         _connect.Text = settings.StoreName.Length > 0 ? "Connect again…" : "Connect…";
         _serviceState.Text = !service.Installed
             ? "Not installed on this computer."
@@ -745,7 +745,7 @@ internal sealed class MainForm : Form
             return;
         }
         var forgetKey = File.Exists(_paths.AgentKey) && MessageBox.Show(this,
-            "Also delete the saved upload key from this computer?\n\nRevoke it in DineroBook too: Register import → Automatic uploads.",
+            "Also delete the saved upload key from this computer?\n\nRevoke it in DineroBook too: Account → Devices → Register computers.",
             Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
         await Busy(async () =>
         {

@@ -1,5 +1,5 @@
-"""Developer — response schemas (every route is a GET; no bodies)."""
-from pydantic import BaseModel
+"""Developer — request and response schemas."""
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DevFileRow(BaseModel):
@@ -48,3 +48,44 @@ class DevFileDetailResponse(BaseModel):
     encoding: str
     truncated: bool
     line_count: int
+
+
+# ── Deleting files by date range ───────────────────────────
+
+
+class DevDeletePreviewResponse(BaseModel):
+    """What a delete would remove, and the days it may not touch."""
+
+    # True when this login may delete (a superadmin signed in as the
+    # store; a staff login's Developer tab is read only).
+    can_delete: bool
+    # The store's open day: it and every later day cannot be picked.
+    open_day: str
+    # Business days before the open day with register files that are not
+    # booked yet: they cannot be picked either.
+    unbooked_dates: list[str]
+    # The range asked about ("" when none was), what it holds by kind,
+    # and its locked days (the open day stands for every later day).
+    start: str
+    end: str
+    journal: int
+    reports: int
+    failed: int
+    total: int
+    blocked_dates: list[str]
+
+
+class DevDeleteFilesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start: str = Field(..., min_length=10, max_length=10)  # YYYY-MM-DD
+    end: str = Field(..., min_length=10, max_length=10)
+
+
+class DevDeleteFilesResponse(BaseModel):
+    start: str
+    end: str
+    deleted: int
+    journal: int
+    reports: int
+    failed: int

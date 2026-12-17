@@ -107,7 +107,8 @@ is in the file named after the arrow.
    each person seeing only what they may open. A store's work is grouped by business: MSB and
    Retail.
    The Developer group shows only while a superadmin impersonates
-   the store (read-only tools; the server refuses everyone else).
+   the store (read-only tools plus one audited "Delete files" of
+   booked days; the server refuses everyone else).
    A separate app (check cashing) has its own table (`CHECK_NAV`)
    behind the top-bar "Back office | Check cashing" switch (plus one
    link in MSB); it is a desk program: every page a `DeskPage` (full

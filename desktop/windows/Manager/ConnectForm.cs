@@ -5,7 +5,7 @@ namespace DineroBook.Manager;
 
 /// <summary>
 /// "Connect": one box for the connect code. Someone makes the code on
-/// DineroBook (Register import → Automatic uploads → Connect a computer);
+/// DineroBook (Account → Devices → Connect a computer);
 /// here it is scanned with the barcode scanner, which types it and presses
 /// Enter, or typed by hand. Nobody types a name or a password (owner,
 /// 2026-11-19). Only the store's agent key is kept.
@@ -57,7 +57,7 @@ internal sealed class ConnectForm : Form
         {
             AutoSize = true,
             MaximumSize = new Size(420, 0),
-            Text = $"On DineroBook ({api.Host}), open Register import → Automatic uploads and choose " +
+            Text = $"On DineroBook ({api.Host}), open Account → Devices and choose " +
                    "Connect a computer. Scan the barcode it shows, or type the code here.",
         });
         col.Controls.Add(new Label { AutoSize = true, Text = "Connect code", Margin = new Padding(0, 14, 0, 0) });

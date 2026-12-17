@@ -655,11 +655,6 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
 - [ ] Only business-day reports (`PrimaryReportPeriod` 2,
       `DAY_REPORT_PERIOD`) are summarised; confirm what other
       periods a site sends before using them.
-- [ ] The manual upload (`load_pjr_payload`, ZIP of a folder) still
-      reports movement files as "not a POSJournal" parse errors
-      instead of storing them; `with_staged_events` re-parses staged
-      movement files and skips them (harmless, wasted work) — filter
-      on `IS_JOURNAL` there.
 - [ ] Existing installs keep `pattern = PJR*.xml` in their
       `agent.ini`; each store's agent needs that line replaced (see
       `agent/README.md` → "Upgrading an older install").

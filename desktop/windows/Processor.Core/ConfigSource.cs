@@ -105,7 +105,7 @@ public sealed class FileConfigSource(DataPaths paths) : IConfigSource
         if (key is null)
         {
             return new EngineConfig(settings, apiBase, null, ProcessorState.NotSignedIn,
-                "Not connected yet. Open DineroBook Manager and choose Connect, with a connect code from DineroBook (Register import → Automatic uploads).");
+                "Not connected yet. Open DineroBook Manager and choose Connect, with a connect code from DineroBook (Account → Devices → Connect a computer).");
         }
         return new EngineConfig(settings, apiBase, key, "", settingsProblem);
     }

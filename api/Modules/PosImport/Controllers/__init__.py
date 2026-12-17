@@ -2,29 +2,24 @@
 
 Mounts at `/api/v2/posimport/*`:
 
-  POST /naxml/preview   parse an upload (one PJR XML or a ZIP of
-                        many), return per-(day, register)
-                        aggregates + mapping status. In-memory
-                        only — nothing is persisted.
-  GET  /mapping         the store's merchandise-code → department
-                        mappings.
-  PUT  /mapping         upsert mappings (admin).
-  POST /naxml/commit    re-parse the upload server-side and book
-                        ONE business day into DayClose
-                        (source="gilbarco"). Blocks with 422
-                        while any code in the data is unmapped.
-  GET  /movement        the register's movement reports for one
-                        business day (G-7), read-only.
+  GET  /agent-keys      the store's connected computers (their keys).
+  POST /agent-keys/{id}/revoke
+                        stop one computer uploading.
   POST /agent-pairing   a one-time connect code for DineroBook
                         Manager on a store PC (10 minutes, one use).
+                        The SPA shows both on Account → Devices.
   POST /agent/pair      PUBLIC, rate limited: DineroBook Manager
                         trades a connect code for the store's agent
                         key, so nobody at the store types a password.
+  POST /agent/upload    one register file per call (own key): staged,
+                        and a business day books itself once the
+                        register's day rolls (``agent.py``).
 
-Imports write day-close data, so every route requires
-day_close.update (admin) — the same surface that owns the
-Department catalog. Every mutation records an operator-audit row
-(invariant #7).
+Then the price book seed, item movement, transactions, item lines and
+cashier names, each with its own permission. There is no manual
+upload any more (owner, 2026-12-16: the Register import page went);
+every file arrives through DineroBook Manager. Every mutation records
+an operator-audit row (invariant #7).
 """
 from datetime import datetime
 from typing import Any
@@ -55,24 +50,8 @@ from api.Modules.PosImport.Requests import (
     AgentPairResponse,
     AgentUploadRequest,
     AgentUploadResponse,
-    FuelGradeRow,
-    ImportDepartmentRow,
-    ImportRegisterRow,
     ItemMovementResponse,
     ItemMovementRow,
-    MappingListResponse,
-    MappingRow,
-    MappingWriteRequest,
-    MovementDayResponse,
-    MovementDepartmentRow,
-    MovementFileRow,
-    MovementFuelRow,
-    MovementMiscRow,
-    MovementTaxRow,
-    NaxmlCommitRequest,
-    NaxmlCommitResponse,
-    NaxmlPreviewResponse,
-    NaxmlUploadRequest,
     PosCashierListResponse,
     PosCashierRow,
     PosCashierWriteRequest,
@@ -83,12 +62,8 @@ from api.Modules.PosImport.Requests import (
     PriceBookHarvestResponse,
     PriceBookHarvestRow,
     PriceBookSeedResponse,
-    StagedCommitRequest,
-    StagedDayRow,
-    StagedDaysResponse,
 )
 from api.Modules.PosImport.Services.movement import MOVEMENT_KIND
-from api.Modules.PosImport.Services.movement_ingest import movement_day
 from api.Modules.PosImport.Services.pairing import (
     PAIRING_TTL,
     issue_pairing_code,
@@ -105,25 +80,14 @@ from api.Modules.PosImport.Services.transactions import (
     transaction_detail,
 )
 from api.Modules.PosImport.Services import (
-    LoadedPayload,
     PosImportError,
     agent_store_block,
-    aggregate_events,
     authenticate_agent,
-    commit_business_day,
     harvest_price_book,
     list_agent_keys,
-    list_mappings,
-    load_pjr_payload,
-    mapping_status,
-    register_label_for,
     revoke_agent_key,
     seed_price_book,
-    set_mappings,
     stage_journal_file,
-    staged_days,
-    staged_events_for_day,
-    with_staged_events,
 )
 
 router = APIRouter(prefix="/posimport", tags=["posimport"])
@@ -132,164 +96,6 @@ router = APIRouter(prefix="/posimport", tags=["posimport"])
 def _decode_payload(content_base64: str) -> bytes:
     return decode_base64(
         content_base64, detail="content_base64 is not valid base64.",
-    )
-
-
-def _load_or_422(data: bytes) -> LoadedPayload:
-    try:
-        return load_pjr_payload(data)
-    except PosImportError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
-
-
-@router.post("/naxml/preview", response_model=NaxmlPreviewResponse)
-def preview_naxml_route(
-    body: NaxmlUploadRequest,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> NaxmlPreviewResponse:
-    sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
-    loaded = _load_or_422(_decode_payload(body.content_base64))
-    days = aggregate_events(loaded.events)
-    mapped, unmapped = mapping_status(db, sid, days)
-    dept_names = {
-        m.department_id: (m.department.name or "")
-        for m in list_mappings(db, sid)
-    }
-    registers = [
-        ImportRegisterRow(
-            business_date=a.business_date.isoformat(),
-            register_label=register_label_for(a.register_id),
-            net_sales=a.net_sales_cents / 100.0,
-            sales_tax=a.tax_cents / 100.0,
-            refunds=a.refunds_cents / 100.0,
-            cash_total=a.cash_cents / 100.0,
-            card_total=a.card_cents / 100.0,
-            other_total=a.other_tender_cents / 100.0,
-            sale_count=a.sale_count,
-            refund_count=a.refund_count,
-            opening_cash=(
-                None if a.opening_cash_cents is None
-                else a.opening_cash_cents / 100.0
-            ),
-            departments=[
-                ImportDepartmentRow(
-                    merchandise_code=code,
-                    amount=cents / 100.0,
-                    department_id=mapped.get(code),
-                    department_name=dept_names.get(mapped.get(code, -1), ""),
-                )
-                for code, cents in sorted(a.departments.items())
-            ],
-            fuel=[
-                FuelGradeRow(
-                    grade_id=g.grade_id,
-                    description=g.description,
-                    gallons=round(g.gallons, 3),
-                    amount=g.amount_cents / 100.0,
-                )
-                for g in sorted(a.fuel.values(), key=lambda g: g.grade_id)
-            ],
-        )
-        for a in days
-    ]
-    return NaxmlPreviewResponse(
-        file_count=loaded.file_count,
-        event_count=len(loaded.events),
-        parse_errors=loaded.parse_errors[:50],
-        business_dates=sorted({
-            a.business_date.isoformat() for a in days
-        }),
-        registers=registers,
-        unmapped_codes=unmapped,
-    )
-
-
-@router.get("/mapping", response_model=MappingListResponse)
-def list_mapping_route(
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> MappingListResponse:
-    sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
-    return MappingListResponse(mappings=[
-        MappingRow(
-            merchandise_code=m.merchandise_code,
-            department_id=int(m.department_id),
-            department_name=m.department.name or "",
-        )
-        for m in list_mappings(db, sid)
-    ])
-
-
-@router.put("/mapping", response_model=MappingListResponse)
-def set_mapping_route(
-    body: MappingWriteRequest,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> MappingListResponse:
-    sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
-    mappings = {
-        row.merchandise_code.strip(): row.department_id
-        for row in body.mappings
-    }
-    try:
-        rows = set_mappings(db, sid, mappings)
-    except PosImportError:
-        raise HTTPException(status_code=404, detail="Department not found")
-    audit_operator(
-        db, claims, action="set_pos_merchandise_mapping",
-        target_type="pos_merchandise_map", target_id=str(sid),
-        summary=f"{len(mappings)} code mapping(s) set",
-    )
-    db.commit()
-    return MappingListResponse(mappings=[
-        MappingRow(
-            merchandise_code=m.merchandise_code,
-            department_id=int(m.department_id),
-            department_name=m.department.name or "",
-        )
-        for m in rows
-    ])
-
-
-@router.post("/naxml/commit", response_model=NaxmlCommitResponse)
-def commit_naxml_route(
-    body: NaxmlCommitRequest,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> NaxmlCommitResponse:
-    sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
-    day = parse_iso_day(body.day, field="day")
-    loaded = _load_or_422(_decode_payload(body.content_base64))
-    try:
-        # Keep the day's staged agent files the upload doesn't
-        # repeat — the commit rebuilds transactions / hourly / item
-        # movement from these events, replacing what was stored.
-        result = commit_business_day(
-            db, sid, day,
-            events=with_staged_events(db, sid, day, loaded),
-            created_by=int(claims["sub"]),
-        )
-    except PosImportError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
-    audit_operator(
-        db, claims, action="commit_pos_import",
-        target_type="register_close", target_id=day.isoformat(),
-        summary=(
-            f"Gilbarco import {day.isoformat()}: "
-            f"{result.closes_written} register close(s) "
-            f"({', '.join(result.registers)})"
-        ),
-    )
-    db.commit()
-    return NaxmlCommitResponse(
-        day=result.day.isoformat(),
-        closes_written=result.closes_written,
-        registers=result.registers,
     )
 
 
@@ -402,7 +208,7 @@ def agent_pair_route(
             detail=(
                 "This connect code does not work: it was mistyped, "
                 "already used, or is older than 10 minutes. Make a new "
-                "one in DineroBook: Register import → Automatic uploads."
+                "one in DineroBook: Account → Devices → Connect a computer."
             ),
         )
     store_id = int(paired.pairing.store_id)
@@ -504,103 +310,6 @@ def agent_upload_route(
     )
 
 
-@router.get("/staged", response_model=StagedDaysResponse)
-def staged_days_route(
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> StagedDaysResponse:
-    sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
-    return StagedDaysResponse(days=[
-        StagedDayRow(
-            business_date=d.business_date.isoformat(),
-            file_count=d.file_count,
-            error_count=d.error_count,
-            committed=d.committed,
-            report_count=d.report_count,
-        )
-        for d in staged_days(db, sid)
-    ])
-
-
-@router.get("/movement", response_model=MovementDayResponse)
-def movement_day_route(
-    day: str = FQuery(..., description="YYYY-MM-DD business day"),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> MovementDayResponse:
-    """The register's own movement reports for one business day
-    (G-7), read-only: fuel by grade, departments, tax levels and the
-    miscellaneous summary, plus the files received. Nothing here is
-    booked anywhere. Same permission as the staged-days list it sits
-    beside."""
-    sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
-    summary = movement_day(db, sid, parse_iso_day(day, field="day"))
-    return MovementDayResponse(
-        day=summary.day.isoformat(),
-        files=[
-            MovementFileRow(
-                family=f.family,
-                filename=f.filename,
-                received_at=(
-                    f.received_at.isoformat() if f.received_at else None
-                ),
-                parse_error=f.parse_error,
-            )
-            for f in summary.files
-        ],
-        fuel=[
-            MovementFuelRow(
-                grade_id=g.grade_id,
-                gallons=g.sales_volume,
-                amount=g.sales_amount_cents / 100.0,
-                meter_gallons=g.meter_volume,
-                meter_amount=g.meter_amount_cents / 100.0,
-                positions=g.positions,
-            )
-            for g in summary.fuel
-        ],
-        departments=[
-            MovementDepartmentRow(
-                merchandise_code=d["merchandise_code"],
-                description=d["description"],
-                quantity=round(d["sales_quantity"], 3),
-                amount=d["sales_amount_cents"] / 100.0,
-                refunds=d["refund_amount_cents"] / 100.0,
-                transactions=d["transaction_count"],
-            )
-            for d in summary.departments
-        ],
-        tax_levels=[
-            MovementTaxRow(
-                tax_level_id=t["tax_level_id"],
-                taxable_sales=t["taxable_sales_amount_cents"] / 100.0,
-                tax_collected=t["tax_collected_amount_cents"] / 100.0,
-                tax_exempt_sales=t["tax_exempt_sales_amount_cents"] / 100.0,
-                tax_forgiven_sales=t["tax_forgiven_sales_cents"] / 100.0,
-            )
-            for t in summary.tax_levels
-        ],
-        misc=[
-            MovementMiscRow(
-                code=m["summary_code"],
-                sub_code=m["summary_sub_code"],
-                modifier=m["summary_sub_code_modifier"],
-                tender_code=m["tender_code"],
-                tender_sub_code=m["tender_sub_code"],
-                amount=m["summary_amount_cents"] / 100.0,
-                count=m["summary_count"],
-                role=m["role"],
-            )
-            for m in summary.misc
-        ],
-        item_rows=summary.item_rows,
-        item_quantity=summary.item_quantity,
-        item_amount=summary.item_amount_cents / 100.0,
-    )
-
-
 # ── Price-book warm start (P2-3) ───────────────────────────
 
 
@@ -659,39 +368,6 @@ def pricebook_commit_route(
     return PriceBookSeedResponse(
         created=result.created,
         skipped_existing=result.skipped_existing,
-    )
-
-
-@router.post("/staged/commit", response_model=NaxmlCommitResponse)
-def commit_staged_route(
-    body: StagedCommitRequest,
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> NaxmlCommitResponse:
-    sid = resolve_store_scope(claims)
-    require_permission(claims, "day_close", "update")
-    day = parse_iso_day(body.day, field="day")
-    events = staged_events_for_day(db, sid, day)
-    try:
-        result = commit_business_day(
-            db, sid, day, events=events,
-            created_by=int(claims["sub"]),
-        )
-    except PosImportError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
-    audit_operator(
-        db, claims, action="commit_pos_import",
-        target_type="register_close", target_id=day.isoformat(),
-        summary=(
-            f"Gilbarco staged import {day.isoformat()}: "
-            f"{result.closes_written} register close(s)"
-        ),
-    )
-    db.commit()
-    return NaxmlCommitResponse(
-        day=result.day.isoformat(),
-        closes_written=result.closes_written,
-        registers=result.registers,
     )
 
 

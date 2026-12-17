@@ -68,8 +68,8 @@ class PosAgentCredential(Base):
 class PosAgentPairing(Base):
     """A one-time connect code for DineroBook Manager on a store PC
     (owner, 2026-11-19: nobody at the store types a name or a
-    password). Someone with ``day_close.update`` makes it on the
-    Register import page; the Manager sends it once and gets the
+    password). Someone with ``register_connection.update`` makes it on
+    Account → Devices; the Manager sends it once and gets the
     store's agent key back. Stored as sha256 only, good for
     ``PAIRING_TTL`` and one use; ``credential_id`` is the key it
     became. ``created_by`` / ``created_by_name`` say who made it (the

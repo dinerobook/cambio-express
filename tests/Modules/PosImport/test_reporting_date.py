@@ -24,7 +24,9 @@ from tests.Modules.PosImport.test_agent import (
     _admin, _agent_upload, _issue_key,
 )
 from tests.Modules.PosImport.test_hourly import _buckets, _passport
-from tests.Modules.PosImport.test_ingest import _map_codes, _mk_department
+from tests.Modules.PosImport.test_ingest import (
+    _book, _map_codes, _mk_department,
+)
 from tests._app import db, db_session
 
 
@@ -75,12 +77,10 @@ def _items(client, h, day):
     return body["total"]
 
 
-def _commit(client, h, day):
-    resp = client.post(
-        "/api/v2/posimport/staged/commit", headers=h, json={"day": day},
-    )
-    assert resp.status_code == 200, resp.text
-    return resp.json()
+def _commit(store_id, day):
+    """Book business day ``day`` from its staged files, the path the
+    day roll takes (``commit_business_day``)."""
+    return _book(store_id, day)
 
 
 # ── The rules, on their own ─────────────────────────────────
@@ -248,7 +248,7 @@ def test_skipped_close_splits_one_business_date(client, test_store_id):
     _agent_upload(client, key, "PJR-b.xml", _sale_at(
         "2025-06-01 10:00:00", "2025-05-31", amount="5.00",
     ))
-    _commit(client, h, "2025-05-31")
+    _commit(test_store_id, "2025-05-31")
     assert _closes(client, h, "2025-05-31") == [2.99]
     assert _closes(client, h, "2025-06-01") == [5.0]
     assert [r["reporting_date"] for r in _transactions(client, h, "2025-06-01")] == [
@@ -275,11 +275,11 @@ def test_early_close_puts_two_business_dates_on_one_date(
     _agent_upload(client, key, "PJR-b.xml", _sale_at(
         "2026-01-24 20:00:00", "2026-01-24", amount="5.00",
     ))
-    _commit(client, h, "2026-01-23")
-    _commit(client, h, "2026-01-24")
+    _commit(test_store_id, "2026-01-23")
+    _commit(test_store_id, "2026-01-24")
     assert _closes(client, h, "2026-01-24") == [7.99]
     assert _closes(client, h, "2026-01-23") == []
-    _commit(client, h, "2026-01-23")
+    _commit(test_store_id, "2026-01-23")
     assert _closes(client, h, "2026-01-24") == [7.99]
     assert len(_transactions(client, h, "2026-01-24")) == 2
 
@@ -287,14 +287,17 @@ def test_early_close_puts_two_business_dates_on_one_date(
 def test_old_days_move_to_their_date_one_per_upload(client, test_store_id):
     """A day booked before reporting dates existed carries its
     BusinessDate. The next agent upload re-books it onto its date."""
-    from api.Modules.PosImport.Models import PosTransaction
+    from datetime import timedelta
+
+    from api.Core.Clock import utc_now
+    from api.Modules.PosImport.Models import PosJournalFile, PosTransaction
     from api.Modules.PosImport.Services import stage_journal_file
 
     h, key = _setup(client, test_store_id)
     _agent_upload(client, key, "PJR-a.xml", _sale_at(
         "2025-12-05 20:00:00", "2025-12-05",
     ))
-    _commit(client, h, "2025-12-05")
+    _commit(test_store_id, "2025-12-05")
     assert _closes(client, h, "2025-12-05") == [2.99]
     with db_session():
         # As the migration leaves an old day: not dated by its period.
@@ -308,6 +311,11 @@ def test_old_days_move_to_their_date_one_per_upload(client, test_store_id):
                 "2025-12-05", "2025-12-05 19:00:00", "2025-12-06 19:00:00",
             ).encode(),
         )
+        # An old day's files are old: a day whose file arrived in the
+        # last seconds waits (``LATE_FILE_QUIET``).
+        db.session.query(PosJournalFile).filter_by(
+            store_id=test_store_id,
+        ).update({PosJournalFile.received_at: utc_now() - timedelta(minutes=5)})
         db.session.commit()
     assert _closes(client, h, "2025-12-05") == [2.99]
 
@@ -335,7 +343,7 @@ def test_daily_book_reads_the_same_date(client, test_store_id):
     _agent_upload(client, key, "PJR-a.xml", _sale_at(
         "2025-12-05 23:55:00", "2025-12-05",
     ))
-    _commit(client, h, "2025-12-05")
+    _commit(test_store_id, "2025-12-05")
     with db_session():
         book_dates = {
             r.book_date for r in db.session.query(PosMerchandiseCodeMovement)

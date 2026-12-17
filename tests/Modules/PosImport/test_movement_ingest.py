@@ -39,7 +39,9 @@ from tests.Modules.PosImport.movement_fixtures import (
 from tests.Modules.PosImport.test_agent import (
     _admin, _agent_upload, _issue_key,
 )
-from tests.Modules.PosImport.test_ingest import _map_codes, _mk_department
+from tests.Modules.PosImport.test_ingest import (
+    _book, _map_codes, _mk_department,
+)
 from tests.Modules.PosImport.test_naxml import _sale
 
 
@@ -193,23 +195,6 @@ def test_journal_files_still_route_to_the_journal_parser(
     assert _staged("PJR2.xml").event_kind == ""
 
 
-def test_staged_days_count_journal_files_and_reports_apart(
-    client, test_store_id, agent_key,
-):
-    h = _admin(client, test_store_id)
-    _agent_upload(client, agent_key, "PJR1.xml", _sale(business_date="2025-12-05"))
-    for family, build in ALL_FAMILIES.items():
-        _agent_upload(client, agent_key, f"{family}1.xml", build())
-    _agent_upload(client, agent_key, "MCM-bad.xml", mcm().replace(
-        "<SalesAmount>8.46</SalesAmount>", "<SalesAmount>x</SalesAmount>",
-    ))
-    days = client.get("/api/v2/posimport/staged", headers=h).json()["days"]
-    assert days == [{
-        "business_date": "2025-12-05", "file_count": 1, "error_count": 0,
-        "committed": False, "report_count": 7,
-    }]
-
-
 def test_reports_never_trigger_or_block_auto_commit(
     client, test_store_id, agent_key,
 ):
@@ -246,12 +231,7 @@ def test_commit_reads_only_journal_files(client, test_store_id, agent_key):
     _agent_upload(client, agent_key, "PJR-c.xml", _sale(business_date="2025-12-05"))
     for family, build in ALL_FAMILIES.items():
         _agent_upload(client, agent_key, f"{family}-c.xml", build())
-    resp = client.post(
-        "/api/v2/posimport/staged/commit", headers=h,
-        json={"day": "2025-12-05"},
-    )
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["closes_written"] == 1
+    assert _book(test_store_id, "2025-12-05").closes_written == 1
     # Shown on 6 Dec, the majority date of its 5 Dec 23:59 → 6 Dec
     # 23:59 period.
     day = client.get("/api/v2/dayclose/day/2025-12-06", headers=h).json()

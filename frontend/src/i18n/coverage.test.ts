@@ -95,6 +95,7 @@ export const COVERED_FILES = [
   "routes/SettingsMoneyServices.tsx",
   "routes/AccountNotifications.tsx",
   "routes/AccountSessions.tsx",
+  "components/RegisterComputers.tsx",
   "routes/AccountActivity.tsx",
   "routes/Departments.tsx",
   "components/AuditFilterFields.tsx",
@@ -177,13 +178,13 @@ export const COVERED_FILES = [
   "routes/TransactionItems.tsx",
   // Developer tab (a superadmin signed in as the store)
   "routes/DeveloperFiles.tsx",
+  "components/DeleteFilesDialog.tsx",
   "routes/DeveloperFile.tsx",
   "api/developer.ts",
   "routes/ItemMovement.tsx",
   // Back office
   "routes/PurchaseInvoices.tsx",
   "routes/PurchaseInvoiceForm.tsx",
-  "routes/PosImport.tsx",
   "components/DepartmentsManager.tsx",
   "components/DepartmentImportModal.tsx",
   "components/DepartmentTypeOptions.tsx",

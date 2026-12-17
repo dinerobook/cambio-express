@@ -10547,6 +10547,132 @@
         "title": "DepartmentWriteRequest",
         "type": "object"
       },
+      "DevDeleteFilesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "DevDeleteFilesRequest",
+        "type": "object"
+      },
+      "DevDeleteFilesResponse": {
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "integer"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "journal": {
+            "title": "Journal",
+            "type": "integer"
+          },
+          "reports": {
+            "title": "Reports",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "deleted",
+          "journal",
+          "reports",
+          "failed"
+        ],
+        "title": "DevDeleteFilesResponse",
+        "type": "object"
+      },
+      "DevDeletePreviewResponse": {
+        "description": "What a delete would remove, and the days it may not touch.",
+        "properties": {
+          "blocked_dates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blocked Dates",
+            "type": "array"
+          },
+          "can_delete": {
+            "title": "Can Delete",
+            "type": "boolean"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "journal": {
+            "title": "Journal",
+            "type": "integer"
+          },
+          "open_day": {
+            "title": "Open Day",
+            "type": "string"
+          },
+          "reports": {
+            "title": "Reports",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unbooked_dates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unbooked Dates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "can_delete",
+          "open_day",
+          "unbooked_dates",
+          "start",
+          "end",
+          "journal",
+          "reports",
+          "failed",
+          "total",
+          "blocked_dates"
+        ],
+        "title": "DevDeletePreviewResponse",
+        "type": "object"
+      },
       "DevFileDetailResponse": {
         "properties": {
           "encoding": {
@@ -12583,35 +12709,6 @@
         "title": "FuelGradeCreateRequest",
         "type": "object"
       },
-      "FuelGradeRow": {
-        "additionalProperties": false,
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "number"
-          },
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "gallons": {
-            "title": "Gallons",
-            "type": "number"
-          },
-          "grade_id": {
-            "title": "Grade Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "grade_id",
-          "description",
-          "gallons",
-          "amount"
-        ],
-        "title": "FuelGradeRow",
-        "type": "object"
-      },
       "FuelGradeUpdateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -13646,42 +13743,6 @@
         "title": "ImpersonationInfo",
         "type": "object"
       },
-      "ImportDepartmentRow": {
-        "additionalProperties": false,
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "number"
-          },
-          "department_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Department Id"
-          },
-          "department_name": {
-            "title": "Department Name",
-            "type": "string"
-          },
-          "merchandise_code": {
-            "title": "Merchandise Code",
-            "type": "string"
-          }
-        },
-        "required": [
-          "merchandise_code",
-          "amount",
-          "department_id",
-          "department_name"
-        ],
-        "title": "ImportDepartmentRow",
-        "type": "object"
-      },
       "ImportIssueExample": {
         "additionalProperties": false,
         "properties": {
@@ -13726,93 +13787,6 @@
           "examples"
         ],
         "title": "ImportIssueRow",
-        "type": "object"
-      },
-      "ImportRegisterRow": {
-        "additionalProperties": false,
-        "properties": {
-          "business_date": {
-            "title": "Business Date",
-            "type": "string"
-          },
-          "card_total": {
-            "title": "Card Total",
-            "type": "number"
-          },
-          "cash_total": {
-            "title": "Cash Total",
-            "type": "number"
-          },
-          "departments": {
-            "items": {
-              "$ref": "#/components/schemas/ImportDepartmentRow"
-            },
-            "title": "Departments",
-            "type": "array"
-          },
-          "fuel": {
-            "items": {
-              "$ref": "#/components/schemas/FuelGradeRow"
-            },
-            "title": "Fuel",
-            "type": "array"
-          },
-          "net_sales": {
-            "title": "Net Sales",
-            "type": "number"
-          },
-          "opening_cash": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opening Cash"
-          },
-          "other_total": {
-            "title": "Other Total",
-            "type": "number"
-          },
-          "refund_count": {
-            "title": "Refund Count",
-            "type": "integer"
-          },
-          "refunds": {
-            "title": "Refunds",
-            "type": "number"
-          },
-          "register_label": {
-            "title": "Register Label",
-            "type": "string"
-          },
-          "sale_count": {
-            "title": "Sale Count",
-            "type": "integer"
-          },
-          "sales_tax": {
-            "title": "Sales Tax",
-            "type": "number"
-          }
-        },
-        "required": [
-          "business_date",
-          "register_label",
-          "net_sales",
-          "sales_tax",
-          "refunds",
-          "cash_total",
-          "card_total",
-          "other_total",
-          "sale_count",
-          "refund_count",
-          "opening_cash",
-          "departments",
-          "fuel"
-        ],
-        "title": "ImportRegisterRow",
         "type": "object"
       },
       "IntermexCommitRequest": {
@@ -16525,87 +16499,6 @@
         "title": "MaintenanceState",
         "type": "object"
       },
-      "MappingListResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "mappings": {
-            "items": {
-              "$ref": "#/components/schemas/MappingRow"
-            },
-            "title": "Mappings",
-            "type": "array"
-          }
-        },
-        "required": [
-          "mappings"
-        ],
-        "title": "MappingListResponse",
-        "type": "object"
-      },
-      "MappingRow": {
-        "additionalProperties": false,
-        "properties": {
-          "department_id": {
-            "title": "Department Id",
-            "type": "integer"
-          },
-          "department_name": {
-            "title": "Department Name",
-            "type": "string"
-          },
-          "merchandise_code": {
-            "title": "Merchandise Code",
-            "type": "string"
-          }
-        },
-        "required": [
-          "merchandise_code",
-          "department_id",
-          "department_name"
-        ],
-        "title": "MappingRow",
-        "type": "object"
-      },
-      "MappingWriteRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "mappings": {
-            "items": {
-              "$ref": "#/components/schemas/MappingWriteRow"
-            },
-            "maxItems": 500,
-            "title": "Mappings",
-            "type": "array"
-          }
-        },
-        "required": [
-          "mappings"
-        ],
-        "title": "MappingWriteRequest",
-        "type": "object"
-      },
-      "MappingWriteRow": {
-        "additionalProperties": false,
-        "properties": {
-          "department_id": {
-            "minimum": 1.0,
-            "title": "Department Id",
-            "type": "integer"
-          },
-          "merchandise_code": {
-            "maxLength": 20,
-            "minLength": 1,
-            "title": "Merchandise Code",
-            "type": "string"
-          }
-        },
-        "required": [
-          "merchandise_code",
-          "department_id"
-        ],
-        "title": "MappingWriteRow",
-        "type": "object"
-      },
       "MatchCandidateRow": {
         "additionalProperties": false,
         "description": "One answer to \"which entry is this bank row\": one entry, or\nseveral same-day entries of one kind that add up to it.",
@@ -18143,279 +18036,6 @@
         "title": "MonthsLoggedResponse",
         "type": "object"
       },
-      "MovementDayResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "day": {
-            "title": "Day",
-            "type": "string"
-          },
-          "departments": {
-            "items": {
-              "$ref": "#/components/schemas/MovementDepartmentRow"
-            },
-            "title": "Departments",
-            "type": "array"
-          },
-          "files": {
-            "items": {
-              "$ref": "#/components/schemas/MovementFileRow"
-            },
-            "title": "Files",
-            "type": "array"
-          },
-          "fuel": {
-            "items": {
-              "$ref": "#/components/schemas/MovementFuelRow"
-            },
-            "title": "Fuel",
-            "type": "array"
-          },
-          "item_amount": {
-            "title": "Item Amount",
-            "type": "number"
-          },
-          "item_quantity": {
-            "title": "Item Quantity",
-            "type": "number"
-          },
-          "item_rows": {
-            "title": "Item Rows",
-            "type": "integer"
-          },
-          "misc": {
-            "items": {
-              "$ref": "#/components/schemas/MovementMiscRow"
-            },
-            "title": "Misc",
-            "type": "array"
-          },
-          "tax_levels": {
-            "items": {
-              "$ref": "#/components/schemas/MovementTaxRow"
-            },
-            "title": "Tax Levels",
-            "type": "array"
-          }
-        },
-        "required": [
-          "day",
-          "files",
-          "fuel",
-          "departments",
-          "tax_levels",
-          "misc",
-          "item_rows",
-          "item_quantity",
-          "item_amount"
-        ],
-        "title": "MovementDayResponse",
-        "type": "object"
-      },
-      "MovementDepartmentRow": {
-        "additionalProperties": false,
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "number"
-          },
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "merchandise_code": {
-            "title": "Merchandise Code",
-            "type": "string"
-          },
-          "quantity": {
-            "title": "Quantity",
-            "type": "number"
-          },
-          "refunds": {
-            "title": "Refunds",
-            "type": "number"
-          },
-          "transactions": {
-            "title": "Transactions",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "merchandise_code",
-          "description",
-          "quantity",
-          "amount",
-          "refunds",
-          "transactions"
-        ],
-        "title": "MovementDepartmentRow",
-        "type": "object"
-      },
-      "MovementFileRow": {
-        "additionalProperties": false,
-        "properties": {
-          "family": {
-            "title": "Family",
-            "type": "string"
-          },
-          "filename": {
-            "title": "Filename",
-            "type": "string"
-          },
-          "parse_error": {
-            "title": "Parse Error",
-            "type": "string"
-          },
-          "received_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Received At"
-          }
-        },
-        "required": [
-          "family",
-          "filename",
-          "received_at",
-          "parse_error"
-        ],
-        "title": "MovementFileRow",
-        "type": "object"
-      },
-      "MovementFuelRow": {
-        "additionalProperties": false,
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "number"
-          },
-          "gallons": {
-            "title": "Gallons",
-            "type": "number"
-          },
-          "grade_id": {
-            "title": "Grade Id",
-            "type": "string"
-          },
-          "meter_amount": {
-            "title": "Meter Amount",
-            "type": "number"
-          },
-          "meter_gallons": {
-            "title": "Meter Gallons",
-            "type": "number"
-          },
-          "positions": {
-            "title": "Positions",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "grade_id",
-          "gallons",
-          "amount",
-          "meter_gallons",
-          "meter_amount",
-          "positions"
-        ],
-        "title": "MovementFuelRow",
-        "type": "object"
-      },
-      "MovementMiscRow": {
-        "additionalProperties": false,
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "number"
-          },
-          "code": {
-            "title": "Code",
-            "type": "string"
-          },
-          "count": {
-            "title": "Count",
-            "type": "number"
-          },
-          "modifier": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Modifier"
-          },
-          "role": {
-            "title": "Role",
-            "type": "string"
-          },
-          "sub_code": {
-            "title": "Sub Code",
-            "type": "string"
-          },
-          "tender_code": {
-            "title": "Tender Code",
-            "type": "string"
-          },
-          "tender_sub_code": {
-            "title": "Tender Sub Code",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "sub_code",
-          "modifier",
-          "tender_code",
-          "tender_sub_code",
-          "amount",
-          "count",
-          "role"
-        ],
-        "title": "MovementMiscRow",
-        "type": "object"
-      },
-      "MovementTaxRow": {
-        "additionalProperties": false,
-        "properties": {
-          "tax_collected": {
-            "title": "Tax Collected",
-            "type": "number"
-          },
-          "tax_exempt_sales": {
-            "title": "Tax Exempt Sales",
-            "type": "number"
-          },
-          "tax_forgiven_sales": {
-            "title": "Tax Forgiven Sales",
-            "type": "number"
-          },
-          "tax_level_id": {
-            "title": "Tax Level Id",
-            "type": "string"
-          },
-          "taxable_sales": {
-            "title": "Taxable Sales",
-            "type": "number"
-          }
-        },
-        "required": [
-          "tax_level_id",
-          "taxable_sales",
-          "tax_collected",
-          "tax_exempt_sales",
-          "tax_forgiven_sales"
-        ],
-        "title": "MovementTaxRow",
-        "type": "object"
-      },
       "MsbBankAccountOption": {
         "additionalProperties": false,
         "description": "A connected bank account the MSB account can be picked from.",
@@ -18651,123 +18271,6 @@
           "stores"
         ],
         "title": "MyStoresResponse",
-        "type": "object"
-      },
-      "NaxmlCommitRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "content_base64": {
-            "maxLength": 357913944,
-            "minLength": 1,
-            "title": "Content Base64",
-            "type": "string"
-          },
-          "day": {
-            "maxLength": 10,
-            "minLength": 10,
-            "title": "Day",
-            "type": "string"
-          }
-        },
-        "required": [
-          "content_base64",
-          "day"
-        ],
-        "title": "NaxmlCommitRequest",
-        "type": "object"
-      },
-      "NaxmlCommitResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "closes_written": {
-            "title": "Closes Written",
-            "type": "integer"
-          },
-          "day": {
-            "title": "Day",
-            "type": "string"
-          },
-          "registers": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Registers",
-            "type": "array"
-          }
-        },
-        "required": [
-          "day",
-          "closes_written",
-          "registers"
-        ],
-        "title": "NaxmlCommitResponse",
-        "type": "object"
-      },
-      "NaxmlPreviewResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "business_dates": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Business Dates",
-            "type": "array"
-          },
-          "event_count": {
-            "title": "Event Count",
-            "type": "integer"
-          },
-          "file_count": {
-            "title": "File Count",
-            "type": "integer"
-          },
-          "parse_errors": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Parse Errors",
-            "type": "array"
-          },
-          "registers": {
-            "items": {
-              "$ref": "#/components/schemas/ImportRegisterRow"
-            },
-            "title": "Registers",
-            "type": "array"
-          },
-          "unmapped_codes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Unmapped Codes",
-            "type": "array"
-          }
-        },
-        "required": [
-          "file_count",
-          "event_count",
-          "parse_errors",
-          "business_dates",
-          "registers",
-          "unmapped_codes"
-        ],
-        "title": "NaxmlPreviewResponse",
-        "type": "object"
-      },
-      "NaxmlUploadRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "content_base64": {
-            "maxLength": 357913944,
-            "minLength": 1,
-            "title": "Content Base64",
-            "type": "string"
-          }
-        },
-        "required": [
-          "content_base64"
-        ],
-        "title": "NaxmlUploadRequest",
         "type": "object"
       },
       "NewVsReturningResponse": {
@@ -24703,73 +24206,6 @@
           }
         },
         "title": "StaffUpdateRequest",
-        "type": "object"
-      },
-      "StagedCommitRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "day": {
-            "maxLength": 10,
-            "minLength": 10,
-            "title": "Day",
-            "type": "string"
-          }
-        },
-        "required": [
-          "day"
-        ],
-        "title": "StagedCommitRequest",
-        "type": "object"
-      },
-      "StagedDayRow": {
-        "additionalProperties": false,
-        "properties": {
-          "business_date": {
-            "title": "Business Date",
-            "type": "string"
-          },
-          "committed": {
-            "title": "Committed",
-            "type": "boolean"
-          },
-          "error_count": {
-            "title": "Error Count",
-            "type": "integer"
-          },
-          "file_count": {
-            "title": "File Count",
-            "type": "integer"
-          },
-          "report_count": {
-            "title": "Report Count",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "business_date",
-          "file_count",
-          "error_count",
-          "committed",
-          "report_count"
-        ],
-        "title": "StagedDayRow",
-        "type": "object"
-      },
-      "StagedDaysResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "days": {
-            "items": {
-              "$ref": "#/components/schemas/StagedDayRow"
-            },
-            "title": "Days",
-            "type": "array"
-          }
-        },
-        "required": [
-          "days"
-        ],
-        "title": "StagedDaysResponse",
         "type": "object"
       },
       "StatusOkResponse": {
@@ -49385,6 +48821,174 @@
         ]
       }
     },
+    "/developer/files/delete": {
+      "post": {
+        "description": "Delete every staged file of the store whose business date (or,\nwith none, the day it was received) is in ``[start, end]`` \u2014 the\nrows and their XML, any kind. Booked data stays. 409 when the\nrange holds a day not booked yet or reaches the open day. Only a\nsuperadmin signed in as the store; audited in the platform log and\nthe store's.",
+        "operationId": "delete_files_route_developer_files_delete_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DevDeleteFilesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevDeleteFilesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Files Route",
+        "tags": [
+          "developer"
+        ]
+      }
+    },
+    "/developer/files/delete-preview": {
+      "get": {
+        "description": "Reads only. The days a delete may not touch (the open day and\nevery later one, and each business day not booked yet) and, for a\nrange, how many files it holds by kind and which of its days are\nlocked. ``can_delete`` says whether this login may delete.",
+        "operationId": "delete_preview_route_developer_files_delete_preview_get",
+        "parameters": [
+          {
+            "description": "YYYY-MM-DD",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "YYYY-MM-DD",
+              "maxLength": 10,
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "description": "YYYY-MM-DD",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "YYYY-MM-DD",
+              "maxLength": 10,
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevDeletePreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Preview Route",
+        "tags": [
+          "developer"
+        ]
+      }
+    },
     "/developer/files/{file_id}": {
       "get": {
         "description": "One file: what it is, why it did or did not import, and its\nXML as Passport wrote it (cut at 2 MB; the raw route has all).",
@@ -54020,371 +53624,6 @@
         ]
       }
     },
-    "/posimport/mapping": {
-      "get": {
-        "operationId": "list_mapping_route_posimport_mapping_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MappingListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Mapping Route",
-        "tags": [
-          "posimport"
-        ]
-      },
-      "put": {
-        "operationId": "set_mapping_route_posimport_mapping_put",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MappingWriteRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MappingListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Set Mapping Route",
-        "tags": [
-          "posimport"
-        ]
-      }
-    },
-    "/posimport/movement": {
-      "get": {
-        "description": "The register's own movement reports for one business day\n(G-7), read-only: fuel by grade, departments, tax levels and the\nmiscellaneous summary, plus the files received. Nothing here is\nbooked anywhere. Same permission as the staged-days list it sits\nbeside.",
-        "operationId": "movement_day_route_posimport_movement_get",
-        "parameters": [
-          {
-            "description": "YYYY-MM-DD business day",
-            "in": "query",
-            "name": "day",
-            "required": true,
-            "schema": {
-              "description": "YYYY-MM-DD business day",
-              "title": "Day",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MovementDayResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Movement Day Route",
-        "tags": [
-          "posimport"
-        ]
-      }
-    },
-    "/posimport/naxml/commit": {
-      "post": {
-        "operationId": "commit_naxml_route_posimport_naxml_commit_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NaxmlCommitRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NaxmlCommitResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Commit Naxml Route",
-        "tags": [
-          "posimport"
-        ]
-      }
-    },
-    "/posimport/naxml/preview": {
-      "post": {
-        "operationId": "preview_naxml_route_posimport_naxml_preview_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NaxmlUploadRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NaxmlPreviewResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Preview Naxml Route",
-        "tags": [
-          "posimport"
-        ]
-      }
-    },
     "/posimport/naxml/pricebook-export": {
       "get": {
         "description": "Download the price book as a NAXML ItemMaintenance file\n(G-4, BETA) for Gilbarco Passport's back-office import \u2014 the\nwrite-back half of the loop. ``changed_since`` limits to\nrecent edits (\"send today's price changes\"); omitted exports\nthe full book. Read-only: no audit row (invariant #7 covers\nmutations).",
@@ -54582,146 +53821,6 @@
           }
         },
         "summary": "Pricebook Preview Route",
-        "tags": [
-          "posimport"
-        ]
-      }
-    },
-    "/posimport/staged": {
-      "get": {
-        "operationId": "staged_days_route_posimport_staged_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StagedDaysResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Staged Days Route",
-        "tags": [
-          "posimport"
-        ]
-      }
-    },
-    "/posimport/staged/commit": {
-      "post": {
-        "operationId": "commit_staged_route_posimport_staged_commit_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "db_access_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Db Access Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StagedCommitRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NaxmlCommitResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Commit Staged Route",
         "tags": [
           "posimport"
         ]

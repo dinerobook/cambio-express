@@ -22,6 +22,11 @@ import styles from "./DateInput.module.css";
  * an absolutely-positioned child: inside a Modal it was cut off and
  * its full-screen click-catcher swallowed the scroll wheel, leaving
  * the person stuck with no way to pick a date.
+ *
+ * `isDayDisabled` greys out days that cannot be picked in the
+ * calendar (a range of days to act on where some days are locked,
+ * e.g. Developer → Delete files). A typed date is not stopped: the
+ * page checks it and the server decides.
  */
 export function DateInput({
   value,
@@ -29,6 +34,7 @@ export function DateInput({
   required,
   disabled,
   placeholder = "YYYY-MM-DD",
+  isDayDisabled,
   ...rest
 }: {
   value: string;
@@ -36,6 +42,8 @@ export function DateInput({
   required?: boolean;
   disabled?: boolean;
   placeholder?: string;
+  /** `YYYY-MM-DD` → true for a day the calendar must not offer. */
+  isDayDisabled?: (iso: string) => boolean;
   className?: string;
   style?: React.CSSProperties;
   "aria-label"?: string;
@@ -109,6 +117,9 @@ export function DateInput({
             selected={selected}
             onSelect={handleSelect}
             defaultMonth={selected}
+            disabled={isDayDisabled
+              ? (day: Date) => isDayDisabled(toIsoDate(day))
+              : undefined}
           />
         </Popover.Content>
       </Popover.Portal>

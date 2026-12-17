@@ -5,9 +5,9 @@ a DineroBook username and password to issue the store's agent key.
 The owner's rule (2026-11-19) is that nobody at the store ever types
 an id, a name or a password, as with his LdPosService. So:
 
-1. someone with ``day_close.update`` presses "Connect a computer" on
-   the Register import page and gets a code (shown as text and as a
-   barcode), good for ``PAIRING_TTL`` and one use;
+1. someone with ``register_connection.update`` presses "Connect a
+   computer" on Account → Devices and gets a code (shown as text and
+   as a barcode), good for ``PAIRING_TTL`` and one use;
 2. the Manager sends that code, scanned or typed, to the public
    ``POST /posimport/agent/pair`` and gets the agent key back.
 

@@ -235,8 +235,6 @@ def test_register_connection_needs_its_box(client, test_store_id):
                   {"day_close": {"read": True, "update": True}})
     assert client.get("/api/v2/posimport/agent-keys", headers=h).status_code == 403
     assert client.post("/api/v2/posimport/agent-pairing", headers=h).status_code == 403
-    # Importing the register's files stays Day close Edit.
-    assert client.get("/api/v2/posimport/staged", headers=h).status_code == 200
     h = _employee(client, test_store_id, "box.reg2@test.com",
                   {"register_connection": {"update": True}})
     assert client.get("/api/v2/posimport/agent-keys", headers=h).status_code == 200

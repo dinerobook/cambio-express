@@ -168,7 +168,6 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/fuel/grades", perm: "day_close.read" },
   { path: "/fuel/invoices", perm: "day_close.read" },
   { path: "/fuel/payments", perm: "day_close.read" },
-  { path: "/pos-import", perm: "day_close.update" },
   { path: "/transactions", perm: "day_close.read" },
   { path: "/transactions/items", perm: "day_close.read" },
   { path: "/transactions/:id", perm: "day_close.read" },
