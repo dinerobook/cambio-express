@@ -100,7 +100,9 @@ def test_manual_commit_after_staged_commit_keeps_the_day(
     h = _staged_day(client, test_store_id)
     before = _stored(test_store_id)
     assert before[0] == ["PJR-A.xml", "PJR-B.xml"]
-    assert set(before[1]) == {9, 13}
+    # Shown on 8 Dec: 09:15 that day is slot 9; the 13:30 sale rang on
+    # 9 Dec, so it is slot 24 + 13 on 8 Dec's time-ordered chart.
+    assert set(before[1]) == {9, 37}
     assert set(before[2]) == {"2", "222222222222"}
 
     # Re-upload only file A (same name) by hand.

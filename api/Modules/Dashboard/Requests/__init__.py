@@ -54,6 +54,11 @@ class RegisterActivityBlock(_Strict):
 class HourlyBlock(_Strict):
     current_date: str
     previous_date: str | None
+    # Each point's hour, counted from current_date's midnight: -1 is
+    # 11 PM the night before, 24 midnight the day after (a register
+    # day that crosses midnight). ``current`` / ``previous`` line up
+    # with it.
+    slots: list[int]
     current: list[float]
     previous: list[float] | None
     current_total: float

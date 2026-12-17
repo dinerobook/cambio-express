@@ -159,6 +159,30 @@ export function formatShortDate(
   return render(iso, { month: "short", day: "numeric" }, o);
 }
 
+/** Labels for an hourly chart whose points are hour SLOTS counted
+ *  from ``dayIso``'s midnight (the API's ``slots``): -1 is 11 PM the
+ *  night before, 24 is midnight the day after. A register day that
+ *  crosses midnight keeps its two nights apart (owner, 2026-12-16):
+ *  a slot on another date, or one whose hour the chart already has,
+ *  carries its date — ``11 PM (5 Dec)`` … ``11 PM (6 Dec)``. */
+export function hourSlotLabels(slots: number[], dayIso: string): string[] {
+  const hourOf = (slot: number) => ((slot % 24) + 24) % 24;
+  const seen = new Map<number, number>();
+  for (const s of slots) seen.set(hourOf(s), (seen.get(hourOf(s)) ?? 0) + 1);
+  const fmt = new Intl.DateTimeFormat(intlLocale(), {
+    hour: "numeric", timeZone: "UTC",
+  });
+  const [y, m, d] = dayIso.split("-").map(Number);
+  return slots.map((slot) => {
+    const hour = hourOf(slot);
+    const label = fmt.format(Date.UTC(2000, 0, 1, hour));
+    const offset = Math.floor(slot / 24);
+    if (offset === 0 && (seen.get(hour) ?? 0) < 2) return label;
+    const date = new Date(Date.UTC(y, m - 1, d + offset));
+    return `${label} (${formatShortDate(date.toISOString().slice(0, 10))})`;
+  });
+}
+
 /** Compact date: ``10/09/26`` — dense report tables. */
 export function formatDateCompact(
   iso: string | null | undefined, o: TzOpt = {},

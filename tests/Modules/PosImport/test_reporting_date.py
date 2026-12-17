@@ -143,21 +143,43 @@ def test_store_b_day_shows_on_its_majority_date_everywhere(
     _agent_upload(client, key, "PJR-b.xml", _sale_at(
         "2025-12-06 14:15:00", "2025-12-05",
     ))
+    _agent_upload(client, key, "PJR-b2.xml", _sale_at(
+        "2025-12-06 23:30:00", "2025-12-05", amount="5.00",
+    ))
     # The next register day starts: 5 Dec is booked.
     _agent_upload(client, key, "PJR-c.xml", _sale_at(
         "2025-12-06 23:55:00", "2025-12-06",
     ))
 
-    assert _closes(client, h, "2025-12-06") == [12.99]
+    assert _closes(client, h, "2025-12-06") == [17.99]
     assert _closes(client, h, "2025-12-05") == []
     rows = _transactions(client, h, "2025-12-06")
-    assert len(rows) == 2
+    assert len(rows) == 3
     assert {r["business_date"] for r in rows} == {"2025-12-05"}
     assert {r["reporting_date"] for r in rows} == {"2025-12-06"}
     assert _transactions(client, h, "2025-12-05") == []
     assert _items(client, h, "2025-12-06") == 1
     assert _items(client, h, "2025-12-05") == 0
-    assert _buckets(test_store_id, "2025-12-06") == {23: 1000, 14: 299}
+    # The chart runs in time order: 11 PM on 5 Dec is slot -1, 11 PM on
+    # 6 Dec is slot 23 — two nights, never added together (owner,
+    # 2026-12-16), and the bars add up to the day's sales.
+    assert _buckets(test_store_id, "2025-12-06") == {-1: 1000, 14: 299, 23: 500}
+
+    from api.Modules.Tenancy.Models import Store
+    with db_session():
+        db.session.get(Store, test_store_id).business_type = "cstore"
+        db.session.commit()
+    body = client.get("/api/v2/dashboard/summary", headers=h).json()
+    hourly = body["sales"]["hourly"]
+    # The live 6 Dec register day (its first sale at 23:55) is "current",
+    # on 7 Dec; the booked one is "previous", on 6 Dec.
+    assert hourly["current_date"] == "2025-12-07"
+    assert hourly["previous_date"] == "2025-12-06"
+    assert hourly["slots"][0] == -1 and hourly["slots"][-1] == 23
+    assert hourly["slots"] == sorted(hourly["slots"])
+    by_slot = dict(zip(hourly["slots"], hourly["previous"]))
+    assert by_slot[-1] == 10.0 and by_slot[23] == 5.0
+    assert hourly["previous_total"] == 17.99
 
 
 def test_close_report_after_booking_moves_the_day(client, test_store_id):
