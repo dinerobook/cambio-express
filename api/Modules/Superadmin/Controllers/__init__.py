@@ -142,14 +142,18 @@ def _require_superadmin(claims: dict[str, Any]) -> None:
 
 def _audit_store(db: Session, user: User, action: str,
                  *, target_id: str = "", details: str = "") -> None:
-    """Record a superadmin action with target_type='store'.
+    """Record a superadmin action with target_type='store' — or, for
+    an action whose target is a login, a department type or the
+    platform (``NON_STORE_TARGETS``), that type, so the audit log
+    never calls a login "store #4".
     Delegates to ``api.Core.Audit.audit_superadmin``. Per CLAUDE.md
     invariant #7: every superadmin mutation MUST call record_audit."""
     from api.Core.Audit import audit_superadmin
+    from api.Modules.Superadmin.Repositories import audit_target_type
     audit_superadmin(
         db, user,
         action=action,
-        target_type="store",
+        target_type=audit_target_type(action, "store"),
         target_id=target_id,
         details=details,
     )
@@ -1885,34 +1889,60 @@ def email_store_route(
 @router.get("/audit-log", response_model=SuperadminAuditListResponse)
 def list_audit_route(
     pagination: PaginationParams = Depends(pagination_dep),
-    action: str = Query("", description="Optional substring filter on action"),
+    action: str = Query("", max_length=60, description="Optional substring filter on action"),
+    q: str = Query(
+        "", max_length=120,
+        description=(
+            "Search: the action (a space counts as '_'), who did it, the "
+            "details, and the target's type and id."
+        ),
+    ),
+    actions: str = Query(
+        "", max_length=4000,
+        description=(
+            "Comma-separated action slugs whose words (in the reader's "
+            "language) contain the search: their rows match `q` too."
+        ),
+    ),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> SuperadminAuditListResponse:
     """Paginated platform-wide audit log. Newest entries first.
-    `action` is a case-insensitive substring filter so the
-    superadmin can drill into a specific event type (e.g. "trial",
-    "comp_plan", "feature_toggle"). The superadmin's only report
-    (Reports → Audit log)."""
+    `action` is a case-insensitive substring filter on the action;
+    `q` is the page's search box. Each row says what its target
+    really is (`target_type`, corrected for older rows) and names it
+    (`target_name`), with the store a login or ticket belongs to
+    (`target_store_id`) so the page can link to it."""
     _gate(db, claims, "sa_audit_log", "read")
-    from api.Modules.Superadmin.Repositories import superadmin_audit_query
-    q = superadmin_audit_query(db, action=action)
+    from api.Modules.Superadmin.Repositories import (
+        audit_target_names, audit_target_type, superadmin_audit_query,
+    )
+    query = superadmin_audit_query(
+        db, action=action, q=q,
+        actions=[a.strip() for a in actions.split(",")[:200] if a.strip()],
+    )
+    payload = paginate(query, pagination)
+    found = payload["rows"]
+    names = audit_target_names(db, found)
 
     def _row(r: Any) -> SuperadminAuditRow:
+        kind = audit_target_type(r.action or "", r.target_type or "")
+        name, store_id = names.get((kind, str(r.target_id or "")), ("", None))
         return SuperadminAuditRow(
             id=r.id,
             admin_id=r.admin_id,
             admin_name=r.admin_name or "",
             action=r.action or "",
-            target_type=r.target_type or "",
+            target_type=kind,
             target_id=r.target_id or "",
+            target_name=name,
+            target_store_id=store_id,
             details=r.details or "",
             created_at=_iso(r.created_at),
         )
 
-    payload = paginate(q, pagination, adapter=_row)
     return SuperadminAuditListResponse(
-        rows=payload["rows"],
+        rows=[_row(r) for r in found],
         total=payload["total"],
         page=payload["page"],
         per_page=pagination.per_page,

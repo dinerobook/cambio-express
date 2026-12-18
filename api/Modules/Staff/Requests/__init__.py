@@ -37,6 +37,10 @@ class StaffRoleRow(BaseModel):
     members: int
     created_by_name: str
     can_delete: bool
+    # False for the caller's own role and, for a staff caller, a role
+    # someone outside the staff below them has (the editor opens
+    # read-only).
+    can_edit: bool
     is_mine: bool
 
 
@@ -83,7 +87,12 @@ class StaffRow(BaseModel):
     role_name: str
     created_by_name: str
     last_login_at: datetime | None
+    # False when the login's role has permissions the caller does not
+    # have: they may not change or delete it.
+    can_manage: bool
     can_delete: bool
+    # The staff below this login, deleted along with it.
+    goes_with: list[str]
 
 
 class StaffListResponse(BaseModel):

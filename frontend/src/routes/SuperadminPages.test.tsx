@@ -88,30 +88,32 @@ describe("SuperadminAuditLog", () => {
     total: 1, page: 1, total_pages: 1,
   };
 
-  it("lists entries and filters by action as you type", async () => {
+  it("lists entries and searches as you type", async () => {
     const calls = mockFetch({ "GET /api/v2/superadmin/audit-log": { body: LOG } });
     renderRoute(<SuperadminAuditLog />);
     expect(await screen.findByText("store.extend_trial")).toBeInTheDocument();
     expect(screen.getByText("+14 days")).toBeInTheDocument();
-    const box = screen.getByPlaceholderText("Filter by action…");
+    const box = screen.getByPlaceholderText("Search who, what, or details…");
     await userEvent.type(box, "s");
     await new Promise((r) => setTimeout(r, 450));
     // One character is under the 2-char minimum: no filtered request.
-    expect(calls.some((c) => c.url.searchParams.has("action"))).toBe(false);
+    expect(calls.some((c) => c.url.searchParams.has("q"))).toBe(false);
     await userEvent.type(box, "t");
     // No Enter, no blur: the debounce applies it.
     await vi.waitFor(() => expect(
-      calls.some((c) => c.url.searchParams.get("action") === "st"),
+      calls.some((c) => c.url.searchParams.get("q") === "st"),
     ).toBe(true), { timeout: 2000 });
     expect(box).toHaveFocus();
   });
 
-  it("restores the action filter from the URL", async () => {
+  it("restores the search from the URL", async () => {
     const calls = mockFetch({ "GET /api/v2/superadmin/audit-log": { body: LOG } });
-    renderRoute(<SuperadminAuditLog />, { at: "/?action=trial" });
+    renderRoute(<SuperadminAuditLog />, { at: "/?q=trial" });
     expect(await screen.findByText("store.extend_trial")).toBeInTheDocument();
-    expect(calls[0].url.searchParams.get("action")).toBe("trial");
-    expect(screen.getByPlaceholderText("Filter by action…")).toHaveValue("trial");
+    expect(calls[0].url.searchParams.get("q")).toBe("trial");
+    // "Trial extended" holds the word: its action rides along.
+    expect(calls[0].url.searchParams.get("actions")).toContain("extend_trial");
+    expect(screen.getByPlaceholderText("Search who, what, or details…")).toHaveValue("trial");
   });
 
   it("shows the empty state", async () => {
@@ -296,7 +298,7 @@ describe("platform pages in Spanish", () => {
     renderRoute(<SuperadminAuditLog />);
     expect(await screen.findByText("1 registro")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Registro de auditoría" })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Filtrar por acción…")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Buscar quién, qué o detalles…")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saAudit.", "sa."])).toEqual([]);
   });
 });

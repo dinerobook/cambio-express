@@ -24121,6 +24121,10 @@
             "title": "Can Delete",
             "type": "boolean"
           },
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
           "created_by_name": {
             "title": "Created By Name",
             "type": "string"
@@ -24156,6 +24160,7 @@
           "members",
           "created_by_name",
           "can_delete",
+          "can_edit",
           "is_mine"
         ],
         "title": "StaffRoleRow",
@@ -24203,6 +24208,10 @@
             "title": "Can Delete",
             "type": "boolean"
           },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
           "city": {
             "default": "",
             "title": "City",
@@ -24219,6 +24228,13 @@
           "full_name": {
             "title": "Full Name",
             "type": "string"
+          },
+          "goes_with": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Goes With",
+            "type": "array"
           },
           "id": {
             "title": "Id",
@@ -24285,7 +24301,9 @@
           "role_name",
           "created_by_name",
           "last_login_at",
-          "can_delete"
+          "can_manage",
+          "can_delete",
+          "goes_with"
         ],
         "title": "StaffRow",
         "type": "object"
@@ -27310,6 +27328,22 @@
           "target_id": {
             "title": "Target Id",
             "type": "string"
+          },
+          "target_name": {
+            "default": "",
+            "title": "Target Name",
+            "type": "string"
+          },
+          "target_store_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Store Id"
           },
           "target_type": {
             "title": "Target Type",
@@ -60084,7 +60118,7 @@
     },
     "/superadmin/audit-log": {
       "get": {
-        "description": "Paginated platform-wide audit log. Newest entries first.\n`action` is a case-insensitive substring filter so the\nsuperadmin can drill into a specific event type (e.g. \"trial\",\n\"comp_plan\", \"feature_toggle\"). The superadmin's only report\n(Reports \u2192 Audit log).",
+        "description": "Paginated platform-wide audit log. Newest entries first.\n`action` is a case-insensitive substring filter on the action;\n`q` is the page's search box. Each row says what its target\nreally is (`target_type`, corrected for older rows) and names it\n(`target_name`), with the store a login or ticket belongs to\n(`target_store_id`) so the page can link to it.",
         "operationId": "list_audit_route_superadmin_audit_log_get",
         "parameters": [
           {
@@ -60095,7 +60129,21 @@
             "schema": {
               "default": "",
               "description": "Optional substring filter on action",
+              "maxLength": 60,
               "title": "Action",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Search: the action (a space counts as '_'), who did it, the details, and the target's type and id.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Search: the action (a space counts as '_'), who did it, the details, and the target's type and id.",
+              "maxLength": 120,
+              "title": "Q",
               "type": "string"
             }
           },
@@ -65088,6 +65136,19 @@
             }
           },
           {
+            "description": "2+ characters: matches the subject, the text and who filed it.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "2+ characters: matches the subject, the text and who filed it.",
+              "maxLength": 120,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
             "description": "1-based page. Omit for every ticket (the legacy shape).",
             "in": "query",
             "name": "page",
@@ -65710,7 +65771,7 @@
     },
     "/tickets/{ticket_id}/messages": {
       "get": {
-        "description": "The ticket's conversation thread, oldest first. Same scoping\nas the ticket detail.\n\nSide effect: stamps the caller's side's read receipt\n(``user_last_seen_at`` / ``staff_last_seen_at``) \u2014 opening the\nthread is what clears the unread badge for that side.",
+        "description": "The ticket's conversation thread, oldest first. Same scoping\nas the ticket detail. Reads only (invariant 17: no GET changes\nstate); the SPA marks the thread read with ``POST .../read``\nonce it has shown it.",
         "operationId": "list_ticket_messages_tickets__ticket_id__messages_get",
         "parameters": [
           {
@@ -65863,6 +65924,82 @@
           }
         },
         "summary": "Create Ticket Message",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/tickets/{ticket_id}/read": {
+      "post": {
+        "description": "Stamp the caller's side's read receipt (``user_last_seen_at``\n/ ``staff_last_seen_at``): it clears that side's unread badge.\nThe read state is shared by the whole side, so only someone who\nmay answer the ticket clears it \u2014 a view-only login reading a\nthread must not hide new replies from the people who work them.",
+        "operationId": "mark_ticket_read_tickets__ticket_id__read_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Ticket Read",
         "tags": [
           "support"
         ]
