@@ -1,5 +1,9 @@
 """Hard-delete inactive stores past their data_retention_until.
 
+First gives every lapsed trial (trial and grace over, never
+subscribed) its 180-day deletion clock, the way a cancellation gets
+one (owner, 2026-12-18).
+
 Render's cron service runs this daily at 03:15 UTC (see
 ``render.yaml``). Idempotent — re-running on a quiet day is a no-op.
 
@@ -24,7 +28,9 @@ from api.Core.Observability import init_logging, init_sentry
 # ``api.Modules.Billing.Services.__init__`` — that package's eager
 # imports pull in the Stripe-checkout chain (and transitively
 # ``app.py``), defeating the standalone-script goal.
-from api.Modules.Billing.Services.retention import purge_expired_stores
+from api.Modules.Billing.Services.retention import (
+    purge_expired_stores, start_lapsed_trial_clocks,
+)
 
 
 def _ensure_schema() -> None:
@@ -73,7 +79,12 @@ def main() -> int:
     _ensure_schema()
 
     with SessionLocal() as session:
+        # Lapsed trials get their deletion clock first (owner,
+        # 2026-12-18); the purge below would do it too, this only
+        # lets the run say how many.
+        clocks = start_lapsed_trial_clocks(session)
         n = purge_expired_stores(session)
+    print(f"Started the deletion clock on {clocks} lapsed trial(s).")
     print(f"Purged {n} expired store(s).")
     return 0
 

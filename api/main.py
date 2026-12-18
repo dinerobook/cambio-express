@@ -294,6 +294,11 @@ def create_app() -> FastAPI:
     from api.Core.Subscription import SubscriptionGateMiddleware
     app.add_middleware(SubscriptionGateMiddleware)
 
+    # Maintenance mode refuses store logins' writes while the
+    # superadmin's switch is on (owner, 2026-12-18).
+    from api.Core.Maintenance import MaintenanceWriteGate
+    app.add_middleware(MaintenanceWriteGate)
+
     # Rate limiting (BACKLOG D6). slowapi reads its storage backend
     # from RATELIMIT_STORAGE_URI (Redis in prod, in-memory in dev/CI).
     # The module-level singleton lives in api/Core/RateLimit.py so

@@ -88,6 +88,37 @@ def apply_subscription_cancelled(
         store.data_retention_until = now + timedelta(days=retention_days)
 
 
+def start_lapsed_trial_clock(
+    store: Store, *, retention_days: int = DEFAULT_RETENTION_DAYS,
+) -> bool:
+    """A trial whose trial and grace both ran out, and that never
+    subscribed, is treated as a store that stopped (owner,
+    2026-12-18: a lapsed trial gets the data-deletion clock too):
+    plan "inactive", ``canceled_at`` now, data deleted
+    ``retention_days`` from now. The clock counts from the day it is
+    stamped, never from the old grace end, so a trial that lapsed long
+    ago still gets the full window. Returns True when it stamped.
+
+    Same guard as a cancellation: only while neither ``canceled_at``
+    nor ``data_retention_until`` is set, so a store whose data the
+    superadmin keeps ("Keep this store's data") is not restarted, and
+    a comped store is never touched. Caller commits."""
+    if store.plan != "trial" or store.comped_at is not None:
+        return False
+    if store.grace_ends_at is None:
+        return False
+    now = utc_now()
+    if store.grace_ends_at > now:
+        return False
+    if store.data_retention_until is not None or store.canceled_at is not None:
+        return False
+    store.plan = "inactive"
+    store.billing_cycle = ""
+    store.canceled_at = now
+    store.data_retention_until = now + timedelta(days=retention_days)
+    return True
+
+
 def pause_retention_clock(store: Store) -> None:
     """The superadmin keeps a cancelled store's data: the deletion
     date goes, so the purge leaves the store alone. `canceled_at`

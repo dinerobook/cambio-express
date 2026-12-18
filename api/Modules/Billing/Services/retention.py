@@ -638,6 +638,34 @@ def _rehome_check_cashing_parties(db: Session, store_id: int) -> None:
     rehome_bad_checks(db, store_id)
 
 
+def start_lapsed_trial_clocks(db: Session) -> int:
+    """Give every lapsed trial its data-deletion clock (owner,
+    2026-12-18; ``start_lapsed_trial_clock``). Runs first in the daily
+    clean-up, in its own commit, so the stamps stay even if a purge
+    after it fails. A store stamped here has 180 days left, so the
+    same run never deletes it. Returns how many were stamped."""
+    from api.Modules.Billing.Services.cancellation import (
+        start_lapsed_trial_clock,
+    )
+    from api.Modules.Tenancy.Models import Store
+    now = utc_now()
+    lapsed = (
+        db.query(Store)
+          .filter(
+              Store.plan == "trial",
+              Store.grace_ends_at.isnot(None),
+              Store.grace_ends_at <= now,
+              Store.data_retention_until.is_(None),
+              Store.canceled_at.is_(None),
+          )
+          .all()
+    )
+    stamped = sum(1 for s in lapsed if start_lapsed_trial_clock(s))
+    if stamped:
+        db.commit()
+    return stamped
+
+
 def purge_expired_stores(db: Session) -> int:
     """Hard-delete inactive stores whose retention window has
     elapsed. Returns the count purged.
@@ -646,6 +674,7 @@ def purge_expired_stores(db: Session) -> int:
     transactional — a partial-purge crash rolls back, the cron
     job retries on the next run.
     """
+    start_lapsed_trial_clocks(db)
     now = utc_now()
     expired = _expired_stores(db, now)
     purged = 0
