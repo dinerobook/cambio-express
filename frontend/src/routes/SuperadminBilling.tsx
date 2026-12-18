@@ -1,18 +1,18 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   clearStoreRetention,
+  extendTrial,
+  restartStoreRetention,
   retentionDryRun,
   type RetentionDryRunResponse,
 } from "../api/superadmin";
 import { api, apiErrorMessage } from "../lib/api";
-import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { canDo } from "../lib/access";
 import { formatDate } from "../lib/datetime";
-import { planLabel } from "../api/billing";
 import {
-  Alert, Button, Card, ConfirmDialog, EmptyState,
+  Alert, AppLink, Button, Card, ConfirmDialog, Disclosure, EmptyState,
   ErrorState, KpiCard, KpiGrid, Loading, PageHeader, PageShell, Pill,
   Section, useToast,
 } from "../components/ui";
@@ -21,13 +21,25 @@ import { BillingTabs } from "../components/SuperadminTabs";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
 import type { components } from "../api/openapi";
-import { tn, tNodes, useT } from "../i18n";
+import { tn, useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
-// The purge job's name, as an operator greps for it.
-const PURGE_JOB = "purge_expired_stores";
-
 type BillingData = components["schemas"]["SuperadminBillingOverviewResponse"];
+type BillingRow = components["schemas"]["SuperadminBillingStoreRow"];
+
+/** Stripe message statuses the webhook log stores; one added later
+ *  shows as stored. */
+const WEBHOOK_STATUS: Record<string, MessageKey> = {
+  ok: "saBill.webhook.ok",
+  signature_err: "saBill.webhook.signature_err",
+  processing_err: "saBill.webhook.processing_err",
+};
+
+/** A table's model name as words: "DailyReport" → "Daily report". */
+function tableWords(name: string): string {
+  const words = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 function useBillingOverview() {
   return useQuery<BillingData>({
@@ -37,54 +49,97 @@ function useBillingOverview() {
   });
 }
 
+type Pending =
+  | { kind: "extend"; row: BillingRow }
+  | { kind: "keep"; storeId: number; name: string }
+  | { kind: "restart"; row: BillingRow };
+
 export default function SuperadminBilling() {
   const t = useT();
+  const qc = useQueryClient();
   const { data, isLoading, isError, error, refetch } = useBillingOverview();
   const toast = useToast();
-  const toastApiError = useApiErrorToast();
   const [dryRun, setDryRun] = useState<RetentionDryRunResponse | null>(null);
   const [dryRunBusy, setDryRunBusy] = useState(false);
   const [dryRunError, setDryRunError] = useState<string | null>(null);
-  const [clearTarget, setClearTarget] = useState<{
-    storeId: number; name: string;
-  } | null>(null);
-  const [clearBusy, setClearBusy] = useState(false);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [busy, setBusy] = useState(false);
+  // A refusal shows inside the open question (the page behind it is
+  // covered), and the question stays so it can be tried again.
+  const [pendingError, setPendingError] = useState<string | null>(null);
+
+  function ask(next: Pending | null) {
+    setPendingError(null);
+    setPending(next);
+  }
 
   async function runDryRun() {
     setDryRunBusy(true);
     setDryRunError(null);
     try {
-      const res = await retentionDryRun();
-      setDryRun(res);
+      setDryRun(await retentionDryRun());
     } catch (err) {
-      setDryRunError(
-        apiErrorMessage(err, t("saBill.dryRunFailed")),
-      );
+      setDryRunError(apiErrorMessage(err, t("saBill.dryRunFailed")));
     } finally {
       setDryRunBusy(false);
     }
   }
 
-  async function doClearRetention() {
-    if (clearTarget == null) return;
-    setClearBusy(true);
+  /** Do the confirmed action, then refresh every platform view
+   *  (this page, the dashboard, the store lists and pages). */
+  async function confirmPending() {
+    if (pending == null) return;
+    setBusy(true);
     try {
-      await clearStoreRetention(clearTarget.storeId);
-      toast({
-        message: t("saBill.cleared", { name: clearTarget.name }),
-        tone: "success",
-      });
-      setClearTarget(null);
-      void refetch();
-      // Re-run the dry-run if one is showing so the table reflects the
-      // change.
+      if (pending.kind === "extend") {
+        const res = await extendTrial(pending.row.store_id, { days: 14 });
+        toast({
+          message: t("saBill.addedDays", {
+            name: pending.row.name, date: formatDate(res.trial_ends_at),
+          }),
+          tone: "success",
+        });
+      } else if (pending.kind === "keep") {
+        await clearStoreRetention(pending.storeId);
+        toast({ message: t("saBill.kept", { name: pending.name }), tone: "success" });
+      } else {
+        const res = await restartStoreRetention(pending.row.store_id);
+        toast({
+          message: t("saBill.restarted", {
+            name: pending.row.name, date: formatDate(res.data_retention_until),
+          }),
+          tone: "success",
+        });
+      }
+      ask(null);
+      void qc.invalidateQueries({ queryKey: ["superadmin"] });
+      // A preview on screen reflects the change too.
       if (dryRun) await runDryRun();
     } catch (err) {
-      toastApiError(err, t("saBill.failed"));
+      setPendingError(apiErrorMessage(
+        err, t(pending.kind === "extend" ? "saBill.addFailed" : "saBill.failed"),
+      ));
     } finally {
-      setClearBusy(false);
+      setBusy(false);
     }
   }
+
+  const addDays = (row: BillingRow) => (
+    <Button
+      size="sm" tone="secondary" perm="sa_store_trial.update"
+      onClick={() => ask({ kind: "extend", row })}
+    >
+      {t("saBill.addDays")}
+    </Button>
+  );
+  const keep = (storeId: number, name: string) => (
+    <Button
+      size="sm" tone="secondary" perm="sa_store_retention.update"
+      onClick={() => ask({ kind: "keep", storeId, name })}
+    >
+      {t("saBill.keep")}
+    </Button>
+  );
 
   return (
     <PageShell gap="1.25rem">
@@ -106,137 +161,101 @@ export default function SuperadminBilling() {
       {data && (
         <>
           <KpiGrid>
-            <KpiCard
-              label={t("saBill.expiringSoon")}
-              value={data.expiring_soon.length}
-              tone={data.expiring_soon.length > 0 ? "warning" : "neutral"}
-            />
-            <KpiCard
-              label={t("saBill.inGrace")}
-              value={data.in_grace.length}
-              tone={data.in_grace.length > 0 ? "warning" : "neutral"}
-            />
-            <KpiCard
-              label={t("saCtl.retention")}
-              value={data.retention_queue.length}
-              tone={data.retention_queue.length > 0 ? "negative" : "neutral"}
-            />
-            <KpiCard
-              label={t("saBill.cancels30")}
-              value={data.recent_cancels.length}
-              tone={data.recent_cancels.length > 0 ? "negative" : "positive"}
-            />
+            <Tile label={t("saBill.expiringSoon")} rows={data.expiring_soon} tone="warning" />
+            <Tile label={t("saBill.inGrace")} rows={data.in_grace} tone="warning" />
+            <Tile label={t("saBill.trialEnded")} rows={data.trial_ended} tone="negative" />
+            <Tile label={t("saBill.toDelete")} rows={data.retention_queue} tone="negative" />
+            <Tile label={t("saBill.dataKept")} rows={data.data_kept} tone="warning" />
+            <Tile label={t("saBill.cancels30")} rows={data.recent_cancels} tone="negative" />
           </KpiGrid>
 
           <div className={styles.grid}>
-            <Section title={t("saBill.trialsExpiring")}>
-              <Card>
-                {data.expiring_soon.length === 0 ? (
-                  <EmptyState title={t("saBill.noTrials")} />
-                ) : (
-                  data.expiring_soon.map((s) => (
-                    <div key={s.store_id} className={styles.storeRow}>
-                      <div>
-                        <div className={styles.storeName}>{s.name}</div>
-                        <div className={styles.storeMeta}>{s.slug} · {s.email}</div>
-                      </div>
-                      <div className={styles.badge}>
-                        <Pill tone="warning">
-                          {t("saBill.ends", { date: formatDate(s.trial_ends_at) })}
-                        </Pill>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </Card>
-            </Section>
-
-            <Section title={t("saBill.inGrace")}>
-              <Card>
-                {data.in_grace.length === 0 ? (
-                  <EmptyState title={t("saBill.noGrace")} />
-                ) : (
-                  data.in_grace.map((s) => (
-                    <div key={s.store_id} className={styles.storeRow}>
-                      <div>
-                        <div className={styles.storeName}>{s.name}</div>
-                        <div className={styles.storeMeta}>{s.slug}</div>
-                      </div>
-                      <div className={styles.badge}>
-                        <Pill tone="warning">
-                          {t("saBill.graceEnds", { date: formatDate(s.grace_ends_at) })}
-                        </Pill>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </Card>
-            </Section>
+            <StoreList
+              title={t("saBill.expiringSoon")} rows={data.expiring_soon}
+              empty={t("saBill.noTrials")}
+              render={(s) => (
+                <>
+                  <Pill tone="warning">{t("saBill.ends", { date: formatDate(s.trial_ends_at) })}</Pill>
+                  {addDays(s)}
+                </>
+              )}
+            />
+            <StoreList
+              title={t("saBill.inGrace")} rows={data.in_grace}
+              empty={t("saBill.noGrace")}
+              render={(s) => (
+                <>
+                  <Pill tone="warning">{t("saBill.graceEnds", { date: formatDate(s.grace_ends_at) })}</Pill>
+                  {addDays(s)}
+                </>
+              )}
+            />
           </div>
+
+          <StoreList
+            title={t("saBill.trialEnded")} hint={t("saBill.trialEndedHint")}
+            rows={data.trial_ended} empty={t("saBill.noTrialEnded")}
+            render={(s) => (
+              <>
+                <Pill tone="negative">{t("saBill.endedOn", { date: formatDate(s.grace_ends_at || s.trial_ends_at) })}</Pill>
+                {addDays(s)}
+              </>
+            )}
+          />
 
           <div className={styles.grid}>
-            <Section title={t("saBill.queueTitle")}>
-              <Card>
-                {data.retention_queue.length === 0 ? (
-                  <EmptyState title={t("saBill.noQueue")} />
-                ) : (
-                  data.retention_queue.map((s) => (
-                    <div key={s.store_id} className={styles.storeRow}>
-                      <div>
-                        <div className={styles.storeName}>{s.name}</div>
-                        <div className={styles.storeMeta}>{s.slug}</div>
-                      </div>
-                      <div className={styles.badge}>
-                        <Button
-                          size="sm"
-                          tone="secondary"
-                          perm="sa_store_retention.update"
-                          onClick={() => setClearTarget({
-                            storeId: s.store_id, name: s.name,
-                          })}
-                        >
-                          {t("saBill.pause")}
-                        </Button>
-                        <Pill tone="negative">
-                          {s.days_left == null ? "—" : tn("saBill.daysLeft", s.days_left, fmtNumber)}
-                        </Pill>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </Card>
-            </Section>
-
-            <Section title={t("saBill.recentCancels")}>
-              <Card>
-                {data.recent_cancels.length === 0 ? (
-                  <EmptyState title={t("saBill.noCancels")} />
-                ) : (
-                  data.recent_cancels.map((s) => (
-                    <div key={s.store_id} className={styles.storeRow}>
-                      <div>
-                        <div className={styles.storeName}>{s.name}</div>
-                        <div className={styles.storeMeta}>{s.slug} · {planLabel(s.plan)}</div>
-                      </div>
-                      <span className={styles.monoMuted}>
-                        {formatDate(s.canceled_at)}
-                      </span>
-                    </div>
-                  ))
-                )}
-              </Card>
-            </Section>
+            <StoreList
+              title={t("saBill.toDelete")} hint={t("saBill.queueHint")}
+              rows={data.retention_queue} empty={t("saBill.noQueue")}
+              meta={(s) => t("saBill.deletedOn", { date: formatDate(s.data_retention_until) })}
+              render={(s) => (
+                <>
+                  <Pill tone="negative">
+                    {s.days_left == null ? "—" : tn("saBill.daysLeft", s.days_left, fmtNumber)}
+                  </Pill>
+                  {keep(s.store_id, s.name)}
+                </>
+              )}
+            />
+            <StoreList
+              title={t("saBill.dataKept")} hint={t("saBill.keptHint")}
+              rows={data.data_kept} empty={t("saBill.noKept")}
+              meta={(s) => (s.canceled_at
+                ? t("saBill.cancelledOn", { date: formatDate(s.canceled_at) })
+                : s.slug)}
+              render={(s) => (
+                <Button
+                  size="sm" tone="danger" perm="sa_store_retention.update"
+                  onClick={() => ask({ kind: "restart", row: s })}
+                >
+                  {t("saBill.restart")}
+                </Button>
+              )}
+            />
           </div>
+
+          <StoreList
+            title={t("saBill.recentCancels")} rows={data.recent_cancels}
+            empty={t("saBill.noCancels")}
+            meta={(s) => t("saBill.cancelledOn", { date: formatDate(s.canceled_at) })}
+            render={(s) => (s.data_retention_until ? (
+              <Pill tone="negative">
+                {t("saBill.deletedOn", { date: formatDate(s.data_retention_until) })}
+              </Pill>
+            ) : (
+              <Pill tone="neutral">{t("saBill.dataKept")}</Pill>
+            ))}
+          />
 
           {Object.keys(data.webhook_stats).length > 0 && (
             <Section title={t("saBill.webhooks")}>
               <Card>
-                <KpiGrid minWidth="120px">
+                <KpiGrid minWidth="160px">
                   {Object.entries(data.webhook_stats).map(([status, count]) => (
                     <KpiCard
                       key={status}
-                      label={status}
-                      value={count}
+                      label={Object.hasOwn(WEBHOOK_STATUS, status) ? t(WEBHOOK_STATUS[status]) : status}
+                      value={fmtNumber(count)}
                       tone={status === "ok" ? "positive" : "negative"}
                     />
                   ))}
@@ -247,9 +266,7 @@ export default function SuperadminBilling() {
 
           <Section title={t("saBill.dryRunTitle")}>
             <Card>
-              <p className={styles.dryRunIntro}>
-                {tNodes("saBill.dryRunIntro", { job: <code>{PURGE_JOB}</code> })}
-              </p>
+              <p className={styles.dryRunIntro}>{t("saBill.dryRunIntro")}</p>
               <div className={styles.dryRunActions}>
                 <Button
                   size="sm"
@@ -260,43 +277,38 @@ export default function SuperadminBilling() {
                     ? t("saBill.running")
                     : (dryRun ? t("saBill.refresh") : t("saBill.preview"))}
                 </Button>
-                {dryRun && (
+                {dryRun && dryRun.store_count > 0 && (
                   <span className={styles.dryRunSummary}>
-                    {tn("saBill.wouldDelete", dryRun.store_count, fmtNumber, {
-                      rows: tn("saBill.childRows", dryRun.total_child_rows, fmtNumber),
-                    })}
+                    {tn("saBill.willDelete", dryRun.store_count, fmtNumber)}
                   </span>
                 )}
               </div>
-              {dryRunError && (
-                <Alert tone="error">{dryRunError}</Alert>
-              )}
+              {dryRunError && <Alert tone="error">{dryRunError}</Alert>}
               {dryRun && dryRun.stores.length > 0 && (
                 <div className={styles.dryRunList}>
                   {dryRun.stores.map((s) => (
-                    <div key={s.store_id} className={styles.storeRow}>
-                      <div>
-                        <div className={styles.storeName}>{s.name}</div>
-                        <div className={styles.storeMeta}>
-                          {s.slug} · {tn("saBill.rows", s.row_count, fmtNumber)}
-                          {" "}({Object.entries(s.row_counts)
-                            .filter(([, n]) => n > 0)
-                            .map(([k, n]) => `${k}: ${n}`)
-                            .join(", ")})
-                        </div>
-                      </div>
-                      <div className={styles.badge}>
-                        <Button
-                          size="sm"
-                          tone="secondary"
-                          perm="sa_store_retention.update"
-                          onClick={() => setClearTarget({
-                            storeId: s.store_id, name: s.name,
-                          })}
-                        >
-                          {t("saBill.pause")}
-                        </Button>
-                      </div>
+                    <div key={s.store_id} className={styles.dryRunStore}>
+                      <StoreRow
+                        storeId={s.store_id} name={s.name}
+                        meta={`${t("saBill.deletionDate", { date: formatDate(s.data_retention_until) })} · ${
+                          tn("saBill.records", s.row_count, fmtNumber)}`}
+                      >
+                        {keep(s.store_id, s.name)}
+                      </StoreRow>
+                      {s.row_count > 0 && (
+                        <Disclosure summary={t("saBill.byTable")}>
+                          <ul className={styles.tableCounts}>
+                            {Object.entries(s.row_counts)
+                              .filter(([, n]) => n > 0)
+                              .map(([table, n]) => (
+                                <li key={table}>
+                                  <span>{tableWords(table)}</span>
+                                  <span className={styles.mono}>{fmtNumber(n)}</span>
+                                </li>
+                              ))}
+                          </ul>
+                        </Disclosure>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -310,15 +322,94 @@ export default function SuperadminBilling() {
       )}
 
       <ConfirmDialog
-        open={clearTarget != null}
-        title={t("saBill.pauseTitle")}
-        message={clearTarget ? t("saBill.pauseBody", { name: clearTarget.name }) : ""}
-        confirmLabel={t("saBill.pause")}
-        confirmTone="primary"
-        busy={clearBusy}
-        onConfirm={() => { void doClearRetention(); }}
-        onCancel={() => setClearTarget(null)}
+        open={pending != null}
+        title={pending == null ? "" : t(
+          pending.kind === "extend" ? "saBill.addDaysTitle"
+            : pending.kind === "keep" ? "saBill.keepTitle" : "saBill.restartTitle",
+        )}
+        message={pending == null ? ""
+          : pending.kind === "extend" ? t("saBill.addDaysBody", { name: pending.row.name })
+            : pending.kind === "keep" ? t("saBill.keepBody", { name: pending.name })
+              : tn("saBill.restartBody", data?.retention_days ?? 0, fmtNumber, { name: pending.row.name })}
+        confirmLabel={pending == null ? undefined : t(
+          pending.kind === "extend" ? "saBill.addDays"
+            : pending.kind === "keep" ? "saBill.keep" : "saBill.restart",
+        )}
+        // Starting the clock leads to deleting a store's data.
+        confirmTone={pending?.kind === "restart" ? "danger" : "primary"}
+        busy={busy}
+        error={pendingError}
+        onConfirm={() => { void confirmPending(); }}
+        onCancel={() => ask(null)}
       />
     </PageShell>
+  );
+}
+
+/** A count tile: amber / red while anything is listed, plain when
+ *  the list is empty. */
+function Tile({ label, rows, tone }: {
+  label: string; rows: BillingRow[]; tone: "warning" | "negative";
+}) {
+  return (
+    <KpiCard
+      label={label}
+      value={fmtNumber(rows.length)}
+      tone={rows.length > 0 ? tone : "neutral"}
+    />
+  );
+}
+
+/** One card of stores: a title, an optional line saying what the
+ *  list means, the rows (each opens the store's page) or the empty
+ *  line. */
+function StoreList({ title, hint, rows, empty, meta, render }: {
+  title: string;
+  hint?: string;
+  rows: BillingRow[];
+  empty: string;
+  meta?: (row: BillingRow) => ReactNode;
+  render: (row: BillingRow) => ReactNode;
+}) {
+  return (
+    <Section title={title}>
+      <Card>
+        {hint && <p className={styles.hint}>{hint}</p>}
+        {rows.length === 0 ? (
+          <EmptyState title={empty} />
+        ) : (
+          rows.map((s) => (
+            <StoreRow
+              key={s.store_id} storeId={s.store_id} name={s.name || s.slug}
+              meta={meta ? meta(s) : [s.slug, s.email].filter(Boolean).join(" · ")}
+            >
+              {render(s)}
+            </StoreRow>
+          ))
+        )}
+      </Card>
+    </Section>
+  );
+}
+
+/** A store's line: the whole row opens its page (the name is the
+ *  link and stretches over the row, UI-STANDARDS §7 "a row click
+ *  opens the row"); the buttons on the right stay their own. */
+function StoreRow({ storeId, name, meta, children }: {
+  storeId: number; name: string; meta?: ReactNode; children?: ReactNode;
+}) {
+  return (
+    <div className={styles.storeRow}>
+      <div className={styles.storeText}>
+        <AppLink
+          to={`/superadmin/stores/${storeId}/drill`} fallback="text"
+          className={styles.storeLink}
+        >
+          {name}
+        </AppLink>
+        {meta != null && meta !== "" && <div className={styles.storeMeta}>{meta}</div>}
+      </div>
+      {children != null && <div className={styles.badge}>{children}</div>}
+    </div>
   );
 }

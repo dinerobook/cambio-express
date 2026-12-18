@@ -10966,7 +10966,7 @@
       },
       "DiscountCodeRow": {
         "additionalProperties": false,
-        "description": "One DiscountCode row. `value_label` carries the legacy\nderived display text (\"$5 off\" / \"20% off\") so the SPA renders\nwithout recomputing. `is_redeemable` is True when the code is\nactive AND not expired AND under any max_redemptions cap.",
+        "description": "One DiscountCode row. `value_label` is the English text\n(\"$5.00 off\" / \"20% off\") for API callers; the SPA builds its own\nfrom `percent_off` / `amount_off_cents` in the reader's language.\n`is_redeemable` is True when the code is\nactive AND not expired AND under any max_redemptions cap.",
         "properties": {
           "amount_off_cents": {
             "anyOf": [
@@ -27185,7 +27185,7 @@
       },
       "SuperadminAnomalyRow": {
         "additionalProperties": false,
-        "description": "One platform anomaly row. `kind` is one of\n`quiet_store` / `big_over_short`; `severity` is\n`low` / `medium` / `high`. `description` is the human-readable\nexplanation the SPA renders verbatim. `href` is the legacy\ndrill-down URL \u2014 once those pages migrate it'll point to\n/app/* equivalents.",
+        "description": "One platform anomaly row. `kind` is one of\n`quiet_store` / `big_over_short`; `severity` is\n`low` / `medium` / `high`. `description` is the human-readable\nexplanation the SPA renders verbatim. `href` is the store's page\n(`/superadmin/stores/<id>/drill`), \"\" with no store. A\npassword-reset spike can belong to a login with no store, so\n`store_id` is then null and the store fields empty.",
         "properties": {
           "description": {
             "title": "Description",
@@ -27204,8 +27204,15 @@
             "type": "string"
           },
           "store_id": {
-            "title": "Store Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
           },
           "store_name": {
             "title": "Store Name",
@@ -27325,6 +27332,13 @@
       "SuperadminBillingOverviewResponse": {
         "additionalProperties": false,
         "properties": {
+          "data_kept": {
+            "items": {
+              "$ref": "#/components/schemas/SuperadminBillingStoreRow"
+            },
+            "title": "Data Kept",
+            "type": "array"
+          },
           "expiring_soon": {
             "items": {
               "$ref": "#/components/schemas/SuperadminBillingStoreRow"
@@ -27346,11 +27360,22 @@
             "title": "Recent Cancels",
             "type": "array"
           },
+          "retention_days": {
+            "title": "Retention Days",
+            "type": "integer"
+          },
           "retention_queue": {
             "items": {
               "$ref": "#/components/schemas/SuperadminBillingStoreRow"
             },
             "title": "Retention Queue",
+            "type": "array"
+          },
+          "trial_ended": {
+            "items": {
+              "$ref": "#/components/schemas/SuperadminBillingStoreRow"
+            },
+            "title": "Trial Ended",
             "type": "array"
           },
           "webhook_stats": {
@@ -27364,9 +27389,12 @@
         "required": [
           "expiring_soon",
           "in_grace",
+          "trial_ended",
           "retention_queue",
+          "data_kept",
           "recent_cancels",
-          "webhook_stats"
+          "webhook_stats",
+          "retention_days"
         ],
         "title": "SuperadminBillingOverviewResponse",
         "type": "object"
@@ -28041,6 +28069,25 @@
           }
         },
         "title": "SuperadminMaintenanceRequest",
+        "type": "object"
+      },
+      "SuperadminRestartRetentionResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "data_retention_until": {
+            "title": "Data Retention Until",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "data_retention_until"
+        ],
+        "title": "SuperadminRestartRetentionResponse",
         "type": "object"
       },
       "SuperadminRetentionDryRunResponse": {
@@ -59971,7 +60018,7 @@
     },
     "/superadmin/anomalies": {
       "get": {
-        "description": "Read-only feed of platform-wide anomalies (quiet stores,\nbig over/short variances) computed against today's date.\n\nBacked by `compute_platform_anomalies()` \u2014 same Service the\nlegacy /superadmin/controls overview already runs on every\npage load. Cheap to recompute on each call.",
+        "description": "Read-only feed of platform-wide anomalies (quiet stores,\nbig over/short variances), each store measured from its own day.\n\nBacked by `compute_platform_anomalies()` \u2014 same Service the\nlegacy /superadmin/controls overview already runs on every\npage load. Cheap to recompute on each call.",
         "operationId": "list_anomalies_route_superadmin_anomalies_get",
         "parameters": [
           {
@@ -60142,7 +60189,7 @@
     },
     "/superadmin/billing-overview": {
       "get": {
-        "description": "Billing health: trials expiring, grace, retention queue,\nrecent cancellations, webhook events.",
+        "description": "Billing health: trials expiring, in grace and ended, the stores\nwhose data will be deleted and the ones whose data is kept,\nrecent cancellations, webhook events.",
         "operationId": "billing_overview_route_superadmin_billing_overview_get",
         "parameters": [
           {
@@ -60959,7 +61006,7 @@
     },
     "/superadmin/discounts": {
       "get": {
-        "description": "List every minted promo code (newest first). Read-only by\ndesign \u2014 Stripe coupon mint + new-code generation stays on the\nlegacy site for now (those need careful Stripe error handling).\nThis endpoint only renders + toggles; it never makes Stripe\nAPI calls.",
+        "description": "List every promo code saved in this database (newest first).\nNothing in the app creates these rows any more (codes are made\nin the Stripe Dashboard and work at checkout without a row\nhere), so the list is often empty; the page says so. Reads\nonly the database.",
         "operationId": "list_discounts_route_superadmin_discounts_get",
         "parameters": [
           {
@@ -61025,7 +61072,7 @@
     },
     "/superadmin/discounts/{discount_id}/toggle": {
       "post": {
-        "description": "Flip a discount's `is_active` flag without touching Stripe.\nInactive codes still exist in the DB + Stripe (so historical\ninvoices keep their references) but new Checkout sessions\nthat try to apply them are rejected by `is_redeemable`.",
+        "description": "Turn a discount code on or off. Checkout lets Stripe decide\nwhich codes work (``allow_promotion_codes``), so a code saved\nwith a Stripe promotion code is switched in Stripe FIRST: 503\nwhen Stripe is not configured here, 502 when Stripe refuses, and\nnothing is changed either way. The code stays in the DB + Stripe\n(historical invoices keep their references).",
         "operationId": "toggle_discount_route_superadmin_discounts__discount_id__toggle_post",
         "parameters": [
           {
@@ -62707,7 +62754,7 @@
     },
     "/superadmin/stores/{store_id}/clear-retention": {
       "post": {
-        "description": "Cancel a store's retention timer so the purge cron will\nleave it alone \u2014 does NOT reactivate the Stripe subscription\n(that goes through Checkout). Use when:\n  * a stuck `customer.subscription.deleted` retry stamped a\n    fresh window on a near-expired store\n  * the operator asks for an extension while they decide\n    whether to reactivate\n  * forensic / support-investigation hold",
+        "description": "\"Keep this store's data\": take the deletion date off so the\npurge leaves the store alone \u2014 does NOT reactivate the Stripe\nsubscription (that goes through Checkout). The cancellation\ndate stays, so the store is still listed as cancelled, and the\noverview lists it under \"Data kept\" with a way to start the\nclock again (``restart-retention``). Use when:\n  * a stuck `customer.subscription.deleted` retry stamped a\n    fresh window on a near-expired store\n  * the operator asks for an extension while they decide\n    whether to reactivate\n  * forensic / support-investigation hold",
         "operationId": "clear_retention_route_superadmin_stores__store_id__clear_retention_post",
         "parameters": [
           {
@@ -63763,6 +63810,82 @@
           }
         },
         "summary": "Store Members Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/stores/{store_id}/restart-retention": {
+      "post": {
+        "description": "Undo \"Keep this store's data\": a store with no plan and no\ndeletion date gets one again, ``DEFAULT_RETENTION_DAYS`` from now\n(when the clock was stopped is not stored, so the time that was\nleft cannot be given back). 409 for a store that still has a\nplan or already has a date.",
+        "operationId": "restart_retention_route_superadmin_stores__store_id__restart_retention_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Store Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuperadminRestartRetentionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restart Retention Route",
         "tags": [
           "superadmin"
         ]

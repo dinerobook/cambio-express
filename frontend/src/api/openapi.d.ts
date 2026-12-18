@@ -6188,7 +6188,7 @@ export interface paths {
         /**
          * List Anomalies Route
          * @description Read-only feed of platform-wide anomalies (quiet stores,
-         *     big over/short variances) computed against today's date.
+         *     big over/short variances), each store measured from its own day.
          *
          *     Backed by `compute_platform_anomalies()` — same Service the
          *     legacy /superadmin/controls overview already runs on every
@@ -6236,7 +6236,8 @@ export interface paths {
         };
         /**
          * Billing Overview Route
-         * @description Billing health: trials expiring, grace, retention queue,
+         * @description Billing health: trials expiring, in grace and ended, the stores
+         *     whose data will be deleted and the ones whose data is kept,
          *     recent cancellations, webhook events.
          */
         get: operations["billing_overview_route_superadmin_billing_overview_get"];
@@ -6396,11 +6397,11 @@ export interface paths {
         };
         /**
          * List Discounts Route
-         * @description List every minted promo code (newest first). Read-only by
-         *     design — Stripe coupon mint + new-code generation stays on the
-         *     legacy site for now (those need careful Stripe error handling).
-         *     This endpoint only renders + toggles; it never makes Stripe
-         *     API calls.
+         * @description List every promo code saved in this database (newest first).
+         *     Nothing in the app creates these rows any more (codes are made
+         *     in the Stripe Dashboard and work at checkout without a row
+         *     here), so the list is often empty; the page says so. Reads
+         *     only the database.
          */
         get: operations["list_discounts_route_superadmin_discounts_get"];
         put?: never;
@@ -6422,10 +6423,12 @@ export interface paths {
         put?: never;
         /**
          * Toggle Discount Route
-         * @description Flip a discount's `is_active` flag without touching Stripe.
-         *     Inactive codes still exist in the DB + Stripe (so historical
-         *     invoices keep their references) but new Checkout sessions
-         *     that try to apply them are rejected by `is_redeemable`.
+         * @description Turn a discount code on or off. Checkout lets Stripe decide
+         *     which codes work (``allow_promotion_codes``), so a code saved
+         *     with a Stripe promotion code is switched in Stripe FIRST: 503
+         *     when Stripe is not configured here, 502 when Stripe refuses, and
+         *     nothing is changed either way. The code stays in the DB + Stripe
+         *     (historical invoices keep their references).
          */
         post: operations["toggle_discount_route_superadmin_discounts__discount_id__toggle_post"];
         delete?: never;
@@ -6752,9 +6755,12 @@ export interface paths {
         put?: never;
         /**
          * Clear Retention Route
-         * @description Cancel a store's retention timer so the purge cron will
-         *     leave it alone — does NOT reactivate the Stripe subscription
-         *     (that goes through Checkout). Use when:
+         * @description "Keep this store's data": take the deletion date off so the
+         *     purge leaves the store alone — does NOT reactivate the Stripe
+         *     subscription (that goes through Checkout). The cancellation
+         *     date stays, so the store is still listed as cancelled, and the
+         *     overview lists it under "Data kept" with a way to start the
+         *     clock again (``restart-retention``). Use when:
          *       * a stuck `customer.subscription.deleted` retry stamped a
          *         fresh window on a near-expired store
          *       * the operator asks for an extension while they decide
@@ -7042,6 +7048,30 @@ export interface paths {
         get: operations["store_members_route_superadmin_stores__store_id__members_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/stores/{store_id}/restart-retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restart Retention Route
+         * @description Undo "Keep this store's data": a store with no plan and no
+         *     deletion date gets one again, ``DEFAULT_RETENTION_DAYS`` from now
+         *     (when the clock was stopped is not stored, so the time that was
+         *     left cannot be given back). 409 for a store that still has a
+         *     plan or already has a date.
+         */
+        post: operations["restart_retention_route_superadmin_stores__store_id__restart_retention_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12773,9 +12803,10 @@ export interface components {
         };
         /**
          * DiscountCodeRow
-         * @description One DiscountCode row. `value_label` carries the legacy
-         *     derived display text ("$5 off" / "20% off") so the SPA renders
-         *     without recomputing. `is_redeemable` is True when the code is
+         * @description One DiscountCode row. `value_label` is the English text
+         *     ("$5.00 off" / "20% off") for API callers; the SPA builds its own
+         *     from `percent_off` / `amount_off_cents` in the reader's language.
+         *     `is_redeemable` is True when the code is
          *     active AND not expired AND under any max_redemptions cap.
          */
         DiscountCodeRow: {
@@ -19431,9 +19462,10 @@ export interface components {
          * @description One platform anomaly row. `kind` is one of
          *     `quiet_store` / `big_over_short`; `severity` is
          *     `low` / `medium` / `high`. `description` is the human-readable
-         *     explanation the SPA renders verbatim. `href` is the legacy
-         *     drill-down URL — once those pages migrate it'll point to
-         *     /app/* equivalents.
+         *     explanation the SPA renders verbatim. `href` is the store's page
+         *     (`/superadmin/stores/<id>/drill`), "" with no store. A
+         *     password-reset spike can belong to a login with no store, so
+         *     `store_id` is then null and the store fields empty.
          */
         SuperadminAnomalyRow: {
             /** Description */
@@ -19445,7 +19477,7 @@ export interface components {
             /** Severity */
             severity: string;
             /** Store Id */
-            store_id: number;
+            store_id: number | null;
             /** Store Name */
             store_name: string;
             /** Store Slug */
@@ -19490,14 +19522,20 @@ export interface components {
         };
         /** SuperadminBillingOverviewResponse */
         SuperadminBillingOverviewResponse: {
+            /** Data Kept */
+            data_kept: components["schemas"]["SuperadminBillingStoreRow"][];
             /** Expiring Soon */
             expiring_soon: components["schemas"]["SuperadminBillingStoreRow"][];
             /** In Grace */
             in_grace: components["schemas"]["SuperadminBillingStoreRow"][];
             /** Recent Cancels */
             recent_cancels: components["schemas"]["SuperadminBillingStoreRow"][];
+            /** Retention Days */
+            retention_days: number;
             /** Retention Queue */
             retention_queue: components["schemas"]["SuperadminBillingStoreRow"][];
+            /** Trial Ended */
+            trial_ended: components["schemas"]["SuperadminBillingStoreRow"][];
             /** Webhook Stats */
             webhook_stats: {
                 [key: string]: number;
@@ -19763,6 +19801,13 @@ export interface components {
              * @default
              */
             message: string;
+        };
+        /** SuperadminRestartRetentionResponse */
+        SuperadminRestartRetentionResponse: {
+            /** Data Retention Until */
+            data_retention_until: string;
+            /** Ok */
+            ok: boolean;
         };
         /** SuperadminRetentionDryRunResponse */
         SuperadminRetentionDryRunResponse: {
@@ -35981,6 +36026,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminStoreMemberListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restart_retention_route_superadmin_stores__store_id__restart_retention_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuperadminRestartRetentionResponse"];
                 };
             };
             /** @description Validation Error */

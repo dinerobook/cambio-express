@@ -69,6 +69,10 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "This batch still has checks. Move them to another batch before deleting it.": "returnCheck.serverBatchHasChecks",
   "Return check is already fully recovered.": "returnCheck.fullyRecovered",
   "Remove this check's paybacks before deleting it.": "returnCheck.serverDeleteHasPaybacks",
+  // Platform → Billing (Superadmin controller)
+  "Stripe refused to change this code. Nothing was changed.": "saDisc.serverStripeRefused",
+  "Billing isn't set up on this server, so the code can't be changed in Stripe. Nothing was changed.": "saDisc.serverNotConfigured",
+  "Only a cancelled store whose data is being kept can get a deletion date.": "saBill.serverRestartRefused",
 };
 
 /** The server's `message` in the current language when known. A 429

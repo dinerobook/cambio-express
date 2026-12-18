@@ -96,9 +96,18 @@ class SuperadminBillingStoreRow(_Strict):
 class SuperadminBillingOverviewResponse(_Strict):
     expiring_soon: list[SuperadminBillingStoreRow]
     in_grace: list[SuperadminBillingStoreRow]
+    # Still on "trial" but past the grace window: locked out, never
+    # moved to "inactive", so no retention clock runs for them.
+    trial_ended: list[SuperadminBillingStoreRow]
     retention_queue: list[SuperadminBillingStoreRow]
+    # No plan and no deletion date: the clock was paused ("Keep this
+    # store's data"), or the plan was set to inactive by hand.
+    data_kept: list[SuperadminBillingStoreRow]
     recent_cancels: list[SuperadminBillingStoreRow]
     webhook_stats: dict[str, int]
+    # Days a restarted deletion clock gives (DEFAULT_RETENTION_DAYS),
+    # so the page's question names the real number.
+    retention_days: int
 
 
 # ── Store drill, store activity ──────────────────────────────────
@@ -192,6 +201,12 @@ class SuperadminRetentionDryRunResponse(_Strict):
 class SuperadminClearRetentionResponse(_Strict):
     ok: bool
     already_clear: bool | None = None
+
+
+class SuperadminRestartRetentionResponse(_Strict):
+    ok: bool
+    # When the store's data will now be deleted (naive UTC ISO).
+    data_retention_until: str
 
 
 class SuperadminBulkActionResult(_Strict):

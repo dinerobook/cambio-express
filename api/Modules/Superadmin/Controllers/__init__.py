@@ -50,6 +50,7 @@ from api.Modules.Superadmin.Requests.responses import (
     SuperadminClearRetentionResponse,
     SuperadminDashboardResponse,
     SuperadminImpersonateResponse,
+    SuperadminRestartRetentionResponse,
     SuperadminRetentionDryRunResponse,
     SuperadminRevokeSessionsResponse,
     SuperadminStoreAdminRoleResponse,
@@ -620,10 +621,14 @@ def billing_overview_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """Billing health: trials expiring, grace, retention queue,
+    """Billing health: trials expiring, in grace and ended, the stores
+    whose data will be deleted and the ones whose data is kept,
     recent cancellations, webhook events."""
     _gate(db, claims, "sa_billing", "read")
     from datetime import timedelta
+    from api.Modules.Billing.Services import (
+        DEFAULT_RETENTION_DAYS, data_retention_days_left,
+    )
     from api.Modules.Billing.Services.trial import get_trial_status
     from api.Modules.Superadmin.Repositories import list_all_stores
     from api.Modules.Webhooks.Models import WebhookEvent
@@ -633,30 +638,47 @@ def billing_overview_route(
 
     expiring_soon: list[dict[str, Any]] = []
     in_grace: list[dict[str, Any]] = []
+    trial_ended: list[dict[str, Any]] = []
     retention_queue: list[dict[str, Any]] = []
+    data_kept: list[dict[str, Any]] = []
     recent_cancels: list[dict[str, Any]] = []
 
     for s in stores:
         status = get_trial_status(s)
-        row = {
+        row: dict[str, Any] = {
             "store_id": s.id, "name": s.name or "", "slug": s.slug or "",
             "plan": s.plan or "", "email": s.email or "",
         }
         if status == "expiring_soon":
-            row["trial_ends_at"] = _iso(s.trial_ends_at)
-            expiring_soon.append(row)
+            expiring_soon.append({**row, "trial_ends_at": _iso(s.trial_ends_at)})
         elif status == "grace":
-            row["grace_ends_at"] = _iso(s.grace_ends_at)
-            in_grace.append(row)
-        if (s.plan == "inactive" and s.data_retention_until
-                and s.data_retention_until > now):
-            days_left = (s.data_retention_until - now).days
-            row2 = {**row, "data_retention_until": _iso(s.data_retention_until),
-                    "days_left": days_left}
-            retention_queue.append(row2)
+            in_grace.append({**row, "grace_ends_at": _iso(s.grace_ends_at)})
+        elif status == "expired" and s.plan == "trial":
+            # The trial and its grace both ran out, but nothing moves
+            # the store to "inactive": it is locked out, and no
+            # deletion clock runs (whether one should is the owner's
+            # call), so it is listed on its own.
+            trial_ended.append({
+                **row, "trial_ends_at": _iso(s.trial_ends_at),
+                "grace_ends_at": _iso(s.grace_ends_at),
+            })
+        if s.plan == "inactive":
+            if s.data_retention_until is None:
+                data_kept.append({**row, "canceled_at": _iso(s.canceled_at)})
+            elif s.data_retention_until > now:
+                retention_queue.append({
+                    **row,
+                    "data_retention_until": _iso(s.data_retention_until),
+                    "days_left": data_retention_days_left(s),
+                })
         if s.canceled_at and s.canceled_at >= now - timedelta(days=30):
-            row3 = {**row, "canceled_at": _iso(s.canceled_at)}
-            recent_cancels.append(row3)
+            recent_cancels.append({
+                **row, "canceled_at": _iso(s.canceled_at),
+                # When its data goes; None while it is kept.
+                "data_retention_until": (
+                    _iso(s.data_retention_until) if s.data_retention_until else None
+                ),
+            })
 
     # Stripe webhook health (7d)
     webhook_stats: dict[str, int] = {}
@@ -671,14 +693,23 @@ def billing_overview_route(
         for st, cnt in rows:
             webhook_stats[st] = cnt
     except Exception:
-        pass
+        # The rest of the page still answers; the failure is logged so
+        # an empty webhook card is never mistaken for "no events".
+        import logging
+        logging.getLogger(__name__).exception(
+            "billing overview: webhook counts failed",
+        )
+        db.rollback()
 
     return {
         "expiring_soon": expiring_soon,
         "in_grace": in_grace,
+        "trial_ended": trial_ended,
         "retention_queue": retention_queue,
+        "data_kept": data_kept,
         "recent_cancels": recent_cancels,
         "webhook_stats": webhook_stats,
+        "retention_days": DEFAULT_RETENTION_DAYS,
     }
 
 
@@ -1521,9 +1552,12 @@ def clear_retention_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """Cancel a store's retention timer so the purge cron will
-    leave it alone — does NOT reactivate the Stripe subscription
-    (that goes through Checkout). Use when:
+    """"Keep this store's data": take the deletion date off so the
+    purge leaves the store alone — does NOT reactivate the Stripe
+    subscription (that goes through Checkout). The cancellation
+    date stays, so the store is still listed as cancelled, and the
+    overview lists it under "Data kept" with a way to start the
+    clock again (``restart-retention``). Use when:
       * a stuck `customer.subscription.deleted` retry stamped a
         fresh window on a near-expired store
       * the operator asks for an extension while they decide
@@ -1531,25 +1565,65 @@ def clear_retention_route(
       * forensic / support-investigation hold
     """
     _gate(db, claims, "sa_store_retention", "update")
-    from api.Modules.Billing.Services import clear_cancellation_state
+    from api.Modules.Billing.Services import pause_retention_clock
     from api.Modules.Tenancy.Models import Store
     s = db.get(Store, store_id)
     if s is None:
         raise HTTPException(status_code=404, detail="Store not found")
-    if s.data_retention_until is None and s.canceled_at is None:
+    if s.data_retention_until is None:
         return {"ok": True, "already_clear": True}
     sa = platform_user(db, claims)
-    prior = (
-        s.data_retention_until.isoformat()
-        if s.data_retention_until else "(none)"
-    )
-    clear_cancellation_state(s)
+    prior = s.data_retention_until.isoformat()
+    pause_retention_clock(s)
     _audit_and_commit(
         db, sa, "clear_retention",
         target_id=str(s.id),
         details=f"prior retention_until={prior}",
     )
     return {"ok": True}
+
+
+@router.post(
+    "/stores/{store_id}/restart-retention",
+    response_model=SuperadminRestartRetentionResponse,
+)
+def restart_retention_route(
+    store_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> SuperadminRestartRetentionResponse:
+    """Undo "Keep this store's data": a store with no plan and no
+    deletion date gets one again, ``DEFAULT_RETENTION_DAYS`` from now
+    (when the clock was stopped is not stored, so the time that was
+    left cannot be given back). 409 for a store that still has a
+    plan or already has a date."""
+    _gate(db, claims, "sa_store_retention", "update")
+    from api.Modules.Billing.Services import (
+        DEFAULT_RETENTION_DAYS, restart_retention_clock,
+    )
+    from api.Modules.Tenancy.Models import Store
+    s = db.get(Store, store_id)
+    if s is None:
+        raise HTTPException(status_code=404, detail="Store not found")
+    if s.plan != "inactive" or s.data_retention_until is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Only a cancelled store whose data is being kept can get a deletion date.",
+        )
+    sa = platform_user(db, claims)
+    restart_retention_clock(s)
+    _audit_and_commit(
+        db, sa, "restart_retention",
+        target_id=str(s.id),
+        details=(
+            f"{s.name} ({s.slug}): data deleted on "
+            f"{_iso(s.data_retention_until)[:10]} "
+            f"(+{DEFAULT_RETENTION_DAYS} days)"
+        ),
+    )
+    return SuperadminRestartRetentionResponse(
+        ok=True, data_retention_until=_iso(s.data_retention_until),
+    )
 
 
 @router.post(
@@ -1852,7 +1926,7 @@ def list_anomalies_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> SuperadminAnomalyListResponse:
     """Read-only feed of platform-wide anomalies (quiet stores,
-    big over/short variances) computed against today's date.
+    big over/short variances), each store measured from its own day.
 
     Backed by `compute_platform_anomalies()` — same Service the
     legacy /superadmin/controls overview already runs on every
@@ -1865,9 +1939,10 @@ def list_anomalies_route(
         SuperadminAnomalyRow(
             kind=a["kind"],
             severity=a["severity"],
-            store_id=a["store"].id,
-            store_name=a["store"].name or "",
-            store_slug=a["store"].slug or "",
+            # A password-reset spike may be a login with no store.
+            store_id=a["store"].id if a["store"] is not None else None,
+            store_name=(a["store"].name or "") if a["store"] is not None else "",
+            store_slug=(a["store"].slug or "") if a["store"] is not None else "",
             description=a["description"],
             href=a.get("href", ""),
         )
@@ -1912,11 +1987,11 @@ def list_discounts_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> DiscountCodeListResponse:
-    """List every minted promo code (newest first). Read-only by
-    design — Stripe coupon mint + new-code generation stays on the
-    legacy site for now (those need careful Stripe error handling).
-    This endpoint only renders + toggles; it never makes Stripe
-    API calls."""
+    """List every promo code saved in this database (newest first).
+    Nothing in the app creates these rows any more (codes are made
+    in the Stripe Dashboard and work at checkout without a row
+    here), so the list is often empty; the page says so. Reads
+    only the database."""
     _gate(db, claims, "sa_discounts", "read")
     from api.Modules.Superadmin.Repositories import list_discount_codes
     rows = list_discount_codes(db)
@@ -1935,16 +2010,35 @@ def toggle_discount_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> DiscountCodeResponse:
-    """Flip a discount's `is_active` flag without touching Stripe.
-    Inactive codes still exist in the DB + Stripe (so historical
-    invoices keep their references) but new Checkout sessions
-    that try to apply them are rejected by `is_redeemable`."""
+    """Turn a discount code on or off. Checkout lets Stripe decide
+    which codes work (``allow_promotion_codes``), so a code saved
+    with a Stripe promotion code is switched in Stripe FIRST: 503
+    when Stripe is not configured here, 502 when Stripe refuses, and
+    nothing is changed either way. The code stays in the DB + Stripe
+    (historical invoices keep their references)."""
     user = _gate(db, claims, "sa_discounts", "update")
+    from api.Modules.Billing.Services.checkout import StripeServiceError
+    from api.Modules.Billing.Services.config import StripeNotConfiguredError
     from api.Modules.Superadmin.Repositories import get_discount_code
+    from api.Modules.Superadmin.Services.discounts import set_discount_active
     d = get_discount_code(db, discount_id)
     if d is None:
         raise HTTPException(status_code=404, detail="Discount code not found")
-    d.is_active = body.is_active
+    try:
+        in_stripe = set_discount_active(d, body.is_active)
+    except StripeNotConfiguredError:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Billing isn't set up on this server, so the code can't be "
+                "changed in Stripe. Nothing was changed."
+            ),
+        )
+    except StripeServiceError:
+        raise HTTPException(
+            status_code=502,
+            detail="Stripe refused to change this code. Nothing was changed.",
+        )
     # CLAUDE.md invariant #7: every superadmin mutation records an
     # audit entry. ``_audit_store`` is hardcoded to target_type="store";
     # this toggles a DiscountCode, so call the underlying service
@@ -1956,7 +2050,10 @@ def toggle_discount_route(
         action="toggle_discount",
         target_type="discount",
         target_id=str(d.id),
-        details=f"code={d.code or ''}, is_active={body.is_active}",
+        details=(
+            f"code={d.code or ''}, is_active={body.is_active}"
+            + (" (Stripe updated)" if in_stripe else "")
+        ),
     )
     db.commit()
     return DiscountCodeResponse(discount=_adapt_discount(d))
