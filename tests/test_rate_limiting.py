@@ -234,3 +234,27 @@ def test_tv_pair_init_is_limited_and_answers_429_json(client):
     assert statuses[-1] == 429
     assert last.status_code == 429
     assert "Too many requests" in last.get_json()["detail"]
+
+
+def test_support_tickets_and_replies_are_limited(client, test_store_id):
+    """Filing a ticket and replying send email (audit 2026-12-17, M6):
+    both count per client address, like the other limited routes."""
+    from api.Core.RateLimit import limiter as slow_limiter
+    from tests.conftest import login_admin
+    limited = set(slow_limiter._route_limits)
+    assert "api.Modules.Support.Controllers.create_ticket" in limited
+    assert "api.Modules.Support.Controllers.create_ticket_message" in limited
+    headers = {"Authorization": f"Bearer {login_admin(client, test_store_id)}"}
+    lim = _armed()
+    try:
+        statuses = [
+            client.post(
+                "/api/v2/tickets", headers=headers,
+                json={"category": "nope", "subject": "s", "body": "b"},
+            ).status_code
+            for _ in range(21)
+        ]
+    finally:
+        _disarm(lim)
+    assert statuses[0] == 422
+    assert statuses[-1] == 429

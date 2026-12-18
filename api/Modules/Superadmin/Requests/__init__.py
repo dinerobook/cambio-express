@@ -77,6 +77,12 @@ class SuperadminAuditRow(BaseModel):
     action: str
     target_type: str
     target_id: str
+    # The target by name (a store's name, a login's username, a staff
+    # role's name, a ticket's subject); "" when it no longer exists.
+    target_name: str = ""
+    # The store a login or ticket target belongs to (a store target's
+    # own id), for the page's link.
+    target_store_id: int | None = None
     details: str
     created_at: str
 

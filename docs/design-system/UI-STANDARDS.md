@@ -165,6 +165,11 @@ put the server's refusals on its boxes with `serverFieldErrors`
 the email, so there is no username box anywhere. On an existing login
 the block is in edit mode: the sign-in name (and a store login's phone)
 is shown, not typed, and a blank password keeps the current one.
+A form that adds its own required field (the staff form's Role) puts
+it right after the email with `afterEmail`, and may fold the optional
+phone and address under one "Phone and address (optional)" line with
+`foldOptional` (a kit `<Disclosure>` that opens by itself when one of
+them has an error), so the popup shows only what must be filled.
 Never build a second set of login fields.
 
 **A store's person is one record, signed in by invitation** (owner,

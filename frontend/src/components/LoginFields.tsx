@@ -1,5 +1,7 @@
+import type { ReactNode } from "react";
+
 import { AddressFields } from "./AddressFields";
-import { Field, Input, PasswordInput } from "./ui";
+import { Disclosure, Field, Input, PasswordInput } from "./ui";
 import { t, useT } from "../i18n";
 import styles from "./LoginFields.module.css";
 import {
@@ -17,6 +19,7 @@ import {
 export function LoginFields({
   value, onChange, errors = {}, disabled = false, edit = false,
   emailLocked = false, signInName, emailHint, emailLockedHint,
+  afterEmail, foldOptional = false,
 }: {
   value: LoginFieldValues;
   onChange: (next: LoginFieldValues, changed: LoginFieldKey) => void;
@@ -38,6 +41,13 @@ export function LoginFields({
    *  link): the email is shown with this hint and the phone stays
    *  typeable. */
   emailLockedHint?: string;
+  /** A field of the caller's that belongs with the required ones,
+   *  right after the email (the staff form's Role). */
+  afterEmail?: ReactNode;
+  /** Fold the optional phone and address behind one "Phone and
+   *  address (optional)" line, so the form shows only what must be
+   *  filled. It opens by itself when one of them has an error. */
+  foldOptional?: boolean;
 }) {
   // An existing login's phone also signs it in, so it is locked with
   // the email; a new login with a fixed email still types its phone.
@@ -45,10 +55,42 @@ export function LoginFields({
   useT(); // re-render on a language switch
   const set = (key: LoginFieldKey) => (e: { target: { value: string } }) =>
     onChange({ ...value, [key]: e.target.value }, key);
+  const optionalHasError = [
+    "phone", "address", "address_line2", "city", "state", "zip_code",
+  ].some((k) => Boolean(errors[k as LoginFieldKey]));
   const a = {
     address: value.address, address_line2: value.address_line2,
     city: value.city, state: value.state, zip_code: value.zip_code,
   };
+  const phoneField = (
+    <Field
+      label={t("loginFields.phone")}
+      hint={phoneLocked ? t("loginFields.contactLockedHint") : t("loginFields.optional")}
+      error={errors.phone ?? undefined}
+    >
+      <Input
+        type="tel"
+        value={value.phone}
+        maxLength={40}
+        autoComplete="off"
+        placeholder="(555) 123-4567"
+        onChange={set("phone")}
+        disabled={disabled || phoneLocked}
+        readOnly={phoneLocked}
+      />
+    </Field>
+  );
+  const addressField = (
+    <div className={styles.wide}>
+      <AddressFields
+        value={a}
+        onChange={(next, key) => onChange({ ...value, ...next }, key)}
+        errors={errors}
+        disabled={disabled}
+        hint={t("loginFields.optional")}
+      />
+    </div>
+  );
   return (
     <div className={styles.grid}>
       <Field label={t("loginFields.fullName")} required error={errors.full_name ?? undefined}>
@@ -83,22 +125,8 @@ export function LoginFields({
           />
         </Field>
       )}
-      <Field
-        label={t("loginFields.phone")}
-        hint={phoneLocked ? t("loginFields.contactLockedHint") : t("loginFields.optional")}
-        error={errors.phone ?? undefined}
-      >
-        <Input
-          type="tel"
-          value={value.phone}
-          maxLength={40}
-          autoComplete="off"
-          placeholder="(555) 123-4567"
-          onChange={set("phone")}
-          disabled={disabled || phoneLocked}
-          readOnly={phoneLocked}
-        />
-      </Field>
+      {afterEmail}
+      {!foldOptional && phoneField}
       <Field
         label={edit ? t("loginFields.newPassword") : t("loginFields.password")}
         required={!edit}
@@ -115,16 +143,16 @@ export function LoginFields({
           disabled={disabled}
         />
       </Field>
-      <div className={styles.wide}>
-        <AddressFields
-          value={a}
-          onChange={(next, key) => onChange({ ...value, ...next }, key)}
-          errors={errors}
-          disabled={disabled}
-          hint={t("loginFields.optional")}
-        />
-      </div>
+      {foldOptional ? (
+        <div className={styles.wide}>
+          <Disclosure summary={t("loginFields.moreDetails")} defaultOpen={optionalHasError}>
+            <div className={styles.grid}>
+              {phoneField}
+              {addressField}
+            </div>
+          </Disclosure>
+        </div>
+      ) : addressField}
     </div>
   );
 }
-

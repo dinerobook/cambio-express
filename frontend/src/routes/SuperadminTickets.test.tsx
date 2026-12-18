@@ -8,6 +8,7 @@ import SuperadminTickets from "./SuperadminTickets";
 import { ToastProvider } from "../components/ui";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { claimTicket, releaseTicket, updateTicket } from "../api/support";
 
 // The platform ticket queue: search (debounced, 2-char minimum),
 // store filter and paging all live in the URL and reach the API
@@ -153,7 +154,8 @@ describe("<SuperadminTickets> in Spanish", () => {
     expect(screen.getByRole("button", { name: "Tomar" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saTix.", "support."])).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: /Printer jams/ }));
-    expect(screen.getByRole("button", { name: "Actualizar estado" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Marcar como resuelto" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cerrar el ticket" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "P2 — Alta" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saTix.", "support."])).toEqual([]);
   });
@@ -171,9 +173,9 @@ describe("<SuperadminTickets> in Spanish", () => {
     expect(row).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(row);
     expect(row).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("button", { name: "Update status" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark resolved" })).toBeInTheDocument();
     await userEvent.click(row);
-    expect(screen.queryByRole("button", { name: "Update status" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark resolved" })).not.toBeInTheDocument();
   });
 
   it("shows a status or category it doesn't know as sent", () => {
@@ -189,3 +191,77 @@ describe("<SuperadminTickets> in Spanish", () => {
     expect(screen.getByText("billing")).toBeInTheDocument();
   });
 });
+
+function showOnly(over: Record<string, unknown>) {
+  useAllTickets.mockReturnValue({
+    data: {
+      tickets: [{ ...ticket(1, "Printer jams", "Cambio Express"), ...over }],
+      total: 1, page: 1, per_page: 50, total_pages: 1,
+    },
+    isLoading: false, isError: false, refetch: vi.fn(),
+  });
+}
+
+describe("<SuperadminTickets> working a ticket", () => {
+  beforeEach(() => {
+    vi.mocked(updateTicket).mockReset().mockResolvedValue({} as never);
+    vi.mocked(claimTicket).mockReset().mockResolvedValue({} as never);
+    vi.mocked(releaseTicket).mockReset().mockResolvedValue({} as never);
+  });
+
+  it("changes the status in one click, from where the ticket stands", async () => {
+    showOnly({ status: "open" });
+    renderAt();
+    await userEvent.click(screen.getByRole("button", { name: /Printer jams/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Mark resolved" }));
+    await waitFor(() => expect(updateTicket).toHaveBeenCalledWith(1, { status: "resolved" }));
+  });
+
+  it("offers Reopen and Close on a resolved ticket", async () => {
+    showOnly({ status: "resolved" });
+    renderAt();
+    await userEvent.click(screen.getByRole("button", { name: /Printer jams/ }));
+    expect(screen.queryByRole("button", { name: "Mark resolved" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Reopen" }));
+    await waitFor(() => expect(updateTicket).toHaveBeenCalledWith(1, { status: "open" }));
+    expect(screen.getByRole("button", { name: "Close ticket" })).toBeInTheDocument();
+  });
+
+  it("saves the priority when picked, and None clears it", async () => {
+    showOnly({ priority: "P2" });
+    renderAt();
+    await userEvent.click(screen.getByRole("button", { name: /Printer jams/ }));
+    const priority = screen.getByRole("combobox", { name: "Priority" });
+    // The picker shows the ticket as the server sent it.
+    expect(priority).toHaveValue("P2");
+    await userEvent.selectOptions(priority, "");
+    await waitFor(() => expect(updateTicket).toHaveBeenCalledWith(1, { priority: "" }));
+  });
+
+  it("lets the superadmin take over or release someone else's claim", async () => {
+    showOnly({ assigned_to_user_id: 99, assigned_to_name: "Omar" });
+    renderAt();
+    expect(screen.getByText("Omar")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Take over" }));
+    await waitFor(() => expect(claimTicket).toHaveBeenCalledWith(1));
+    expect(screen.getByRole("button", { name: "Release" })).toBeInTheDocument();
+  });
+
+  it("gives staff without the take-over switch nothing on someone else's claim", () => {
+    window.localStorage.setItem("db.identity", JSON.stringify({
+      user_id: 5, username: "sara", full_name: "Sara", role: "staff", store_id: null,
+      permissions: ["sa_tickets.read", "sa_tickets.update"],
+    }));
+    showOnly({ assigned_to_user_id: 99, assigned_to_name: "Omar" });
+    renderAt();
+    expect(screen.queryByRole("button", { name: "Take over" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Release" })).not.toBeInTheDocument();
+  });
+
+  it("never offers Claim on a closed ticket", () => {
+    showOnly({ status: "closed" });
+    renderAt();
+    expect(screen.queryByRole("button", { name: "Claim" })).not.toBeInTheDocument();
+  });
+});
+

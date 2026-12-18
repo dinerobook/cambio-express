@@ -53,6 +53,23 @@ permissions.
   what they hold (`ceiling`). Editing a role, they change only the
   boxes they hold; its other boxes stay as they are, whatever is
   sent. Nobody edits the role they are in.
+- **The ceiling reaches logins and roles too** (audit 2026-12-17):
+  - A staff user may not change (password, details, on / off) or
+    delete a staff login whose role has a permission they lack
+    (`may_manage`, 403): setting that person's password would hand
+    them the power. The Team row shows "Role above yours" and does
+    not open (`can_manage`).
+  - Deleting a login moves the roles it made to the actor: refused
+    (403) when one of those roles is above the actor, or any login in
+    the deleted chain is. The roles deleted along the way (nobody has
+    them) are named in the `staff_deleted` audit row.
+  - A staff user edits a role only while everyone who has it is below
+    them (`may_edit_role`, 403 otherwise; `can_edit` opens it
+    read-only).
+- **A login that signs in with its email keeps doing so.** Changing a
+  staff email changes the username with it when the username was the
+  email (checked free first, 409); an older username stays, and both
+  sign it in.
 - **Downward only.**
   - Delete reaches only what the actor made, or what the staff below
     them made (`may_delete`, using `created_by` /

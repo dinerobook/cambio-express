@@ -8,7 +8,7 @@ import {
   type StaffRow,
 } from "../api/staff";
 import {
-  Alert, Button, Card, ConfirmDialog, DataTable, ErrorState, Field,
+  Alert, Button, ButtonLink, Card, ConfirmDialog, DataTable, ErrorState, Field,
   Loading, Modal, ModalActions, PageHeader, PageShell, Pill, RowActions,
   Select, Switch, useToast,
 } from "../components/ui";
@@ -75,14 +75,24 @@ export default function SuperadminStaff() {
   if (list.isLoading || roles.isLoading || areas.isLoading) {
     return <PageShell>{head}<Loading /></PageShell>;
   }
-  if (list.isError || !list.data) {
+  // Any of the three failing leaves the page unable to add or edit
+  // anyone (no roles to pick, no permissions to compare), so each
+  // shows its own error with a retry instead of an empty form (L1).
+  const failed = list.isError || !list.data
+    ? { q: list, message: t("staff.loadFailed") }
+    : roles.isError || !roles.data
+      ? { q: roles, message: t("staffRoles.loadFailed") }
+      : areas.isError || !areas.data
+        ? { q: areas, message: t("staff.areasLoadFailed") }
+        : null;
+  if (failed || !list.data) {
     return (
       <PageShell>
         {head}
         <ErrorState
-          message={apiErrorMessage(list.error, t("staff.loadFailed"))}
-          onRetry={() => { void list.refetch(); }}
-          busy={list.isFetching}
+          message={apiErrorMessage(failed?.q.error, failed?.message ?? t("staff.loadFailed"))}
+          onRetry={() => { void failed?.q.refetch(); }}
+          busy={failed?.q.isFetching}
         />
       </PageShell>
     );
@@ -109,10 +119,6 @@ export default function SuperadminStaff() {
     <PageShell>
       {head}
 
-      {canCreate && roleList.length === 0 && (
-        <Alert tone="info">{t("staff.needRole")}</Alert>
-      )}
-
       <Card>
         <DataTable
           columns={[
@@ -134,7 +140,12 @@ export default function SuperadminStaff() {
             {
               key: "role", header: t("staff.colRole"),
               render: (s) => (
-                <Pill tone={s.role_name ? "accent" : "warning"}>{s.role_name || t("staff.noRole")}</Pill>
+                <span className={styles.name}>
+                  <Pill tone={s.role_name ? "accent" : "warning"}>{s.role_name || t("staff.noRole")}</Pill>
+                  {/* A role with permissions the viewer lacks: theirs
+                      to see, not to change (the server refuses it). */}
+                  {!s.can_manage && <Pill tone="neutral">{t("staff.aboveYou")}</Pill>}
+                </span>
               ),
             },
             {
@@ -169,9 +180,21 @@ export default function SuperadminStaff() {
           rowKey={(s) => s.id}
           // The row opens the person (UI-STANDARDS §7 "Opening a row").
           onRowClick={canDo("sa_staff.update") ? (s) => setEditing(s) : undefined}
+          // A login whose role is above the viewer's is shown, not
+          // opened: the server refuses any change to it (H1).
+          rowOpens={(s) => s.can_manage}
           rowLabel={(s) => t("common.openNamed", { name: s.full_name || s.username })}
           emptyTitle={t("staff.none")}
-          emptyBody={t("staff.noneBody")}
+          // No role yet: nobody can be added, so the empty state says
+          // so and opens New role (no dead end).
+          emptyBody={roleList.length === 0 && canDo("sa_staff_roles.create") ? (
+            <span className={styles.emptyBody}>
+              <span>{t("staff.needRole")}</span>
+              <ButtonLink tone="primary" to="/superadmin/staff/roles/new" perm="sa_staff_roles.create">
+                {t("staff.makeRole")}
+              </ButtonLink>
+            </span>
+          ) : t("staff.noneBody")}
         />
       </Card>
 
@@ -196,7 +219,9 @@ export default function SuperadminStaff() {
       <ConfirmDialog
         open={deleting != null}
         title={t("staff.deleteTitle", { name: deleting?.full_name || deleting?.username || "" })}
-        message={t("staff.deleteMessage")}
+        message={deleting && deleting.goes_with.length > 0
+          ? t("staff.deleteMessageWith", { names: deleting.goes_with.join(", ") })
+          : t("staff.deleteMessage")}
         confirmLabel={t("staff.delete")}
         confirmTone="danger"
         busy={busy}
@@ -303,27 +328,35 @@ function StaffForm({
           errors={shownLoginErrors}
           disabled={busy}
           edit={!isNew}
-          emailHint={!isNew && person.username !== person.email
+          // A login made since 2026-12-06 signs in with its email (and
+          // the username follows a changed email); an older one also
+          // has its own username, and both sign it in.
+          emailHint={!isNew && person.username.toLowerCase() !== person.email.toLowerCase()
             ? t("staff.signsInAs", { username: person.username })
             : undefined}
+          // Role belongs with what must be filled, right after the
+          // email; phone and address are optional and fold away.
+          afterEmail={(
+            <Field
+              label={t("staff.role")}
+              hint={isSuperadmin ? undefined : t("staff.roleHint")}
+              error={show(roleError)}
+              required
+            >
+              <Select value={roleId} onChange={(e) => setRoleId(e.target.value)} disabled={busy}>
+                <option value="">{t("staff.pickRole")}</option>
+                {roles.map((r) => (
+                  <option key={r.id} value={r.id} disabled={!roleFits(r, mine, isSuperadmin)}>
+                    {roleFits(r, mine, isSuperadmin)
+                      ? r.name
+                      : t("staff.roleTooBig", { name: r.name })}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          foldOptional
         />
-        <Field
-          label={t("staff.role")}
-          hint={isSuperadmin ? undefined : t("staff.roleHint")}
-          error={show(roleError)}
-          required
-        >
-          <Select value={roleId} onChange={(e) => setRoleId(e.target.value)}>
-            <option value="">{t("staff.pickRole")}</option>
-            {roles.map((r) => (
-              <option key={r.id} value={r.id} disabled={!roleFits(r, mine, isSuperadmin)}>
-                {roleFits(r, mine, isSuperadmin)
-                  ? r.name
-                  : t("staff.roleTooBig", { name: r.name })}
-              </option>
-            ))}
-          </Select>
-        </Field>
         {!isNew && (
           <Switch checked={active} onChange={setActive}>
             {t("staff.canSignIn")}

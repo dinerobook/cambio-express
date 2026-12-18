@@ -6213,10 +6213,11 @@ export interface paths {
         /**
          * List Audit Route
          * @description Paginated platform-wide audit log. Newest entries first.
-         *     `action` is a case-insensitive substring filter so the
-         *     superadmin can drill into a specific event type (e.g. "trial",
-         *     "comp_plan", "feature_toggle"). The superadmin's only report
-         *     (Reports → Audit log).
+         *     `action` is a case-insensitive substring filter on the action;
+         *     `q` is the page's search box. Each row says what its target
+         *     really is (`target_type`, corrected for older rows) and names it
+         *     (`target_name`), with the store a login or ticket belongs to
+         *     (`target_store_id`) so the page can link to it.
          */
         get: operations["list_audit_route_superadmin_audit_log_get"];
         put?: never;
@@ -7463,11 +7464,9 @@ export interface paths {
         /**
          * List Ticket Messages
          * @description The ticket's conversation thread, oldest first. Same scoping
-         *     as the ticket detail.
-         *
-         *     Side effect: stamps the caller's side's read receipt
-         *     (``user_last_seen_at`` / ``staff_last_seen_at``) — opening the
-         *     thread is what clears the unread badge for that side.
+         *     as the ticket detail. Reads only (invariant 17: no GET changes
+         *     state); the SPA marks the thread read with ``POST .../read``
+         *     once it has shown it.
          */
         get: operations["list_ticket_messages_tickets__ticket_id__messages_get"];
         put?: never;
@@ -7481,6 +7480,30 @@ export interface paths {
          *     fetch.
          */
         post: operations["create_ticket_message_tickets__ticket_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/{ticket_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Ticket Read
+         * @description Stamp the caller's side's read receipt (``user_last_seen_at``
+         *     / ``staff_last_seen_at``): it clears that side's unread badge.
+         *     The read state is shared by the whole side, so only someone who
+         *     may answer the ticket clears it — a view-only login reading a
+         *     thread must not hide new replies from the people who work them.
+         */
+        post: operations["mark_ticket_read_tickets__ticket_id__read_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18267,6 +18290,8 @@ export interface components {
         StaffRoleRow: {
             /** Can Delete */
             can_delete: boolean;
+            /** Can Edit */
+            can_edit: boolean;
             /** Created By Name */
             created_by_name: string;
             /** Grants */
@@ -18305,6 +18330,8 @@ export interface components {
             address_line2: string;
             /** Can Delete */
             can_delete: boolean;
+            /** Can Manage */
+            can_manage: boolean;
             /**
              * City
              * @default
@@ -18316,6 +18343,8 @@ export interface components {
             email: string;
             /** Full Name */
             full_name: string;
+            /** Goes With */
+            goes_with: string[];
             /** Id */
             id: number;
             /** Is Active */
@@ -19485,6 +19514,13 @@ export interface components {
             id: number;
             /** Target Id */
             target_id: string;
+            /**
+             * Target Name
+             * @default
+             */
+            target_name: string;
+            /** Target Store Id */
+            target_store_id?: number | null;
             /** Target Type */
             target_type: string;
         };
@@ -34258,6 +34294,8 @@ export interface operations {
             query?: {
                 /** @description Optional substring filter on action */
                 action?: string;
+                /** @description Search: the action (a space counts as '_'), who did it, the details, and the target's type and id. */
+                q?: string;
                 /** @description 1-based page number */
                 page?: number;
                 /** @description Rows per page (1 to 200) */
@@ -36510,6 +36548,8 @@ export interface operations {
         parameters: {
             query?: {
                 status?: string | null;
+                /** @description 2+ characters: matches the subject, the text and who filed it. */
+                q?: string;
                 /** @description 1-based page. Omit for every ticket (the legacy shape). */
                 page?: number | null;
                 per_page?: number;
@@ -36826,6 +36866,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TicketResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_ticket_read_tickets__ticket_id__read_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ticket_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
                 };
             };
             /** @description Validation Error */

@@ -69,6 +69,11 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "This batch still has checks. Move them to another batch before deleting it.": "returnCheck.serverBatchHasChecks",
   "Return check is already fully recovered.": "returnCheck.fullyRecovered",
   "Remove this check's paybacks before deleting it.": "returnCheck.serverDeleteHasPaybacks",
+  // Team (api/Modules/Staff) and tickets
+  "This person's role has permissions you do not have, so you cannot change or delete their login. Ask someone who has those permissions.": "staff.serverAboveYou",
+  "Someone you would delete made a role with permissions you do not have. Ask someone who has those permissions.": "staff.serverHandOver",
+  "People outside your team have this role, so you cannot change it. Ask the person above you.": "staffRoles.serverNotYours",
+  "This ticket is closed. Reopen it first.": "saTix.serverClosed",
 };
 
 /** The server's `message` in the current language when known. A 429

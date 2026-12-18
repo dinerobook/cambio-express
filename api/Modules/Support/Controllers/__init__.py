@@ -4,9 +4,13 @@ User-facing:
   POST /tickets                — submit a new ticket
   GET  /tickets                — list my tickets (scoped to store)
   GET  /tickets/{id}           — ticket detail
-  GET  /tickets/{id}/messages  — the conversation thread
+  GET  /tickets/{id}/messages  — the conversation thread (reads only)
   POST /tickets/{id}/messages  — reply into the thread
+  POST /tickets/{id}/read      — mark the thread read for the caller's side
   POST /tickets/{id}/reopen    — reopen a closed ticket
+
+Filing a ticket and replying send email, so both are rate limited per
+client address (invariant 15).
 
 Superadmin:
   GET  /tickets/all      — every ticket across all stores
@@ -21,11 +25,13 @@ Thread rules (see the ticket-status lifecycle):
 """
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Request
 from sqlalchemy.orm import Session
 
 from api.Core.Database import get_db
 from api.Core.Pagination import PaginationParams, paginate, pagination_dep
+from api.Core.RateLimit import limiter as _rate_limiter
+from api.Core.Responses import OkResponse
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services import (
     has_permission, require_permission, resolve_store_scope,
@@ -150,7 +156,9 @@ def _to_row(
 
 
 @router.post("", response_model=TicketResponse, status_code=201)
+@_rate_limiter.limit("20/hour;100/day")
 def create_ticket(
+    request: Request,
     body: CreateTicketRequest = Body(...),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
@@ -185,6 +193,10 @@ def create_ticket(
 @router.get("", response_model=TicketListResponse)
 def list_my_tickets(
     status: str | None = Query(None),
+    q: str = Query(
+        "", max_length=120,
+        description="2+ characters: matches the subject, the text and who filed it.",
+    ),
     page: int | None = Query(
         None, ge=1,
         description="1-based page. Omit for every ticket (the legacy shape).",
@@ -199,27 +211,35 @@ def list_my_tickets(
         # Same answer as /all with no search, no store filter and the
         # default page — the SPA's queue page passes those itself.
         return list_all_tickets(
-            status=status, category=None, q="", store_id=None,
+            status=status, category=None, q=q, store_id=None,
             pagination=PaginationParams(page=page or 1, per_page=per_page),
             db=db, claims=claims,
         )
     _require_store_tickets(claims, "read")
     sid = resolve_store_scope(claims)
-    q = db.query(SupportTicket).filter(
+    query = db.query(SupportTicket).filter(
         SupportTicket.store_id == sid,
     )
     if status:
-        q = q.filter(SupportTicket.status == status)
-    q = q.order_by(SupportTicket.created_at.desc(), SupportTicket.id.desc())
+        query = query.filter(SupportTicket.status == status)
+    needle = q.strip()
+    if len(needle) >= 2:
+        like = f"%{needle}%"
+        query = query.filter(
+            SupportTicket.subject.ilike(like)
+            | SupportTicket.body.ilike(like)
+            | SupportTicket.submitted_by.ilike(like)
+        )
+    query = query.order_by(SupportTicket.created_at.desc(), SupportTicket.id.desc())
     from api.Modules.Support.Services import unread_message_counts
     if page is None:
-        rows = q.all()
+        rows = query.all()
         unread = unread_message_counts(db, [t.id for t in rows], "user")
         return TicketListResponse(
             tickets=[_to_row(t, unread=unread.get(t.id, 0)) for t in rows],
             total=len(rows),
         )
-    paged = paginate(q, PaginationParams(page=page, per_page=per_page))
+    paged = paginate(query, PaginationParams(page=page, per_page=per_page))
     rows = paged["rows"]
     unread = unread_message_counts(db, [t.id for t in rows], "user")
     return TicketListResponse(
@@ -258,7 +278,10 @@ def list_all_tickets(
     if store_id is not None:
         query = query.filter(SupportTicket.store_id == store_id)
     needle = q.strip()
-    if len(needle) >= 2:
+    if needle.startswith("#") and needle[1:].isdigit():
+        # "#12" is one ticket by its number (the audit log links here).
+        query = query.filter(SupportTicket.id == int(needle[1:]))
+    elif len(needle) >= 2:
         like = f"%{needle}%"
         query = query.filter(
             SupportTicket.subject.ilike(like)
@@ -394,12 +417,9 @@ def list_ticket_messages(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> MessageListResponse:
     """The ticket's conversation thread, oldest first. Same scoping
-    as the ticket detail.
-
-    Side effect: stamps the caller's side's read receipt
-    (``user_last_seen_at`` / ``staff_last_seen_at``) — opening the
-    thread is what clears the unread badge for that side.
-    """
+    as the ticket detail. Reads only (invariant 17: no GET changes
+    state); the SPA marks the thread read with ``POST .../read``
+    once it has shown it."""
     ticket = _load_scoped_ticket(db, claims, ticket_id)
     rows = (
         db.query(SupportMessage)
@@ -407,22 +427,41 @@ def list_ticket_messages(
           .order_by(SupportMessage.created_at.asc(), SupportMessage.id.asc())
           .all()
     )
-    if _viewer_kind(claims) == "staff":
-        ticket.staff_last_seen_at = utc_now()
-    else:
-        ticket.user_last_seen_at = utc_now()
-    db.commit()
     return MessageListResponse(
         messages=[_message_row(m) for m in rows],
         total=len(rows),
     )
 
 
+@router.post("/{ticket_id}/read", response_model=OkResponse)
+def mark_ticket_read(
+    ticket_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> dict[str, Any]:
+    """Stamp the caller's side's read receipt (``user_last_seen_at``
+    / ``staff_last_seen_at``): it clears that side's unread badge.
+    The read state is shared by the whole side, so only someone who
+    may answer the ticket clears it — a view-only login reading a
+    thread must not hide new replies from the people who work them."""
+    _require_ticket_work(claims)
+    _require_store_tickets(claims, "create")
+    ticket = _load_scoped_ticket(db, claims, ticket_id)
+    if _viewer_kind(claims) == "staff":
+        ticket.staff_last_seen_at = utc_now()
+    else:
+        ticket.user_last_seen_at = utc_now()
+    db.commit()
+    return {"ok": True}
+
+
 @router.post(
     "/{ticket_id}/messages",
     response_model=TicketResponse, status_code=201,
 )
+@_rate_limiter.limit("60/hour;600/day")
 def create_ticket_message(
+    request: Request,
     ticket_id: int = Path(..., ge=1),
     body: CreateMessageRequest = Body(...),
     db: Session = Depends(get_db),
@@ -462,6 +501,7 @@ def create_ticket_message(
         ticket.status = "open"
         ticket.closed_at = None
         reopened = True
+    claimed = False
     if is_staff:
         # Dual-write the legacy single-reply column so anything still
         # reading it (older clients, exports) sees the latest staff
@@ -469,6 +509,12 @@ def create_ticket_message(
         ticket.admin_reply = text
         ticket.replied_at = utc_now()
         ticket.replied_by = author_name
+        # The first answer claims a ticket nobody has: whoever answers
+        # is working it, so the rest of the team sees it is taken.
+        if ticket.assigned_to_user_id is None:
+            ticket.assigned_to_user_id = int(claims["sub"])
+            ticket.assigned_to_name = author_name
+            claimed = True
     ticket.updated_at = utc_now()
     _audit_ticket_action(
         db, claims, ticket,
@@ -476,6 +522,7 @@ def create_ticket_message(
         summary=(
             f"reply ({'staff' if is_staff else 'user'})"
             + (" auto-reopened" if reopened else "")
+            + (f"; claimed by {author_name}" if claimed else "")
         ),
     )
     db.commit()
@@ -553,6 +600,8 @@ def claim_ticket(
     ticket = db.get(SupportTicket, ticket_id)
     if ticket is None:
         raise HTTPException(404, "Ticket not found")
+    if (ticket.status or "open") == "closed":
+        raise HTTPException(409, "This ticket is closed. Reopen it first.")
     me = int(claims["sub"])
     if (
         ticket.assigned_to_user_id is not None
@@ -642,11 +691,15 @@ def update_ticket(
         else:
             ticket.closed_at = None
     if body.priority is not None:
-        if body.priority not in TICKET_PRIORITIES:
+        # "" clears it (the picker's "None").
+        if body.priority and body.priority not in TICKET_PRIORITIES:
             raise HTTPException(422, f"Invalid priority: {body.priority}")
-        ticket.priority = body.priority
-    if body.admin_reply is not None:
-        reply_text = body.admin_reply.strip()[:5000]
+        ticket.priority = body.priority or None
+    # ``admin_reply`` is the platform's answer: a store user's copy is
+    # ignored (they answer in the thread, as themselves).
+    reply = body.admin_reply if _is_platform_staff(claims) else None
+    if reply is not None:
+        reply_text = reply.strip()[:5000]
         replier = claims.get("name") or claims.get("username") or ""
         ticket.admin_reply = reply_text
         ticket.replied_at = utc_now()
@@ -660,7 +713,7 @@ def update_ticket(
                 store_id=ticket.store_id,
                 author_user_id=int(claims["sub"]),
                 author_name=replier,
-                author_kind="staff" if _is_platform_staff(claims) else "user",
+                author_kind="staff",
                 body=reply_text,
                 created_at=utc_now(),
             ))
@@ -672,7 +725,7 @@ def update_ticket(
     # ticket, which the guard above already proved matches the claim).
     _summary = (
         f"status={ticket.status} priority={ticket.priority} "
-        f"reply={'yes' if body.admin_reply is not None else 'no'}"
+        f"reply={'yes' if reply is not None else 'no'}"
     )
     if _is_platform_staff(claims):
         from api.Core.Audit import audit_superadmin
@@ -701,7 +754,7 @@ def update_ticket(
         from api.Modules.Notifications.Services.ticket_updates import (
             send_ticket_update_to_user,
         )
-        new_reply = (body.admin_reply or "").strip()
+        new_reply = (reply or "").strip()
         if new_reply:
             _notify(
                 send_ticket_update_to_user, int(ticket.id),

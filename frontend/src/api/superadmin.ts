@@ -158,27 +158,34 @@ export async function updateSuperadminStore(
 }
 
 /** One page of the platform audit log — the request the page and
- *  its CSV export both make. */
+ *  its CSV export both make. `q` is the search box (the server
+ *  matches who, the details, the target and the action with a space
+ *  for "_"); `actions` are the action slugs whose words in the
+ *  reader's language hold it (`auditActionsMatching`), so a search in
+ *  Spanish finds rows too. */
 export function fetchSuperadminAuditLog(
-  page = 1, action = "", perPage = 50,
+  page = 1, q = "", perPage = 50, actions: string[] = [],
 ): Promise<SuperadminAuditListResponse> {
   const p = new URLSearchParams();
   p.set("page", String(page));
   p.set("per_page", String(perPage));
-  if (action) p.set("action", action);
+  if (q) p.set("q", q);
+  if (q && actions.length > 0) p.set("actions", actions.join(","));
   return api<SuperadminAuditListResponse>(
     `/api/v2/superadmin/audit-log?${p.toString()}`,
   );
 }
 
 export function useSuperadminAuditLog(
-  page = 1, action = "", perPage = 50,
+  page = 1, q = "", perPage = 50, actions: string[] = [],
 ) {
   const identity = getCurrentIdentity();
   return useQuery<SuperadminAuditListResponse>({
     enabled: canDo("sa_audit_log.read"),
-    queryKey: ["superadmin", "audit-log", identity?.user_id, page, action, perPage],
-    queryFn: () => fetchSuperadminAuditLog(page, action, perPage),
+    queryKey: [
+      "superadmin", "audit-log", identity?.user_id, page, q, perPage, actions.join(","),
+    ],
+    queryFn: () => fetchSuperadminAuditLog(page, q, perPage, actions),
     placeholderData: (prev) => prev,
   });
 }
