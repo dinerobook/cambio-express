@@ -56,6 +56,11 @@ class MsbBank:
     # Fixed bank charge tags offered in the bank tag picker (on top of
     # one per connected account, which every store gets).
     charge_tags: tuple[str, ...] = ()
+    # How a transfer between the store's own accounts starts on the
+    # bank line (upper case). Two such rows, out of one account and
+    # into another for the same amount on the same day, pair up as a
+    # transfer that counts nothing (BankSync `transfers.py`).
+    transfer_words: tuple[str, ...] = ()
 
 
 _NIZARI_RULES: tuple[BankRule, ...] = (
@@ -74,6 +79,9 @@ NIZARI = MsbBank(
     accounts=("Operating account", "MSB account"),
     rules=_NIZARI_RULES,
     charge_tags=("bank_charge_210", "bank_charge_230"),
+    # Owner, 2026-12-16: a move between ••0210 and ••0230 reads
+    # "PC CU TRANSFER ..." on both sides, the same day.
+    transfer_words=("PC CU TRANSFER",),
 )
 
 OTHER = MsbBank(

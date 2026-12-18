@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AnswerCell, ExpectedTable, RowPanel } from "./ReconcileParts";
+import { AnswerCell, ExpectedTable, NextStep, RowPanel } from "./ReconcileParts";
 import { ToastProvider } from "./ui";
 import { answerCsv } from "../lib/reconcile";
 import { setLanguage } from "../i18n";
@@ -29,6 +29,9 @@ vi.mock("../lib/permissions", async (importOriginal) => {
 });
 vi.mock("../routes/BankMatching", () => ({
   BooksCell: () => <span>books cell</span>,
+}));
+vi.mock("./BankCategoryCell", () => ({
+  BankCategoryCell: () => <span>category picker</span>,
 }));
 vi.mock("./AchAutoReconcile", () => ({
   AchPullModal: ({ row }: { row: { company: string } }) => (
@@ -97,6 +100,42 @@ describe("AnswerCell", () => {
   it("reads in Spanish", () => {
     setLanguage("es");
     wrap(<AnswerCell row={row({ answer: "to_review", review_reason: "no_rule" } as Partial<BankTransactionRow>)} />);
+    expect(englishLeftovers(document.body, ["reconcile."])).toEqual([]);
+  });
+});
+
+describe("Transfers between your accounts", () => {
+  it("shows a paired transfer and the account on the other side", () => {
+    wrap(<AnswerCell row={row({
+      answer: "transfer", transfer_account: "••0230",
+    } as Partial<BankTransactionRow>)} />);
+    expect(screen.getByText("Transfer between your accounts")).toBeInTheDocument();
+    expect(screen.getByText("Other side: ••0230")).toBeInTheDocument();
+    expect(answerCsv(row({ answer: "transfer" } as Partial<BankTransactionRow>)))
+      .toBe("Transfer between your accounts");
+  });
+
+  it("asks what an unpaired transfer was for, with the category picker", () => {
+    wrap(<NextStep
+      row={row({ answer: "to_review", review_reason: "transfer_alone" } as Partial<BankTransactionRow>)}
+      groups={[]} labels={new Map()} bookable={new Set()} smallCents={500}
+      onChanged={() => {}} onMakeRule={() => {}}
+    />);
+    expect(screen.getByText(
+      "Nothing came into your other account. If the money left the business, pick what it was for.",
+    )).toBeInTheDocument();
+    expect(screen.getByText("category picker")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Find it in the daily book" })).toBeNull();
+  });
+
+  it("reads in Spanish", () => {
+    setLanguage("es");
+    wrap(<AnswerCell row={row({
+      answer: "transfer", transfer_account: "••0230",
+    } as Partial<BankTransactionRow>)} />);
+    wrap(<AnswerCell row={row({
+      answer: "to_review", review_reason: "transfer_alone",
+    } as Partial<BankTransactionRow>)} />);
     expect(englishLeftovers(document.body, ["reconcile."])).toEqual([]);
   });
 });

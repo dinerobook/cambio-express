@@ -75,11 +75,13 @@ class BankTransactionRow(BaseModel):
     dismissed_at: str = ""
     # The row's one answer from the reconcile engine (INVARIANTS "One
     # engine"): on_books | ach | pl_line | tag | dismissed | void |
-    # to_review; and for to_review, why: ach_amount_off | entries_fit
-    # | not_on_books | no_rule.
+    # transfer | to_review; and for to_review, why: ach_amount_off |
+    # entries_fit | not_on_books | transfer_alone | no_rule.
     answer: str = ""
     review_reason: str = ""
     ach_pull: RowAchPull | None = None
+    # answer "transfer": the account on the other side of the pair.
+    transfer_account: str = ""
 
 
 class BankTransactionListResponse(BaseModel):

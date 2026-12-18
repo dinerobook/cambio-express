@@ -298,6 +298,10 @@ def categorize_transaction(
     _refuse_locked_line(db, txn.daily_line_item_id)
 
     old_line_id = txn.daily_line_item_id
+    if kind_changes:
+        # A paired transfer a person re-tags lets its pair go.
+        from api.Modules.BankSync.Services.transfers import release
+        release(db, txn)
     txn.daily_line_item_id = None
     txn.category_slug = target_kind or ""
     txn.matched_rule_id = rule.id if rule else None
@@ -338,6 +342,9 @@ def uncategorize_transaction(
     _refuse_locked_line(db, txn.daily_line_item_id)
     unbook_from_daily(db, txn)
     reconcile.drop_matches_for_txn(db, txn)
+    # A transfer pair goes with it (the other row back to Needs you).
+    from api.Modules.BankSync.Services.transfers import release
+    release(db, txn)
     txn.category_slug = ""
     txn.matched_rule_id = None
     txn.report_date_override = None

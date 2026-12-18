@@ -3790,6 +3790,11 @@
             "default": 0,
             "title": "Suggestion Count",
             "type": "integer"
+          },
+          "transfer_account": {
+            "default": "",
+            "title": "Transfer Account",
+            "type": "string"
           }
         },
         "required": [

@@ -532,6 +532,11 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
     links (a company never takes more than the money sent); the bank
     took less → "Company credit or bonus" or the days' links; always
     "Not this pull" (confirmed). Nothing is accepted by itself.
+  - **A transfer between the store's own accounts** is never asked:
+    both sides pair by themselves and show in Done as "Transfer
+    between your accounts", with the other side's account. A transfer
+    with no other side asks what the money was for, with the same
+    category picker as any row (BankSync INVARIANTS "Transfers").
 - "Is this already in the daily book?" is the one review popup
   (`MatchReviewModal`); Unmatch and Dismiss confirm with
   `confirmTone="danger"`; Dismiss buttons carry
