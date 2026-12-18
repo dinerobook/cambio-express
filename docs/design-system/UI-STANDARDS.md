@@ -28,7 +28,7 @@ the kit first, then use it — never hand-roll one in a route.
 | Free text | `<Field>` + `<Input>` / `<Textarea>` | raw inputs |
 | Money | `<MoneyInput>` | raw number inputs |
 | Date | `<DateInput>` | raw `type="date"` |
-| A **period** a page reads (from – to) | `<DateRangePicker>` (presets this / last month, quarter, year, last 30 days + two calendars; periods from `lib/dateRanges.ts`, the store's day) | two loose `<DateInput>`s; a page's own preset list |
+| A **period** a page reads (from – to) | `<DateRangePicker>` (presets this / last month, quarter, year, last 30 days + two calendars; periods from `lib/dateRanges.ts`, the store's day). A list the server caps passes a shared preset list that fits (`DAY_LIST_PRESETS`: today, yesterday, last 7 / 30 days, this / last month; `LONG_LIST_PRESETS` adds quarters and years) and `maxDays`; the page checks its range with `rangeProblem` and shows it as the Dates field's error, never a "Could not load" (the register's lists: `RegisterRangeField`) | two loose `<DateInput>`s; a page's own preset list |
 | A **range of days to act on** where some days are locked (Developer → Files → Delete files: days not booked yet, the open day and later) | two `<DateInput isDayDisabled>` in `<Field>`s: the calendars grey the locked days out, a locked day typed by hand is the field's `error`, and the server re-checks the range | `<DateRangePicker>` (its presets would hold locked days); a page's own calendar |
 | Phone | `<PhoneField>` | — |
 | One of the store's own lists from Settings (money transfer companies, transfer countries) | `<StoreListField>` over `useTransferChoices()` | hard-coded options in the SPA |
@@ -895,7 +895,13 @@ needed if the kit had been checked first.
     ticket's rows marked, its id in the URL as `ticket` so the list
     keeps its page and a link reopens it; on a window narrower than
     1100px a row opens the ticket's own page, which draws the same
-    receipt with its register facts beside it.
+    receipt with its register facts beside it. The ticket number in
+    a row is plain text (the row opens it). A booked day the register
+    re-sends is booked again with new ticket ids, so a ticket link
+    that finds nothing (404) says the ticket was re-read and leads
+    back to the list (`isGone`), never a Retry; the page's "Back to
+    transactions" returns to the list as it was left
+    (`useBackToTransactions`).
     The kinds a manager hunts for (refunds, voided tickets, tickets
     with a voided item, drawer opens with no sale) are tabs with
     their counts over the list, the bank page's pattern. Never a

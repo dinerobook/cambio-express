@@ -87,6 +87,28 @@ describe("Transactions — Items", () => {
     await waitFor(() => expect(calls.at(-1)!.url.searchParams.get("sort")).toBe("amount"));
   });
 
+  it("offers an unmapped department by its number", async () => {
+    const calls = mockFetch({
+      "GET /api/v2/posimport/transaction-lines": {
+        body: list({ departments: [{ code: "10", name: "Taxable" }, { code: "12", name: "" }] }),
+      },
+    });
+    const user = userEvent.setup();
+    renderRoute(<TransactionItems />);
+    await screen.findByText("ALANI WATERMELON WAVE");
+    await user.selectOptions(screen.getByLabelText("Department"), "Dept 12");
+    await waitFor(() => expect(calls.at(-1)!.url.searchParams.get("department")).toBe("12"));
+  });
+
+  it("shows the ticket number as text and exports it with the same fallback", async () => {
+    mockFetch({
+      "GET /api/v2/posimport/transaction-lines": { body: list({ rows: [line({ transaction_no: "" })] }) },
+    });
+    renderRoute(<TransactionItems />);
+    expect(await screen.findByText("#9")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "#9" })).not.toBeInTheDocument();
+  });
+
   it("opens the line's ticket as a receipt beside the list", async () => {
     mockFetch({
       "GET /api/v2/posimport/transaction-lines": { body: list() },

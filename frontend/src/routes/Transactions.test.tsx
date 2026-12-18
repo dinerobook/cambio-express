@@ -218,6 +218,84 @@ describe("POS transactions", () => {
     expect(await screen.findByText("Could not load transactions.")).toBeInTheDocument();
   });
 
+  it("says why the server refused a range rather than 'Could not load'", async () => {
+    mockFetch({
+      "GET /api/v2/posimport/transactions": { status: 422, body: { detail: "end must not be before start." } },
+    });
+    renderRoute(<Transactions />);
+    expect(await screen.findByText("end must not be before start.")).toBeInTheDocument();
+    expect(screen.queryByText("Could not load transactions.")).not.toBeInTheDocument();
+  });
+
+  it("checks the range on the page and asks for nothing past 92 days", async () => {
+    const calls = mockFetch({ "GET /api/v2/posimport/transactions": { body: list() } });
+    renderRoute(<Transactions />, { at: "/?start=2026-01-01&end=2026-06-30" });
+    expect((await screen.findAllByText("Pick at most 92 days")).length).toBeGreaterThan(0);
+    expect(callsTo(calls, "GET /api/v2/posimport/transactions")).toHaveLength(0);
+    expect(screen.queryByText("Could not load transactions.")).not.toBeInTheDocument();
+  });
+
+  it("says when the last day is before the first", async () => {
+    const calls = mockFetch({ "GET /api/v2/posimport/transactions": { body: list() } });
+    renderRoute(<Transactions />, { at: "/?start=2026-10-09&end=2026-10-01" });
+    expect((await screen.findAllByText("The last day is before the first day")).length).toBeGreaterThan(0);
+    expect(callsTo(calls, "GET /api/v2/posimport/transactions")).toHaveLength(0);
+  });
+
+  it("picks the dates from the shared range picker with the day presets", async () => {
+    const calls = mockFetch({ "GET /api/v2/posimport/transactions": { body: list() } });
+    const user = userEvent.setup();
+    renderRoute(<Transactions />);
+    await screen.findByText("T-1001");
+    await user.click(screen.getByRole("button", { name: /^Dates:/ }));
+    const presets = within(await screen.findByRole("list", { name: "Periods" }));
+    expect(presets.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Today", "Yesterday", "Last 7 days", "Last 30 days", "This month", "Last month",
+    ]);
+    await user.click(presets.getByRole("button", { name: "Yesterday" }));
+    await waitFor(() => {
+      const sp = calls.at(-1)!.url.searchParams;
+      expect(sp.get("start")).toBe(sp.get("end"));
+    });
+  });
+
+  it("leaves Total rung off the Voids and No sales tabs", async () => {
+    mockFetch({ "GET /api/v2/posimport/transactions": { body: list() } });
+    const user = userEvent.setup();
+    renderRoute(<Transactions />);
+    await screen.findByText("T-1001");
+    expect(screen.getByText("Total rung")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Voided tickets (2)" }));
+    await waitFor(() => expect(screen.queryByText("Total rung")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("tab", { name: "No sales (5)" }));
+    expect(screen.queryByText("Total rung")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Refunds (4)" }));
+    expect(await screen.findByText("Total rung")).toBeInTheDocument();
+  });
+
+  it("shows the ticket number as text, the row opening it", async () => {
+    mockFetch({ "GET /api/v2/posimport/transactions": { body: list() } });
+    renderRoute(<Transactions />);
+    await screen.findByText("T-1001");
+    expect(screen.queryByRole("link", { name: "T-1001" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open ticket T-1001" })).toBeInTheDocument();
+  });
+
+  it("says a re-read ticket is gone and closes the receipt, with no Retry", async () => {
+    mockFetch({
+      "GET /api/v2/posimport/transactions": { body: list() },
+      "GET /api/v2/posimport/transactions/9": { status: 404, body: { detail: "Transaction not found" } },
+    });
+    const user = userEvent.setup();
+    renderRoute(<Transactions />, { path: "/transactions" });
+    await screen.findByText("T-1001");
+    await user.click(screen.getByRole("button", { name: "Open ticket T-1001" }));
+    expect(await screen.findByText(/This ticket was re-read from the register/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back to transactions" }));
+    await waitFor(() => expect(screen.queryByText(/re-read from the register/)).not.toBeInTheDocument());
+  });
+
   it("names cashiers in a popup and saves only what changed", async () => {
     const calls = mockFetch({
       "GET /api/v2/posimport/transactions": { body: list() },

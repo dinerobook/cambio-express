@@ -89,6 +89,9 @@ export interface UrlFilterState<TKeys extends string> {
   page: number;
   /** Update a single filter immediately. Resets `page` to 1. */
   setParam: (key: TKeys, value: string) => void;
+  /** Update several filters at once (a date range's two ends).
+   *  Resets `page` to 1. */
+  setParams: (patch: Partial<Record<TKeys, string>>) => void;
   /** Update a free-text filter via debounce. Resets `page` to 1
    *  once the debounce fires. Keeps `draft[key]` populated so the
    *  input renders the in-flight value. */
@@ -134,12 +137,18 @@ export function useUrlFilterState<TKeys extends string>(
     setDraft({});
   }, [sp]);
 
-  function setParam(key: TKeys, value: string) {
+  function setParams(patch: Partial<Record<TKeys, string>>) {
     const next = new URLSearchParams(sp);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    if (key !== ("page" as TKeys)) next.delete("page");
+    for (const [key, value] of Object.entries(patch) as [TKeys, string | undefined][]) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    if (!("page" in patch)) next.delete("page");
     setSP(next, { replace: true });
+  }
+
+  function setParam(key: TKeys, value: string) {
+    setParams({ [key]: value } as Partial<Record<TKeys, string>>);
   }
 
   function debounced(key: TKeys, value: string) {
@@ -192,7 +201,7 @@ export function useUrlFilterState<TKeys extends string>(
   };
 
   return {
-    params, draft, page, setParam, debounced, setPage, reset,
+    params, draft, page, setParam, setParams, debounced, setPage, reset,
     perPage, setPerPage, sort,
   };
 }

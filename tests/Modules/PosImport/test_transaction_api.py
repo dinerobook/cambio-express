@@ -427,3 +427,51 @@ def test_register_times_are_unchanged_for_a_store_without_a_zone(
         headers=_admin(client, test_store_id),
     ).json()["transaction"]
     assert txn["receipt_at"] == "2025-12-08T13:31:38"
+
+
+# ── A whole voided ticket is a void, not "with a voided item" ───────
+
+
+@pytest.fixture()
+def with_voided_whole_ticket(test_store_id, seeded):
+    """A VoidEvent with a cancelled line: ``has_voided_line`` is set on
+    it like on a sale with one item voided."""
+    with db_session():
+        _seed(
+            test_store_id, source_file="PJR-VW.xml", transaction_no="8949",
+            grand_cents=VOID_CENTS, kind="void", voided=True,
+        )
+        db.session.commit()
+
+
+def test_a_voided_ticket_is_not_counted_as_one_with_a_voided_item(
+    client, test_store_id, with_voided_whole_ticket,
+):
+    h = _admin(client, test_store_id)
+    body = _list(client, h).json()
+    # Only the sale with its coffee voided; the void ticket is a void.
+    assert body["kind_counts"]["voided_items"] == 1
+    assert body["kind_counts"]["void"] == 1
+    assert body["voided_count"] == 1
+
+    tab = _list(client, h, voided_only="true").json()
+    assert [r["transaction_no"] for r in tab["rows"]] == ["8946"]
+    assert tab["total"] == 1
+    assert tab["total_grand"] == pytest.approx(12.00)
+
+
+def test_tab_counts_and_totals_follow_the_search(
+    client, test_store_id, with_voided_whole_ticket,
+):
+    """The tab counts, the tab's own count and its money come from one
+    pass over the search, so they agree with each other."""
+    h = _admin(client, test_store_id)
+    body = _list(client, h, q="coffee").json()
+    assert body["total"] == 1
+    assert body["kind_counts"]["all"] == 1
+    assert body["kind_counts"]["voided_items"] == 1
+    assert body["total_grand"] == pytest.approx(12.00)
+
+    voids = _list(client, h, kind="void").json()
+    assert (voids["total"], voids["total_grand"]) == (1, 0)
+    assert voids["kind_counts"]["all"] == 3

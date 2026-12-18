@@ -1,9 +1,11 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import TransactionDetail from "./TransactionDetail";
+import { ApiError } from "../lib/api";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
@@ -101,25 +103,72 @@ const detail = {
 
 vi.mock("../api/posimport", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/posimport")>()),
-  useTransaction: () => ({
+  useTransaction: () => queryOverride ?? ({
     data: detailData(), isLoading: false, isError: false,
   }),
 }));
 
-function renderDetail() {
+// A whole query result in place of the ticket (a failed load).
+let queryOverride: Record<string, unknown> | null = null;
+
+function Here() {
+  const { pathname, search } = useLocation();
+  return <p>At {pathname}{search}</p>;
+}
+
+function renderDetail(entries: string[] = ["/transactions/42"]) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
-    <MemoryRouter initialEntries={["/transactions/42"]}>
+    <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
       <QueryClientProvider client={qc}>
         <Routes>
           <Route path="/transactions/:id" element={<TransactionDetail />} />
+          <Route path="*" element={<Here />} />
         </Routes>
       </QueryClientProvider>
     </MemoryRouter>,
   );
 }
+
+describe("TransactionDetail — leaving and a re-read ticket", () => {
+  afterEach(() => { queryOverride = null; });
+
+  it("goes back to the list as it was left", async () => {
+    renderDetail(["/transactions?tab=refund&page=3", "/transactions/42"]);
+    await userEvent.click(screen.getAllByRole("button", { name: "Back to transactions" })[0]);
+    expect(await screen.findByText("At /transactions?tab=refund&page=3")).toBeInTheDocument();
+  });
+
+  it("opens the list when the page was opened from a link", async () => {
+    renderDetail();
+    await userEvent.click(screen.getAllByRole("button", { name: "Back to transactions" })[0]);
+    expect(await screen.findByText("At /transactions")).toBeInTheDocument();
+  });
+
+  it("says a ticket whose day was booked again is gone, with no Retry", async () => {
+    queryOverride = {
+      data: undefined, isLoading: false, isError: true,
+      error: new ApiError(404, "Transaction not found", {}), refetch: vi.fn(),
+    };
+    renderDetail(["/transactions?q=coffee", "/transactions/42"]);
+    expect(screen.getByText(/This ticket was re-read from the register/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Back to transactions" }));
+    expect(await screen.findByText("At /transactions?q=coffee")).toBeInTheDocument();
+  });
+
+  it("still offers a Retry when the load failed for another reason", () => {
+    queryOverride = {
+      data: undefined, isLoading: false, isError: true,
+      error: new ApiError(500, "", {}), refetch: vi.fn(),
+    };
+    renderDetail();
+    expect(screen.getByText("Couldn't load this transaction.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+});
 
 describe("TransactionDetail", () => {
   it("shows the voided line rather than hiding it", () => {
