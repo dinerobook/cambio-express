@@ -42,14 +42,6 @@ class FuelGradesResponse(BaseModel):
     register_codes: list[FuelRegisterCode]
 
 
-class FuelGradeCreateRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    code: str = Field(..., min_length=1, max_length=10)
-    name: str = Field(..., min_length=1, max_length=40)
-    kind: GradeKind = "tank"
-
-
 class FuelBlendPartWrite(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
@@ -57,10 +49,21 @@ class FuelBlendPartWrite(BaseModel):
     percent: float = Field(..., gt=0, le=100)
 
 
+class FuelGradeCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(..., min_length=1, max_length=10)
+    name: str = Field(..., min_length=1, max_length=40)
+    kind: GradeKind = "tank"
+    # A blend's mix, typed in the same popup (owner, 2026-12-17).
+    blend: list[FuelBlendPartWrite] | None = Field(None, max_length=4)
+
+
 class FuelGradeUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = Field(None, min_length=1, max_length=40)
+    code: str | None = Field(None, min_length=1, max_length=10)
     kind: GradeKind | None = None
     sort_order: int | None = Field(None, ge=0, le=1000)
     blend: list[FuelBlendPartWrite] | None = Field(None, max_length=4)
@@ -199,6 +202,8 @@ class FuelInvoiceRow(BaseModel):
     total_cents: int
     gallons: float
     lines: list[FuelInvoiceLineRow]
+    # A payment settled it: it can no longer be changed or deleted.
+    paid: bool = False
 
 
 class FuelInvoiceListResponse(BaseModel):

@@ -6,14 +6,15 @@ import {
   useDepartmentTypes, useMissingDepartmentNumbers, type Department,
   type DepartmentType, type DepartmentTypeInfo, type MissingDepartmentNumber,
 } from "../api/dayclose";
+import { BELL_QUERY_KEY } from "../api/bell";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { formatDate } from "../lib/datetime";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import {
-  Alert, Button, Checkbox, ConfirmDialog, DataTable, EmptyState, ErrorState, Field,
-  InfoTip, Input, Loading, Modal, ModalActions, RowActions, Section,
+  Alert, Button, Checkbox, ConfirmDialog, DataTable, Disclosure, EmptyState,
+  ErrorState, Field, InfoTip, Input, Loading, Modal, ModalActions, RowActions, Section,
   Select, useToast,
   type DataColumn,
 } from "./ui";
@@ -109,8 +110,14 @@ export default function DepartmentsManager() {
     });
   }, [all, query, typeFilter, sort, types]);
 
+  /** A department's number, type or tax moves money on the Daily book
+   *  and its Chart of accounts, and settles (or raises) the bell's
+   *  "numbers with no department": all of them fetch again now, not
+   *  when their cache runs out. */
   function refresh() {
     void qc.invalidateQueries({ queryKey: ["dayclose"] });
+    void qc.invalidateQueries({ queryKey: ["storebook"] });
+    void qc.invalidateQueries({ queryKey: BELL_QUERY_KEY });
   }
 
   async function onDelete() {
@@ -172,15 +179,12 @@ export default function DepartmentsManager() {
     },
     {
       key: "actions", header: "", label: "", align: "right",
+      // The row opens the department (UI-STANDARDS §7: one way to
+      // open a row); the menu holds only the other jobs.
       render: (d) => (
         <RowActions
           title={d.name}
           actions={[
-            {
-              label: t("common.edit"),
-              perm: EDIT_PERM,
-              onClick: () => setEditing(d),
-            },
             {
               label: t("common.delete"),
               perm: DELETE_PERM,
@@ -272,7 +276,7 @@ export default function DepartmentsManager() {
             rows={rows}
             rowKey={(d) => d.id}
             onRowClick={canEdit ? (d) => setEditing(d) : undefined}
-            rowLabel={(d) => t("dept.editTitle", { name: d.name })}
+            rowLabel={(d) => t("common.openNamed", { name: d.name })}
             emptyTitle={t("dept.noMatch")}
             emptyBody={t("dept.noMatchBody")}
             sort={{
@@ -679,84 +683,92 @@ function DepartmentForm({
           />
         </Field>
 
-        <p className={styles.groupTitle}>{t("dept.moreSettings")}</p>
+        {/* Seldom changed, so folded away (a first-time user sees the
+            fields a department needs, not twenty boxes). The error
+            about them stays outside, where it can be seen. */}
         {extraError && (
           <div className={styles.full}><Alert tone="error">{extraError}</Alert></div>
         )}
-        <div className={styles.checkList}>
-          <Checkbox checked={trackInventory} onChange={setTrackInventory}>
-            {t("dept.trackInventory")}
-          </Checkbox>
-          {allowNegative && (
-            <Checkbox checked={negative} onChange={setNegative}>
-              {t("dept.negativeSales")}
-            </Checkbox>
-          )}
-          <Checkbox checked={ebt} onChange={setEbt}>{t("dept.ebt")}</Checkbox>
-          <Checkbox checked={deli} onChange={setDeli}>{t("dept.importToDeli")}</Checkbox>
-        </div>
-        {allowMargin && (
-          <Field label={t("dept.retailMargin")} hint={t("dept.retailMarginHint")}>
-            <Input
-              type="text" inputMode="decimal" value={marginText} maxLength={8}
-              className={styles.code}
-              onChange={(e) => { setMarginText(e.target.value); setExtraError(null); }}
-            />
-          </Field>
-        )}
-        <Field label={t("dept.minRing")}>
-          <Input
-            type="text" inputMode="decimal" value={minRingText} maxLength={12}
-            className={styles.code}
-            onChange={(e) => { setMinRingText(e.target.value); setExtraError(null); }}
-          />
-        </Field>
-        <Field label={t("dept.maxRing")}>
-          <Input
-            type="text" inputMode="decimal" value={maxRingText} maxLength={12}
-            className={styles.code}
-            onChange={(e) => { setMaxRingText(e.target.value); setExtraError(null); }}
-          />
-        </Field>
-        <Field label={t("dept.posIcon")}>
-          <Input
-            type="text" value={posIcon} maxLength={40}
-            onChange={(e) => setPosIcon(e.target.value)}
-          />
-        </Field>
+        <div className={styles.full}>
+          <Disclosure summary={t("dept.moreSettings")}>
+            <div className={styles.formGrid}>
+              <div className={styles.checkList}>
+                <Checkbox checked={trackInventory} onChange={setTrackInventory}>
+                  {t("dept.trackInventory")}
+                </Checkbox>
+                {allowNegative && (
+                  <Checkbox checked={negative} onChange={setNegative}>
+                    {t("dept.negativeSales")}
+                  </Checkbox>
+                )}
+                <Checkbox checked={ebt} onChange={setEbt}>{t("dept.ebt")}</Checkbox>
+                <Checkbox checked={deli} onChange={setDeli}>{t("dept.importToDeli")}</Checkbox>
+              </div>
+              {allowMargin && (
+                <Field label={t("dept.retailMargin")} hint={t("dept.retailMarginHint")}>
+                  <Input
+                    type="text" inputMode="decimal" value={marginText} maxLength={8}
+                    className={styles.code}
+                    onChange={(e) => { setMarginText(e.target.value); setExtraError(null); }}
+                  />
+                </Field>
+              )}
+              <Field label={t("dept.minRing")}>
+                <Input
+                  type="text" inputMode="decimal" value={minRingText} maxLength={12}
+                  className={styles.code}
+                  onChange={(e) => { setMinRingText(e.target.value); setExtraError(null); }}
+                />
+              </Field>
+              <Field label={t("dept.maxRing")}>
+                <Input
+                  type="text" inputMode="decimal" value={maxRingText} maxLength={12}
+                  className={styles.code}
+                  onChange={(e) => { setMaxRingText(e.target.value); setExtraError(null); }}
+                />
+              </Field>
+              <Field label={t("dept.posIcon")}>
+                <Input
+                  type="text" value={posIcon} maxLength={40}
+                  onChange={(e) => setPosIcon(e.target.value)}
+                />
+              </Field>
 
-        <p className={styles.groupTitle}>{t("dept.organize")}</p>
-        <Field
-          label={
-            <>
-              {t("dept.parent")}
-              <InfoTip text={t("dept.parentTip")} />
-            </>
-          }
-        >
-          <Select
-            value={parentId}
-            onChange={(e) => setParentId(e.target.value)}
-          >
-            <option value="">{t("dept.none")}</option>
-            {parentChoices.map((d) => (
-              <option key={d.id} value={d.id}>{d.name}</option>
-            ))}
-          </Select>
-        </Field>
-        <Field
-          label={
-            <>
-              {t("dept.sortOrder")}
-              <InfoTip text={t("dept.sortTip")} />
-            </>
-          }
-        >
-          <Input
-            type="number" min={0} value={sortOrder}
-            onChange={(e) => setSortOrder(e.target.value)}
-          />
-        </Field>
+              <p className={styles.groupTitle}>{t("dept.organize")}</p>
+              <Field
+                label={
+                  <>
+                    {t("dept.parent")}
+                    <InfoTip text={t("dept.parentTip")} />
+                  </>
+                }
+              >
+                <Select
+                  value={parentId}
+                  onChange={(e) => setParentId(e.target.value)}
+                >
+                  <option value="">{t("dept.none")}</option>
+                  {parentChoices.map((d) => (
+                    <option key={d.id} value={d.id}>{d.name}</option>
+                  ))}
+                </Select>
+              </Field>
+              <Field
+                label={
+                  <>
+                    {t("dept.sortOrder")}
+                    <InfoTip text={t("dept.sortTip")} />
+                  </>
+                }
+              >
+                <Input
+                  type="number" min={0} value={sortOrder}
+                  onChange={(e) => setSortOrder(e.target.value)}
+                />
+              </Field>
+            </div>
+          </Disclosure>
+        </div>
       </div>
       <ModalActions>
         <Button tone="secondary" type="button" onClick={onClose}>

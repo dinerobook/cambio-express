@@ -2,9 +2,11 @@ import type { ReactNode } from "react";
 
 import { type PosTransactionDetail, useTransaction } from "../api/posimport";
 import {
-  Alert, AppLink, ErrorState, IconButton, Loading,
+  Alert, AppLink, Button, EmptyState, ErrorState, IconButton, Loading,
 } from "./ui";
 import { Receipt } from "./Receipt";
+import { apiErrorMessage } from "../lib/api";
+import { isGone } from "../lib/useOpenReceipt";
 import { tNodes, useT } from "../i18n";
 import styles from "./ReceiptPanel.module.css";
 
@@ -58,9 +60,14 @@ export function ReceiptPanel({
         </IconButton>
       </div>
       {query.isLoading && <Loading />}
-      {query.isError && (
+      {isGone(query.error) ? (
+        <EmptyState
+          title={t("posTx.ticketGone")}
+          cta={<Button tone="primary" onClick={onClose}>{t("posTx.back")}</Button>}
+        />
+      ) : query.isError && (
         <ErrorState
-          message={t("posTx.detailLoadFailed")}
+          message={apiErrorMessage(query.error, t("posTx.detailLoadFailed"))}
           onRetry={() => { void query.refetch(); }}
         />
       )}

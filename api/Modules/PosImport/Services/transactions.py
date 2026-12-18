@@ -28,7 +28,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, case, func, or_
+from sqlalchemy import ColumnElement, and_, case, func, or_, true
 from sqlalchemy.orm import Session, selectinload
 
 from api.Core.Clock import local_to_utc
@@ -108,6 +108,29 @@ def _is_no_sale() -> ColumnElement[bool]:
     )
 
 
+def _has_voided_item() -> ColumnElement[bool]:
+    """A ticket the cashier finished with an item voided on it. A whole
+    voided ticket (``kind == "void"``) marks every line cancelled, but
+    it belongs to the Voids tab, not "With a voided item": counting it
+    in both made the two tabs overlap."""
+    return and_(
+        PosTransaction.has_voided_line.is_(True),
+        PosTransaction.kind != "void",
+    )
+
+
+def _tab_condition(kind: str, voided_only: bool) -> ColumnElement[bool]:
+    """The kind tab's filter over the shared scope (``_scope_query``)."""
+    conds: list[ColumnElement[bool]] = []
+    if kind == KIND_NO_SALE:
+        conds.append(_is_no_sale())
+    elif kind:
+        conds.append(PosTransaction.kind == kind)
+    if voided_only:
+        conds.append(_has_voided_item())
+    return and_(true(), *conds)
+
+
 def _scope_query(
     db: Session, store_id: int, start: date, end: date, *,
     q: str = "", register_id: str = "",
@@ -156,39 +179,21 @@ def _scope_query(
     return query
 
 
-def _base_query(
-    db: Session, store_id: int, start: date, end: date, *,
-    q: str = "", kind: str = "", register_id: str = "",
-    voided_only: bool = False,
-) -> Any:
-    query = _scope_query(
-        db, store_id, start, end, q=q, register_id=register_id,
-    )
-    if kind == KIND_NO_SALE:
-        query = query.filter(_is_no_sale())
-    elif kind:
-        query = query.filter(PosTransaction.kind == kind)
-    if voided_only:
-        query = query.filter(PosTransaction.has_voided_line.is_(True))
-    return query
+def _tally(cond: ColumnElement[bool]) -> Any:
+    # A CASE rather than SUM(boolean): summing a bool works on SQLite
+    # and Postgres by different rules, and this stays honest on both.
+    return func.coalesce(func.sum(case((cond, 1), else_=0)), 0)
 
 
-def kind_counts(scope: Any) -> dict[str, int]:
-    """How many tickets each tab of the list holds, in one query over
-    the shared range and search (``_scope_query``)."""
-    def tally(cond: ColumnElement[bool]) -> Any:
-        return func.coalesce(func.sum(case((cond, 1), else_=0)), 0)
-
-    row = scope.with_entities(
-        func.count(PosTransaction.id),
-        tally(PosTransaction.kind == "sale"),
-        tally(PosTransaction.kind == "refund"),
-        tally(PosTransaction.kind == "void"),
-        tally(PosTransaction.has_voided_line.is_(True)),
-        tally(_is_no_sale()),
-    ).one()
-    keys = ("all", "sale", "refund", "void", "voided_items", KIND_NO_SALE)
-    return {k: int(v or 0) for k, v in zip(keys, row)}
+def _kind_tallies() -> list[tuple[str, ColumnElement[bool]]]:
+    """Each tab of the list (but "all") and the tickets it holds."""
+    return [
+        ("sale", PosTransaction.kind == "sale"),
+        ("refund", PosTransaction.kind == "refund"),
+        ("void", PosTransaction.kind == "void"),
+        ("voided_items", _has_voided_item()),
+        (KIND_NO_SALE, _is_no_sale()),
+    ]
 
 
 def cashier_names(db: Session, store_id: int) -> dict[str, str]:
@@ -223,24 +228,30 @@ def list_transactions(
     per_page = max(1, min(int(per_page or 50), MAX_PER_PAGE))
     page = max(1, int(page or 1))
 
-    query = _base_query(
-        db, store_id, start, end, q=q, kind=kind,
-        register_id=register_id, voided_only=voided_only,
+    scope = _scope_query(
+        db, store_id, start, end, q=q, register_id=register_id,
     )
-    total = query.count()
-    # `total` counts every listed ticket; the money beside it adds
-    # only the ones that count (a void filter therefore shows $0).
-    total_grand_cents = (
-        query.filter(counts_toward_sales()).with_entities(
-            func.coalesce(func.sum(PosTransaction.grand_total_cents), 0),
-        ).scalar() or 0
-    )
-    # Counted with a filter rather than SUM(boolean): summing a bool
-    # works on SQLite and Postgres by different rules, and this stays
-    # honest on both.
-    voided_count = query.filter(
-        PosTransaction.has_voided_line.is_(True),
-    ).count()
+    tab = _tab_condition(kind, voided_only)
+    # Every figure in ONE pass over the range: a search scans the
+    # range's item lines, and it used to run once per figure (five
+    # times a keystroke). The tab counts, then the open tab's own
+    # count and money. `total` counts every listed ticket; the money
+    # beside it adds only the ones that count (a void tab shows $0).
+    tallies = _kind_tallies()
+    figures = scope.with_entities(
+        func.count(PosTransaction.id),
+        *(_tally(cond) for _, cond in tallies),
+        _tally(tab),
+        func.coalesce(func.sum(case(
+            (and_(tab, counts_toward_sales()), PosTransaction.grand_total_cents),
+            else_=0,
+        )), 0),
+    ).one()
+    keys = ("all", *(key for key, _ in tallies))
+    counts_by_kind = {k: int(v or 0) for k, v in zip(keys, figures)}
+    total = int(figures[len(keys)] or 0)
+    total_grand_cents = int(figures[len(keys) + 1] or 0)
+    query = scope.filter(tab)
     rows = (
         query
         .order_by(
@@ -252,9 +263,6 @@ def list_transactions(
         .limit(per_page)
         .all()
     )
-    counts_by_kind = kind_counts(_scope_query(
-        db, store_id, start, end, q=q, register_id=register_id,
-    ))
     names = cashier_names(db, store_id)
     tz = store_timezone(db, store_id)
     # One grouped count for the page rather than N per-row queries.
@@ -300,7 +308,8 @@ def list_transactions(
         "page": page,
         "total_pages": max(1, (total + per_page - 1) // per_page),
         "total_grand": to_dollars(int(total_grand_cents)),
-        "voided_count": voided_count,
+        # The "With a voided item" tab's count (kept for older pages).
+        "voided_count": counts_by_kind["voided_items"],
         "kind_counts": counts_by_kind,
     }
 
@@ -521,7 +530,7 @@ def set_cashier_names(
 __all__ = [
     "CASHIER_NAME_MAX", "KINDS", "KIND_NO_SALE", "MAX_PER_PAGE",
     "MAX_RANGE_DAYS", "TransactionQueryError", "cashier_names",
-    "counts_toward_sales", "department_names", "kind_counts",
+    "counts_toward_sales", "department_names",
     "list_cashiers", "list_transactions", "register_stamp",
     "set_cashier_names", "store_timezone", "transaction_detail",
 ]

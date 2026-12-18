@@ -33,6 +33,9 @@ class GameRow(BaseModel):
     ticket_price: float
     tickets_per_pack: int
     is_active: bool
+    # A pack of the game has a day-close count: price and pack size
+    # are fixed from then on (past days are valued with them).
+    has_counts: bool
 
 
 class GameListResponse(BaseModel):
@@ -47,20 +50,31 @@ class GameResponse(BaseModel):
     game: GameRow
 
 
-class PackReceiveRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    game_id:     int = Field(..., ge=1)
-    pack_number: str = Field(..., min_length=1, max_length=40)
-    received_on: str = Field(..., min_length=10, max_length=10)  # YYYY-MM-DD
-
-
 class PackActivateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     activated_on:   str = Field(..., min_length=10, max_length=10)
     opening_ticket: int = Field(0, ge=0)
     bin_number:     str = Field("", max_length=10)
+
+
+class PackReceiveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    game_id:     int = Field(..., ge=1)
+    pack_number: str = Field(..., min_length=1, max_length=40)
+    received_on: str = Field(..., min_length=10, max_length=10)  # YYYY-MM-DD
+    # "Put on sale now": receive and activate in one save.
+    activate:    PackActivateRequest | None = None
+
+
+class PackUpdateRequest(BaseModel):
+    """Fix a pack's bin or opening ticket (only while it has no count)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    bin_number:     str | None = Field(None, max_length=10)
+    opening_ticket: int | None = Field(None, ge=0)
 
 
 class PackDateRequest(BaseModel):
@@ -87,6 +101,9 @@ class PackRow(BaseModel):
     activated_on: str | None
     settled_on: str | None
     opening_ticket: int
+    # The pack has a day-close count: its opening ticket and bin are
+    # fixed from then on.
+    counted: bool
 
 
 class PackListResponse(BaseModel):

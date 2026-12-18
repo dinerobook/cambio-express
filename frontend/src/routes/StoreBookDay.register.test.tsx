@@ -150,7 +150,7 @@ describe("Store daily book: a line kept out of the total", () => {
       values: { ...ZERO, lottery_sales: 10_000, cards: 4_000, refunds: 2_500 },
     }));
     renderPage();
-    expect(await screen.findByLabelText("Refunds")).toHaveValue("25");
+    expect(await screen.findByLabelText("Refunds")).toHaveValue("25.00");
     expect(screen.getByText("Not in the total")).toBeInTheDocument();
     // Tenders: cards 40.00 only; refunds 25.00 is not added.
     expect(screen.getByText("$40.00")).toBeInTheDocument();
@@ -166,7 +166,7 @@ describe("Store daily book: taking the register's day close", () => {
     expect(await screen.findByText("Register $300.00")).toBeInTheDocument();
     expect(pullStoreBookRegister).toHaveBeenCalledTimes(1);
     expect(pullStoreBookRegister).toHaveBeenCalledWith(DAY);
-    expect(screen.getByLabelText("Lottery sales")).toHaveValue("300");
+    expect(screen.getByLabelText("Lottery sales")).toHaveValue("300.00");
     expect(screen.getByLabelText("Gallons")).toHaveValue(2);
     // The page did it by itself: no toast about it.
     expect(screen.queryByText("Register numbers updated.")).not.toBeInTheDocument();
@@ -179,14 +179,30 @@ describe("Store daily book: taking the register's day close", () => {
     expect(pullStoreBookRegister).not.toHaveBeenCalled();
   });
 
-  it("tries once and stays quiet when the server refuses", async () => {
+  // Nobody pressed anything, so no toast; but the strip says the
+  // numbers are not there and how to try again (2026-12-17).
+  it("tries once, with no toast, and says so in the register strip when it fails", async () => {
     fetchDay.mockResolvedValue(PENDING);
     pullStoreBookRegister.mockRejectedValue(new Error("read only"));
     renderPage();
     await screen.findByText("Register day close");
     await waitFor(() => expect(pullStoreBookRegister).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("Couldn't take the register's numbers — press Refresh."))
+      .toBeInTheDocument();
     expect(screen.queryByText("Could not take the register's numbers.")).not.toBeInTheDocument();
     expect(pullStoreBookRegister).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops the note once Refresh takes the numbers", async () => {
+    fetchDay.mockResolvedValue(PENDING);
+    pullStoreBookRegister.mockRejectedValueOnce(new Error("busy")).mockResolvedValue(TAKEN);
+    const user = userEvent.setup();
+    renderPage();
+    const note = "Couldn't take the register's numbers — press Refresh.";
+    expect(await screen.findByText(note)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText("Register numbers updated.")).toBeInTheDocument();
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
   });
 
   it("leaves a locked day alone and says how to take them", async () => {
@@ -232,7 +248,7 @@ describe("Store daily book: taking the register's day close", () => {
   });
 
   // A department on no line is put on one on the Chart of accounts
-  // page; a payment type is not, so it gets no link.
+  // page's Departments tab, a payment type on its Payment types tab.
   it("links to the chart of accounts for a department on no line", async () => {
     fetchDay.mockResolvedValue(sheet({
       values: FROM_REGISTER, originals: FROM_REGISTER,
@@ -245,7 +261,7 @@ describe("Store daily book: taking the register's day close", () => {
       .toHaveAttribute("href", "/account/chart-of-accounts");
   });
 
-  it("offers no such link for a payment type on no line", async () => {
+  it("links a payment type on no line to the Payment types tab", async () => {
     fetchDay.mockResolvedValue(sheet({
       values: FROM_REGISTER, originals: FROM_REGISTER,
       register_day: { ...REGISTER, unplaced: [
@@ -253,7 +269,8 @@ describe("Store daily book: taking the register's day close", () => {
       ] },
     }));
     renderPage();
-    await screen.findByLabelText("Lottery sales");
+    expect(await screen.findByRole("link", { name: "Set up payment types" }))
+      .toHaveAttribute("href", "/account/chart-of-accounts?tab=payments");
     expect(screen.queryByRole("link", { name: "Chart of accounts" }))
       .not.toBeInTheDocument();
   });
@@ -308,7 +325,7 @@ describe("Store daily book: the register's figure under a line", () => {
     await waitFor(() =>
       expect(restoreStoreBookField).toHaveBeenCalledWith(DAY, "lottery_sales"));
     await waitFor(() =>
-      expect(screen.getByLabelText("Lottery sales")).toHaveValue("300"));
+      expect(screen.getByLabelText("Lottery sales")).toHaveValue("300.00"));
     expect(screen.queryByRole("button", { name: /^Use/ })).not.toBeInTheDocument();
   });
 
@@ -620,6 +637,51 @@ describe("Store daily book: saving a line", () => {
     });
   });
 
+  // A failed save used to leave "Saved" up (2026-12-17).
+  it("says Not saved when a save fails, and sends the box again with the next save", async () => {
+    fetchDay.mockResolvedValue(TAKEN);
+    updateStoreBookDay
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(sheet({
+        values: { ...FROM_REGISTER, cards: 56_000, lotto_sales: 9_500 },
+        originals: FROM_REGISTER,
+      }));
+    const user = userEvent.setup();
+    renderPage();
+    const cards = await screen.findByLabelText("Cards");
+    await user.clear(cards);
+    await user.type(cards, "560");
+    await user.tab();
+    // A toast says why; the toolbar no longer says Saved.
+    expect(await screen.findByText("Could not save.")).toBeInTheDocument();
+    expect(screen.getByText("Not saved")).toBeInTheDocument();
+    expect(screen.queryByText(/^Saved /)).not.toBeInTheDocument();
+    expect(cards).toHaveValue("560.00");
+
+    const lotto = screen.getByLabelText("Lotto sales");
+    await user.clear(lotto);
+    await user.type(lotto, "95");
+    await user.tab();
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledTimes(2));
+    // The box that did not save goes with the next one.
+    expect(updateStoreBookDay).toHaveBeenLastCalledWith(DAY, {
+      values: { lotto_sales: 9_500, cards: 56_000 },
+    });
+    expect(await screen.findByText(/^Saved /)).toBeInTheDocument();
+    expect(screen.queryByText("Not saved")).not.toBeInTheDocument();
+
+    // Saved now: a third save sends only its own box.
+    updateStoreBookDay.mockClear();
+    const lottery = screen.getByLabelText("Lottery sales");
+    await user.clear(lottery);
+    await user.type(lottery, "310");
+    await user.tab();
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledTimes(1));
+    expect(updateStoreBookDay).toHaveBeenCalledWith(DAY, {
+      values: { lottery_sales: 31_000 },
+    });
+  });
+
   it("does not wipe a box being typed in when another box's save answers", async () => {
     fetchDay.mockResolvedValue(TAKEN);
     let answer: (v: unknown) => void = () => {};
@@ -641,7 +703,7 @@ describe("Store daily book: saving a line", () => {
     }));
     expect(await screen.findByText(/^Saved /)).toBeInTheDocument();
     expect(lotto).toHaveValue("95");
-    expect(lottery).toHaveValue("310");
+    expect(lottery).toHaveValue("310.00");
   });
 });
 
@@ -673,7 +735,7 @@ describe("Store daily book: lines worked out by the chart of accounts", () => {
     renderPage();
     const total = await screen.findByLabelText("Total in");
     expect(total).toBeDisabled();
-    expect(total).toHaveValue("2713");
+    expect(total).toHaveValue("2,713.00");
     expect(screen.getByLabelText("Commission")).toBeDisabled();
     expect(screen.getAllByText("Worked out")).toHaveLength(2);
     expect(screen.getByText("Not in the cash count")).toBeInTheDocument();

@@ -439,11 +439,15 @@ def test_store_report_collection_is_separate(authed_client):
     )
     assert day_close["url"] == "/store-book"
     assert day_close["status"] == "ready"
-    trends = next(
+    transactions = next(
         r for r in cats["store_sales"]["reports"]
-        if r["key"] == "department_trends"
+        if r["key"] == "transactions"
     )
-    assert trends["status"] == "coming_soon"
+    assert (transactions["url"], transactions["status"]) == ("/transactions", "ready")
+    # A report not built yet is left out, never a Coming soon card.
+    assert all(
+        r["status"] == "ready" for c in cats.values() for r in c["reports"]
+    )
 
     msb = {c["key"] for c in authed_client.get("/reports").json()["categories"]}
     assert msb.isdisjoint(set(cats))
@@ -478,6 +482,6 @@ def test_every_report_card_label_is_sentence_case():
                     labels.extend(r["label"] for r in cat["reports"])
         elif isinstance(value, dict) and "label" in value:
             labels.append(value["label"])
-    assert len(labels) > 40
+    assert len(labels) > 35
     bad = [label for label in labels if _title_cased_words(label)]
     assert bad == []

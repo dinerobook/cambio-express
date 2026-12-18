@@ -22,10 +22,11 @@ const GRADES = {
 };
 const INVOICE = {
   id: 7, invoice_date: "2026-11-11", payee: "SC Fuels", invoice_no: "IN-958583", bol_no: "B-1",
-  total_cents: 2_120_970, gallons: 7442,
+  total_cents: 2_120_970, gallons: 7442, paid: false,
   lines: [{ grade_id: 1, grade_name: "Regular", net_gallons: 7442, amount_cents: 2_120_970, cost_per_gallon_cents: 285 }],
 };
-const LIST = { rows: [INVOICE], total: 1, page: 1, total_pages: 1 };
+const PAID = { ...INVOICE, id: 8, invoice_no: "IN-1000", paid: true };
+const LIST = { rows: [INVOICE, PAID], total: 2, page: 1, total_pages: 1 };
 
 function routes(over: Record<string, unknown> = {}) {
   return {
@@ -95,6 +96,33 @@ describe("Fuel invoices", () => {
     await screen.findByText("IN-958583");
     expect(screen.queryByRole("button", { name: "Add invoice" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+
+  it("opens an unpaid invoice by its row; a paid one says Paid and stays as it is", async () => {
+    const calls = mockFetch(routes());
+    renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
+    const paid = within((await screen.findByText("IN-1000")).closest("tr") as HTMLElement);
+    expect(paid.getByText("Paid")).toBeInTheDocument();
+    expect(paid.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText("IN-1000"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    const unpaid = within(screen.getByText("IN-958583").closest("tr") as HTMLElement);
+    expect(unpaid.getByText("Unpaid")).toBeInTheDocument();
+    // No separate Edit: the row is the way in (UI-STANDARDS §7).
+    expect(unpaid.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText("IN-958583"));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByLabelText("Net gallons of Regular")).toHaveValue(7442);
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(callsTo(calls, "PUT /api/v2/fuel/invoices/7")).toHaveLength(1));
+  });
+
+  it("says to set up the tank grades first instead of a greyed-out Add", async () => {
+    mockFetch(routes({ "GET /api/v2/fuel/grades": { body: { grades: [], register_codes: [] } } }));
+    renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
+    expect(await screen.findByText("Set up your tank grades first")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Set up grades" })).toHaveAttribute("href", "/fuel/grades");
   });
 
   it("reads in Spanish", async () => {

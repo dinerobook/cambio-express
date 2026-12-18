@@ -1,24 +1,11 @@
 /* Price book page — the few page-specific treatments the kit
-   primitives don't cover (CLAUDE.md inline-styles-vs-modules). */
+   primitives don't cover (CLAUDE.md inline-styles-vs-modules). The
+   item and vendor popups have their own (components/PriceBookForms). */
 
 .modalForm {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-}
-
-
-/* Two-up field grid in the item modal so the form stays compact. */
-.fieldGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.75rem;
-}
-
-@media (max-width: 30rem) {
-  .fieldGrid {
-    grid-template-columns: 1fr;
-  }
 }
 
 .toolbarActions {
@@ -33,21 +20,4 @@
 .posCode {
   font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 0.85rem;
-}
-
-
-/* Unit cost + its "Use case" button on one row. Bottom-aligned so the
- * button sits beside the input, or beside the hint when one shows. */
-.moneyWithAction {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  align-items: flex-end;
-}
-
-/* The cost box takes the row; "Use case" drops under it when the
- * column is too narrow for both, instead of squeezing the amount. */
-.moneyWithAction > :first-child {
-  flex: 1 1 7rem;
-  min-width: 0;
 }

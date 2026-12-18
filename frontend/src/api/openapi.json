@@ -12751,6 +12751,21 @@
       "FuelGradeCreateRequest": {
         "additionalProperties": false,
         "properties": {
+          "blend": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FuelBlendPartWrite"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blend"
+          },
           "code": {
             "maxLength": 10,
             "minLength": 1,
@@ -12797,6 +12812,19 @@
               }
             ],
             "title": "Blend"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
           },
           "kind": {
             "anyOf": [
@@ -13013,6 +13041,11 @@
             },
             "title": "Lines",
             "type": "array"
+          },
+          "paid": {
+            "default": false,
+            "title": "Paid",
+            "type": "boolean"
           },
           "payee": {
             "title": "Payee",
@@ -13456,6 +13489,10 @@
             "title": "Game Number",
             "type": "string"
           },
+          "has_counts": {
+            "title": "Has Counts",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -13483,7 +13520,8 @@
           "name",
           "ticket_price",
           "tickets_per_pack",
-          "is_active"
+          "is_active",
+          "has_counts"
         ],
         "title": "GameRow",
         "type": "object"
@@ -14495,6 +14533,10 @@
             "title": "Item Name",
             "type": "string"
           },
+          "item_pos_code": {
+            "title": "Item Pos Code",
+            "type": "string"
+          },
           "line_total": {
             "title": "Line Total",
             "type": "number"
@@ -14512,6 +14554,7 @@
           "id",
           "item_id",
           "item_name",
+          "item_pos_code",
           "description",
           "quantity",
           "unit_cost",
@@ -19398,6 +19441,16 @@
       "PackReceiveRequest": {
         "additionalProperties": false,
         "properties": {
+          "activate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PackActivateRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "game_id": {
             "minimum": 1.0,
             "title": "Game Id",
@@ -19454,6 +19507,10 @@
           "bin_number": {
             "title": "Bin Number",
             "type": "string"
+          },
+          "counted": {
+            "title": "Counted",
+            "type": "boolean"
           },
           "game_id": {
             "title": "Game Id",
@@ -19527,9 +19584,42 @@
           "received_on",
           "activated_on",
           "settled_on",
-          "opening_ticket"
+          "opening_ticket",
+          "counted"
         ],
         "title": "PackRow",
+        "type": "object"
+      },
+      "PackUpdateRequest": {
+        "additionalProperties": false,
+        "description": "Fix a pack's bin or opening ticket (only while it has no count).",
+        "properties": {
+          "bin_number": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bin Number"
+          },
+          "opening_ticket": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Ticket"
+          }
+        },
+        "title": "PackUpdateRequest",
         "type": "object"
       },
       "PasskeyRegisterBeginResponse": {
@@ -25461,6 +25551,17 @@
           "is_locked": {
             "title": "Is Locked",
             "type": "boolean"
+          },
+          "lottery_over_short_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lottery Over Short Cents"
           },
           "over_short_cents": {
             "title": "Over Short Cents",
@@ -51416,6 +51517,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 80,
                   "type": "string"
                 },
                 {
@@ -51554,6 +51656,91 @@
           }
         },
         "summary": "Receive Pack Route",
+        "tags": [
+          "lottery"
+        ]
+      }
+    },
+    "/lottery/packs/{pack_id}": {
+      "put": {
+        "operationId": "update_pack_route_lottery_packs__pack_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Pack Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Pack Route",
         "tags": [
           "lottery"
         ]
@@ -59381,7 +59568,7 @@
     },
     "/storebook/{day}": {
       "get": {
-        "description": "One day's sheet. Creates the row on first open \u2014 the\noperator shouldn't have to 'start' a day before entering it.",
+        "description": "One day's sheet. Reads only (invariant 17): a day nobody wrote\non is shown empty and saved by its first write, so looking at a\nfuture day never puts a $0.00 day on the month calendar.",
         "operationId": "storebook_day_route_storebook__day__get",
         "parameters": [
           {

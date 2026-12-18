@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import PurchaseInvoiceForm from "./PurchaseInvoiceForm";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
+import { setCurrentIdentity } from "../lib/auth";
+import { TEST_ADMIN } from "../test/setup";
 import { renderRouteWithGuard } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
@@ -18,23 +20,41 @@ import { englishLeftovers } from "../test/i18n";
 //   - Editing an invoice sends its lines' money back unchanged.
 //   - A refused save shows the server's reason and stays on the page;
 //     a failed load offers Retry.
+//   - A linked line keeps its item: its code loads, and a blur never
+//     unlinks it. A saved total that is just qty × cost loads as
+//     "derive it" again; a keyed one stays keyed.
+//   - Codes resolve through the Price book's scan lookup; an unknown
+//     code offers "Add to price book", a new vendor "+ New vendor".
+//   - A line with only a total is kept; the subtotal follows the
+//     lines until someone types one; every line labels its boxes.
 
 const useInvoice = vi.fn();
 const createInvoice = vi.fn();
 const updateInvoice = vi.fn();
+const lookupScanCode = vi.fn();
+const createVendor = vi.fn();
+const createItem = vi.fn();
+let vendorList: { id: number; name: string }[] = [];
 
 vi.mock("../api/catalog", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/catalog")>();
   return {
     ...real,
     useInvoice: (...a: unknown[]) => useInvoice(...a),
-    useVendors: () => ({
-      data: { vendors: [{ id: 3, name: "Coca-Cola Bottling" }] },
-      isLoading: false,
-    }),
+    useVendors: () => ({ data: { vendors: vendorList }, isLoading: false }),
     createInvoice: (...a: unknown[]) => createInvoice(...a),
     updateInvoice: (...a: unknown[]) => updateInvoice(...a),
-    lookupItemByCode: vi.fn(() => Promise.resolve(null)),
+    lookupScanCode: (...a: unknown[]) => lookupScanCode(...a),
+    createVendor: (...a: unknown[]) => createVendor(...a),
+    createItem: (...a: unknown[]) => createItem(...a),
+  };
+});
+
+vi.mock("../api/dayclose", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../api/dayclose")>();
+  return {
+    ...real,
+    useDepartments: () => ({ data: { departments: [] }, isLoading: false }),
   };
 });
 
@@ -44,10 +64,33 @@ const EXISTING = {
   subtotal: 120, tax: 0, other: 4.5, total: 124.5, status: "open",
   paid_on: null, notes: "", line_count: 1,
   lines: [{
-    id: 1, item_id: null, item_name: "", description: "Cola cases",
-    quantity: 6, unit_cost: 19.99, line_total: 119.94,
+    id: 1, item_id: null, item_name: "", item_pos_code: "",
+    description: "Cola cases", quantity: 6, unit_cost: 19.99, line_total: 119.94,
   }],
 };
+
+const ITEM = {
+  id: 9, pos_code: "049000006346", pos_code_format: "upc",
+  name: "Coke 20oz", department_id: null, department_name: "",
+  vendor_id: 3, vendor_name: "Coca-Cola Bottling", price: 2.29, cost: 1.1,
+  is_taxable: true, is_active: true, is_ebt: false, item_number: "",
+  size: "20oz", case_size: null, case_cost: null, case_discount: null,
+  source: "manual", product_id: null,
+};
+
+function scan(over: Record<string, unknown> = {}) {
+  return {
+    code: "049000006346", kind: "gtin", gtin: "00049000006346", note: "",
+    item: null, product: null, ...over,
+  };
+}
+
+function editing(lines: unknown[], over: Record<string, unknown> = {}) {
+  useInvoice.mockReturnValue({
+    data: { invoice: { ...EXISTING, ...over, lines } }, isLoading: false,
+    isError: false, refetch: vi.fn(),
+  });
+}
 
 function renderAt(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -82,6 +125,11 @@ describe("PurchaseInvoiceForm", () => {
     createInvoice.mockResolvedValue({ invoice: EXISTING, items_cost_updated: 0 });
     updateInvoice.mockReset();
     updateInvoice.mockResolvedValue({ invoice: EXISTING, items_cost_updated: 0 });
+    lookupScanCode.mockReset();
+    lookupScanCode.mockResolvedValue(scan());
+    createVendor.mockReset();
+    createItem.mockReset();
+    vendorList = [{ id: 3, name: "Coca-Cola Bottling" }];
   });
 
   it("saves a line's unit cost, and a blank line total as 'derive it'", async () => {
@@ -134,7 +182,9 @@ describe("PurchaseInvoiceForm", () => {
     const user = userEvent.setup();
     renderAt("/purchase-invoices/5");
     expect(screen.getByLabelText("Line 1 unit cost")).toHaveValue("19.99");
-    expect(screen.getByLabelText("Line 1 total")).toHaveValue("119.94");
+    // 6 × $19.99 is the stored $119.94: a derived total, so it loads
+    // blank ("auto") and the server works it out again.
+    expect(screen.getByLabelText("Line 1 total")).toHaveValue("");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
@@ -143,9 +193,195 @@ describe("PurchaseInvoiceForm", () => {
       other: 4.5,
       lines: [{
         item_id: null, description: "Cola cases", quantity: 6,
-        unit_cost: 19.99, line_total: 119.94,
+        unit_cost: 19.99, line_total: null,
       }],
     }));
+  });
+
+  it("a derived line total follows a changed quantity; a keyed one stays", async () => {
+    editing([
+      { ...EXISTING.lines[0] },
+      {
+        id: 2, item_id: null, item_name: "", item_pos_code: "",
+        description: "Freight", quantity: 1, unit_cost: 5, line_total: 7.5,
+      },
+    ]);
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/5");
+    expect(screen.getByLabelText("Line 2 total")).toHaveValue("7.50");
+    const qty = screen.getAllByLabelText("Qty")[0];
+    await user.clear(qty);
+    await user.type(qty, "2");
+    // 2 × 19.99 + the keyed 7.50.
+    expect(screen.getByText("Lines:").parentElement).toHaveTextContent("$47.48");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
+    const body = updateInvoice.mock.calls[0][1];
+    expect(body.lines).toEqual([
+      expect.objectContaining({ quantity: 2, unit_cost: 19.99, line_total: null }),
+      expect.objectContaining({ quantity: 1, unit_cost: 5, line_total: 7.5 }),
+    ]);
+  });
+
+  it("a linked line shows its code and keeps its item on a blur", async () => {
+    editing([{
+      id: 1, item_id: 9, item_name: "Coke 20oz", item_pos_code: "049000006346",
+      description: "Coke 20oz", quantity: 24, unit_cost: 1.1, line_total: 26.4,
+    }]);
+    lookupScanCode.mockResolvedValue(scan({ item: ITEM }));
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/5");
+    const code = screen.getByLabelText("Scan code");
+    expect(code).toHaveValue("049000006346");
+    expect(screen.getByText("Coke 20oz", { selector: ".ds-field__hint" })).toBeInTheDocument();
+    await user.click(code);
+    await user.tab();
+    // An emptied box never unlinks either.
+    await user.clear(code);
+    await user.tab();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
+    expect(updateInvoice.mock.calls[0][1].lines[0]).toMatchObject({ item_id: 9 });
+  });
+
+  it("finds an item through the Price book's scan lookup", async () => {
+    lookupScanCode.mockResolvedValue(scan({ item: ITEM }));
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/new");
+    await fillHeader(user);
+    await user.click(screen.getByRole("button", { name: "+ Add line" }));
+    // A scanner ends with Enter: it looks the code up, never saves.
+    await user.type(screen.getByLabelText("Scan code"), "49000006346{Enter}");
+    expect(lookupScanCode).toHaveBeenCalledWith("49000006346");
+    expect(createInvoice).not.toHaveBeenCalled();
+    expect(await screen.findByDisplayValue("Coke 20oz")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Line 1 unit cost"), "1.1");
+    await user.click(screen.getByRole("button", { name: "Add invoice" }));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
+    expect(createInvoice.mock.calls[0][0].lines[0]).toMatchObject({
+      item_id: 9, description: "Coke 20oz",
+    });
+  });
+
+  it("adds an unknown code to the price book and links the line", async () => {
+    lookupScanCode.mockResolvedValue(scan({
+      product: {
+        id: 3, gtin: "00049000006346", name: "Coke 20oz", brand: "",
+        size: "20oz", nacs_code: "", is_verified: false,
+      },
+    }));
+    createItem.mockResolvedValue({ item: ITEM });
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/new");
+    await fillHeader(user);
+    await user.click(screen.getByRole("button", { name: "+ Add line" }));
+    await user.type(screen.getByLabelText("Scan code"), "049000006346");
+    await user.tab();
+    expect(await screen.findByText("No item with that code")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add to price book" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Add an item" });
+    // The popup starts from the scanned code, the shared catalog's
+    // name and size, and the invoice's vendor.
+    expect(within(dialog).getByLabelText(/^Scan code/)).toHaveValue("049000006346");
+    expect(within(dialog).getByLabelText("Item name")).toHaveValue("Coke 20oz");
+    expect(within(dialog).getByLabelText("Vendor (optional)")).toHaveValue("3");
+    await user.type(within(dialog).getByLabelText(/^Retail price/), "2.29");
+    await user.click(within(dialog).getByRole("button", { name: "Add item" }));
+
+    await waitFor(() => expect(createItem).toHaveBeenCalledTimes(1));
+    expect(createItem).toHaveBeenCalledWith(expect.objectContaining({
+      pos_code: "049000006346", name: "Coke 20oz", vendor_id: 3, price: 2.29,
+    }));
+    // The popup's save never submits the invoice behind it.
+    expect(createInvoice).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Add invoice" }));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
+    expect(createInvoice.mock.calls[0][0].lines[0]).toMatchObject({
+      item_id: 9, description: "Coke 20oz",
+    });
+  });
+
+  it("adds a new vendor from the vendor picker and picks it", async () => {
+    createVendor.mockImplementation(async (body: { name: string }) => {
+      const vendor = { id: 8, name: body.name };
+      vendorList = [...vendorList, vendor];
+      return { vendor };
+    });
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/new");
+    await user.selectOptions(screen.getByLabelText("Vendor"), "+ New vendor");
+    const dialog = await screen.findByRole("dialog", { name: "Add a vendor" });
+    await user.type(within(dialog).getByLabelText("Vendor name"), "Frito-Lay");
+    await user.click(within(dialog).getByRole("button", { name: "Add vendor" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByText("Vendor Frito-Lay added.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Vendor")).toHaveValue("8");
+    expect(createInvoice).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText("Invoice #"), "FL-1");
+    await user.click(screen.getByRole("button", { name: "Add invoice" }));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
+    expect(createInvoice.mock.calls[0][0]).toMatchObject({ vendor_id: 8 });
+  });
+
+  it("hides + New vendor and Add to price book without price book Edit", async () => {
+    setCurrentIdentity({
+      ...TEST_ADMIN, role: "employee",
+      permissions: ["purchases.read", "purchases.create", "catalog.read"],
+    });
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/new");
+    expect(screen.queryByRole("option", { name: "+ New vendor" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "+ Add line" }));
+    await user.type(screen.getByLabelText("Scan code"), "123");
+    await user.tab();
+    expect(await screen.findByText("No item with that code")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add to price book" })).toBeNull();
+    setCurrentIdentity(TEST_ADMIN);
+  });
+
+  it("keeps a line keyed with only its total", async () => {
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/new");
+    await fillHeader(user);
+    await user.click(screen.getByRole("button", { name: "+ Add line" }));
+    await user.type(screen.getByLabelText("Line 1 total"), "12.5");
+    await user.click(screen.getByRole("button", { name: "Add invoice" }));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
+    expect(createInvoice.mock.calls[0][0].lines).toEqual([
+      expect.objectContaining({ item_id: null, unit_cost: 0, line_total: 12.5 }),
+    ]);
+  });
+
+  it("fills the subtotal from the lines until one is typed", async () => {
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/new");
+    await user.click(screen.getByRole("button", { name: "+ Add line" }));
+    await user.clear(screen.getByLabelText("Qty"));
+    await user.type(screen.getByLabelText("Qty"), "3");
+    await user.type(screen.getByLabelText("Line 1 unit cost"), "2.5");
+    const subtotal = screen.getByLabelText(/^Merchandise subtotal/);
+    expect(subtotal).toHaveValue("7.50");
+    expect(screen.getByText("Filled in from the lines until you type your own.")).toBeInTheDocument();
+    await user.clear(subtotal);
+    await user.type(subtotal, "8");
+    await user.type(screen.getByLabelText("Line 1 unit cost"), "1");
+    expect(screen.getByText("Lines:").parentElement).toHaveTextContent("$7.53");
+    expect(subtotal).toHaveValue("8.00");
+  });
+
+  it("labels every line's boxes, not only the first line's", async () => {
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/new");
+    await user.click(screen.getByRole("button", { name: "+ Add line" }));
+    await user.click(screen.getByRole("button", { name: "+ Add line" }));
+    for (const label of ["Scan code", "Description", "Qty"]) {
+      expect(screen.getAllByLabelText(label)).toHaveLength(2);
+    }
+    expect(screen.getByLabelText("Line 2 unit cost")).toBeInTheDocument();
+    expect(screen.getByLabelText("Line 2 total")).toBeInTheDocument();
   });
 
   it("shows the server's reason when a save is refused and stays put", async () => {

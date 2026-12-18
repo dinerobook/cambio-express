@@ -4579,6 +4579,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lottery/packs/{pack_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Pack Route */
+        put: operations["update_pack_route_lottery_packs__pack_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lottery/packs/{pack_id}/activate": {
         parameters: {
             query?: never;
@@ -6076,8 +6093,9 @@ export interface paths {
         };
         /**
          * Storebook Day Route
-         * @description One day's sheet. Creates the row on first open — the
-         *     operator shouldn't have to 'start' a day before entering it.
+         * @description One day's sheet. Reads only (invariant 17): a day nobody wrote
+         *     on is shown empty and saved by its first write, so looking at a
+         *     future day never puts a $0.00 day on the month calendar.
          */
         get: operations["storebook_day_route_storebook__day__get"];
         put?: never;
@@ -13309,6 +13327,8 @@ export interface components {
         };
         /** FuelGradeCreateRequest */
         FuelGradeCreateRequest: {
+            /** Blend */
+            blend?: components["schemas"]["FuelBlendPartWrite"][] | null;
             /** Code */
             code: string;
             /**
@@ -13324,6 +13344,8 @@ export interface components {
         FuelGradeUpdateRequest: {
             /** Blend */
             blend?: components["schemas"]["FuelBlendPartWrite"][] | null;
+            /** Code */
+            code?: string | null;
             /** Kind */
             kind?: ("tank" | "blend") | null;
             /** Name */
@@ -13395,6 +13417,11 @@ export interface components {
             invoice_no: string;
             /** Lines */
             lines: components["schemas"]["FuelInvoiceLineRow"][];
+            /**
+             * Paid
+             * @default false
+             */
+            paid: boolean;
             /** Payee */
             payee: string;
             /** Total Cents */
@@ -13577,6 +13604,8 @@ export interface components {
         GameRow: {
             /** Game Number */
             game_number: string;
+            /** Has Counts */
+            has_counts: boolean;
             /** Id */
             id: number;
             /** Is Active */
@@ -13978,6 +14007,8 @@ export interface components {
             item_id: number | null;
             /** Item Name */
             item_name: string;
+            /** Item Pos Code */
+            item_pos_code: string;
             /** Line Total */
             line_total: number;
             /** Quantity */
@@ -16144,6 +16175,7 @@ export interface components {
         };
         /** PackReceiveRequest */
         PackReceiveRequest: {
+            activate?: components["schemas"]["PackActivateRequest"] | null;
             /** Game Id */
             game_id: number;
             /** Pack Number */
@@ -16161,6 +16193,8 @@ export interface components {
             activated_on: string | null;
             /** Bin Number */
             bin_number: string;
+            /** Counted */
+            counted: boolean;
             /** Game Id */
             game_id: number;
             /** Game Name */
@@ -16183,6 +16217,16 @@ export interface components {
             ticket_price: number;
             /** Tickets Per Pack */
             tickets_per_pack: number;
+        };
+        /**
+         * PackUpdateRequest
+         * @description Fix a pack's bin or opening ticket (only while it has no count).
+         */
+        PackUpdateRequest: {
+            /** Bin Number */
+            bin_number?: string | null;
+            /** Opening Ticket */
+            opening_ticket?: number | null;
         };
         /**
          * PasskeyRegisterBeginResponse
@@ -18762,6 +18806,8 @@ export interface components {
             entry_date: string;
             /** Is Locked */
             is_locked: boolean;
+            /** Lottery Over Short Cents */
+            lottery_over_short_cents?: number | null;
             /** Over Short Cents */
             over_short_cents: number;
             /** Sales Cents */
@@ -30737,6 +30783,45 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_pack_route_lottery_packs__pack_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pack_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -3,17 +3,23 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  createInvoice, lookupItemByCode, updateInvoice, useInvoice,
+  createInvoice, lookupScanCode, updateInvoice, useInvoice,
   useVendors,
-  type InvoiceDetail, type InvoiceWrite,
+  type InvoiceDetail, type InvoiceWrite, type PriceBookItem, type ScanLookup,
+  type Vendor,
 } from "../api/catalog";
+import { useDepartments } from "../api/dayclose";
 import { apiErrorMessage } from "../lib/api";
 import { fmtMoney2 } from "../lib/formatters";
+import { hasPermission } from "../lib/permissions";
 import {
   Alert, Button, Card, Checkbox, DateInput, ErrorState, Field, FormActions,
   InfoTip, Input, Loading, MoneyInput, PageHeader, PageShell, Section,
   Select, Textarea, useToast,
 } from "../components/ui";
+import {
+  ItemModal, VendorModal, type ItemPrefill,
+} from "../components/PriceBookForms";
 import { useDirtyBaseline, useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./PurchaseInvoices.module.css";
 import { todayIso } from "../lib/datetime";
@@ -23,8 +29,10 @@ import { tn, useT } from "../i18n";
 // /app/purchase-invoices/new + /purchase-invoices/:id — key one
 // vendor invoice, optionally line-by-line. Lines resolve to
 // price-book items by scan code (type or scan the code, blur to
-// look it up) so "update price book costs" can flow the invoice's
-// unit costs back into the catalog.
+// look it up — the same lookup the Price book uses) so "update price
+// book costs" can flow the invoice's unit costs back into the
+// catalog. A vendor or an item the store has not set up yet is added
+// from here, in the Price book's own popups.
 
 interface LineDraft {
   itemId: number | null;
@@ -42,6 +50,9 @@ const EMPTY_LINE: LineDraft = {
   description: "", quantity: "1", unitCost: "", lineTotal: "",
 };
 
+/** The vendor picker's "+ New vendor" choice (never a vendor id). */
+const NEW_VENDOR = "new";
+
 /** A typed amount back into the line's draft string. An empty box
  *  (0) is "" so a blank line total keeps meaning "derive it" —
  *  `line_total: null` on the wire — exactly as before the field was
@@ -50,17 +61,32 @@ function moneyDraft(n: number): string {
   return n === 0 ? "" : String(n);
 }
 
+/** A saved line back into the editor. The server stores every line's
+ *  total, derived or keyed; a total that is just quantity × unit cost
+ *  loads as "derive it" again, so changing the quantity or the cost
+ *  moves it (it used to come back as a keyed amount and froze). The
+ *  half-cent slack covers the server rounding half to even. */
 function lineFromDetail(line: InvoiceDetail["lines"][number]): LineDraft {
+  const derivedCents = line.quantity * Math.round(line.unit_cost * 100);
+  const keyed = Math.abs(Math.round(line.line_total * 100) - derivedCents) > 0.5;
   return {
     itemId: line.item_id,
     itemName: line.item_name,
-    code: "",
+    code: line.item_pos_code,
     codeStatus: line.item_id != null ? "ok" : "",
     description: line.description,
     quantity: String(line.quantity),
     unitCost: String(line.unit_cost),
-    lineTotal: String(line.line_total),
+    lineTotal: keyed ? String(line.line_total) : "",
   };
+}
+
+function lineAmount(line: LineDraft): number {
+  const keyed = Number.parseFloat(line.lineTotal);
+  if (!Number.isNaN(keyed)) return keyed;
+  const qty = Number.parseFloat(line.quantity) || 0;
+  const cost = Number.parseFloat(line.unitCost) || 0;
+  return qty * cost;
 }
 
 export default function PurchaseInvoiceForm() {
@@ -106,6 +132,9 @@ function InvoiceForm({
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
+  // Vendors and items are the price book's: adding one from here
+  // needs its Edit right, the same as on the Price book page.
+  const canAddToCatalog = hasPermission("catalog", "update");
 
   const [vendorId, setVendorId] = useState(
     existing != null ? String(existing.vendor_id) : "",
@@ -116,6 +145,11 @@ function InvoiceForm({
   );
   const [dueDate, setDueDate] = useState(existing?.due_date ?? "");
   const [subtotal, setSubtotal] = useState(existing?.subtotal ?? 0);
+  // Until someone types a subtotal it follows the lines' total, so an
+  // invoice keyed line by line needs no sum done by hand.
+  const [subtotalTyped, setSubtotalTyped] = useState(
+    (existing?.subtotal ?? 0) !== 0,
+  );
   const [tax, setTax] = useState(existing?.tax ?? 0);
   const [other, setOther] = useState(existing?.other ?? 0);
   const [status, setStatus] = useState(existing?.status ?? "open");
@@ -127,6 +161,20 @@ function InvoiceForm({
   const [updateCosts, setUpdateCosts] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The popups: a new vendor, and a new price-book item for a line
+  // whose scanned code the price book does not have yet.
+  const [addingVendor, setAddingVendor] = useState(false);
+  const [addingItem, setAddingItem] = useState<
+    { index: number; prefill: ItemPrefill } | null
+  >(null);
+  // What the lookup said about each "missing" code, so the new item
+  // starts from the shared catalog's name and size.
+  const [scans, setScans] = useState<Record<string, ScanLookup>>({});
+
+  const linesTotal = lines.reduce((sum, line) => sum + lineAmount(line), 0);
+  const effectiveSubtotal = subtotalTyped
+    ? subtotal
+    : Math.round(linesTotal * 100) / 100;
   const { dirty } = useDirtyBaseline({
     vendorId, number, invoiceDate, dueDate, subtotal, tax, other,
     status, paidOn, notes, lines, updateCosts,
@@ -141,46 +189,40 @@ function InvoiceForm({
     );
   }
 
+  function linkItem(index: number, item: PriceBookItem) {
+    setLines((prev) =>
+      prev.map((line, i) =>
+        i === index
+          ? {
+              ...line,
+              itemId: item.id,
+              itemName: item.name,
+              code: item.pos_code,
+              codeStatus: "ok",
+              description: line.description || item.name,
+            }
+          : line,
+      ),
+    );
+  }
+
   async function resolveCode(index: number, code: string) {
     const trimmed = code.trim();
-    if (!trimmed) {
-      patchLine(index, { itemId: null, itemName: "", codeStatus: "" });
-      return;
-    }
+    // An empty box looks nothing up and never drops a line's link:
+    // it is how a linked line used to lose its item on a stray blur.
+    if (!trimmed) return;
     try {
-      const item = await lookupItemByCode(trimmed);
-      if (item == null) {
-        patchLine(index, {
-          itemId: null, itemName: "", codeStatus: "missing",
-        });
+      const found = await lookupScanCode(trimmed);
+      if (found.item != null) {
+        linkItem(index, found.item);
         return;
       }
-      setLines((prev) =>
-        prev.map((line, i) =>
-          i === index
-            ? {
-                ...line,
-                itemId: item.id,
-                itemName: item.name,
-                codeStatus: "ok",
-                description: line.description || item.name,
-              }
-            : line,
-        ),
-      );
+      setScans((prev) => ({ ...prev, [trimmed]: found }));
+      patchLine(index, { itemId: null, itemName: "", codeStatus: "missing" });
     } catch {
       patchLine(index, { itemId: null, itemName: "", codeStatus: "missing" });
     }
   }
-
-  const linesTotal = lines.reduce((sum, line) => {
-    const keyed = Number.parseFloat(line.lineTotal);
-    if (!Number.isNaN(keyed)) return sum + keyed;
-    const qty = Number.parseFloat(line.quantity) || 0;
-    const cost = Number.parseFloat(line.unitCost) || 0;
-    return sum + qty * cost;
-  }, 0);
-  const invoiceTotal = subtotal + tax + other;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -191,7 +233,7 @@ function InvoiceForm({
       invoice_number: number.trim(),
       invoice_date: invoiceDate,
       due_date: dueDate || null,
-      subtotal,
+      subtotal: effectiveSubtotal,
       tax,
       other,
       status,
@@ -201,7 +243,9 @@ function InvoiceForm({
       lines: lines
         .filter((line) =>
           line.itemId != null || line.description.trim()
-          || Number.parseFloat(line.unitCost) > 0)
+          || Number.parseFloat(line.unitCost) > 0
+          // A line keyed with only its printed total is a line too.
+          || Number.parseFloat(line.lineTotal) > 0)
         .map((line) => ({
           item_id: line.itemId,
           description: line.description.trim(),
@@ -247,12 +291,18 @@ function InvoiceForm({
               <Field label={t("inv.colVendor")}>
                 <Select
                   value={vendorId} required
-                  onChange={(e) => setVendorId(e.target.value)}
+                  onChange={(e) => {
+                    if (e.target.value === NEW_VENDOR) setAddingVendor(true);
+                    else setVendorId(e.target.value);
+                  }}
                 >
                   <option value="" disabled>{t("invForm.pickVendor")}</option>
                   {(vendors.data?.vendors ?? []).map((v) => (
                     <option key={v.id} value={v.id}>{v.name}</option>
                   ))}
+                  {canAddToCatalog && (
+                    <option value={NEW_VENDOR}>{t("invForm.newVendor")}</option>
+                  )}
                 </Select>
               </Field>
               <Field label={t("inv.colNumber")}>
@@ -274,8 +324,11 @@ function InvoiceForm({
                 />
               </Field>
               <MoneyInput
-                label={t("invForm.subtotal")} value={subtotal}
-                onChange={setSubtotal} fullWidth
+                label={t("invForm.subtotal")} value={effectiveSubtotal}
+                hint={!subtotalTyped && lines.length > 0
+                  ? t("invForm.subtotalFromLines") : undefined}
+                onChange={(n) => { setSubtotal(n); setSubtotalTyped(n !== 0); }}
+                fullWidth
               />
               <MoneyInput label={t("invForm.tax")} value={tax} onChange={setTax} fullWidth />
               <MoneyInput
@@ -332,20 +385,59 @@ function InvoiceForm({
           >
             <p>{t("invForm.linesHelp")}</p>
             {lines.map((line, i) => (
+              // Every line labels its boxes, so a phone (where a line
+              // wraps onto two columns) says which box is which; on a
+              // wide screen the first line's labels head the columns
+              // and the rest are kept for screen readers only.
               <div key={i} className={styles.lineRow}>
-                <Field label={i === 0 ? t("invForm.scanCode") : ""}>
+                <Field
+                  label={t("invForm.scanCode")}
+                  hint={
+                    line.codeStatus === "ok"
+                      ? (line.itemName || t("invForm.linked"))
+                      : line.codeStatus === "missing"
+                        ? (
+                          <>
+                            {t("invForm.noItem")}
+                            {canAddToCatalog && line.code.trim() && (
+                              <>
+                                {" "}
+                                <Button
+                                  type="button" tone="secondary" size="sm"
+                                  onClick={() => setAddingItem({
+                                    index: i,
+                                    prefill: {
+                                      code: line.code.trim(),
+                                      scan: scans[line.code.trim()] ?? null,
+                                      vendorId: vendorId && vendorId !== NEW_VENDOR
+                                        ? Number(vendorId) : null,
+                                    },
+                                  })}
+                                >
+                                  {t("invForm.addToPriceBook")}
+                                </Button>
+                              </>
+                            )}
+                          </>
+                        )
+                        : undefined
+                  }
+                >
                   <Input
                     type="text" value={line.code} maxLength={30}
                     placeholder={t("invForm.optional")}
                     onChange={(e) => patchLine(i, { code: e.target.value })}
                     onBlur={(e) => { void resolveCode(i, e.target.value); }}
+                    onKeyDown={(e) => {
+                      // A barcode scanner ends with Enter: look the
+                      // code up instead of saving a half-keyed invoice.
+                      if (e.key !== "Enter") return;
+                      e.preventDefault();
+                      void resolveCode(i, e.currentTarget.value);
+                    }}
                   />
-                  <span className={styles.lineMeta}>
-                    {line.codeStatus === "ok" && (line.itemName || t("invForm.linked"))}
-                    {line.codeStatus === "missing" && t("invForm.noItem")}
-                  </span>
                 </Field>
-                <Field label={i === 0 ? t("invForm.description") : ""}>
+                <Field label={t("invForm.description")}>
                   <Input
                     type="text" value={line.description} maxLength={160}
                     onChange={(e) =>
@@ -353,7 +445,7 @@ function InvoiceForm({
                     }
                   />
                 </Field>
-                <Field label={i === 0 ? t("invForm.qty") : ""}>
+                <Field label={t("invForm.qty")}>
                   <Input
                     type="number" min={0} step="any" value={line.quantity}
                     onChange={(e) =>
@@ -362,21 +454,21 @@ function InvoiceForm({
                   />
                 </Field>
                 <MoneyInput
-                  label={i === 0 ? t("invForm.unitCost") : undefined}
+                  label={t("invForm.unitCost")}
                   aria-label={t("invForm.lineUnitCost", { n: i + 1 })}
                   value={Number.parseFloat(line.unitCost) || 0}
                   onChange={(n) => patchLine(i, { unitCost: moneyDraft(n) })}
                   fullWidth
                 />
                 <MoneyInput
-                  label={i === 0 ? t("invForm.lineTotal") : undefined}
+                  label={t("invForm.lineTotal")}
                   aria-label={t("invForm.lineTotalOf", { n: i + 1 })}
                   value={Number.parseFloat(line.lineTotal) || 0}
                   placeholder={t("invForm.auto")}
                   onChange={(n) => patchLine(i, { lineTotal: moneyDraft(n) })}
                   fullWidth
                 />
-                <Field label={i === 0 ? " " : ""}>
+                <Field label={i === 0 ? " " : ""}>
                   <Button
                     size="sm" tone="danger" type="button"
                     onClick={() =>
@@ -397,7 +489,7 @@ function InvoiceForm({
               )}
               <span>
                 <span className={styles.totalLabel}>{t("invForm.invoiceTotal")} </span>
-                {fmtMoney2(invoiceTotal)}
+                {fmtMoney2(effectiveSubtotal + tax + other)}
               </span>
             </div>
             <Checkbox
@@ -420,6 +512,55 @@ function InvoiceForm({
           </Button>
         </FormActions>
       </form>
+      <VendorModal
+        open={addingVendor}
+        existing={null}
+        onClose={() => setAddingVendor(false)}
+        onDone={(vendor: Vendor) => {
+          setAddingVendor(false);
+          setVendorId(String(vendor.id));
+          void qc.invalidateQueries({ queryKey: ["catalog", "vendors"] });
+        }}
+      />
+      {addingItem != null && (
+        <NewItemPopup
+          prefill={addingItem.prefill}
+          vendors={vendors.data?.vendors ?? []}
+          onClose={() => setAddingItem(null)}
+          onDone={(item) => {
+            linkItem(addingItem.index, item);
+            setAddingItem(null);
+            void qc.invalidateQueries({ queryKey: ["catalog", "items"] });
+          }}
+        />
+      )}
     </PageShell>
+  );
+}
+
+/** The Price book's Add item popup for an invoice line's unknown
+ *  code. Mounted only while open, so the departments list is read
+ *  only when someone adds an item. A code another item already has
+ *  ("Edit it" in the popup) simply links that item to the line. */
+function NewItemPopup({
+  prefill, vendors, onClose, onDone,
+}: {
+  prefill: ItemPrefill;
+  vendors: Vendor[];
+  onClose: () => void;
+  onDone: (item: PriceBookItem) => void;
+}) {
+  const departments = useDepartments();
+  return (
+    <ItemModal
+      open
+      existing={null}
+      prefill={prefill}
+      departments={departments.data?.departments ?? []}
+      vendors={vendors}
+      onClose={onClose}
+      onDone={onDone}
+      onOpenExisting={onDone}
+    />
   );
 }

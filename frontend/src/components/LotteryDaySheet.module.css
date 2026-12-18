@@ -45,23 +45,8 @@
   justify-self: end;
 }
 
+/* "Use the register's figure": a kit Button under the box. */
 .reset {
   grid-column: 1 / -1;
   justify-self: end;
-  padding: 0.15rem 0.3rem;
-  border: 0;
-  border-radius: var(--db-radius-sm);
-  background: none;
-  color: var(--db-accent);
-  font: inherit;
-  font-size: 0.8rem;
-  cursor: pointer;
-  transition: background-color 150ms ease;
-}
-
-.reset:hover { background: var(--db-surface-2); }
-
-.reset:focus-visible {
-  outline: 2px solid var(--db-accent);
-  outline-offset: 2px;
 }

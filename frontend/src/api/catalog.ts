@@ -188,13 +188,3 @@ export async function deleteInvoice(id: number): Promise<{ ok: boolean }> {
     method: "DELETE",
   });
 }
-
-/** Resolve a scanned/typed code to a price-book item (exact
- *  pos_code match only) — the invoice line editor's item lookup. */
-export async function lookupItemByCode(
-  code: string,
-): Promise<PriceBookItem | null> {
-  const qs = new URLSearchParams({ q: code, per_page: "50" });
-  const list = await api<ItemList>(`/api/v2/catalog/items?${qs}`);
-  return list.rows.find((r) => r.pos_code === code) ?? null;
-}

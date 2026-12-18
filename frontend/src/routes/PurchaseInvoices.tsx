@@ -141,8 +141,11 @@ export default function PurchaseInvoices() {
               onClick: () => togglePaid(inv),
             },
             {
+              // The server asks the same right (Purchases has no
+              // delete of its own: whoever may change an invoice).
               label: t("inv.delete"),
               tone: "danger",
+              perm: "purchases.update",
               onClick: () => setPendingRemove(inv),
             },
           ]}

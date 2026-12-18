@@ -68,11 +68,21 @@ export async function updateLotteryGame(
   });
 }
 
-export async function receiveLotteryPack(body: {
-  game_id: number; pack_number: string; received_on: string;
-}): Promise<PackResponse> {
+/** Receive a pack; with `activate` it goes on sale in the same save. */
+export async function receiveLotteryPack(
+  body: components["schemas"]["PackReceiveRequest"],
+): Promise<PackResponse> {
   return api<PackResponse>("/api/v2/lottery/packs", {
     method: "POST", json: body,
+  });
+}
+
+/** Fix a pack's bin or opening ticket (refused once it is counted). */
+export async function updateLotteryPack(
+  id: number, body: components["schemas"]["PackUpdateRequest"],
+): Promise<PackResponse> {
+  return api<PackResponse>(`/api/v2/lottery/packs/${id}`, {
+    method: "PUT", json: body,
   });
 }
 

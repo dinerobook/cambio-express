@@ -108,9 +108,42 @@ describe("FuelGrades", () => {
     await userEvent.type(dialog.getByLabelText(/^Name/), " Kerosene ");
     await userEvent.click(dialog.getByRole("button", { name: "Blend" }));
     await userEvent.click(add);
-    await waitFor(() => expect(addFuelGrade).toHaveBeenCalledWith("005", "Kerosene", "blend"));
+    // No share typed: the blend is added and its mix set later.
+    await waitFor(() => expect(addFuelGrade).toHaveBeenCalledWith(
+      "005", "Kerosene", "blend", undefined,
+    ));
     expect(await screen.findByText("Kerosene added.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("shows a blend's mix in the Add popup as soon as Blend is chosen", async () => {
+    // Owner, 2026-12-17: choosing Blend showed nothing under it.
+    addFuelGrade.mockResolvedValue(grades());
+    renderPage();
+    const dialog = await openAdd();
+    await userEvent.type(dialog.getByLabelText(/^Register grade number/), "006");
+    await userEvent.type(dialog.getByLabelText(/^Name/), "Midgrade");
+    // A tank has no mix.
+    expect(dialog.queryByLabelText("Share of Regular")).not.toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Blend" }));
+    // Only the grades with a tank are offered, never a blend.
+    expect(dialog.getByLabelText("Share of Regular")).toBeInTheDocument();
+    expect(dialog.getByLabelText("Share of Diesel")).toBeInTheDocument();
+    expect(dialog.queryByLabelText("Share of Plus")).not.toBeInTheDocument();
+
+    const add = dialog.getByRole("button", { name: "Add grade" });
+    await userEvent.type(dialog.getByLabelText("Share of Regular"), "66");
+    await userEvent.type(dialog.getByLabelText("Share of Super"), "33");
+    expect(dialog.getByText("Total 99%. The shares add up to 100%.")).toBeInTheDocument();
+    expect(add).toBeDisabled();
+    await userEvent.clear(dialog.getByLabelText("Share of Super"));
+    await userEvent.type(dialog.getByLabelText("Share of Super"), "34");
+    expect(add).toBeEnabled();
+    await userEvent.click(add);
+    await waitFor(() => expect(addFuelGrade).toHaveBeenCalledWith(
+      "006", "Midgrade", "blend",
+      [{ source_grade_id: 1, percent: 66 }, { source_grade_id: 3, percent: 34 }],
+    ));
   });
 
   it("says why a grade could not be added", async () => {
@@ -149,6 +182,22 @@ describe("FuelGrades", () => {
       ].filter((p) => p.percent > 0),
     }));
     expect(await screen.findByText("Grade saved.")).toBeInTheDocument();
+  });
+
+  it("corrects a grade number typed wrong, in the grade's own popup", async () => {
+    updateFuelGrade.mockResolvedValue(grades());
+    renderPage();
+    await item("Diesel");
+    await userEvent.click(screen.getByRole("button", { name: "Open Diesel" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const code = dialog.getByLabelText(/^Register grade number/);
+    expect(code).toHaveValue("004");
+    await userEvent.clear(code);
+    await userEvent.type(code, "040");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updateFuelGrade).toHaveBeenCalledWith(4, {
+      name: "Diesel", code: "040", kind: "tank",
+    }));
   });
 
   it("deletes a grade that holds nothing, after asking", async () => {

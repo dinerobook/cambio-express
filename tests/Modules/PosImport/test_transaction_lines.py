@@ -179,7 +179,78 @@ def test_department_filter_and_its_choices(client, test_store_id, day):
     h = _admin(client, test_store_id)
     body = _get(client, h, department="10").json()
     assert {r["description"] for r in body["rows"]} == {"RED BULL"}
-    assert body["departments"] == [{"code": "10", "name": "Beverages"}]
+    # Every number rung in the range, mapped or not: the named ones
+    # first, then the unmapped by number (the page shows "Dept 28").
+    assert body["departments"] == [
+        {"code": "10", "name": "Beverages"},
+        {"code": "1", "name": ""},
+        {"code": "28", "name": ""},
+        {"code": "40", "name": ""},
+    ]
+    # An unmapped number filters like a mapped one.
+    body = _get(client, h, department="28").json()
+    assert [r["description"] for r in body["rows"]] == ["BREAKFAST TACOS"]
+
+
+def test_department_choices_stay_inside_the_range(client, test_store_id, day):
+    """A number rung only on another day is not offered."""
+    with db_session():
+        txn_id = _ticket(test_store_id, no="105", lines=[
+            {"description": "OTHER DAY", "amount": 100, "merch": "77"},
+        ])
+        db.session.query(PosTransactionLine).filter_by(
+            transaction_id=txn_id,
+        ).update({"reporting_date": date(2025, 12, 1)})
+        db.session.commit()
+    codes = [d["code"] for d in _get(client, _admin(client, test_store_id)).json()["departments"]]
+    assert "77" not in codes
+
+
+# ── A return nets out (Passport keeps its quantity PLUS) ────────────
+
+
+@pytest.fixture()
+def with_return(client, test_store_id):
+    """Sell 2 Red Bulls at $5 (cost $3), then return one: the minus
+    line keeps quantity 1, only its amount is minus."""
+    with db_session():
+        db.session.add(PriceBookItem(
+            store_id=test_store_id, pos_code="611269001303", name="Red Bull",
+            price_cents=500, cost_cents=300,
+        ))
+        _ticket(test_store_id, no="200", hour=9, lines=[
+            {"pos_code": "611269001303", "description": "RED BULL", "qty": 2,
+             "amount": 1000, "regular": 500},
+        ])
+        _ticket(test_store_id, no="201", kind="refund", hour=10, lines=[
+            {"pos_code": "611269001303", "description": "RED BULL", "qty": 1,
+             "amount": -500, "regular": 500},
+        ])
+        db.session.commit()
+
+
+def test_a_returned_item_is_taken_off_units_and_cost(client, test_store_id, with_return):
+    body = _get(client, _admin(client, test_store_id)).json()
+    # 2 sold − 1 back = 1 unit, $5.00; cost $6.00 − $3.00 = $3.00.
+    assert body["total_quantity"] == pytest.approx(1.0)
+    assert body["total_amount"] == pytest.approx(5.0)
+    assert body["total_cost"] == pytest.approx(3.0)
+    assert body["costed_amount"] == pytest.approx(5.0)
+    # ($5 − $3) / $5 = 40 %, the same as one sold at the shelf price.
+    margin = (body["costed_amount"] - body["total_cost"]) / body["costed_amount"]
+    assert margin == pytest.approx(0.40)
+
+
+def test_a_returned_line_reads_minus_with_a_sales_margin(client, test_store_id, with_return):
+    rows = _get(client, _admin(client, test_store_id)).json()["rows"]
+    back = next(r for r in rows if r["amount"] < 0)
+    assert back["quantity"] == pytest.approx(-1.0)
+    assert back["unit_price"] == pytest.approx(5.0)
+    assert back["cost"] == pytest.approx(-3.0)
+    assert back["margin_pct"] == pytest.approx(40.0)
+    assert back["below_regular"] is False
+    sold = next(r for r in rows if r["amount"] > 0)
+    assert (sold["quantity"], sold["cost"], sold["margin_pct"]) == (2.0, 6.0, 40.0)
 
 
 def test_search_matches_description_or_scan_code(client, test_store_id, day):

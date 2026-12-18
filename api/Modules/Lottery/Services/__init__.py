@@ -13,7 +13,10 @@ day-close sold-count:
                          pack, else pack.opening_ticket
     value_cents(pack, day) = sold × game.ticket_price_cents
 
-Ascending sell-order v1 (see Models docstring).
+Ascending sell-order v1 (see Models docstring). A sold-out pack
+reads ``tickets_per_pack`` (the next-to-sell number past the last
+ticket), so settling a pack on a day nobody counted it books that
+day's count as every ticket sold (``settle_pack``).
 """
 from __future__ import annotations
 
@@ -76,14 +79,64 @@ def create_game(
     return game
 
 
+def counted_game_ids(db: Session, store_id: int) -> set[int]:
+    """Games with at least one day-close count on any of their packs.
+    Their price and pack size are fixed: past days' sales are worked
+    out from them."""
+    return {
+        int(gid) for (gid,) in db.query(LotteryPack.game_id)
+        .join(LotteryDayCount, LotteryDayCount.pack_id == LotteryPack.id)
+        .filter(LotteryPack.store_id == store_id)
+        .distinct()
+    }
+
+
+def counted_pack_ids(db: Session, store_id: int) -> set[int]:
+    """Packs with at least one day-close count."""
+    return {
+        int(pid) for (pid,) in db.query(LotteryDayCount.pack_id)
+        .filter(LotteryDayCount.store_id == store_id)
+        .distinct()
+    }
+
+
 def update_game(
     db: Session, store_id: int, game_id: int, *, name: str | None = None,
     ticket_price: float | None = None, tickets_per_pack: int | None = None,
     is_active: bool | None = None,
 ) -> LotteryGame:
+    """Rename, re-price or (de)activate a game. A mistyped price or pack
+    size can be fixed only until a pack of the game is counted: every
+    counted day is valued at the game's price, so a later change would
+    quietly re-value days already closed."""
     game = db.get(LotteryGame, game_id)
     if game is None or game.store_id != store_id:
         raise LotteryNotFoundError("Game not found")
+    price_changes = (
+        ticket_price is not None
+        and round(ticket_price * 100) != int(game.ticket_price_cents or 0)
+    )
+    size_changes = (
+        tickets_per_pack is not None
+        and int(tickets_per_pack) != int(game.tickets_per_pack or 0)
+    )
+    if (price_changes or size_changes) and game.id in counted_game_ids(db, store_id):
+        raise LotteryStateError(
+            "This game's packs already have day-close counts, so its ticket "
+            "price and tickets per pack can't change: the days already "
+            "counted would change too.",
+        )
+    if size_changes and tickets_per_pack is not None:
+        highest = max(
+            (int(p.opening_ticket or 0) for p in game.packs
+             if p.status in ("received", "active")),
+            default=0,
+        )
+        if highest and tickets_per_pack <= highest:
+            raise LotteryStateError(
+                f"A pack of this game opens at ticket {highest}, past the end "
+                f"of a {tickets_per_pack}-ticket pack.",
+            )
     if name is not None:
         game.name = name
     if ticket_price is not None:
@@ -100,11 +153,13 @@ def update_game(
 
 
 def list_packs(
-    db: Session, store_id: int, status: str | None = None,
+    db: Session, store_id: int, status: str | list[str] | None = None,
 ) -> list[LotteryPack]:
     q = db.query(LotteryPack).filter_by(store_id=store_id)
+    if isinstance(status, str):
+        status = [status]
     if status:
-        q = q.filter(LotteryPack.status == status)
+        q = q.filter(LotteryPack.status.in_(status))
     return q.order_by(LotteryPack.status, LotteryPack.created_at).all()
 
 
@@ -165,14 +220,91 @@ def activate_pack(
     return pack
 
 
+def update_pack(
+    db: Session, store_id: int, pack_id: int, *,
+    bin_number: str | None = None, opening_ticket: int | None = None,
+) -> LotteryPack:
+    """Fix a pack's display bin or opening ticket while it has no
+    day-close count: the opening ticket is the first counted day's
+    baseline, and the bin is what the count sheet is sorted by."""
+    pack = _load_pack(db, store_id, pack_id)
+    if pack.status not in ("received", "active"):
+        raise LotteryStateError(f"A {pack.status} pack can't be changed.")
+    new_opening = (
+        opening_ticket is not None
+        and opening_ticket != int(pack.opening_ticket or 0)
+    )
+    new_bin = bin_number is not None and bin_number != (pack.bin_number or "")
+    if (new_opening or new_bin) and pack.counts:
+        raise LotteryStateError(
+            "This pack already has a day-close count, so its opening "
+            "ticket and bin can't change.",
+        )
+    if new_opening and opening_ticket is not None:
+        if pack.status != "active":
+            raise LotteryStateError(
+                "The opening ticket is set when the pack goes on sale.",
+            )
+        if opening_ticket < 0:
+            raise LotteryStateError("Opening ticket cannot be negative.")
+        tickets_per_pack = int(pack.game.tickets_per_pack or 0)
+        if tickets_per_pack and opening_ticket >= tickets_per_pack:
+            raise LotteryStateError(
+                "Opening ticket is past the end of the pack "
+                f"({tickets_per_pack} tickets).",
+            )
+        pack.opening_ticket = int(opening_ticket)
+    if new_bin and bin_number is not None:
+        pack.bin_number = bin_number
+    db.flush()
+    return pack
+
+
 def settle_pack(
     db: Session, store_id: int, pack_id: int, *, settled_on: date,
+    created_by: int | None = None,
 ) -> LotteryPack:
+    """active → settled. A settled pack takes no more counts, so when
+    nobody counted it on ``settled_on`` that day's count is booked as
+    every ticket sold (``tickets_per_pack``, the next-to-sell number
+    past the last ticket): settling a sold-out pack before the day
+    close no longer drops its last tickets from the day's sales. A
+    count already typed for that day is kept."""
     pack = _load_pack(db, store_id, pack_id)
     if pack.status != "active":
         raise LotteryStateError(
             f"Only an active pack can be settled (this one is {pack.status}).",
         )
+    if pack.activated_on is not None and settled_on < pack.activated_on:
+        raise LotteryStateError(
+            f"This pack went on sale on {pack.activated_on.isoformat()} "
+            f"— it can't be settled on {settled_on.isoformat()}.",
+        )
+    later = (
+        db.query(LotteryDayCount)
+        .filter(
+            LotteryDayCount.pack_id == pack.id,
+            LotteryDayCount.report_date > settled_on,
+        )
+        .order_by(LotteryDayCount.report_date.desc())
+        .first()
+    )
+    if later is not None:
+        raise LotteryStateError(
+            f"This pack was counted on {later.report_date.isoformat()} "
+            "— settle it on that day or later.",
+        )
+    tickets_per_pack = int(pack.game.tickets_per_pack or 0)
+    counted = (
+        db.query(LotteryDayCount)
+        .filter_by(store_id=store_id, report_date=settled_on, pack_id=pack.id)
+        .first()
+    )
+    if counted is None and tickets_per_pack:
+        db.add(LotteryDayCount(
+            store_id=store_id, report_date=settled_on, pack_id=pack.id,
+            closing_ticket=tickets_per_pack, created_by=created_by,
+        ))
     pack.status = "settled"
     pack.settled_on = settled_on
     db.flush()
@@ -370,6 +502,7 @@ __all__ = [
     "DaySummary", "LotteryError", "LotteryNotFoundError",
     "LotteryStateError", "PackDaySummary", "PACK_STATUSES",
     "activate_pack", "create_game", "day_summary", "list_games",
-    "list_packs", "previous_reference", "receive_pack",
-    "record_day_count", "return_pack", "settle_pack", "update_game",
+    "counted_game_ids", "counted_pack_ids", "list_packs",
+    "previous_reference", "receive_pack", "record_day_count",
+    "return_pack", "settle_pack", "update_game", "update_pack",
 ]

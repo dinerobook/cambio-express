@@ -37,14 +37,22 @@ describe("<MoneyInput>", () => {
     expect(input().value).toBe("");
   });
 
-  it("renders whole numbers without trailing .00", () => {
-    render(<MoneyInput value={123} onChange={() => {}} label="Cash" />);
-    expect(input().value).toBe("123");
+  it("reads as money when nobody is typing in it (owner, 2026-12-17)", () => {
+    render(<MoneyInput value={1250.5} onChange={() => {}} label="Cash" />);
+    expect(input().value).toBe("1,250.50");
   });
 
-  it("renders non-whole numbers with trimmed decimals (12.5 not 12.50)", () => {
-    render(<MoneyInput value={12.5} onChange={() => {}} label="Cash" />);
-    expect(input().value).toBe("12.5");
+  it("shows the plain number while typing, money again after", async () => {
+    const user = userEvent.setup();
+    render(<Controlled initial={800} />);
+    expect(input().value).toBe("800.00");
+    await user.click(input());
+    expect(input().value).toBe("800");
+    await user.clear(input());
+    await user.type(input(), "1250.5");
+    expect(input().value).toBe("1250.5");
+    await user.tab();
+    expect(input().value).toBe("1,250.50");
   });
 
   it("accumulates typed digits via the controlled state contract", async () => {
@@ -160,5 +168,31 @@ describe("<MoneyInput>", () => {
   it("is not required unless asked", () => {
     render(<MoneyInput value={0} onChange={() => {}} label="Cash" />);
     expect(input()).not.toBeRequired();
+  });
+
+  it("allowNegative keeps one leading minus and sends a negative number", async () => {
+    const seen: number[] = [];
+    function Neg() {
+      const [v, setV] = useState(0);
+      return (
+        <MoneyInput
+          value={v} allowNegative label="Adjustments"
+          onChange={(next) => { setV(next); seen.push(next); }}
+        />
+      );
+    }
+    render(<Neg />);
+    await userEvent.type(input(), "-12.5");
+    expect(input().value).toBe("-12.5");
+    expect(seen.at(-1)).toBe(-12.5);
+    // A minus typed in the middle is junk, not a sign.
+    await userEvent.clear(input());
+    await userEvent.type(input(), "3-4");
+    expect(input().value).toBe("34");
+  });
+
+  it("shows a negative value it is given", () => {
+    render(<MoneyInput value={-7.25} onChange={() => {}} allowNegative label="Adjustments" />);
+    expect(input().value).toBe("-7.25");
   });
 });

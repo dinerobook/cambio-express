@@ -18,8 +18,14 @@
   gap: 0.75rem;
 }
 
+/* A sentence above the fields in a popup (the settle / return
+   question, the pack's game). */
+.confirmText {
+  margin: 0;
+}
 
-.gamesActions {
-  display: flex;
-  gap: 0.5rem;
+/* The packs whose counts were refused, one per line. */
+.failures {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
 }

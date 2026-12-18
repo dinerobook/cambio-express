@@ -1,0 +1,31 @@
+/* The price book's item and vendor popups (PriceBookForms.tsx) —
+   the few treatments the kit primitives don't cover. */
+
+/* Two-up field grid so the popup stays compact. */
+.fieldGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+@media (max-width: 30rem) {
+  .fieldGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Unit cost + its "Use case" button on one row. Bottom-aligned so the
+ * button sits beside the input, or beside the hint when one shows. */
+.moneyWithAction {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: flex-end;
+}
+
+/* The cost box takes the row; "Use case" drops under it when the
+ * column is too narrow for both, instead of squeezing the amount. */
+.moneyWithAction > :first-child {
+  flex: 1 1 7rem;
+  min-width: 0;
+}

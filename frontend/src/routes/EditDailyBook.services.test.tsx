@@ -235,7 +235,7 @@ describe("EditDailyBook — Services box", () => {
     const dialog = await openBox();
     await userEvent.click(within(dialog).getByRole("tab", { name: /^Bill payments/ }));
     const [amount, fee] = within(rowOf(dialog, "Maxi")).getAllByRole("textbox");
-    expect(amount).toHaveValue("120");
+    expect(amount).toHaveValue("120.00");
     await userEvent.clear(amount);
     await userEvent.clear(fee);
     await userEvent.click(within(dialog).getByRole("button", { name: /Save services/ }));
@@ -347,7 +347,7 @@ describe("EditDailyBook — Services box", () => {
     await userEvent.click(box());
     const dialog = screen.getByRole("dialog");
     await userEvent.click(within(dialog).getByRole("tab", { name: /^Money orders/ }));
-    expect(within(rowOf(dialog, "Maxi")).getAllByRole("textbox")[0]).toHaveValue("170");
+    expect(within(rowOf(dialog, "Maxi")).getAllByRole("textbox")[0]).toHaveValue("170.00");
   });
 
   // Settings → Money services → a company → What it handles
@@ -392,7 +392,7 @@ describe("EditDailyBook — Services box", () => {
     // Transfers saved for Ria: still on the Money transfer tab.
     expect(rowOf(dialog, "Ria")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("tab", { name: /^Top-ups/ }));
-    expect(within(rowOf(dialog, "Ria")).getAllByRole("textbox")[0]).toHaveValue("40");
+    expect(within(rowOf(dialog, "Ria")).getAllByRole("textbox")[0]).toHaveValue("40.00");
     await userEvent.click(within(dialog).getByRole("button", { name: /Save services/ }));
     await waitFor(() => expect(replaceMTBreakdown).toHaveBeenCalled());
     const [, , rows, services] = replaceMTBreakdown.mock.calls[0];
@@ -442,7 +442,7 @@ describe("EditDailyBook — Services box", () => {
     // Editable, but nothing new is added there.
     expect(within(dialog).queryByRole("button", { name: /\+ Add/ })).not.toBeInTheDocument();
     const fee = within(dialog).getByLabelText(/^Money order fees/);
-    expect(fee).toHaveValue("4");
+    expect(fee).toHaveValue("4.00");
     await typeInto(fee, "6");
     expect(within(dialog).getByRole("tab", { name: /^Money orders/ }))
       .toHaveTextContent("$306.00");
@@ -493,8 +493,8 @@ describe("EditDailyBook — Services box", () => {
     expect(part("Money transfer")).toHaveTextContent("$498.00");
     await userEvent.click(box());
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByLabelText("Maxi debit card")).toHaveValue("100");
-    expect(within(dialog).getByLabelText("Maxi payouts")).toHaveValue("250");
+    expect(within(dialog).getByLabelText("Maxi debit card")).toHaveValue("100.00");
+    expect(within(dialog).getByLabelText("Maxi payouts")).toHaveValue("250.00");
   });
 
   it("reads a company whose payouts beat its sends as a negative", async () => {

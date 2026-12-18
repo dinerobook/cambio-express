@@ -14,6 +14,8 @@ export type FuelDayUpdateBody = components["schemas"]["FuelDayUpdateRequest"];
 export type FuelGrades = components["schemas"]["FuelGradesResponse"];
 export type FuelGrade = components["schemas"]["FuelBookGrade"];
 export type FuelGradeKind = FuelGrade["kind"];
+export type FuelGradeCreateBody =
+  components["schemas"]["FuelGradeCreateRequest"];
 export type FuelGradeUpdateBody =
   components["schemas"]["FuelGradeUpdateRequest"];
 
@@ -51,10 +53,10 @@ export async function updateFuelDay(
 
 export async function addFuelGrade(
   code: string, name: string, kind: FuelGradeKind,
+  blend?: FuelGradeCreateBody["blend"],
 ): Promise<FuelGrades> {
-  return api<FuelGrades>(FUEL_GRADES_URL, {
-    method: "POST", json: { code, name, kind },
-  });
+  const body: FuelGradeCreateBody = { code, name, kind, ...(blend ? { blend } : {}) };
+  return api<FuelGrades>(FUEL_GRADES_URL, { method: "POST", json: body });
 }
 
 export async function updateFuelGrade(
@@ -128,13 +130,16 @@ export function useFuelOpen() {
   });
 }
 
-export function useFuelPayments() {
+export function useFuelPayments(query: { page?: number; perPage?: number } = {}) {
   const identity = getCurrentIdentity();
+  const { page = 1, perPage = 50 } = query;
   return useQuery<FuelPaymentList>({
     enabled: identity?.store_id != null,
-    queryKey: ["fuel", "payments", "made", identity?.store_id],
-    // The latest payments; older ones stay in the books.
-    queryFn: () => api<FuelPaymentList>(`${PAYMENTS_URL}?per_page=100`),
+    queryKey: ["fuel", "payments", "made", identity?.store_id, page, perPage],
+    // Every payment, page by page: an old one can still be undone.
+    queryFn: () => api<FuelPaymentList>(
+      `${PAYMENTS_URL}?page=${page}&per_page=${perPage}`,
+    ),
     retry: false,
   });
 }

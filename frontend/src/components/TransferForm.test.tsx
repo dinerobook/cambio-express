@@ -181,7 +181,7 @@ describe("TransferForm", () => {
 
     await user.click(screen.getByRole("button", { name: "newer copy" }));
     expect(screen.getByLabelText("Full name")).toHaveValue("Ana Ruiz-Paz");
-    expect(screen.getByLabelText(/^Fee/)).toHaveValue("9");
+    expect(screen.getByLabelText(/^Fee/)).toHaveValue("9.00");
     expect(screen.queryByText("Unsaved changes")).toBeNull();
   });
 

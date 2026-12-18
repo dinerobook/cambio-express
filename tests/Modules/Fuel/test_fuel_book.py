@@ -417,6 +417,57 @@ def test_set_up_type_and_read_a_day(client, test_store_id):
             ("fuel_day", "update")} <= kinds
 
 
+def test_a_blend_is_added_with_its_mix_in_one_step(client, test_store_id):
+    """Choosing Blend in the Add popup shows the shares right there
+    (owner, 2026-12-17), so the add carries the mix: all of it or
+    nothing — a wrong mix adds no grade."""
+    _flag_on(test_store_id)
+    tok = login_admin(client, test_store_id)
+    ids = {}
+    for code, name in (("001", "Regular"), ("003", "Super")):
+        grades = client.post("/api/v2/fuel/grades", headers=_h(tok), json={
+            "code": code, "name": name,
+        }).get_json()["grades"]
+        ids[name] = next(g["id"] for g in grades if g["name"] == name)
+
+    def add_plus(blend, kind="blend"):
+        return client.post("/api/v2/fuel/grades", headers=_h(tok), json={
+            "code": "002", "name": "Plus", "kind": kind, "blend": blend,
+        })
+
+    # 66 + 33 is not a whole mix: refused, and no Plus is left behind.
+    r = add_plus([{"source_grade_id": ids["Regular"], "percent": 66},
+                  {"source_grade_id": ids["Super"], "percent": 33}])
+    assert r.status_code == 422
+    assert "100%" in r.get_json()["detail"]
+    # A tank is never mixed from other grades.
+    assert add_plus([{"source_grade_id": ids["Regular"], "percent": 100}],
+                    kind="tank").status_code == 422
+    names = [g["name"] for g in client.get(
+        "/api/v2/fuel/grades", headers=_h(tok)).get_json()["grades"]]
+    assert "Plus" not in names
+
+    r = add_plus([{"source_grade_id": ids["Regular"], "percent": 66},
+                  {"source_grade_id": ids["Super"], "percent": 34}])
+    assert r.status_code == 201, r.get_data(as_text=True)
+    plus = next(g for g in r.get_json()["grades"] if g["name"] == "Plus")
+    assert plus["kind"] == "blend"
+    assert plus["blend"] == [
+        {"source_grade_id": ids["Regular"], "source_name": "Regular",
+         "percent": 66},
+        {"source_grade_id": ids["Super"], "source_name": "Super",
+         "percent": 34},
+    ]
+
+    from api.Modules.Audit.Models import OperatorAuditLog
+    with db_session():
+        summary = db.session.query(OperatorAuditLog).filter_by(
+            store_id=test_store_id, target_type="fuel_grade",
+            action="create", target_id=str(plus["id"]),
+        ).one().summary
+    assert summary.endswith(": 66% Regular, 34% Super")
+
+
 def test_a_grade_of_another_store_is_not_found(client, test_store_id):
     _flag_on(test_store_id)
     with db_session():

@@ -23,7 +23,8 @@
 /* Line-editor rows: code / description / qty / cost / total / remove */
 .lineRow {
   display: grid;
-  grid-template-columns: 8rem 1fr 5rem 6rem 6rem auto;
+  /* The scan code column fits a 12-digit UPC without cutting it. */
+  grid-template-columns: 10.5rem 1fr 5rem 7rem 7rem auto;
   gap: 0.5rem;
   align-items: start;
 }
@@ -34,9 +35,19 @@
   }
 }
 
-.lineMeta {
-  font-size: 0.78rem;
-  min-height: 1rem;
+/* Every line labels its boxes (a phone wraps a line onto two
+   columns, where an unlabelled box was a guess). On a wide screen
+   the first line's labels head the columns, so the later lines keep
+   theirs for screen readers only. */
+@media (min-width: 48.0625rem) {
+  .lineRow + .lineRow :global(.ds-field__label) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .totalsRow {

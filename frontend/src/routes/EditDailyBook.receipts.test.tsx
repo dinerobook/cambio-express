@@ -93,7 +93,7 @@ describe("EditDailyBook — retired In boxes", () => {
   it("keeps the box on a past day that has an amount, and only that one", () => {
     useDailyReport.mockReturnValue(savedDay({ phone_recargas: 25 }));
     renderPage();
-    expect(screen.getByLabelText(/^Phone recargas/)).toHaveValue("25");
+    expect(screen.getByLabelText(/^Phone recargas/)).toHaveValue("25.00");
     expect(screen.queryByLabelText(/^Bill payment charge/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^Boost Mobile/)).not.toBeInTheDocument();
   });

@@ -301,6 +301,9 @@ class InvoiceLineRow(BaseModel):
     id: int
     item_id: int | None
     item_name: str
+    # The linked item's scan code, so an edited line shows it and a
+    # blur on the code box keeps the link ("" when unlinked).
+    item_pos_code: str
     description: str
     quantity: float
     unit_cost: float

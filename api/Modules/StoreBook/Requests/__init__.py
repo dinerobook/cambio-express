@@ -222,6 +222,10 @@ class StoreBookMonthRow(BaseModel):
     deposit_cents: int
     over_short_cents: int
     is_locked: bool
+    # The Lottery day sheet's over / short for the day, which the page
+    # adds to ``over_short_cents`` like the day page does; None without
+    # the Lottery module or a typed receipt.
+    lottery_over_short_cents: int | None = None
 
 
 class StoreBookMonthResponse(BaseModel):

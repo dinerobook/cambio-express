@@ -27,6 +27,25 @@ function Harness({ initial, onChange }: { initial: IsoRange; onChange: (r: IsoRa
 
 afterEach(() => setLanguage("en"));
 
+describe("DateRangePicker — a list the server caps", () => {
+  it("offers the page's periods and marks the one the range is", async () => {
+    const onChange = vi.fn();
+    render(
+      <DateRangePicker
+        value={{ from: "2026-11-21", to: "2026-11-27" }} today={TODAY} aria-label="Dates"
+        presets={["today", "yesterday", "last_7_days"]} maxDays={92} onChange={onChange}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /^Dates:/ })).toHaveTextContent("Last 7 days");
+    await userEvent.click(screen.getByRole("button", { name: /^Dates:/ }));
+    const presets = screen.getByRole("list", { name: "Periods" });
+    expect(within(presets).getAllByRole("button").map((b) => b.textContent))
+      .toEqual(["Today", "Yesterday", "Last 7 days"]);
+    await userEvent.click(within(presets).getByRole("button", { name: "Yesterday" }));
+    expect(onChange).toHaveBeenCalledWith({ from: "2026-11-26", to: "2026-11-26" });
+  });
+});
+
 describe("DateRangePicker", () => {
   it("names a preset, else the two days", () => {
     const { unmount } = render(

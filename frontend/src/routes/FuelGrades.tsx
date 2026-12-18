@@ -111,6 +111,7 @@ export default function FuelGrades() {
 
       {adding && (
         <AddGrade
+          grades={data.grades}
           registerCodes={data.register_codes}
           onClose={() => setAdding(false)}
           onAdded={(next, name) => {
@@ -214,8 +215,9 @@ function gradeColumns(
 /** Add a grade: a popup the page header opens (UI-STANDARDS §2
  *  "Popup or page"). */
 function AddGrade({
-  registerCodes, onAdded, onClose,
+  grades, registerCodes, onAdded, onClose,
 }: {
+  grades: FuelGrade[];
   registerCodes: FuelGradesData["register_codes"];
   onAdded: (next: FuelGradesData, name: string) => void;
   onClose: () => void;
@@ -224,16 +226,22 @@ function AddGrade({
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [kind, setKind] = useState<FuelGradeKind>("tank");
+  // Choosing Blend shows the mix right here (owner, 2026-12-17).
+  const mix = useBlendMix(grades.filter((g) => g.kind === "tank"), []);
+  const mixOk = kind !== "blend" || mix.ok;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!code.trim() || !name.trim()) return;
+    if (!code.trim() || !name.trim() || !mixOk) return;
     setBusy(true);
     setError(null);
     try {
-      const next = await addFuelGrade(code.trim(), name.trim(), kind);
+      const next = await addFuelGrade(
+        code.trim(), name.trim(), kind,
+        kind === "blend" && mix.parts.length ? mix.parts : undefined,
+      );
       onAdded(next, name.trim());
     } catch (err) {
       setError(apiErrorMessage(err, t("fuel.grades.addFailed")));
@@ -275,6 +283,7 @@ function AddGrade({
             />
           </Field>
         </div>
+        {kind === "blend" && <BlendMix mix={mix} />}
         {registerCodes.length > 0 && (
           <div className={styles.seen}>
             <span>{t("fuel.grades.seen")}</span>
@@ -295,7 +304,10 @@ function AddGrade({
           <Button tone="secondary" type="button" onClick={onClose} disabled={busy}>
             {t("common.cancel")}
           </Button>
-          <Button type="submit" busy={busy} disabled={!code.trim() || !name.trim()}>
+          <Button
+            type="submit" busy={busy}
+            disabled={!code.trim() || !name.trim() || !mixOk}
+          >
             {t("fuel.grades.add")}
           </Button>
         </ModalActions>
@@ -316,30 +328,27 @@ function EditGrade({
   onSaved: (next: FuelGradesData) => void;
 }) {
   const t = useT();
-  const tanks = grades.filter((g) => g.kind === "tank" && g.id !== grade.id);
   const [name, setName] = useState(grade.name);
+  const [code, setCode] = useState(grade.code);
   const [kind, setKind] = useState<FuelGradeKind>(grade.kind);
-  const [shares, setShares] = useState<Record<number, string>>(() =>
-    Object.fromEntries(grade.blend.map((p) => [p.source_grade_id, String(p.percent)])));
+  const mix = useBlendMix(
+    grades.filter((g) => g.kind === "tank" && g.id !== grade.id), grade.blend,
+  );
+  const mixOk = kind !== "blend" || mix.ok;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const parts = tanks
-    .map((g) => ({ source_grade_id: g.id, percent: Number(shares[g.id] || 0) }))
-    .filter((p) => p.percent > 0);
-  const total = parts.reduce((sum, p) => sum + p.percent, 0);
-  const mixOk = kind !== "blend" || parts.length === 0 || Math.abs(total - 100) < 0.01;
-
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!mixOk || !name.trim()) return;
+    if (!mixOk || !name.trim() || !code.trim()) return;
     setBusy(true);
     setError(null);
     try {
       onSaved(await updateFuelGrade(grade.id, {
         name: name.trim(),
+        ...(code.trim() !== grade.code ? { code: code.trim() } : {}),
         kind,
-        ...(kind === "blend" ? { blend: parts } : {}),
+        ...(kind === "blend" ? { blend: mix.parts } : {}),
       }));
     } catch (err) {
       setError(apiErrorMessage(err, t("fuel.grades.saveFailed")));
@@ -352,9 +361,17 @@ function EditGrade({
     <Modal open onClose={onClose} title={t("fuel.grades.editTitle", { name: grade.name })} disabled={busy}>
       <form className={styles.editForm} onSubmit={(e) => { void onSubmit(e); }}>
         {error && <Alert tone="error">{error}</Alert>}
-        <Field label={t("fuel.grades.name")} required>
-          <Input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
-        </Field>
+        <div className={styles.addFields}>
+          <Field label={t("fuel.grades.code")} hint={t("fuel.grades.codeHint")} required>
+            <Input
+              value={code} maxLength={10} inputMode="numeric"
+              onChange={(e) => setCode(e.target.value)}
+            />
+          </Field>
+          <Field label={t("fuel.grades.name")} required>
+            <Input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+          </Field>
+        </div>
         <Field label={t("fuel.grades.kind")} hint={t("fuel.grades.kindHint")}>
           <SegmentedControl
             aria-label={t("fuel.grades.kind")}
@@ -367,39 +384,74 @@ function EditGrade({
             ]}
           />
         </Field>
-        {kind === "blend" && (
-          <fieldset className={styles.mixSet}>
-            <legend className={styles.mixLegend}>{t("fuel.grades.mix")}</legend>
-            {tanks.length === 0 ? (
-              <p className={styles.mixNote}>{t("fuel.grades.mixNoTanks")}</p>
-            ) : tanks.map((g) => (
-              <label key={g.id} className={styles.mixRow}>
-                <span>{g.name}</span>
-                <span className={styles.mixInput}>
-                  <Input
-                    type="number" inputMode="decimal" min="0" max="100" step="0.01"
-                    aria-label={t("fuel.grades.shareOf", { name: g.name })}
-                    value={shares[g.id] ?? ""}
-                    onChange={(e) => setShares((s) => ({ ...s, [g.id]: e.target.value }))}
-                  />
-                  <span aria-hidden="true">%</span>
-                </span>
-              </label>
-            ))}
-            <p className={mixOk ? styles.mixNote : `${styles.mixNote} ${styles.warn}`} role="status">
-              {t("fuel.grades.mixTotal", { total: fmtQuantity(total) })}
-            </p>
-          </fieldset>
-        )}
+        {kind === "blend" && <BlendMix mix={mix} />}
         <ModalActions>
           <Button tone="secondary" onClick={onClose} disabled={busy}>
             {t("common.cancel")}
           </Button>
-          <Button type="submit" busy={busy} disabled={!mixOk || !name.trim()}>
+          <Button type="submit" busy={busy} disabled={!mixOk || !name.trim() || !code.trim()}>
             {t("fuel.grades.save")}
           </Button>
         </ModalActions>
       </form>
     </Modal>
+  );
+}
+
+
+type BlendPart = { source_grade_id: number; percent: number };
+
+/** A blend's mix as typed: a share for each grade with a tank. No
+ *  share at all is fine (the mix is set later); otherwise the shares
+ *  add up to 100%. Shared by the Add and the Edit popups. */
+function useBlendMix(
+  tanks: FuelGrade[], initial: FuelGrade["blend"],
+) {
+  const [shares, setShares] = useState<Record<number, string>>(() =>
+    Object.fromEntries(initial.map((p) => [p.source_grade_id, String(p.percent)])));
+  const parts: BlendPart[] = tanks
+    .map((g) => ({ source_grade_id: g.id, percent: Number(shares[g.id] || 0) }))
+    .filter((p) => p.percent > 0);
+  const total = parts.reduce((sum, p) => sum + p.percent, 0);
+  const ok = parts.length === 0 || Math.abs(total - 100) < 0.01;
+  function setShare(id: number, value: string) {
+    setShares((s) => ({ ...s, [id]: value }));
+  }
+  return { tanks, shares, setShare, parts, total, ok };
+}
+
+
+function BlendMix({ mix }: { mix: ReturnType<typeof useBlendMix> }) {
+  const t = useT();
+  return (
+    <fieldset className={styles.mixSet}>
+      <legend className={styles.mixLegend}>{t("fuel.grades.mix")}</legend>
+      {mix.tanks.length === 0 ? (
+        <p className={styles.mixNote}>{t("fuel.grades.mixNoTanks")}</p>
+      ) : (
+        <>
+          {mix.tanks.map((g) => (
+            <label key={g.id} className={styles.mixRow}>
+              <span>{g.name}</span>
+              <span className={styles.mixInput}>
+                <Input
+                  type="number" inputMode="decimal" min="0" max="100" step="0.01"
+                  aria-label={t("fuel.grades.shareOf", { name: g.name })}
+                  value={mix.shares[g.id] ?? ""}
+                  onChange={(e) => mix.setShare(g.id, e.target.value)}
+                />
+                <span aria-hidden="true">%</span>
+              </span>
+            </label>
+          ))}
+          <p
+            className={mix.ok ? styles.mixNote : `${styles.mixNote} ${styles.warn}`}
+            role="status"
+          >
+            {t("fuel.grades.mixTotal", { total: fmtQuantity(mix.total) })}
+          </p>
+        </>
+      )}
+    </fieldset>
   );
 }

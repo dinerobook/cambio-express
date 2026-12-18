@@ -48,8 +48,9 @@ const LOTTERY = {
   is_taxable: false, min_age: 18, nacs_code: "510", pos_codes: ["14"],
 };
 
-function renderManager() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderManager(
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return render(
     <QueryClientProvider client={qc}>
       <ToastProvider>
@@ -94,7 +95,9 @@ describe("<DepartmentsManager>", () => {
     renderManager();
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Deactivate|Show inactive/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    // The row opens the department (UI-STANDARDS §7): no Edit item too.
+    expect(screen.getByRole("button", { name: "Open Tobacco" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   });
 
   it("deletes a department after asking, with the Delete box", async () => {
@@ -119,7 +122,7 @@ describe("<DepartmentsManager>", () => {
     departments = [TOBACCO];
     renderManager();
     expect(screen.getByRole("button", { name: "+ Add department" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open Tobacco" })).toBeNull();
   });
 
   it("shows a refused save inside the popup", async () => {
@@ -244,7 +247,7 @@ describe("<DepartmentsManager>", () => {
   it("saves an edit as the complete register-number list and clears the age", async () => {
     departments = [TOBACCO];
     renderManager();
-    await userEvent.click(screen.getByRole("button", { name: /^Edit / }));
+    await userEvent.click(screen.getByRole("button", { name: "Open Tobacco" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit Tobacco" });
     const pos = within(dialog).getByLabelText(/^POS dept no/);
     expect(pos).toHaveValue("9");
@@ -296,7 +299,7 @@ describe("<DepartmentsManager>", () => {
     departments = [{ ...TOBACCO, tax_rate: 0.0825 }];
     renderManager();
     expect(screen.getByText("Taxable · 8.25%")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /^Edit / }));
+    await userEvent.click(screen.getByRole("button", { name: "Open Tobacco" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit Tobacco" });
     const rate = within(dialog).getByRole("textbox", { name: "Tax rate (%)" });
     expect(rate).toHaveValue("8.25");
@@ -305,6 +308,45 @@ describe("<DepartmentsManager>", () => {
     await waitFor(() => expect(updateDepartment).toHaveBeenCalledWith(
       4, expect.objectContaining({ tax_rate: 0 }),
     ));
+  });
+
+  // A first-time user sees the fields a department needs; the seldom
+  // changed ones are folded away, closed (2026-12-17).
+  it("folds the seldom used settings away, closed", async () => {
+    departments = [TOBACCO];
+    renderManager();
+    await userEvent.click(screen.getByRole("button", { name: "Open Tobacco" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit Tobacco" });
+    const more = within(dialog).getByText("More settings").closest("details")!;
+    expect(more).not.toHaveAttribute("open");
+    // Inside: the yes / no settings, the ring limits and Organize.
+    expect(within(more).getByRole("checkbox", { name: "Track inventory" })).toBeInTheDocument();
+    expect(within(more).getByLabelText(/^Parent department/)).toBeInTheDocument();
+    // Outside: what a department needs.
+    for (const box of [within(dialog).getByLabelText("Name"),
+      within(dialog).getByLabelText(/^POS dept no/), within(dialog).getByLabelText(/^Type/)]) {
+      expect(more.contains(box)).toBe(false);
+    }
+  });
+
+  it("makes the Daily book, the chart of accounts and the bell fetch again after a change", async () => {
+    setCurrentIdentity({
+      ...TEST_ADMIN,
+      permissions: [...(TEST_ADMIN.permissions ?? []), "departments.delete"],
+    });
+    departments = [TOBACCO];
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    renderManager(qc);
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const ask = await screen.findByRole("dialog", { name: "Delete Tobacco?" });
+    await userEvent.click(within(ask).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteDepartment).toHaveBeenCalledWith(4));
+    const keys = invalidate.mock.calls.map(([f]) => JSON.stringify(f?.queryKey));
+    expect(keys).toEqual(expect.arrayContaining([
+      JSON.stringify(["dayclose"]), JSON.stringify(["storebook"]),
+      JSON.stringify(["notifications", "bell"]),
+    ]));
   });
 
   it("reads in Spanish", async () => {
@@ -319,11 +361,10 @@ describe("<DepartmentsManager>", () => {
     expect(screen.getAllByRole("columnheader").map((h) => (h.textContent ?? "").replace(/[↕▲▼]/g, ""))).toEqual(
       ["N.º POS", "Departamento", "Tipo", "Impuesto", "Edad mín.", "NACS", ""],
     );
-    expect(within(screen.getByText("Tobacco").closest("tr")!).getByRole("button", { name: "Editar" })).toBeInTheDocument();
     const row = screen.getByText("Tobacco").closest("tr")!;
     expect(within(row).getByText("Mercancía")).toBeInTheDocument();
     expect(within(row).getByText("Gravable")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /^Editar / }));
+    await userEvent.click(screen.getByRole("button", { name: "Abrir Tobacco" }));
     const dialog = await screen.findByRole("dialog", { name: "Editar Tobacco" });
     expect(within(dialog).getByLabelText(/^Departamento principal/)).toHaveDisplayValue("Ninguno (principal)");
     expect(within(dialog).getByLabelText("Edad mínima")).toHaveDisplayValue("21+");

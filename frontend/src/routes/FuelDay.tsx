@@ -165,7 +165,11 @@ export default function FuelDay() {
       amount_sold_cents: touched("amount_sold")
         ? (amount == null ? null : Math.round(amount * 100))
         : line.amount_sold_cents ?? null,
-      delivered_gallons: parse(box.delivered_gallons),
+      // An untouched Delivered box keeps the server's value: the box
+      // shows the invoice's gallons, which must never be stored as
+      // typed (a later invoice fix would then stop reaching the day).
+      delivered_gallons: touched("delivered_gallons")
+        ? parse(box.delivered_gallons) : line.delivered_gallons ?? null,
       closing_inches: parse(box.closing_inches),
       closing_gallons: parse(box.closing_gallons),
     };

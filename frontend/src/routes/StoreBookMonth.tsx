@@ -2,10 +2,10 @@ import { useSearchParams } from "react-router-dom";
 
 import { useStoreBookMonth } from "../api/storebook";
 import {
-  Card, ErrorState, KpiCard, KpiGrid, Loading,
-  MonthCalendar, PageHeader, PageShell, PeriodStepper, Select,
+  Card, ErrorState, KpiCard, KpiGrid,
+  MonthCalendar, PageHeader, PageShell, PageSkeleton, PeriodStepper, Select,
 } from "../components/ui";
-import { fmtMoney2 } from "../lib/formatters";
+import { fmtMoney2, fmtQuantity } from "../lib/formatters";
 import {
   formatMonthYear, monthName, shiftMonth, storeNow, todayIso,
 } from "../lib/datetime";
@@ -21,6 +21,9 @@ import styles from "./StoreBookMonth.module.css";
 // register day close both exist gets a separate ✓ / ✗ beside its
 // number (owner, 2026-12-16, S4): do the day's transactions add up to
 // the register's sales? The over / short pill stays as it is.
+//
+// A day's over / short is the one its day page shows: the sheet's own
+// plus the Lottery day sheet's (`lottery_over_short_cents`, owner 8j).
 
 export default function StoreBookMonth() {
   const t = useT();
@@ -88,6 +91,19 @@ export default function StoreBookMonth() {
                 <option key={i + 1} value={i + 1}>{monthName(i + 1)}</option>
               ))}
             </Select>
+            {/* A year of its own: last year's month is one pick away,
+                not twelve "Previous month" clicks (owner audit,
+                2026-12-17). */}
+            <Select
+              aria-label={t("sbMonth.year")}
+              value={year}
+              onChange={(e) => goToMonth(Number(e.target.value), month)}
+              style={{ width: "auto" }}
+            >
+              {yearChoices(year).map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </Select>
           </PeriodStepper>
         }
       />
@@ -100,7 +116,8 @@ export default function StoreBookMonth() {
           />
           <KpiCard
             label={t("sbMonth.totalGallons")}
-            value={data.total_fuel_gallons.toLocaleString()}
+            // Gallons keep their thousandths (fmtNumber would round).
+            value={fmtQuantity(data.total_fuel_gallons)}
           />
           <KpiCard
             label={t("sbMonth.totalFuel")}
@@ -109,7 +126,7 @@ export default function StoreBookMonth() {
         </KpiGrid>
       )}
 
-      {isLoading && <Loading />}
+      {isLoading && <PageSkeleton header={false} />}
       {isError && (
         <ErrorState
           message={t("sbMonth.loadFailed")}
@@ -139,7 +156,8 @@ export default function StoreBookMonth() {
                 hasData: true,
                 locked: row.is_locked,
                 primary: fmtMoney2(row.sales_cents / 100),
-                variance: row.over_short_cents / 100,
+                variance: (row.over_short_cents
+                  + (row.lottery_over_short_cents ?? 0)) / 100,
                 varianceTitle: t("sbMonth.overShortTitle"),
                 check,
               };
@@ -153,4 +171,14 @@ export default function StoreBookMonth() {
 
     </PageShell>
   );
+}
+
+
+/** The years the picker offers: the last six up to this one, and the
+ *  shown year even when it is outside them (a link can point anywhere). */
+function yearChoices(shown: number): number[] {
+  const now = new Date().getFullYear();
+  const years = new Set<number>([shown]);
+  for (let y = now; y >= now - 5; y -= 1) years.add(y);
+  return [...years].sort((a, b) => b - a);
 }

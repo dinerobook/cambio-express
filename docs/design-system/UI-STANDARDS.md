@@ -26,9 +26,9 @@ the kit first, then use it — never hand-roll one in a route.
 | Two-to-four **modes that change what's below** (not a boolean) | radio group or `<TabsButton>` segmented control | — |
 | One of two-to-four **values of a field** that is not a boolean, where seeing every option is the point ("Add" / "Subtract" on the Chart of accounts) | `<SegmentedControl>` (real buttons with `aria-pressed`, a named group) | a two-option `<Select>`; a page's own button pair |
 | Free text | `<Field>` + `<Input>` / `<Textarea>` | raw inputs |
-| Money | `<MoneyInput>` | raw number inputs |
+| Money | `<MoneyInput>` — reads as money ("1,250.50") when not being typed in, the plain number while typing (owner, 2026-12-17) | raw number inputs |
 | Date | `<DateInput>` | raw `type="date"` |
-| A **period** a page reads (from – to) | `<DateRangePicker>` (presets this / last month, quarter, year, last 30 days + two calendars; periods from `lib/dateRanges.ts`, the store's day) | two loose `<DateInput>`s; a page's own preset list |
+| A **period** a page reads (from – to) | `<DateRangePicker>` (presets this / last month, quarter, year, last 30 days + two calendars; periods from `lib/dateRanges.ts`, the store's day). A list the server caps passes a shared preset list that fits (`DAY_LIST_PRESETS`: today, yesterday, last 7 / 30 days, this / last month; `LONG_LIST_PRESETS` adds quarters and years) and `maxDays`; the page checks its range with `rangeProblem` and shows it as the Dates field's error, never a "Could not load" (the register's lists: `RegisterRangeField`) | two loose `<DateInput>`s; a page's own preset list |
 | A **range of days to act on** where some days are locked (Developer → Files → Delete files: days not booked yet, the open day and later) | two `<DateInput isDayDisabled>` in `<Field>`s: the calendars grey the locked days out, a locked day typed by hand is the field's `error`, and the server re-checks the range | `<DateRangePicker>` (its presets would hold locked days); a page's own calendar |
 | Phone | `<PhoneField>` | — |
 | One of the store's own lists from Settings (money transfer companies, transfer countries) | `<StoreListField>` over `useTransferChoices()` | hard-coded options in the SPA |
@@ -226,6 +226,16 @@ How the popup is built:
   After Add it may open the new thing's page;
 - no unsaved guard: closing a popup is explicit.
 
+**A form never dead-ends on a missing record** (purchase invoice,
+2026-12-17): when the thing a form needs is not set up yet, the form
+adds it in the list's OWN popup and carries on with it picked. The
+invoice's Vendor picker ends with "+ New vendor" (the Price book's
+`VendorModal`), and a line's unknown scan code offers "Add to price
+book" (its `ItemModal`, starting from the code), both from
+`components/PriceBookForms.tsx` and both shown only to someone who may
+add there (`catalog.update`). Never a second copy of the form, and
+never "go to the other page first".
+
 An Add popup never has a route of its own. An old `/new` address
 redirects to the list with the popup open (`NavigateToAdd` →
 `?add=1`, read by `useAddPopup`, which also drops it on close and
@@ -297,7 +307,7 @@ Rules:
 - Not guarded: sign-in / sign-up / password / 2FA screens, forms
   inside a `<Modal>` (closing one is explicit), autosave pages (the
   store daily book saves on blur), single-field row editors with
-  their own Save (lottery counts, pay rate), and pick-then-push
+  their own Save (pay rate), and pick-then-push
   tools that hold no typed data (bulk permissions).
 - `lib/sourceGuards.test.ts` fails on a `beforeunload` listener or
   an "Unsaved changes" label written outside the guard.
@@ -429,7 +439,16 @@ month" button, and the copies inside `EditDailyBook.tsx`). Owner,
   container query, not the window) the name goes above the box.
 - A box that saves when you leave it saves only if it was typed in,
   shows "Saved · time" in the toolbar, and an answer from the server
-  never replaces a box that is being typed in.
+  never replaces a box that is being typed in. A save that fails
+  never leaves "Saved" up: the pill turns to "Not saved" (warning), a
+  toast says why, and the box goes again with the next save, whichever
+  box that is for (2026-12-17).
+- Opening a day writes nothing (invariant 17): a day nobody typed on
+  shows empty and is saved by its first write. The page's own pull of
+  the register's numbers stays quiet on success and, on failure, says
+  so in the register strip ("Couldn't take the register's numbers —
+  press Refresh"), still with no toast. The calendar button goes to
+  the month of the day on screen.
 
 ### A figure from the register under a line
 
@@ -781,7 +800,14 @@ needed if the kit had been checked first.
     `<ConfirmDialog>`. Every list of records is a `<DataTable>`, short ones
     too (fuel grades, bank rules with their up / down order, rule
     templates, roles, staff and staff roles moved off hand-made card
-    lists on 2026-12-03), so every row opens the same way. A create form never sits open on the list page
+    lists on 2026-12-03; the Chart of accounts' Lines tab on 2026-12-17),
+    so every row opens the same way. A list where only some records
+    have a popup (the Daily book's lines: only the store's own open
+    their form) passes `rowOpens`; the other rows are plain, never a
+    row that looks clickable and does nothing. A Delete that a record
+    cannot have (a line something uses) is not just left out: the row
+    says why in a short muted note ("In use — switch it off instead").
+    A create form never sits open on the list page
     or drops open above it (Announcements, Feature flags and Support
     tickets had one until 2026-12-03): the Add button opens a popup.
   - **Pinned header, phone cards.** The header stays put while the
@@ -895,7 +921,13 @@ needed if the kit had been checked first.
     ticket's rows marked, its id in the URL as `ticket` so the list
     keeps its page and a link reopens it; on a window narrower than
     1100px a row opens the ticket's own page, which draws the same
-    receipt with its register facts beside it.
+    receipt with its register facts beside it. The ticket number in
+    a row is plain text (the row opens it). A booked day the register
+    re-sends is booked again with new ticket ids, so a ticket link
+    that finds nothing (404) says the ticket was re-read and leads
+    back to the list (`isGone`), never a Retry; the page's "Back to
+    transactions" returns to the list as it was left
+    (`useBackToTransactions`).
     The kinds a manager hunts for (refunds, voided tickets, tickets
     with a voided item, drawer opens with no sale) are tabs with
     their counts over the list, the bank page's pattern. Never a

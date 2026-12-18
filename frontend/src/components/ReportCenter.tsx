@@ -70,6 +70,9 @@ export default function ReportCenter({
   })();
 
   const anyVisible = filtered.length > 0;
+  // A short list (Store reports: six reports in four groups) opens
+  // every group, so a report is one click away instead of two.
+  const fewReports = categories.reduce((n, c) => n + c.reports.length, 0) <= SHOW_ALL_UP_TO;
 
   return (
     <section>
@@ -98,6 +101,7 @@ export default function ReportCenter({
           <CategoryCard
             key={cat.key} cat={cat}
             forceOpen={!!query.trim() && cat.hits > 0}
+            startOpen={fewReports}
           />
         ))}
       </div>
@@ -106,15 +110,21 @@ export default function ReportCenter({
 }
 
 
+/** At most this many reports in all, every group starts open. */
+const SHOW_ALL_UP_TO = 12;
+
+
 function CategoryCard({
-  cat, forceOpen,
+  cat, forceOpen, startOpen,
 }: {
   cat: ReportCategoryRow & { hits?: number };
   forceOpen: boolean;
+  startOpen: boolean;
 }) {
   return (
     <Accordion
       open={forceOpen}
+      defaultOpen={startOpen}
       icon={<span dangerouslySetInnerHTML={{ __html: cat.icon }} />}
       title={catLabel(cat)}
       meta={<Pill tone="neutral">{cat.reports.length}</Pill>}

@@ -495,6 +495,59 @@ def test_employee_cannot_update_or_delete_invoices(client, test_store_id):
     assert client.get(url, headers=h).status_code == 200
 
 
+def test_invoice_delete_is_the_purchases_box_not_the_price_book(
+    client, test_store_id,
+):
+    """Delete sits in the Purchases list's row menu beside Mark paid,
+    shown to whoever may change invoices (purchases.update). The route
+    asks the same right: the price book's catalog.update alone no
+    longer deletes a vendor invoice, and purchases.update without it
+    does."""
+    h = _admin(client, test_store_id)
+    vendor = _mk_vendor(client, h)
+    inv = _mk_invoice(client, h, vendor["id"], "INV-DEL")
+    url = f"/api/v2/catalog/invoices/{inv['id']}"
+
+    pricer, ptok = make_employee_client(
+        test_store_id, username_suffix="pb_editor",
+        permissions={
+            "catalog": {"read": True, "update": True},
+            "purchases": {"read": True, "update": False},
+        },
+    )
+    assert pricer.delete(url, headers=_headers(ptok)).status_code == 403
+    assert client.get(url, headers=h).status_code == 200
+
+    buyer, btok = make_employee_client(
+        test_store_id, username_suffix="pi_editor",
+        permissions={
+            "catalog": {"read": True, "update": False},
+            "purchases": {"read": True, "update": True},
+        },
+    )
+    assert buyer.delete(url, headers=_headers(btok)).status_code == 200
+    assert client.get(url, headers=h).status_code == 404
+
+
+def test_invoice_line_carries_its_item_scan_code(client, test_store_id):
+    """An edited line shows the linked item's scan code, so the code
+    box is never blank on a linked line (a blank box used to unlink
+    the line on blur)."""
+    h = _admin(client, test_store_id)
+    vendor = _mk_vendor(client, h)
+    item = _mk_item(client, h, "049000006346", "Cola 20oz")
+    inv = _mk_invoice(client, h, vendor["id"], "INV-CODE", lines=[
+        {"item_id": item["id"], "quantity": 2, "unit_cost": 1.0},
+        {"description": "Freight", "quantity": 1, "unit_cost": 5.0},
+    ])
+    lines = client.get(
+        f"/api/v2/catalog/invoices/{inv['id']}", headers=h,
+    ).json()["invoice"]["lines"]
+    by_item = {line["item_id"]: line for line in lines}
+    assert by_item[item["id"]]["item_pos_code"] == "049000006346"
+    assert by_item[None]["item_pos_code"] == ""
+
+
 def test_moving_invoice_to_vendor_that_has_its_number_is_409(
     client, test_store_id,
 ):

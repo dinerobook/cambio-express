@@ -111,8 +111,10 @@ export default function LotteryDaySheet() {
   );
   const payouts = rows.get("payouts");
 
-  // Balance and over / short follow the typing.
-  const live = draft && sheet ? liveFigures(draft, sheet) : null;
+  // Balance and over / short follow the typing. A day nobody typed has
+  // nothing to compare, so its over / short stays 0 (the server's rule)
+  // until a figure is typed.
+  const live = draft && sheet ? liveFigures(draft, sheet, sheet.saved || dirty) : null;
 
   return (
     <Section
@@ -173,6 +175,8 @@ export default function LotteryDaySheet() {
                         value={draft[key]}
                         disabled={!canSave || busy}
                         fullWidth dense
+                        // The receipt's adjustments can be below zero.
+                        allowNegative={key === "adjustments"}
                         onChange={(v) => setDraft({ ...draft, [key]: v })}
                       />
                     </div>
@@ -202,12 +206,14 @@ export default function LotteryDaySheet() {
                   />
                 </div>
                 {draft.settlements_register != null && canSave && (
-                  <button
-                    type="button" className={styles.reset}
-                    onClick={() => setDraft({ ...draft, settlements_register: null })}
-                  >
-                    {t("lot.sheet.useRegister")}
-                  </button>
+                  <div className={styles.reset}>
+                    <Button
+                      tone="ghost" size="sm" disabled={busy}
+                      onClick={() => setDraft({ ...draft, settlements_register: null })}
+                    >
+                      {t("lot.sheet.useRegister")}
+                    </Button>
+                  </div>
                 )}
               </div>
             </div>
@@ -233,8 +239,10 @@ export default function LotteryDaySheet() {
 }
 
 /** Balance and over / short from what is typed now (the server's rule,
- *  `day_sheet`, so the page tracks the typing before a save). */
-function liveFigures(draft: Draft, sheet: LotterySheet) {
+ *  `day_sheet`, so the page tracks the typing before a save). With
+ *  `compare` false (nothing saved or typed for the day) the over /
+ *  short is 0, as on the server. */
+function liveFigures(draft: Draft, sheet: LotterySheet, compare: boolean) {
   const v = {
     online_sales: cents(draft.online_sales), net_cashes: cents(draft.net_cashes),
     inst_cashes: cents(draft.inst_cashes), settlements: cents(draft.settlements),
@@ -243,7 +251,7 @@ function liveFigures(draft: Draft, sheet: LotterySheet) {
   const balance = v.online_sales - v.net_cashes - v.inst_cashes
     + v.settlements + v.adjustments - v.commissions;
   let overShort = 0;
-  for (const row of sheet.rows) {
+  for (const row of compare ? sheet.rows : []) {
     if (row.key === "online_sales") overShort += row.register_cents - v.online_sales;
     else if (row.key === "settlements") {
       const reg = draft.settlements_register == null

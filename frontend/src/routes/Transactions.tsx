@@ -2,21 +2,25 @@ import { useState } from "react";
 
 import { useSessionStatus } from "../api/account";
 import {
-  cashierLabel, eventDetailLabel, fetchPosTransactionsPage, ticketKindLabel,
-  useTransactions, type PosTransactionRow,
+  cashierLabel, eventDetailLabel, fetchPosTransactionsPage, listErrorMessage,
+  ticketKindLabel, TRANSACTIONS_MAX_DAYS, useTransactions, type PosTransactionRow,
 } from "../api/posimport";
 import { csvMoney } from "../lib/csv";
 import {
-  AppLink, Card, DataTable, DateInput, Field,
+  Card, DataTable, Field,
   Input, KpiCard, KpiGrid, PageShell, Pill,
   TabsBar, TabsButton, tokens, type DataColumn,
 } from "../components/ui";
 import { ReceiptSplit } from "../components/ReceiptPanel";
+import { RegisterRangeField } from "../components/RegisterRangeField";
 import { useOpenReceipt } from "../lib/useOpenReceipt";
 import { TransactionsHeader } from "../components/TransactionsHeader";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
-import { csvTimestamp, daysAgoIso, formatTimestamp } from "../lib/datetime";
+import {
+  csvDate, csvTimestamp, daysAgoIso, formatDate, formatTimestamp,
+} from "../lib/datetime";
+import { DAY_LIST_PRESETS, rangeLabel, rangeProblem } from "../lib/dateRanges";
 import styles from "./Transactions.module.css";
 import { t, useT, type MessageKey } from "../i18n";
 
@@ -35,7 +39,8 @@ import { t, useT, type MessageKey } from "../i18n";
 // only (server-side, `counts_toward_sales`): a whole voided ticket
 // still carries Passport's full grand total, so it is listed and
 // never summed, like a no-sale, a register open or a fuel prepay
-// deposit its pump completion superseded.
+// deposit its pump completion superseded — so the Voids and No sales
+// tabs show no "Total rung" (it would always read $0.00).
 
 type TabKey = "" | "sale" | "refund" | "void" | "voided" | "no_sale";
 
@@ -62,18 +67,16 @@ const columns = (): DataColumn<PosTransactionRow>[] => [
     key: "time", header: t("posTx.colTime"),
     render: (r) => (
       <span className={styles.nowrap}>
-        {at(r) ? formatTimestamp(at(r)) : r.reporting_date}
+        {at(r) ? formatTimestamp(at(r)) : formatDate(r.reporting_date)}
       </span>
     ),
-    csv: (r) => (at(r) ? csvTimestamp(at(r)) : r.reporting_date),
+    csv: (r) => (at(r) ? csvTimestamp(at(r)) : csvDate(r.reporting_date)),
   },
   {
+    // Plain text: the row opens the receipt (one way to open a row,
+    // UI-STANDARDS §7), and the receipt has "Open full page".
     key: "ticket", header: t("posTx.colTicket"),
-    render: (r) => (
-      <AppLink to={`/transactions/${r.id}`} className="ds-link" style={MONO}>
-        {r.transaction_no || `#${r.id}`}
-      </AppLink>
-    ),
+    render: (r) => <span style={MONO}>{r.transaction_no || `#${r.id}`}</span>,
     csv: (r) => r.transaction_no || `#${r.id}`,
   },
   { key: "register", header: t("posTx.colRegister"), render: (r) => r.register_id || "—", csv: (r) => r.register_id },
@@ -130,11 +133,19 @@ export default function Transactions() {
     kind: tab.kind,
     voidedOnly: tab.voided,
   };
+  // A range the server would refuse is the Dates field's error, and
+  // nothing is asked for until it is fixed.
+  const rangeError = rangeProblem(
+    { from: listQuery.start, to: listQuery.end }, TRANSACTIONS_MAX_DAYS,
+  );
   const list = useTransactions({
     ...listQuery, page: filters.page, perPage: filters.perPage,
-  });
-  const data = list.data;
+  }, !rangeError);
+  const data = rangeError ? undefined : list.data;
   const counts = data?.kind_counts;
+  // Voids and drawer opens never add to a total: "Total rung" would
+  // always read $0.00 there, so it is left out.
+  const showsMoney = tab.key !== "void" && tab.key !== "no_sale";
 
   return (
     <PageShell maxWidth="92rem">
@@ -150,18 +161,12 @@ export default function Transactions() {
             onChange={(e) => filters.debounced("q", e.target.value)}
           />
         </Field>
-        <Field label={t("posTx.from")}>
-          <DateInput
-            value={filters.params.start}
-            onChange={(e) => filters.setParam("start", e.target.value)}
-          />
-        </Field>
-        <Field label={t("posTx.to")}>
-          <DateInput
-            value={filters.params.end}
-            onChange={(e) => filters.setParam("end", e.target.value)}
-          />
-        </Field>
+        <RegisterRangeField
+          start={filters.params.start} end={filters.params.end}
+          onChange={(start, end) => filters.setParams({ start, end })}
+          error={rangeError}
+          presets={DAY_LIST_PRESETS} maxDays={TRANSACTIONS_MAX_DAYS}
+        />
       </div>
 
       {data && (
@@ -169,18 +174,20 @@ export default function Transactions() {
           <KpiCard
             label={t("posTx.tickets")}
             value={fmtNumber(counts?.all ?? data.total)}
-            sub={`${filters.params.start} → ${filters.params.end}`}
+            sub={rangeLabel({ from: filters.params.start, to: filters.params.end })}
           />
-          <KpiCard
-            label={t("posTx.totalRung")}
-            value={fmtMoney2(data.total_grand)}
-            tone="positive"
-            sub={tab.key ? t(tab.label, { count: fmtNumber(data.total) }) : undefined}
-          />
+          {showsMoney && (
+            <KpiCard
+              label={t("posTx.totalRung")}
+              value={fmtMoney2(data.total_grand)}
+              tone="positive"
+              sub={tab.key ? t(tab.label, { count: fmtNumber(data.total) }) : undefined}
+            />
+          )}
           <KpiCard
             label={t("posTx.withVoided")}
-            value={fmtNumber(counts?.voided_items ?? data.voided_count)}
-            tone={(counts?.voided_items ?? data.voided_count) > 0 ? "warning" : "positive"}
+            value={fmtNumber(counts?.voided_items ?? 0)}
+            tone={(counts?.voided_items ?? 0) > 0 ? "warning" : "positive"}
           />
           <KpiCard
             label={t("posTx.noSales")}
@@ -206,16 +213,17 @@ export default function Transactions() {
         <ReceiptSplit selected={receipt.selected} storeName={storeName} onClose={receipt.close}>
             <DataTable
               columns={columns()}
-              rows={data?.rows}
+              rows={rangeError ? [] : data?.rows}
               rowKey={(r) => r.id}
               onRowClick={(r) => receipt.open(r.id)}
               rowLabel={(r) => t("posTx.openTicket", { ticket: r.transaction_no || r.id })}
               rowClassName={(r) => receipt.rowClass(r.id)}
-              isLoading={list.isLoading} isError={list.isError} error={list.error}
+              isLoading={!rangeError && list.isLoading}
+              isError={!rangeError && list.isError} error={list.error}
               onRetry={() => { void list.refetch(); }}
-              errorMessage={t("posTx.loadFailed")}
-              emptyTitle={t("posTx.empty")}
-              emptyBody={t("posTx.emptyBody")}
+              errorMessage={listErrorMessage(list.error, t("posTx.loadFailed"))}
+              emptyTitle={rangeError || t("posTx.empty")}
+              emptyBody={rangeError ? undefined : t("posTx.emptyBody")}
               page={data && {
                 page: data.page, totalPages: data.total_pages, total: data.total,
                 onPage: filters.setPage,

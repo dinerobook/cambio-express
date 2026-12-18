@@ -116,16 +116,26 @@ def register_codes(db: Session, store_id: int) -> dict[str, date]:
     return {str(code): last for code, last in rows if code}
 
 
-def _in_use(db: Session, grade: FuelGrade) -> bool:
-    """A grade holds figures: a typed number on any day, or another
-    grade is mixed from it."""
+def _has_figures(db: Session, grade: FuelGrade) -> bool:
+    """A typed number on any day, or a delivery on an invoice."""
+    from api.Modules.Fuel.Models import FuelInvoiceLine
     has_lines = db.query(FuelDayLine.id).filter(
         FuelDayLine.grade_id == grade.id,
     ).first() is not None
+    on_invoice = db.query(FuelInvoiceLine.id).filter(
+        FuelInvoiceLine.grade_id == grade.id,
+    ).first() is not None
+    return has_lines or on_invoice
+
+
+def _in_use(db: Session, grade: FuelGrade) -> bool:
+    """A grade holds figures (a typed number on any day, a delivery on
+    an invoice), or another grade is mixed from it. An invoice line
+    has no cascade: deleting its grade would fail or orphan it."""
     is_source = db.query(FuelBlendPart.id).filter(
         FuelBlendPart.source_grade_id == grade.id,
     ).first() is not None
-    return has_lines or is_source
+    return is_source or _has_figures(db, grade)
 
 
 def grades_overview(db: Session, store_id: int) -> dict[str, Any]:
@@ -199,7 +209,7 @@ def _assert_free(
 
 def add_grade(
     db: Session, store_id: int, *, code: str, name: str, kind: str = TANK,
-    user_id: int | None,
+    blend: list[tuple[int, float]] | None = None, user_id: int | None,
 ) -> FuelGrade:
     code = _clean_code(code)
     name = _clean_name(name)
@@ -214,6 +224,13 @@ def add_grade(
     )
     db.add(grade)
     db.flush()
+    if blend:
+        # A blend's mix can be set as it is added (owner, 2026-12-17:
+        # choosing Blend shows the shares in the same popup).
+        if kind != BLEND:
+            raise FuelError("Only a blend is mixed from other grades.")
+        _set_blend(db, store_id, grade, blend)
+        db.flush()
     return grade
 
 
@@ -249,7 +266,7 @@ def _set_blend(
 
 def update_grade(
     db: Session, store_id: int, grade_id: int, *,
-    name: str | None = None, kind: str | None = None,
+    name: str | None = None, code: str | None = None, kind: str | None = None,
     sort_order: int | None = None,
     blend: list[tuple[int, float]] | None = None, user_id: int | None,
 ) -> str:
@@ -262,6 +279,16 @@ def update_grade(
             _assert_free(db, store_id, name=cleaned, but=grade.id)
             changed.append(f"renamed {grade.name} to {cleaned}")
             grade.name = cleaned
+    if code is not None:
+        # A typo in the register's grade number is fixed here: a grade
+        # holding figures cannot be deleted and added again.
+        cleaned = _clean_code(code)
+        if cleaned != grade.code:
+            _assert_free(db, store_id, code=cleaned, but=grade.id)
+            changed.append(
+                f"{grade.name}: grade number {grade.code} to {cleaned}",
+            )
+            grade.code = cleaned
     if kind is not None and kind != grade.kind:
         if kind not in GRADE_KINDS:
             raise FuelError("A grade is a tank or a blend.")
@@ -270,6 +297,13 @@ def update_grade(
         ).first() is not None:
             raise FuelError(
                 f"{grade.name} is in another grade's mix: it keeps its tank.",
+            )
+        if kind == BLEND and _has_figures(db, grade):
+            # A blend has no tank: its typed sticks and invoice
+            # deliveries would drop out of the books.
+            raise FuelError(
+                f"{grade.name} has stick readings or deliveries: it "
+                "keeps its tank.",
             )
         changed.append(f"{grade.name} is now a {kind}")
         grade.kind = kind

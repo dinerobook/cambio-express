@@ -73,18 +73,37 @@ def _jobber_codes(db: Session, store_id: int) -> dict[str, str]:
     }
 
 
-def _settled(db: Session, store_id: int) -> tuple[set[int], set[tuple[date, str]], set[int]]:
+def _settled(
+    db: Session, store_id: int,
+) -> tuple[set[int], dict[tuple[date, str], int], set[int]]:
+    """What payments settled: invoice ids, the card money settled per
+    (day, payment number) in cents (net, summed: a late file can add to
+    a day after it was paid, and only the rest is open again), and own
+    fee ids."""
     invoices: set[int] = set()
-    cards: set[tuple[date, str]] = set()
+    cards: dict[tuple[date, str], int] = {}
     fees: set[int] = set()
     for item in db.query(FuelPaymentItem).filter(FuelPaymentItem.store_id == store_id):
         if item.kind == INVOICE and item.invoice_id is not None:
             invoices.add(int(item.invoice_id))
         elif item.kind == CARD and item.day is not None and item.code:
-            cards.add((item.day, str(item.code)))
+            key = (item.day, str(item.code))
+            # A card item is stored as minus its net.
+            cards[key] = cards.get(key, 0) - int(item.amount_cents or 0)
         elif item.kind == FEE and item.fee_id is not None:
             fees.add(int(item.fee_id))
     return invoices, cards, fees
+
+
+def paid_invoice_ids(db: Session, store_id: int) -> set[int]:
+    """The invoices a payment settled."""
+    return {
+        int(i) for (i,) in db.query(FuelPaymentItem.invoice_id).filter(
+            FuelPaymentItem.store_id == store_id,
+            FuelPaymentItem.kind == INVOICE,
+            FuelPaymentItem.invoice_id.isnot(None),
+        )
+    }
 
 
 def card_rows(db: Session, store_id: int) -> list[CardRow]:
@@ -167,7 +186,31 @@ def open_items(db: Session, store_id: int) -> OpenItems:
         .order_by(FuelInvoice.invoice_date.desc(), FuelInvoice.id.desc())
         if int(inv.id) not in paid_inv
     ]
-    cards = [r for r in card_rows(db, store_id) if (r.day, r.code) not in paid_cards]
+    cards: list[CardRow] = []
+    rows = {(r.day, r.code): r for r in card_rows(db, store_id)}
+    for key, row in rows.items():
+        settled = paid_cards.get(key)
+        if settled is None:
+            cards.append(row)
+        elif row.net_cents != settled:
+            # Paid, then the register's figure changed (a late file
+            # re-booked the day): only the difference is open, with no
+            # fee of its own (the fee went with the first payment).
+            cards.append(CardRow(
+                day=row.day, code=row.code, name=row.name,
+                gross_cents=row.net_cents - settled, fee_cents=0,
+            ))
+    codes = _jobber_codes(db, store_id)
+    for (day, code), settled in paid_cards.items():
+        if (day, code) not in rows and settled != 0 and code in codes:
+            # Paid, and the register's figure is gone: give it back.
+            cards.append(CardRow(
+                day=day, code=code, name=codes[code],
+                gross_cents=-settled, fee_cents=0,
+            ))
+    cards.sort(key=lambda r: (
+        -r.day.toordinal(), (0, int(r.code), r.code) if r.code.isdigit() else (1, 0, r.code),
+    ))
     fees = [f for f in own_fees(db, store_id) if f.id not in paid_fees]
     return OpenItems(invoices=invoices, cards=cards, fees=fees)
 
@@ -185,6 +228,14 @@ def set_card_fee(
         raise FuelPaymentError("A fee cannot be below zero.")
     if (day, code) in _settled(db, store_id)[1]:
         raise FuelPaymentError("That card row is already paid; delete its payment first.")
+    row_ = next(
+        (r for r in card_rows(db, store_id) if r.day == day and r.code == code),
+        None,
+    )
+    if row_ is None:
+        raise FuelPaymentError("There is no card money on that day for that payment number.")
+    if fee_cents > row_.gross_cents:
+        raise FuelPaymentError("A fee cannot be more than the card money it comes off.")
     row = db.query(FuelCardFee).filter_by(store_id=store_id, day=day, code=code).first()
     if fee_cents == 0:
         if row is not None:
@@ -238,7 +289,7 @@ def create_payment(
     total = 0
     picked = 0
     for iid in body.get("invoice_ids") or []:
-        inv = invoices.get(int(iid))
+        inv = invoices.pop(int(iid), None)
         if inv is None:
             raise FuelPaymentError("An invoice in the payment is not open.")
         cents = invoice_total_cents(inv)
@@ -248,7 +299,7 @@ def create_payment(
         total += cents
         picked += 1
     for c in body.get("cards") or []:
-        row = cards.get((c["day"], str(c["code"])))
+        row = cards.pop((c["day"], str(c["code"])), None)
         if row is None:
             raise FuelPaymentError("A card row in the payment is not open.")
         payment.items.append(FuelPaymentItem(
@@ -258,7 +309,7 @@ def create_payment(
         total -= row.net_cents
         picked += 1
     for fid in body.get("fee_ids") or []:
-        fee = fees.get(int(fid))
+        fee = fees.pop(int(fid), None)
         if fee is None:
             raise FuelPaymentError("A fee in the payment is not open.")
         payment.items.append(FuelPaymentItem(
@@ -293,5 +344,6 @@ def list_payments(db: Session, store_id: int) -> Any:
 __all__ = [
     "CardRow", "FuelPaymentError", "FuelPaymentNotFound", "OpenItems", "OwnFee",
     "add_own_fee", "card_rows", "create_payment", "delete_own_fee",
-    "delete_payment", "list_payments", "open_items", "own_fees", "set_card_fee",
+    "delete_payment", "list_payments", "open_items", "own_fees",
+    "paid_invoice_ids", "set_card_fee",
 ]

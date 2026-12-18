@@ -52,7 +52,13 @@ def cost_per_gallon_cents(amount_cents: int, gallons: float) -> int | None:
     """A line's cost per gallon in cents (rounded), None without gallons."""
     if gallons <= 0:
         return None
-    return int(round(amount_cents / gallons))
+    # Half up, like the invoice popup: Python's round() goes to even
+    # (262.5 -> 262), so the popup said $2.63 and the day $2.62.
+    from decimal import ROUND_HALF_UP, Decimal
+    return int(
+        (Decimal(amount_cents) / Decimal(str(gallons)))
+        .quantize(Decimal(1), rounding=ROUND_HALF_UP),
+    )
 
 
 def list_invoices(
