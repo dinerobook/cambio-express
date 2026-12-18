@@ -88,8 +88,11 @@ The superadmin's "Keep this store's data" (Billing → Overview,
 redelivered `subscription.deleted` does not restart the clock (it
 stamps only when both are empty). `restart-retention` gives a kept
 store a fresh `DEFAULT_RETENTION_DAYS` window from today. A trial
-that lapses keeps `plan = "trial"` and gets no clock (listed as
-"Trial ended"; owner question open, 2026-12-17).
+that lapses (trial and grace over, never subscribed) gets the same
+clock (owner, 2026-12-18): the daily clean-up first runs
+`start_lapsed_trial_clocks`, which sets `plan = "inactive"`,
+`canceled_at` and `data_retention_until` 180 days from that day, under
+the same both-empty guard. Until then Billing lists it as "Trial ended".
 
 **5. Customer upsert (linked stores)** —
 `find_or_upsert_customer()` is the only path that creates or updates
@@ -273,6 +276,7 @@ Retail modules (`DayClose`, `StoreBook`, `Lottery`, `PosImport`,
 | `Csv` | `build_csv(headers, rows)` |
 | `Database` | SQLAlchemy engine + `SessionLocal` + `get_db` dependency |
 | `Jobs` | RQ-backed `enqueue(fn, *args)` with sync fallback |
+| `Maintenance` | `MaintenanceWriteGate`: while the superadmin's Maintenance switch is on, every write from a store login gets a 503 with the maintenance sentence (owner, 2026-12-18). Reads, `/auth/`, `/superadmin/`, `/webhooks/`, the register computer's `/posimport/agent/` and platform staff (also while "Signed in as") still go through. Fails open |
 | `Observability` | structlog, Sentry, `RequestIDMiddleware`, `SecurityHeadersMiddleware`, `with_page_security_headers` |
 | `Pagination` | `PaginationParams` + `paginate()` + `paginate_list()` — the list-endpoint envelope |
 | `PasswordHash` | bcrypt wrappers |

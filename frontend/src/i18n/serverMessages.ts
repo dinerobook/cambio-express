@@ -13,6 +13,8 @@ import { getLanguage, t, type MessageKey } from "./index";
 
 export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "Invalid username or password": "login.invalidCredentials",
+  // Maintenance mode refuses store writes (api/Core/Maintenance.py)
+  "DineroBook is being updated. Saving is paused for a few minutes — your data is safe. Please try again shortly.": "saMaint.writeBlocked",
   "This store has been disabled. Contact support.": "login.storeDisabled",
   "Invalid verification code": "login.invalidVerificationCode",
   "Invalid recovery code": "login.invalidRecoveryCode",

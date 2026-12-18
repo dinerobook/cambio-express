@@ -686,10 +686,10 @@ def billing_overview_route(
         elif status == "grace":
             in_grace.append({**row, "grace_ends_at": _iso(s.grace_ends_at)})
         elif status == "expired" and s.plan == "trial":
-            # The trial and its grace both ran out, but nothing moves
-            # the store to "inactive": it is locked out, and no
-            # deletion clock runs (whether one should is the owner's
-            # call), so it is listed on its own.
+            # The trial and its grace both ran out and the daily
+            # clean-up has not yet given it its deletion clock
+            # (``start_lapsed_trial_clocks``: plan "inactive", data
+            # deleted 180 days later). Listed on its own until then.
             trial_ended.append({
                 **row, "trial_ends_at": _iso(s.trial_ends_at),
                 "grace_ends_at": _iso(s.grace_ends_at),

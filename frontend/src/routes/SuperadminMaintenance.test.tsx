@@ -64,13 +64,13 @@ describe("SuperadminMaintenance", () => {
     setCurrentIdentity({ ...TEST_ADMIN, role: "superadmin", store_id: null });
   });
 
-  it("hydrates the state and message, and says it only shows a banner", async () => {
+  it("hydrates the state and message, and says stores cannot save while it is on", async () => {
     serve(async () => ({ enabled: true, message: "Back at 4 AM" }));
     renderPage();
-    expect(await screen.findByText("The banner is showing to everyone")).toBeInTheDocument();
+    expect(await screen.findByText("On: stores cannot save")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Message/)).toHaveValue("Back at 4 AM");
-    expect(screen.getByText(/It does not stop anyone from working/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Turn the banner off" })).toBeInTheDocument();
+    expect(screen.getByText(/stores cannot save anything/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Turn maintenance off" })).toBeInTheDocument();
     // One control: no switch beside a Save button.
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save message" })).not.toBeInTheDocument();
@@ -88,28 +88,28 @@ describe("SuperadminMaintenance", () => {
     const spy = vi.spyOn(qc, "invalidateQueries");
     serve(async () => ({ enabled: false, message: "" }));
     renderPage(qc);
-    await screen.findByText("No banner is showing");
+    await screen.findByText("Off: everyone works as usual");
     await userEvent.type(screen.getByLabelText(/^Message/), "  Upgrading DB  ");
-    await userEvent.click(screen.getByRole("button", { name: "Turn the banner on" }));
-    const dialog = await screen.findByRole("dialog", { name: "Show the maintenance banner to everyone?" });
+    await userEvent.click(screen.getByRole("button", { name: "Turn maintenance on" }));
+    const dialog = await screen.findByRole("dialog", { name: "Turn maintenance on?" });
     expect(within(dialog).getByText("Upgrading DB")).toBeInTheDocument();
     expect(api).not.toHaveBeenCalledWith("/api/v2/superadmin/maintenance", expect.objectContaining({ method: "POST" }));
-    await userEvent.click(within(dialog).getByRole("button", { name: "Turn the banner on" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Turn maintenance on" }));
     await waitFor(() => expect(api).toHaveBeenCalledWith("/api/v2/superadmin/maintenance", {
       method: "POST", json: { enabled: true, message: "Upgrading DB" },
     }));
-    expect(await screen.findByText("The maintenance banner is showing to everyone.")).toBeInTheDocument();
+    expect(await screen.findByText("Maintenance is on. Stores can look but not save.")).toBeInTheDocument();
     // The banner over every page follows at once.
     expect(spy).toHaveBeenCalledWith({ queryKey: ["maintenance", "status"] });
-    expect(await screen.findByText("The banner is showing to everyone")).toBeInTheDocument();
+    expect(await screen.findByText("On: stores cannot save")).toBeInTheDocument();
   });
 
   it("previews the standard sentence when the message is empty", async () => {
     serve(async () => ({ enabled: false, message: "" }));
     renderPage();
-    await screen.findByText("No banner is showing");
+    await screen.findByText("Off: everyone works as usual");
     expect(screen.getByText("The platform is under maintenance.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Turn the banner on" }));
+    await userEvent.click(screen.getByRole("button", { name: "Turn maintenance on" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("The platform is under maintenance.")).toBeInTheDocument();
   });
@@ -117,13 +117,13 @@ describe("SuperadminMaintenance", () => {
   it("turns it off after a confirm", async () => {
     serve(async () => ({ enabled: true, message: "Back soon" }));
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Turn the banner off" }));
-    const dialog = await screen.findByRole("dialog", { name: "Take the maintenance banner down?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Turn the banner off" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Turn maintenance off" }));
+    const dialog = await screen.findByRole("dialog", { name: "Turn maintenance off?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Turn maintenance off" }));
     await waitFor(() => expect(api).toHaveBeenCalledWith("/api/v2/superadmin/maintenance", {
       method: "POST", json: { enabled: false, message: "Back soon" },
     }));
-    expect(await screen.findByText("The maintenance banner is down.")).toBeInTheDocument();
+    expect(await screen.findByText("Maintenance is off. Everyone can save again.")).toBeInTheDocument();
   });
 
   it("saves a changed message while it is on, keeping it on", async () => {
@@ -146,11 +146,11 @@ describe("SuperadminMaintenance", () => {
       async () => { throw new ApiError(403, "Superadmin only.", null); },
     );
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Turn the banner on" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Turn maintenance on" }));
     const dialog = await screen.findByRole("dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Turn the banner on" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Turn maintenance on" }));
     expect(await within(dialog).findByText("Superadmin only.")).toBeInTheDocument();
-    expect(screen.getByText("No banner is showing")).toBeInTheDocument();
+    expect(screen.getByText("Off: everyone works as usual")).toBeInTheDocument();
   });
 
   // Saving defaults over an unknown state would turn a live maintenance window off.
@@ -158,19 +158,19 @@ describe("SuperadminMaintenance", () => {
     serve(async () => { throw new ApiError(500, "Server error", null); });
     renderPage();
     expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Turn the banner/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Turn maintenance/ })).not.toBeInTheDocument();
   });
 
   it("reads in Spanish, and toasts the switch in Spanish", async () => {
     serve(async () => ({ enabled: false, message: "" }));
     setLanguage("es");
     renderPage();
-    expect(await screen.findByText("No se muestra ningún aviso")).toBeInTheDocument();
+    expect(await screen.findByText("Desactivado: todos trabajan como siempre")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Mantenimiento" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saMaint."])).toEqual([]);
-    await userEvent.click(screen.getByRole("button", { name: "Mostrar el aviso" }));
+    await userEvent.click(screen.getByRole("button", { name: "Activar el mantenimiento" }));
     const dialog = await screen.findByRole("dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Mostrar el aviso" }));
-    expect(await screen.findByText("El aviso de mantenimiento se muestra a todos.")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Activar el mantenimiento" }));
+    expect(await screen.findByText("El mantenimiento está activado. Las tiendas pueden ver pero no guardar.")).toBeInTheDocument();
   });
 });
