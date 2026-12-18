@@ -60297,6 +60297,19 @@
             }
           },
           {
+            "description": "Comma-separated action slugs whose words (in the reader's language) contain the search: their rows match `q` too.",
+            "in": "query",
+            "name": "actions",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Comma-separated action slugs whose words (in the reader's language) contain the search: their rows match `q` too.",
+              "maxLength": 4000,
+              "title": "Actions",
+              "type": "string"
+            }
+          },
+          {
             "description": "1-based page number",
             "in": "query",
             "name": "page",

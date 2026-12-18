@@ -52,6 +52,7 @@ const ACTION_KEYS: Record<string, MessageKey> = {
   enable_store: "audit.saEnableStore",
   disable_store: "audit.saDisableStore",
   clear_retention: "audit.saClearRetention",
+  restart_retention: "audit.saRestartRetention",
   bulk_extend_trial: "audit.saBulkTrial",
   bulk_enable: "audit.saBulkEnable",
   bulk_disable: "audit.saBulkDisable",

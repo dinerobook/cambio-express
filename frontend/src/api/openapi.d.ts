@@ -34460,6 +34460,8 @@ export interface operations {
                 action?: string;
                 /** @description Search: the action (a space counts as '_'), who did it, the details, and the target's type and id. */
                 q?: string;
+                /** @description Comma-separated action slugs whose words (in the reader's language) contain the search: their rows match `q` too. */
+                actions?: string;
                 /** @description 1-based page number */
                 page?: number;
                 /** @description Rows per page (1 to 200) */

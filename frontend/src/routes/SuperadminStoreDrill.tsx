@@ -916,7 +916,6 @@ function StoreModulesSection({ storeId }: { storeId: number }) {
 // sessions ended).
 
 type TeamRow = DrillData["team"][number];
-type MemberRow = components["schemas"]["SuperadminStoreMemberRow"];
 
 function StoreRolesTab({ storeId, team }: { storeId: number; team: TeamRow[] }) {
   const t = useT();
@@ -1267,13 +1266,13 @@ function RoleBoxes({ matrix }: { matrix: StoreRole["matrix"] }) {
 }
 
 
-// Users: the store's own logins, then the people from other stores
-// (owner, 2026-12-04: one login, more than one store). An own login
-// who is not the Admin is given one of the store's roles here; a
-// member holds the store's Admin or one of its roles and is only
-// listed here, with their home store: the store changes or removes
-// them on its own Employees page (owner, 2026-12-10). The superadmin
-// never ADDS anyone directly: people are invited (owner, 2026-12-09).
+// Users: the store's own logins. An own login who is not the Admin is
+// given one of the store's roles here. People from other stores (one
+// login, more than one store, owner 2026-12-04) are not listed: their
+// card was removed (owner, 2026-12-10, "hata do card aur uska code"),
+// the store changes them on its own Employees page, and the Overview's
+// People and the role holders still count them. The superadmin never
+// ADDS anyone directly: people are invited (owner, 2026-12-09).
 
 /** An own login the picker can move: the store's Admin or one of its
  *  Employees (a leftover accountant login keeps its pill). */
@@ -1306,11 +1305,6 @@ function StoreUsersTab({ storeId, team, signInBusy, onSignInAs }: {
   // Deleting a person (owner, 2026-12-08): "Users" right on the page.
   const canDeleteUser = canDo("sa_users.update");
   const roleList = roles.data?.roles ?? [];
-  // People whose own store is another one and who work here too: listed
-  // read-only, the count the Overview's People adds (owner, 2026-12-10:
-  // the store changes them on its own Employees page).
-  const members = useStoreMembers(canDo("sa_users.read") ? storeId : undefined);
-  const memberRows = members.data?.rows ?? [];
   // Inviting someone (owner, 2026-12-09): email + the store's Admin or
   // one of its roles; they accept, nobody types a password. Making
   // someone the Admin is the store-roles right, like the role picker
@@ -1457,36 +1451,6 @@ function StoreUsersTab({ storeId, team, signInBusy, onSignInAs }: {
     },
   ];
 
-  // Someone from another store: who they are and where they come from,
-  // the role they hold here, on or off. Nothing to change here.
-  const memberColumns: DataColumn<MemberRow>[] = [
-    {
-      key: "name", header: t("common.name"),
-      render: (m) => (
-        <div className={styles.personCell}>
-          <div className={styles.teamName}>{m.full_name || m.username}</div>
-          <div className={styles.teamMeta}>
-            {t("saDrill.homeStore", { name: m.home_store_name || "—" })}
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: "role", header: t("employee.role"),
-      render: (m) => (m.role === "admin" || !m.store_role_name
-        ? <RolePill role={m.role} />
-        : <Pill tone="neutral">{m.store_role_name}</Pill>),
-    },
-    {
-      key: "status", header: t("common.status"),
-      render: (m) => (
-        <Pill tone={m.is_active ? "accent" : "neutral"}>
-          {m.is_active ? t("common.active") : t("common.inactive")}
-        </Pill>
-      ),
-    },
-  ];
-
   return (
     <div className={styles.stack}>
       {canInvite && (
@@ -1496,33 +1460,17 @@ function StoreUsersTab({ storeId, team, signInBusy, onSignInAs }: {
           </Button>
         </div>
       )}
-      {/* The heading counts everyone who works here, the same number
-          as the Overview's People: own logins, then people from other
-          stores (read-only). */}
       <Accordion
         defaultOpen
-        title={t("saDrill.ownLogins", { count: fmtNumber(team.length + memberRows.length) })}
+        title={t("saDrill.ownLogins", { count: fmtNumber(team.length) })}
         subtitle={canRead ? t("saDrill.onlyEmployees") : undefined}
       >
-        <div className={styles.stack}>
-          <DataTable
-            columns={columns}
-            rows={team}
-            rowKey={(u) => u.id}
-            emptyTitle={t("saDrill.noTeam")}
-          />
-          {memberRows.length > 0 && (
-            <>
-              <p className={styles.permIntro}>{t("saDrill.membersNote")}</p>
-              <DataTable
-                columns={memberColumns}
-                rows={memberRows}
-                rowKey={(m) => m.user_id}
-                emptyTitle={t("saDrill.noTeam")}
-              />
-            </>
-          )}
-        </div>
+        <DataTable
+          columns={columns}
+          rows={team}
+          rowKey={(u) => u.id}
+          emptyTitle={t("saDrill.noTeam")}
+        />
       </Accordion>
 
       {canDo("sa_users.read") && <StoreInvitesSection storeId={storeId} />}

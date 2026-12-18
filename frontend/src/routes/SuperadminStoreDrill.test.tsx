@@ -778,36 +778,6 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
   });
 });
 
-describe("<SuperadminStoreDrill> people from other stores", () => {
-  const pedro = {
-    user_id: 41, username: "pedro@x.com", full_name: "Pedro Ruiz",
-    email: "pedro@x.com", role: "employee", is_active: true,
-    store_role_id: 3 as number | null, store_role_name: "Cashier",
-    home_store_id: 3, home_store_name: "Downtown Gas", added_at: "",
-  };
-
-  it("lists them read-only in Users, with their role and home store; the count matches People", async () => {
-    // Audit 2026-12-17 S15: Overview said People 2 while Users listed
-    // one. No card of their own (owner, 2026-12-10) and nothing to
-    // change here: the store does that on its own Employees page.
-    memberRows = [pedro, { ...pedro, user_id: 40, full_name: "Tx Owner", role: "admin",
-      store_role_id: null, store_role_name: "", home_store_name: "Store A" }];
-    renderPage("/superadmin/stores/7?tab=users");
-    expect(await screen.findByText("People at this store (3)")).toBeInTheDocument();
-    const row = personRow("Pedro Ruiz");
-    expect(row).toHaveTextContent("Home store: Downtown Gas");
-    expect(within(row).getByText("Cashier")).toBeInTheDocument();
-    expect(within(row).queryByRole("button")).toBeNull();
-    expect(within(row).queryByRole("combobox")).toBeNull();
-    expect(personRow("Tx Owner")).toHaveTextContent("Home store: Store A");
-    expect(within(personRow("Tx Owner")).getByText("Admin")).toBeInTheDocument();
-    expect(screen.queryByText(/From other stores/)).not.toBeInTheDocument();
-    // The Overview's People says the same number.
-    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
-    expect(screen.getByText("People").parentElement).toHaveTextContent("3");
-  });
-});
-
 describe("<SuperadminStoreDrill> audit 2026-12-17 fixes", () => {
   it("a module group stays open when its last switch is turned off", async () => {
     featureRows = [feature("fuel_book", "Fuel book")];
