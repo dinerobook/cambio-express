@@ -29281,6 +29281,13 @@
             "title": "Last Login At",
             "type": "string"
           },
+          "other_store_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Other Store Names",
+            "type": "array"
+          },
           "role": {
             "title": "Role",
             "type": "string"
@@ -29313,6 +29320,7 @@
           "role",
           "store_id",
           "store_name",
+          "other_store_names",
           "is_active",
           "has_2fa",
           "last_login_at",
@@ -60208,7 +60216,7 @@
     },
     "/superadmin/bulk-action": {
       "post": {
-        "description": "Bulk action on multiple stores. Actions: extend_trial,\nenable, disable. ``extend_trial`` uses the same arithmetic as\nthe single-store route; a paid store in the list is skipped\nand reported rather than failing the batch.",
+        "description": "Bulk action on multiple stores. Actions: extend_trial,\nenable, disable. Each needs the bulk right AND the right its\nsingle-store route needs (``sa_store_trial`` / ``sa_store_active``),\nand runs the same code that route does: ``extend_store_trial``\nand ``_set_store_active``.\n\nA store the action does not change (a paid store for a trial, a\nstore already on / off) is reported with ``skipped`` and left\nout of ``count``, which is the stores actually changed. Every\nchanged store gets its own audit row (``bulk_<action>``, target\nthe store), so the log names each one.",
         "operationId": "bulk_action_route_superadmin_bulk_action_post",
         "parameters": [
           {
@@ -62220,6 +62228,32 @@
             }
           },
           {
+            "description": "trial, paid (Basic or Pro) or inactive (cancelled); empty = any. The dashboard's tiles open the list with it.",
+            "in": "query",
+            "name": "plan",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "trial, paid (Basic or Pro) or inactive (cancelled); empty = any. The dashboard's tiles open the list with it.",
+              "pattern": "^(|trial|paid|inactive)$",
+              "title": "Plan",
+              "type": "string"
+            }
+          },
+          {
+            "description": "on = the store is turned on (an empty switch counts as on), off = turned off; empty = any.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "on = the store is turned on (an empty switch counts as on), off = turned off; empty = any.",
+              "pattern": "^(|on|off)$",
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
             "description": "1-based page. Omit for every store (pickers use this).",
             "in": "query",
             "name": "page",
@@ -63031,7 +63065,7 @@
     },
     "/superadmin/stores/{store_id}/email": {
       "post": {
-        "description": "Send an email to a store's admin(s).",
+        "description": "Send an email to a store's admin(s). The sending goes through\nthe job queue (invariant 16, audit 2026-12-17 S7): ``sent_to`` is\nwho the mail server took when the queue is off, and who it was\nqueued for when it is on.",
         "operationId": "email_store_route_superadmin_stores__store_id__email_post",
         "parameters": [
           {

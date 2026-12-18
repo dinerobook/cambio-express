@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { useSessionStatus } from "../api/account";
+import { roleLabel } from "../api/roles";
 import { getCurrentIdentity } from "../lib/auth";
 import { stopImpersonation } from "../lib/impersonation";
 import { Button } from "./ui";
@@ -57,7 +58,7 @@ export function ImpersonationBannerView({
       <span className={styles.eyebrow}>{t("impersonation.signedIn")}</span>
       <span>
         <span className={styles.who}>{actingAs}</span>
-        {role ? <span className="ds-muted"> · {role}</span> : null}
+        {role ? <span className="ds-muted"> · {roleLabel(role)}</span> : null}
         {storeName ? <span className="ds-muted"> · {storeName}</span> : null}
       </span>
       <span className="ds-muted">

@@ -185,6 +185,14 @@ def _normalize_slug(raw: str) -> str:
     return (raw or "").strip().lower().replace(" ", "-")
 
 
+def _store_on(store: Any) -> bool:
+    """One rule for a store's switch on every platform page (audit
+    2026-12-17 S12): only ``is_active = False`` is off; an empty value
+    counts as on, the way sign-in reads it (``store_access``)."""
+    from api.Modules.Auth.Services.store_access import store_is_active
+    return store_is_active(store)
+
+
 def _adapt_detail(s) -> SuperadminStoreDetailRow:
     return SuperadminStoreDetailRow(
         store_id=s.id,
@@ -196,7 +204,7 @@ def _adapt_detail(s) -> SuperadminStoreDetailRow:
         plan=s.plan or "trial",
         business_type=s.business_type or "msb_hybrid",
         billing_cycle=s.billing_cycle or "",
-        is_active=bool(s.is_active),
+        is_active=_store_on(s),
         federal_tax_rate=float(s.federal_tax_rate or 0.0),
         created_at=_iso(s.created_at),
         trial_ends_at=_iso(s.trial_ends_at),
@@ -315,13 +323,19 @@ def list_users_route(
             "role": u.role or "",
             "store_id": u.store_id,
             "store_name": store_name or "",
+            "other_store_names": [],
             "is_active": bool(u.is_active),
             "has_2fa": bool(u.totp_enrolled_at),
             "last_login_at": _iso(u.last_login_at),
             "created_at": _iso(u.created_at),
         }
 
-    return paginate(query, pagination, adapter=_row)
+    from api.Modules.Superadmin.Repositories.users import other_store_names
+    payload = paginate(query, pagination, adapter=_row)
+    others = other_store_names(db, [int(r["id"]) for r in payload["rows"]])
+    for r in payload["rows"]:
+        r["other_store_names"] = others.get(int(r["id"]), [])
+    return payload
 
 
 
@@ -498,7 +512,11 @@ def stop_impersonation_route(
     from api.Modules.Tenancy.Models import User
     sa = db.get(User, int(by))
     target = db.get(User, int(claims["sub"]))
-    if sa is None or sa.role != "superadmin":
+    # The superadmin or a platform staff login (``sa_impersonate``)
+    # started it; either one's end is audited and the cookie dropped
+    # (audit 2026-12-17 S6: a staff session used to get a 400 here,
+    # with no audit row and the customer's cookie left in place).
+    if sa is None or sa.role not in ("superadmin", "staff"):
         raise HTTPException(status_code=400, detail="Impersonation is no longer valid.")
     _audit_and_commit(
         db, sa, "impersonation_ended",
@@ -727,7 +745,7 @@ def store_drill_route(
             "email": store.email or "", "phone": store.phone or "",
             "address": format_address(*astuple(address_of(store))),
             "plan": store.plan or "", "billing_cycle": store.billing_cycle or "",
-            "is_active": store.is_active is not False,
+            "is_active": _store_on(store),
             "trial_status": get_trial_status(store),
             "created_at": _iso(store.created_at),
             "trial_ends_at": _iso(store.trial_ends_at),
@@ -940,6 +958,14 @@ def list_stores_route(
     )),
     sort: str = Query("", description="name, plan, status or created; empty = newest first."),
     dir: str = Query("desc", pattern=SORT_DIR_PATTERN),
+    plan: str = Query("", pattern=r"^(|trial|paid|inactive)$", description=(
+        "trial, paid (Basic or Pro) or inactive (cancelled); empty = any. "
+        "The dashboard's tiles open the list with it."
+    )),
+    status: str = Query("", pattern=r"^(|on|off)$", description=(
+        "on = the store is turned on (an empty switch counts as on), "
+        "off = turned off; empty = any."
+    )),
     page: int | None = Query(
         None, ge=1,
         description="1-based page. Omit for every store (pickers use this).",
@@ -950,7 +976,9 @@ def list_stores_route(
 ) -> SuperadminStoreListResponse:
     _gate(db, claims, "sa_stores", "read")
     from api.Modules.Superadmin.Repositories import stores_query
-    query = stores_query(db, q=q, sort=sort, direction=dir)
+    query = stores_query(
+        db, q=q, sort=sort, direction=dir, plan=plan, status=status,
+    )
     if page is None:
         rows = [_store_row(s) for s in query.all()]
         return SuperadminStoreListResponse(rows=rows, total=len(rows))
@@ -972,7 +1000,7 @@ def _store_row(s: Any) -> SuperadminStoreRow:
         phone=s.phone or "",
         plan=s.plan or "trial",
         billing_cycle=s.billing_cycle or "",
-        is_active=bool(s.is_active),
+        is_active=_store_on(s),
         created_at=_iso(s.created_at),
         trial_ends_at=_iso(s.trial_ends_at),
         grace_ends_at=_iso(s.grace_ends_at),
@@ -1235,6 +1263,11 @@ def store_invite_create_route(
     )
     actor = _gate(db, claims, "sa_users", "update")
     store = _invite_store(db, store_id)
+    if body.role == "admin":
+        # Making someone the store's Admin hands out every box of its
+        # modules: the same right as the store page's role picker
+        # (audit 2026-12-17 S2), not Users Edit alone.
+        _gate(db, claims, "sa_store_permissions", "update")
     if body.role == "employee":
         if body.store_role_id is None:
             raise HTTPException(
@@ -1335,6 +1368,27 @@ def update_store_route(
     if s is None:
         raise HTTPException(status_code=404, detail="Store not found")
 
+    # A plan change is the plan right's, not the store-details right's
+    # (audit 2026-12-17 S1), and never a way around billing: a store
+    # paying through Stripe follows its subscription, and a comped
+    # store comes off its comp through End comp. Checked before any
+    # field is touched, so a refusal changes nothing.
+    old_plan = s.plan or ""
+    plan_moves = body.plan is not None and body.plan != old_plan
+    if plan_moves:
+        _gate(db, claims, "sa_store_plan", "update")
+        if is_comped(s):
+            raise HTTPException(status_code=409, detail=(
+                "This store is on a free (comped) plan. Use End comp on "
+                "its Billing tab to change its plan."
+            ))
+        if s.stripe_subscription_id:
+            raise HTTPException(status_code=409, detail=(
+                "This store pays through Stripe, so its plan follows its "
+                "subscription. Use Comp on its Billing tab to give it a "
+                "plan for free."
+            ))
+
     changed: list[str] = []
     if body.slug is not None:
         new_slug = _normalize_slug(body.slug)
@@ -1378,7 +1432,7 @@ def update_store_route(
         raise HTTPException(
             status_code=422, detail={"field": e.field, "message": e.message},
         )
-    if body.plan is not None:
+    if plan_moves and body.plan is not None:
         # Off "inactive" clears the retention timer; onto "trial"
         # with no running window opens one — see
         # ``Superadmin.Services.trials.apply_plan_change``.
@@ -1397,10 +1451,13 @@ def update_store_route(
         changed.append("federal_tax_rate")
 
     if changed:
+        details = ",".join(changed)
+        if "plan" in changed:
+            details += f"; plan {old_plan or '(none)'} → {s.plan}"
         _audit_store(
             db, user, "update_store",
             target_id=str(s.id),
-            details=",".join(changed),
+            details=details,
         )
     db.commit()
     if "business_type" in changed:
@@ -1462,6 +1519,14 @@ def extend_trial_route(
     )
 
 
+def _set_store_active(store: Any, on: bool) -> None:
+    """Turn a store on or off: the one write the single toggle and
+    the bulk action share. What a disabled store refuses is
+    ``Auth/Services/store_access.py``'s business; this only stores
+    the switch."""
+    store.is_active = bool(on)
+
+
 @router.post(
     "/stores/{store_id}/toggle-active", response_model=None,
     responses={200: {"model": SuperadminToggleActiveResponse}},
@@ -1480,9 +1545,10 @@ def toggle_store_active_route(
         raise HTTPException(status_code=404, detail="Store not found")
     # Disabling ends the store's sessions and refuses its staff's
     # logins (Auth INVARIANTS "Disabled stores"); NULL counts as
-    # active, so the first toggle of a NULL row disables it.
+    # active, so the first toggle of a NULL row disables it. The bulk
+    # action turns stores on / off through the same helper.
     from api.Modules.Auth.Services.store_access import store_is_active
-    s.is_active = not store_is_active(s)
+    _set_store_active(s, not store_is_active(s))
     act ="enable_store" if s.is_active else "disable_store"
     _audit_and_commit(db, sa, act, target_id=str(s.id),
                       details=f"{s.name} ({s.slug})")
@@ -1562,41 +1628,57 @@ def bulk_action_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
     """Bulk action on multiple stores. Actions: extend_trial,
-    enable, disable. ``extend_trial`` uses the same arithmetic as
-    the single-store route; a paid store in the list is skipped
-    and reported rather than failing the batch."""
-    _gate(db, claims, "sa_store_bulk", "update")
-    sa = platform_user(db, claims)
-    store_ids = body.store_ids
-    action = body.action
+    enable, disable. Each needs the bulk right AND the right its
+    single-store route needs (``sa_store_trial`` / ``sa_store_active``),
+    and runs the same code that route does: ``extend_store_trial``
+    and ``_set_store_active``.
 
+    A store the action does not change (a paid store for a trial, a
+    store already on / off) is reported with ``skipped`` and left
+    out of ``count``, which is the stores actually changed. Every
+    changed store gets its own audit row (``bulk_<action>``, target
+    the store), so the log names each one."""
+    _gate(db, claims, "sa_store_bulk", "update")
+    action = body.action
+    _gate(
+        db, claims,
+        "sa_store_trial" if action == "extend_trial" else "sa_store_active",
+        "update",
+    )
+    sa = platform_user(db, claims)
+
+    from api.Modules.Auth.Services.store_access import store_is_active
     from api.Modules.Superadmin.Repositories import list_stores_by_ids
-    stores = list_stores_by_ids(db, store_ids)
+    stores = list_stores_by_ids(db, body.store_ids)
     if not stores:
         raise HTTPException(status_code=404, detail="No stores found")
 
-    results = []
-    for s in stores:
+    results: list[dict[str, Any]] = []
+    for s in sorted(stores, key=lambda st: int(st.id)):
+        base = {"store_id": s.id, "name": s.name}
         if action == "extend_trial":
             try:
                 extend_store_trial(s, days=body.days)
             except TrialWindowError as exc:
-                results.append({"store_id": s.id, "name": s.name,
-                                "skipped": str(exc)})
+                results.append({**base, "skipped": str(exc)})
                 continue
-            results.append({"store_id": s.id, "name": s.name,
-                           "trial_ends_at": s.trial_ends_at.isoformat()})
-        elif action == "enable":
-            s.is_active = True
-            results.append({"store_id": s.id, "name": s.name, "is_active": True})
-        elif action == "disable":
-            s.is_active = False
-            results.append({"store_id": s.id, "name": s.name, "is_active": False})
+            results.append({**base, "trial_ends_at": s.trial_ends_at.isoformat()})
+            details = f"{s.name} ({s.slug}) +{body.days} days → {s.trial_ends_at.isoformat()[:10]}"
+        else:
+            on = action == "enable"
+            if store_is_active(s) == on:
+                results.append({**base, "skipped": (
+                    "Already turned on." if on else "Already turned off."
+                )})
+                continue
+            _set_store_active(s, on)
+            results.append({**base, "is_active": on})
+            details = f"{s.name} ({s.slug})"
+        _audit_store(db, sa, f"bulk_{action}", target_id=str(s.id), details=details)
 
-    _audit_and_commit(db, sa, f"bulk_{action}",
-                      target_id=",".join(str(s.id) for s in stores),
-                      details=f"{len(stores)} stores")
-    return {"ok": True, "count": len(stores), "results": results}
+    db.commit()
+    changed = sum(1 for r in results if not r.get("skipped"))
+    return {"ok": True, "count": changed, "results": results}
 
 
 # ── Store account credit (Stripe balance) ──────────────────
@@ -1781,9 +1863,13 @@ def email_store_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """Send an email to a store's admin(s)."""
+    """Send an email to a store's admin(s). The sending goes through
+    the job queue (invariant 16, audit 2026-12-17 S7): ``sent_to`` is
+    who the mail server took when the queue is off, and who it was
+    queued for when it is on."""
     _gate(db, claims, "sa_store_email", "update")
-    from api.Modules.Notifications.Services.smtp import send_email
+    from api.Core.Jobs import enqueue
+    from api.Modules.Superadmin.Services.store_email import send_store_admin_email
     from api.Modules.Tenancy.Models import Store
     sa = platform_user(db, claims)
     store = db.get(Store, store_id)
@@ -1798,13 +1884,13 @@ def email_store_route(
     recipients = [u for u in admins if u.email]
     if not recipients:
         raise HTTPException(status_code=422, detail="No admin with an email address found for this store")
-    sent_to = []
-    for u in recipients:
-        ok = send_email(db, u.email, subject, message)
-        if ok:
-            sent_to.append(u.email)
+    addresses = [str(u.email) for u in recipients]
+    # The audit row lands first: the message is on its way whatever
+    # one mail server answers.
     _audit_and_commit(db, sa, "email_store", target_id=str(store_id),
-                      details=f"Subject: {subject[:60]} → {len(sent_to)} recipient(s)")
+                      details=f"Subject: {subject[:60]} → {len(addresses)} recipient(s)")
+    result = enqueue(send_store_admin_email, addresses, subject, message)
+    sent_to = addresses if result is None else list(result)
     return {"ok": True, "sent_to": sent_to, "total": len(sent_to)}
 
 

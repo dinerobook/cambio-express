@@ -36,6 +36,8 @@ class SuperadminUserRow(_Strict):
     role: str
     store_id: int | None
     store_name: str
+    # The further stores this login works at (store members), by name.
+    other_store_names: list[str]
     is_active: bool
     has_2fa: bool
     last_login_at: str

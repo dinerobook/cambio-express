@@ -6260,9 +6260,16 @@ export interface paths {
         /**
          * Bulk Action Route
          * @description Bulk action on multiple stores. Actions: extend_trial,
-         *     enable, disable. ``extend_trial`` uses the same arithmetic as
-         *     the single-store route; a paid store in the list is skipped
-         *     and reported rather than failing the batch.
+         *     enable, disable. Each needs the bulk right AND the right its
+         *     single-store route needs (``sa_store_trial`` / ``sa_store_active``),
+         *     and runs the same code that route does: ``extend_store_trial``
+         *     and ``_set_store_active``.
+         *
+         *     A store the action does not change (a paid store for a trial, a
+         *     store already on / off) is reported with ``skipped`` and left
+         *     out of ``count``, which is the stores actually changed. Every
+         *     changed store gets its own audit row (``bulk_<action>``, target
+         *     the store), so the log names each one.
          */
         post: operations["bulk_action_route_superadmin_bulk_action_post"];
         delete?: never;
@@ -6866,7 +6873,10 @@ export interface paths {
         put?: never;
         /**
          * Email Store Route
-         * @description Send an email to a store's admin(s).
+         * @description Send an email to a store's admin(s). The sending goes through
+         *     the job queue (invariant 16, audit 2026-12-17 S7): ``sent_to`` is
+         *     who the mail server took when the queue is off, and who it was
+         *     queued for when it is on.
          */
         post: operations["email_store_route_superadmin_stores__store_id__email_post"];
         delete?: never;
@@ -20333,6 +20343,8 @@ export interface components {
             is_active: boolean;
             /** Last Login At */
             last_login_at: string;
+            /** Other Store Names */
+            other_store_names: string[];
             /** Role */
             role: string;
             /** Store Id */
@@ -35295,6 +35307,10 @@ export interface operations {
                 /** @description name, plan, status or created; empty = newest first. */
                 sort?: string;
                 dir?: string;
+                /** @description trial, paid (Basic or Pro) or inactive (cancelled); empty = any. The dashboard's tiles open the list with it. */
+                plan?: string;
+                /** @description on = the store is turned on (an empty switch counts as on), off = turned off; empty = any. */
+                status?: string;
                 /** @description 1-based page. Omit for every store (pickers use this). */
                 page?: number | null;
                 per_page?: number;

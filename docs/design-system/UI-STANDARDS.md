@@ -810,6 +810,14 @@ needed if the kit had been checked first.
     A create form never sits open on the list page
     or drops open above it (Announcements, Feature flags and Support
     tickets had one until 2026-12-03): the Add button opens a popup.
+  - **A count opens its list** (audit 2026-12-17, the platform
+    dashboard). A `<KpiCard>` that counts records the app lists takes
+    `to`: the whole tile is the link to that list, already narrowed to
+    what it counts (`/superadmin/stores?plan=trial`), shown only to
+    whoever may open the list (`canAccess`; anyone else gets the plain
+    tile). The list reads that filter from the URL through
+    `useUrlFilterState`, so the tile and the list's filter say the same
+    words. A tile that is a figure, not a count of rows, stays plain.
   - **Pinned header, phone cards.** The header stays put while the
     list scrolls; under 36rem each row becomes a card of
     "label  value" lines (`label` on a column whose header is not

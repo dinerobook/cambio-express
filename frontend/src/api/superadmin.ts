@@ -92,6 +92,10 @@ export function useSuperadminStores() {
  *  ``useSuperadminStores``. */
 export interface SuperadminStoresQuery {
   q: string; sort?: string; dir?: string; page: number; perPage: number;
+  /** "trial", "paid" (Basic or Pro) or "inactive" (cancelled). */
+  plan?: string;
+  /** "on" or "off": the store's switch. */
+  status?: string;
 }
 
 /** One page of Platform → Stores — the request the page and its CSV
@@ -99,19 +103,24 @@ export interface SuperadminStoresQuery {
 export function fetchSuperadminStoresPage(
   opts: SuperadminStoresQuery,
 ): Promise<SuperadminStoreListResponse> {
-  const { q, sort = "", dir = "desc", page, perPage } = opts;
+  const { q, sort = "", dir = "desc", page, perPage, plan = "", status = "" } = opts;
   const qs = new URLSearchParams({
     q, sort, dir, page: String(page), per_page: String(perPage),
   });
+  if (plan) qs.set("plan", plan);
+  if (status) qs.set("status", status);
   return api<SuperadminStoreListResponse>(`/api/v2/superadmin/stores?${qs}`);
 }
 
 export function useSuperadminStoresPage(opts: SuperadminStoresQuery) {
   const identity = getCurrentIdentity();
-  const { q, sort = "", dir = "desc", page, perPage } = opts;
+  const { q, sort = "", dir = "desc", page, perPage, plan = "", status = "" } = opts;
   return useQuery<SuperadminStoreListResponse>({
     enabled: canDo("sa_stores.read"),
-    queryKey: ["superadmin", "stores", identity?.user_id, "page", q, sort, dir, page, perPage],
+    queryKey: [
+      "superadmin", "stores", identity?.user_id, "page",
+      q, sort, dir, page, perPage, plan, status,
+    ],
     queryFn: () => fetchSuperadminStoresPage(opts),
     placeholderData: (prev) => prev,
   });

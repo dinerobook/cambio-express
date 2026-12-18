@@ -47,10 +47,23 @@ describe("SuperadminDashboard", () => {
     const tile = async (label: string) =>
       (await screen.findByText(label)).parentElement as HTMLElement;
     expect(within(await tile("Total stores")).getByText("1,500")).toBeInTheDocument();
-    expect(within(await tile("Active stores")).getByText("1,200")).toBeInTheDocument();
-    expect(within(await tile("Trial stores")).getByText("100")).toBeInTheDocument();
-    expect(within(await tile("Paid stores")).getByText("1,100")).toBeInTheDocument();
-    expect(within(await tile("Inactive")).getByText("300")).toBeInTheDocument();
+    expect(within(await tile("Stores turned on")).getByText("1,200")).toBeInTheDocument();
+    expect(within(await tile("On a trial")).getByText("100")).toBeInTheDocument();
+    expect(within(await tile("On a paid plan")).getByText("1,100")).toBeInTheDocument();
+    expect(within(await tile("Cancelled")).getByText("300")).toBeInTheDocument();
+  });
+
+  it("opens the Stores list narrowed to what each tile counts", async () => {
+    mockFetch({ "GET /api/v2/superadmin/dashboard": { body: DASH } });
+    renderRoute(<SuperadminDashboard />);
+    await screen.findByText("1,500");
+    const hrefOf = (label: string) =>
+      screen.getByText(label).closest("a")?.getAttribute("href");
+    expect(hrefOf("Total stores")).toBe("/superadmin/stores");
+    expect(hrefOf("Stores turned on")).toBe("/superadmin/stores?status=on");
+    expect(hrefOf("On a trial")).toBe("/superadmin/stores?plan=trial");
+    expect(hrefOf("On a paid plan")).toBe("/superadmin/stores?plan=paid");
+    expect(hrefOf("Cancelled")).toBe("/superadmin/stores?plan=inactive");
   });
 
   it("shows no revenue, signups, churn, volume or activity (owner, 2026-12-04)", async () => {
@@ -321,15 +334,17 @@ describe("StoreFormModal (add / edit store popup)", () => {
     expect(screen.getByRole("dialog", { name: "Edit store" })).toBeInTheDocument();
     expect(name).toHaveValue("Uno");
     expect(screen.queryByLabelText(/Admin password/)).not.toBeInTheDocument();
+    // The plan is changed on the Billing tab (Comp, End comp, Extend
+    // trial), never here (audit 2026-12-17 S1).
+    expect(screen.queryByLabelText("Plan")).not.toBeInTheDocument();
     await userEvent.clear(name);
     await userEvent.type(name, "Uno Renamed");
-    await userEvent.selectOptions(screen.getByLabelText("Plan"), "pro");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Store updated.")).toBeInTheDocument();
     expect(onClose).toHaveBeenCalled();
-    expect(callsTo(calls, "PATCH /api/v2/superadmin/stores/7")[0].body).toMatchObject({
-      name: "Uno Renamed", slug: "uno", plan: "pro", federal_tax_rate: 0.01,
-    });
+    const body = callsTo(calls, "PATCH /api/v2/superadmin/stores/7")[0].body;
+    expect(body).toMatchObject({ name: "Uno Renamed", slug: "uno", federal_tax_rate: 0.01 });
+    expect(body).not.toHaveProperty("plan");
   });
 
   it("shows a refused edit", async () => {
@@ -405,9 +420,10 @@ describe("platform pages in Spanish, part 2", () => {
       total_stores: 15, active_count: 12, trial_count: 1, paid_count: 11, inactive_count: 3,
     } } });
     renderRoute(<SuperadminDashboard />);
-    expect(await screen.findByText("Tiendas activas")).toBeInTheDocument();
+    expect(await screen.findByText("Tiendas activadas")).toBeInTheDocument();
     expect(screen.getByText("Tiendas en total")).toBeInTheDocument();
-    expect(englishLeftovers(document.body, ["saDash."])).toEqual([]);
+    expect(screen.getByText("En un plan de pago")).toBeInTheDocument();
+    expect(englishLeftovers(document.body, ["saDash.", "saStores."])).toEqual([]);
   });
 
   it("reads the store popup in Spanish, the first Admin's fields too", async () => {

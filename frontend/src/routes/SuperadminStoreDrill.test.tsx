@@ -352,6 +352,7 @@ describe("<SuperadminStoreDrill> edit", () => {
 describe("<SuperadminStoreDrill> credit", () => {
   // The amount is a <MoneyInput>; the API still gets whole cents.
   async function openCredit() {
+    mockDrill({ stripe_customer_id: "cus_1" });
     renderPage("/superadmin/stores/7?tab=billing");
     await loaded();
     await userEvent.click(screen.getByRole("button", { name: "Credit account" }));
@@ -554,7 +555,7 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
 
   it("Users lists the store's own logins with their count", async () => {
     renderPage("/superadmin/stores/7?tab=users");
-    expect(await screen.findByText("This store's logins (3)")).toBeInTheDocument();
+    expect(await screen.findByText("People at this store (3)")).toBeInTheDocument();
     expect(screen.getByText("Maria Lopez")).toBeInTheDocument();
     expect(rolesCalls()[0][0]).toBe("/api/v2/superadmin/stores/7/roles");
   });
@@ -785,16 +786,99 @@ describe("<SuperadminStoreDrill> people from other stores", () => {
     home_store_id: 3, home_store_name: "Downtown Gas", added_at: "",
   };
 
-  it("has no card for them: where else someone works is not the platform's business", async () => {
-    // Owner, 2026-12-10: "yeh wala card dikhane ki zarurat hi nahi ha".
-    // The store changes or removes them from its own Employees page.
-    memberRows = [pedro];
+  it("lists them read-only in Users, with their role and home store; the count matches People", async () => {
+    // Audit 2026-12-17 S15: Overview said People 2 while Users listed
+    // one. No card of their own (owner, 2026-12-10) and nothing to
+    // change here: the store does that on its own Employees page.
+    memberRows = [pedro, { ...pedro, user_id: 40, full_name: "Tx Owner", role: "admin",
+      store_role_id: null, store_role_name: "", home_store_name: "Store A" }];
     renderPage("/superadmin/stores/7?tab=users");
-    expect(await screen.findByText("Maria Lopez")).toBeInTheDocument();
+    expect(await screen.findByText("People at this store (3)")).toBeInTheDocument();
+    const row = personRow("Pedro Ruiz");
+    expect(row).toHaveTextContent("Home store: Downtown Gas");
+    expect(within(row).getByText("Cashier")).toBeInTheDocument();
+    expect(within(row).queryByRole("button")).toBeNull();
+    expect(within(row).queryByRole("combobox")).toBeNull();
+    expect(personRow("Tx Owner")).toHaveTextContent("Home store: Store A");
+    expect(within(personRow("Tx Owner")).getByText("Admin")).toBeInTheDocument();
     expect(screen.queryByText(/From other stores/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Nobody from another store/)).not.toBeInTheDocument();
-    expect(screen.queryByText("Pedro Ruiz")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Downtown Gas/)).not.toBeInTheDocument();
+    // The Overview's People says the same number.
+    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    expect(screen.getByText("People").parentElement).toHaveTextContent("3");
+  });
+});
+
+describe("<SuperadminStoreDrill> audit 2026-12-17 fixes", () => {
+  it("a module group stays open when its last switch is turned off", async () => {
+    featureRows = [feature("fuel_book", "Fuel book")];
+    // The refreshed answer has nothing on in the group any more.
+    setStoreOverride.mockImplementation(async () => {
+      featureRows = [feature("fuel_book", "Fuel book", { effective: false, override: false })];
+      return {};
+    });
+    renderPage("/superadmin/stores/7?tab=modules");
+    await loaded();
+    const group = screen.getByText("Fuel book", { selector: "div" }).closest("details")!;
+    expect(group).toHaveAttribute("open");
+    await userEvent.click(screen.getByLabelText("Fuel book for this store"));
+    await waitFor(() => expect(setStoreOverride).toHaveBeenCalledWith("fuel_book", 7, false));
+    expect(await screen.findByText("Fuel book: off for this store.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Fuel book for this store")).not.toBeChecked());
+    expect(screen.getByText("Fuel book", { selector: "div" }).closest("details")).toHaveAttribute("open");
+  });
+
+  it("offers Credit only to a store with a Stripe customer", async () => {
+    renderPage("/superadmin/stores/7?tab=billing");
+    await loaded();
+    expect(screen.queryByRole("button", { name: "Credit account" })).not.toBeInTheDocument();
+  });
+
+  it("a blank email says what is missing instead of doing nothing", async () => {
+    const { emailStore } = await import("../api/superadmin");
+    renderPage();
+    await loaded();
+    await userEvent.click(screen.getByRole("button", { name: "Email admin" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText(/Subject/), "   ");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Send email" }));
+    expect(within(dialog).getByText("Type a subject.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Type a message.")).toBeInTheDocument();
+    expect(emailStore).not.toHaveBeenCalled();
+  });
+
+  it("Unassign asks in red", async () => {
+    rolesData = { ...ROLES, roles: [cashier] };
+    teamRows = [MARIA, { ...LUIS, store_role_id: 3, store_role_name: "Cashier" }];
+    renderPage("/superadmin/stores/7?tab=roles");
+    const roles = await rolesSection();
+    await clickRowAction(roleRow(roles, "Cashier"), "Unassign");
+    const dialog = await screen.findByRole("dialog", { name: "Take Cashier off everyone?" });
+    expect(within(dialog).getByRole("button", { name: "Unassign" }).className).toMatch(/danger/);
+  });
+
+  it("Invite offers Admin only with the store roles right", async () => {
+    window.localStorage.setItem("db.identity", JSON.stringify({
+      user_id: 5, username: "staffer", full_name: "Platform Staff", role: "staff", store_id: null,
+      permissions: ["sa_stores.read", "sa_users.read", "sa_users.update", "sa_store_permissions.read"],
+    }));
+    rolesData = { ...ROLES, roles: [cashier] };
+    renderPage("/superadmin/stores/7?tab=users");
+    await loaded();
+    await userEvent.click(await screen.findByRole("button", { name: "Invite" }));
+    const dialog = await screen.findByRole("dialog", { name: "Invite someone" });
+    const role = within(dialog).getByRole("combobox", { name: /Role/ });
+    await waitFor(() => expect([...(role as HTMLSelectElement).options].map((o) => o.textContent))
+      .toEqual(["Choose a role", "Cashier"]));
+  });
+
+  it("no Invite at all when there is nothing the caller may give", async () => {
+    window.localStorage.setItem("db.identity", JSON.stringify({
+      user_id: 5, username: "staffer", full_name: "Platform Staff", role: "staff", store_id: null,
+      permissions: ["sa_stores.read", "sa_users.read", "sa_users.update"],
+    }));
+    renderPage("/superadmin/stores/7?tab=users");
+    await screen.findByText("Maria Lopez");
+    expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
   });
 });
 
@@ -887,6 +971,7 @@ describe("<SuperadminStoreDrill> in Spanish", () => {
       comped_at: "", comp_reason: "", stripe_paused: true, stripe_resumed: false,
     });
     toggleStoreActive.mockResolvedValue({ ok: true, is_active: false });
+    mockDrill({ stripe_customer_id: "cus_1" });
     renderPage("/superadmin/stores/7?tab=billing");
     await loaded();
     for (const [button, title] of [
@@ -932,6 +1017,7 @@ describe("<SuperadminStoreDrill> as platform staff", () => {
   });
 
   it("shows the granted controls and hides the rest", async () => {
+    mockDrill({ stripe_customer_id: "cus_1" });
     renderPage("/superadmin/stores/7?tab=billing");
     await loaded();
     expect(screen.getByRole("button", { name: "Credit account" })).toBeInTheDocument();

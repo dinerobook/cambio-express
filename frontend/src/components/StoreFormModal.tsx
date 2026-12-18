@@ -95,7 +95,6 @@ export function StoreFormModal({ storeId = null, onClose }: {
     setEmail(s.email);
     setPhone(s.phone);
     setAddr(addressOf(s));
-    setPlan(s.plan || "trial");
     setBizType(s.business_type || "msb_hybrid");
     setFederalTaxRate(String(s.federal_tax_rate ?? 0.01));
     setLoaded(true);
@@ -169,17 +168,21 @@ export function StoreFormModal({ storeId = null, onClose }: {
     setFieldErrors({});
     try {
       if (isEdit) {
+        // No plan: a store's plan changes on its Billing tab (Comp,
+        // End comp, Extend trial), which keep Stripe and the comp
+        // record straight (audit 2026-12-17 S1).
         const body: SuperadminStoreUpdateBody = {
           name: name.trim(), slug: slug.trim(), email: email.trim(),
-          phone: phone.trim(), ...addressBody(addr), plan,
+          phone: phone.trim(), ...addressBody(addr),
           business_type: bizType,
         };
         const rate = Number.parseFloat(federalTaxRate);
         if (Number.isFinite(rate)) body.federal_tax_rate = rate;
         await updateSuperadminStore(storeId, body);
-        void queryClient.invalidateQueries({ queryKey: ["superadmin", "store", storeId] });
-        void queryClient.invalidateQueries({ queryKey: ["superadmin", "store-drill", storeId] });
-        void queryClient.invalidateQueries({ queryKey: ["superadmin", "stores"] });
+        // Every platform list shows the store (Stores, Users, the
+        // dashboard, Billing) and its business type picks its modules
+        // and what a role may hold: refresh all of it.
+        void queryClient.invalidateQueries({ queryKey: ["superadmin"] });
         toast({ message: t("saForm.updated"), tone: "success" });
         onClose();
       } else {
@@ -196,7 +199,7 @@ export function StoreFormModal({ storeId = null, onClose }: {
           admin_password: admin.password,
         };
         const saved = await createSuperadminStore(body);
-        void queryClient.invalidateQueries({ queryKey: ["superadmin", "stores"] });
+        void queryClient.invalidateQueries({ queryKey: ["superadmin"] });
         toast({ message: t("saForm.created", { name: body.name }), tone: "success" });
         onClose();
         // Open the new store: setting it up is the next job.
@@ -281,15 +284,17 @@ export function StoreFormModal({ storeId = null, onClose }: {
               ))}
             </Select>
           </Field>
-          <Field label={t("saStores.colPlan")} error={fieldErrors.plan}>
-            <Select
-              value={plan}
-              onChange={(e) => { setPlan(e.target.value); clearFieldError("plan"); }}
-              disabled={busy}
-            >
-              {PLAN_OPTIONS.map((p) => <option key={p} value={p}>{planLabel(p)}</option>)}
-            </Select>
-          </Field>
+          {!isEdit && (
+            <Field label={t("saStores.colPlan")} error={fieldErrors.plan}>
+              <Select
+                value={plan}
+                onChange={(e) => { setPlan(e.target.value); clearFieldError("plan"); }}
+                disabled={busy}
+              >
+                {PLAN_OPTIONS.map((p) => <option key={p} value={p}>{planLabel(p)}</option>)}
+              </Select>
+            </Field>
+          )}
           {isEdit && (
             <Field label={t("saForm.taxRate")} error={fieldErrors.federal_tax_rate} hint={t("saForm.taxHint")}>
               <Input
