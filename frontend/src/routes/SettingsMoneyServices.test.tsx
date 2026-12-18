@@ -331,7 +331,7 @@ describe("Money services → transfers", () => {
     serve(settings([{ name: "Intermex" }]));
     renderTab();
     const box = screen.getByLabelText(/Small ACH difference/);
-    expect(box).toHaveValue("5");
+    expect(box).toHaveValue("5.00");
     await userEvent.clear(box);
     await userEvent.type(box, "2.5");
     await userEvent.click(save());
