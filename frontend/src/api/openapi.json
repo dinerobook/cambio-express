@@ -25462,6 +25462,17 @@
             "title": "Is Locked",
             "type": "boolean"
           },
+          "lottery_over_short_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lottery Over Short Cents"
+          },
           "over_short_cents": {
             "title": "Over Short Cents",
             "type": "integer"
@@ -59381,7 +59392,7 @@
     },
     "/storebook/{day}": {
       "get": {
-        "description": "One day's sheet. Creates the row on first open \u2014 the\noperator shouldn't have to 'start' a day before entering it.",
+        "description": "One day's sheet. Reads only (invariant 17): a day nobody wrote\non is shown empty and saved by its first write, so looking at a\nfuture day never puts a $0.00 day on the month calendar.",
         "operationId": "storebook_day_route_storebook__day__get",
         "parameters": [
           {

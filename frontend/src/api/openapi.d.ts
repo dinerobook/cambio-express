@@ -6076,8 +6076,9 @@ export interface paths {
         };
         /**
          * Storebook Day Route
-         * @description One day's sheet. Creates the row on first open — the
-         *     operator shouldn't have to 'start' a day before entering it.
+         * @description One day's sheet. Reads only (invariant 17): a day nobody wrote
+         *     on is shown empty and saved by its first write, so looking at a
+         *     future day never puts a $0.00 day on the month calendar.
          */
         get: operations["storebook_day_route_storebook__day__get"];
         put?: never;
@@ -18762,6 +18763,8 @@ export interface components {
             entry_date: string;
             /** Is Locked */
             is_locked: boolean;
+            /** Lottery Over Short Cents */
+            lottery_over_short_cents?: number | null;
             /** Over Short Cents */
             over_short_cents: number;
             /** Sales Cents */

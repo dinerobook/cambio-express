@@ -46,6 +46,14 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
 - Every money line is added into its column once, except the lines
   kept out of the total.
 - A locked day refuses every edit a person makes (409).
+- **Looking at a day saves nothing** (invariant 17; 2026-12-17: the
+  GET used to create the row, so stepping through future days put
+  $0.00 days on the month calendar). `GET /storebook/{day}` reads
+  through `entry_for_reading` (the stored row, or an empty one built in
+  memory and never added to the session); the first write (PATCH,
+  lock, restore, the register pull) makes the row with
+  `get_or_create_entry`. A reader of the day must work on such an
+  unsaved entry (no id, empty lists, money columns None = 0).
 
 ## No Registers section on the day
 The day page used to end with a "Registers" section: one row per
@@ -191,7 +199,11 @@ day and compares it with the register's lottery departments by type
 (`lotto_sell`, `lottery_sell`, `lotto_cash`, `lottery_cash`). Its over /
 short (money in: register − receipt; prizes out: receipt − register) is
 sent with the day as `lottery_over_short_cents` and the page adds it to
-its own over / short. Nothing is written into the sheet's lines.
+its own over / short. Each row of the month calendar carries the same
+figure (`StoreBookMonthRow.lottery_over_short_cents`, None without the
+Lottery module or a typed receipt) and the calendar's pill adds it the
+same way, so a day says one over / short on both pages. Nothing is
+written into the sheet's lines.
 
 ## The chart of accounts
 `Services/accounts.py`, table `retail_store_book_account`, page

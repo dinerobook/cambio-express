@@ -21,7 +21,9 @@ import {
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import StoreBookLinesSetup from "../components/StoreBookLinesSetup";
-import StoreBookPaymentTypes from "../components/StoreBookPaymentTypes";
+import StoreBookPaymentTypes, {
+  type PaymentTypeDrafts,
+} from "../components/StoreBookPaymentTypes";
 import { useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
 import styles from "./StoreBookAccounts.module.css";
@@ -204,6 +206,15 @@ export default function StoreBookAccounts() {
   const dirty = pending.length > 0;
   const guard = useUnsavedGuard(dirty && !busy);
 
+  // The Payment types tab's unsaved choices live here too, so moving
+  // to another tab and back keeps them, and leaving asks first.
+  const [payDraft, setPayDraft] = useState<PaymentTypeDrafts>({});
+  const payDirty = (data?.payment_types ?? []).some((r) => {
+    const d = payDraft[r.code];
+    return d != null && (d.place !== r.place || d.name.trim() !== r.name);
+  });
+  const payGuard = useUnsavedGuard(payDirty);
+
   /** Show the server's answer, and let days already open in this tab
    *  fetch again: they hold figures worked out the old way. */
   function replaceData(next: StoreBookAccounts) {
@@ -321,7 +332,10 @@ export default function StoreBookAccounts() {
       </TabsBar>
 
       {tab === "payments" ? (
-        <StoreBookPaymentTypes data={data} onChange={replaceData} />
+        <StoreBookPaymentTypes
+          data={data} onChange={replaceData}
+          draft={payDraft} setDraft={setPayDraft} guard={payGuard}
+        />
       ) : tab === "lines" ? (
         <StoreBookLinesSetup
           data={data} names={lineNames} onChange={replaceData}

@@ -11,7 +11,7 @@ import {
 } from "../api/storebook";
 import {
   Alert, Button, ButtonLink, Card, ConfirmDialog, Disclosure, ErrorState,
-  Field, InfoList, InfoRow, Input, Loading, MoneyInput, PageShell,
+  Field, InfoList, InfoRow, Input, MoneyInput, PageShell, PageSkeleton,
   PeriodStepper, Pill, Textarea, useToast,
 } from "../components/ui";
 import {
@@ -19,7 +19,6 @@ import {
   type ColumnTone,
 } from "../components/DayBookChrome";
 import { canDo } from "../lib/access";
-import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
@@ -106,9 +105,14 @@ export default function StoreBookDay() {
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [pulling, setPulling] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
+  // The page's own pull of the register's numbers failed: said in the
+  // register strip, never as a toast (nobody pressed anything).
+  const [pullFailed, setPullFailed] = useState(false);
   const [confirmLock, setConfirmLock] = useState(false);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
+  // The last save failed: the toolbar says "Not saved" instead of
+  // "Saved", and the boxes it held go again with the next save.
+  const [saveFailed, setSaveFailed] = useState(false);
   // Taxable / Non tax as the departments add up: shown on a button,
   // never put in the boxes (owner, 2026-12-15).
   const [showDeptSums, setShowDeptSums] = useState(false);
@@ -118,6 +122,9 @@ export default function StoreBookDay() {
   // box, the register's numbers, a restore) fills every box EXCEPT
   // these, so it never wipes what is being typed.
   const dirty = useRef(new Map<string, number>());
+  // Boxes whose save failed and that are still unsaved: sent again
+  // with the next save, whichever box that is for.
+  const failed = useRef(new Set<string>());
   const hydratedFor = useRef<string | null>(null);
 
   function touch(key: string) {
@@ -131,6 +138,7 @@ export default function StoreBookDay() {
     if (fresh) {
       hydratedFor.current = sheet;
       dirty.current.clear();
+      failed.current.clear();
     }
     const typing = dirty.current;
     // Hydrate the edit buffer from the fetched day, keeping the boxes
@@ -152,7 +160,8 @@ export default function StoreBookDay() {
     if (!typing.has(NOTES_KEY)) setNotes(data.notes || "");
     if (fresh) {
       setSavedAt(null);
-      setServerError(null);
+      setSaveFailed(false);
+      setPullFailed(false);
     }
   }, [data]);
 
@@ -204,41 +213,52 @@ export default function StoreBookDay() {
     void qc.invalidateQueries({ queryKey: ["storebook", "month"] });
   }
 
-  /** Save the boxes in `keys` if any of them was typed in. */
-  async function save(
-    keys: string[], body: Parameters<typeof updateStoreBookDay>[1],
-  ) {
+  /** What the boxes in `keys` hold now, as the PATCH body. */
+  function bodyFor(keys: string[]): Parameters<typeof updateStoreBookDay>[1] {
+    const body: Parameters<typeof updateStoreBookDay>[1] = {};
+    const values: Record<string, number> = {};
+    const c: Record<string, number> = {};
+    for (const k of keys) {
+      if (k === NOTES_KEY) body.notes = notes;
+      else if (data && Object.hasOwn(data.counts, k)) c[k] = Number(counts[k] ?? 0) || 0;
+      else values[k] = dollarsToCents(money[k] ?? 0);
+    }
+    if (Object.keys(values).length) body.values = values;
+    if (Object.keys(c).length) body.counts = c;
+    return body;
+  }
+
+  /** Save the boxes in `keys` if any of them was typed in, with every
+   *  box whose earlier save failed and is still unsaved. */
+  async function save(keys: string[]) {
     if (readOnly) return;
-    const sent = keys
-      .filter((k) => dirty.current.has(k))
-      .map((k) => [k, dirty.current.get(k)] as const);
-    if (sent.length === 0) return;
-    setServerError(null);
+    if (!keys.some((k) => dirty.current.has(k))) return;
+    const all = [...new Set([
+      ...keys,
+      ...[...failed.current].filter((k) => dirty.current.has(k)),
+    ])];
+    const sent = all.map((k) => [k, dirty.current.get(k)] as const);
     try {
-      const next = await updateStoreBookDay(day, body);
+      const next = await updateStoreBookDay(day, bodyFor(all));
       // Typed in again while the save was on its way: still unsaved.
       for (const [k, stamp] of sent) {
+        failed.current.delete(k);
         if (dirty.current.get(k) === stamp) dirty.current.delete(k);
       }
       store(next);
+      setSaveFailed(false);
       setSavedAt(new Date());
     } catch (err) {
-      setServerError(apiErrorMessage(err, t("sbDay.saveFailed")));
+      for (const k of all) failed.current.add(k);
+      // Never "Saved" over a number the server does not have.
+      setSavedAt(null);
+      setSaveFailed(true);
+      toastApiError(err, t("sbDay.saveFailed"));
     }
   }
 
   function saveRow(f: StoreBookField) {
-    const keys = [f.key];
-    const body: Parameters<typeof updateStoreBookDay>[1] = {
-      values: { [f.key]: dollarsToCents(money[f.key] ?? 0) },
-    };
-    const c: Record<string, number> = {};
-    if (f.gallons_field) {
-      keys.push(f.gallons_field);
-      c[f.gallons_field] = Number(counts[f.gallons_field] ?? 0) || 0;
-    }
-    if (Object.keys(c).length) body.counts = c;
-    void save(keys, body);
+    void save(f.gallons_field ? [f.key, f.gallons_field] : [f.key]);
   }
 
   /** Take the register's day close onto the sheet. `quiet` is the
@@ -247,9 +267,14 @@ export default function StoreBookDay() {
     setPulling(true);
     try {
       store(await pullStoreBookRegister(day));
+      setPullFailed(false);
       if (!quiet) toast({ message: t("sbDay.reg.taken"), tone: "success" });
     } catch (err) {
-      if (!quiet) toastApiError(err, t("sbDay.reg.failed"));
+      // The page's own try says so in the strip, with no toast: a
+      // person who never pressed anything still learns the numbers
+      // are not there, and that Refresh tries again.
+      if (quiet) setPullFailed(true);
+      else toastApiError(err, t("sbDay.reg.failed"));
     } finally {
       setPulling(false);
     }
@@ -348,6 +373,8 @@ export default function StoreBookDay() {
               <Pill tone="warning" dot>
                 {t("daily.lockedAt", { at: formatDateTime(data?.locked_at) })}
               </Pill>
+            ) : saveFailed ? (
+              <Pill tone="warning" dot>{t("sbDay.notSaved")}</Pill>
             ) : savedAt ? (
               <Pill tone="accent">
                 {t("daily.savedAt", { time: formatTime(savedAt) })}
@@ -374,13 +401,16 @@ export default function StoreBookDay() {
           arrowKeys
           onPrev={() => goToDay(addDaysIso(day, -1))}
           onNext={() => goToDay(addDaysIso(day, 1))}
-          onCalendar={() => navigate("/store-book")}
+          // Back to the month of the day on screen, not today's.
+          onCalendar={() => navigate(
+            `/store-book?year=${Number(day.slice(0, 4))}&month=${Number(day.slice(5, 7))}`,
+          )}
         >
           <DayStepLabel>{formatDayLabel(day)}</DayStepLabel>
         </PeriodStepper>
       </DayToolbar>
 
-      {isLoading && <Loading />}
+      {isLoading && <PageSkeleton header={false} />}
       {!isLoading && (isError || !data) && (
         <ErrorState
           message={t("sbDay.loadFailed")}
@@ -397,7 +427,6 @@ export default function StoreBookDay() {
                 : t("sbDay.lockedAskAdmin")}
             </Alert>
           )}
-          {serverError && <Alert tone="error">{serverError}</Alert>}
 
           {register && (
             <RegisterStrip
@@ -406,6 +435,7 @@ export default function StoreBookDay() {
               locked={locked}
               canEdit={canEdit}
               busy={pulling}
+              pullFailed={pullFailed}
               onRefresh={() => { void onRefreshRegister(); }}
             />
           )}
@@ -511,7 +541,7 @@ export default function StoreBookDay() {
                   touch(NOTES_KEY);
                   setNotes(e.target.value);
                 }}
-                onBlur={() => { void save([NOTES_KEY], { notes }); }}
+                onBlur={() => { void save([NOTES_KEY]); }}
               />
             </Field>
           </Card>
@@ -729,13 +759,15 @@ function ChevronRewardsRow({ cents }: { cents: number }) {
  *  covers, how many lines a person changed, and anything it reported
  *  that the sheet could not place. */
 function RegisterStrip({
-  register, changed, locked, canEdit, busy, onRefresh,
+  register, changed, locked, canEdit, busy, pullFailed, onRefresh,
 }: {
   register: StoreBookRegisterDay;
   changed: number;
   locked: boolean;
   canEdit: boolean;
   busy: boolean;
+  /** The page's own pull as the day opened failed. */
+  pullFailed: boolean;
   onRefresh: () => void;
 }) {
   const t = useT();
@@ -787,6 +819,11 @@ function RegisterStrip({
         </Button>
       </div>
 
+      {pullFailed && register.pending && (
+        <p className={`${styles.registerNote} ${styles.registerWarn}`} role="status">
+          {t("sbDay.reg.pullFailed")}
+        </p>
+      )}
       {register.sales_check && (
         <SalesCheck check={register.sales_check} />
       )}
@@ -830,11 +867,19 @@ function RegisterStrip({
         <div className={styles.registerNote}>
           <span>{t("sbDay.reg.unplaced")}</span>
           <ItemList items={register.unplaced} name={itemName} />
-          {/* A department is put on a line there; a payment type is
-              not (yet), so the link shows only for a department. */}
+          {/* A department is put on a line on the Chart of accounts'
+              Departments tab, a payment type number on its Payment
+              types tab: each link opens the tab that places it. */}
           {register.unplaced.some((item) => item.kind === "department") && (
             <ButtonLink to="/account/chart-of-accounts" tone="secondary" size="sm">
               {navWord("Chart of accounts")}
+            </ButtonLink>
+          )}
+          {register.unplaced.some((item) => item.kind === "payment_type") && (
+            <ButtonLink
+              to="/account/chart-of-accounts?tab=payments" tone="secondary" size="sm"
+            >
+              {t("sbDay.reg.placePayments")}
             </ButtonLink>
           )}
         </div>

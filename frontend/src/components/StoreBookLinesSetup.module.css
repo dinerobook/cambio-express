@@ -1,7 +1,8 @@
 /* The Chart of accounts page's Lines tab and its line form
- * (StoreBookLineForm). Phone first: the columns are cards one under
- * the other and stand side by side as the window allows; the form's
- * fields stack, two to a row from 40rem. Tokens only. */
+ * (StoreBookLineForm). Each column of the daily book is a kit
+ * DataTable under its own heading, one under the other (a table needs
+ * the width; the kit turns its rows into cards on a phone); the
+ * form's fields stack, two to a row from 40rem. Tokens only. */
 
 .hint,
 .intro {
@@ -15,10 +16,16 @@
 }
 
 .columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
-  gap: 1rem;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
 }
 
 .columnHead {
@@ -26,8 +33,6 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.85rem 1rem;
-  border-bottom: 1px solid var(--db-border);
 }
 
 .columnTitle {
@@ -44,37 +49,16 @@
   white-space: nowrap;
 }
 
-/* A column with no line yet (Deposit & balance has no built-in one). */
-.empty {
-  margin: 0;
-  padding: 0.75rem 1rem;
-  font-size: 0.85rem;
+/* A hidden line: dimmed AND marked with an "Off" pill (never by
+   colour alone). */
+.hiddenRow .name {
   color: var(--db-text-muted);
 }
 
-.rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.55rem 1rem;
-  border-top: 1px solid var(--db-border-subtle);
-  min-height: 2.75rem;
-}
-
-.row:first-child {
-  border-top: 0;
-}
-
-/* A hidden line: dimmed AND marked with a "Hidden" pill (never by
-   colour alone). */
-.row[data-hidden] .name {
+/* Where Delete would be on a line something uses: why it is not. */
+.inUse {
+  flex-basis: 100%;
+  font-size: 0.8rem;
   color: var(--db-text-muted);
 }
 
@@ -98,13 +82,6 @@
 
 .tags:empty {
   display: none;
-}
-
-.controls {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex: none;
 }
 
 /* A line's code: what a formula names it by. */

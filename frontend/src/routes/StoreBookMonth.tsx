@@ -2,10 +2,10 @@ import { useSearchParams } from "react-router-dom";
 
 import { useStoreBookMonth } from "../api/storebook";
 import {
-  Card, ErrorState, KpiCard, KpiGrid, Loading,
-  MonthCalendar, PageHeader, PageShell, PeriodStepper, Select,
+  Card, ErrorState, KpiCard, KpiGrid,
+  MonthCalendar, PageHeader, PageShell, PageSkeleton, PeriodStepper, Select,
 } from "../components/ui";
-import { fmtMoney2 } from "../lib/formatters";
+import { fmtMoney2, fmtQuantity } from "../lib/formatters";
 import {
   formatMonthYear, monthName, shiftMonth, storeNow, todayIso,
 } from "../lib/datetime";
@@ -21,6 +21,9 @@ import styles from "./StoreBookMonth.module.css";
 // register day close both exist gets a separate ✓ / ✗ beside its
 // number (owner, 2026-12-16, S4): do the day's transactions add up to
 // the register's sales? The over / short pill stays as it is.
+//
+// A day's over / short is the one its day page shows: the sheet's own
+// plus the Lottery day sheet's (`lottery_over_short_cents`, owner 8j).
 
 export default function StoreBookMonth() {
   const t = useT();
@@ -100,7 +103,8 @@ export default function StoreBookMonth() {
           />
           <KpiCard
             label={t("sbMonth.totalGallons")}
-            value={data.total_fuel_gallons.toLocaleString()}
+            // Gallons keep their thousandths (fmtNumber would round).
+            value={fmtQuantity(data.total_fuel_gallons)}
           />
           <KpiCard
             label={t("sbMonth.totalFuel")}
@@ -109,7 +113,7 @@ export default function StoreBookMonth() {
         </KpiGrid>
       )}
 
-      {isLoading && <Loading />}
+      {isLoading && <PageSkeleton header={false} />}
       {isError && (
         <ErrorState
           message={t("sbMonth.loadFailed")}
@@ -139,7 +143,8 @@ export default function StoreBookMonth() {
                 hasData: true,
                 locked: row.is_locked,
                 primary: fmtMoney2(row.sales_cents / 100),
-                variance: row.over_short_cents / 100,
+                variance: (row.over_short_cents
+                  + (row.lottery_over_short_cents ?? 0)) / 100,
                 varianceTitle: t("sbMonth.overShortTitle"),
                 check,
               };

@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import StoreBookDay from "./StoreBookDay";
@@ -42,6 +42,11 @@ const EDITOR = {
   permissions: ["day_close.read", "day_close.create", "day_close.update"],
 };
 
+function LocationProbe() {
+  const at = useLocation();
+  return <p data-testid="loc">{at.pathname + at.search}</p>;
+}
+
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -49,6 +54,7 @@ function renderPage() {
       <ToastProvider>
         <MemoryRouter initialEntries={[`/store-book/day?date=${DAY}`]}>
           <StoreBookDay />
+          <LocationProbe />
         </MemoryRouter>
       </ToastProvider>
     </QueryClientProvider>,
@@ -151,6 +157,15 @@ describe("Store daily book day stepper position", () => {
     renderPage();
     expectCentred();
     expect(screen.queryByRole("button", { name: "Lock day" })).not.toBeInTheDocument();
+    // The page's grey outline (UI-STANDARDS §2), not a lone spinner.
+    expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("goes back to the month of the day on screen, not today's", async () => {
+    useStoreBookDay.mockReturnValue(OPEN);
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Back to calendar" }));
+    expect(screen.getByTestId("loc")).toHaveTextContent("/store-book?year=2026&month=8");
   });
 
   it("reads in Spanish: shipped sheet words translate, a renamed one shows as sent", () => {

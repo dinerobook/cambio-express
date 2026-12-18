@@ -99,6 +99,21 @@ describe("<DataTable>", () => {
     expect(onRowClick).toHaveBeenCalledTimes(3);
   });
 
+  it("opens only the rows rowOpens allows; the rest are plain", async () => {
+    const onRowClick = vi.fn();
+    render(
+      <DataTable {...base} rows={rows} onRowClick={onRowClick}
+        rowOpens={(r) => r.name === "Juan"} rowLabel={(r) => `Open ${r.name}`} />,
+    );
+    expect(screen.getByText("Maria").closest("tr")).not.toHaveAttribute("role");
+    expect(screen.queryByRole("button", { name: "Open Maria" })).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByText("Maria"));
+    expect(onRowClick).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Open Juan" }));
+    expect(onRowClick).toHaveBeenCalledWith(rows[1]);
+  });
+
   it("does not open the row when a key is pressed inside a control in it", async () => {
     const onRowClick = vi.fn();
     render(

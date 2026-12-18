@@ -27,20 +27,46 @@ class DayLockedError(StoreBookError):
     """The day is locked and the caller tried to write to it."""
 
 
-def get_or_create_entry(
+def find_entry(
     db: Session, store_id: int, day: date,
-) -> StoreDailyEntry:
-    """The sheet for one day, created empty on first touch.
-
-    Opening a day is not a mutation the operator has to think
-    about — the row appears the moment anyone looks at it, exactly
-    like the MSB book.
-    """
-    entry = (
+) -> StoreDailyEntry | None:
+    """The stored sheet for one day, or None. Reads only."""
+    return (
         db.query(StoreDailyEntry)
         .filter_by(store_id=store_id, entry_date=day)
         .first()
     )
+
+
+def entry_for_reading(
+    db: Session, store_id: int, day: date,
+) -> StoreDailyEntry:
+    """The sheet for one day to SHOW: the stored row, or an empty one
+    built in memory and never added to the session.
+
+    Looking at a day saves nothing (invariant 17: no GET changes
+    state). Before 2026-12-17 the day's GET created the row, so every
+    future day somebody stepped through showed on the month calendar
+    as a $0.00 day. The row is made by the first write (a typed box,
+    the register's figures, a lock, a restore: ``get_or_create_entry``).
+    """
+    entry = find_entry(db, store_id, day)
+    if entry is None:
+        # Transient on purpose: the money columns read as None, which
+        # every reader takes as 0, and its lists are empty.
+        entry = StoreDailyEntry(store_id=store_id, entry_date=day)
+    return entry
+
+
+def get_or_create_entry(
+    db: Session, store_id: int, day: date,
+) -> StoreDailyEntry:
+    """The sheet for one day, created empty on its first write.
+
+    Only a write calls this (PATCH, lock, restore, the register's
+    figures); a read uses ``entry_for_reading``, which saves nothing.
+    """
+    entry = find_entry(db, store_id, day)
     if entry is None:
         entry = StoreDailyEntry(store_id=store_id, entry_date=day)
         db.add(entry)
@@ -407,6 +433,7 @@ __all__ = [
     "COUNT_FIELDS",
     "DayLockedError", "StoreBookError", "apply_import",
     "assert_day_writable", "column_totals", "get_cents",
+    "entry_for_reading", "find_entry",
     "get_or_create_entry", "is_day_locked", "is_locked", "is_money_key",
     "set_cents", "store_line_ids", "worked_line_ids",
     "month_summary", "originals_for", "over_short_cents",
