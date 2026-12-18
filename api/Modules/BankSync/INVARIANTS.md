@@ -331,15 +331,43 @@ in ONE order over the whole store:
 
 1. **A person's answer stands** — a tagged, matched, accepted or
    dismissed row is never touched (each step already skips them).
+1b. **Transfers between the store's own accounts** (`transfers.py`,
+   see "Transfers" below) pair before anything else can take a side.
 2. **ACH pulls** (`ach_auto.run_store`, when `ach_auto_reconcile` is on
    and a schedule exists) before any rule, so a store rule's auto post
    can never book a money transfer pull onto the daily book. A debit a
    store or built-in rule would tag is **never taken on amount alone**
-   (`run_store(ruled=...)`): rent of the same amount stays rent.
+   (`run_store(ruled=...)`): rent of the same amount stays rent, and a
+   row with the bank's transfer words is never an ACH pull.
 3. **Bank rules** on untagged rows; only rows this sync inserted
    (`fresh_ids`) may auto post, as before.
 4. **ACH again** when a rule put an `mt_ach_*` tag on a row.
 5. **Daily book match** (`reconcile_store`, when `bank_matching` is on).
+
+### Transfers between the store's own accounts (owner, 2026-12-16)
+
+Money moved from one of the store's accounts to another is neither
+income nor expense, and never the daily book. The bank's
+`transfer_words` (`msb_banks.py`; Nizari: "PC CU TRANSFER", so a store
+with no bank picked has them too, "another bank" none) start both
+lines, which land the same day. `transfers.pair_store` pairs an
+untagged row with the words, out of one account, with an untagged row
+with the words, into a DIFFERENT account of the same store, same
+amount, same bank day: both get `internal_transfer` (a non-posting
+tag, off the P&L) and `transfer_pair_id` = the other row's id. Answer
+`transfer`, with `transfer_account` (the other side's label).
+
+- **No other side** = the money left the business (owner): the row
+  stays in Needs you with reason `transfer_alone` and the person tags
+  it like any row, so it counts on the P&L. A later sync still pairs
+  it while it is untagged.
+- **A person re-tags or clears either side**: `transfers.release`
+  clears the other side's `internal_transfer` tag (back to Needs you)
+  and sets both `transfer_pair_id` = 0, so no sync pairs them again.
+  NULL = never paired.
+- Owner put money in / took money out is never picked by the engine,
+  only by a person (owner, Q15). Pairing between two of the owner's
+  stores: later (owner, Q13).
 
 The sync no longer runs rules row by row; it
 collects the fresh ids, migrates the legacy `bank_charge` tags, then

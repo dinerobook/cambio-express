@@ -175,6 +175,7 @@ def _txn_row(
         dismissed_at=r.dismissed_at.isoformat() if r.dismissed_at else "",
         answer=ans.kind if ans is not None else "",
         review_reason=ans.reason if ans is not None else "",
+        transfer_account=ans.other_account if ans is not None else "",
         ach_pull=RowAchPull(
             schedule_id=pull.schedule_id, company=pull.company, stream=pull.stream,
             scheduled_on=pull.scheduled_on, state=pull.state,

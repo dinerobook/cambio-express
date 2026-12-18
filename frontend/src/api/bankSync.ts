@@ -49,6 +49,8 @@ export interface BankTransactionRow {
   answer?: string;
   review_reason?: string;
   ach_pull?: components["schemas"]["RowAchPull"] | null;
+  /** answer "transfer": the account on the other side of the pair. */
+  transfer_account?: string;
 }
 
 /** `added` = the bank feed put it on the daily book; `matched` =

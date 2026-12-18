@@ -15,6 +15,11 @@ sync, "Match now" and "Check now" all call ``run`` and it goes:
 1. **A person's answer stands.** Nothing below touches a row a person
    tagged, matched, accepted or dismissed (each step already skips
    them; this order keeps it so).
+1b. **Transfers between the store's own accounts** (``transfers.py``,
+   owner 2026-12-16): two untagged rows with the bank's transfer words,
+   out of one account and into another, same amount, same day, pair up
+   as ``internal_transfer`` before anything else can take either one.
+   A transfer row is never an ACH pull on amount alone.
 2. **ACH pulls** (``ach_auto_reconcile`` on, schedules set): a money
    transfer company's pull takes its bank debit before any rule can
    tag or book it. A debit a rule would tag is never taken on amount
@@ -48,6 +53,7 @@ ON_BOOKS = "on_books"      # booked or matched to a daily book entry
 ACH = "ach"                # a money transfer company's ACH pull
 PL_LINE = "pl_line"        # a Monthly P&L line (or bank charges)
 TAG = "tag"                # another tag that books nothing
+TRANSFER = "transfer"      # paired with its other side in another account
 DISMISSED = "dismissed"    # an admin said it was already handled
 VOID = "void"              # the bank voided it
 TO_REVIEW = "to_review"    # still needs a person
@@ -57,6 +63,7 @@ REASON_ACH_OFF = "ach_amount_off"   # an ACH pull found it, amount differs
 REASON_ENTRIES_FIT = "entries_fit"  # daily book entries could be it
 REASON_NOT_ON_BOOKS = "not_on_books"  # tagged for the daily book, no entry
 REASON_NO_RULE = "no_rule"          # nothing recognised it
+REASON_TRANSFER_ALONE = "transfer_alone"  # transfer words, no other side
 
 
 def enabled(db: Session, store_id: int) -> bool:
@@ -70,6 +77,7 @@ class RunResult:
     ach_review: int = 0
     tagged: int = 0
     matched: int = 0
+    transfers: int = 0
 
 
 def _untagged(db: Session, store_id: int) -> list[Any]:
@@ -130,12 +138,22 @@ def run(
     from api.Modules.BankSync.Services import reconcile
     from api.Modules.BankSync.Services.applier import apply_rules_to_uncategorized_row
 
+    from api.Modules.BankSync.Services import transfers
+
     out = RunResult()
     fresh = {int(i) for i in fresh_ids}
     rules = _Rules(db, store_id)
+    out.transfers = transfers.pair_store(db, store_id)
+    words = transfers.transfer_words(rules.store)
+
+    def ruled(row: Any) -> bool:
+        # A transfer between accounts is never taken as an ACH pull on
+        # amount alone, like a row a rule would tag.
+        return transfers.has_transfer_words(row.description, words) or rules.would_tag(row)
+
     ach_on = _ach_on(db, store_id)
     if ach_on:
-        res = ach_auto.run_store(db, store_id, ruled=rules.would_tag)
+        res = ach_auto.run_store(db, store_id, ruled=ruled)
         out.ach_reconciled += res.reconciled
         out.ach_review += res.review
     ach_tagged = False
@@ -147,7 +165,7 @@ def run(
             ach_tagged = ach_tagged or str(row.category_slug or "").startswith("mt_ach_")
     db.flush()
     if ach_on and ach_tagged:
-        res = ach_auto.run_store(db, store_id, ruled=rules.would_tag)
+        res = ach_auto.run_store(db, store_id, ruled=ruled)
         out.ach_reconciled += res.reconciled
         out.ach_review += res.review
     if reconcile.matching_enabled(db, store_id):
@@ -175,6 +193,8 @@ class Answer:
     kind: str
     reason: str = ""
     ach: AchLink | None = None
+    # A paired transfer: the account on the other side.
+    other_account: str = ""
 
 
 def _pulls_for(db: Session, store_id: int, ids: Sequence[int]) -> dict[int, Any]:
@@ -217,7 +237,12 @@ def answers(
         ((s.company or "").lower(), str(s.stream)): int(s.id)
         for s in db.query(ACHSchedule).filter(ACHSchedule.store_id == store_id)
     } if pulls else {}
+    from api.Modules.BankSync.Services import transfers
+    from api.Modules.Tenancy.Models import Store
+
     review = set(reconcile._review_slugs())
+    words = transfers.transfer_words(db.get(Store, store_id))
+    others = transfers.account_labels(db, store_id, list(txns))
     out: dict[int, Answer] = {}
     for t in txns:
         tid = int(t.id)
@@ -246,6 +271,8 @@ def answers(
             out[tid] = Answer(TO_REVIEW, REASON_ACH_OFF, ach=link)
         elif slug.startswith("mt_ach_"):
             out[tid] = Answer(ACH)
+        elif slug == transfers.TRANSFER_SLUG and int(t.transfer_pair_id or 0) > 0:
+            out[tid] = Answer(TRANSFER, other_account=others.get(tid, ""))
         elif slug and _is_pl(db, store_id, slug):
             out[tid] = Answer(PL_LINE)
         elif slug and slug not in review:
@@ -254,6 +281,9 @@ def answers(
             out[tid] = Answer(TO_REVIEW, REASON_ENTRIES_FIT)
         elif slug:
             out[tid] = Answer(TO_REVIEW, REASON_NOT_ON_BOOKS)
+        elif transfers.has_transfer_words(t.description, words):
+            # The other account has nothing for it: it left the business.
+            out[tid] = Answer(TO_REVIEW, REASON_TRANSFER_ALONE)
         else:
             out[tid] = Answer(TO_REVIEW, REASON_NO_RULE)
     return out

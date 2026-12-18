@@ -48,6 +48,11 @@ export function AnswerCell({ row }: { row: BankTransactionRow }) {
           {t("reconcile.achPull", { company: pull.company, day: formatDate(pull.scheduled_on) })}
         </span>
       )}
+      {row.answer === "transfer" && row.transfer_account && (
+        <span className="ds-muted">
+          {t("reconcile.transferWith", { account: row.transfer_account })}
+        </span>
+      )}
       {reason && <span className="ds-muted">{reason}</span>}
     </div>
   );
@@ -101,7 +106,8 @@ export function NextStep({
           )}
         </div>
       )}
-      {(row.review_reason === "no_rule" || !row.review_reason) && category}
+      {(row.review_reason === "no_rule" || row.review_reason === "transfer_alone"
+        || !row.review_reason) && category}
       {picking && <MatchReviewModal row={row} onClose={() => setPicking(false)} />}
     </div>
   );

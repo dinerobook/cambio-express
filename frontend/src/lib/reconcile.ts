@@ -11,6 +11,7 @@ export const ANSWER: Record<string, { label: MessageKey; tone: PillTone }> = {
   ach: { label: "reconcile.answerAch", tone: "accent" },
   pl_line: { label: "reconcile.answerPl", tone: "info" },
   tag: { label: "reconcile.answerTag", tone: "neutral" },
+  transfer: { label: "reconcile.answerTransfer", tone: "info" },
   dismissed: { label: "reconcile.answerDismissed", tone: "neutral" },
   void: { label: "reconcile.answerVoid", tone: "neutral" },
   to_review: { label: "reconcile.answerToReview", tone: "warning" },
@@ -20,6 +21,7 @@ export const REASON: Record<string, MessageKey> = {
   entries_fit: "reconcile.reasonEntriesFit",
   not_on_books: "reconcile.reasonNotOnBooks",
   no_rule: "reconcile.reasonNoRule",
+  transfer_alone: "reconcile.reasonTransferAlone",
 };
 
 /** The row's reason in plain words, "" when it needs nobody. */

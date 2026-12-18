@@ -121,6 +121,12 @@ class BankTransaction(Base):
     # row written before the feature. Restore clears both.
     dismissed_at             = Column(DateTime, nullable=True)
     dismissed_by             = Column(Integer, nullable=True)
+    # A transfer between two of the store's own accounts (owner,
+    # 2026-12-16): the bank row on the other side, both tagged
+    # ``internal_transfer`` (BankSync `transfers.py`). NULL = never
+    # paired; 0 = a person said "not a pair", so the sync leaves it.
+    # No foreign key: deleting a row never fails on its twin.
+    transfer_pair_id         = Column(Integer, nullable=True)
     created_at               = Column(DateTime, default=utc_now)
     __table_args__ = (
         Index("ix_bank_transaction_store_posted",

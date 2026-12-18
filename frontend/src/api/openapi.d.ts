@@ -9825,6 +9825,11 @@ export interface components {
              * @default 0
              */
             suggestion_count: number;
+            /**
+             * Transfer Account
+             * @default
+             */
+            transfer_account: string;
         };
         /** BankTxnBreakdownResponse */
         BankTxnBreakdownResponse: {
