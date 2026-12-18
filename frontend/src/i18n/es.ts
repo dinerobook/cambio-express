@@ -3864,6 +3864,7 @@ export const es: Record<MessageKey, string> = {
   "pb.useCase": "Usar la caja",
   "pb.retail": "Precio de venta",
   "pb.margin": "Margen: {pct}%",
+  "pb.marginNeedsCost": "Agregue un costo por unidad para ver el margen.",
   "pb.marginGoal": "Margen deseado %",
   "pb.marginHint": "Fija el precio de venta a partir del costo unitario.",
   "pb.marginPlaceholder": "p. ej. 40",

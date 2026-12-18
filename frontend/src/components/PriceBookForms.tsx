@@ -193,8 +193,10 @@ function ItemForm({
     caseSizeNum > 0 && caseCost > 0
       ? Math.max(caseCost - caseDiscount, 0) / caseSizeNum
       : null;
+  // No cost, no margin: "100%" on an item with no cost read as pure
+  // profit (browser pass, 2026-12-17).
   const margin =
-    price > 0 ? ((price - cost) / price) * 100 : null;
+    price > 0 && cost > 0 ? ((price - cost) / price) * 100 : null;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -434,7 +436,7 @@ function ItemForm({
           hint={
             margin != null
               ? t("pb.margin", { pct: margin.toFixed(2) })
-              : undefined
+              : price > 0 ? t("pb.marginNeedsCost") : undefined
           }
           value={price} onChange={setPrice} required fullWidth
         />

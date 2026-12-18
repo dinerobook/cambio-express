@@ -335,6 +335,17 @@ describe("PriceBook", () => {
     }));
   });
 
+  it("shows a margin only when the item has a cost", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("button", { name: /^Edit / }));
+    // $1.99 against $0.85: 57.29%.
+    expect(screen.getByText("Margin: 57.29%")).toBeInTheDocument();
+    await user.clear(money("Unit cost"));
+    expect(screen.queryByText(/^Margin:/)).not.toBeInTheDocument();
+    expect(screen.getByText("Add a unit cost to see the margin.")).toBeInTheDocument();
+  });
+
   it("clearing the case cost sends 0, the server's clear", async () => {
     const user = userEvent.setup();
     renderPage();

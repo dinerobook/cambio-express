@@ -3860,6 +3860,7 @@ export const en = {
   "pb.useCase": "Use case",
   "pb.retail": "Retail price",
   "pb.margin": "Margin: {pct}%",
+  "pb.marginNeedsCost": "Add a unit cost to see the margin.",
   "pb.marginGoal": "Margin goal %",
   "pb.marginHint": "Sets the retail price from the unit cost.",
   "pb.marginPlaceholder": "e.g. 40",
