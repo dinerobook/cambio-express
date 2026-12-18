@@ -43,3 +43,26 @@ export function answerCsv(row: BankTransactionRow): string {
   return reason ? `${t(a.label)}: ${reason}` : t(a.label);
 }
 
+
+/** How an ACH pull that is off the daily book is answered (owner,
+ *  2026-12-16): up to the store's small difference, one click onto
+ *  "ACH differences"; bigger, by which way it is off. A company never
+ *  takes more than the money sent, so "more" has no P&L answer: the
+ *  daily book is missing a send. */
+export type AchOff = "small" | "less" | "more";
+
+export function achOff(row: BankTransactionRow, smallCents: number): AchOff | null {
+  const pull = row.ach_pull;
+  if (row.review_reason !== "ach_amount_off" || !pull) return null;
+  const diff = Math.abs(row.amount_cents) - pull.expected_cents;
+  if (diff === 0) return null;
+  if (smallCents > 0 && Math.abs(diff) <= smallCents) return "small";
+  return diff < 0 ? "less" : "more";
+}
+
+/** The pull's difference in dollars, always positive. */
+export function achOffAmount(row: BankTransactionRow): number {
+  const pull = row.ach_pull;
+  if (!pull) return 0;
+  return Math.abs(Math.abs(row.amount_cents) - pull.expected_cents) / 100;
+}

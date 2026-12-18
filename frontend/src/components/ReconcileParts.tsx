@@ -1,23 +1,30 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import {
   useReconcileExpected,
   type BankTransactionRow,
   type ExpectedRow,
 } from "../api/bankSync";
+import type { BankCategoryGroup } from "../api/bankSync";
 import {
-  ACH_STATUS_TONES, achStatusLabel, useAchPull, type AchPullRow, type AchStatus,
+  ACH_STATUS_TONES, acceptAchPull, achStatusLabel, unmatchAchPull, useAchPull,
+  type AchPullRow, type AchStatus,
 } from "../api/batches";
 import { AchPullModal } from "./AchAutoReconcile";
-import { AppLink, Button, DataTable, Pill, type DataColumn } from "./ui";
-import { BooksCell } from "../routes/BankMatching";
+import { BankCategoryCell } from "./BankCategoryCell";
+import {
+  AppLink, Button, ConfirmDialog, DataTable, Pill, useToast, type DataColumn,
+} from "./ui";
+import { BooksCell, MatchReviewModal } from "../routes/BankMatching";
+import { apiErrorMessage } from "../lib/api";
 import { hasPermission } from "../lib/permissions";
 import { fmtMoney2 } from "../lib/formatters";
-import { csvDate, formatDate } from "../lib/datetime";
+import { csvDate, formatDate, formatDayLabel } from "../lib/datetime";
 import { csvMoney } from "../lib/csv";
 import { t, useT } from "../i18n";
 import styles from "./ReconcileParts.module.css";
-import { ANSWER, reasonText } from "../lib/reconcile";
+import { ANSWER, achOff, achOffAmount, reasonText } from "../lib/reconcile";
 
 // The Reconcile page's own parts (one place to reconcile, owner
 // 2026-12-16; BankSync INVARIANTS "One engine"). The server gives each
@@ -42,6 +49,144 @@ export function AnswerCell({ row }: { row: BankTransactionRow }) {
         </span>
       )}
       {reason && <span className="ds-muted">{reason}</span>}
+    </div>
+  );
+}
+
+/** Needs you → "What to do": the row's question in plain words and
+ *  the one or two answers that settle it (owner, 2026-12-16). The
+ *  answers are the ones the page already had, brought to the row:
+ *  the ACH pull's Accept / Unmatch, the daily book match picker, the
+ *  category picker with its "Make a rule" (= always do this). */
+export function NextStep({
+  row, groups, labels, bookable, smallCents, onChanged, onMakeRule,
+}: {
+  row: BankTransactionRow;
+  groups: BankCategoryGroup[] | undefined;
+  labels: Map<string, string>;
+  bookable: Set<string>;
+  /** The store's small ACH difference, in cents. */
+  smallCents: number;
+  onChanged: () => void;
+  onMakeRule: () => void;
+}) {
+  useT();
+  const [picking, setPicking] = useState(false);
+  const reason = reasonText(row);
+  const canEdit = hasPermission("bank_sync", "update");
+  const category = (
+    <BankCategoryCell
+      row={row} groups={groups} labels={labels} bookable={bookable}
+      onChanged={onChanged} onMakeRule={onMakeRule}
+    />
+  );
+  return (
+    <div className={styles.step}>
+      {reason && <span className={styles.question}>{reason}</span>}
+      {row.review_reason === "ach_amount_off" && (
+        <AchAnswers row={row} smallCents={smallCents} />
+      )}
+      {row.review_reason === "entries_fit" && canEdit && (
+        <div className={styles.actions}>
+          <Button size="sm" onClick={() => setPicking(true)}>{t("reconcile.pickEntry")}</Button>
+        </div>
+      )}
+      {row.review_reason === "not_on_books" && (
+        <div className={styles.actions}>
+          {category}
+          {canEdit && (
+            <Button size="sm" tone="ghost" onClick={() => setPicking(true)}>
+              {t("reconcile.findEntry")}
+            </Button>
+          )}
+        </div>
+      )}
+      {(row.review_reason === "no_rule" || !row.review_reason) && category}
+      {picking && <MatchReviewModal row={row} onClose={() => setPicking(false)} />}
+    </div>
+  );
+}
+
+/** The answers to an ACH pull that is off the daily book: small →
+ *  one click onto "ACH differences"; the bank took less → a company
+ *  credit or bonus, or the daily book is missing something; it took
+ *  more → the daily book is missing a send. Always: not this pull.
+ *  Never answered by itself; every answer can be undone. */
+function AchAnswers({ row, smallCents }: { row: BankTransactionRow; smallCents: number }) {
+  useT();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const pull = row.ach_pull;
+  const off = achOff(row, smallCents);
+  if (!pull || pull.schedule_id == null || !off) return null;
+  const scheduleId = pull.schedule_id;
+  const amount = fmtMoney2(achOffAmount(row));
+  const refresh = () => Promise.all(["batches", "bank", "monthly"].map((k) =>
+    qc.invalidateQueries({ queryKey: [k] })));
+
+  async function run(fn: () => Promise<unknown>, done: string) {
+    setBusy(true); setErr(null);
+    try {
+      await fn();
+      toast({ message: done, tone: "success" });
+      setConfirm(false);
+      await refresh();
+    } catch (e) {
+      setErr(apiErrorMessage(e, t("reconcile.answerFailed")));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const accept = (plSlug: string) => run(() => acceptAchPull({
+    schedule_id: scheduleId, scheduled_on: pull.scheduled_on,
+    bank_transaction_id: row.id, pl_slug: plSlug,
+  }), t("reconcile.achAccepted"));
+  const days = (pull.days ?? []).map((d) => (
+    <AppLink key={d} to={`/daily/edit?date=${d}`} title={t("reconcile.openDay")}>
+      {formatDayLabel(d)}
+    </AppLink>
+  ));
+
+  return (
+    <div className={styles.actions}>
+      {off === "small" && (
+        <Button size="sm" perm="batches.update" busy={busy}
+          onClick={() => { void accept("ach_differences"); }}>
+          {t("reconcile.achSmall", { amount })}
+        </Button>
+      )}
+      {off === "less" && (
+        <Button size="sm" perm="batches.update" busy={busy}
+          onClick={() => { void accept("pl_mt_commission_in_bank"); }}>
+          {t("reconcile.achCredit", { amount })}
+        </Button>
+      )}
+      {off !== "small" && days.length > 0 && (
+        <span className={styles.dayLinks}>
+          {t(off === "less" ? "reconcile.achBookMissing" : "reconcile.achSendMissing")}{" "}
+          {days.flatMap((d, i) => (i ? [" · ", d] : [d]))}
+        </span>
+      )}
+      <Button size="sm" tone="ghost" perm="batches.update" disabled={busy}
+        onClick={() => { setErr(null); setConfirm(true); }}>
+        {t("reconcile.achNotThis")}
+      </Button>
+      {err && !confirm && <span className={styles.error} role="alert">{err}</span>}
+      <ConfirmDialog
+        open={confirm}
+        title={t("ach.unmatchTitle")}
+        message={t("ach.unmatchMessage")}
+        confirmLabel={t("reconcile.achNotThis")}
+        confirmTone="danger" busy={busy} error={err}
+        onConfirm={() => {
+          void run(() => unmatchAchPull({ schedule_id: scheduleId, scheduled_on: pull.scheduled_on }),
+            t("ach.unmatched"));
+        }}
+        onCancel={() => setConfirm(false)}
+      />
     </div>
   );
 }

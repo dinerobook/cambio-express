@@ -965,6 +965,11 @@
             },
             "title": "Schedules",
             "type": "array"
+          },
+          "small_difference": {
+            "default": 5.0,
+            "title": "Small Difference",
+            "type": "number"
           }
         },
         "required": [
@@ -17022,6 +17027,11 @@
         "additionalProperties": false,
         "description": "Everything the money services counter is set up with: the\ncompany roster (what each one handles, its money order charge),\nthe transfer form's countries, the federal remittance tax rate\nand the transfer receipt.",
         "properties": {
+          "ach_small_difference": {
+            "default": 5.0,
+            "title": "Ach Small Difference",
+            "type": "number"
+          },
           "bank_accounts": {
             "default": [],
             "items": {
@@ -17124,6 +17134,19 @@
         "additionalProperties": false,
         "description": "PUT body. Every field optional: a card sends only its own\nfields, so saving the Transfers card never touches the roster.\nNone = untouched. Deep validation is the store info service's\n(``update_store_info``), shared with the General tab.",
         "properties": {
+          "ach_small_difference": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ach Small Difference"
+          },
           "federal_tax_rate": {
             "anyOf": [
               {
@@ -17490,6 +17513,11 @@
           "accounting_charges": {
             "default": 0.0,
             "title": "Accounting Charges",
+            "type": "number"
+          },
+          "ach_differences": {
+            "default": 0.0,
+            "title": "Ach Differences",
             "type": "number"
           },
           "bank_charges_total": {
@@ -23026,6 +23054,15 @@
           "company": {
             "title": "Company",
             "type": "string"
+          },
+          "days": {
+            "default": [],
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Days",
+            "type": "array"
           },
           "expected_cents": {
             "title": "Expected Cents",

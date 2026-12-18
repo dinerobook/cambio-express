@@ -112,6 +112,14 @@ function renderPage(at = "/") {
   return out;
 }
 
+/** Pick an item from the page header's menu (Reconcile keeps the
+ *  rarer tools there, owner 2026-12-16). */
+async function fromMenu(name: string | RegExp) {
+  await userEvent.click(screen.getByRole("button", { name: /More actions|Más acciones/ }));
+  const menu = await screen.findByRole("menu");
+  await userEvent.click(within(menu).getByRole("menuitem", { name }));
+}
+
 /** The row itself (its tick box). */
 const mainRow = (text: string) => screen.getByText(text).closest("tr")!;
 
@@ -158,8 +166,8 @@ describe("Bank page, matching switched off", () => {
 });
 
 describe("Bank page, matching switched on", () => {
-  it("shows one pill per row and the store's counts", () => {
-    renderPage();
+  it("shows one pill per row", () => {
+    renderPage("/?tab=reconciled");
     expect(screen.getByRole("columnheader", { name: /What it is/ })).toBeInTheDocument();
     expect(within(rowOf("ATM DEPOSIT 11")).getByText("Matched")).toBeInTheDocument();
     expect(within(rowOf("ATM DEPOSIT 11")).getByRole("link", { name: /Cash drop/ }))
@@ -168,8 +176,6 @@ describe("Bank page, matching switched on", () => {
     expect(within(rowOf("ATM DEPOSIT 13")).getByText("Check match")).toBeInTheDocument();
     expect(within(rowOf("CHECK 14")).getByText("Not on books")).toBeInTheDocument();
     expect(within(rowOf("OLD 15")).getByText("Dismissed")).toBeInTheDocument();
-    expect(screen.getByText("2 to review")).toBeInTheDocument();
-    expect(screen.getByText(/1 matched/)).toBeInTheDocument();
   });
 
   it("offers ticks only on rows nothing is booked for", () => {
@@ -181,10 +187,10 @@ describe("Bank page, matching switched on", () => {
     }
   });
 
-  it("Match now reports what it matched", async () => {
+  it("Check again reports what it matched", async () => {
     runMatching.mockResolvedValue({ matched: 3 });
     renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "Match now" }));
+    await fromMenu("Check again");
     expect(await screen.findByText("3 transactions matched to the daily book.")).toBeInTheDocument();
   });
 });
@@ -284,7 +290,7 @@ describe("Unmatch, dismiss, restore", () => {
 
   it("dismisses everything to review before a date, after asking", async () => {
     renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "Dismiss before a date" }));
+    await fromMenu("Dismiss before a date");
     const pick = screen.getByRole("dialog", { name: "Dismiss transactions before a date" });
     const cont = within(pick).getByRole("button", { name: "Continue" });
     expect(cont).toBeDisabled();
@@ -349,10 +355,12 @@ describe("Money in the daily book twice", () => {
     usePossibleDoubles.mockReturnValue({ data: { rows: [DOUBLE] }, isLoading: false, isError: false });
   });
 
-  const card = () => screen.getByText("Possibly in the daily book twice").closest("section, div")!.parentElement!;
+  /** The header menu opens the list in a popup. */
+  const card = () => screen.getByRole("dialog", { name: "Possibly in the daily book twice" });
 
   it("removes the bank's copy only after the confirm", async () => {
     renderPage();
+    await fromMenu("Possibly in the daily book twice (1)");
     await userEvent.click(within(card()).getByRole("button", { name: "Keep typed entry" }));
     const ask = screen.getByRole("dialog", { name: "Remove the bank's copy?" });
     expect(keepTypedEntry).not.toHaveBeenCalled();
@@ -362,22 +370,26 @@ describe("Money in the daily book twice", () => {
 
   it("keeps both on Not the same", async () => {
     renderPage();
+    await fromMenu("Possibly in the daily book twice (1)");
     await userEvent.click(within(card()).getByRole("button", { name: "Not the same" }));
     expect(rejectMatch).toHaveBeenCalledWith(21, [80]);
     expect(keepTypedEntry).not.toHaveBeenCalled();
   });
 
-  it("needs daily_book.delete to remove a copy", () => {
+  it("needs daily_book.delete to remove a copy", async () => {
     withPermissions(["daily_book.delete"]);
     renderPage();
+    await fromMenu("Possibly in the daily book twice (1)");
     expect(screen.queryByRole("button", { name: "Keep typed entry" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Not the same" })).toBeInTheDocument();
   });
 
-  it("is hidden when there is nothing in twice", () => {
+  it("is not in the menu when there is nothing in twice", async () => {
     usePossibleDoubles.mockReturnValue(NO_DOUBLES);
     renderPage();
-    expect(screen.queryByText("Possibly in the daily book twice")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).queryByRole("menuitem", { name: /twice/ })).not.toBeInTheDocument();
   });
 });
 
@@ -399,16 +411,14 @@ describe("bankMatching helpers", () => {
 });
 
 describe("Bank matching in Spanish", () => {
-  it("pills, counts and row buttons read in Spanish", () => {
+  it("pills and row buttons read in Spanish", () => {
     setLanguage("es");
-    renderPage();
+    renderPage("/?tab=reconciled");
     expect(within(rowOf("ATM DEPOSIT 11")).getByText("Conciliado")).toBeInTheDocument();
     expect(within(rowOf("ATM DEPOSIT 12")).getByText("Agregado del banco")).toBeInTheDocument();
     expect(within(rowOf("ATM DEPOSIT 13")).getByText("Revisar coincidencia")).toBeInTheDocument();
     expect(within(rowOf("CHECK 14")).getByText("No está en el libro")).toBeInTheDocument();
     expect(within(rowOf("OLD 15")).getByRole("button", { name: "Restaurar" })).toBeInTheDocument();
-    expect(screen.getByText(/1 conciliados · 1 agregados del banco/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Conciliar ahora" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["match.", "books.", "bankTxn."])).toEqual([]);
   });
 

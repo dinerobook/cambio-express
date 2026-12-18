@@ -87,8 +87,10 @@ export const BELL_ITEMS: Record<BellKind, BellItemSpec> = {
     icon: "bank",
     title: (i) => counted(i.count, "bell.achOne", "bell.achMany"),
     detail: (i, c) => t("bell.achSince", { day: dayWords(i.day, c.storeDay) }),
-    // The ACH batches page opens on its Expected pulls list.
-    to: () => "/batches",
+    // A pull whose bank row needs a person is counted by the bank
+    // item (Needs you); what is left here has no bank row picked yet,
+    // so it opens Reconcile's Waiting for the bank tab.
+    to: () => "/bank-transactions?tab=expected",
   },
   "return_checks.pending": {
     icon: "check",

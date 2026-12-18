@@ -158,6 +158,10 @@ class Store(Base):
     msb_bank_account_id = Column(Integer, nullable=True)
     # The fee a new returned check starts with. NULL = none ($0).
     return_check_fee_default = Column(Float, nullable=True)
+    # Reconcile: an ACH pull off the daily book by up to this much is
+    # accepted in one click onto the P&L's "ACH differences" line.
+    # NULL = $5.00 (Batches `ach_auto.small_difference_cents`).
+    ach_small_difference_cents = Column(Integer, nullable=True)
     # Federal tax rate (decimal — 0.01 = 1%) applied to every transfer at
     # save time. The transfer form treats Federal Tax as read-only and the
     # server always recomputes from send_amount × this rate, so employees

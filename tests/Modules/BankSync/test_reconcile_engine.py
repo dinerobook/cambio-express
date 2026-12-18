@@ -439,7 +439,9 @@ def test_each_row_says_its_one_answer_and_why(client, sid, admin):
         sched_id = db.session.query(ACHSchedule.id).filter_by(store_id=sid).scalar()
     assert rows[off]["ach_pull"] == {
         "schedule_id": sched_id, "company": "Intermex", "stream": "transfers",
-        "scheduled_on": MON.isoformat(), "state": "review", "expected_cents": 159_000}
+        "scheduled_on": MON.isoformat(), "state": "review", "expected_cents": 159_000,
+        # The daily book days the pull is made of (Thu + Fri).
+        "days": ["2026-11-05", "2026-11-06"]}
     assert (rows[pl]["answer"], rows[pl]["review_reason"]) == ("pl_line", "")
     assert rows[tag]["answer"] == "tag"
     assert (rows[none]["answer"], rows[none]["review_reason"]) == ("to_review", "no_rule")

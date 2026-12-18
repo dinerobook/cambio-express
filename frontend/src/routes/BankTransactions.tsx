@@ -1,15 +1,17 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 
 import {
   categoryLabels,
   dailyBookSlugs,
   fetchBankTransactions,
+  runMatching,
   syncBankTransactions,
   useBankAccounts,
   useBankCategories,
   useBankTransactions,
-  type BankAccountRow,
+  usePossibleDoubles,
   type BankCategoryGroup,
   type BankTransactionFilters,
   type BankTransactionRow,
@@ -18,68 +20,58 @@ import { BankCategoryCell } from "../components/BankCategoryCell";
 import { BankCategoryOptions } from "../components/BankCategoryOptions";
 import { BankRuleFromRow } from "../components/BankRuleFromRow";
 import {
-  Button, ButtonLink,
-  Card, Checkbox, DataTable, DateInput, Empty, Field, Input, KpiCard, KpiGrid,
-  monoStyle, PageHeader, PageShell, Select, TabsBar, TabsButton, useToast,
+  Card, Checkbox, DataTable, DateInput, Disclosure, Empty, Field, Input, Modal,
+  monoStyle, PageHeader, PageShell, RowActions, Select, TabsBar, TabsButton, useToast,
   type DataColumn, type DataTableProps,
 } from "../components/ui";
+import { useAchSetup } from "../api/batches";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { hasPermission } from "../lib/permissions";
 import { getCurrentIdentity } from "../lib/auth";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
-import {
-  csvDate, formatDate, formatDateTime,
-} from "../lib/datetime";
+import { csvDate, formatDate } from "../lib/datetime";
 import { csvMoney } from "../lib/csv";
 import styles from "./BankTransactions.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { AnswerCell, ExpectedTable, RowPanel } from "../components/ReconcileParts";
-import { answerCsv } from "../lib/reconcile";
-import { BooksSummary, PossibleDoublesCard } from "./BankMatching";
+import { AnswerCell, ExpectedTable, NextStep, RowPanel } from "../components/ReconcileParts";
+import { answerCsv, reasonText } from "../lib/reconcile";
+import { DismissBeforeDialog, DismissTicked, PossibleDoublesCard } from "./BankMatching";
 import { canDismissRow } from "../lib/bankMatching";
-import { t as translate, tn, useT } from "../i18n";
+import { tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
-// Bank transactions at /app/bank-transactions. Three tabs split the
-// list: To reconcile (the default — rows still needing a person, the
-// same rule as the bell, `reconcile.to_reconcile_clauses`),
-// Reconciled (the rest: tagged by a rule or by hand, matched, added
-// to the daily book, dismissed) and All. A row changed in one tab
-// moves to the other on the next load; clearing a category or
-// unmatching brings it back. Filters: account, category, sign, dates,
-// free-text search. Each row's category
-// cell is editable inline — pick a category and the SPA POSTs
-// /bank/transactions/{id}/categorize. A daily-book category books
-// the row on that day's book (the day's total moves at once) and
-// the cell links to it; a locked day comes back as a 409 the row
-// turns into "book on another day" instead of failing silently.
-// "Make a rule" opens the shared rule form prefilled from the row.
+// Reconcile at /app/bank-transactions (owner, 2026-12-16: "make it
+// simple for a new user"; BankSync INVARIANTS "One engine"). Every
+// bank row gets one answer from the server; the app answers most of
+// them, and a person sees only what it cannot:
 //
-// Which day it books on is the operator's call. The bank's posting
-// date is the default, not the truth — a check deposited Friday
-// afternoon posts Monday morning, and belongs on Friday's close-out
-// — so a booked row offers "Change day". The server remembers the
-// choice on the row, so re-tagging does not walk it back.
+//   * Needs you (the default, the bell's count): each row asks ONE
+//     question in plain words, with the one or two answers that settle
+//     it right on the row ("What to do", ReconcileParts `NextStep`):
+//     an ACH pull off the daily book, two entries that fit, money not
+//     on the books, money nothing recognised (pick a category; "Make
+//     a rule" = always do this);
+//   * Done: everything answered, by the daily book match, an ACH pull,
+//     a rule or a person; a row opens to undo it;
+//   * Waiting for the bank: on the books, no bank row yet.
 //
-// With the store's bank matching switched on (BankMatching.tsx), a
-// "Daily book" column shows whether the money is already there
-// (matched / added from bank), needs a person (check match), or is
-// not on the books yet; admins can dismiss rows already handled.
+// Search and the account stay on top; the other filters sit under
+// "More filters". Sync leads the header; the rest (Check again,
+// possibly in the daily book twice, dismiss before a date, bank rules,
+// accounts) sits in its menu. The ACH batches page is history only:
+// pulls are answered here.
 
-/** The page's tabs, in order (Reconcile, one place for every store,
- *  owner 2026-12-16; BankSync INVARIANTS "One engine"). The URL keeps
- *  "" for the default tab so a plain link (the bell's) opens To
- *  review. Expected: on the books, not in the bank yet. */
+/** The page's tabs, in order. The URL keeps "" for the default tab so
+ *  a plain link (the bell's) opens Needs you; an old `?tab=all` link
+ *  lands there too. */
 const TABS = [
-  { slug: "", label: "reconcile.tabToReview", count: "to_reconcile_count" },
+  { slug: "", label: "reconcile.tabNeedsYou", count: "to_reconcile_count" },
   { slug: "reconciled", label: "reconcile.tabDone", count: "reconciled_count" },
-  { slug: "expected", label: "reconcile.tabExpected", count: "expected_count" },
-  { slug: "all", label: "bankTxn.tabAll", count: null },
+  { slug: "expected", label: "reconcile.tabWaiting", count: "expected_count" },
 ] as const;
 
 function tabFilter(slug: string): BankTransactionFilters["tab"] {
-  if (slug === "all") return "";
   return slug === "reconciled" ? "reconciled" : "to_reconcile";
 }
 
@@ -88,11 +80,14 @@ export default function BankTransactions() {
   const accounts = useBankAccounts();
   const categories = useBankCategories();
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const toast = useToast();
   const toastApiError = useApiErrorToast();
   const t = useT();
-  const [syncing, setSyncing] = useState(false);
+  const [busy, setBusy] = useState<"sync" | "check" | null>(null);
   const [ruleFor, setRuleFor] = useState<BankTransactionRow | null>(null);
+  const [doublesOpen, setDoublesOpen] = useState(false);
+  const [beforeOpen, setBeforeOpen] = useState(false);
 
   // Filters, page, sort in the URL; search as you type (300ms, two
   // characters) like every list — CLAUDE.md "Table search UX".
@@ -104,6 +99,7 @@ export default function BankTransactions() {
     defaultSort: { key: "posted", direction: "desc" },
   });
   const { params, setParam } = url;
+  const tab = TABS.some((x) => x.slug === params.tab) ? params.tab : "";
 
   const filters: BankTransactionFilters = {
     posted_from:        params.posted_from,
@@ -112,7 +108,7 @@ export default function BankTransactions() {
     category_slug:      params.category_slug,
     sign:               params.sign as "" | "credit" | "debit",
     q:                  params.q.length >= 2 ? params.q : "",
-    tab:                tabFilter(params.tab),
+    tab:                tabFilter(tab),
     sort:               url.sort?.key,
     dir:                url.sort?.direction,
     page:               url.page,
@@ -121,8 +117,16 @@ export default function BankTransactions() {
 
   const txns = useBankTransactions(filters);
   const matching = Boolean(txns.data?.matching_enabled);
-  const showExpected = params.tab === "expected";
+  const doubles = usePossibleDoubles(matching);
+  const doubleCount = doubles.data?.rows.length ?? 0;
+  const ach = useAchSetup(hasPermission("batches", "read"));
+  const smallCents = Math.round((ach.data?.small_difference ?? 0) * 100);
+  const showExpected = tab === "expected";
+  const needsYou = tab === "";
   const [ticked, setTicked] = useState<number[]>([]);
+  const moreFilters = [
+    params.category_slug, params.sign, params.posted_from, params.posted_to,
+  ].filter(Boolean).length;
 
   if (identity?.store_id == null) {
     return (
@@ -135,6 +139,35 @@ export default function BankTransactions() {
 
   const groups     = categories.data?.groups;
 
+  async function sync() {
+    setBusy("sync");
+    try {
+      const r = await syncBankTransactions();
+      toast({ message: tn("bankTxn.synced", r.new_rows, fmtNumber), tone: "success" });
+      void qc.invalidateQueries({ queryKey: ["bank"] });
+    } catch (err) {
+      toastApiError(err, t("bankTxn.syncFailed"));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function checkAgain() {
+    setBusy("check");
+    try {
+      const r = await runMatching();
+      toast({
+        message: r.matched ? tn("match.matchedToast", r.matched, fmtNumber) : t("match.nothingNew"),
+        tone: "success",
+      });
+      void qc.invalidateQueries({ queryKey: ["bank"] });
+    } catch (err) {
+      toastApiError(err, t("match.matchFailed"));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <PageShell>
 
@@ -142,56 +175,56 @@ export default function BankTransactions() {
 
       <PageHeader
         title={navWord("Reconcile")}
-        subtitle={
-          txns.data
-            ? t("bankTxn.subtitle", {
-              total: fmtNumber(txns.data.total),
-              uncategorized: fmtNumber(txns.data.uncategorized_count),
-            })
-            : "—"
-        }
+        subtitle={t("reconcile.subtitle")}
         actions={
-          <div className={styles.headerActions}>
-            <Button
-              tone="primary" size="sm"
-              busy={syncing}
-              disabled={syncing}
-              onClick={async () => {
-                setSyncing(true);
-                try {
-                  const r = await syncBankTransactions();
-                  toast({
-                    message: tn("bankTxn.synced", r.new_rows, fmtNumber),
-                    tone: "success",
-                  });
-                  void qc.invalidateQueries({ queryKey: ["bank"] });
-                } catch (err) {
-                  toastApiError(err, t("bankTxn.syncFailed"));
-                } finally {
-                  setSyncing(false);
-                }
-              }}
-            >
-              {syncing ? t("bankTxn.syncing") : t("bankTxn.sync")}
-            </Button>
-            <ButtonLink to="/bank/rules" tone="secondary" size="sm">
-              {t("bankTxn.rules")}
-            </ButtonLink>
-            <ButtonLink to="/bank" tone="secondary" size="sm">
-              {t("bankTxn.manageAccounts")}
-            </ButtonLink>
-          </div>
+          <RowActions
+            label={t("reconcile.more")}
+            actions={[
+              {
+                label: busy === "sync" ? t("bankTxn.syncing") : t("bankTxn.sync"),
+                tone: "primary", busy: busy === "sync", disabled: busy !== null,
+                onClick: () => { void sync(); },
+              },
+              {
+                label: t("reconcile.checkAgain"), perm: "bank_sync.update",
+                hidden: !matching, busy: busy === "check", disabled: busy !== null,
+                onClick: () => { void checkAgain(); },
+              },
+              {
+                label: t("reconcile.doubles", { count: fmtNumber(doubleCount) }),
+                hidden: doubleCount === 0,
+                onClick: () => setDoublesOpen(true),
+              },
+              {
+                label: t("match.dismissBefore"), perm: "bank_dismiss.update",
+                hidden: !matching,
+                onClick: () => setBeforeOpen(true),
+              },
+              { label: t("bankTxn.rules"), onClick: () => navigate("/bank/rules") },
+              { label: t("bankTxn.manageAccounts"), onClick: () => navigate("/bank") },
+            ]}
+          />
         }
       />
 
-      {accounts.data && accounts.data.rows.length > 0 && (
-        <BalanceCards accounts={accounts.data.rows} />
-      )}
-
-      {matching && <PossibleDoublesCard />}
-
       <Card>
-        {!showExpected && (
+        <TabsBar>
+          {TABS.map((x) => (
+            <TabsButton
+              key={x.slug}
+              active={tab === x.slug}
+              onClick={() => { setTicked([]); setParam("tab", x.slug); }}
+            >
+              {t(x.label, {
+                count: txns.data ? fmtNumber(txns.data[x.count] ?? 0) : "—",
+              })}
+            </TabsButton>
+          ))}
+        </TabsBar>
+
+        {showExpected ? <ExpectedTable /> : (
+        <>
+        <p className="ds-muted">{t(needsYou ? "reconcile.needsYouHelp" : "reconcile.doneHelp")}</p>
         <div className="ds-filter-bar">
           <Field label={t("bankTxn.search")}>
             <Input
@@ -212,71 +245,55 @@ export default function BankTransactions() {
               ))}
             </Select>
           </Field>
-          <Field label={t("bankTxn.category")}>
-            <Select
-              value={filters.category_slug ?? ""}
-              onChange={(e) => setParam("category_slug", e.target.value)}
-            >
-              <option value="">{t("bankTxn.anyCategory")}</option>
-              <BankCategoryOptions groups={groups} />
-            </Select>
-          </Field>
-          <Field label={t("bankTxn.sign")}>
-            <Select
-              value={filters.sign ?? ""}
-              onChange={(e) => setParam("sign", e.target.value as "credit" | "debit" | "")}
-            >
-              <option value="">{t("bankTxn.any")}</option>
-              <option value="credit">{t("bankTxn.credit")}</option>
-              <option value="debit">{t("bankTxn.debit")}</option>
-            </Select>
-          </Field>
-          <Field label={t("bankTxn.from")}>
-            <DateInput
-              value={filters.posted_from ?? ""}
-              onChange={(e) => setParam("posted_from", e.target.value)}
-            />
-          </Field>
-          <Field label={t("bankTxn.to")}>
-            <DateInput
-              value={filters.posted_to ?? ""}
-              onChange={(e) => setParam("posted_to", e.target.value)}
-            />
-          </Field>
+          <DismissTicked ticked={ticked} onClearTicked={() => setTicked([])} />
         </div>
-        )}
+        <Disclosure
+          defaultOpen={moreFilters > 0}
+          summary={moreFilters > 0
+            ? t("reconcile.moreFiltersOn", { count: fmtNumber(moreFilters) })
+            : t("reconcile.moreFilters")}
+        >
+          <div className="ds-filter-bar">
+            <Field label={t("bankTxn.category")}>
+              <Select
+                value={filters.category_slug ?? ""}
+                onChange={(e) => setParam("category_slug", e.target.value)}
+              >
+                <option value="">{t("bankTxn.anyCategory")}</option>
+                <BankCategoryOptions groups={groups} />
+              </Select>
+            </Field>
+            <Field label={t("bankTxn.sign")}>
+              <Select
+                value={filters.sign ?? ""}
+                onChange={(e) => setParam("sign", e.target.value as "credit" | "debit" | "")}
+              >
+                <option value="">{t("bankTxn.any")}</option>
+                <option value="credit">{t("bankTxn.credit")}</option>
+                <option value="debit">{t("bankTxn.debit")}</option>
+              </Select>
+            </Field>
+            <Field label={t("bankTxn.from")}>
+              <DateInput
+                value={filters.posted_from ?? ""}
+                onChange={(e) => setParam("posted_from", e.target.value)}
+              />
+            </Field>
+            <Field label={t("bankTxn.to")}>
+              <DateInput
+                value={filters.posted_to ?? ""}
+                onChange={(e) => setParam("posted_to", e.target.value)}
+              />
+            </Field>
+          </div>
+        </Disclosure>
 
-        <TabsBar>
-          {TABS.map((tab) => (
-            <TabsButton
-              key={tab.slug}
-              active={params.tab === tab.slug}
-              onClick={() => { setTicked([]); setParam("tab", tab.slug); }}
-            >
-              {tab.count
-                ? t(tab.label, {
-                  count: txns.data ? fmtNumber(txns.data[tab.count] ?? 0) : "—",
-                })
-                : t(tab.label)}
-            </TabsButton>
-          ))}
-        </TabsBar>
-
-        {showExpected && <ExpectedTable />}
-
-        {!showExpected && matching && (
-          <BooksSummary
-            counts={txns.data?.books_counts}
-            ticked={ticked}
-            onClearTicked={() => setTicked([])}
-          />
-        )}
-
-        {!showExpected && (
         <TxnTable
           rows={txns.data?.rows}
           groups={groups}
           matching={matching}
+          needsYou={needsYou}
+          smallCents={smallCents}
           ticked={ticked}
           onTick={(id, on) =>
             setTicked((t) => (on ? [...t, id] : t.filter((x) => x !== id)))}
@@ -307,21 +324,30 @@ export default function BankTransactions() {
             }),
           }}
         />
+        </>
         )}
       </Card>
 
       <BankRuleFromRow row={ruleFor} onClose={() => setRuleFor(null)} />
+      <Modal open={doublesOpen} size="lg" onClose={() => setDoublesOpen(false)}
+        title={t("match.doublesTitle")}>
+        <PossibleDoublesCard />
+      </Modal>
+      <DismissBeforeDialog open={beforeOpen} onClose={() => setBeforeOpen(false)} />
     </PageShell>
   );
 }
 
 function TxnTable({
-  rows, groups, matching, ticked, onTick, onMakeRule, ...table
+  rows, groups, matching, needsYou, smallCents, ticked, onTick, onMakeRule, ...table
 }: {
   rows: BankTransactionRow[] | undefined;
   groups: BankCategoryGroup[] | undefined;
-  /** The store has bank matching on: show the Daily book column. */
+  /** The store has bank matching on (ticks to dismiss). */
   matching: boolean;
+  /** Needs you: "What to do" instead of the category and answer. */
+  needsYou: boolean;
+  smallCents: number;
   ticked: number[];
   onTick: (id: number, on: boolean) => void;
   onMakeRule: (row: BankTransactionRow) => void;
@@ -351,13 +377,38 @@ function TxnTable({
         />
       ) : null,
     }] : [];
-    // "What it is": the server's one answer per row; the daily book
-    // match sits in the panel the row opens to.
-    const booksColumn: DataColumn<BankTransactionRow>[] = [{
-      key: "answer", header: t("reconcile.whatItIs"),
-      render: (r) => <AnswerCell row={r} />,
-      csv: (r) => answerCsv(r),
-    }];
+    // Needs you: the row's one question and its answers. Done: the
+    // category and the one answer the row got.
+    const answerColumns: DataColumn<BankTransactionRow>[] = needsYou ? [{
+      key: "step", header: t("reconcile.whatToDo"),
+      render: (r) => (
+        <NextStep
+          row={r} groups={groups} labels={labels} bookable={bookable}
+          smallCents={smallCents} onChanged={refresh} onMakeRule={() => onMakeRule(r)}
+        />
+      ),
+      csv: (r) => reasonText(r),
+    }] : [
+      {
+        key: "category", header: t("bankTxn.category"), sortKey: "category",
+        render: (r) => (
+          <BankCategoryCell
+            row={r}
+            groups={groups}
+            labels={labels}
+            bookable={bookable}
+            onChanged={refresh}
+            onMakeRule={() => onMakeRule(r)}
+          />
+        ),
+        csv: (r) => (r.category_slug ? labels.get(r.category_slug) ?? r.category_slug : ""),
+      },
+      {
+        key: "answer", header: t("reconcile.whatItIs"),
+        render: (r) => <AnswerCell row={r} />,
+        csv: (r) => answerCsv(r),
+      },
+    ];
     return [
       ...tickColumn,
       {
@@ -380,21 +431,6 @@ function TxnTable({
         csv: (r) => r.account_label || t("bankTxn.accountN", { id: r.account_id }),
       },
       {
-        key: "category", header: t("bankTxn.category"), sortKey: "category",
-        render: (r) => (
-          <BankCategoryCell
-            row={r}
-            groups={groups}
-            labels={labels}
-            bookable={bookable}
-            onChanged={refresh}
-            onMakeRule={() => onMakeRule(r)}
-          />
-        ),
-        csv: (r) => (r.category_slug ? labels.get(r.category_slug) ?? r.category_slug : ""),
-      },
-      ...booksColumn,
-      {
         key: "amount", header: t("bankTxn.amount"), align: "right", sortKey: "amount", sortFirst: "desc",
         render: (r) => (
           <span className={r.amount_cents > 0 ? styles.amountPos : styles.amountNeutral}>
@@ -403,10 +439,11 @@ function TxnTable({
         ),
         csv: (r) => csvMoney(r.amount),
       },
+      ...answerColumns,
     ];
   }, [
     qc, identity?.store_id, groups, labels, bookable, onMakeRule,
-    matching, ticked, onTick, t,
+    matching, needsYou, smallCents, ticked, onTick, t,
   ]);
   return (
     <DataTable
@@ -418,29 +455,7 @@ function TxnTable({
         label: (r) => t("reconcile.openRow", { desc: r.description || t("bankTxn.transaction") }),
         render: (r) => <RowPanel row={r} matching={matching} />,
       }}
-      emptyTitle={t("bankTxn.empty")}
+      emptyTitle={t(needsYou ? "reconcile.needsYouEmpty" : "bankTxn.empty")}
     />
   );
 }
-
-function BalanceCards({ accounts }: { accounts: BankAccountRow[] }) {
-  const active = accounts.filter((a) => a.enabled && !a.disconnected_at);
-  if (active.length === 0) return null;
-  return (
-    <KpiGrid minWidth="200px">
-      {active.map((a) => (
-        <KpiCard
-          key={a.id}
-          label={a.nickname || a.display_name || a.institution_name}
-          value={fmtMoney2(a.last_balance)}
-          sub={
-            a.last_balance_as_of
-              ? translate("bank.asOf", { date: formatDateTime(a.last_balance_as_of) })
-              : translate("bank.notRefreshed")
-          }
-        />
-      ))}
-    </KpiGrid>
-  );
-}
-

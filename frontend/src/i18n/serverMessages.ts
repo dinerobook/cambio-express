@@ -61,6 +61,7 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "Payment service error. Please try again.": "subscribe.serverPaymentError",
   // ACH batches
   "Batch not found": "batch.serverNotFound",
+  "This company's pulls come from its ACH calendar. Reconcile finds them in the bank.": "batch.serverHasCalendar",
   // Return checks
   "Return check not found": "returnCheck.serverNotFound",
   "Payment not found": "returnCheck.serverPaymentNotFound",

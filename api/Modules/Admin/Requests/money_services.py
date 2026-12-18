@@ -61,6 +61,9 @@ class MoneyServicesSettings(BaseModel):
     bank_accounts_visible: bool = False
     # The fee a new returned check starts with; 0 = none.
     return_check_fee_default: float = 0.0
+    # Reconcile accepts an ACH pull off by up to this much in one
+    # click, onto the P&L's "ACH differences" line ($5.00 unless set).
+    ach_small_difference: float = 5.0
 
 
 class MoneyServicesResponse(BaseModel):
@@ -89,3 +92,5 @@ class MoneyServicesUpdateRequest(BaseModel):
     msb_bank_account_id: int | None = Field(None, ge=0)
     # 0 clears it.
     return_check_fee_default: float | None = Field(None, ge=0, le=1000)
+    # 0 = always ask.
+    ach_small_difference: float | None = Field(None, ge=0, le=1000)

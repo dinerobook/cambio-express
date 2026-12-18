@@ -35,7 +35,7 @@ for a row that still needs a person, the reason, read live.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Iterable, Sequence
 
 from sqlalchemy import or_
@@ -167,6 +167,7 @@ class AchLink:
     scheduled_on: Any
     state: str
     expected_cents: int
+    days: list[Any] = field(default_factory=list)
 
 
 @dataclass
@@ -229,6 +230,7 @@ def answers(
             company=str(pull.company), stream=str(pull.stream),
             scheduled_on=pull.scheduled_on, state=str(pull.state),
             expected_cents=int(pull.expected_cents or 0),
+            days=ach_auto.parse_days(pull.covered_days),
         ) if pull is not None else None
         if t.dismissed_at is not None:
             out[tid] = Answer(DISMISSED)

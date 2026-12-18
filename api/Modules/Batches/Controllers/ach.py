@@ -133,6 +133,7 @@ def setup_route(
         parts=[AchPart(key=k, stream=p.stream, sign=p.sign)  # type: ignore[arg-type]
                for k, p in ach_auto.PARTS.items()],
         default_parts={k: list(v) for k, v in ach_auto.DEFAULT_PARTS.items()},
+        small_difference=to_dollars(ach_auto.small_difference_cents(db.get(Store, sid))),
     )
 
 

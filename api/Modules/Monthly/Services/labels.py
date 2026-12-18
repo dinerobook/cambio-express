@@ -90,6 +90,7 @@ FIXED_LINE_LABELS: dict[str, str] = {
     "money_order_fees":      "Money order fees",
     "check_cashing_fees":    "Check cashing fees",
     "over_short":            "Over / short",
+    "ach_differences":       "ACH differences",
     "cash_purchases":        "Cash purchases",
     "check_purchases":       "Check purchases",
     "cash_expenses":         "Cash expenses",

@@ -212,15 +212,6 @@ export function useAchSetup(enabled = true) {
   });
 }
 
-export function useAchPulls() {
-  const identity = getCurrentIdentity();
-  return useQuery<AchPulls>({
-    enabled: identity?.store_id != null,
-    queryKey: [...ACH_KEY, "pulls", identity?.store_id],
-    queryFn: () => api<AchPulls>("/api/v2/batches/ach/pulls"),
-  });
-}
-
 export function useAchPull(scheduleId: number | null, scheduledOn: string | null) {
   const identity = getCurrentIdentity();
   return useQuery<AchPullDetail>({

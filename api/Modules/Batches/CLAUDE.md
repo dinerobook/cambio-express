@@ -122,6 +122,33 @@ same `month_clauses` as every bank row) through
 own counted row (`source="ach"`, under the Bank filter). Unmatch
 takes it off.
 
+**Reconcile's answers** (owner, 2026-12-16). A pull off the daily
+book is answered on its bank row in Money → Reconcile (Needs you),
+never by itself:
+- up to the store's **small difference**
+  (`Store.ach_small_difference_cents`, NULL = $5.00,
+  `ach_auto.small_difference_cents`; Settings → Money services, $0 =
+  always ask) it is accepted in one click with `pl_slug =
+  "ach_differences"`: the P&L line **ACH differences**, no stored
+  column, read live from the bank feed (Monthly `INCOME_FIELDS`), + when
+  the bank took less, − when it took more. Bigger refuses
+  `not_small`;
+- bigger, bank took LESS: "Company credit or bonus"
+  (`pl_mt_commission_in_bank`) or open the daily book days;
+- bigger, bank took MORE: only open the daily book days ("missing a
+  send"): a company never takes more than the money sent, so there
+  is no expense answer on Reconcile;
+- always "Not this pull" (unmatch). A picked line says why on its own
+  (no note needed); with no line the note is still required.
+
+**No typed batch for a company with a calendar** (owner Q8,
+2026-12-16): `POST /batches` answers 409 `has_calendar` while the
+company has an active ACH schedule (its pulls would count twice).
+Older typed batches stay; a schedule switched off lets typing back.
+The ACH batches page is the batches' history (MSB group, beside MSB
+reports); its pulls cards are gone: pulls are answered in Reconcile,
+calendars are set in the company popup of Settings → Money services.
+
 **Permissions.** Reads `batches.read`; every write `batches.update`.
 Every write route is audited (`audit_operator`, target type
 `ach_pull`); matches made by the sync are not audited one by one.
@@ -130,13 +157,18 @@ Every write route is audited (`audit_operator`, target type
 a bank account picker per schedule, a bank account shared by several
 stores.
 
-SPA: `frontend/src/components/AchAutoReconcile.tsx` (setup and pulls
-on the ACH batches page; `AchScheduleModal` is importable on its own)
+SPA: `frontend/src/components/AchAutoReconcile.tsx` (the calendar
+popup `AchScheduleModal`, opened from Settings → Money services, and
+the pull popup `AchPullModal`, opened from Reconcile),
+`frontend/src/components/ReconcileParts.tsx` (`NextStep`: the
+answers on a Reconcile row)
 and `frontend/src/components/AchDayPill.tsx` (the pill on each company
 row of the daily book Services box: reading only).
 
 Tests: `tests/Modules/Batches/test_ach_auto.py`,
 `tests/Modules/Batches/test_ach_pl.py` (the P&L difference),
+`tests/Modules/Batches/test_ach_small_difference.py` (ACH differences,
+the small difference, no typed batch with a calendar),
 `tests/Modules/Batches/test_ach_replan.py` (editing a schedule),
 `frontend/src/components/AchAutoReconcile.test.tsx`,
 `frontend/src/routes/EditDailyBook.achPill.test.tsx`.

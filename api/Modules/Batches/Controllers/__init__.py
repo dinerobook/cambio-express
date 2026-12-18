@@ -202,6 +202,14 @@ def create_batch_route(
     require_permission(claims, "batches", "create")
     sid = resolve_store_scope(claims)
     payload = _parse_payload(body)
+    from api.Modules.Batches.Services.ach_auto import enabled, has_calendar
+    if enabled(db, int(sid)) and has_calendar(db, int(sid), payload.company):
+        # Its pulls are found in the bank by its ACH calendar; a typed
+        # batch would count them twice. Older typed batches stay.
+        raise HTTPException(status_code=409, detail={
+            "code": "has_calendar",
+            "message": "This company's pulls come from its ACH calendar. Reconcile finds them in the bank.",
+        })
     try:
         row = create_batch(db, sid, payload)
     except BatchValidationError as exc:

@@ -19,17 +19,16 @@ import {
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import styles from "./Batches.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { AchAutoReconcile } from "../components/AchAutoReconcile";
 import { navWord } from "../i18n/navWords";
 import { tn, useT, type Translate } from "../i18n";
 
-// Read-only ACH batches list at /app/batches. Sort by clicking
-// column headers (URL-driven). Variance cell colored red when
-// the batch under-paid the transfer ledger, green when matched/
-// over-paid.
-//
-// Create / edit / link-transfers stays on the legacy Jinja
-// /batches/* routes until subsequent PRs migrate them.
+// ACH batches at /app/batches: the history of every batch, typed or
+// made by the ACH calendar (owner, 2026-12-16: pulls are answered in
+// Reconcile, each company's calendar is in Settings → Money services;
+// this page is the record). Sort by clicking column headers
+// (URL-driven). Variance cell colored red when the batch under-paid
+// the transfer ledger, green when matched/over-paid. A company with
+// an ACH calendar takes no typed batch (the server says so).
 
 // Built during render so the headings follow the language.
 function batchColumns(t: Translate): DataColumn<BatchRow>[] {
@@ -137,8 +136,6 @@ export default function Batches() {
           </ButtonLink>
         )}
       />
-
-      <AchAutoReconcile />
 
       <Card>
         <DataTable
