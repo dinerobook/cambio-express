@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 
+import { canAccess } from "../../lib/access";
 import { fontSize, space, tokens } from "./tokens";
 
 export type KpiTone =
@@ -35,19 +37,25 @@ const kpiValueColor: Record<KpiTone, string> = {
  *  hours waiting on approval), not for every tile in a row.
  *
  *  The root carries `.ds-kpi-card` so a page with a print sheet can
- *  reset the tile for paper (inline styles otherwise win). */
+ *  reset the tile for paper (inline styles otherwise win).
+ *
+ *  `to`: the tile opens the list of what it counts (UI-STANDARDS §7
+ *  "A count opens its list"): the whole tile is the link, for whoever
+ *  may open that page; anyone else gets the plain tile. */
 export function KpiCard({
-  label, value, sub, tone = "neutral", colorValue = false,
+  label, value, sub, tone = "neutral", colorValue = false, to,
 }: {
   label: ReactNode;
   value: ReactNode;
   sub?: ReactNode;
   tone?: KpiTone;
   colorValue?: boolean;
+  /** In-app path of the list this tile counts. */
+  to?: string;
 }) {
-  return (
+  const tile = (
     <div
-      className="ds-kpi-card"
+      className={to ? "ds-kpi-card ds-kpi-card--link" : "ds-kpi-card"}
       style={{
         // A grid / flex child: never wider than its track, so a long
         // value or pill wraps inside the tile instead of pushing out.
@@ -95,6 +103,8 @@ export function KpiCard({
       )}
     </div>
   );
+  if (!to || !canAccess(to)) return tile;
+  return <Link to={to} className="ds-kpi-link">{tile}</Link>;
 }
 
 

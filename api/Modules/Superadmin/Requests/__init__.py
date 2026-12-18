@@ -77,6 +77,12 @@ class SuperadminAuditRow(BaseModel):
     action: str
     target_type: str
     target_id: str
+    # The target by name (a store's name, a login's username, a staff
+    # role's name, a ticket's subject); "" when it no longer exists.
+    target_name: str = ""
+    # The store a login or ticket target belongs to (a store target's
+    # own id), for the page's link.
+    target_store_id: int | None = None
     details: str
     created_at: str
 
@@ -95,14 +101,15 @@ class SuperadminAnomalyRow(BaseModel):
     """One platform anomaly row. `kind` is one of
     `quiet_store` / `big_over_short`; `severity` is
     `low` / `medium` / `high`. `description` is the human-readable
-    explanation the SPA renders verbatim. `href` is the legacy
-    drill-down URL — once those pages migrate it'll point to
-    /app/* equivalents."""
+    explanation the SPA renders verbatim. `href` is the store's page
+    (`/superadmin/stores/<id>/drill`), "" with no store. A
+    password-reset spike can belong to a login with no store, so
+    `store_id` is then null and the store fields empty."""
     model_config = ConfigDict(extra="forbid")
 
     kind: str
     severity: str
-    store_id: int
+    store_id: int | None
     store_name: str
     store_slug: str
     description: str

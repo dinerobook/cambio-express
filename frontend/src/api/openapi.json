@@ -2310,7 +2310,8 @@
           },
           "start_at_iso": {
             "default": "",
-            "description": "ISO-8601 UTC datetime when the banner should go live. Empty = start immediately.",
+            "description": "ISO-8601 UTC datetime when the banner should go live. Empty = start immediately. A value that is not a date, or one already past, is refused (422). A scheduled banner cannot also be emailed (422): the email goes only with a banner posted now.",
+            "maxLength": 64,
             "title": "Start At Iso",
             "type": "string"
           },
@@ -2351,6 +2352,21 @@
         "title": "AnnouncementListResponse",
         "type": "object"
       },
+      "AnnouncementRecipientCountResponse": {
+        "additionalProperties": false,
+        "description": "How many people the email would reach right now (the same rule\nthe send uses), for the \"Post and email N people\" button.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "AnnouncementRecipientCountResponse",
+        "type": "object"
+      },
       "AnnouncementResponse": {
         "additionalProperties": false,
         "properties": {
@@ -2368,6 +2384,17 @@
         "additionalProperties": false,
         "description": "One Announcement row. `is_visible` is a derived flag \u2014 True\nwhen the row is_active AND inside its starts_at/expires_at window\n\u2014 so the SPA doesn't have to recompute the date math client-side.",
         "properties": {
+          "broadcast_recipient_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Broadcast Recipient Count"
+          },
           "broadcast_requested": {
             "title": "Broadcast Requested",
             "type": "boolean"
@@ -2375,6 +2402,17 @@
           "broadcast_sent_at": {
             "title": "Broadcast Sent At",
             "type": "string"
+          },
+          "broadcast_sent_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Broadcast Sent Count"
           },
           "created_at": {
             "title": "Created At",
@@ -2446,6 +2484,8 @@
           "created_by",
           "broadcast_requested",
           "broadcast_sent_at",
+          "broadcast_sent_count",
+          "broadcast_recipient_count",
           "target_store_ids",
           "target_store_names"
         ],
@@ -9749,6 +9789,26 @@
         "title": "DepartmentTotalRow",
         "type": "object"
       },
+      "DepartmentTypeChangesResponse": {
+        "additionalProperties": false,
+        "description": "What saving a type's rules would change in the stores (read\nonly): how many departments lose tax, \"negative sales\" or their\nmargin, and in how many stores. The edit popup asks first when\nit is not 0.",
+        "properties": {
+          "departments": {
+            "title": "Departments",
+            "type": "integer"
+          },
+          "stores": {
+            "title": "Stores",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "departments",
+          "stores"
+        ],
+        "title": "DepartmentTypeChangesResponse",
+        "type": "object"
+      },
       "DepartmentTypeGroupOrderRequest": {
         "additionalProperties": false,
         "description": "Every group's id, in the new order.",
@@ -9883,6 +9943,11 @@
       "DepartmentTypeRow": {
         "additionalProperties": false,
         "properties": {
+          "active_department_count": {
+            "default": 0,
+            "title": "Active Department Count",
+            "type": "integer"
+          },
           "allow_negative_sales": {
             "title": "Allow Negative Sales",
             "type": "boolean"
@@ -10971,7 +11036,7 @@
       },
       "DiscountCodeRow": {
         "additionalProperties": false,
-        "description": "One DiscountCode row. `value_label` carries the legacy\nderived display text (\"$5 off\" / \"20% off\") so the SPA renders\nwithout recomputing. `is_redeemable` is True when the code is\nactive AND not expired AND under any max_redemptions cap.",
+        "description": "One DiscountCode row. `value_label` is the English text\n(\"$5.00 off\" / \"20% off\") for API callers; the SPA builds its own\nfrom `percent_off` / `amount_off_cents` in the reader's language.\n`is_redeemable` is True when the code is\nactive AND not expired AND under any max_redemptions cap.",
         "properties": {
           "amount_off_cents": {
             "anyOf": [
@@ -24158,6 +24223,10 @@
             "title": "Can Delete",
             "type": "boolean"
           },
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
           "created_by_name": {
             "title": "Created By Name",
             "type": "string"
@@ -24193,6 +24262,7 @@
           "members",
           "created_by_name",
           "can_delete",
+          "can_edit",
           "is_mine"
         ],
         "title": "StaffRoleRow",
@@ -24240,6 +24310,10 @@
             "title": "Can Delete",
             "type": "boolean"
           },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
           "city": {
             "default": "",
             "title": "City",
@@ -24256,6 +24330,13 @@
           "full_name": {
             "title": "Full Name",
             "type": "string"
+          },
+          "goes_with": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Goes With",
+            "type": "array"
           },
           "id": {
             "title": "Id",
@@ -24322,7 +24403,9 @@
           "role_name",
           "created_by_name",
           "last_login_at",
-          "can_delete"
+          "can_manage",
+          "can_delete",
+          "goes_with"
         ],
         "title": "StaffRow",
         "type": "object"
@@ -27222,7 +27305,7 @@
       },
       "SuperadminAnomalyRow": {
         "additionalProperties": false,
-        "description": "One platform anomaly row. `kind` is one of\n`quiet_store` / `big_over_short`; `severity` is\n`low` / `medium` / `high`. `description` is the human-readable\nexplanation the SPA renders verbatim. `href` is the legacy\ndrill-down URL \u2014 once those pages migrate it'll point to\n/app/* equivalents.",
+        "description": "One platform anomaly row. `kind` is one of\n`quiet_store` / `big_over_short`; `severity` is\n`low` / `medium` / `high`. `description` is the human-readable\nexplanation the SPA renders verbatim. `href` is the store's page\n(`/superadmin/stores/<id>/drill`), \"\" with no store. A\npassword-reset spike can belong to a login with no store, so\n`store_id` is then null and the store fields empty.",
         "properties": {
           "description": {
             "title": "Description",
@@ -27241,8 +27324,15 @@
             "type": "string"
           },
           "store_id": {
-            "title": "Store Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
           },
           "store_name": {
             "title": "Store Name",
@@ -27341,6 +27431,22 @@
             "title": "Target Id",
             "type": "string"
           },
+          "target_name": {
+            "default": "",
+            "title": "Target Name",
+            "type": "string"
+          },
+          "target_store_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Store Id"
+          },
           "target_type": {
             "title": "Target Type",
             "type": "string"
@@ -27362,6 +27468,13 @@
       "SuperadminBillingOverviewResponse": {
         "additionalProperties": false,
         "properties": {
+          "data_kept": {
+            "items": {
+              "$ref": "#/components/schemas/SuperadminBillingStoreRow"
+            },
+            "title": "Data Kept",
+            "type": "array"
+          },
           "expiring_soon": {
             "items": {
               "$ref": "#/components/schemas/SuperadminBillingStoreRow"
@@ -27383,11 +27496,22 @@
             "title": "Recent Cancels",
             "type": "array"
           },
+          "retention_days": {
+            "title": "Retention Days",
+            "type": "integer"
+          },
           "retention_queue": {
             "items": {
               "$ref": "#/components/schemas/SuperadminBillingStoreRow"
             },
             "title": "Retention Queue",
+            "type": "array"
+          },
+          "trial_ended": {
+            "items": {
+              "$ref": "#/components/schemas/SuperadminBillingStoreRow"
+            },
+            "title": "Trial Ended",
             "type": "array"
           },
           "webhook_stats": {
@@ -27401,9 +27525,12 @@
         "required": [
           "expiring_soon",
           "in_grace",
+          "trial_ended",
           "retention_queue",
+          "data_kept",
           "recent_cancels",
-          "webhook_stats"
+          "webhook_stats",
+          "retention_days"
         ],
         "title": "SuperadminBillingOverviewResponse",
         "type": "object"
@@ -28078,6 +28205,25 @@
           }
         },
         "title": "SuperadminMaintenanceRequest",
+        "type": "object"
+      },
+      "SuperadminRestartRetentionResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "data_retention_until": {
+            "title": "Data Retention Until",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "data_retention_until"
+        ],
+        "title": "SuperadminRestartRetentionResponse",
         "type": "object"
       },
       "SuperadminRetentionDryRunResponse": {
@@ -29318,6 +29464,13 @@
             "title": "Last Login At",
             "type": "string"
           },
+          "other_store_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Other Store Names",
+            "type": "array"
+          },
           "role": {
             "title": "Role",
             "type": "string"
@@ -29350,6 +29503,7 @@
           "role",
           "store_id",
           "store_name",
+          "other_store_names",
           "is_active",
           "has_2fa",
           "last_login_at",
@@ -36124,7 +36278,7 @@
         ]
       },
       "post": {
-        "description": "Mint a new banner. `expires_days=0` (or omitted) means no\nexpiry.\n\n`broadcast=True` triggers the email fan-out to opted-in users\nvia ``api.Core.Jobs.enqueue``. In sync mode (the default; no\nRedis configured) the fan-out runs inline before the response\nreturns \u2014 same as the CLI ``scripts.broadcast_announcement``.\nIn queued mode (``JOB_QUEUE_ENABLED=1`` + ``REDIS_URL``) the\njob is pushed to RQ and the response returns immediately. The\nunderlying ``broadcasts.run()`` is idempotent on\n``broadcast_sent_at`` so a worker retry or a manual CLI replay\nafter the auto-fire is a safe no-op.\n\nScheduled banners (``start_at_iso`` in the future) defer the\nbroadcast until activation \u2014 there's no value in emailing a\nnotice about something that isn't visible yet. The CLI is\nstill available for that manual replay.\n\n`start_at_iso` schedules the banner for a future timestamp \u2014\nthe visibility helper (`active_announcements`) skips rows whose\n`starts_at` is still in the future, so a scheduled announcement\nsilently waits until its time arrives. Empty / unparseable\nfalls back to \"start now\".",
+        "description": "Mint a new banner. `expires_days=0` (or omitted) means no\nexpiry.\n\n`start_at_iso` schedules the banner for a later time \u2014 the\nvisibility helper (`active_announcements`) skips rows whose\n`starts_at` is still in the future. Empty = now. A value that is\nnot a date, or one already past (beyond a short grace for the\nseconds the request took), is a 422: a half-typed or stale time\nmust never quietly become \"now\" (and, with email, mail everyone\nat once).\n\n`broadcast=True` emails the opted-in people of the audience. The\nemail goes only with a banner posted now: nothing sends it later\n(no sweep exists), so a scheduled banner with email is a 422.\nThe send is queued through ``api.Core.Jobs.enqueue`` (top-level\nworker, the announcement id) as a background task, so it starts\nafter the response has left: with the queue off it runs in this\nprocess once the answer is sent, never inside the request (a slow\nmail server used to time the request out, and a repost doubled the\nbanner and the email). The worker is idempotent on\n``broadcast_sent_at``.",
         "operationId": "create_route_announcements_post",
         "parameters": [
           {
@@ -36259,6 +36413,87 @@
           }
         },
         "summary": "Active Route",
+        "tags": [
+          "announcements"
+        ]
+      }
+    },
+    "/announcements/recipient-count": {
+      "get": {
+        "description": "How many people the email would go to now, by the rule the send\nuses (``eligible_recipients``). Read only: the post popup's\n\"Post and email N people\". Only for whoever may send that email.",
+        "operationId": "recipient_count_route_announcements_recipient_count_get",
+        "parameters": [
+          {
+            "description": "The stores the banner is for; none = every store.",
+            "in": "query",
+            "name": "target_store_ids",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "The stores the banner is for; none = every store.",
+              "items": {
+                "type": "integer"
+              },
+              "title": "Target Store Ids",
+              "type": "array"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementRecipientCountResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recipient Count Route",
         "tags": [
           "announcements"
         ]
@@ -52202,7 +52437,7 @@
     },
     "/maintenance-status": {
       "get": {
-        "description": "Public (no auth) \u2014 returns maintenance mode state so the\nSPA can show a banner without a separate superadmin call.",
+        "description": "Public (no auth) \u2014 returns maintenance mode state so the\nSPA can show a banner without a separate superadmin call.\nRate limited per address (invariant 20): every open tab asks\nabout once a minute, so the limit only bites a flood.",
         "operationId": "maintenance_status_maintenance_status_get",
         "responses": {
           "200": {
@@ -60008,7 +60243,7 @@
     },
     "/superadmin/anomalies": {
       "get": {
-        "description": "Read-only feed of platform-wide anomalies (quiet stores,\nbig over/short variances) computed against today's date.\n\nBacked by `compute_platform_anomalies()` \u2014 same Service the\nlegacy /superadmin/controls overview already runs on every\npage load. Cheap to recompute on each call.",
+        "description": "Read-only feed of platform-wide anomalies (quiet stores,\nbig over/short variances), each store measured from its own day.\n\nBacked by `compute_platform_anomalies()` \u2014 same Service the\nlegacy /superadmin/controls overview already runs on every\npage load. Cheap to recompute on each call.",
         "operationId": "list_anomalies_route_superadmin_anomalies_get",
         "parameters": [
           {
@@ -60074,7 +60309,7 @@
     },
     "/superadmin/audit-log": {
       "get": {
-        "description": "Paginated platform-wide audit log. Newest entries first.\n`action` is a case-insensitive substring filter so the\nsuperadmin can drill into a specific event type (e.g. \"trial\",\n\"comp_plan\", \"feature_toggle\"). The superadmin's only report\n(Reports \u2192 Audit log).",
+        "description": "Paginated platform-wide audit log. Newest entries first.\n`action` is a case-insensitive substring filter on the action;\n`q` is the page's search box. Each row says what its target\nreally is (`target_type`, corrected for older rows) and names it\n(`target_name`), with the store a login or ticket belongs to\n(`target_store_id`) so the page can link to it.",
         "operationId": "list_audit_route_superadmin_audit_log_get",
         "parameters": [
           {
@@ -60085,7 +60320,34 @@
             "schema": {
               "default": "",
               "description": "Optional substring filter on action",
+              "maxLength": 60,
               "title": "Action",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Search: the action (a space counts as '_'), who did it, the details, and the target's type and id.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Search: the action (a space counts as '_'), who did it, the details, and the target's type and id.",
+              "maxLength": 120,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated action slugs whose words (in the reader's language) contain the search: their rows match `q` too.",
+            "in": "query",
+            "name": "actions",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Comma-separated action slugs whose words (in the reader's language) contain the search: their rows match `q` too.",
+              "maxLength": 4000,
+              "title": "Actions",
               "type": "string"
             }
           },
@@ -60179,7 +60441,7 @@
     },
     "/superadmin/billing-overview": {
       "get": {
-        "description": "Billing health: trials expiring, grace, retention queue,\nrecent cancellations, webhook events.",
+        "description": "Billing health: trials expiring, in grace and ended, the stores\nwhose data will be deleted and the ones whose data is kept,\nrecent cancellations, webhook events.",
         "operationId": "billing_overview_route_superadmin_billing_overview_get",
         "parameters": [
           {
@@ -60245,7 +60507,7 @@
     },
     "/superadmin/bulk-action": {
       "post": {
-        "description": "Bulk action on multiple stores. Actions: extend_trial,\nenable, disable. ``extend_trial`` uses the same arithmetic as\nthe single-store route; a paid store in the list is skipped\nand reported rather than failing the batch.",
+        "description": "Bulk action on multiple stores. Actions: extend_trial,\nenable, disable. Each needs the bulk right AND the right its\nsingle-store route needs (``sa_store_trial`` / ``sa_store_active``),\nand runs the same code that route does: ``extend_store_trial``\nand ``_set_store_active``.\n\nA store the action does not change (a paid store for a trial, a\nstore already on / off) is reported with ``skipped`` and left\nout of ``count``, which is the stores actually changed. Every\nchanged store gets its own audit row (``bulk_<action>``, target\nthe store), so the log names each one.",
         "operationId": "bulk_action_route_superadmin_bulk_action_post",
         "parameters": [
           {
@@ -60994,9 +61256,133 @@
         ]
       }
     },
+    "/superadmin/department-types/{type_id}/changes": {
+      "get": {
+        "description": "What saving these rules would change in the stores, read only:\nthe departments that would lose tax, \"negative sales\" or their\nmargin, and how many stores they are in. The edit popup asks\nfirst, naming both, before the PUT.",
+        "operationId": "superadmin_department_type_changes_route_superadmin_department_types__type_id__changes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "type_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Type Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "allow_tax",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Allow Tax"
+            }
+          },
+          {
+            "in": "query",
+            "name": "allow_negative_sales",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Allow Negative Sales"
+            }
+          },
+          {
+            "in": "query",
+            "name": "enable_margin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Enable Margin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentTypeChangesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Department Type Changes Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
     "/superadmin/discounts": {
       "get": {
-        "description": "List every minted promo code (newest first). Read-only by\ndesign \u2014 Stripe coupon mint + new-code generation stays on the\nlegacy site for now (those need careful Stripe error handling).\nThis endpoint only renders + toggles; it never makes Stripe\nAPI calls.",
+        "description": "List every promo code saved in this database (newest first).\nNothing in the app creates these rows any more (codes are made\nin the Stripe Dashboard and work at checkout without a row\nhere), so the list is often empty; the page says so. Reads\nonly the database.",
         "operationId": "list_discounts_route_superadmin_discounts_get",
         "parameters": [
           {
@@ -61062,7 +61448,7 @@
     },
     "/superadmin/discounts/{discount_id}/toggle": {
       "post": {
-        "description": "Flip a discount's `is_active` flag without touching Stripe.\nInactive codes still exist in the DB + Stripe (so historical\ninvoices keep their references) but new Checkout sessions\nthat try to apply them are rejected by `is_redeemable`.",
+        "description": "Turn a discount code on or off. Checkout lets Stripe decide\nwhich codes work (``allow_promotion_codes``), so a code saved\nwith a Stripe promotion code is switched in Stripe FIRST: 503\nwhen Stripe is not configured here, 502 when Stripe refuses, and\nnothing is changed either way. The code stays in the DB + Stripe\n(historical invoices keep their references).",
         "operationId": "toggle_discount_route_superadmin_discounts__discount_id__toggle_post",
         "parameters": [
           {
@@ -62257,6 +62643,32 @@
             }
           },
           {
+            "description": "trial, paid (Basic or Pro) or inactive (cancelled); empty = any. The dashboard's tiles open the list with it.",
+            "in": "query",
+            "name": "plan",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "trial, paid (Basic or Pro) or inactive (cancelled); empty = any. The dashboard's tiles open the list with it.",
+              "pattern": "^(|trial|paid|inactive)$",
+              "title": "Plan",
+              "type": "string"
+            }
+          },
+          {
+            "description": "on = the store is turned on (an empty switch counts as on), off = turned off; empty = any.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "on = the store is turned on (an empty switch counts as on), off = turned off; empty = any.",
+              "pattern": "^(|on|off)$",
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
             "description": "1-based page. Omit for every store (pickers use this).",
             "in": "query",
             "name": "page",
@@ -62744,7 +63156,7 @@
     },
     "/superadmin/stores/{store_id}/clear-retention": {
       "post": {
-        "description": "Cancel a store's retention timer so the purge cron will\nleave it alone \u2014 does NOT reactivate the Stripe subscription\n(that goes through Checkout). Use when:\n  * a stuck `customer.subscription.deleted` retry stamped a\n    fresh window on a near-expired store\n  * the operator asks for an extension while they decide\n    whether to reactivate\n  * forensic / support-investigation hold",
+        "description": "\"Keep this store's data\": take the deletion date off so the\npurge leaves the store alone \u2014 does NOT reactivate the Stripe\nsubscription (that goes through Checkout). The cancellation\ndate stays, so the store is still listed as cancelled, and the\noverview lists it under \"Data kept\" with a way to start the\nclock again (``restart-retention``). Use when:\n  * a stuck `customer.subscription.deleted` retry stamped a\n    fresh window on a near-expired store\n  * the operator asks for an extension while they decide\n    whether to reactivate\n  * forensic / support-investigation hold",
         "operationId": "clear_retention_route_superadmin_stores__store_id__clear_retention_post",
         "parameters": [
           {
@@ -63068,7 +63480,7 @@
     },
     "/superadmin/stores/{store_id}/email": {
       "post": {
-        "description": "Send an email to a store's admin(s).",
+        "description": "Send an email to a store's admin(s). The sending goes through\nthe job queue (invariant 16, audit 2026-12-17 S7): ``sent_to`` is\nwho the mail server took when the queue is off, and who it was\nqueued for when it is on.",
         "operationId": "email_store_route_superadmin_stores__store_id__email_post",
         "parameters": [
           {
@@ -63800,6 +64212,82 @@
           }
         },
         "summary": "Store Members Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/stores/{store_id}/restart-retention": {
+      "post": {
+        "description": "Undo \"Keep this store's data\": a store with no plan and no\ndeletion date gets one again, ``DEFAULT_RETENTION_DAYS`` from now\n(when the clock was stopped is not stored, so the time that was\nleft cannot be given back). 409 for a store that still has a\nplan or already has a date.",
+        "operationId": "restart_retention_route_superadmin_stores__store_id__restart_retention_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Store Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuperadminRestartRetentionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restart Retention Route",
         "tags": [
           "superadmin"
         ]
@@ -65002,6 +65490,19 @@
             }
           },
           {
+            "description": "2+ characters: matches the subject, the text and who filed it.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "2+ characters: matches the subject, the text and who filed it.",
+              "maxLength": 120,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
             "description": "1-based page. Omit for every ticket (the legacy shape).",
             "in": "query",
             "name": "page",
@@ -65624,7 +66125,7 @@
     },
     "/tickets/{ticket_id}/messages": {
       "get": {
-        "description": "The ticket's conversation thread, oldest first. Same scoping\nas the ticket detail.\n\nSide effect: stamps the caller's side's read receipt\n(``user_last_seen_at`` / ``staff_last_seen_at``) \u2014 opening the\nthread is what clears the unread badge for that side.",
+        "description": "The ticket's conversation thread, oldest first. Same scoping\nas the ticket detail. Reads only (invariant 17: no GET changes\nstate); the SPA marks the thread read with ``POST .../read``\nonce it has shown it.",
         "operationId": "list_ticket_messages_tickets__ticket_id__messages_get",
         "parameters": [
           {
@@ -65777,6 +66278,82 @@
           }
         },
         "summary": "Create Ticket Message",
+        "tags": [
+          "support"
+        ]
+      }
+    },
+    "/tickets/{ticket_id}/read": {
+      "post": {
+        "description": "Stamp the caller's side's read receipt (``user_last_seen_at``\n/ ``staff_last_seen_at``): it clears that side's unread badge.\nThe read state is shared by the whole side, so only someone who\nmay answer the ticket clears it \u2014 a view-only login reading a\nthread must not hide new replies from the people who work them.",
+        "operationId": "mark_ticket_read_tickets__ticket_id__read_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Ticket Read",
         "tags": [
           "support"
         ]

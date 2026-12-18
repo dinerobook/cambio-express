@@ -70,6 +70,15 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "This batch still has checks. Move them to another batch before deleting it.": "returnCheck.serverBatchHasChecks",
   "Return check is already fully recovered.": "returnCheck.fullyRecovered",
   "Remove this check's paybacks before deleting it.": "returnCheck.serverDeleteHasPaybacks",
+  // Platform → Billing (Superadmin controller)
+  "Stripe refused to change this code. Nothing was changed.": "saDisc.serverStripeRefused",
+  "Billing isn't set up on this server, so the code can't be changed in Stripe. Nothing was changed.": "saDisc.serverNotConfigured",
+  "Only a cancelled store whose data is being kept can get a deletion date.": "saBill.serverRestartRefused",
+  // Team (api/Modules/Staff) and tickets
+  "This person's role has permissions you do not have, so you cannot change or delete their login. Ask someone who has those permissions.": "staff.serverAboveYou",
+  "Someone you would delete made a role with permissions you do not have. Ask someone who has those permissions.": "staff.serverHandOver",
+  "People outside your team have this role, so you cannot change it. Ask the person above you.": "staffRoles.serverNotYours",
+  "This ticket is closed. Reopen it first.": "saTix.serverClosed",
 };
 
 /** The server's `message` in the current language when known. A 429

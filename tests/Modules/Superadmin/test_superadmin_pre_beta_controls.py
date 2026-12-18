@@ -254,7 +254,11 @@ class TestClearRetention:
         db.session.commit()
         return s.id
 
-    def test_clears_retention_fields(self, client, sa_headers):
+    def test_clears_the_deletion_date_and_keeps_the_cancellation(self, client, sa_headers):
+        """"Keep this store's data" takes the deletion date off; the
+        cancellation date stays, so the store is still a
+        cancellation (B4: it used to vanish from Recent
+        cancellations and the cancellation anomaly for good)."""
         from api.Modules.Tenancy.Models import Store
         with db_session():
             sid = self._seed_canceled_store()
@@ -266,8 +270,9 @@ class TestClearRetention:
         assert resp.json()["ok"] is True
         with db_session():
             s = db.session.get(Store, sid)
-            assert s.canceled_at is None
+            assert s.canceled_at is not None
             assert s.data_retention_until is None
+            assert s.plan == "inactive"
 
     def test_idempotent_on_already_clear_store(self, client, sa_headers, test_store_id):
         """A store with no retention timer set is a no-op (returns

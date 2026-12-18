@@ -30,11 +30,17 @@ def get_setting(db, key: str, default: str = "") -> str:
     return row.value if row else default
 
 
-def set_setting(db, key: str, value: str) -> None:
+def set_setting(db, key: str, value: str, *, commit: bool = True) -> None:
+    """Upsert one setting. ``commit=False`` leaves the commit to the
+    caller, so a superadmin change lands together with its audit row
+    (the maintenance switch)."""
     row = db.query(PlatformSetting).filter_by(key=key).first()
     if row:
         row.value = value
         row.updated_at = utc_now()
     else:
         db.add(PlatformSetting(key=key, value=value))
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()

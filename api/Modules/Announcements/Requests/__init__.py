@@ -19,6 +19,11 @@ class AnnouncementRow(BaseModel):
     created_by: int | None
     broadcast_requested: bool
     broadcast_sent_at: str
+    # Written when the email run finishes: how many went out, of how
+    # many people. None = not finished yet (or a run from before the
+    # counts were kept).
+    broadcast_sent_count: int | None
+    broadcast_recipient_count: int | None
     # Targeting. Empty `target_store_ids` = global (every store sees
     # it); a non-empty list scopes the banner + broadcast to those
     # stores only. `target_store_names` is the parallel display list
@@ -54,9 +59,13 @@ class AnnouncementCreateRequest(BaseModel):
     broadcast: bool = False
     start_at_iso: str = Field(
         "",
+        max_length=64,
         description=(
             "ISO-8601 UTC datetime when the banner should go live. "
-            "Empty = start immediately."
+            "Empty = start immediately. A value that is not a date, or "
+            "one already past, is refused (422). A scheduled banner "
+            "cannot also be emailed (422): the email goes only with a "
+            "banner posted now."
         ),
     )
     target_store_ids: list[int] = Field(
@@ -103,9 +112,18 @@ class ActiveAnnouncementsResponse(BaseModel):
     rows: list[ActiveAnnouncementRow]
 
 
+class AnnouncementRecipientCountResponse(BaseModel):
+    """How many people the email would reach right now (the same rule
+    the send uses), for the "Post and email N people" button."""
+    model_config = ConfigDict(extra="forbid")
+
+    count: int
+
+
 __all__ = [
     "ActiveAnnouncementRow",
     "ActiveAnnouncementsResponse",
+    "AnnouncementRecipientCountResponse",
     "AnnouncementCreateRequest",
     "AnnouncementListResponse",
     "AnnouncementResponse",

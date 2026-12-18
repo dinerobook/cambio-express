@@ -7,11 +7,12 @@
 // lockstep with the Pydantic schemas on the backend. See
 // ``docs/architecture/openapi-types.md`` for the workflow.
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { api } from "../lib/api";
 import { canDo } from "../lib/access";
 import { getCurrentIdentity } from "../lib/auth";
+import { parseTimestamp } from "../lib/datetime";
 import type { components } from "./openapi";
 import type { PillTone } from "../components/ui";
 
@@ -34,6 +35,21 @@ export type ActiveAnnouncementRow =
 export type ActiveAnnouncementsResponse =
   components["schemas"]["ActiveAnnouncementsResponse"];
 
+type RecipientCount = components["schemas"]["AnnouncementRecipientCountResponse"];
+
+/** How long a just-posted email counts as "sending" while its run has
+ *  not written its counts. An older row with no counts never finished
+ *  (or is from before the counts were kept). */
+export const BROADCAST_SENDING_MS = 15 * 60 * 1000;
+
+/** True while a posted email is still going out. */
+export function broadcastSending(row: AnnouncementRow, now = Date.now()): boolean {
+  if (!row.broadcast_requested || row.broadcast_sent_at) return false;
+  if (row.broadcast_recipient_count != null) return false;
+  const made = parseTimestamp(row.created_at);
+  return made != null && now - made.getTime() < BROADCAST_SENDING_MS;
+}
+
 export function useAnnouncements() {
   const identity = getCurrentIdentity();
   return useQuery<AnnouncementListResponse>({
@@ -41,6 +57,34 @@ export function useAnnouncements() {
     queryKey: ["announcements", "list", identity?.user_id],
     queryFn: () =>
       api<AnnouncementListResponse>("/api/v2/announcements"),
+    // The email goes out after the post answers: look again until
+    // every row says how many went.
+    refetchInterval: (q) =>
+      (q.state.data?.rows ?? []).some((r) => broadcastSending(r)) ? 5000 : false,
+  });
+}
+
+/** After a post, a switch or a delete: the list AND the banner over
+ *  every page, so the poster sees their banner at once. */
+export function refreshAnnouncements(qc: QueryClient): void {
+  void qc.invalidateQueries({ queryKey: ["announcements", "list"] });
+  void qc.invalidateQueries({ queryKey: ["announcements", "active"] });
+}
+
+/** How many people the email would reach for this audience (empty =
+ *  every store). Asked only while "Also email" is ticked. */
+export function useAnnouncementRecipientCount(storeIds: number[], enabled: boolean) {
+  const ids = [...storeIds].sort((a, b) => a - b);
+  return useQuery<RecipientCount>({
+    enabled: enabled && canDo("sa_announce_email.update"),
+    queryKey: ["announcements", "recipient-count", ids],
+    queryFn: () => {
+      const qs = ids.map((id) => `target_store_ids=${id}`).join("&");
+      return api<RecipientCount>(
+        `/api/v2/announcements/recipient-count${qs ? `?${qs}` : ""}`,
+      );
+    },
+    staleTime: 30 * 1000,
   });
 }
 

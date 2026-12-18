@@ -942,26 +942,24 @@ export interface paths {
          * @description Mint a new banner. `expires_days=0` (or omitted) means no
          *     expiry.
          *
-         *     `broadcast=True` triggers the email fan-out to opted-in users
-         *     via ``api.Core.Jobs.enqueue``. In sync mode (the default; no
-         *     Redis configured) the fan-out runs inline before the response
-         *     returns — same as the CLI ``scripts.broadcast_announcement``.
-         *     In queued mode (``JOB_QUEUE_ENABLED=1`` + ``REDIS_URL``) the
-         *     job is pushed to RQ and the response returns immediately. The
-         *     underlying ``broadcasts.run()`` is idempotent on
-         *     ``broadcast_sent_at`` so a worker retry or a manual CLI replay
-         *     after the auto-fire is a safe no-op.
+         *     `start_at_iso` schedules the banner for a later time — the
+         *     visibility helper (`active_announcements`) skips rows whose
+         *     `starts_at` is still in the future. Empty = now. A value that is
+         *     not a date, or one already past (beyond a short grace for the
+         *     seconds the request took), is a 422: a half-typed or stale time
+         *     must never quietly become "now" (and, with email, mail everyone
+         *     at once).
          *
-         *     Scheduled banners (``start_at_iso`` in the future) defer the
-         *     broadcast until activation — there's no value in emailing a
-         *     notice about something that isn't visible yet. The CLI is
-         *     still available for that manual replay.
-         *
-         *     `start_at_iso` schedules the banner for a future timestamp —
-         *     the visibility helper (`active_announcements`) skips rows whose
-         *     `starts_at` is still in the future, so a scheduled announcement
-         *     silently waits until its time arrives. Empty / unparseable
-         *     falls back to "start now".
+         *     `broadcast=True` emails the opted-in people of the audience. The
+         *     email goes only with a banner posted now: nothing sends it later
+         *     (no sweep exists), so a scheduled banner with email is a 422.
+         *     The send is queued through ``api.Core.Jobs.enqueue`` (top-level
+         *     worker, the announcement id) as a background task, so it starts
+         *     after the response has left: with the queue off it runs in this
+         *     process once the answer is sent, never inside the request (a slow
+         *     mail server used to time the request out, and a repost doubled the
+         *     banner and the email). The worker is idempotent on
+         *     ``broadcast_sent_at``.
          */
         post: operations["create_route_announcements_post"];
         delete?: never;
@@ -990,6 +988,28 @@ export interface paths {
          *     is the same surface every persona sees.
          */
         get: operations["active_route_announcements_active_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/announcements/recipient-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recipient Count Route
+         * @description How many people the email would go to now, by the rule the send
+         *     uses (``eligible_recipients``). Read only: the post popup's
+         *     "Post and email N people". Only for whoever may send that email.
+         */
+        get: operations["recipient_count_route_announcements_recipient_count_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4684,6 +4704,8 @@ export interface paths {
          * Maintenance Status
          * @description Public (no auth) — returns maintenance mode state so the
          *     SPA can show a banner without a separate superadmin call.
+         *     Rate limited per address (invariant 20): every open tab asks
+         *     about once a minute, so the limit only bites a flood.
          */
         get: operations["maintenance_status_maintenance_status_get"];
         put?: never;
@@ -6188,7 +6210,7 @@ export interface paths {
         /**
          * List Anomalies Route
          * @description Read-only feed of platform-wide anomalies (quiet stores,
-         *     big over/short variances) computed against today's date.
+         *     big over/short variances), each store measured from its own day.
          *
          *     Backed by `compute_platform_anomalies()` — same Service the
          *     legacy /superadmin/controls overview already runs on every
@@ -6213,10 +6235,11 @@ export interface paths {
         /**
          * List Audit Route
          * @description Paginated platform-wide audit log. Newest entries first.
-         *     `action` is a case-insensitive substring filter so the
-         *     superadmin can drill into a specific event type (e.g. "trial",
-         *     "comp_plan", "feature_toggle"). The superadmin's only report
-         *     (Reports → Audit log).
+         *     `action` is a case-insensitive substring filter on the action;
+         *     `q` is the page's search box. Each row says what its target
+         *     really is (`target_type`, corrected for older rows) and names it
+         *     (`target_name`), with the store a login or ticket belongs to
+         *     (`target_store_id`) so the page can link to it.
          */
         get: operations["list_audit_route_superadmin_audit_log_get"];
         put?: never;
@@ -6236,7 +6259,8 @@ export interface paths {
         };
         /**
          * Billing Overview Route
-         * @description Billing health: trials expiring, grace, retention queue,
+         * @description Billing health: trials expiring, in grace and ended, the stores
+         *     whose data will be deleted and the ones whose data is kept,
          *     recent cancellations, webhook events.
          */
         get: operations["billing_overview_route_superadmin_billing_overview_get"];
@@ -6260,9 +6284,16 @@ export interface paths {
         /**
          * Bulk Action Route
          * @description Bulk action on multiple stores. Actions: extend_trial,
-         *     enable, disable. ``extend_trial`` uses the same arithmetic as
-         *     the single-store route; a paid store in the list is skipped
-         *     and reported rather than failing the batch.
+         *     enable, disable. Each needs the bulk right AND the right its
+         *     single-store route needs (``sa_store_trial`` / ``sa_store_active``),
+         *     and runs the same code that route does: ``extend_store_trial``
+         *     and ``_set_store_active``.
+         *
+         *     A store the action does not change (a paid store for a trial, a
+         *     store already on / off) is reported with ``skipped`` and left
+         *     out of ``count``, which is the stores actually changed. Every
+         *     changed store gets its own audit row (``bulk_<action>``, target
+         *     the store), so the log names each one.
          */
         post: operations["bulk_action_route_superadmin_bulk_action_post"];
         delete?: never;
@@ -6387,6 +6418,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/superadmin/department-types/{type_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Superadmin Department Type Changes Route
+         * @description What saving these rules would change in the stores, read only:
+         *     the departments that would lose tax, "negative sales" or their
+         *     margin, and how many stores they are in. The edit popup asks
+         *     first, naming both, before the PUT.
+         */
+        get: operations["superadmin_department_type_changes_route_superadmin_department_types__type_id__changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/superadmin/discounts": {
         parameters: {
             query?: never;
@@ -6396,11 +6450,11 @@ export interface paths {
         };
         /**
          * List Discounts Route
-         * @description List every minted promo code (newest first). Read-only by
-         *     design — Stripe coupon mint + new-code generation stays on the
-         *     legacy site for now (those need careful Stripe error handling).
-         *     This endpoint only renders + toggles; it never makes Stripe
-         *     API calls.
+         * @description List every promo code saved in this database (newest first).
+         *     Nothing in the app creates these rows any more (codes are made
+         *     in the Stripe Dashboard and work at checkout without a row
+         *     here), so the list is often empty; the page says so. Reads
+         *     only the database.
          */
         get: operations["list_discounts_route_superadmin_discounts_get"];
         put?: never;
@@ -6422,10 +6476,12 @@ export interface paths {
         put?: never;
         /**
          * Toggle Discount Route
-         * @description Flip a discount's `is_active` flag without touching Stripe.
-         *     Inactive codes still exist in the DB + Stripe (so historical
-         *     invoices keep their references) but new Checkout sessions
-         *     that try to apply them are rejected by `is_redeemable`.
+         * @description Turn a discount code on or off. Checkout lets Stripe decide
+         *     which codes work (``allow_promotion_codes``), so a code saved
+         *     with a Stripe promotion code is switched in Stripe FIRST: 503
+         *     when Stripe is not configured here, 502 when Stripe refuses, and
+         *     nothing is changed either way. The code stays in the DB + Stripe
+         *     (historical invoices keep their references).
          */
         post: operations["toggle_discount_route_superadmin_discounts__discount_id__toggle_post"];
         delete?: never;
@@ -6752,9 +6808,12 @@ export interface paths {
         put?: never;
         /**
          * Clear Retention Route
-         * @description Cancel a store's retention timer so the purge cron will
-         *     leave it alone — does NOT reactivate the Stripe subscription
-         *     (that goes through Checkout). Use when:
+         * @description "Keep this store's data": take the deletion date off so the
+         *     purge leaves the store alone — does NOT reactivate the Stripe
+         *     subscription (that goes through Checkout). The cancellation
+         *     date stays, so the store is still listed as cancelled, and the
+         *     overview lists it under "Data kept" with a way to start the
+         *     clock again (``restart-retention``). Use when:
          *       * a stuck `customer.subscription.deleted` retry stamped a
          *         fresh window on a near-expired store
          *       * the operator asks for an extension while they decide
@@ -6866,7 +6925,10 @@ export interface paths {
         put?: never;
         /**
          * Email Store Route
-         * @description Send an email to a store's admin(s).
+         * @description Send an email to a store's admin(s). The sending goes through
+         *     the job queue (invariant 16, audit 2026-12-17 S7): ``sent_to`` is
+         *     who the mail server took when the queue is off, and who it was
+         *     queued for when it is on.
          */
         post: operations["email_store_route_superadmin_stores__store_id__email_post"];
         delete?: never;
@@ -7042,6 +7104,30 @@ export interface paths {
         get: operations["store_members_route_superadmin_stores__store_id__members_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/stores/{store_id}/restart-retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restart Retention Route
+         * @description Undo "Keep this store's data": a store with no plan and no
+         *     deletion date gets one again, ``DEFAULT_RETENTION_DAYS`` from now
+         *     (when the clock was stopped is not stored, so the time that was
+         *     left cannot be given back). 409 for a store that still has a
+         *     plan or already has a date.
+         */
+        post: operations["restart_retention_route_superadmin_stores__store_id__restart_retention_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7463,11 +7549,9 @@ export interface paths {
         /**
          * List Ticket Messages
          * @description The ticket's conversation thread, oldest first. Same scoping
-         *     as the ticket detail.
-         *
-         *     Side effect: stamps the caller's side's read receipt
-         *     (``user_last_seen_at`` / ``staff_last_seen_at``) — opening the
-         *     thread is what clears the unread badge for that side.
+         *     as the ticket detail. Reads only (invariant 17: no GET changes
+         *     state); the SPA marks the thread read with ``POST .../read``
+         *     once it has shown it.
          */
         get: operations["list_ticket_messages_tickets__ticket_id__messages_get"];
         put?: never;
@@ -7481,6 +7565,30 @@ export interface paths {
          *     fetch.
          */
         post: operations["create_ticket_message_tickets__ticket_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/{ticket_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Ticket Read
+         * @description Stamp the caller's side's read receipt (``user_last_seen_at``
+         *     / ``staff_last_seen_at``): it clears that side's unread badge.
+         *     The read state is shared by the whole side, so only someone who
+         *     may answer the ticket clears it — a view-only login reading a
+         *     thread must not hide new replies from the people who work them.
+         */
+        post: operations["mark_ticket_read_tickets__ticket_id__read_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9017,7 +9125,7 @@ export interface components {
             message: string;
             /**
              * Start At Iso
-             * @description ISO-8601 UTC datetime when the banner should go live. Empty = start immediately.
+             * @description ISO-8601 UTC datetime when the banner should go live. Empty = start immediately. A value that is not a date, or one already past, is refused (422). A scheduled banner cannot also be emailed (422): the email goes only with a banner posted now.
              * @default
              */
             start_at_iso: string;
@@ -9034,6 +9142,15 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * AnnouncementRecipientCountResponse
+         * @description How many people the email would reach right now (the same rule
+         *     the send uses), for the "Post and email N people" button.
+         */
+        AnnouncementRecipientCountResponse: {
+            /** Count */
+            count: number;
+        };
         /** AnnouncementResponse */
         AnnouncementResponse: {
             announcement: components["schemas"]["AnnouncementRow"];
@@ -9045,10 +9162,14 @@ export interface components {
          *     — so the SPA doesn't have to recompute the date math client-side.
          */
         AnnouncementRow: {
+            /** Broadcast Recipient Count */
+            broadcast_recipient_count: number | null;
             /** Broadcast Requested */
             broadcast_requested: boolean;
             /** Broadcast Sent At */
             broadcast_sent_at: string;
+            /** Broadcast Sent Count */
+            broadcast_sent_count: number | null;
             /** Created At */
             created_at: string;
             /** Created By */
@@ -12424,6 +12545,19 @@ export interface components {
             department_name: string;
         };
         /**
+         * DepartmentTypeChangesResponse
+         * @description What saving a type's rules would change in the stores (read
+         *     only): how many departments lose tax, "negative sales" or their
+         *     margin, and in how many stores. The edit popup asks first when
+         *     it is not 0.
+         */
+        DepartmentTypeChangesResponse: {
+            /** Departments */
+            departments: number;
+            /** Stores */
+            stores: number;
+        };
+        /**
          * DepartmentTypeGroupOrderRequest
          * @description Every group's id, in the new order.
          */
@@ -12474,6 +12608,11 @@ export interface components {
         };
         /** DepartmentTypeRow */
         DepartmentTypeRow: {
+            /**
+             * Active Department Count
+             * @default 0
+             */
+            active_department_count: number;
             /** Allow Negative Sales */
             allow_negative_sales: boolean;
             /** Allow Tax */
@@ -12778,9 +12917,10 @@ export interface components {
         };
         /**
          * DiscountCodeRow
-         * @description One DiscountCode row. `value_label` carries the legacy
-         *     derived display text ("$5 off" / "20% off") so the SPA renders
-         *     without recomputing. `is_redeemable` is True when the code is
+         * @description One DiscountCode row. `value_label` is the English text
+         *     ("$5.00 off" / "20% off") for API callers; the SPA builds its own
+         *     from `percent_off` / `amount_off_cents` in the reader's language.
+         *     `is_redeemable` is True when the code is
          *     active AND not expired AND under any max_redemptions cap.
          */
         DiscountCodeRow: {
@@ -18289,6 +18429,8 @@ export interface components {
         StaffRoleRow: {
             /** Can Delete */
             can_delete: boolean;
+            /** Can Edit */
+            can_edit: boolean;
             /** Created By Name */
             created_by_name: string;
             /** Grants */
@@ -18327,6 +18469,8 @@ export interface components {
             address_line2: string;
             /** Can Delete */
             can_delete: boolean;
+            /** Can Manage */
+            can_manage: boolean;
             /**
              * City
              * @default
@@ -18338,6 +18482,8 @@ export interface components {
             email: string;
             /** Full Name */
             full_name: string;
+            /** Goes With */
+            goes_with: string[];
             /** Id */
             id: number;
             /** Is Active */
@@ -19453,9 +19599,10 @@ export interface components {
          * @description One platform anomaly row. `kind` is one of
          *     `quiet_store` / `big_over_short`; `severity` is
          *     `low` / `medium` / `high`. `description` is the human-readable
-         *     explanation the SPA renders verbatim. `href` is the legacy
-         *     drill-down URL — once those pages migrate it'll point to
-         *     /app/* equivalents.
+         *     explanation the SPA renders verbatim. `href` is the store's page
+         *     (`/superadmin/stores/<id>/drill`), "" with no store. A
+         *     password-reset spike can belong to a login with no store, so
+         *     `store_id` is then null and the store fields empty.
          */
         SuperadminAnomalyRow: {
             /** Description */
@@ -19467,7 +19614,7 @@ export interface components {
             /** Severity */
             severity: string;
             /** Store Id */
-            store_id: number;
+            store_id: number | null;
             /** Store Name */
             store_name: string;
             /** Store Slug */
@@ -19507,19 +19654,32 @@ export interface components {
             id: number;
             /** Target Id */
             target_id: string;
+            /**
+             * Target Name
+             * @default
+             */
+            target_name: string;
+            /** Target Store Id */
+            target_store_id?: number | null;
             /** Target Type */
             target_type: string;
         };
         /** SuperadminBillingOverviewResponse */
         SuperadminBillingOverviewResponse: {
+            /** Data Kept */
+            data_kept: components["schemas"]["SuperadminBillingStoreRow"][];
             /** Expiring Soon */
             expiring_soon: components["schemas"]["SuperadminBillingStoreRow"][];
             /** In Grace */
             in_grace: components["schemas"]["SuperadminBillingStoreRow"][];
             /** Recent Cancels */
             recent_cancels: components["schemas"]["SuperadminBillingStoreRow"][];
+            /** Retention Days */
+            retention_days: number;
             /** Retention Queue */
             retention_queue: components["schemas"]["SuperadminBillingStoreRow"][];
+            /** Trial Ended */
+            trial_ended: components["schemas"]["SuperadminBillingStoreRow"][];
             /** Webhook Stats */
             webhook_stats: {
                 [key: string]: number;
@@ -19785,6 +19945,13 @@ export interface components {
              * @default
              */
             message: string;
+        };
+        /** SuperadminRestartRetentionResponse */
+        SuperadminRestartRetentionResponse: {
+            /** Data Retention Until */
+            data_retention_until: string;
+            /** Ok */
+            ok: boolean;
         };
         /** SuperadminRetentionDryRunResponse */
         SuperadminRetentionDryRunResponse: {
@@ -20355,6 +20522,8 @@ export interface components {
             is_active: boolean;
             /** Last Login At */
             last_login_at: string;
+            /** Other Store Names */
+            other_store_names: string[];
             /** Role */
             role: string;
             /** Store Id */
@@ -23691,6 +23860,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActiveAnnouncementsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recipient_count_route_announcements_recipient_count_get: {
+        parameters: {
+            query?: {
+                /** @description The stores the banner is for; none = every store. */
+                target_store_ids?: number[];
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnouncementRecipientCountResponse"];
                 };
             };
             /** @description Validation Error */
@@ -34280,6 +34485,10 @@ export interface operations {
             query?: {
                 /** @description Optional substring filter on action */
                 action?: string;
+                /** @description Search: the action (a space counts as '_'), who did it, the details, and the target's type and id. */
+                q?: string;
+                /** @description Comma-separated action slugs whose words (in the reader's language) contain the search: their rows match `q` too. */
+                actions?: string;
                 /** @description 1-based page number */
                 page?: number;
                 /** @description Rows per page (1 to 200) */
@@ -34697,6 +34906,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_department_type_changes_route_superadmin_department_types__type_id__changes_get: {
+        parameters: {
+            query?: {
+                allow_tax?: boolean | null;
+                allow_negative_sales?: boolean | null;
+                enable_margin?: boolean | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                type_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentTypeChangesResponse"];
                 };
             };
             /** @description Validation Error */
@@ -35317,6 +35565,10 @@ export interface operations {
                 /** @description name, plan, status or created; empty = newest first. */
                 sort?: string;
                 dir?: string;
+                /** @description trial, paid (Basic or Pro) or inactive (cancelled); empty = any. The dashboard's tiles open the list with it. */
+                plan?: string;
+                /** @description on = the store is turned on (an empty switch counts as on), off = turned off; empty = any. */
+                status?: string;
                 /** @description 1-based page. Omit for every store (pickers use this). */
                 page?: number | null;
                 per_page?: number;
@@ -36016,6 +36268,41 @@ export interface operations {
             };
         };
     };
+    restart_retention_route_superadmin_stores__store_id__restart_retention_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuperadminRestartRetentionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     superadmin_store_roles_route_superadmin_stores__store_id__roles_get: {
         parameters: {
             query?: never;
@@ -36532,6 +36819,8 @@ export interface operations {
         parameters: {
             query?: {
                 status?: string | null;
+                /** @description 2+ characters: matches the subject, the text and who filed it. */
+                q?: string;
                 /** @description 1-based page. Omit for every ticket (the legacy shape). */
                 page?: number | null;
                 per_page?: number;
@@ -36848,6 +37137,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TicketResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_ticket_read_tickets__ticket_id__read_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ticket_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
                 };
             };
             /** @description Validation Error */

@@ -7,9 +7,8 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   compStore, creditStore, emailStore, endComp, extendTrial, freezeStore,
   toggleStoreActive, unfreezeStore, useStoreFeatures,
-  storeMembersKey,
   useStoreMembers, assignStoreRole, createStoreRole, deleteStoreRole,
-  storeRolesKey, updateStoreRole, useStoreRoles, unassignStoreRole,
+  updateStoreRole, useStoreRoles, unassignStoreRole,
   deleteStoreUser, cancelStoreInvite, sendStoreInvite, storeInvitesKey,
   useSuperadminStoreInvites, saveStoreAdminRole, storeAdminRoleKey,
   useStoreAdminRole, type StoreAdminRole,
@@ -110,6 +109,11 @@ export default function SuperadminStoreDrill() {
     }, { replace: true });
   }
   const { data, isLoading, isError, error, refetch } = useStoreDrill(storeId);
+  const qc = useQueryClient();
+  // A change made here shows on every platform page that lists the
+  // store (Stores, Users, the dashboard, Billing), not only this one
+  // (audit 2026-12-17 S8): every key under "superadmin".
+  const refreshAll = () => { void qc.invalidateQueries({ queryKey: ["superadmin"] }); };
   const t = useT();
   const toast = useToast();
   const toastApiError = useApiErrorToast();
@@ -119,6 +123,7 @@ export default function SuperadminStoreDrill() {
   const [emailBody, setEmailBody] = useState("");
   const [emailBusy, setEmailBusy] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
+  const [emailTried, setEmailTried] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [showCredit, setShowCredit] = useState(false);
   const [creditAmount, setCreditAmount] = useState(0);
@@ -164,7 +169,7 @@ export default function SuperadminStoreDrill() {
         await toggleActiveNow(id);
       }
       setPending(null);
-      void refetch();
+      refreshAll();
     } catch (e) {
       setPendingError(apiErrorMessage(
         e, pending === "end-comp"
@@ -192,7 +197,7 @@ export default function SuperadminStoreDrill() {
         }),
         tone: "success",
       });
-      void refetch();
+      refreshAll();
     } catch (e) {
       toastApiError(e, t("saDrill.extendFailed"));
     } finally { setActionBusy(false); }
@@ -213,7 +218,7 @@ export default function SuperadminStoreDrill() {
     try {
       await unfreezeStore(id);
       toast({ message: t("saDrill.unfrozen"), tone: "success" });
-      void refetch();
+      refreshAll();
     } catch (e) {
       toastApiError(e, t("saDrill.unfreezeFailed"));
     } finally { setActionBusy(false); }
@@ -278,7 +283,7 @@ export default function SuperadminStoreDrill() {
                     setActionBusy(true);
                     try {
                       await toggleActiveNow(data.store.id);
-                      void refetch();
+                      refreshAll();
                     } catch (e) {
                       toastApiError(e, t("saDrill.enableFailed"));
                     } finally { setActionBusy(false); }
@@ -369,12 +374,17 @@ export default function SuperadminStoreDrill() {
                         {t("saDrill.compPlan")}
                       </Button>
                     )}
-                    <Button
-                      tone="secondary" size="sm" perm="sa_store_credit.update"
-                      onClick={() => { setShowCredit(true); setCreditError(null); }}
-                    >
-                      {t("saDrill.credit")}
-                    </Button>
+                    {/* A credit goes on the store's Stripe balance: a
+                        store with no Stripe customer has none to give
+                        it to (the server would refuse, audit S13). */}
+                    {data.store.stripe_customer_id && (
+                      <Button
+                        tone="secondary" size="sm" perm="sa_store_credit.update"
+                        onClick={() => { setShowCredit(true); setCreditError(null); }}
+                      >
+                        {t("saDrill.credit")}
+                      </Button>
+                    )}
                   </div>
                 )}
               >
@@ -452,7 +462,7 @@ export default function SuperadminStoreDrill() {
               });
               setShowComp(false);
               setCompReason("");
-              void refetch();
+              refreshAll();
             } catch (err) {
               setCompError(apiErrorMessage(err, t("saDrill.compFailed")));
             } finally {
@@ -502,8 +512,12 @@ export default function SuperadminStoreDrill() {
         onClose={() => { setShowEmail(false); setEmailError(null); }}
       >
         <form
+          noValidate
           onSubmit={async (e) => {
             e.preventDefault();
+            // A blank subject or message says so under its box (audit
+            // 2026-12-17 S14: Send used to do nothing).
+            setEmailTried(true);
             if (!storeId || !emailSubject.trim() || !emailBody.trim()) return;
             setEmailBusy(true);
             setEmailError(null);
@@ -513,6 +527,7 @@ export default function SuperadminStoreDrill() {
               setShowEmail(false);
               setEmailSubject("");
               setEmailBody("");
+              setEmailTried(false);
             } catch (err) {
               setEmailError(apiErrorMessage(err, t("saDrill.sendFailed")));
             } finally {
@@ -521,7 +536,10 @@ export default function SuperadminStoreDrill() {
           }}
           style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}
         >
-          <Field label={t("saDrill.subject")}>
+          <Field
+            label={t("saDrill.subject")} required
+            error={emailTried && !emailSubject.trim() ? t("saDrill.subjectNeeded") : undefined}
+          >
             <Input
               type="text" value={emailSubject}
               onChange={(e) => setEmailSubject(e.target.value)}
@@ -529,7 +547,10 @@ export default function SuperadminStoreDrill() {
               maxLength={200} required
             />
           </Field>
-          <Field label={t("saDrill.message")}>
+          <Field
+            label={t("saDrill.message")} required
+            error={emailTried && !emailBody.trim() ? t("saDrill.messageNeeded") : undefined}
+          >
             <Textarea
               value={emailBody}
               onChange={(e) => setEmailBody(e.target.value)}
@@ -569,7 +590,7 @@ export default function SuperadminStoreDrill() {
               toast({ message: t("saDrill.frozen"), tone: "success" });
               setShowFreeze(false);
               setFreezeReason("");
-              void refetch();
+              refreshAll();
             } catch (err) {
               setFreezeError(apiErrorMessage(err, t("saDrill.freezeFailed")));
             } finally {
@@ -639,6 +660,7 @@ export default function SuperadminStoreDrill() {
               setShowCredit(false);
               setCreditAmount(0);
               setCreditReason("");
+              refreshAll();
             } catch (err) {
               setCreditError(apiErrorMessage(err, t("saDrill.creditFailed")));
             } finally {
@@ -764,11 +786,10 @@ function StoreModulesSection({ storeId }: { storeId: number }) {
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   function refresh() {
-    void qc.invalidateQueries({
-      queryKey: ["superadmin", "store-features", storeId],
-    });
-    // A module decides which boxes a role may hold.
-    void qc.invalidateQueries({ queryKey: storeRolesKey(storeId) });
+    // A module decides which boxes a role and the store's Admin may
+    // hold (the Roles tab's cards), and the store's lists elsewhere
+    // count it: every platform key (audit 2026-12-17 S8).
+    void qc.invalidateQueries({ queryKey: ["superadmin"] });
   }
 
   async function setOverride(row: StoreFeatureRow, enabled: boolean) {
@@ -910,9 +931,8 @@ function StoreRolesTab({ storeId, team }: { storeId: number; team: TeamRow[] }) 
   const [busy, setBusy] = useState(false);
 
   function refresh() {
-    void qc.invalidateQueries({ queryKey: storeRolesKey(storeId) });
-    void qc.invalidateQueries({ queryKey: ["superadmin", "store-drill", storeId] });
-    void qc.invalidateQueries({ queryKey: storeMembersKey(storeId) });
+    // Roles, who holds them, the store's people and the Users list.
+    void qc.invalidateQueries({ queryKey: ["superadmin"] });
   }
 
   async function doDelete() {
@@ -1053,6 +1073,7 @@ function StoreRolesTab({ storeId, team }: { storeId: number; team: TeamRow[] }) 
             || tn("saDrill.roleHolders", unassigning.member_count, fmtNumber) : "",
         })}
         confirmLabel={t("saDrill.unassign")}
+        confirmTone="danger"
         busy={busy}
         onConfirm={() => { void doUnassign(); }}
         onCancel={() => setUnassigning(null)}
@@ -1245,13 +1266,13 @@ function RoleBoxes({ matrix }: { matrix: StoreRole["matrix"] }) {
 }
 
 
-// Users: the store's own logins, then the people from other stores
-// (owner, 2026-12-04: one login, more than one store). An own login
-// who is not the Admin is given one of the store's roles here; a
-// member holds the store's Admin or one of its roles, changed or
-// removed here (their own store is never touched, Auth INVARIANTS
-// "Store members"). The superadmin never ADDS anyone: a store's
-// people are made or invited by its own Admin (owner, 2026-12-06).
+// Users: the store's own logins. An own login who is not the Admin is
+// given one of the store's roles here. People from other stores (one
+// login, more than one store, owner 2026-12-04) are not listed: their
+// card was removed (owner, 2026-12-10, "hata do card aur uska code"),
+// the store changes them on its own Employees page, and the Overview's
+// People and the role holders still count them. The superadmin never
+// ADDS anyone directly: people are invited (owner, 2026-12-09).
 
 /** An own login the picker can move: the store's Admin or one of its
  *  Employees (a leftover accountant login keeps its pill). */
@@ -1285,12 +1306,16 @@ function StoreUsersTab({ storeId, team, signInBusy, onSignInAs }: {
   const canDeleteUser = canDo("sa_users.update");
   const roleList = roles.data?.roles ?? [];
   // Inviting someone (owner, 2026-12-09): email + the store's Admin or
-  // one of its roles; they accept, nobody types a password.
+  // one of its roles; they accept, nobody types a password. Making
+  // someone the Admin is the store-roles right, like the role picker
+  // (audit 2026-12-17 S2); a saved role needs the roles list.
+  const canInviteAdmin = canEdit;
+  const canInvite = canInviteAdmin || roleList.length > 0;
   const [inviting, setInviting] = useState(false);
 
   function refresh() {
-    void qc.invalidateQueries({ queryKey: storeRolesKey(storeId) });
-    void qc.invalidateQueries({ queryKey: ["superadmin", "store-drill", storeId] });
+    // The store's people, its roles' holders, the Users list.
+    void qc.invalidateQueries({ queryKey: ["superadmin"] });
   }
 
   // The picker's value: "admin", `saved:<id>`, or "" (no saved role).
@@ -1428,11 +1453,13 @@ function StoreUsersTab({ storeId, team, signInBusy, onSignInAs }: {
 
   return (
     <div className={styles.stack}>
-      <div className={styles.tabToolbar}>
-        <Button size="sm" perm="sa_users.update" onClick={() => setInviting(true)}>
-          {t("invite.button")}
-        </Button>
-      </div>
+      {canInvite && (
+        <div className={styles.tabToolbar}>
+          <Button size="sm" perm="sa_users.update" onClick={() => setInviting(true)}>
+            {t("invite.button")}
+          </Button>
+        </div>
+      )}
       <Accordion
         defaultOpen
         title={t("saDrill.ownLogins", { count: fmtNumber(team.length) })}
@@ -1452,7 +1479,7 @@ function StoreUsersTab({ storeId, team, signInBusy, onSignInAs }: {
           onClose={() => setInviting(false)}
           target={{
             roles: roleList,
-            canGiveAdmin: true,
+            canGiveAdmin: canInviteAdmin,
             send: (body) => sendStoreInvite(storeId, body),
             queryKey: storeInvitesKey(storeId),
           }}
@@ -1599,10 +1626,6 @@ function StoreRoleModal({
   );
 }
 
-
-/** People whose own store is elsewhere and who also work here. The
- *  role is the store's Admin or one of its saved roles, the same
- *  pick the store makes on its own Employees page. */
 
 /** The store's open invites, from the store or the platform, with
  *  Invite again and Cancel. Shown only while there is one. */

@@ -3,8 +3,8 @@ import { Navigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  createTicket, TICKET_CATEGORIES, TICKET_STATUS_TONES, ticketCategoryLabel, ticketStatusLabel,
-  useMyTickets, type TicketRow,
+  createTicket, TICKET_CATEGORIES, TICKET_STATUSES, TICKET_STATUS_TONES, ticketCategoryLabel,
+  ticketStatusLabel, useMyTickets, type TicketRow,
 } from "../api/support";
 import { TicketThread } from "../components/TicketThread";
 import { canDo } from "../lib/access";
@@ -61,8 +61,16 @@ export default function SupportTickets() {
 
 function SupportTicketsInner() {
   useT(); // re-render on a language switch
-  const filters = useUrlFilterState({}, { pageSizeKey: "support-tickets" });
-  const tickets = useMyTickets({ page: filters.page, perPage: filters.perPage });
+  // Live search (300 ms, 2 characters) and a status filter, in the
+  // URL like every list (root invariant 14).
+  const filters = useUrlFilterState(
+    { q: "", status: "" }, { pageSizeKey: "support-tickets" },
+  );
+  const tickets = useMyTickets({
+    page: filters.page, perPage: filters.perPage,
+    q: filters.params.q, status: filters.params.status,
+  });
+  const filtered = filters.params.q.trim().length >= 2 || filters.params.status !== "";
   const qc = useQueryClient();
   const toast = useToast();
   const [showForm, setShowForm] = useState(false);
@@ -162,6 +170,27 @@ function SupportTicketsInner() {
 
       <Card>
           <DataTable
+            toolbar={(
+              <>
+                <Input
+                  type="search"
+                  aria-label={t("support.searchLabel")}
+                  placeholder={t("support.search")}
+                  value={filters.draft.q ?? filters.params.q}
+                  onChange={(e) => filters.debounced("q", e.target.value)}
+                />
+                <Select
+                  aria-label={t("common.status")}
+                  value={filters.params.status}
+                  onChange={(e) => filters.setParam("status", e.target.value)}
+                >
+                  <option value="">{t("saTix.allStatuses")}</option>
+                  {TICKET_STATUSES.map((s) => (
+                    <option key={s.value} value={s.value}>{t(s.label)}</option>
+                  ))}
+                </Select>
+              </>
+            )}
             columns={columns()}
             rows={tickets.data?.tickets}
             rowKey={(row) => row.id}
@@ -180,8 +209,8 @@ function SupportTicketsInner() {
             error={tickets.error}
             errorMessage={t("support.loadFailed")}
             onRetry={() => { void tickets.refetch(); }}
-            emptyTitle={t("support.emptyTitle")}
-            emptyBody={t("support.emptyBody")}
+            emptyTitle={filtered ? t("support.noMatch") : t("support.emptyTitle")}
+            emptyBody={filtered ? undefined : t("support.emptyBody")}
             page={tickets.data && {
               page: tickets.data.page,
               totalPages: tickets.data.total_pages,
