@@ -10,7 +10,7 @@ Additive only: one nullable column, no default, nothing backfilled.
 Idempotent add (survives a replay where the column already exists).
 
 Revision ID: b3e8f1a5c2d7
-Revises: a9d4e2c7b1f5
+Revises: a1f0c3e5b7d9
 Create Date: 2026-12-18 04:00:00.000000
 
 """
@@ -23,7 +23,7 @@ from sqlalchemy import inspect
 
 # revision identifiers, used by Alembic.
 revision: str = 'b3e8f1a5c2d7'
-down_revision: Union[str, None] = 'a9d4e2c7b1f5'
+down_revision: Union[str, None] = 'a1f0c3e5b7d9'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
