@@ -48,7 +48,7 @@ describe("accountant page access", () => {
   it("is refused everything else, open pages included", () => {
     for (const to of [
       "/dashboard", "/hub/msb", "/daily", "/daily/edit", "/monthly/edit",
-      "/monthly/categories", "/transfers", "/customers", "/batches",
+      "/account/categories", "/transfers", "/customers", "/batches",
       "/bank-transactions", "/employees", "/team/roles", "/timeclock",
       "/settings/general", "/settings/money-services", "/settings/billing",
       "/admin/audit-log", "/store-reports", "/account/notifications",

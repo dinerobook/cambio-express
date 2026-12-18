@@ -17415,6 +17415,16 @@
             "title": "Name",
             "type": "string"
           },
+          "parent": {
+            "default": "",
+            "title": "Parent",
+            "type": "string"
+          },
+          "parent_name": {
+            "default": "",
+            "title": "Parent Name",
+            "type": "string"
+          },
           "section": {
             "title": "Section",
             "type": "string"
@@ -17456,6 +17466,13 @@
         "additionalProperties": false,
         "description": "PUT body for /monthly/labels.\n\nA partial map of column name \u2192 the store's name for it. Only\nthe lines present are touched; an empty string resets that line\nto its shipped default. An unknown column is a 422 rather than\na silent no-op, so a stale client cannot fail to save without\nsaying so.",
         "properties": {
+          "hidden": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Hidden",
+            "type": "object"
+          },
           "labels": {
             "additionalProperties": {
               "type": "string"
@@ -17464,9 +17481,6 @@
             "type": "object"
           }
         },
-        "required": [
-          "labels"
-        ],
         "title": "MonthlyLabelsUpdateRequest",
         "type": "object"
       },
@@ -17515,6 +17529,11 @@
           "field": {
             "title": "Field",
             "type": "string"
+          },
+          "hidden": {
+            "default": false,
+            "title": "Hidden",
+            "type": "boolean"
           },
           "is_custom": {
             "title": "Is Custom",
@@ -18973,6 +18992,18 @@
             "title": "Name",
             "type": "string"
           },
+          "parent": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
           "section": {
             "enum": [
               "income",
@@ -19057,6 +19088,11 @@
           },
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "parent": {
+            "default": "",
+            "title": "Parent",
             "type": "string"
           },
           "section": {

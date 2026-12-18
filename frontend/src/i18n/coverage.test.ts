@@ -133,7 +133,6 @@ export const COVERED_FILES = [
   "components/BankCategoryCell.tsx",
   "components/BankRuleFromRow.tsx",
   "components/PLTransactions.tsx",
-  "components/StoreCategories.tsx",
   "routes/BankMatching.tsx",
   "routes/BankRules.tsx",
   "components/BankRuleForm.tsx",
@@ -214,7 +213,7 @@ export const COVERED_FILES = [
   // Monthly P&L and reports
   "routes/Monthly.tsx",
   "routes/EditMonthly.tsx",
-  "routes/MonthlyCategories.tsx",
+  "routes/Categories.tsx",
   "api/monthly.ts",
   "routes/ImportReportModal.tsx",
   "routes/Reports.tsx",

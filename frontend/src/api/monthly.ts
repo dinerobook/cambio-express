@@ -14,7 +14,7 @@ export type MonthlyCustomLine = components["schemas"]["MonthlyCustomLine"];
 // ── The P&L's lines, in order ───────────────────────────────
 //
 // One list for the P&L page and the edit form. `label` is the
-// FALLBACK: a store can rename most lines (/monthly/categories) and
+// FALLBACK: a store can rename most lines (Setup → Categories, /account/categories) and
 // the server sends its names with the month. `editable` lines are
 // the ones the PUT takes; the rest are always filled by the server.
 // "Cash flow" lines are adjustments: the first three count in total
@@ -227,6 +227,8 @@ export interface MonthlyLineLabel {
   is_slot: boolean;
   /** Whether a bank rule or transaction can be tagged into it. */
   bank_taggable: boolean;
+  /** The store hid it from its pickers (Setup → Categories). */
+  hidden?: boolean;
 }
 
 export function useMonthlyLabels() {
@@ -239,14 +241,18 @@ export function useMonthlyLabels() {
   });
 }
 
+type LineNames = Record<string, string>;
+type LineFlags = Record<string, boolean>;
+
 /** Partial save: only the lines present are touched, and an empty
- *  string resets one to its shipped default. */
+ *  string resets one to its shipped default. The second map hides a
+ *  line from the store's pickers (true) or shows it again (false). */
 export async function updateMonthlyLabels(
-  labels: Record<string, string>,
+  labels: LineNames, hidden: LineFlags = {},
 ): Promise<{ lines: MonthlyLineLabel[] }> {
   return api<{ lines: MonthlyLineLabel[] }>(
     "/api/v2/monthly/labels",
-    { method: "PUT", json: { labels } },
+    { method: "PUT", json: { labels, hidden } },
   );
 }
 
@@ -375,10 +381,14 @@ export function usePLCategories() {
   });
 }
 
+/** Add a category; with `parent` (a built-in line's field or a
+ *  category's `plc_<id>`) a sub-category, in its parent's half. */
 export function createPLCategory(
-  name: string, section: PLCategoryRow["section"],
+  name: string, section: PLCategoryRow["section"], parent?: string,
 ): Promise<PLCategoryResponse> {
-  return api<PLCategoryResponse>(CATS_URL, { method: "POST", json: { name, section } });
+  return api<PLCategoryResponse>(CATS_URL, {
+    method: "POST", json: parent ? { name, section, parent } : { name, section },
+  });
 }
 
 export function renamePLCategory(id: number, name: string): Promise<PLCategoryResponse> {

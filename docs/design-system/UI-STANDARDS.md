@@ -145,7 +145,7 @@ Never a stack of switches per row inline in the table.
 2026-12-14: "everything related to MSB setup stays in the same spot").
 The tab shows only where the store has the money services module and
 is gated by its own box (`money_services`). A setting another page
-already owns (check cashing settings, bank rules, P&L categories, TV
+already owns (check cashing settings, bank rules, Setup → Categories, TV
 display) is linked from its "Also set up elsewhere" card, never copied
 onto the tab. A setting that only seeds another form (the default
 returned check fee) lives here and is a starting value there: the
@@ -503,6 +503,17 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   to that box asks first in a `ConfirmDialog` ("Already here from
   the bank?", "Add anyway" / "Don't add") — never a silent add, never
   a block.
+- **One page for P&L categories: Setup → Categories**
+  (`/account/categories`, `routes/Categories.tsx`; owner, 2026-12-16).
+  Income then Expenses, each one kit `<Table>`: the built-in lines
+  ("Built in": Rename, Add sub-category, Hide / Show; never deleted)
+  and the store's own ("Yours": Rename, Add sub-category, Archive
+  confirmed / Restore), each followed by its sub-categories, indented.
+  Every action saves at once in a popup or a click, so no page Save.
+  On the Monthly P&L a line with sub-categories reads added up and
+  opens with the kit `<Disclosure>` to each part and the line's own
+  "other". Never a second categories page (Monthly P&L › Categories
+  redirects here).
 - **Reconcile is an inbox** (owner, 2026-12-16: "simple for a new
   user"). Three tabs: `Needs you (N)` (the default, a plain
   `/bank-transactions` link opens it) · `Done (N)` · `Waiting for the

@@ -152,6 +152,9 @@ class PLCategoryRow(BaseModel):
     archived: bool
     # Bank rows on it, every month.
     in_use: int
+    # A sub-category: the built-in line's field or ``plc_<id>`` it
+    # sits under; "" at the top level.
+    parent: str = ""
 
 
 class PLCategoryListResponse(BaseModel):
@@ -169,6 +172,9 @@ class PLCategoryCreateRequest(BaseModel):
 
     name: str = Field(..., max_length=200)
     section: Literal["income", "expense"]
+    # A sub-category under a built-in line ("rent") or the store's own
+    # category ("plc_7"); its section is then the parent's.
+    parent: str | None = Field(None, max_length=40)
 
 
 class PLCategoryRenameRequest(BaseModel):

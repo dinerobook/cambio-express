@@ -245,7 +245,7 @@ describe("Monthly P&L", () => {
     expect(screen.getByRole("link", { name: "Edit" }))
       .toHaveAttribute("href", "/monthly/edit?year=2020&month=3");
     expect(screen.getByRole("link", { name: "Categories" }))
-      .toHaveAttribute("href", "/monthly/categories");
+      .toHaveAttribute("href", "/account/categories");
   });
 
   it("hides Edit and Categories from a read-only viewer", () => {

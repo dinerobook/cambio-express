@@ -1,7 +1,7 @@
 """Pydantic schemas for the monthly P&L read-side."""
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class MonthlyCustomLine(BaseModel):
@@ -15,6 +15,11 @@ class MonthlyCustomLine(BaseModel):
     name: str
     section: str
     amount: float
+    # A sub-category: the built-in line's field or ``plc_<id>`` it
+    # shows under (Setup → Categories). Display only: the line counts
+    # on its own, so the totals do not change.
+    parent: str = ""
+    parent_name: str = ""
 
 
 class MonthlyRow(BaseModel):
@@ -175,6 +180,8 @@ class MonthlyLineLabelRow(BaseModel):
     # True when a bank rule or transaction can be tagged into this
     # line. False for the sales lines, which the register feeds.
     bank_taggable: bool
+    # The store hid it from its pickers (Setup → Categories).
+    hidden: bool = False
 
 
 class MonthlyLabelsResponse(BaseModel):
@@ -198,7 +205,10 @@ class MonthlyLabelsUpdateRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    labels: dict[str, str]
+    labels: dict[str, str] = Field(default_factory=dict)
+    # Lines to hide from (True) or show again in (False) the store's
+    # pickers. Hide, never delete: months already on a line keep it.
+    hidden: dict[str, bool] = Field(default_factory=dict)
 
 
 class MonthLogged(BaseModel):

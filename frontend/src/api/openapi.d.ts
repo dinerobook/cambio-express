@@ -15339,6 +15339,16 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /**
+             * Parent
+             * @default
+             */
+            parent: string;
+            /**
+             * Parent Name
+             * @default
+             */
+            parent_name: string;
             /** Section */
             section: string;
             /** Slug */
@@ -15364,8 +15374,12 @@ export interface components {
          *     saying so.
          */
         MonthlyLabelsUpdateRequest: {
+            /** Hidden */
+            hidden?: {
+                [key: string]: boolean;
+            };
             /** Labels */
-            labels: {
+            labels?: {
                 [key: string]: string;
             };
         };
@@ -15396,6 +15410,11 @@ export interface components {
             default_label: string;
             /** Field */
             field: string;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
             /** Is Custom */
             is_custom: boolean;
             /** Is Slot */
@@ -16121,6 +16140,8 @@ export interface components {
         PLCategoryCreateRequest: {
             /** Name */
             name: string;
+            /** Parent */
+            parent?: string | null;
             /**
              * Section
              * @enum {string}
@@ -16157,6 +16178,11 @@ export interface components {
             in_use: number;
             /** Name */
             name: string;
+            /**
+             * Parent
+             * @default
+             */
+            parent: string;
             /**
              * Section
              * @enum {string}

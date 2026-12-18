@@ -880,7 +880,7 @@ const ELSEWHERE: { to: string; label: MessageKey; desc: MessageKey }[] = [
   { to: "/check-cashing/settings", label: "money.elseCheckCashing", desc: "money.elseCheckCashingDesc" },
   { to: "/batches", label: "money.elseBatches", desc: "money.elseBatchesDesc" },
   { to: "/bank/rules", label: "money.elseBankRules", desc: "money.elseBankRulesDesc" },
-  { to: "/monthly/categories", label: "money.elseCategories", desc: "money.elseCategoriesDesc" },
+  { to: "/account/categories", label: "money.elseCategories", desc: "money.elseCategoriesDesc" },
   { to: "/tv-display", label: "money.elseTv", desc: "money.elseTvDesc" },
 ];
 

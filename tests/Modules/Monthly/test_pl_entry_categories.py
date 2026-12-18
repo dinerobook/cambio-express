@@ -122,7 +122,7 @@ def test_on_a_store_category(client, test_store_id):
     r, _, rows = _adds_up(client, sid)
     assert r["custom_lines"] == [{
         "id": cat["id"], "slug": cat["slug"], "name": "Ice",
-        "section": "expense", "amount": 30.0,
+        "section": "expense", "amount": 30.0, "parent": "", "parent_name": "",
     }]
     assert r["cash_purchases"] == 0.0 and r["total_expenses"] == 30.0
     assert next(x for x in rows if x["entry_id"] == e)["bucket"] == "expense"

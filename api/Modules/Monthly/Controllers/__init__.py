@@ -92,7 +92,7 @@ def _to_row(s: MonthlySummary) -> MonthlyRow:
         "custom_lines":   [
             MonthlyCustomLine(
                 id=c.id, slug=c.slug, name=c.name, section=c.section,
-                amount=c.amount,
+                amount=c.amount, parent=c.parent, parent_name=c.parent_name,
             )
             for c in s.custom
         ],
@@ -215,6 +215,7 @@ def _category_row(c: Any, used: dict[int, int]) -> PLCategoryRow:
         id=int(c.id), slug=c.slug, name=str(c.name),
         section="income" if c.section == "income" else "expense",
         archived=c.archived_at is not None, in_use=used.get(int(c.id), 0),
+        parent=str(c.parent or ""),
     )
 
 
@@ -275,10 +276,13 @@ def create_custom_category_route(
     sid = resolve_store_scope(claims)
     _custom_on(db, sid)
     try:
-        row = create_category(db, sid, body.name, body.section)
+        row = create_category(db, sid, body.name, body.section, body.parent)
     except CategoryError as exc:
         raise HTTPException(status_code=422, detail={"field": "name", "message": str(exc)})
-    _audit_category(db, claims, "monthly_category_create", row, f"section={row.section}")
+    _audit_category(
+        db, claims, "monthly_category_create", row,
+        f"section={row.section}" + (f" parent={row.parent}" if row.parent else ""),
+    )
     db.commit()
     return _category_answer(db, sid, row)
 
@@ -725,7 +729,10 @@ def update_monthly_route(
 def _labels_payload(db: Session, store_id: int) -> MonthlyLabelsResponse:
     from api.Modules.BankSync.Services import BANK_PL_CATEGORIES
 
+    from api.Modules.Monthly.Services.labels import hidden_lines
+
     custom = custom_line_labels(db, store_id)
+    hidden = hidden_lines(db, store_id)
     taggable = set(BANK_PL_CATEGORIES.values())
     return MonthlyLabelsResponse(lines=[
         MonthlyLineLabelRow(
@@ -736,6 +743,7 @@ def _labels_payload(db: Session, store_id: int) -> MonthlyLabelsResponse:
             section=MONTHLY_LINE_SECTIONS[field],
             is_slot=field in NAMEABLE_SLOT_FIELDS,
             bank_taggable=field in taggable,
+            hidden=field in hidden,
         )
         for field, default in MONTHLY_LINE_DEFAULTS.items()
     ])
@@ -768,11 +776,16 @@ def update_monthly_labels_route(
     `monthly.update` (the same right as editing the month) and
     writes an audit row naming the lines that moved.
     """
+    from api.Modules.Monthly.Services.labels import hidden_lines, set_line_hidden
+
     require_permission(claims, "monthly", "update")
     sid = resolve_store_scope(claims)
     before = custom_line_labels(db, sid)
+    was_hidden = hidden_lines(db, sid)
     try:
         set_line_labels(db, sid, body.labels)
+        for field, hide in body.hidden.items():
+            set_line_hidden(db, sid, field, hide)
     except UnknownMonthlyLineError as exc:
         raise HTTPException(
             status_code=422,
@@ -798,6 +811,21 @@ def update_monthly_labels_route(
             )[:200],
             summary=f"Renamed {len(changed)} P&L line"
                     f"{'' if len(changed) == 1 else 's'}",
+            store_id=sid,
+        )
+    now_hidden = hidden_lines(db, sid)
+    flipped = sorted(was_hidden ^ now_hidden)
+    if flipped:
+        audit_operator(
+            db, claims,
+            action="monthly_lines_hidden",
+            target_type="monthly_line_label",
+            target_id="",
+            target_label=", ".join(
+                f"{f} {'hidden' if f in now_hidden else 'shown'}" for f in flipped
+            )[:200],
+            summary=f"Hid or showed {len(flipped)} P&L line"
+                    f"{'' if len(flipped) == 1 else 's'}",
             store_id=sid,
         )
     db.commit()

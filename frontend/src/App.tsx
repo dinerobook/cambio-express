@@ -49,7 +49,7 @@ const DailyBook = lazy(() => import("./routes/DailyBook"));
 const Dashboard = lazy(() => import("./routes/Dashboard"));
 const EditDailyBook = lazy(() => import("./routes/EditDailyBook"));
 const EditMonthly = lazy(() => import("./routes/EditMonthly"));
-const MonthlyCategories = lazy(() => import("./routes/MonthlyCategories"));
+const Categories = lazy(() => import("./routes/Categories"));
 const EditTransfer = lazy(() => import("./routes/EditTransfer"));
 const ForgotPassword = lazy(() => import("./routes/ForgotPassword"));
 const ItemMovement = lazy(() => import("./routes/ItemMovement"));
@@ -285,7 +285,9 @@ export default function App() {
           <Route path="bank-transactions" element={<Gate><BankTransactions /></Gate>} />
           <Route path="monthly"          element={<Gate><Monthly /></Gate>} />
           <Route path="monthly/edit"     element={<Gate><EditMonthly /></Gate>} />
-          <Route path="monthly/categories" element={<Gate><MonthlyCategories /></Gate>} />
+          {/* Moved to Setup → Categories (2026-12-18). */}
+          <Route path="monthly/categories" element={<MovedTo pathname="/account/categories" />} />
+          <Route path="account/categories" element={<Gate><Categories /></Gate>} />
           <Route path="lottery"                element={<Gate><Lottery /></Gate>} />
           <Route path="store-book"             element={<Gate><StoreBookMonth /></Gate>} />
           <Route path="store-book/day"         element={<Gate><StoreBookDay /></Gate>} />

@@ -347,6 +347,15 @@ export const NAV: NavGroup[] = [
         icon: iconPriceBook(),
         desc: "Register numbers, types, tax and age limits.",
       },
+      // Every P&L category, built in and the store's own, with their
+      // sub-categories (owner, 2026-12-16). Replaced Monthly P&L ›
+      // Categories; for someone who may change the P&L.
+      {
+        to: "/account/categories", label: "Categories",
+        roles: STORE_LOGIN_ROLES,
+        icon: iconRollup(),
+        desc: "Income and expense categories for your P&L.",
+      },
       // Which line each register department's sales go to. Only where
       // the register's day close is switched on, and only for someone
       // who may edit the book.

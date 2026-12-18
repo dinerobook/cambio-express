@@ -92,7 +92,8 @@ def range_summary(
                 if v:
                     out.add(f, v)
             for c in s.custom:
-                _add_custom(out, c.slug, c.id, c.name, c.section, c.amount)
+                _add_custom(out, c.slug, c.id, c.name, c.section, c.amount,
+                            c.parent, c.parent_name)
             out.bank_locked |= set(s.bank_fed)
             out.daily_fed |= set(s.daily_fed)
             out.days_entered += s.daily.days
@@ -126,9 +127,11 @@ def range_summary(
 
 def _add_custom(
     out: RangeSummary, slug: str, cid: int, name: str, section: str, amount: float,
+    parent: str = "", parent_name: str = "",
 ) -> None:
     c = out.custom.setdefault(slug, {
         "id": cid, "slug": slug, "name": name, "section": section, "amount": 0.0,
+        "parent": parent, "parent_name": parent_name,
     })
     c["amount"] = round(c["amount"] + amount, 2)
 
@@ -145,6 +148,7 @@ def _cut_month(
         custom_names.update({
             c.slug: c for c in custom_categories.store_categories(db, store_id)
         })
+    parents = custom_categories.parent_names(db, store_id, list(custom_names.values()))
     for r in build_ledger(db, store_id, y, m, s):
         if not r.counted or r.line is None:
             continue
@@ -158,7 +162,8 @@ def _cut_month(
         if r.line.startswith(custom_categories.PREFIX):
             c = custom_names.get(r.line)
             if c is not None:
-                _add_custom(out, r.line, int(c.id), str(c.name), str(c.section), r.amount)
+                _add_custom(out, r.line, int(c.id), str(c.name), str(c.section), r.amount,
+                            str(c.parent or ""), parents.get(r.line, ""))
             continue
         out.add(r.line, r.amount)
         if r.source == "bank":

@@ -209,6 +209,9 @@ class MonthlyLineLabel(Base):
     # RENAMEABLE_MONTHLY_FIELDS before it is written.
     field      = Column(String(40), nullable=False)
     label      = Column(String(60), nullable=False, default="")
+    # The store hid this line from its pickers (Setup → Categories:
+    # hide, never delete). A month with money on it still shows it.
+    hidden_at  = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utc_now)
     updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
@@ -237,6 +240,12 @@ class MonthlyPLCategory(Base):
     name        = Column(String(60), nullable=False)
     # "income" | "expense" — which half of the P&L it counts in.
     section     = Column(String(10), nullable=False, default="expense")
+    # A sub-category: the built-in line's field ("rent") or the store
+    # category's ``plc_<id>`` it sits under (two levels only; same
+    # section as its parent). NULL = top level. The P&L shows it under
+    # its parent; it still counts as its own line, so the totals are
+    # exactly what they were.
+    parent      = Column(String(40), nullable=True)
     archived_at = Column(DateTime, nullable=True)
     created_at  = Column(DateTime, default=utc_now)
     updated_at  = Column(DateTime, default=utc_now, onupdate=utc_now)

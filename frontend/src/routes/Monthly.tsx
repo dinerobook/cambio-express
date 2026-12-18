@@ -14,7 +14,7 @@ import { getCurrentIdentity } from "../lib/auth";
 import { hasPermission } from "../lib/permissions";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
-  Alert, AppLink, ButtonLink, Card, DateRangePicker, Empty, EmptyState,
+  Alert, AppLink, ButtonLink, Card, DateRangePicker, Disclosure, Empty, EmptyState,
   ErrorState, Loading, PageHeader, KpiCard, KpiGrid, PageShell, PeriodStepper,
   Pill, Section, Table,
   TabsBar, TabsButton,
@@ -185,7 +185,7 @@ export default function Monthly() {
             {range && (
               <DateRangePicker value={range} onChange={pickRange} aria-label={t("pl.period")} />
             )}
-            <ButtonLink to="/monthly/categories" tone="secondary" size="sm">
+            <ButtonLink to="/account/categories" tone="secondary" size="sm">
               {t("pl.categoriesButton")}
             </ButtonLink>
             {year && month && (
@@ -396,10 +396,19 @@ function ReportContent({
   );
 }
 
+/** One sub-category's share, or its parent's own "other", inside a
+ *  line opened with the kit caret. */
+interface Part { key: string; name: string; amount: number }
+
 /** One half of the P&L as a statement: every line with a figure, a
  *  pill saying where it comes from, and the half's total. Lines at
  *  $0 are left out (a line that does not apply disappears rather
- *  than show $0); a footnote says how many. */
+ *  than show $0); a footnote says how many.
+ *
+ *  A line with sub-categories (Setup → Categories) shows them added
+ *  up, and opens with the kit caret to each one and the line's own
+ *  "other". Each still counts once in the total: the server's totals
+ *  are the sum of the lines, and grouping only changes how they read. */
 function Statement({
   r, labels, lines, custom = [], total, totalLabel, lineHref,
 }: {
@@ -414,11 +423,49 @@ function Statement({
   lineHref?: (key: string) => string;
 }) {
   const t = useT();
-  const shown = lines.filter((l) => Number(r[l.key]) !== 0);
+  const subsOf = (key: string) => custom.filter((c) => c.parent === key);
+  const lineKeys = new Set(lines.map((l) => l.key as string));
+  const topSlugs = new Set(custom.filter((c) => !c.parent).map((c) => c.slug));
+  // A sub-category whose parent has nothing this month still shows,
+  // under its parent's name.
+  const orphanParents = [...new Map(
+    custom
+      .filter((c) => c.parent && !lineKeys.has(c.parent) && !topSlugs.has(c.parent))
+      .map((c) => [c.parent, c.parent_name || c.parent] as const),
+  )];
+  const shown = lines.filter(
+    (l) => Number(r[l.key]) !== 0 || subsOf(l.key as string).length > 0,
+  );
   const hidden = lines.length - shown.length;
+  const rows = [
+    ...shown.map((l) => ({
+      key: l.key as string,
+      name: monthlyLineName(l.key, labels[l.key]),
+      own: Number(r[l.key]),
+      source: monthlyLineSource(r, l.key),
+      note: l.key === "money_order_fees" && r.money_order_charges > 0
+        ? tn("pl.moCharges", r.money_order_count, fmtNumber, {
+          amount: fmtMoney2(r.money_order_charges),
+        })
+        : null,
+    })),
+    ...custom.filter((c) => !c.parent).map((c) => ({
+      key: c.slug, name: c.name, own: c.amount, source: "bank" as const, note: null,
+    })),
+    ...orphanParents.map(([key, name]) => ({
+      key, name, own: 0, source: "bank" as const, note: null,
+    })),
+  ];
+  const nameLink = (key: string, name: string) => (
+    lineHref ? (
+      <AppLink to={lineHref(key)} title={t("plTx.openLine", { line: name })}>
+        {name}
+      </AppLink>
+    ) : name
+  );
   return (
     <Card>
-      {shown.length === 0 && custom.length === 0 ? (
+      {rows.length === 0 ? (
         <Empty>{t("pl.nothingThisMonth")}</Empty>
       ) : (
         <Table>
@@ -430,64 +477,48 @@ function Statement({
             </tr>
           </thead>
           <tbody>
-            {shown.map((l) => {
-              const source = monthlyLineSource(r, l.key);
+            {rows.map((row) => {
+              const subs = subsOf(row.key);
+              const parts: Part[] = [
+                ...subs.map((c) => ({ key: c.slug, name: c.name, amount: c.amount })),
+                ...(row.own !== 0 && subs.length > 0
+                  ? [{ key: row.key, name: t("pl.subOther", { name: row.name }), amount: row.own }]
+                  : []),
+              ];
+              // In cents, so the line reads exactly what it adds up to.
+              const amount = Math.round(
+                (row.own + subs.reduce((n, c) => n + c.amount, 0)) * 100,
+              ) / 100;
               return (
-                <tr key={l.key}>
+                <tr key={row.key}>
                   <td style={tdStyle}>
-                    <span className={styles.lineName}>
-                      {lineHref ? (
-                        <AppLink
-                          to={lineHref(l.key)}
-                          title={t("plTx.openLine", { line: monthlyLineName(l.key, labels[l.key]) })}
-                        >
-                          {monthlyLineName(l.key, labels[l.key])}
-                        </AppLink>
-                      ) : monthlyLineName(l.key, labels[l.key])}
-                    </span>
-                    {l.key === "money_order_fees" && r.money_order_charges > 0 && (
-                      <span className={styles.lineNote}>
-                        {tn("pl.moCharges", r.money_order_count, fmtNumber, {
-                          amount: fmtMoney2(r.money_order_charges),
-                        })}
-                      </span>
+                    {subs.length === 0 ? (
+                      <span className={styles.lineName}>{nameLink(row.key, row.name)}</span>
+                    ) : (
+                      <Disclosure summary={row.name}>
+                        <ul className={styles.parts}>
+                          {parts.map((p) => (
+                            <li key={p.key}>
+                              <span>{nameLink(p.key, p.name)}</span>
+                              <span className={styles.amount}>{fmtMoney2(p.amount)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </Disclosure>
                     )}
+                    {row.note && <span className={styles.lineNote}>{row.note}</span>}
                   </td>
                   <td style={tdStyle}>
-                    <Pill tone={SOURCE_TONES[source]}>
-                      {t(MONTHLY_SOURCE_LABELS[source])}
+                    <Pill tone={SOURCE_TONES[row.source]}>
+                      {t(MONTHLY_SOURCE_LABELS[row.source])}
                     </Pill>
                   </td>
                   <td style={tdStyleRight} className={styles.amount}>
-                    {fmtMoney2(Number(r[l.key]))}
+                    {fmtMoney2(amount)}
                   </td>
                 </tr>
               );
             })}
-            {custom.map((c) => (
-              <tr key={c.slug}>
-                <td style={tdStyle}>
-                  <span className={styles.lineName}>
-                    {lineHref ? (
-                      <AppLink
-                        to={lineHref(c.slug)}
-                        title={t("plTx.openLine", { line: c.name })}
-                      >
-                        {c.name}
-                      </AppLink>
-                    ) : c.name}
-                  </span>
-                </td>
-                <td style={tdStyle}>
-                  <Pill tone={SOURCE_TONES.bank}>
-                    {t(MONTHLY_SOURCE_LABELS.bank)}
-                  </Pill>
-                </td>
-                <td style={tdStyleRight} className={styles.amount}>
-                  {fmtMoney2(c.amount)}
-                </td>
-              </tr>
-            ))}
           </tbody>
           <tfoot>
             <tr>
