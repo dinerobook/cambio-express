@@ -265,6 +265,16 @@ function CountRow({
 }) {
   useT(); // re-render on a language switch
   const bad = value.trim() !== "" && parseCount(value) == null;
+  // What the typed count sells, worked out as it is typed (the
+  // server's rule: sold = closing − previous count), so the person
+  // sees the sale before pressing Save.
+  const typedCount = parseCount(value);
+  const shown = typedCount != null && typedCount !== row.closing_ticket
+    ? (() => {
+      const sold = Math.max(0, typedCount - row.previous_reference);
+      return { sold, value: sold * row.ticket_price };
+    })()
+    : row.counted ? { sold: row.sold, value: row.value } : null;
   return (
     <tr className={row.counted ? "" : styles.uncountedRow}>
       <td style={tdStyle}>{row.bin_number || "—"}</td>
@@ -282,8 +292,8 @@ function CountRow({
           className={styles.countInput}
         />
       </td>
-      <td style={tdStyle}>{row.counted ? row.sold : "—"}</td>
-      <td style={tdStyle}>{row.counted ? fmtMoney2(row.value) : "—"}</td>
+      <td style={tdStyle}>{shown ? shown.sold : "—"}</td>
+      <td style={tdStyle}>{shown ? fmtMoney2(shown.value) : "—"}</td>
     </tr>
   );
 }

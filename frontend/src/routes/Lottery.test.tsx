@@ -163,6 +163,16 @@ describe("Lottery day close", () => {
     expect(save).toBeEnabled();
   });
 
+  it("shows what a typed count sells before Save", async () => {
+    renderPage();
+    const row = screen.getByLabelText("Closing count for pack 0099999").closest("tr") as HTMLElement;
+    expect(within(row).getAllByText("—")).toHaveLength(2);
+    await userEvent.type(screen.getByLabelText("Closing count for pack 0099999"), "7");
+    // 7 − 0 previous = 7 tickets at $2.00.
+    expect(within(row).getByText("7", { selector: "td" })).toBeInTheDocument();
+    expect(within(row).getByText("$14.00")).toBeInTheDocument();
+  });
+
   it("saves every changed count as a number for the chosen day", async () => {
     renderPage();
     await userEvent.clear(screen.getByLabelText("Closing count for pack 0012345"));
