@@ -3037,6 +3037,7 @@ export const es: Record<MessageKey, string> = {
   "sbMonth.openDay": "Abrir el libro diario del {date}",
   "sbMonth.overShortTitle": "Sobrante/faltante del día",
   "sbMonth.month": "Mes",
+  "sbMonth.year": "Año",
   "sbMonth.check.match": "Coincide",
   "sbMonth.check.differs": "No coincide",
   "sbMonth.check.detail": "Transacciones {transactions} · Libro diario {book} · diferencia {difference}",

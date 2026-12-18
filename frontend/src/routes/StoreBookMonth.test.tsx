@@ -63,6 +63,12 @@ describe("StoreBookMonth", () => {
     };
   });
 
+  it("jumps to another year with one pick, keeping the month", async () => {
+    renderPage();
+    await userEvent.selectOptions(screen.getByLabelText("Year"), "2025");
+    expect(screen.getByTestId("loc")).toHaveTextContent("year=2025&month=12");
+  });
+
   it("shows the month's totals in dollars", () => {
     renderPage();
     expect(useStoreBookMonth).toHaveBeenLastCalledWith(2026, 12);
@@ -141,7 +147,7 @@ describe("StoreBookMonth", () => {
 
   it("jumps to a month picked from the select", async () => {
     renderPage();
-    await userEvent.selectOptions(screen.getByRole("combobox"), "March");
+    await userEvent.selectOptions(screen.getByLabelText("Month"), "March");
     expect(useStoreBookMonth).toHaveBeenLastCalledWith(2026, 3);
   });
 

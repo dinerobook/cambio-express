@@ -3033,6 +3033,7 @@ export const en = {
   "sbMonth.openDay": "Open the daily book for {date}",
   "sbMonth.overShortTitle": "Over/short for the day",
   "sbMonth.month": "Month",
+  "sbMonth.year": "Year",
   "sbMonth.check.match": "Matches",
   "sbMonth.check.differs": "Differs",
   "sbMonth.check.detail": "Transactions {transactions} · Daily book {book} · difference {difference}",

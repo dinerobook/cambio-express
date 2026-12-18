@@ -91,6 +91,19 @@ export default function StoreBookMonth() {
                 <option key={i + 1} value={i + 1}>{monthName(i + 1)}</option>
               ))}
             </Select>
+            {/* A year of its own: last year's month is one pick away,
+                not twelve "Previous month" clicks (owner audit,
+                2026-12-17). */}
+            <Select
+              aria-label={t("sbMonth.year")}
+              value={year}
+              onChange={(e) => goToMonth(Number(e.target.value), month)}
+              style={{ width: "auto" }}
+            >
+              {yearChoices(year).map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </Select>
           </PeriodStepper>
         }
       />
@@ -158,4 +171,14 @@ export default function StoreBookMonth() {
 
     </PageShell>
   );
+}
+
+
+/** The years the picker offers: the last six up to this one, and the
+ *  shown year even when it is outside them (a link can point anywhere). */
+function yearChoices(shown: number): number[] {
+  const now = new Date().getFullYear();
+  const years = new Set<number>([shown]);
+  for (let y = now; y >= now - 5; y -= 1) years.add(y);
+  return [...years].sort((a, b) => b - a);
 }
