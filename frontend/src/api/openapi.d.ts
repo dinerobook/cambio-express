@@ -13978,6 +13978,8 @@ export interface components {
             item_id: number | null;
             /** Item Name */
             item_name: string;
+            /** Item Pos Code */
+            item_pos_code: string;
             /** Line Total */
             line_total: number;
             /** Quantity */

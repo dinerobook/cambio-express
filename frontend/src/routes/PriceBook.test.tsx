@@ -23,9 +23,16 @@ import { englishLeftovers } from "../test/i18n";
 //     catalog (Enter from a scanner never submits), and a code the
 //     store already sells offers to open that item instead.
 
+//   - Saves confirm with a toast; "Show inactive" is a checkbox; the
+//     register export is a kit download link.
+//   - Vendors is a <DataTable>: the row opens the vendor, the row
+//     menu only (de)activates, and its column has no "Actions" header.
+
 const useItems = vi.fn();
+const useVendors = vi.fn();
 const createItem = vi.fn();
 const updateItem = vi.fn();
+const updateVendor = vi.fn();
 const lookupScanCode = vi.fn();
 
 vi.mock("../api/catalog", async (importOriginal) => {
@@ -33,12 +40,19 @@ vi.mock("../api/catalog", async (importOriginal) => {
   return {
     ...real,
     useItems: (...a: unknown[]) => useItems(...a),
-    useVendors: () => ({ data: { vendors: [] }, isLoading: false }),
+    useVendors: (...a: unknown[]) => useVendors(...a),
     createItem: (...a: unknown[]) => createItem(...a),
     updateItem: (...a: unknown[]) => updateItem(...a),
+    updateVendor: (...a: unknown[]) => updateVendor(...a),
     lookupScanCode: (...a: unknown[]) => lookupScanCode(...a),
   };
 });
+
+const VENDOR = {
+  id: 4, name: "Frito-Lay", contact_name: "Ana", phone: "555-0100",
+  email: "", account_number: "FL-77", notes: "", is_active: true,
+  item_count: 12,
+};
 
 vi.mock("../api/dayclose", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/dayclose")>();
@@ -102,6 +116,68 @@ describe("PriceBook", () => {
     updateItem.mockResolvedValue({ item: ITEM });
     lookupScanCode.mockReset();
     lookupScanCode.mockResolvedValue(lookup());
+    useVendors.mockReset();
+    useVendors.mockReturnValue({
+      data: { vendors: [] }, isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    updateVendor.mockReset();
+    updateVendor.mockResolvedValue({ vendor: VENDOR });
+  });
+
+  it("toasts a saved item", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("button", { name: "Edit Cola 12oz" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Cola 12oz saved.")).toBeInTheDocument();
+  });
+
+  it("shows inactive items with a checkbox, not a toggle button", async () => {
+    renderPage();
+    expect(screen.queryByRole("button", { name: "Show inactive" })).toBeNull();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Show inactive" }));
+    expect(useItems).toHaveBeenLastCalledWith(
+      expect.objectContaining({ includeInactive: true }),
+    );
+  });
+
+  it("downloads the register export from one kit link", () => {
+    renderPage();
+    const link = screen.getByRole("link", { name: "Export for register" });
+    expect(link).toHaveAttribute("href", "/api/v2/posimport/naxml/pricebook-export");
+    expect(link).toHaveAttribute("download");
+    expect(link.querySelector("button")).toBeNull();
+  });
+
+  it("vendors: the row opens the vendor, the menu only deactivates, saves toast", async () => {
+    useVendors.mockReturnValue({
+      data: { vendors: [VENDOR] }, isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("tab", { name: "Vendors" }));
+    const row = screen.getByText("Frito-Lay").closest("tr")!;
+    expect(within(row).getByText("FL-77")).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(within(row).getByRole("button", { name: "Deactivate" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Edit Frito-Lay" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit Frito-Lay" });
+    expect(within(dialog).getByLabelText("Vendor name")).toHaveValue("Frito-Lay");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateVendor).toHaveBeenCalledWith(
+      4, expect.objectContaining({ name: "Frito-Lay", account_number: "FL-77" }),
+    ));
+    expect(await screen.findByText("Vendor Frito-Lay saved.")).toBeInTheDocument();
+  });
+
+  it("vendors: show inactive is a checkbox", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("tab", { name: "Vendors" }));
+    await user.click(screen.getByRole("checkbox", { name: "Show inactive" }));
+    expect(useVendors).toHaveBeenLastCalledWith(true);
   });
 
   it("has Items and Vendors tabs only: departments live in Account", () => {
@@ -143,6 +219,8 @@ describe("PriceBook", () => {
       case_size: 12,
       case_cost: 15,
     }));
+    // The server's answer names the item in the toast.
+    expect(await screen.findByText("Cola 12oz added to the price book.")).toBeInTheDocument();
   });
 
   it("fills the name and size from the shared catalog on a scan", async () => {

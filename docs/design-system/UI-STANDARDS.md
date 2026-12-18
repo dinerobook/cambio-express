@@ -226,6 +226,16 @@ How the popup is built:
   After Add it may open the new thing's page;
 - no unsaved guard: closing a popup is explicit.
 
+**A form never dead-ends on a missing record** (purchase invoice,
+2026-12-17): when the thing a form needs is not set up yet, the form
+adds it in the list's OWN popup and carries on with it picked. The
+invoice's Vendor picker ends with "+ New vendor" (the Price book's
+`VendorModal`), and a line's unknown scan code offers "Add to price
+book" (its `ItemModal`, starting from the code), both from
+`components/PriceBookForms.tsx` and both shown only to someone who may
+add there (`catalog.update`). Never a second copy of the form, and
+never "go to the other page first".
+
 An Add popup never has a route of its own. An old `/new` address
 redirects to the list with the popup open (`NavigateToAdd` →
 `?add=1`, read by `useAddPopup`, which also drops it on close and
