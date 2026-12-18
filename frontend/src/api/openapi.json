@@ -13489,6 +13489,10 @@
             "title": "Game Number",
             "type": "string"
           },
+          "has_counts": {
+            "title": "Has Counts",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -13516,7 +13520,8 @@
           "name",
           "ticket_price",
           "tickets_per_pack",
-          "is_active"
+          "is_active",
+          "has_counts"
         ],
         "title": "GameRow",
         "type": "object"
@@ -19431,6 +19436,16 @@
       "PackReceiveRequest": {
         "additionalProperties": false,
         "properties": {
+          "activate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PackActivateRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "game_id": {
             "minimum": 1.0,
             "title": "Game Id",
@@ -19487,6 +19502,10 @@
           "bin_number": {
             "title": "Bin Number",
             "type": "string"
+          },
+          "counted": {
+            "title": "Counted",
+            "type": "boolean"
           },
           "game_id": {
             "title": "Game Id",
@@ -19560,9 +19579,42 @@
           "received_on",
           "activated_on",
           "settled_on",
-          "opening_ticket"
+          "opening_ticket",
+          "counted"
         ],
         "title": "PackRow",
+        "type": "object"
+      },
+      "PackUpdateRequest": {
+        "additionalProperties": false,
+        "description": "Fix a pack's bin or opening ticket (only while it has no count).",
+        "properties": {
+          "bin_number": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bin Number"
+          },
+          "opening_ticket": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Ticket"
+          }
+        },
+        "title": "PackUpdateRequest",
         "type": "object"
       },
       "PasskeyRegisterBeginResponse": {
@@ -51449,6 +51501,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 80,
                   "type": "string"
                 },
                 {
@@ -51587,6 +51640,91 @@
           }
         },
         "summary": "Receive Pack Route",
+        "tags": [
+          "lottery"
+        ]
+      }
+    },
+    "/lottery/packs/{pack_id}": {
+      "put": {
+        "operationId": "update_pack_route_lottery_packs__pack_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Pack Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Pack Route",
         "tags": [
           "lottery"
         ]
