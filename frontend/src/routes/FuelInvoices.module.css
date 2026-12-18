@@ -57,3 +57,17 @@
     text-align: left;
   }
 }
+
+/* The column names over the grade lines. */
+.lineHead {
+  padding-bottom: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--db-text-muted);
+}
+
+@media (max-width: 36rem) {
+  .lineHead { display: none; }
+}

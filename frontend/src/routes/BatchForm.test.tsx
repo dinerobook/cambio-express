@@ -143,7 +143,7 @@ describe("BatchForm", () => {
     expect(screen.getByLabelText("Batch reference")).toHaveValue("ACH-77");
     expect(screen.getByLabelText("Company")).toHaveValue("Maxi");
     expect(screen.getByLabelText("Status")).toHaveValue("Cleared");
-    expect(screen.getByLabelText(/^ACH amount/)).toHaveValue("1234.5");
+    expect(screen.getByLabelText(/^ACH amount/)).toHaveValue("1,234.50");
     expect(screen.getByRole("checkbox", { name: /Batch is reconciled/ })).toBeChecked();
 
     await userEvent.selectOptions(screen.getByLabelText("Status"), "Returned");

@@ -248,7 +248,7 @@ describe("PriceBook", () => {
     await user.click(screen.getByRole("button", { name: /^Edit / }));
     expect(money("Retail price")).toHaveValue("1.99");
     expect(money("Unit cost")).toHaveValue("0.85");
-    expect(money("Case cost")).toHaveValue("20.4");
+    expect(money("Case cost")).toHaveValue("20.40");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(updateItem).toHaveBeenCalledTimes(1));

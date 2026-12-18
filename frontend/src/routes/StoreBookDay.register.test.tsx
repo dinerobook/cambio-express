@@ -150,7 +150,7 @@ describe("Store daily book: a line kept out of the total", () => {
       values: { ...ZERO, lottery_sales: 10_000, cards: 4_000, refunds: 2_500 },
     }));
     renderPage();
-    expect(await screen.findByLabelText("Refunds")).toHaveValue("25");
+    expect(await screen.findByLabelText("Refunds")).toHaveValue("25.00");
     expect(screen.getByText("Not in the total")).toBeInTheDocument();
     // Tenders: cards 40.00 only; refunds 25.00 is not added.
     expect(screen.getByText("$40.00")).toBeInTheDocument();
@@ -166,7 +166,7 @@ describe("Store daily book: taking the register's day close", () => {
     expect(await screen.findByText("Register $300.00")).toBeInTheDocument();
     expect(pullStoreBookRegister).toHaveBeenCalledTimes(1);
     expect(pullStoreBookRegister).toHaveBeenCalledWith(DAY);
-    expect(screen.getByLabelText("Lottery sales")).toHaveValue("300");
+    expect(screen.getByLabelText("Lottery sales")).toHaveValue("300.00");
     expect(screen.getByLabelText("Gallons")).toHaveValue(2);
     // The page did it by itself: no toast about it.
     expect(screen.queryByText("Register numbers updated.")).not.toBeInTheDocument();
@@ -308,7 +308,7 @@ describe("Store daily book: the register's figure under a line", () => {
     await waitFor(() =>
       expect(restoreStoreBookField).toHaveBeenCalledWith(DAY, "lottery_sales"));
     await waitFor(() =>
-      expect(screen.getByLabelText("Lottery sales")).toHaveValue("300"));
+      expect(screen.getByLabelText("Lottery sales")).toHaveValue("300.00"));
     expect(screen.queryByRole("button", { name: /^Use/ })).not.toBeInTheDocument();
   });
 
@@ -641,7 +641,7 @@ describe("Store daily book: saving a line", () => {
     }));
     expect(await screen.findByText(/^Saved /)).toBeInTheDocument();
     expect(lotto).toHaveValue("95");
-    expect(lottery).toHaveValue("310");
+    expect(lottery).toHaveValue("310.00");
   });
 });
 
@@ -673,7 +673,7 @@ describe("Store daily book: lines worked out by the chart of accounts", () => {
     renderPage();
     const total = await screen.findByLabelText("Total in");
     expect(total).toBeDisabled();
-    expect(total).toHaveValue("2713");
+    expect(total).toHaveValue("2,713.00");
     expect(screen.getByLabelText("Commission")).toBeDisabled();
     expect(screen.getAllByText("Worked out")).toHaveLength(2);
     expect(screen.getByText("Not in the cash count")).toBeInTheDocument();

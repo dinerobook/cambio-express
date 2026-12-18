@@ -37,14 +37,22 @@ describe("<MoneyInput>", () => {
     expect(input().value).toBe("");
   });
 
-  it("renders whole numbers without trailing .00", () => {
-    render(<MoneyInput value={123} onChange={() => {}} label="Cash" />);
-    expect(input().value).toBe("123");
+  it("reads as money when nobody is typing in it (owner, 2026-12-17)", () => {
+    render(<MoneyInput value={1250.5} onChange={() => {}} label="Cash" />);
+    expect(input().value).toBe("1,250.50");
   });
 
-  it("renders non-whole numbers with trimmed decimals (12.5 not 12.50)", () => {
-    render(<MoneyInput value={12.5} onChange={() => {}} label="Cash" />);
-    expect(input().value).toBe("12.5");
+  it("shows the plain number while typing, money again after", async () => {
+    const user = userEvent.setup();
+    render(<Controlled initial={800} />);
+    expect(input().value).toBe("800.00");
+    await user.click(input());
+    expect(input().value).toBe("800");
+    await user.clear(input());
+    await user.type(input(), "1250.5");
+    expect(input().value).toBe("1250.5");
+    await user.tab();
+    expect(input().value).toBe("1,250.50");
   });
 
   it("accumulates typed digits via the controlled state contract", async () => {

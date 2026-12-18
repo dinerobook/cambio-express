@@ -160,7 +160,7 @@ describe("Money services → companies", () => {
     renderTab();
     await openCompany("Intermex");
     const charge = within(dialog()).getByRole("textbox", { name: "Intermex charge per money order" });
-    expect(charge).toHaveValue("0.3");
+    expect(charge).toHaveValue("0.30");
     await userEvent.click(svc("Money orders"));
     expect(within(dialog()).queryByRole("textbox", { name: /charge per money order/ })).toBeNull();
   });

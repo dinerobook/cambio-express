@@ -26,7 +26,7 @@ the kit first, then use it — never hand-roll one in a route.
 | Two-to-four **modes that change what's below** (not a boolean) | radio group or `<TabsButton>` segmented control | — |
 | One of two-to-four **values of a field** that is not a boolean, where seeing every option is the point ("Add" / "Subtract" on the Chart of accounts) | `<SegmentedControl>` (real buttons with `aria-pressed`, a named group) | a two-option `<Select>`; a page's own button pair |
 | Free text | `<Field>` + `<Input>` / `<Textarea>` | raw inputs |
-| Money | `<MoneyInput>` | raw number inputs |
+| Money | `<MoneyInput>` — reads as money ("1,250.50") when not being typed in, the plain number while typing (owner, 2026-12-17) | raw number inputs |
 | Date | `<DateInput>` | raw `type="date"` |
 | A **period** a page reads (from – to) | `<DateRangePicker>` (presets this / last month, quarter, year, last 30 days + two calendars; periods from `lib/dateRanges.ts`, the store's day) | two loose `<DateInput>`s; a page's own preset list |
 | A **range of days to act on** where some days are locked (Developer → Files → Delete files: days not booked yet, the open day and later) | two `<DateInput isDayDisabled>` in `<Field>`s: the calendars grey the locked days out, a locked day typed by hand is the field's `error`, and the server re-checks the range | `<DateRangePicker>` (its presets would hold locked days); a page's own calendar |

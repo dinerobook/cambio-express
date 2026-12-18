@@ -121,16 +121,16 @@ describe("EditTransfer", () => {
     expect(screen.getByLabelText("Company")).toHaveValue("Maxi");
     expect(screen.getByLabelText("Status")).toHaveValue("Pending");
     expect(screen.getByLabelText("Country")).toHaveValue("Guatemala");
-    expect(screen.getByLabelText(/^Send amount/)).toHaveValue("200");
-    expect(screen.getByLabelText(/^Fee/)).toHaveValue("6");
+    expect(screen.getByLabelText(/^Send amount/)).toHaveValue("200.00");
+    expect(screen.getByLabelText(/^Fee/)).toHaveValue("6.00");
     expect(screen.getByLabelText(/^Federal tax preview/)).toHaveValue("$2.00");
   });
 
   it("names the amounts in USD, as on a new transfer", async () => {
     renderPage();
     await screen.findByDisplayValue("2026-10-01");
-    expect(screen.getByLabelText(/^Send amount \(USD\)/)).toHaveValue("200");
-    expect(screen.getByLabelText(/^Fee \(USD\)/)).toHaveValue("6");
+    expect(screen.getByLabelText(/^Send amount \(USD\)/)).toHaveValue("200.00");
+    expect(screen.getByLabelText(/^Fee \(USD\)/)).toHaveValue("6.00");
   });
 
   it("saves an untouched edit without losing any stored field", async () => {
@@ -289,7 +289,7 @@ describe("EditTransfer", () => {
     renderPage();
     await screen.findByDisplayValue("2026-10-01");
     expect(screen.getByLabelText("Service")).toHaveValue("Payout");
-    expect(screen.getByLabelText(/^Amount paid out/)).toHaveValue("200");
+    expect(screen.getByLabelText(/^Amount paid out/)).toHaveValue("200.00");
     expect(screen.queryByLabelText(/^Fee/)).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: /Paid by debit card/ }))
       .not.toBeInTheDocument();

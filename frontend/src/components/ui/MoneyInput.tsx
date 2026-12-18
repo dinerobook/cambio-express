@@ -24,6 +24,10 @@ import { tokens } from "./tokens";
  *
  *  Behavioural contract:
  *   - `value === 0` → renders empty input (no "0" / "0.00").
+ *   - Not being typed in, an amount reads as money: "1,250.50",
+ *     "800.00" (owner, 2026-12-17: a box showing "1250.5" reads as
+ *     a typo to an older owner). While the box has focus it shows
+ *     the plain number ("1250.5") so it edits easily.
  *   - Empty input + `onChange` fires `0`.
  *   - Non-numeric characters are stripped before they reach the
  *     `onChange` handler, so the parent never receives garbage.
@@ -108,6 +112,8 @@ export function MoneyInput({
   //                        typing "1.0" doesn't get clobbered to
   //                        "1" while you're still mid-edit.
   const [draft, setDraft] = useState(() => formatDisplay(value));
+  // Focused: the editable draft. Not focused: the amount as money.
+  const [focused, setFocused] = useState(false);
 
   // Parse the current draft and compare to the prop value.  If
   // they already match numerically, leave the draft alone (the
@@ -167,7 +173,7 @@ export function MoneyInput({
           /* `autoComplete="off"` so iOS / Android won't suggest a
              contact's amount-shaped field. */
           autoComplete="off"
-          value={draft}
+          value={focused ? draft : formatMoney(parseDraft(draft))}
           aria-label={ariaLabel}
           {...aria}
           placeholder={placeholder ?? (prefix ? "" : "0")}
@@ -184,7 +190,11 @@ export function MoneyInput({
              "12.50" stays as "12.5").  Keeps the rendered value
              consistent with how value=12.5 would appear if we'd
              hydrated from the server. */
-          onBlur={() => setDraft(formatDisplay(parseDraft(draft)))}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            setDraft(formatDisplay(parseDraft(draft)));
+          }}
           /* Mouse-wheel on a focused number input scrolls the
              value — that's the worst-feeling part of `type=number`.
              We use `type=text` here so the wheel doesn't change
@@ -250,6 +260,15 @@ function formatDisplay(v: number): string {
   // edge case where 0.1+0.2 renders 7 decimals.
   const fixed = v.toFixed(2);
   return fixed.replace(/\.?0+$/, "") || "0";
+}
+
+/** An amount as money for a box nobody is typing in: grouped, two
+ *  decimals ("1,250.50", "-12.00"); 0 stays an empty box. */
+function formatMoney(v: number): string {
+  if (!v || !Number.isFinite(v)) return "";
+  return v.toLocaleString("en-US", {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  });
 }
 
 /** Strip everything except digits + the FIRST decimal point.

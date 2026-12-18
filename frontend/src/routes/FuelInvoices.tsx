@@ -282,6 +282,14 @@ function InvoiceModal({ row, tanks, onClose, onSaved }: {
           </Field>
         </div>
         <div className={styles.lines}>
+          {/* Column names over the boxes: a placeholder alone is gone
+              once something is typed. */}
+          <div className={`${styles.line} ${styles.lineHead}`} aria-hidden="true">
+            <span>{t("fuel.inv.colGrade")}</span>
+            <span>{t("fuel.inv.colNetGallons")}</span>
+            <span>{t("fuel.inv.colAmount")}</span>
+            <span />
+          </div>
           {tanks.map((g) => {
             const d = lines[g.id];
             const gallons = Number(d.gallons);

@@ -167,7 +167,7 @@ describe("EditMonthly", () => {
   it("shows a bank-fed column read-only and does not send it", async () => {
     renderPage();
     const bank = screen.getByLabelText(/^\$?\s*Bank charges/);
-    expect(bank).toHaveValue("18.5");
+    expect(bank).toHaveValue("18.50");
     expect(bank).toHaveAttribute("readonly");
     expect(bank).toBeDisabled();
     expect(screen.getByText(/From bank: summed/)).toBeInTheDocument();
@@ -187,7 +187,7 @@ describe("EditMonthly", () => {
     });
     renderPage();
     const sales = screen.getByLabelText(/^\$?\s*Taxable sales/);
-    expect(sales).toHaveValue("1000");
+    expect(sales).toHaveValue("1,000.00");
     expect(sales).toBeDisabled();
     expect(screen.getByText(/From daily book: change it/)).toBeInTheDocument();
     // A line the daily book does not fill stays typed.
@@ -218,7 +218,7 @@ describe("EditMonthly", () => {
 
   it("labels lines with the store's own names", () => {
     renderPage();
-    expect(screen.getByLabelText(/^\$?\s*Bank Fee/)).toHaveValue("7");
+    expect(screen.getByLabelText(/^\$?\s*Bank Fee/)).toHaveValue("7.00");
     expect(screen.queryByLabelText(/Other expense 1/)).not.toBeInTheDocument();
     // An unrenamed line keeps the shipped name.
     expect(screen.getByLabelText(/^\$?\s*Other expense 2/)).toBeInTheDocument();
@@ -288,8 +288,8 @@ describe("EditMonthly in Spanish", () => {
     setLanguage("es");
     renderPage();
     expect(screen.getByRole("heading", { name: "Editar P&L mensual" })).toBeInTheDocument();
-    expect(screen.getByLabelText(/^\$?\s*Ventas gravables/)).toHaveValue("1000");
-    expect(screen.getByLabelText(/^\$?\s*Cargo del banco/)).toHaveValue("7");
+    expect(screen.getByLabelText(/^\$?\s*Ventas gravables/)).toHaveValue("1,000.00");
+    expect(screen.getByLabelText(/^\$?\s*Cargo del banco/)).toHaveValue("7.00");
     expect(screen.getByText(/Del banco: suma/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Flujo de efectivo" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Cámbieles el nombre" }))
