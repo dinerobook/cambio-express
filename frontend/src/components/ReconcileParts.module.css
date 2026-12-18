@@ -14,3 +14,32 @@
   padding: 0.5rem 0;
   min-width: 0;
 }
+
+/* Needs you → "What to do": the question, then its answers. */
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.question {
+  color: var(--db-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.dayLinks {
+  overflow-wrap: anywhere;
+}
+
+.error {
+  color: var(--db-negative);
+}

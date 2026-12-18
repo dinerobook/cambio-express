@@ -57,7 +57,7 @@ function settings(
     federal_tax_rate: 0.01,
     receipt_enabled: false,
     receipt_logo_url: "", receipt_footer: "", receipt_tax_id: "",
-    msb_bank: null, msb_bank_account_id: null,
+    msb_bank: null, msb_bank_account_id: null, ach_small_difference: 5,
     banks: BANKS,
     bank_accounts_connected: 1,
     bank_accounts: [], bank_accounts_visible: false,
@@ -323,8 +323,20 @@ describe("Money services → transfers", () => {
     // the roster, which the company popup saves.
     await waitFor(() => expect(updateMoneyServices).toHaveBeenCalledWith({
       federal_tax_rate: 0.015, transfer_countries: ["Mexico", "Cuba"],
-      msb_bank: "", return_check_fee_default: 0,
+      msb_bank: "", return_check_fee_default: 0, ach_small_difference: 5,
     }));
+  });
+
+  it("sets the small ACH difference Reconcile accepts in one click", async () => {
+    serve(settings([{ name: "Intermex" }]));
+    renderTab();
+    const box = screen.getByLabelText(/Small ACH difference/);
+    expect(box).toHaveValue("5");
+    await userEvent.clear(box);
+    await userEvent.type(box, "2.5");
+    await userEvent.click(save());
+    await waitFor(() => expect(updateMoneyServices).toHaveBeenCalledWith(
+      expect.objectContaining({ ach_small_difference: 2.5 })));
   });
 
   it("refuses a tax rate out of range", async () => {

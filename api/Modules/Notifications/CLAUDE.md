@@ -87,8 +87,9 @@ lives once in `StoreBook/Services/payment_types.py` (`unplaced_summary`).
 **ACH pulls to check** (`batches.ach_review`, owner 2026-12-14):
 the store's ACH pulls a person must decide on, `review` (two bank
 rows fit, or the amount is off) and `not_seen` (the pull day has
-passed and no bank debit fits; overdue). One item, linking to ACH
-batches; needs `batches.update` and the `ach_auto_reconcile` flag
+passed and no bank debit fits; overdue). One item, linking to
+Reconcile's Waiting for the bank tab (`/bank-transactions?tab=expected`,
+since 2026-12-16: pulls are answered in Reconcile); needs `batches.update` and the `ach_auto_reconcile` flag
 (`api/Modules/Batches/CLAUDE.md`). A
 `review` pull whose bank row is on the bank item is left out (one
 thing to do, counted once; BankSync INVARIANTS "One engine").

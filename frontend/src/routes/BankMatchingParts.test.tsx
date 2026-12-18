@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  BooksCell, BooksSummary, MatchReviewModal, PossibleDoublesCard,
+  BooksCell, DismissBeforeDialog, DismissTicked, MatchReviewModal, PossibleDoublesCard,
 } from "./BankMatching";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
@@ -216,28 +216,16 @@ describe("MatchReviewModal", () => {
   });
 });
 
-describe("BooksSummary", () => {
-  const counts = { matched: 3, added: 2, to_review: 4, dismissed: 1 };
-
-  it("shows the store-wide counts", () => {
-    wrap(<BooksSummary counts={counts as never} ticked={[]} onClearTicked={vi.fn()} />);
-    expect(screen.getByText(/3 matched/)).toBeInTheDocument();
-    expect(screen.getByText("4 to review")).toBeInTheDocument();
-    // The To reconcile tab is the page's filter now, not a button here.
-    expect(screen.queryByRole("button", { name: "To review" })).not.toBeInTheDocument();
-  });
-
-  it("runs matching and reports how many it matched", async () => {
-    api.runMatching.mockResolvedValue({ matched: 2 });
-    wrap(<BooksSummary counts={counts as never} ticked={[]} onClearTicked={vi.fn()} />);
-    await userEvent.click(screen.getByRole("button", { name: "Match now" }));
-    expect(await screen.findByText("2 transactions matched to the daily book.")).toBeInTheDocument();
+describe("DismissTicked", () => {
+  it("shows nothing until a row is ticked", () => {
+    const { container } = wrap(<DismissTicked ticked={[]} onClearTicked={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("dismisses the ticked rows only after a confirm", async () => {
     api.dismissTransactions.mockResolvedValue({ dismissed: 2, skipped: 1 });
     const onClearTicked = vi.fn();
-    wrap(<BooksSummary counts={counts as never} ticked={[7, 8, 9]} onClearTicked={onClearTicked} />);
+    wrap(<DismissTicked ticked={[7, 8, 9]} onClearTicked={onClearTicked} />);
     await userEvent.click(screen.getByRole("button", { name: "Dismiss ticked (3)" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Dismiss 3 transactions?")).toBeInTheDocument();
@@ -248,12 +236,35 @@ describe("BooksSummary", () => {
       .toBeInTheDocument();
   });
 
-  it("hides dismiss and Match now from someone without the rights", () => {
+  it("is hidden from someone without the dismiss right", () => {
     withPerms(["bank_sync.read"]);
-    wrap(<BooksSummary counts={counts as never} ticked={[7]} onClearTicked={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: "Match now" })).not.toBeInTheDocument();
+    wrap(<DismissTicked ticked={[7]} onClearTicked={vi.fn()} />);
     expect(screen.queryByRole("button", { name: /Dismiss/ })).not.toBeInTheDocument();
-    expect(screen.getByText("4 to review")).toBeInTheDocument();
+  });
+});
+
+describe("DismissBeforeDialog", () => {
+  it("asks for a date, then confirms before dismissing", async () => {
+    api.dismissTransactions.mockResolvedValue({ dismissed: 4, skipped: 0 });
+    const onClose = vi.fn();
+    wrap(<DismissBeforeDialog open onClose={onClose} />);
+    const pick = await screen.findByRole("dialog");
+    expect(within(pick).getByRole("button", { name: "Continue" })).toBeDisabled();
+    await userEvent.type(within(pick).getByLabelText(/On or before/i), "2026-10-31");
+    await userEvent.click(within(pick).getByRole("button", { name: "Continue" }));
+    const confirm = await screen.findByRole("dialog");
+    expect(api.dismissTransactions).not.toHaveBeenCalled();
+    await userEvent.click(within(confirm).getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(api.dismissTransactions).toHaveBeenCalledWith({ before: "2026-10-31" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("cancel closes it without dismissing", async () => {
+    const onClose = vi.fn();
+    wrap(<DismissBeforeDialog open onClose={onClose} />);
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(api.dismissTransactions).not.toHaveBeenCalled();
   });
 });
 

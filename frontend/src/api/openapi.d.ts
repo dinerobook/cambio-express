@@ -8438,6 +8438,11 @@ export interface components {
             parts: components["schemas"]["AchPart"][];
             /** Schedules */
             schedules: components["schemas"]["AchSchedule"][];
+            /**
+             * Small Difference
+             * @default 5
+             */
+            small_difference: number;
         };
         /** AchVolumeResponse */
         AchVolumeResponse: {
@@ -15069,6 +15074,11 @@ export interface components {
          */
         MoneyServicesSettings: {
             /**
+             * Ach Small Difference
+             * @default 5
+             */
+            ach_small_difference: number;
+            /**
              * Bank Accounts
              * @default []
              */
@@ -15141,6 +15151,8 @@ export interface components {
          *     (``update_store_info``), shared with the General tab.
          */
         MoneyServicesUpdateRequest: {
+            /** Ach Small Difference */
+            ach_small_difference?: number | null;
             /** Federal Tax Rate */
             federal_tax_rate?: number | null;
             /** Msb Bank */
@@ -15315,6 +15327,11 @@ export interface components {
              * @default 0
              */
             accounting_charges: number;
+            /**
+             * Ach Differences
+             * @default 0
+             */
+            ach_differences: number;
             /**
              * Bank Charges Total
              * @default 0
@@ -17828,6 +17845,11 @@ export interface components {
         RowAchPull: {
             /** Company */
             company: string;
+            /**
+             * Days
+             * @default []
+             */
+            days: string[];
             /** Expected Cents */
             expected_cents: number;
             /** Schedule Id */

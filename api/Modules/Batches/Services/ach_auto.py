@@ -480,6 +480,15 @@ def _schedules(db: Session, store_id: int, *, active_only: bool = True) -> list[
     return q.order_by(ACHSchedule.company, ACHSchedule.stream).all()
 
 
+def has_calendar(db: Session, store_id: int, company: str) -> bool:
+    """The company's pulls come from its ACH calendar (owner,
+    2026-12-16): no batch is typed for it by hand any more."""
+    name = (company or "").strip().lower()
+    return bool(name) and any(
+        (s.company or "").lower() == name for s in _schedules(db, store_id)
+    )
+
+
 def _pulls_by_key(db: Session, store_id: int) -> dict[tuple[str, str, date], ACHPull]:
     return {
         ((p.company or "").lower(), p.stream, p.scheduled_on): p
@@ -848,6 +857,22 @@ def difference_lines(bank_took_less: bool) -> list[tuple[str, str]]:
 
 SUGGESTED_INCOME_SLUG = "pl_mt_commission_in_bank"
 
+# Reconcile (owner, 2026-12-16): a pull off by a SMALL amount (up to
+# the store's "small difference", $5.00 unless set) is accepted in one
+# click onto its own P&L line, "ACH differences": income when the bank
+# took less, an expense (a negative figure on the line) when it took
+# more. It has no stored column; the summary reads it live from the
+# bank feed, like over / short (Monthly `INCOME_FIELDS`).
+ACH_DIFFERENCES_SLUG = "ach_differences"
+ACH_DIFFERENCES_FIELD = "ach_differences"
+DEFAULT_SMALL_DIFFERENCE_CENTS = 500
+
+
+def small_difference_cents(store: Any) -> int:
+    """The store's "small difference" for ACH pulls, in cents."""
+    v = getattr(store, "ach_small_difference_cents", None)
+    return DEFAULT_SMALL_DIFFERENCE_CENTS if v is None else max(int(v), 0)
+
 
 @dataclass
 class PlDifference:
@@ -879,11 +904,20 @@ def pl_differences(
           .order_by(ACHPull.scheduled_on, ACHPull.id)
           .all()
     )
-    return [
-        PlDifference(pull=p, txn=t, field=BANK_PL_CATEGORIES[str(p.pl_slug)],
-                     cents=int(p.pl_cents or 0))
-        for p, t in rows if str(p.pl_slug) in BANK_PL_CATEGORIES
-    ]
+    out: list[PlDifference] = []
+    for p, t in rows:
+        slug = str(p.pl_slug)
+        cents = int(p.pl_cents or 0)
+        if slug == ACH_DIFFERENCES_SLUG:
+            # Signed: the bank took less than the book (+, the store
+            # keeps it) or more (−).
+            took_less = abs(int(t.amount_cents or 0)) < int(p.expected_cents or 0)
+            out.append(PlDifference(pull=p, txn=t, field=ACH_DIFFERENCES_FIELD,
+                                    cents=cents if took_less else -cents))
+        elif slug in BANK_PL_CATEGORIES:
+            out.append(PlDifference(pull=p, txn=t, field=BANK_PL_CATEGORIES[slug],
+                                    cents=cents))
+    return out
 
 
 def accept(
@@ -926,12 +960,18 @@ def accept(
     bank_cents = abs(int(txn.amount_cents))
     diff = abs(bank_cents - expected)
     exact = diff <= int(sched.tolerance_cents or 0)
-    if not exact and not note.strip():
-        raise AchError("note_required", "Say why the amounts differ.")
     # Within the allowed difference there is nothing to book: a
     # picked line is let go (the screen does not know the tolerance).
     pl_slug = "" if exact else (pl_slug or "").strip()
-    if pl_slug and pl_slug not in dict(difference_lines(bank_cents < expected)):
+    # A line picked says why on its own (Reconcile's one-click
+    # answers); with no line, the person says why in a note.
+    if not exact and not note.strip() and not pl_slug:
+        raise AchError("note_required", "Say why the amounts differ.")
+    if pl_slug == ACH_DIFFERENCES_SLUG:
+        from api.Modules.Tenancy.Models import Store
+        if diff > small_difference_cents(db.get(Store, store_id)):
+            raise AchError("not_small", "This difference is bigger than the store's small difference.")
+    elif pl_slug and pl_slug not in dict(difference_lines(bank_cents < expected)):
         raise AchError("bad_pl_line", "That P&L line does not fit this difference.")
     if pull is not None and current is not None and current != bank_transaction_id:
         _release(db, pull)

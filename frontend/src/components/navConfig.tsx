@@ -99,13 +99,6 @@ export const NAV: NavGroup[] = [
         desc: "Sender and recipient records.",
       },
       {
-        to: "/batches", label: "ACH batches",
-        flag: "module_money_services",
-        roles: STORE_LOGIN_ROLES,
-        icon: iconBatches(),
-        desc: "Group transfers into ACH runs.",
-      },
-      {
         to: "/return-checks", label: "Returned checks",
         flag: RETURNED_CHECKS_MODULE,
         roles: STORE_LOGIN_ROLES,
@@ -130,6 +123,17 @@ export const NAV: NavGroup[] = [
         roles: STORE_LOGIN_ROLES,
         icon: iconReports(),
         desc: "Money-services analytics and exports.",
+      },
+      {
+        // History only (owner, 2026-12-16): pulls are answered in
+        // Money → Reconcile and each company's calendar is set in
+        // Settings → Money services, so the batches sit with the
+        // MSB reports.
+        to: "/batches", label: "ACH batches",
+        flag: "module_money_services",
+        roles: STORE_LOGIN_ROLES,
+        icon: iconBatches(),
+        desc: "Every ACH batch, past and present.",
       },
       {
         // The check cashing counter, view only and on any device (the

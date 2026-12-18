@@ -498,15 +498,35 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   to that box asks first in a `ConfirmDialog` ("Already here from
   the bank?", "Add anyway" / "Don't add") — never a silent add, never
   a block.
-- **Reconcile page tabs**: `To review (N)` (the default, a plain
-  `/bank-transactions` link opens it) · `Done (N)` · `Expected (N)`
-  (on the books, not in the bank yet) · `All`, each row a "What it
-  is" answer that opens to one panel (`<DataTable expandable>`),
-  the kit `TabsBar` / `TabsButton` above the table, tab in the URL
-  (`?tab=`). The server decides which rows still need a person with
-  ONE rule, `reconcile.to_reconcile_clauses`, the same one the bell's
-  bank item counts, so the tab count and the bell always agree.
-  Never a second "to review" / "uncategorized only" toggle beside it.
+- **Reconcile is an inbox** (owner, 2026-12-16: "simple for a new
+  user"). Three tabs: `Needs you (N)` (the default, a plain
+  `/bank-transactions` link opens it) · `Done (N)` · `Waiting for the
+  bank (N)` (on the books, not in the bank yet); no `All` (search on
+  Done finds any row). The kit `TabsBar` / `TabsButton` above the
+  table, tab in the URL (`?tab=`). The server decides which rows still
+  need a person with ONE rule, `reconcile.to_reconcile_clauses`, the
+  same one the bell's bank item counts, so the tab count and the bell
+  always agree. Never a second "to review" / "uncategorized only"
+  toggle beside it.
+  - **Needs you asks one question per row, with its answers on the
+    row** ("What to do", `NextStep` in `components/ReconcileParts.tsx`):
+    the reason in plain words, then one or two buttons — never a page
+    to go to first. A row still opens (`<DataTable expandable>`) to
+    its one panel.
+  - **Done** keeps the category and the row's one answer ("What it
+    is"); a row opens to undo it.
+  - **Search and the account stay on top**; every other filter sits
+    in a kit `<Disclosure>` "More filters", open by itself when one is
+    on. **Sync leads the header**; the rarer tools (check again,
+    possibly in the daily book twice, dismiss before a date, bank
+    rules, accounts) sit behind its "⋯" (`<RowActions>`).
+  - **An ACH pull off the daily book** is answered on the row: up to
+    the store's small difference (Settings → Money services, $5.00
+    unless set; $0 = always ask) "Accept, $X to ACH differences"; the
+    bank took more → "Daily book is missing a send?" with the days'
+    links (a company never takes more than the money sent); the bank
+    took less → "Company credit or bonus" or the days' links; always
+    "Not this pull" (confirmed). Nothing is accepted by itself.
 - "Is this already in the daily book?" is the one review popup
   (`MatchReviewModal`); Unmatch and Dismiss confirm with
   `confirmTone="danger"`; Dismiss buttons carry
@@ -1181,9 +1201,10 @@ This is enforced by the kit, not by per-page checks:
   them home and the server refuses them (`api/Modules/Developer`). Such a
   group is read only, so it works on a read-only impersonation.
 - **A store's work is grouped by business** (owner, 2026-11-19): **MSB**
-  (money services: MSB daily book, transfers, customers, ACH batches,
-  returned checks, the check cashing link, MSB reports, check cashing
-  report) and **Retail** (convenience store / gas station: store daily
+  (money services: MSB daily book, transfers, customers, returned
+  checks, the check cashing link, MSB reports, ACH batches — the
+  batches' history, pulls are answered in Money → Reconcile — check
+  cashing report) and **Retail** (convenience store / gas station: store daily
   book, transactions, lottery, price book, purchases, store reports).
   Each business carries its own report center; the **Reports** group
   is the accountant's menu (Monthly P&L, Data export). A group shows
@@ -1492,7 +1513,7 @@ always the same Spanish word):
 | Audit log | Registro de auditoría |
 | Bank transaction | Movimiento bancario |
 | Matched (bank row to daily book) / Dismiss | Conciliado / Descartar |
-| To reconcile / Reconciled (Bank page tabs) | Por conciliar / Conciliados |
+| Needs you / Done / Waiting for the bank (Reconcile tabs) | Requiere su atención / Listos / Esperando al banco |
 | Bank rule / Template | Regla bancaria / Plantilla |
 | Monthly P&L / P&L categories | P&L mensual / Categorías del P&L |
 | Report / Report center | Reporte / Reportes |

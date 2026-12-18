@@ -3,8 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   ACH_NOT_PULLED, ACH_STATUS_TONES, acceptAchPull, achPartLabel, achStatusLabel,
-  achStreamLabel, deleteAchSchedule, runAch, saveAchSchedule, scheduleSummary,
-  unmatchAchPull, useAchPull, useAchPulls, useAchSetup,
+  achStreamLabel, deleteAchSchedule, runAch, saveAchSchedule,
+  unmatchAchPull, useAchPull, useAchSetup,
   type AchPullRow, type AchSchedule, type AchSetup, type AchStream,
 } from "../api/batches";
 import { ApiError, apiErrorMessage } from "../lib/api";
@@ -12,22 +12,23 @@ import { addDaysIso, formatDate, formatDayLabel, todayIso, weekdayNameLong } fro
 import { fmtMoney2 } from "../lib/formatters";
 import { useT, type MessageKey, type Translate } from "../i18n";
 import {
-  Alert, Button, Card, Checkbox, ConfirmDialog, DataTable, DateInput,
+  Alert, Button, Checkbox, ConfirmDialog, DateInput,
   ErrorState, Field, Input, Loading, Modal, ModalActions, MoneyInput, Pill,
-  Section, Select, Switch, Textarea, useToast, type DataColumn,
+  Section, Select, Switch, Textarea, useToast,
 } from "./ui";
 import styles from "./AchAutoReconcile.module.css";
 
-// ACH auto-reconcile on the ACH batches page (owner, 2026-12-14;
-// api/Modules/Batches/CLAUDE.md). Two cards; `ach_auto_reconcile`
-// is permanent, on for every store:
+// ACH auto-reconcile's two popups (owner, 2026-12-14;
+// api/Modules/Batches/CLAUDE.md; `ach_auto_reconcile` is permanent):
 //
-//   * ACH schedule — each company's calendar, set up once in a popup
-//     (which bank day takes each sales day, the bank's words, the
-//     daily book figures the pull is made of);
-//   * Expected pulls — every pull of the last weeks with where it
-//     stands; a row opens the pull popup (each day's figures, the
-//     bank row, Accept / Unmatch / pick another bank row).
+//   * AchScheduleModal — a company's calendar, set up once (which bank
+//     day takes each sales day, the bank's words, the daily book
+//     figures the pull is made of); opened from the company's popup
+//     in Settings → Money services;
+//   * AchPullModal — one pull (each day's figures, the bank row,
+//     Accept / Unmatch / pick another bank row); opened from Reconcile
+//     (a row, or Waiting for the bank). Reconcile answers most pulls
+//     on the row itself (ReconcileParts `NextStep`).
 //
 // Nothing here writes the daily book.
 
@@ -74,64 +75,7 @@ function useRefreshAch() {
     queryClient.invalidateQueries({ queryKey: [k] })));
 }
 
-export function AchAutoReconcile() {
-  const setup = useAchSetup();
-  if (!setup.data?.enabled) return null;
-  return (
-    <>
-      <AchScheduleCard setup={setup.data} />
-      {setup.data.schedules.length > 0 && <AchPullsCard />}
-    </>
-  );
-}
-
 // ── Schedule ───────────────────────────────────────────────
-
-function AchScheduleCard({ setup }: { setup: AchSetup }) {
-  const t = useT();
-  const [editing, setEditing] = useState<AchSchedule | "new" | null>(null);
-  return (
-    <Card>
-      <Section
-        title={t("ach.scheduleTitle")}
-        actions={(
-          <Button size="sm" tone="secondary" perm="batches.update"
-            onClick={() => setEditing("new")}>
-            {t("ach.addSchedule")}
-          </Button>
-        )}
-      >
-        {setup.schedules.length === 0 ? (
-          <p className="ds-muted">{t("ach.scheduleEmpty")}</p>
-        ) : (
-          <ul className={styles.scheduleList}>
-            {setup.schedules.map((s) => (
-              <li key={s.id} className={styles.scheduleRow}>
-                <div className={styles.scheduleText}>
-                  <strong>{s.company}</strong>{" "}
-                  <span className="ds-muted">· {achStreamLabel(s.stream)}</span>
-                  <div className="ds-muted">{scheduleSummary(s.pull_days)}</div>
-                </div>
-                {!s.active && <Pill tone="neutral">{t("ach.off")}</Pill>}
-                <Button size="sm" tone="ghost" perm="batches.update"
-                  onClick={() => setEditing(s)}>
-                  {t("ach.edit")}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-      {editing !== null && (
-        <AchScheduleModal
-          setup={setup}
-          schedule={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)}
-        />
-      )}
-    </Card>
-  );
-}
 
 export function AchScheduleModal({
   setup, schedule, company: presetCompany, onClose,
@@ -299,95 +243,7 @@ export function AchScheduleModal({
   );
 }
 
-// ── Expected pulls ─────────────────────────────────────────
-
-function pullColumns(t: Translate): DataColumn<AchPullRow>[] {
-  return [
-    {
-      key: "day", header: t("ach.bankDay"),
-      render: (r) => <span className="ds-mono">{formatDate(r.bank_day)}</span>,
-    },
-    {
-      key: "company", header: t("ach.company"),
-      render: (r) => (
-        <span>{r.company} <span className="ds-muted">· {achStreamLabel(r.stream)}</span></span>
-      ),
-    },
-    {
-      key: "covers", header: t("ach.covers"),
-      render: (r) => r.days.map((d) => formatDayLabel(d)).join(", "),
-    },
-    {
-      key: "expected", header: t("ach.expected"), align: "right",
-      render: (r) => <span className="ds-mono">{fmtMoney2(r.expected)}</span>,
-    },
-    {
-      key: "bank", header: t("ach.inBank"), align: "right",
-      render: (r) => (r.bank_amount == null ? "" : (
-        <span className="ds-mono">{fmtMoney2(r.bank_amount)}</span>
-      )),
-    },
-    {
-      key: "status", header: t("ach.status"),
-      render: (r) => <Pill tone={ACH_STATUS_TONES[r.status]}>{achStatusLabel(r.status)}</Pill>,
-    },
-  ];
-}
-
-function AchPullsCard() {
-  const t = useT();
-  const toast = useToast();
-  const refresh = useRefreshAch();
-  const pulls = useAchPulls();
-  const [open, setOpen] = useState<AchPullRow | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const checkNow = async () => {
-    setBusy(true);
-    try {
-      const res = await runAch();
-      toast({
-        message: t("ach.checked", { reconciled: res.reconciled, review: res.review }),
-        tone: "success",
-      });
-      await refresh();
-    } catch (ex) {
-      toast({ message: errorText(ex, t, "ach.checkFailed"), tone: "error" });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Card>
-      <Section
-        title={t("ach.pullsTitle")}
-        actions={(
-          <Button size="sm" tone="secondary" perm="batches.update" busy={busy}
-            onClick={() => { void checkNow(); }}>
-            {t("ach.checkNow")}
-          </Button>
-        )}
-      >
-        <p className="ds-muted">{t("ach.pullsHelp")}</p>
-        <p className="ds-muted">{t("ach.howItWorks")}</p>
-        <DataTable
-          columns={pullColumns(t)}
-          rows={pulls.data?.pulls}
-          rowKey={(r) => `${r.schedule_id}-${r.scheduled_on}`}
-          onRowClick={setOpen}
-          rowLabel={(r) => t("ach.openPull", { company: r.company, day: formatDate(r.bank_day) })}
-          isLoading={pulls.isLoading}
-          isError={pulls.isError}
-          error={pulls.error}
-          onRetry={() => { void pulls.refetch(); }}
-          emptyTitle={t("ach.pullsEmpty")}
-        />
-      </Section>
-      {open && <AchPullModal row={open} onClose={() => setOpen(null)} />}
-    </Card>
-  );
-}
+// ── One pull ───────────────────────────────────────────────
 
 export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () => void }) {
   const t = useT();

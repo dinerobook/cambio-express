@@ -9,6 +9,8 @@ import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { setCurrentIdentity } from "../lib/auth";
+import { TEST_ADMIN } from "../test/setup";
 
 // "Sync transactions" result reporting. A failed sync used to land
 // in the same green success banner as a good one, so an operator
@@ -24,6 +26,19 @@ const EMPTY = {
   },
   isLoading: false, isError: false, refetch: vi.fn(),
 };
+
+const useAchSetup = vi.fn();
+const acceptAchPull = vi.fn();
+const unmatchAchPull = vi.fn();
+vi.mock("../api/batches", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../api/batches")>();
+  return {
+    ...real,
+    useAchSetup: () => useAchSetup() ?? { data: { small_difference: 5 } },
+    acceptAchPull: (...a: unknown[]) => acceptAchPull(...a),
+    unmatchAchPull: (...a: unknown[]) => unmatchAchPull(...a),
+  };
+});
 
 vi.mock("../api/bankSync", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/bankSync")>();
@@ -146,8 +161,9 @@ describe("BankTransactions list", () => {
 });
 
 // Tabs: rows still needing a person (the bell's rule, worked out by
-// the server) are the default view; tagged / matched / dismissed rows
-// sit under Reconciled; All lists everything. The tab lives in the URL.
+// the server) are the default view, Needs you; tagged / matched /
+// dismissed rows sit under Done; Waiting for the bank lists what the
+// books expect. The tab lives in the URL; there is no All any more.
 describe("BankTransactions tabs", () => {
   const last = () => useBankTransactions.mock.lastCall![0];
 
@@ -159,40 +175,41 @@ describe("BankTransactions tabs", () => {
     });
   });
 
-  it("opens on To reconcile, with each tab's count", () => {
+  it("opens on Needs you, with each tab's count, and has no All", () => {
     renderPage();
     expect(last()).toMatchObject({ tab: "to_reconcile" });
-    expect(screen.getByRole("tab", { name: "To review (4)" }))
+    expect(screen.getByRole("tab", { name: "Needs you (4)" }))
       .toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "Done (12)" }))
       .toHaveAttribute("aria-selected", "false");
-    expect(screen.getByRole("tab", { name: "All" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Waiting for the bank/ })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "All" })).not.toBeInTheDocument();
   });
 
-  it("Reconciled and All change the list and come back to page 1", async () => {
+  it("Done changes the list and comes back to page 1", async () => {
     const user = userEvent.setup();
     renderPage("/?page=2");
     await user.click(screen.getByRole("tab", { name: "Done (12)" }));
     await waitFor(() => expect(last()).toMatchObject({ tab: "reconciled", page: 1 }));
     expect(screen.getByRole("tab", { name: "Done (12)" }))
       .toHaveAttribute("aria-selected", "true");
-    await user.click(screen.getByRole("tab", { name: "All" }));
-    await waitFor(() => expect(last()).toMatchObject({ tab: "" }));
-    await user.click(screen.getByRole("tab", { name: "To review (4)" }));
+    await user.click(screen.getByRole("tab", { name: "Needs you (4)" }));
     await waitFor(() => expect(last()).toMatchObject({ tab: "to_reconcile" }));
   });
 
-  it("reads the tab back from the URL; an unknown one is To reconcile", () => {
+  it("reads the tab back from the URL; an unknown one or an old All is Needs you", () => {
     renderPage("/?tab=reconciled");
     expect(last()).toMatchObject({ tab: "reconciled" });
     renderPage("/?tab=nonsense");
+    expect(last()).toMatchObject({ tab: "to_reconcile" });
+    renderPage("/?tab=all");
     expect(last()).toMatchObject({ tab: "to_reconcile" });
   });
 
   it("shows a dash, not a wrong count, while the list loads", () => {
     useBankTransactions.mockReturnValue({ ...EMPTY, data: undefined, isLoading: true });
     renderPage();
-    expect(screen.getByRole("tab", { name: "To review (—)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Needs you (—)" })).toBeInTheDocument();
   });
 
   it("no longer carries the old Uncategorized only box", () => {
@@ -203,9 +220,9 @@ describe("BankTransactions tabs", () => {
   it("reads in Spanish", () => {
     setLanguage("es");
     renderPage();
-    expect(screen.getByRole("tab", { name: "Por revisar (4)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Requiere su atención (4)" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Listos (12)" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Todos" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Esperando al banco/ })).toBeInTheDocument();
   });
 });
 
@@ -230,8 +247,7 @@ describe("BankTransactions in Spanish", () => {
     setLanguage("es");
     renderPage();
     expect(screen.getByRole("heading", { name: "Conciliar" })).toBeInTheDocument();
-    expect(screen.getByText("1 movimientos · 1 sin categoría")).toBeInTheDocument();
-    for (const name of ["Fecha", "Descripción", "Cuenta", "Categoría", "Monto"]) {
+    for (const name of ["Fecha", "Descripción", "Cuenta", "Qué hacer", "Monto"]) {
       expect(screen.getByRole("columnheader", { name: new RegExp(name) })).toBeInTheDocument();
     }
     expect(screen.getByRole("option", { name: "— sin categoría —" })).toBeInTheDocument();
@@ -262,55 +278,105 @@ describe("BankTransactions in Spanish", () => {
   });
 });
 
-// One place to reconcile (owner, 2026-12-16): with the store's
-// `reconcile_one_place` on the page is Reconcile, with To review /
-// Done / Expected / All, a "What it is" column and rows that open.
+// Reconcile, simple for a new user (owner, 2026-12-16): three tabs,
+// Needs you / Done / Waiting for the bank; on Needs you each row asks
+// one question in plain words with its answers right on the row
+// ("What to do"); Done keeps the category and what the row is.
 describe("BankTransactions as Reconcile", () => {
   const row = {
-    id: 5, posted_at: "2026-10-03T12:00:00", description: "INTERMEX ACH",
-    account_id: 1, account_label: "MSB ••0230", category_slug: "",
-    amount: -1200, amount_cents: -120_000, booked_on: null,
+    id: 5, posted_at: "2026-10-03T12:00:00", description: "AMAZON MKTPLACE",
+    account_id: 1, account_label: "Operating ••0210", category_slug: "",
+    amount: -86.4, amount_cents: -8640, booked_on: null,
     answer: "to_review", review_reason: "no_rule",
   };
   const last = () => useBankTransactions.mock.lastCall![0];
+  const serve = (rows: unknown[]) => useBankTransactions.mockReturnValue({
+    ...EMPTY,
+    data: {
+      ...EMPTY.data, rows, total: rows.length,
+      to_reconcile_count: rows.length, reconciled_count: 7, expected_count: 2,
+    },
+  });
 
   beforeEach(() => {
     useBankTransactions.mockReset();
-    useBankTransactions.mockReturnValue({
-      ...EMPTY,
-      data: {
-        ...EMPTY.data, rows: [row], total: 1, one_place: true,
-        to_reconcile_count: 1, reconciled_count: 7, expected_count: 2,
-      },
-    });
+    useAchSetup.mockReset();
+    acceptAchPull.mockReset().mockResolvedValue({ pull: {}, learned_word: "" });
+    unmatchAchPull.mockReset().mockResolvedValue({ pull: {} });
+    serve([row]);
   });
 
-  it("is called Reconcile, with the four tabs and their counts", () => {
+  it("is called Reconcile, with the three tabs and their counts", () => {
     renderPage();
     expect(screen.getByRole("heading", { name: "Reconcile" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "To review (1)" }))
+    expect(screen.getByRole("tab", { name: "Needs you (1)" }))
       .toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "Done (7)" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Expected (2)" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "All" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Waiting for the bank (2)" })).toBeInTheDocument();
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
   });
 
-  it("shows each row's answer and opens the row to its panel", async () => {
+  it("asks the row's question with its answer on the row", () => {
     renderPage();
-    expect(screen.getByRole("columnheader", { name: /What it is/ })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /What to do/ })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /What it is/ })).not.toBeInTheDocument();
     expect(screen.getAllByText("No rule or match recognised it.").length).toBeGreaterThan(0);
-    await userEvent.click(screen.getByRole("button", { name: "Show what this is: INTERMEX ACH" }));
+    // The answer: pick a category, or "Make a rule" (= always do this).
+    const table = screen.getByRole("table");
+    expect(within(table).getByRole("combobox", { name: "Category" })).toBeInTheDocument();
+    expect(within(table).getByRole("button", { name: "Make a rule" })).toBeInTheDocument();
+  });
+
+  it("Done shows the category and what each row is", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("tab", { name: "Done (7)" }));
+    await waitFor(() => expect(last()).toMatchObject({ tab: "reconciled" }));
+    expect(screen.getByRole("columnheader", { name: /What it is/ })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Category/ })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /What to do/ })).not.toBeInTheDocument();
+  });
+
+  it("opens a row to its panel", async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Show what this is: AMAZON MKTPLACE" }));
     expect(screen.getAllByText("No rule or match recognised it.").length).toBeGreaterThan(1);
   });
 
-  it("the Expected tab swaps the list for what the bank has not taken yet", async () => {
+  it("keeps search and the account on top, the rest under More filters", async () => {
+    renderPage();
+    expect(screen.getByLabelText("Search")).toBeVisible();
+    expect(screen.getByLabelText("Account")).toBeVisible();
+    expect(screen.getByText("More filters")).toBeInTheDocument();
+    expect(screen.getByLabelText("Sign")).not.toBeVisible();
+    await userEvent.click(screen.getByText("More filters"));
+    expect(screen.getByLabelText("Sign")).toBeVisible();
+  });
+
+  it("opens More filters by itself when one is on", () => {
+    renderPage("/?sign=debit");
+    expect(screen.getByText("More filters (1 on)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Sign")).toBeVisible();
+  });
+
+  it("the Waiting tab swaps the list for what the bank has not taken yet", async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByRole("tab", { name: "Expected (2)" }));
+    await user.click(screen.getByRole("tab", { name: "Waiting for the bank (2)" }));
     expect(await screen.findByText(/should reach the bank/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Search")).not.toBeInTheDocument();
-    expect(screen.queryByText("INTERMEX ACH")).not.toBeInTheDocument();
-    expect(last()).toMatchObject({ tab: "to_reconcile" });
+    expect(screen.queryByText("AMAZON MKTPLACE")).not.toBeInTheDocument();
+  });
+
+  it("puts the rarer tools in the header menu", async () => {
+    renderPage();
+    expect(screen.getByRole("button", { name: /sync transactions/i })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+    const menu = await screen.findByRole("menu");
+    const items = within(menu).getAllByRole("menuitem").map((i) => i.textContent);
+    expect(items).toEqual(expect.arrayContaining(["Bank rules", "Manage accounts"]));
+    // Nothing is in the daily book twice: no entry for it.
+    expect(screen.queryByRole("menuitem", { name: /twice/ })).not.toBeInTheDocument();
   });
 
   it("reads in Spanish", () => {
@@ -319,5 +385,106 @@ describe("BankTransactions as Reconcile", () => {
     expect(screen.getByRole("heading", { name: "Conciliar" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["reconcile."])).toEqual([]);
     setLanguage("en");
+  });
+
+  // ── An ACH pull off the daily book ───────────────────────────
+  const pullRow = (bankCents: number) => ({
+    ...row, id: 9, description: "ACH INTERMEX", account_label: "MSB ••0230",
+    amount: bankCents / 100, amount_cents: bankCents,
+    answer: "to_review", review_reason: "ach_amount_off",
+    ach_pull: {
+      schedule_id: 3, company: "Intermex", stream: "transfers",
+      scheduled_on: "2026-11-09", state: "review", expected_cents: 120_000,
+      days: ["2026-11-05", "2026-11-06"],
+    },
+  });
+
+  it("a small difference is one click onto ACH differences", async () => {
+    serve([pullRow(-120_337)]);                // $3.37 more than the book
+    renderPage();
+    expect(screen.getByText(/The bank took \$1,203\.37; the daily book says \$1,200\.00/))
+      .toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Accept, $3.37 to ACH differences" }));
+    await waitFor(() => expect(acceptAchPull).toHaveBeenCalledWith({
+      schedule_id: 3, scheduled_on: "2026-11-09", bank_transaction_id: 9,
+      pl_slug: "ach_differences",
+    }));
+    expect(await screen.findByText("Pull accepted.")).toBeInTheDocument();
+  });
+
+  it("the bank took a lot less: a company credit, or the daily book is missing something", async () => {
+    serve([pullRow(-115_000)]);                // $50 less
+    renderPage();
+    expect(screen.queryByRole("button", { name: /ACH differences/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Daily book is missing something\?/)).toBeInTheDocument();
+    const days = screen.getAllByRole("link", { name: /Nov/ });
+    expect(days.map((a) => a.getAttribute("href"))).toEqual([
+      "/daily/edit?date=2026-11-05", "/daily/edit?date=2026-11-06",
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: "Company credit or bonus ($50.00)" }));
+    await waitFor(() => expect(acceptAchPull).toHaveBeenCalledWith(
+      expect.objectContaining({ bank_transaction_id: 9, pl_slug: "pl_mt_commission_in_bank" })));
+  });
+
+  it("the bank took a lot more: only the daily book can be missing a send", () => {
+    serve([pullRow(-125_000)]);                // $50 more
+    renderPage();
+    expect(screen.queryByRole("button", { name: /Company credit/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /ACH differences/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Daily book is missing a send\?/)).toBeInTheDocument();
+    expect(acceptAchPull).not.toHaveBeenCalled();
+  });
+
+  it("a store whose small difference is $0 is always asked", () => {
+    useAchSetup.mockReturnValue({ data: { small_difference: 0 } });
+    serve([pullRow(-120_001)]);                // one cent more
+    renderPage();
+    expect(screen.queryByRole("button", { name: /ACH differences/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Daily book is missing a send\?/)).toBeInTheDocument();
+  });
+
+  it("Not this pull lets the bank row go, after a confirm", async () => {
+    serve([pullRow(-115_000)]);
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Not this pull" }));
+    expect(unmatchAchPull).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Not this pull" }));
+    await waitFor(() => expect(unmatchAchPull).toHaveBeenCalledWith({
+      schedule_id: 3, scheduled_on: "2026-11-09",
+    }));
+  });
+
+  it("a refused answer says so on the row", async () => {
+    acceptAchPull.mockRejectedValue(new ApiError(422, "This difference is bigger than the store's small difference.", null));
+    serve([pullRow(-120_337)]);
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Accept, $3.37 to ACH differences" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/bigger than the store's small difference/);
+  });
+
+  it("without batches.update the pull's answers are hidden", () => {
+    setCurrentIdentity({
+      ...TEST_ADMIN,
+      permissions: TEST_ADMIN.permissions.filter((p) => p !== "batches.update"),
+    });
+    try {
+      serve([pullRow(-115_000)]);
+      renderPage();
+      for (const name of [/Company credit/, /Not this pull/]) {
+        expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+      }
+      // The question still shows: someone else can answer it.
+      expect(screen.getByText(/The bank took \$1,150\.00/)).toBeInTheDocument();
+    } finally {
+      setCurrentIdentity(TEST_ADMIN);
+    }
+  });
+
+  it("two daily book entries that fit: pick the entry", async () => {
+    serve([{ ...row, review_reason: "entries_fit", books_status: "suggested" }]);
+    renderPage();
+    expect(screen.getByText("More than one daily book entry could be this.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pick the entry" })).toBeInTheDocument();
   });
 });

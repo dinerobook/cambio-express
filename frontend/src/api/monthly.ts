@@ -54,6 +54,9 @@ export const MONTHLY_LINES: MonthlyLine[] = [
   line("other_income_3",         "pl.line.other_income_3",         "Income"),
   // An over is the store's money; a short (negative) takes it back.
   line("over_short",             "pl.line.over_short",           "Income"),
+  // ACH pulls a little off the daily book, accepted in Reconcile:
+  // + when the bank took less, − when it took more. Bank-fed only.
+  line("ach_differences",        "pl.line.ach_differences",      "Income", false),
 
   line("cash_purchases",      "pl.line.cash_purchases",   "Expenses", false),
   line("check_purchases",     "pl.line.check_purchases",  "Expenses", false),

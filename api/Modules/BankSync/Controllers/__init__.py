@@ -178,7 +178,7 @@ def _txn_row(
         ach_pull=RowAchPull(
             schedule_id=pull.schedule_id, company=pull.company, stream=pull.stream,
             scheduled_on=pull.scheduled_on, state=pull.state,
-            expected_cents=pull.expected_cents,
+            expected_cents=pull.expected_cents, days=pull.days,
         ) if pull is not None else None,
     )
 

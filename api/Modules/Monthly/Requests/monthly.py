@@ -48,6 +48,9 @@ class MonthlyRow(BaseModel):
     # summed live from the daily book (Monthly/Services/daily_feed).
     # Net of the companies' per-order charges below.
     money_order_fees:       float = 0.0
+    # ACH pulls a little off the daily book, accepted in Reconcile
+    # (bank-fed, signed, read-only). No stored column.
+    ach_differences:        float = 0.0
     # Expense side
     cash_purchases:         float = 0.0
     check_purchases:        float = 0.0

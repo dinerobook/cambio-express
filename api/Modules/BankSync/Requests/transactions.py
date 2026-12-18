@@ -31,6 +31,9 @@ class RowAchPull(BaseModel):
     scheduled_on: date
     state: str
     expected_cents: int
+    # The daily book days the pull is made of (Reconcile opens them
+    # when the daily book is missing something).
+    days: list[date] = []
 
 
 class BankTransactionRow(BaseModel):

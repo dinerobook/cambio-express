@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AchAutoReconcile } from "./AchAutoReconcile";
+import { AchPullModal, AchScheduleModal } from "./AchAutoReconcile";
 import { ToastProvider } from "./ui";
 import { scheduleSummary, type AchPullRow, type AchSetup } from "../api/batches";
 import { ApiError } from "../lib/api";
@@ -12,19 +12,17 @@ import { setCurrentIdentity } from "../lib/auth";
 import { setLanguage } from "../i18n";
 import { TEST_ADMIN } from "../test/setup";
 
-// ACH auto-reconcile on the ACH batches page (owner, 2026-12-14):
-//   - nothing shows while the store's switch is off;
+// ACH auto-reconcile's popups (owner, 2026-12-14; opened from
+// Settings → Money services and from Reconcile since 2026-12-16):
 //   - each company's calendar is set up once in a popup (which bank
 //     day takes each sales day, the daily book figures, the bank's
 //     words) and saved to the server as one 7-letter day string;
-//   - the Expected pulls table lists each pull with its status; a row
-//     opens the pull popup: pick the bank row and Accept (a note is
-//     needed when the amount is off), or Unmatch after a confirm;
+//   - the pull popup: pick the bank row and Accept (a note is needed
+//     when the amount is off), or Unmatch after a confirm;
 //   - every change needs batches.update: without it the buttons are
-//     gone and the page is view only.
+//     gone and the popup is view only.
 
 const useAchSetup = vi.fn();
-const useAchPulls = vi.fn();
 const useAchPull = vi.fn();
 const saveAchSchedule = vi.fn();
 const deleteAchSchedule = vi.fn();
@@ -37,7 +35,6 @@ vi.mock("../api/batches", async (importOriginal) => {
   return {
     ...real,
     useAchSetup: () => useAchSetup(),
-    useAchPulls: () => useAchPulls(),
     useAchPull: (...a: unknown[]) => useAchPull(...a),
     saveAchSchedule: (...a: unknown[]) => saveAchSchedule(...a),
     deleteAchSchedule: (...a: unknown[]) => deleteAchSchedule(...a),
@@ -65,6 +62,7 @@ const setup = (over: Partial<AchSetup> = {}): { data: AchSetup } => ({
   data: {
     enabled: true, companies: ["Intermex", "Maxi"], schedules: [INTERMEX],
     parts: [...PARTS], default_parts: { transfers: ["sends", "tax"], money_orders: ["mo_amount", "mo_charge"] },
+    small_difference: 5,
     ...over,
   },
 });
@@ -98,14 +96,24 @@ const DETAIL = {
   suggested_income: "pl_mt_commission_in_bank",
 };
 
-function renderIt(qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+function wrap(ui: React.ReactNode, qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={qc}>
       <ToastProvider>
-        <MemoryRouter><AchAutoReconcile /></MemoryRouter>
+        <MemoryRouter>{ui}</MemoryRouter>
       </ToastProvider>
     </QueryClientProvider>,
   );
+}
+
+/** A company's calendar popup: a new one, or Intermex's. */
+function renderSchedule(schedule: typeof INTERMEX | null = null) {
+  return wrap(<AchScheduleModal setup={setup().data} schedule={schedule} onClose={vi.fn()} />);
+}
+
+/** One pull's popup. */
+function renderPull(row: AchPullRow = pull(), qc?: QueryClient) {
+  return wrap(<AchPullModal row={row} onClose={vi.fn()} />, qc);
 }
 
 const apiError = (code: string) =>
@@ -114,7 +122,6 @@ const apiError = (code: string) =>
 beforeEach(() => {
   setCurrentIdentity(TEST_ADMIN);
   useAchSetup.mockReturnValue(setup());
-  useAchPulls.mockReturnValue({ data: { enabled: true, pulls: [pull()], to_review: 1 }, isLoading: false });
   useAchPull.mockReturnValue({ data: DETAIL, isLoading: false });
   for (const f of [saveAchSchedule, deleteAchSchedule, runAch, acceptAchPull, unmatchAchPull]) {
     f.mockReset().mockResolvedValue({ reconciled: 1, review: 0 });
@@ -135,32 +142,9 @@ describe("scheduleSummary", () => {
   });
 });
 
-describe("AchAutoReconcile", () => {
-  it("shows nothing while the store's switch is off", () => {
-    useAchSetup.mockReturnValue({ data: { ...setup().data, enabled: false } });
-    const { container } = renderIt();
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("lists each company's calendar and the expected pulls", () => {
-    renderIt();
-    expect(screen.getByText("ACH schedule")).toBeInTheDocument();
-    expect(screen.getByText("Intermex", { selector: "strong" })).toBeInTheDocument();
-    expect(screen.getByText(/Saturday, Sunday → Monday/)).toBeInTheDocument();
-    expect(screen.getByText("Expected pulls")).toBeInTheDocument();
-    expect(screen.getByText("Check match")).toBeInTheDocument();
-  });
-
-  it("hides the pulls table until a company is set up", () => {
-    useAchSetup.mockReturnValue(setup({ schedules: [] }));
-    renderIt();
-    expect(screen.getByText(/Set up each company once/)).toBeInTheDocument();
-    expect(screen.queryByText("Expected pulls")).not.toBeInTheDocument();
-  });
-
+describe("ACH popups", () => {
   it("adds a company's calendar in a popup", async () => {
-    renderIt();
-    await userEvent.click(screen.getByRole("button", { name: "Add a company" }));
+    renderSchedule();
     const dialog = screen.getByRole("dialog");
     await userEvent.selectOptions(within(dialog).getByLabelText(/^Company/), "Maxi");
     await userEvent.selectOptions(within(dialog).getByLabelText("Thursday sales are taken on"), "0");
@@ -176,8 +160,7 @@ describe("AchAutoReconcile", () => {
   });
 
   it("switching to money orders offers their own figures", async () => {
-    renderIt();
-    await userEvent.click(screen.getByRole("button", { name: "Add a company" }));
+    renderSchedule();
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("checkbox", { name: "− Commission" })).not.toBeChecked();
     await userEvent.selectOptions(within(dialog).getByLabelText("Pull"), "money_orders");
@@ -187,8 +170,7 @@ describe("AchAutoReconcile", () => {
 
   it("shows the server's refusal in the person's words", async () => {
     saveAchSchedule.mockRejectedValue(apiError("duplicate"));
-    renderIt();
-    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    renderSchedule(INTERMEX);
     const dialog = screen.getByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByText(/already has a schedule/)).toBeInTheDocument();
@@ -196,8 +178,7 @@ describe("AchAutoReconcile", () => {
   });
 
   it("deletes a calendar only after the confirm", async () => {
-    renderIt();
-    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    renderSchedule(INTERMEX);
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
     expect(deleteAchSchedule).not.toHaveBeenCalled();
     const confirm = screen.getByRole("dialog", { name: /Delete this ACH schedule/ });
@@ -205,16 +186,8 @@ describe("AchAutoReconcile", () => {
     await waitFor(() => expect(deleteAchSchedule).toHaveBeenCalledWith(5));
   });
 
-  it("checks the bank on demand", async () => {
-    renderIt();
-    await userEvent.click(screen.getByRole("button", { name: "Check the bank now" }));
-    await waitFor(() => expect(runAch).toHaveBeenCalled());
-    expect(await screen.findByText("1 reconciled · 0 to check")).toBeInTheDocument();
-  });
-
   it("accepts the picked bank row; an off amount needs a note", async () => {
-    renderIt();
-    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    renderPull();
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("No daily book")).toBeInTheDocument();
     const accept = within(dialog).getByRole("button", { name: "Accept" });
@@ -230,8 +203,7 @@ describe("AchAutoReconcile", () => {
   });
 
   it("puts a smaller pull's difference on an income line, suggested first", async () => {
-    renderIt();
-    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    renderPull();
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).queryByLabelText(/difference on the Monthly P&L/)).not.toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("radio", { name: /990/ }));
@@ -249,8 +221,7 @@ describe("AchAutoReconcile", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const spy = vi.spyOn(qc, "invalidateQueries");
     acceptAchPull.mockResolvedValue({ pull: pull({ status: "accepted" }), learned_word: "" });
-    renderIt(qc);
-    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    renderPull(pull(), qc);
     const dialog = screen.getByRole("dialog");
     await userEvent.click(within(dialog).getByRole("radio", { name: /990/ }));
     await userEvent.type(within(dialog).getByLabelText(/Note/), "Bonus");
@@ -261,8 +232,7 @@ describe("AchAutoReconcile", () => {
   });
 
   it("can keep the difference off the P&L", async () => {
-    renderIt();
-    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    renderPull();
     const dialog = screen.getByRole("dialog");
     await userEvent.click(within(dialog).getByRole("radio", { name: /990/ }));
     await userEvent.selectOptions(
@@ -281,8 +251,7 @@ describe("AchAutoReconcile", () => {
       },
       isLoading: false,
     });
-    renderIt();
-    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    renderPull();
     const dialog = screen.getByRole("dialog");
     await userEvent.click(within(dialog).getByRole("radio", { name: /1,025/ }));
     const line = within(dialog).getByLabelText("Put the $25.00 difference on the Monthly P&L");
@@ -296,8 +265,7 @@ describe("AchAutoReconcile", () => {
   });
 
   it("an exact amount sends no P&L line", async () => {
-    renderIt();
-    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    renderPull();
     const dialog = screen.getByRole("dialog");
     await userEvent.click(within(dialog).getByRole("radio", { name: /1,000/ }));
     expect(within(dialog).queryByLabelText(/difference on the Monthly P&L/)).not.toBeInTheDocument();
@@ -311,18 +279,15 @@ describe("AchAutoReconcile", () => {
       status: "accepted", bank_transaction_id: 72, bank_amount: 990, bank_date: "2026-12-15",
       note: "Bonus", pl_slug: "pl_mt_commission_in_bank", pl_amount: 10,
     });
-    useAchPulls.mockReturnValue({ data: { enabled: true, pulls: [done], to_review: 0 }, isLoading: false });
     useAchPull.mockReturnValue({ data: { ...DETAIL, pull: done }, isLoading: false });
-    renderIt();
-    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    renderPull(done);
     expect(within(screen.getByRole("dialog"))
       .getByText("$10.00 on the Monthly P&L as MT commission in bank")).toBeInTheDocument();
   });
 
   it("says which bank word it learned on Accept", async () => {
     acceptAchPull.mockResolvedValue({ pull: pull({ status: "reconciled" }), learned_word: "INTMXUSA" });
-    renderIt();
-    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    renderPull();
     const dialog = screen.getByRole("dialog");
     await userEvent.click(within(dialog).getByRole("radio", { name: /1,000/ }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
@@ -331,8 +296,7 @@ describe("AchAutoReconcile", () => {
   });
 
   it("says why a pull is not reconciled", async () => {
-    renderIt();
-    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    renderPull();
     expect(within(screen.getByRole("dialog"))
       .getByText("More than one bank debit is exactly this amount. Pick the right one below and Accept."))
       .toBeInTheDocument();
@@ -340,8 +304,7 @@ describe("AchAutoReconcile", () => {
 
   it("fixes the bank words in the popup and checks again", async () => {
     useAchPull.mockReturnValue({ data: { ...DETAIL, reason: "no_words" }, isLoading: false });
-    renderIt();
-    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    renderPull();
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(/No bank debit from .* has INTERMEX/)).toBeInTheDocument();
     const save = within(dialog).getByRole("button", { name: "Save and check again" });
@@ -360,8 +323,7 @@ describe("AchAutoReconcile", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-15T18:00:00Z"));
     try {
-      renderIt();
-      await userEvent.click(screen.getByRole("button", { name: "Add a company" }));
+      renderSchedule();
       await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
       await waitFor(() => expect(saveAchSchedule).toHaveBeenCalled());
       expect(saveAchSchedule.mock.calls[0][1].starts_on).toBe("2026-11-17");
@@ -370,21 +332,10 @@ describe("AchAutoReconcile", () => {
     }
   });
 
-  it("shows a pull a typed batch covers as done", () => {
-    useAchPulls.mockReturnValue({
-      data: { enabled: true, pulls: [pull({ status: "by_hand", bank_amount: 1000 })], to_review: 0 },
-      isLoading: false,
-    });
-    renderIt();
-    expect(screen.getByText("Typed batch")).toBeInTheDocument();
-  });
-
   it("unmatches a reconciled pull after the confirm", async () => {
     const done = pull({ status: "reconciled", bank_transaction_id: 71, bank_amount: 1000, bank_date: "2026-12-14" });
-    useAchPulls.mockReturnValue({ data: { enabled: true, pulls: [done], to_review: 0 }, isLoading: false });
     useAchPull.mockReturnValue({ data: { ...DETAIL, pull: done }, isLoading: false });
-    renderIt();
-    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    renderPull(done);
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Unmatch" }));
@@ -395,17 +346,12 @@ describe("AchAutoReconcile", () => {
     }));
   });
 
-  it("is view only without batches.update", async () => {
+  it("is view only without batches.update", () => {
     setCurrentIdentity({
       ...TEST_ADMIN,
       permissions: TEST_ADMIN.permissions.filter((p) => p !== "batches.update"),
     });
-    renderIt();
-    expect(screen.getByText("ACH schedule")).toBeInTheDocument();
-    for (const name of ["Add a company", "Edit", "Check the bank now"]) {
-      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
-    }
-    await userEvent.click(screen.getByRole("button", { name: /Open the Intermex pull/ }));
+    renderPull();
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Close" })).toBeInTheDocument();
@@ -413,9 +359,8 @@ describe("AchAutoReconcile", () => {
 
   it("reads in Spanish", () => {
     setLanguage("es");
-    renderIt();
-    expect(screen.getByText("Calendario ACH")).toBeInTheDocument();
-    expect(screen.getByText("Retiros esperados")).toBeInTheDocument();
+    renderPull();
     expect(screen.getByText("Revisar coincidencia")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aceptar" })).toBeInTheDocument();
   });
 });

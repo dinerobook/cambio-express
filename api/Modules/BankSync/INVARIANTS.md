@@ -355,14 +355,22 @@ is that row's to-do, counted once by the bank item.
 carries `answer` (`on_books` | `ach` | `pl_line` | `tag` | `dismissed`
 | `void` | `to_review`), `review_reason` for a row still to review
 (`ach_amount_off` | `entries_fit` | `not_on_books` | `no_rule`) and
-`ach_pull` (company, stream, day, state, expected) when a pull found
+`ach_pull` (company, stream, day, state, expected, and the daily
+book `days` it is made of) when a pull found
 the row — worked out live by `engine.answers`, never stored. `test_reconcile_engine.py` holds this contract.
 
 **The Reconcile page.** Money → Reconcile (`/bank-transactions`,
-once called Bank transactions; the list answers `one_place: true`) with tabs To review / Done / Expected / All, a
-"What it is" column (`AnswerCell`) and rows that open to one panel
-(`RowPanel`: the answer, the daily book match, the ACH pull popup).
-The SPA only shows what the server decided.
+once called Bank transactions; the list answers `one_place: true`)
+is an inbox (owner, 2026-12-16): tabs **Needs you** (the to-review
+rows) / **Done** / **Waiting for the bank** (Expected), no All. On
+Needs you each row asks its question with the answers on the row
+("What to do", `NextStep`: an ACH pull's answers, Batches CLAUDE.md
+"Reconcile's answers"; the match picker; the category picker with
+"Make a rule"); Done shows the category and "What it is"
+(`AnswerCell`). Rows open to one panel (`RowPanel`: the answer, the
+daily book match, the ACH pull popup). The SPA only shows what the
+server decided; every answer goes through the routes that existed
+before (accept / unmatch a pull, match, categorize).
 
 **Expected** (`GET /bank/reconcile/expected`, `engine.expected`,
 bank_sync.read; ACH rows also need batches.read): what the books say

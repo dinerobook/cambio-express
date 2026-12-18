@@ -12,6 +12,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from api.Core.Money import to_cents, to_dollars
+
 from api.Modules.Admin.Requests.money_services import MoneyServicesSettings
 from api.Modules.Admin.Requests.store_info import (
     CompanyServices, MTCompanyEntry,
@@ -83,6 +85,7 @@ def mt_company_rows(store: Any) -> list[MTCompanyEntry]:
 # store-info fields, and the General tab never sends them).
 BANK_FIELDS: frozenset[str] = frozenset({
     "msb_bank", "msb_bank_account_id", "return_check_fee_default",
+    "ach_small_difference",
 })
 
 
@@ -125,6 +128,10 @@ def apply_bank_settings(
     if "return_check_fee_default" in fields:
         fee = round(float(fields["return_check_fee_default"] or 0), 2)
         store.return_check_fee_default = fee or None
+    if "ach_small_difference" in fields:
+        # None in the body = untouched; a number is the new amount
+        # ($0 = always ask).
+        store.ach_small_difference_cents = to_cents(float(fields["ach_small_difference"] or 0))
 
 
 def money_services_settings(
@@ -136,6 +143,7 @@ def money_services_settings(
     from api.Modules.BankSync.Services.msb_banks import (
         MSB_BANKS, store_msb_bank,
     )
+    from api.Modules.Batches.Services.ach_auto import small_difference_cents
     from api.Modules.Billing.Services.feature_flags import opt_in_flag_enabled
     from api.Modules.Transfers.Services import store_transfer_countries
     accounts = _connected_accounts(db, int(store.id))
@@ -162,6 +170,7 @@ def money_services_settings(
         ] if can_see_bank else [],
         bank_accounts_visible=can_see_bank,
         return_check_fee_default=float(store.return_check_fee_default or 0),
+        ach_small_difference=to_dollars(small_difference_cents(store)),
         mt_companies=mt_company_rows(store),
         transfer_countries=store_transfer_countries(store),
         federal_tax_rate=float(store.federal_tax_rate or 0),

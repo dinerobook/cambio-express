@@ -42,6 +42,9 @@ class AchSetupResponse(BaseModel):
     schedules: list[AchSchedule]
     parts: list[AchPart]
     default_parts: dict[str, list[str]]
+    # Up to this much off, Reconcile accepts a pull in one click onto
+    # the P&L's "ACH differences" line (Settings → Money services).
+    small_difference: float = 5.0
 
 
 class AchScheduleRequest(BaseModel):

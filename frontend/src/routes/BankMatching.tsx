@@ -7,12 +7,10 @@ import {
   matchTransaction,
   rejectMatch,
   restoreTransaction,
-  runMatching,
   unmatchTransaction,
   useMatchCandidates,
   usePossibleDoubles,
   type BankTransactionRow,
-  type BooksCounts,
   type MatchCandidate,
   type MatchedEntry,
 } from "../api/bankSync";
@@ -57,26 +55,13 @@ function useRefreshBank() {
   return () => { void qc.invalidateQueries({ queryKey: ["bank"] }); };
 }
 
-/** Store-wide counts, the "To review" filter, Match now, and the
- *  admin's bulk dismiss. */
-export function BooksSummary({
-  counts, ticked, onClearTicked,
-}: {
-  counts: BooksCounts | null | undefined;
-  ticked: number[];
-  onClearTicked: () => void;
-}) {
+/** Dismiss old bank rows (admin, confirmed, Restore undoes it), by
+ *  ids or "on or before a date". */
+function useDismiss(onDone: () => void) {
   const toast = useToast();
-  const toastApiError = useApiErrorToast();
   const refresh = useRefreshBank();
   const [busy, setBusy] = useState(false);
-  const [confirmTicked, setConfirmTicked] = useState(false);
-  const [beforeOpen, setBeforeOpen] = useState(false);
-  const [before, setBefore] = useState("");
-  const [beforeConfirm, setBeforeConfirm] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  useT();
-
   async function dismiss(body: { ids: number[] } | { before: string }) {
     setBusy(true); setErr(null);
     try {
@@ -87,9 +72,7 @@ export function BooksSummary({
           + (r.skipped ? ` ${tn("match.skipped", r.skipped, fmtNumber)}` : ""),
         tone: "success",
       });
-      setConfirmTicked(false); setBeforeConfirm(false); setBeforeOpen(false);
-      setBefore("");
-      onClearTicked();
+      onDone();
       refresh();
     } catch (e) {
       setErr(apiErrorMessage(e, t("match.dismissFailed")));
@@ -97,69 +80,53 @@ export function BooksSummary({
       setBusy(false);
     }
   }
+  return { busy, err, setErr, dismiss };
+}
 
+/** "Dismiss N" for the rows ticked in the list. */
+export function DismissTicked({
+  ticked, onClearTicked,
+}: { ticked: number[]; onClearTicked: () => void }) {
+  const [open, setOpen] = useState(false);
+  const { busy, err, setErr, dismiss } = useDismiss(() => { setOpen(false); onClearTicked(); });
+  useT();
+  if (ticked.length === 0) return null;
   return (
-    <div className={styles.booksSummary} aria-label={t("match.summaryAria")}>
-      <span className={styles.booksCounts}>
-        {t("match.countMatched", { count: fmtNumber(counts?.matched ?? 0) })}
-        {" · "}{t("match.countAdded", { count: fmtNumber(counts?.added ?? 0) })}
-        {" · "}<strong>{t("match.countToReview", { count: fmtNumber(counts?.to_review ?? 0) })}</strong>
-        {(counts?.dismissed ?? 0) > 0
-          && ` · ${t("match.countDismissed", { count: fmtNumber(counts?.dismissed ?? 0) })}`}
-      </span>
-      <div className={styles.headerActions}>
-        <Button
-          size="sm" tone="secondary" perm="bank_sync.update" busy={busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              const r = await runMatching();
-              toast({
-                message: r.matched
-                  ? tn("match.matchedToast", r.matched, fmtNumber)
-                  : t("match.nothingNew"),
-                tone: "success",
-              });
-              refresh();
-            } catch (e) {
-              toastApiError(e, t("match.matchFailed"));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {t("match.matchNow")}
-        </Button>
-        {ticked.length > 0 && (
-          <Button size="sm" tone="secondary" perm="bank_dismiss.update"
-            onClick={() => { setErr(null); setConfirmTicked(true); }}>
-            {t("match.dismissTicked", { count: fmtNumber(ticked.length) })}
-          </Button>
-        )}
-        <Button size="sm" tone="ghost" perm="bank_dismiss.update"
-          onClick={() => { setErr(null); setBeforeOpen(true); }}>
-          {t("match.dismissBefore")}
-        </Button>
-      </div>
-
+    <>
+      <Button size="sm" tone="secondary" perm="bank_dismiss.update"
+        onClick={() => { setErr(null); setOpen(true); }}>
+        {t("match.dismissTicked", { count: fmtNumber(ticked.length) })}
+      </Button>
       <ConfirmDialog
-        open={confirmTicked}
+        open={open}
         title={tn("match.dismissTitle", ticked.length, fmtNumber)}
         message={t("match.dismissBody")}
         confirmLabel={t("match.dismiss")} confirmTone="danger" busy={busy} error={err}
         onConfirm={() => { void dismiss({ ids: ticked }); }}
-        onCancel={() => setConfirmTicked(false)}
+        onCancel={() => setOpen(false)}
       />
+    </>
+  );
+}
 
+/** "Dismiss before a date": pick the date, then confirm. */
+export function DismissBeforeDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [before, setBefore] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  const close = () => { setConfirm(false); setBefore(""); onClose(); };
+  const { busy, err, dismiss } = useDismiss(close);
+  useT();
+  return (
+    <>
       <Modal
-        open={beforeOpen && !beforeConfirm}
-        onClose={() => setBeforeOpen(false)}
+        open={open && !confirm}
+        onClose={close}
         title={t("match.beforeTitle")}
         size="sm"
         actions={
           <>
-            <Button tone="secondary" onClick={() => setBeforeOpen(false)}>{t("match.cancel")}</Button>
-            <Button disabled={!before} onClick={() => setBeforeConfirm(true)}>{t("match.continue")}</Button>
+            <Button tone="secondary" onClick={close}>{t("match.cancel")}</Button>
+            <Button disabled={!before} onClick={() => setConfirm(true)}>{t("match.continue")}</Button>
           </>
         }
       >
@@ -168,16 +135,15 @@ export function BooksSummary({
           <DateInput value={before} onChange={(e) => setBefore(e.target.value)} />
         </Field>
       </Modal>
-
       <ConfirmDialog
-        open={beforeConfirm}
+        open={open && confirm}
         title={before ? t("match.beforeConfirm", { date: formatDate(before) }) : t("match.dismissShort")}
         message={t("match.dismissBody")}
         confirmLabel={t("match.dismiss")} confirmTone="danger" busy={busy} error={err}
         onConfirm={() => { void dismiss({ before }); }}
-        onCancel={() => setBeforeConfirm(false)}
+        onCancel={() => setConfirm(false)}
       />
-    </div>
+    </>
   );
 }
 

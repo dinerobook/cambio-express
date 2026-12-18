@@ -30,6 +30,10 @@ INCOME_FIELDS: tuple[str, ...] = (
     # The drawer's over/short: an over is the store's money, a short
     # (negative) takes it back. Fed from the daily book.
     "over_short",
+    # ACH pulls a little off the daily book, accepted in Reconcile:
+    # + when the bank took less, − when more. No stored column; read
+    # live from the bank feed (Batches `ach_auto.pl_differences`).
+    "ach_differences",
     # Daily-book income with no stored column (daily_feed.py).
     *DAILY_EXTRA_INCOME,
 )

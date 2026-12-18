@@ -494,6 +494,7 @@ interface TransfersDraft {
   bank: string;
   msbAccountId: number;
   rcFee: number;
+  achSmall: number;
 }
 
 function draftOf(s: MoneyServicesSettings): TransfersDraft {
@@ -507,6 +508,7 @@ function draftOf(s: MoneyServicesSettings): TransfersDraft {
     bank: s.msb_bank ?? "",
     msbAccountId: s.msb_bank_account_id ?? 0,
     rcFee: s.return_check_fee_default,
+    achSmall: s.ach_small_difference,
   };
 }
 
@@ -559,6 +561,7 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
       body.receipt_tax_id = draft.taxId;
     }
     body.msb_bank = draft.bank;
+    body.ach_small_difference = draft.achSmall;
     if (returnedOn) body.return_check_fee_default = draft.rcFee;
     // The MSB account is the store's bank detail: only someone who may
     // see the bank picks it (the server refuses anyone else).
@@ -660,9 +663,11 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
         settings={settings}
         bank={draft.bank}
         msbAccountId={draft.msbAccountId}
+        achSmall={draft.achSmall}
         canEdit={canEdit}
         onBank={(bank) => setDraft((d) => ({ ...d, bank }))}
         onAccount={(msbAccountId) => setDraft((d) => ({ ...d, msbAccountId }))}
+        onAchSmall={(achSmall) => setDraft((d) => ({ ...d, achSmall }))}
       />
 
       {returnedOn && (
@@ -705,14 +710,18 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
  *  store had before the setting. Part of the Transfers form (one
  *  Save). */
 function BankCard({
-  settings, bank, msbAccountId, canEdit, onBank, onAccount,
+  settings, bank, msbAccountId, achSmall, canEdit, onBank, onAccount, onAchSmall,
 }: {
   settings: MoneyServicesSettings;
   bank: string;
   msbAccountId: number;
+  /** Reconcile accepts an ACH pull off by up to this much in one
+   *  click, onto the P&L's "ACH differences" line. */
+  achSmall: number;
   canEdit: boolean;
   onBank: (key: string) => void;
   onAccount: (id: number) => void;
+  onAchSmall: (v: number) => void;
 }) {
   const t = useT();
   const picked = settings.banks.find((b) => b.key === bank) ?? null;
@@ -758,6 +767,14 @@ function BankCard({
             </Select>
           </Field>
         )}
+        <Field label={t("money.achSmallLabel")} hint={t("money.achSmallHint")}>
+          <MoneyInput
+            value={achSmall}
+            onChange={onAchSmall}
+            disabled={!canEdit}
+            placeholder="0.00"
+          />
+        </Field>
       </div>
 
       {!picked && <p className={styles.hint}>{t("money.bankNoneHint")}</p>}
