@@ -374,9 +374,21 @@ export async function retentionDryRun() {
   );
 }
 
+/** "Keep this store's data": the deletion date comes off; the store
+ *  stays cancelled and is listed under "Data kept". */
 export async function clearStoreRetention(storeId: number) {
   return api<Schemas["SuperadminClearRetentionResponse"]>(
     `/api/v2/superadmin/stores/${storeId}/clear-retention`,
+    { method: "POST" },
+  );
+}
+
+/** Undo a kept store: its data gets a deletion date again, a full
+ *  retention window from today. 409 for a store with a plan or a
+ *  date already. */
+export async function restartStoreRetention(storeId: number) {
+  return api<Schemas["SuperadminRestartRetentionResponse"]>(
+    `/api/v2/superadmin/stores/${storeId}/restart-retention`,
     { method: "POST" },
   );
 }

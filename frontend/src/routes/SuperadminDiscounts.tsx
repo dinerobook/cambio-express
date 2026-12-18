@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -5,11 +6,14 @@ import {
   toggleDiscount,
   type DiscountCodeRow,
 } from "../api/featureFlags";
+import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { formatDate } from "../lib/datetime";
+import { fmtMoney2 } from "../lib/formatters";
 import {
   Button,
   Card,
+  ConfirmDialog,
   DataTable,
   PageHeader,
   PageShell,
@@ -30,23 +34,58 @@ const DURATION: Record<string, MessageKey> = {
   repeating: "saDisc.duration.repeating",
 };
 
+/** "20% off" / "$5.00 off" in the reader's language. */
+function valueLabel(r: DiscountCodeRow): string {
+  if (r.percent_off) return translate("saDisc.percentOff", { percent: r.percent_off });
+  if (r.amount_off_cents) {
+    return translate("saDisc.amountOff", { amount: fmtMoney2(r.amount_off_cents / 100) });
+  }
+  return "—";
+}
+
 export default function SuperadminDiscounts() {
   const t = useT();
   const { data, isLoading, isError, error, refetch } = useDiscounts();
   const qc = useQueryClient();
   const toast = useToast();
   const toastApiError = useApiErrorToast();
+  // Turning a code off asks first: customers stop being able to use it.
+  const [turningOff, setTurningOff] = useState<DiscountCodeRow | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [offError, setOffError] = useState<string | null>(null);
+
+  async function setActive(row: DiscountCodeRow, active: boolean) {
+    await toggleDiscount(row.id, active);
+    void qc.invalidateQueries({ queryKey: ["superadmin"] });
+    toast({
+      message: t(active ? "saDisc.toggledOn" : "saDisc.toggledOff", { code: row.code }),
+      tone: "success",
+    });
+  }
 
   async function handleToggle(row: DiscountCodeRow) {
+    if (row.is_active) {
+      setOffError(null);
+      setTurningOff(row);
+      return;
+    }
     try {
-      await toggleDiscount(row.id, !row.is_active);
-      void qc.invalidateQueries({ queryKey: ["superadmin-discounts"] });
-      toast({
-        message: t(row.is_active ? "saDisc.toggledOff" : "saDisc.toggledOn", { code: row.code }),
-        tone: "success",
-      });
+      await setActive(row, true);
     } catch (err) {
       toastApiError(err, t("saDisc.toggleFailed"));
+    }
+  }
+
+  async function confirmOff() {
+    if (turningOff == null) return;
+    setBusy(true);
+    try {
+      await setActive(turningOff, false);
+      setTurningOff(null);
+    } catch (err) {
+      setOffError(apiErrorMessage(err, t("saDisc.toggleFailed")));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -79,18 +118,30 @@ export default function SuperadminDiscounts() {
           }}
         />
       </Card>
+
+      <ConfirmDialog
+        open={turningOff != null}
+        title={turningOff ? t("saDisc.disableTitle", { code: turningOff.code }) : ""}
+        message={turningOff ? t("saDisc.disableBody", { code: turningOff.code }) : ""}
+        confirmLabel={t("saDisc.disable")}
+        confirmTone="danger"
+        busy={busy}
+        error={offError}
+        onConfirm={() => { void confirmOff(); }}
+        onCancel={() => setTurningOff(null)}
+      />
     </PageShell>
   );
 }
 
-/** The Stripe coupon list as the kit ``<DataTable>``. */
+/** The saved discount codes as the kit ``<DataTable>``. */
 function discountColumns(
   onToggle: (row: DiscountCodeRow) => Promise<void>,
 ): DataColumn<DiscountCodeRow>[] {
   const t = translate;
   return [
     { key: "code", header: t("saDisc.colCode"), render: (r) => <span className={styles.code}>{r.code}</span> },
-    { key: "value", header: t("saDisc.colValue"), render: (r) => r.value_label },
+    { key: "value", header: t("saDisc.colValue"), render: (r) => valueLabel(r) },
     {
       key: "duration", header: t("saDisc.colDuration"),
       render: (r) => (

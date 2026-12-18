@@ -95,14 +95,15 @@ class SuperadminAnomalyRow(BaseModel):
     """One platform anomaly row. `kind` is one of
     `quiet_store` / `big_over_short`; `severity` is
     `low` / `medium` / `high`. `description` is the human-readable
-    explanation the SPA renders verbatim. `href` is the legacy
-    drill-down URL — once those pages migrate it'll point to
-    /app/* equivalents."""
+    explanation the SPA renders verbatim. `href` is the store's page
+    (`/superadmin/stores/<id>/drill`), "" with no store. A
+    password-reset spike can belong to a login with no store, so
+    `store_id` is then null and the store fields empty."""
     model_config = ConfigDict(extra="forbid")
 
     kind: str
     severity: str
-    store_id: int
+    store_id: int | None
     store_name: str
     store_slug: str
     description: str

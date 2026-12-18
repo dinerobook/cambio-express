@@ -20,10 +20,10 @@ Pure functions over a ``Store`` row; the caller owns the commit.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
-from api.Core.Clock import utc_now
+from api.Core.Clock import local_day_start_utc, utc_now
 from api.Modules.Auth.Services.signup import DEFAULT_GRACE_DAYS
 
 # What the superadmin buttons default to — longer than the self-
@@ -38,8 +38,12 @@ class TrialWindowError(ValueError):
     plan). The message is safe to show the superadmin."""
 
 
-def _end_of_day(d: date) -> datetime:
-    return datetime.combine(d, time(23, 59, 59))
+def _end_of_day(d: date, timezone: str | None) -> datetime:
+    """The last second of ``d`` in the store's own time zone, as the
+    naive UTC every timestamp is stored in. "Until Dec 20" means the
+    store's Dec 20: 23:59:59 UTC is 5:59 PM in Texas, so the store
+    lost its evening. Blank or unknown zones read UTC, as before."""
+    return local_day_start_utc(d + timedelta(days=1), timezone) - timedelta(seconds=1)
 
 
 def _revive(store: Any) -> list[str]:
@@ -68,8 +72,8 @@ def extend_store_trial(
     """Move ``store.trial_ends_at`` forward.
 
     ``days`` adds to the later of the current end and now;
-    ``ends_on`` sets the end to that calendar day (end of day,
-    UTC) and must be in the future. Exactly one of the two is
+    ``ends_on`` sets the end to that calendar day (its last second
+    in the store's time zone) and must be in the future. Exactly one of the two is
     used — ``ends_on`` wins when both are given.
 
     Raises ``TrialWindowError`` for a paid plan (the trial window
@@ -85,7 +89,7 @@ def extend_store_trial(
             "\"trial\" first if you want to give it a trial window."
         )
     if ends_on is not None:
-        new_end = _end_of_day(ends_on)
+        new_end = _end_of_day(ends_on, getattr(store, "timezone", None))
         if new_end <= now:
             raise TrialWindowError("The trial end date must be in the future.")
     else:
