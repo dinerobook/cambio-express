@@ -231,6 +231,38 @@ because every store's are different.
   different thing and stays.
 
 
+## The bank and its rules (owner, 2026-12-18, Q25–Q28)
+
+The bank a store's money services run through (Settings → Money
+services) brings its own rules, its accounts and its transfer words.
+
+- **One list of banks: `msb_banks.catalog(db)`.** The banks in code
+  (`MSB_BANKS`: Nizari, Another bank) are the defaults; the
+  superadmin's `bank_catalog` rows (System → Banks, `sa_banks`,
+  audited) replace a code bank with the same key or add a new one.
+  Every reader (`store_msb_bank`, `effective_msb_bank`, Money
+  services' list, the matcher, transfer pairing) goes through it,
+  never the table. It is read once per transaction (`session.info`,
+  forgotten on commit / rollback). An empty table is exactly what
+  every store had before.
+- **A built-in bank is reset, never deleted** (its row is removed).
+  An added bank is deleted only while no store picked it (409).
+  A store that never picked a bank runs Nizari as the superadmin
+  keeps it.
+- **A store turns its bank's rules on or off, nothing else**
+  (`PUT /bank/builtin-rules`, `bank_sync.update`, audited;
+  `Store.msb_bank_rules_off`, by the rule's words). A rule that goes
+  off tags nothing new; a row it tagged keeps its tag.
+- **Changing the bank** (Money services, confirmed in a popup) sets
+  `Store.msb_bank_since` — the day sent, else the store's today —
+  and turns all the new bank's rules on. The bank's rules never
+  match a row whose bank day is before it: older rows keep the
+  answers they have. Picking the bank that already ran (Nizari for
+  a store with none picked) changes neither.
+- Editing a bank changes no row already answered; only rows that
+  come in afterwards meet the new rules.
+
+
 ## Matching — bank rows already in the daily book
 
 `Services/reconcile.py`. Bank money often arrives days after a

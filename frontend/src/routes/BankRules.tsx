@@ -5,21 +5,25 @@ import {
   categoryLabels,
   deleteRule,
   reorderRules,
+  switchBuiltinRule,
   toggleRule,
   useBankCategories,
   useBankRules,
+  useBuiltinRules,
   type BankRuleRow,
 } from "../api/bankSync";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
-import { canDo } from "../lib/access";
+import { canAccess, canDo } from "../lib/access";
+import { formatDate } from "../lib/datetime";
 import { BankRuleForm } from "../components/BankRuleForm";
 import { BankRuleSentence } from "../components/BankRuleSentence";
 import {
   describeAppliedRule, formValuesFromRule, ruleSentence,
 } from "../lib/bankRules";
 import {
-  Button, ButtonLink, Card, ConfirmDialog, DataTable, IconButton, Input,
-  Modal, PageHeader, PageShell, RowActions, useToast,
+  AppLink, Button, ButtonLink, Card, ConfirmDialog, DataTable, IconButton, Input,
+  Modal, PageHeader, PageShell, Pill, RowActions, SectionTitle, Switch, Table,
+  thStyle, tdStyle, useToast,
   type DataColumn,
 } from "../components/ui";
 import styles from "./BankRules.module.css";
@@ -201,7 +205,7 @@ export default function BankRules() {
       <PageCrumbs />
 
       <PageHeader
-        title={navWord("Bank rules")}
+        title={navWord("Bank & rules")}
         subtitle={t("rules.subtitle")}
         actions={
           <div className={styles.headerActions}>
@@ -218,7 +222,10 @@ export default function BankRules() {
         }
       />
 
+      <BankOwnRules />
+
       <Card>
+        <SectionTitle>{t("rules.yourRules")}</SectionTitle>
         <DataTable
           toolbar={(
             <>
@@ -293,6 +300,88 @@ export default function BankRules() {
         onCancel={() => setPendingDelete(null)}
       />
     </PageShell>
+  );
+}
+
+/** The bank the store's money services run through and its own rules
+ *  (owner, 2026-12-18, Q26): each one on or off, nothing else. The
+ *  bank itself is picked in Settings → Money services; the superadmin
+ *  keeps each bank's rules (System → Banks). */
+function BankOwnRules() {
+  const t = useT();
+  const toast = useToast();
+  const toastApiError = useApiErrorToast();
+  const builtin = useBuiltinRules();
+  const [busy, setBusy] = useState<string | null>(null);
+  const data = builtin.data;
+  if (!data) return null;
+  const canEdit = canDo("bank_sync.update");
+
+  async function flip(words: string, on: boolean) {
+    setBusy(words);
+    try {
+      await switchBuiltinRule(words, on);
+      await builtin.refetch();
+      toast({ message: on ? t("rules.bankOn") : t("rules.bankOff"), tone: "success" });
+    } catch (e) {
+      toastApiError(e, t("rules.updateFailed"));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Card>
+      <SectionTitle>
+        {data.picked
+          ? t("rules.bankTitle", { name: data.bank_name })
+          : t("rules.bankTitleNone")}
+      </SectionTitle>
+      <p>
+        {data.picked ? t("rules.bankIntro") : t("rules.bankIntroNone")}
+        {data.since && <> {t("rules.bankSince", { date: formatDate(data.since) })}</>}
+        {canAccess("/settings/money-services") && (
+          <> <AppLink to="/settings/money-services">{t("rules.bankChange")}</AppLink></>
+        )}
+      </p>
+      {data.rules.length === 0 ? (
+        <p>{t("rules.bankNone")}</p>
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              <th style={thStyle}>{t("rules.bankWords")}</th>
+              <th style={thStyle}>{t("rules.bankWhere")}</th>
+              <th style={thStyle}>{t("rules.bankOnCol")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.rules.map((r) => (
+              <tr key={r.words}>
+                <td style={tdStyle}>{r.words}</td>
+                <td style={tdStyle}>
+                  {r.msb_only ? t("rules.bankMsbOnly") : t("rules.bankAnyAccount")}
+                </td>
+                <td style={tdStyle}>
+                  <Switch
+                    checked={r.on ?? true}
+                    disabled={!canEdit || busy === r.words}
+                    onChange={(next) => { void flip(r.words, next); }}
+                    aria-label={t("rules.bankSwitch", { words: r.words })}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+      {data.transfer_words.length > 0 && (
+        <p>
+          {t("rules.bankTransfers")}{" "}
+          {data.transfer_words.map((w) => <Pill key={w} tone="neutral">{w}</Pill>)}
+        </p>
+      )}
+    </Card>
   );
 }
 

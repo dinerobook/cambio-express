@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from sqlalchemy import (
     BigInteger, Boolean, Column, Date, DateTime, ForeignKey, Index, Integer,
-    String, UniqueConstraint,
+    String, Text, UniqueConstraint,
 )
 
 from api.Core.Database import Base
@@ -284,12 +284,39 @@ class BankDailyMatch(Base):
     )
 
 
+class BankCatalog(Base):
+    """A bank a store's money services can run through, kept by the
+    superadmin (System → Banks). The banks in code
+    (``Services/msb_banks.py``) are the defaults; a row with the same
+    ``key`` replaces that bank, a row with a new key adds one.
+
+    ``accounts`` / ``transfer_words``: JSON lists of strings.
+    ``rules``: JSON list of ``{"words": str, "msb_only": bool}``: a
+    bank line containing the words is the bank's charge on the
+    account it hit; ``msb_only`` limits it to the store's MSB account.
+    Read through ``msb_banks.catalog`` — never raw.
+    """
+
+    __tablename__ = "bank_catalog"
+    id             = Column(Integer, primary_key=True)
+    key            = Column(String(40), nullable=False)
+    name           = Column(String(120), nullable=False)
+    accounts       = Column(Text, nullable=True)
+    transfer_words = Column(Text, nullable=True)
+    rules          = Column(Text, nullable=True)
+    created_at     = Column(DateTime, default=utc_now)
+    updated_at     = Column(DateTime, default=utc_now, onupdate=utc_now)
+    __table_args__ = (
+        UniqueConstraint("key", name="uq_bank_catalog_key"),
+    )
+
+
 # Re-export Store for existing
 # ``from api.Modules.BankSync.Models import Store`` call sites.
 from api.Modules.Tenancy.Models import Store  # noqa: E402
 
 
 __all__ = [
-    "BankDailyMatch", "BankRule", "BankRuleTemplate", "BankTransaction", "Store",
+    "BankCatalog", "BankDailyMatch", "BankRule", "BankRuleTemplate", "BankTransaction", "Store",
     "StripeBankAccount",
 ]

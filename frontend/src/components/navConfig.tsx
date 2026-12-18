@@ -287,7 +287,7 @@ export const NAV: NavGroup[] = [
       { to: "/bank",               label: "Bank accounts",     roles: STORE_LOGIN_ROLES, icon: iconBank(),    desc: "Connect and reconcile accounts." },
       // One place to reconcile every bank row (owner, 2026-12-16).
       { to: "/bank-transactions",  label: "Reconcile",         roles: STORE_LOGIN_ROLES, icon: iconBank(),    desc: "Categorize imported transactions." },
-      { to: "/bank/rules",         label: "Bank rules",        roles: STORE_LOGIN_ROLES, icon: iconRules(),   desc: "Auto-categorize and book transactions." },
+      { to: "/bank/rules",         label: "Bank & rules",      roles: STORE_LOGIN_ROLES, icon: iconRules(),   desc: "Your bank's own rules and yours." },
       { to: "/superadmin/billing", label: "Billing",           roles: ["superadmin", "staff"], alt: ["/superadmin/discounts"], icon: iconBank(), desc: "Subscriptions, trials, deletions and discounts." },
     ],
   },
@@ -434,6 +434,7 @@ export const NAV: NavGroup[] = [
       // The P&L categories a store can start with, one list per kind
       // of business (owner, 2026-12-18).
       { to: "/superadmin/category-templates", label: "Starting categories", icon: iconRollup(), desc: "P&L categories a store can start with." },
+      { to: "/superadmin/banks", label: "Banks", icon: iconBank(), desc: "Banks a store can pick, with their rules." },
       { to: "/account/sessions",         label: "Devices",       icon: iconDevice(),      desc: "Signed-in devices and sessions." },
     ],
   },

@@ -1,5 +1,7 @@
 """Schemas for Store settings → Money services
 (``/admin/money-services``)."""
+from datetime import date
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.Modules.Admin.Requests.store_info import MTCompanyEntry
@@ -51,6 +53,9 @@ class MoneyServicesSettings(BaseModel):
     # rules every store had before the setting existed.
     msb_bank: str | None = None
     msb_bank_account_id: int | None = None
+    # The first bank day the bank's rules apply to since it was last
+    # changed (ISO); "" = every day.
+    msb_bank_since: str = ""
     banks: list[MsbBankOption] = []
     # How many of the store's bank accounts are connected now.
     bank_accounts_connected: int = 0
@@ -88,6 +93,9 @@ class MoneyServicesUpdateRequest(BaseModel):
     receipt_tax_id: str | None = Field(None, max_length=40)
     # "" clears the bank (back to no bank picked).
     msb_bank: str | None = Field(None, max_length=40)
+    # With a new bank: the first bank day its rules apply to. Left out
+    # = today. Ignored when the bank does not change.
+    msb_bank_since: date | None = None
     # 0 clears it. Setting one needs ``bank_sync.read``.
     msb_bank_account_id: int | None = Field(None, ge=0)
     # 0 clears it.

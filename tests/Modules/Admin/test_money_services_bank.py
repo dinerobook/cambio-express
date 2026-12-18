@@ -77,6 +77,7 @@ def _reset(test_store_id):
     yield
     from api.Modules.BankSync.Models import BankRule, BankTransaction, StripeBankAccount
     _set(test_store_id, msb_bank=None, msb_bank_account_id=None,
+         msb_bank_since=None, msb_bank_rules_off=None,
          return_check_fee_default=None, mt_company_settings=None)
     with db_session():
         db.session.query(BankTransaction).filter_by(store_id=test_store_id).delete()

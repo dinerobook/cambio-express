@@ -1951,6 +1951,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bank/builtin-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Builtin Rules Route
+         * @description The bank the store's money services run through and its own
+         *     rules, each on or off for this store (Bank & rules). The bank
+         *     itself is picked in Settings → Money services.
+         */
+        get: operations["builtin_rules_route_bank_builtin_rules_get"];
+        /**
+         * Switch Builtin Rule Route
+         * @description Turn one of the bank's rules on or off for this store. Only
+         *     the bank rows that come in after it are affected: a row a rule
+         *     already tagged keeps its tag (owner, Q26-Q27).
+         */
+        put: operations["switch_builtin_rule_route_bank_builtin_rules_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bank/categories": {
         parameters: {
             query?: never;
@@ -6279,6 +6307,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/superadmin/banks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Superadmin Banks Route
+         * @description Every bank a store can pick, built-in ones first.
+         */
+        get: operations["superadmin_banks_route_superadmin_banks_get"];
+        put?: never;
+        /** Superadmin Add Bank Route */
+        post: operations["superadmin_add_bank_route_superadmin_banks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/banks/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Superadmin Edit Bank Route
+         * @description Edit a bank's name, accounts, transfer words or rules. The key
+         *     stays. Bank rows already answered keep their answers.
+         */
+        put: operations["superadmin_edit_bank_route_superadmin_banks__key__put"];
+        post?: never;
+        /**
+         * Superadmin Remove Bank Route
+         * @description A built-in bank goes back to how it came; an added bank is
+         *     deleted, unless a store picked it (409).
+         */
+        delete: operations["superadmin_remove_bank_route_superadmin_banks__key__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/superadmin/billing-overview": {
         parameters: {
             query?: never;
@@ -9521,6 +9596,74 @@ export interface components {
              */
             subcategory: string;
         };
+        /** BankCatalogListResponse */
+        BankCatalogListResponse: {
+            /**
+             * Rows
+             * @default []
+             */
+            rows: components["schemas"]["BankCatalogRow"][];
+        };
+        /** BankCatalogResponse */
+        BankCatalogResponse: {
+            bank: components["schemas"]["BankCatalogRow"];
+        };
+        /**
+         * BankCatalogRow
+         * @description A bank in the superadmin's list.
+         */
+        BankCatalogRow: {
+            /** Accounts */
+            accounts: string[];
+            /**
+             * Built In
+             * @default false
+             */
+            built_in: boolean;
+            /**
+             * Edited
+             * @default false
+             */
+            edited: boolean;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Rules */
+            rules: components["schemas"]["BuiltinRuleRow"][];
+            /**
+             * Stores
+             * @default 0
+             */
+            stores: number;
+            /** Transfer Words */
+            transfer_words: string[];
+        };
+        /**
+         * BankCatalogWriteRequest
+         * @description Add or edit a bank. The key is set on add and never changes.
+         */
+        BankCatalogWriteRequest: {
+            /** Accounts */
+            accounts: string[];
+            /**
+             * Key
+             * @default
+             */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Rules
+             * @default []
+             */
+            rules: components["schemas"]["BankRuleInput"][];
+            /**
+             * Transfer Words
+             * @default []
+             */
+            transfer_words: string[];
+        };
         /**
          * BankCategoriesResponse
          * @description GET /bank/categories — the store's category picker, grouped
@@ -9682,6 +9825,16 @@ export interface components {
             count: number;
             /** Rules */
             rules: number;
+        };
+        /** BankRuleInput */
+        BankRuleInput: {
+            /**
+             * Msb Only
+             * @default false
+             */
+            msb_only: boolean;
+            /** Words */
+            words: string;
         };
         /**
          * BankRuleListResponse
@@ -10375,6 +10528,65 @@ export interface components {
         BreakPunchRequest: {
             /** Store Employee Id */
             store_employee_id: number;
+        };
+        /**
+         * BuiltinRuleRow
+         * @description One of the bank's own rules: a bank line containing ``words`` is
+         *     the bank's charge on the account it hit.
+         */
+        BuiltinRuleRow: {
+            /**
+             * Msb Only
+             * @default false
+             */
+            msb_only: boolean;
+            /**
+             * On
+             * @default true
+             */
+            on: boolean;
+            /** Words */
+            words: string;
+        };
+        /**
+         * BuiltinRuleSwitchRequest
+         * @description Turn one of the bank's rules on or off for this store.
+         */
+        BuiltinRuleSwitchRequest: {
+            /** On */
+            on: boolean;
+            /** Words */
+            words: string;
+        };
+        /**
+         * BuiltinRulesResponse
+         * @description The store's bank and its rules (Bank & rules).
+         */
+        BuiltinRulesResponse: {
+            /** Bank Key */
+            bank_key: string;
+            /** Bank Name */
+            bank_name: string;
+            /**
+             * Picked
+             * @default false
+             */
+            picked: boolean;
+            /**
+             * Rules
+             * @default []
+             */
+            rules: components["schemas"]["BuiltinRuleRow"][];
+            /**
+             * Since
+             * @default
+             */
+            since: string;
+            /**
+             * Transfer Words
+             * @default []
+             */
+            transfer_words: string[];
         };
         /** ByDestinationCountryResponse */
         ByDestinationCountryResponse: {
@@ -15371,6 +15583,11 @@ export interface components {
             /** Msb Bank Account Id */
             msb_bank_account_id?: number | null;
             /**
+             * Msb Bank Since
+             * @default
+             */
+            msb_bank_since: string;
+            /**
              * Mt Companies
              * @default []
              */
@@ -15422,6 +15639,8 @@ export interface components {
             msb_bank?: string | null;
             /** Msb Bank Account Id */
             msb_bank_account_id?: number | null;
+            /** Msb Bank Since */
+            msb_bank_since?: string | null;
             /** Mt Companies */
             mt_companies?: components["schemas"]["MTCompanyEntry"][] | null;
             /** Receipt Footer */
@@ -25458,6 +25677,76 @@ export interface operations {
             };
         };
     };
+    builtin_rules_route_bank_builtin_rules_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuiltinRulesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    switch_builtin_rule_route_bank_builtin_rules_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuiltinRuleSwitchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuiltinRulesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_categories_route_bank_categories_get: {
         parameters: {
             query?: never;
@@ -34761,6 +35050,150 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminAuditListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_banks_route_superadmin_banks_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankCatalogListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_add_bank_route_superadmin_banks_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankCatalogWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankCatalogResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_edit_bank_route_superadmin_banks__key__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankCatalogWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankCatalogResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_remove_bank_route_superadmin_banks__key__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
                 };
             };
             /** @description Validation Error */

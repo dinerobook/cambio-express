@@ -2952,6 +2952,144 @@
         "title": "BankAccountRow",
         "type": "object"
       },
+      "BankCatalogListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BankCatalogRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "title": "BankCatalogListResponse",
+        "type": "object"
+      },
+      "BankCatalogResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "bank": {
+            "$ref": "#/components/schemas/BankCatalogRow"
+          }
+        },
+        "required": [
+          "bank"
+        ],
+        "title": "BankCatalogResponse",
+        "type": "object"
+      },
+      "BankCatalogRow": {
+        "additionalProperties": false,
+        "description": "A bank in the superadmin's list.",
+        "properties": {
+          "accounts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "built_in": {
+            "default": false,
+            "title": "Built In",
+            "type": "boolean"
+          },
+          "edited": {
+            "default": false,
+            "title": "Edited",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/BuiltinRuleRow"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "stores": {
+            "default": 0,
+            "title": "Stores",
+            "type": "integer"
+          },
+          "transfer_words": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Transfer Words",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "accounts",
+          "transfer_words",
+          "rules"
+        ],
+        "title": "BankCatalogRow",
+        "type": "object"
+      },
+      "BankCatalogWriteRequest": {
+        "additionalProperties": false,
+        "description": "Add or edit a bank. The key is set on add and never changes.",
+        "properties": {
+          "accounts": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Accounts",
+            "type": "array"
+          },
+          "key": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "rules": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BankRuleInput"
+            },
+            "maxItems": 40,
+            "title": "Rules",
+            "type": "array"
+          },
+          "transfer_words": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Transfer Words",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "accounts"
+        ],
+        "title": "BankCatalogWriteRequest",
+        "type": "object"
+      },
       "BankCategoriesResponse": {
         "additionalProperties": false,
         "description": "GET /bank/categories \u2014 the store's category picker, grouped\nthe way the operator should read it (daily book, monthly P&L,\nother). The server is the only source of this list: the SPA\nmust not hard-code slugs.",
@@ -3272,6 +3410,27 @@
           "rules"
         ],
         "title": "BankRuleAuditTotals",
+        "type": "object"
+      },
+      "BankRuleInput": {
+        "additionalProperties": false,
+        "properties": {
+          "msb_only": {
+            "default": false,
+            "title": "Msb Only",
+            "type": "boolean"
+          },
+          "words": {
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "words"
+        ],
+        "title": "BankRuleInput",
         "type": "object"
       },
       "BankRuleListResponse": {
@@ -4391,6 +4550,99 @@
           "store_employee_id"
         ],
         "title": "BreakPunchRequest",
+        "type": "object"
+      },
+      "BuiltinRuleRow": {
+        "additionalProperties": false,
+        "description": "One of the bank's own rules: a bank line containing ``words`` is\nthe bank's charge on the account it hit.",
+        "properties": {
+          "msb_only": {
+            "default": false,
+            "title": "Msb Only",
+            "type": "boolean"
+          },
+          "on": {
+            "default": true,
+            "title": "On",
+            "type": "boolean"
+          },
+          "words": {
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "words"
+        ],
+        "title": "BuiltinRuleRow",
+        "type": "object"
+      },
+      "BuiltinRuleSwitchRequest": {
+        "additionalProperties": false,
+        "description": "Turn one of the bank's rules on or off for this store.",
+        "properties": {
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          },
+          "words": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "words",
+          "on"
+        ],
+        "title": "BuiltinRuleSwitchRequest",
+        "type": "object"
+      },
+      "BuiltinRulesResponse": {
+        "additionalProperties": false,
+        "description": "The store's bank and its rules (Bank & rules).",
+        "properties": {
+          "bank_key": {
+            "title": "Bank Key",
+            "type": "string"
+          },
+          "bank_name": {
+            "title": "Bank Name",
+            "type": "string"
+          },
+          "picked": {
+            "default": false,
+            "title": "Picked",
+            "type": "boolean"
+          },
+          "rules": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BuiltinRuleRow"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "since": {
+            "default": "",
+            "title": "Since",
+            "type": "string"
+          },
+          "transfer_words": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Transfer Words",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bank_key",
+          "bank_name"
+        ],
+        "title": "BuiltinRulesResponse",
         "type": "object"
       },
       "ByDestinationCountryResponse": {
@@ -17302,6 +17554,11 @@
             ],
             "title": "Msb Bank Account Id"
           },
+          "msb_bank_since": {
+            "default": "",
+            "title": "Msb Bank Since",
+            "type": "string"
+          },
           "mt_companies": {
             "default": [],
             "items": {
@@ -17400,6 +17657,18 @@
               }
             ],
             "title": "Msb Bank Account Id"
+          },
+          "msb_bank_since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Msb Bank Since"
           },
           "mt_companies": {
             "anyOf": [
@@ -39236,6 +39505,146 @@
         ]
       }
     },
+    "/bank/builtin-rules": {
+      "get": {
+        "description": "The bank the store's money services run through and its own\nrules, each on or off for this store (Bank & rules). The bank\nitself is picked in Settings \u2192 Money services.",
+        "operationId": "builtin_rules_route_bank_builtin_rules_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuiltinRulesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Builtin Rules Route",
+        "tags": [
+          "bank"
+        ]
+      },
+      "put": {
+        "description": "Turn one of the bank's rules on or off for this store. Only\nthe bank rows that come in after it are affected: a row a rule\nalready tagged keeps its tag (owner, Q26-Q27).",
+        "operationId": "switch_builtin_rule_route_bank_builtin_rules_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuiltinRuleSwitchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuiltinRulesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Switch Builtin Rule Route",
+        "tags": [
+          "bank"
+        ]
+      }
+    },
     "/bank/categories": {
       "get": {
         "description": "The store's category picker: daily-book kinds (booking), the\nmonthly P&L lines, and the non-posting tags including one\nbank-charge slug per connected account. The SPA renders exactly\nthis \u2014 it must not carry its own slug list.",
@@ -60798,6 +61207,305 @@
           }
         },
         "summary": "List Audit Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/banks": {
+      "get": {
+        "description": "Every bank a store can pick, built-in ones first.",
+        "operationId": "superadmin_banks_route_superadmin_banks_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankCatalogListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Banks Route",
+        "tags": [
+          "superadmin"
+        ]
+      },
+      "post": {
+        "operationId": "superadmin_add_bank_route_superadmin_banks_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankCatalogWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankCatalogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Add Bank Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/banks/{key}": {
+      "delete": {
+        "description": "A built-in bank goes back to how it came; an added bank is\ndeleted, unless a store picked it (409).",
+        "operationId": "superadmin_remove_bank_route_superadmin_banks__key__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Remove Bank Route",
+        "tags": [
+          "superadmin"
+        ]
+      },
+      "put": {
+        "description": "Edit a bank's name, accounts, transfer words or rules. The key\nstays. Bank rows already answered keep their answers.",
+        "operationId": "superadmin_edit_bank_route_superadmin_banks__key__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankCatalogWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankCatalogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Edit Bank Route",
         "tags": [
           "superadmin"
         ]

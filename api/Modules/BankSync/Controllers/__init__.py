@@ -79,6 +79,9 @@ from api.Modules.BankSync.Services import (
     list_transactions_page,
     uncategorize_transaction,
 )
+from api.Modules.BankSync.Requests.banks import (
+    BuiltinRuleRow, BuiltinRulesResponse, BuiltinRuleSwitchRequest,
+)
 from api.Modules.BankSync.Controllers.rule_validation import (
     validate_rule_conditions,
 )
@@ -366,6 +369,69 @@ def list_rules_route(
     labels = _account_labels(db, account_filter_ids)
     rows = [_adapt_rule(db, r, labels) for r in rules]
     return BankRuleListResponse(rows=rows, total=len(rows))
+
+
+def _builtin_rules(db: Session, sid: int) -> BuiltinRulesResponse:
+    from api.Modules.BankSync.Services.msb_banks import (
+        MSB_ACCOUNT, effective_msb_bank, rules_off, store_msb_bank,
+    )
+    from api.Modules.Tenancy.Models import Store
+    store = db.get(Store, sid)
+    bank = effective_msb_bank(store)
+    off = rules_off(store)
+    since = getattr(store, "msb_bank_since", None)
+    return BuiltinRulesResponse(
+        bank_key=bank.key, bank_name=bank.name,
+        picked=store_msb_bank(store) is not None,
+        since=since.isoformat() if since else "",
+        transfer_words=list(bank.transfer_words),
+        rules=[
+            BuiltinRuleRow(
+                words=r.substring, msb_only=r.account == MSB_ACCOUNT,
+                on=r.substring not in off,
+            )
+            for r in bank.rules
+        ],
+    )
+
+
+@router.get("/builtin-rules", response_model=BuiltinRulesResponse)
+def builtin_rules_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> BuiltinRulesResponse:
+    """The bank the store's money services run through and its own
+    rules, each on or off for this store (Bank & rules). The bank
+    itself is picked in Settings → Money services."""
+    require_permission(claims, "bank_sync", "read")
+    return _builtin_rules(db, resolve_store_scope(claims))
+
+
+@router.put("/builtin-rules", response_model=BuiltinRulesResponse)
+def switch_builtin_rule_route(
+    body: BuiltinRuleSwitchRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> BuiltinRulesResponse:
+    """Turn one of the bank's rules on or off for this store. Only
+    the bank rows that come in after it are affected: a row a rule
+    already tagged keeps its tag (owner, Q26-Q27)."""
+    require_permission(claims, "bank_sync", "update")
+    sid = resolve_store_scope(claims)
+    from api.Modules.BankSync.Services.msb_banks import set_rule_on
+    from api.Modules.Tenancy.Models import Store
+    store = db.get(Store, sid)
+    try:
+        set_rule_on(store, body.words, body.on)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    _audit_bank_action(
+        db, claims=claims, action="update", target_type="bank_rule",
+        target_id=str(sid), target_label=body.words.upper()[:160],
+        summary=f"builtin on={body.on}",
+    )
+    db.commit()
+    return _builtin_rules(db, sid)
 
 
 @router.get("/accounts", response_model=BankAccountListResponse)

@@ -515,3 +515,27 @@ export async function setBankAccountNickname(
     { method: "PUT", json: { nickname } },
   );
 }
+
+// ── The bank's own rules (Bank & rules) ────────────────────
+
+export type BuiltinRulesResponse = components["schemas"]["BuiltinRulesResponse"];
+export type BuiltinRuleRow = components["schemas"]["BuiltinRuleRow"];
+
+/** The bank the store's money services run through and its own
+ *  rules, each on or off for this store. */
+export function useBuiltinRules() {
+  const identity = getCurrentIdentity();
+  return useQuery<BuiltinRulesResponse>({
+    enabled: identity?.store_id != null,
+    queryKey: ["bank", "builtin-rules", identity?.store_id],
+    queryFn: () => api<BuiltinRulesResponse>("/api/v2/bank/builtin-rules"),
+  });
+}
+
+export async function switchBuiltinRule(
+  words: string, on: boolean,
+): Promise<BuiltinRulesResponse> {
+  return api<BuiltinRulesResponse>("/api/v2/bank/builtin-rules", {
+    method: "PUT", json: { words, on },
+  });
+}

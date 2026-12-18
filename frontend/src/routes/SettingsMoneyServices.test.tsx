@@ -57,7 +57,7 @@ function settings(
     federal_tax_rate: 0.01,
     receipt_enabled: false,
     receipt_logo_url: "", receipt_footer: "", receipt_tax_id: "",
-    msb_bank: null, msb_bank_account_id: null, ach_small_difference: 5,
+    msb_bank: null, msb_bank_account_id: null, msb_bank_since: "", ach_small_difference: 5,
     banks: BANKS,
     bank_accounts_connected: 1,
     bank_accounts: [], bank_accounts_visible: false,
@@ -399,7 +399,7 @@ describe("Money services → also set up elsewhere", () => {
     serve(settings([{ name: "Intermex" }]));
     renderTab();
     expect(screen.getByRole("link", { name: "ACH batches" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Bank rules" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Bank & rules" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "P&L categories" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Check cashing settings" })).toBeNull();
   });
@@ -432,6 +432,58 @@ describe("Money services in Spanish", () => {
 describe("Money services → bank for money services", () => {
   const save = () => userEvent.click(screen.getByRole("button", { name: "Save" }));
   const bankBox = () => screen.getByRole("combobox", { name: "Bank" });
+  const confirmBank = async () => {
+    const d = await screen.findByRole("dialog", { name: "Change the bank?" });
+    await userEvent.click(within(d).getByRole("button", { name: "Change bank" }));
+  };
+
+  it("a new bank is confirmed in a popup that asks the day its rules start", async () => {
+    serve(settings([{ name: "Intermex" }], { msb_bank: "other" }));
+    renderTab();
+    await userEvent.selectOptions(bankBox(), "nizari");
+    await save();
+    const d = await screen.findByRole("dialog", { name: "Change the bank?" });
+    expect(d).toHaveTextContent(/Rows before it keep the answers they have/);
+    expect(updateMoneyServices).not.toHaveBeenCalled();
+    const day = within(d).getByLabelText("Its rules apply from");
+    await userEvent.clear(day);
+    await userEvent.type(day, "2026-12-01");
+    await userEvent.click(within(d).getByRole("button", { name: "Change bank" }));
+    await waitFor(() => expect(updateMoneyServices).toHaveBeenCalled());
+    expect(updateMoneyServices.mock.calls[0][0]).toEqual(expect.objectContaining({
+      msb_bank: "nizari", msb_bank_since: "2026-12-01",
+    }));
+  });
+
+  it("cancelling the bank popup saves nothing", async () => {
+    serve(settings([{ name: "Intermex" }], { msb_bank: "other" }));
+    renderTab();
+    await userEvent.selectOptions(bankBox(), "nizari");
+    await save();
+    const d = await screen.findByRole("dialog", { name: "Change the bank?" });
+    await userEvent.click(within(d).getByRole("button", { name: "Cancel" }));
+    expect(updateMoneyServices).not.toHaveBeenCalled();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+  });
+
+  it("a save that keeps the bank asks nothing and sends no day", async () => {
+    serve(settings([{ name: "Intermex" }], { msb_bank: "nizari" }));
+    renderTab();
+    await userEvent.click(screen.getByRole("button", { name: "Remove Guatemala" }));
+    await save();
+    await waitFor(() => expect(updateMoneyServices).toHaveBeenCalled());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(updateMoneyServices.mock.calls[0][0]).not.toHaveProperty("msb_bank_since");
+  });
+
+  it("says from when the bank's rules apply and links Bank & rules", () => {
+    signIn([...EDIT, "bank_sync.read"]);
+    serve(settings([{ name: "Intermex" }], { msb_bank: "nizari", msb_bank_since: "2026-12-01" }));
+    renderTab();
+    expect(screen.getByText("Its rules apply to bank rows from Dec 1, 2026.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Turn these rules on or off in Bank & rules" }))
+      .toHaveAttribute("href", "/bank/rules");
+  });
 
   it("says the rules stay as they are while no bank is picked", () => {
     serve(settings([{ name: "Intermex" }]));
@@ -464,6 +516,7 @@ describe("Money services → bank for money services", () => {
     await userEvent.clear(fee);
     await userEvent.type(fee, "25");
     await save();
+    await confirmBank();
     await waitFor(() => expect(updateMoneyServices).toHaveBeenCalled());
     const body = updateMoneyServices.mock.calls[0][0];
     expect(body.msb_bank).toBe("nizari");
@@ -498,6 +551,7 @@ describe("Money services → bank for money services", () => {
     expect(screen.queryByText("Returned checks")).toBeNull();
     await userEvent.selectOptions(bankBox(), "nizari");
     await save();
+    await confirmBank();
     await waitFor(() => expect(updateMoneyServices).toHaveBeenCalled());
     const body = updateMoneyServices.mock.calls[0][0];
     expect(body.msb_bank).toBe("nizari");

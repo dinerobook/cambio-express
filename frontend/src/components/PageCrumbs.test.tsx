@@ -36,7 +36,7 @@ describe("PageCrumbs", () => {
   it("picks the longest matching sidebar route", () => {
     // /bank/rules sits under both /bank and /bank/rules.
     expect(trailAt("/bank/rules", <PageCrumbs />).map((c) => c.text))
-      .toEqual(["Money", "Bank rules"]);
+      .toEqual(["Money", "Bank & rules"]);
   });
 
   it("does not match a route that only shares a prefix of letters", () => {
