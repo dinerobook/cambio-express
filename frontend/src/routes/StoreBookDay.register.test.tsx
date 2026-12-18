@@ -656,7 +656,7 @@ describe("Store daily book: saving a line", () => {
     expect(await screen.findByText("Could not save.")).toBeInTheDocument();
     expect(screen.getByText("Not saved")).toBeInTheDocument();
     expect(screen.queryByText(/^Saved /)).not.toBeInTheDocument();
-    expect(cards).toHaveValue("560");
+    expect(cards).toHaveValue("560.00");
 
     const lotto = screen.getByLabelText("Lotto sales");
     await user.clear(lotto);

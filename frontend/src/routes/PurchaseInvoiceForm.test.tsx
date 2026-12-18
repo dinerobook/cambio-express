@@ -208,7 +208,7 @@ describe("PurchaseInvoiceForm", () => {
     ]);
     const user = userEvent.setup();
     renderAt("/purchase-invoices/5");
-    expect(screen.getByLabelText("Line 2 total")).toHaveValue("7.5");
+    expect(screen.getByLabelText("Line 2 total")).toHaveValue("7.50");
     const qty = screen.getAllByLabelText("Qty")[0];
     await user.clear(qty);
     await user.type(qty, "2");
@@ -363,13 +363,13 @@ describe("PurchaseInvoiceForm", () => {
     await user.type(screen.getByLabelText("Qty"), "3");
     await user.type(screen.getByLabelText("Line 1 unit cost"), "2.5");
     const subtotal = screen.getByLabelText(/^Merchandise subtotal/);
-    expect(subtotal).toHaveValue("7.5");
+    expect(subtotal).toHaveValue("7.50");
     expect(screen.getByText("Filled in from the lines until you type your own.")).toBeInTheDocument();
     await user.clear(subtotal);
     await user.type(subtotal, "8");
     await user.type(screen.getByLabelText("Line 1 unit cost"), "1");
     expect(screen.getByText("Lines:").parentElement).toHaveTextContent("$7.53");
-    expect(subtotal).toHaveValue("8");
+    expect(subtotal).toHaveValue("8.00");
   });
 
   it("labels every line's boxes, not only the first line's", async () => {
