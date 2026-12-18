@@ -276,6 +276,7 @@ export const COVERED_FILES = [
   "components/CommandPalette.tsx",
   "components/HelpCenter.tsx",
   "components/AnnouncementBanner.tsx",
+  "components/MaintenanceBanner.tsx",
   "components/ImpersonationBanner.tsx",
   "components/InstallAppButton.tsx",
   "components/PeriodRollup.tsx",

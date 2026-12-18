@@ -60,8 +60,11 @@ describe("SuperadminDepartmentTypes", () => {
     const merch = (await screen.findByText("Merchandise", { selector: "td" })).closest("tr")!;
     expect(within(merch).getByText("Full sale")).toBeInTheDocument();
     expect(within(merch).getByText("3")).toBeInTheDocument();
-    // A type a department has cannot be deleted.
-    expect(within(merch).getByRole("button", { name: "Delete" })).toBeDisabled();
+    // A type a department has cannot be deleted, and the button says why.
+    expect(within(merch).getByRole("button", { name: "Delete (used by 3 departments)" }))
+      .toBeDisabled();
+    // The row opens Edit: no separate Edit button (UI-STANDARDS §7).
+    expect(within(merch).queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     const lottery = screen.getByText("Lottery sales").closest("tr")!;
     expect(within(lottery).getByText("Commission only")).toBeInTheDocument();
     expect(within(lottery).getByText("No tax")).toBeInTheDocument();
@@ -186,6 +189,104 @@ describe("SuperadminDepartmentTypes", () => {
     const confirm = await screen.findByRole("dialog", { name: "Delete the group Car care?" });
     await userEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(callsTo(calls, "DELETE /api/v2/superadmin/department-type-groups/6")).toHaveLength(1));
+  });
+
+  it("opens a type's Edit from its row, with each rule in plain words", async () => {
+    mockFetch(routes());
+    renderRoute(<SuperadminDepartmentTypes />, { path: "/superadmin/department-types" });
+    await userEvent.click(await screen.findByRole("button", { name: "Open Lottery sales" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit department type" });
+    expect(within(dialog).getByLabelText(/^Name/)).toHaveValue("Lottery sales");
+    expect(within(dialog).getByText(/no department of this type is ever taxed/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/starts with inventory tracking on/)).toBeInTheDocument();
+  });
+
+  it("asks first when a rule change reaches the stores' departments", async () => {
+    const calls = mockFetch({
+      ...routes(),
+      "GET /api/v2/superadmin/department-types/*": { body: { departments: 5, stores: 2 } },
+    });
+    renderRoute(<SuperadminDepartmentTypes />, { path: "/superadmin/department-types" });
+    await userEvent.click(await screen.findByRole("button", { name: "Open Merchandise" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit department type" });
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "May be taxed" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    const confirm = await screen.findByRole("dialog", { name: "Change departments in the stores?" });
+    expect(within(confirm).getByText("Departments that change: 5")).toBeInTheDocument();
+    expect(within(confirm).getByText("Stores they are in: 2")).toBeInTheDocument();
+    const asked = calls.filter((c) => c.path.includes("/changes?"));
+    expect(asked).toHaveLength(1);
+    expect(asked[0].url.searchParams.get("allow_tax")).toBe("false");
+    // Nothing saved until the confirm.
+    expect(callsTo(calls, "PUT /api/v2/superadmin/department-types/1")).toHaveLength(0);
+    await userEvent.click(within(confirm).getByRole("button", { name: "Save and change them" }));
+    await waitFor(() => expect(callsTo(calls, "PUT /api/v2/superadmin/department-types/1")).toHaveLength(1));
+    expect(callsTo(calls, "PUT /api/v2/superadmin/department-types/1")[0].body)
+      .toMatchObject({ allow_tax: false });
+  });
+
+  it("saves a rule change that reaches nobody without asking", async () => {
+    const calls = mockFetch({
+      ...routes(),
+      "GET /api/v2/superadmin/department-types/*": { body: { departments: 0, stores: 0 } },
+    });
+    renderRoute(<SuperadminDepartmentTypes />, { path: "/superadmin/department-types" });
+    await userEvent.click(await screen.findByRole("button", { name: "Open Merchandise" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit department type" });
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Has a retail margin" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(callsTo(calls, "PUT /api/v2/superadmin/department-types/1")).toHaveLength(1));
+    expect(screen.queryByRole("dialog", { name: "Change departments in the stores?" })).toBeNull();
+  });
+
+  it("edits a type and a group by their stored names, never the translation", async () => {
+    // A Spanish-reading superadmin saving "Mercancía" would rename the
+    // type for every store (audit D1).
+    setLanguage("es");
+    const calls = mockFetch({
+      ...routes(),
+      "PUT /api/v2/superadmin/department-type-groups/*": { body: { group: GROUPS[2] } },
+    });
+    renderRoute(<SuperadminDepartmentTypes />, { path: "/superadmin/department-types" });
+    await userEvent.click(await screen.findByRole("button", { name: "Abrir Mercancía" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText(/^Nombre/)).toHaveValue("Merchandise");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(callsTo(calls, "PUT /api/v2/superadmin/department-types/1")).toHaveLength(1));
+    expect(callsTo(calls, "PUT /api/v2/superadmin/department-types/1")[0].body)
+      .toMatchObject({ name: "Merchandise" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(within(groupHead("Lotería")).getByRole("button", { name: "Cambiar nombre del grupo" }));
+    const groupDialog = await screen.findByRole("dialog");
+    expect(within(groupDialog).getByLabelText(/^Nombre/)).toHaveValue("Lottery");
+  });
+
+  it("moves one group at a time, from the order as it stands", async () => {
+    let answer!: (r: Response) => void;
+    const calls = mockFetch(routes());
+    const fetchSpy = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    const real = fetchSpy.getMockImplementation() as (
+      input: RequestInfo | URL, init?: RequestInit,
+    ) => Promise<Response>;
+    fetchSpy.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PUT" && String(input).endsWith("/department-type-groups")) {
+        calls.push({ method: "PUT", path: "/api/v2/superadmin/department-type-groups", url: new URL("http://x"), body: JSON.parse(String(init.body)) });
+        return new Promise<Response>((r) => { answer = r; });
+      }
+      return real(input, init);
+    });
+    renderRoute(<SuperadminDepartmentTypes />, { path: "/superadmin/department-types" });
+    await screen.findByRole("heading", { level: 3, name: "Lottery" });
+    await userEvent.click(within(groupHead("Lottery")).getByRole("button", { name: "More actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Move up" }));
+    // While the first move is on its way, Move is off.
+    await userEvent.click(within(groupHead("Services")).getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Move up" })).toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Escape}");
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
+    answer(new Response(JSON.stringify({ types: TYPES, groups: GROUPS, book_lines: SEED_BOOK_LINES }), {
+      status: 200, headers: { "content-type": "application/json" },
+    }));
   });
 
   it("reads in Spanish", async () => {

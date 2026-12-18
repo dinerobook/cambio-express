@@ -942,26 +942,24 @@ export interface paths {
          * @description Mint a new banner. `expires_days=0` (or omitted) means no
          *     expiry.
          *
-         *     `broadcast=True` triggers the email fan-out to opted-in users
-         *     via ``api.Core.Jobs.enqueue``. In sync mode (the default; no
-         *     Redis configured) the fan-out runs inline before the response
-         *     returns — same as the CLI ``scripts.broadcast_announcement``.
-         *     In queued mode (``JOB_QUEUE_ENABLED=1`` + ``REDIS_URL``) the
-         *     job is pushed to RQ and the response returns immediately. The
-         *     underlying ``broadcasts.run()`` is idempotent on
-         *     ``broadcast_sent_at`` so a worker retry or a manual CLI replay
-         *     after the auto-fire is a safe no-op.
+         *     `start_at_iso` schedules the banner for a later time — the
+         *     visibility helper (`active_announcements`) skips rows whose
+         *     `starts_at` is still in the future. Empty = now. A value that is
+         *     not a date, or one already past (beyond a short grace for the
+         *     seconds the request took), is a 422: a half-typed or stale time
+         *     must never quietly become "now" (and, with email, mail everyone
+         *     at once).
          *
-         *     Scheduled banners (``start_at_iso`` in the future) defer the
-         *     broadcast until activation — there's no value in emailing a
-         *     notice about something that isn't visible yet. The CLI is
-         *     still available for that manual replay.
-         *
-         *     `start_at_iso` schedules the banner for a future timestamp —
-         *     the visibility helper (`active_announcements`) skips rows whose
-         *     `starts_at` is still in the future, so a scheduled announcement
-         *     silently waits until its time arrives. Empty / unparseable
-         *     falls back to "start now".
+         *     `broadcast=True` emails the opted-in people of the audience. The
+         *     email goes only with a banner posted now: nothing sends it later
+         *     (no sweep exists), so a scheduled banner with email is a 422.
+         *     The send is queued through ``api.Core.Jobs.enqueue`` (top-level
+         *     worker, the announcement id) as a background task, so it starts
+         *     after the response has left: with the queue off it runs in this
+         *     process once the answer is sent, never inside the request (a slow
+         *     mail server used to time the request out, and a repost doubled the
+         *     banner and the email). The worker is idempotent on
+         *     ``broadcast_sent_at``.
          */
         post: operations["create_route_announcements_post"];
         delete?: never;
@@ -990,6 +988,28 @@ export interface paths {
          *     is the same surface every persona sees.
          */
         get: operations["active_route_announcements_active_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/announcements/recipient-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recipient Count Route
+         * @description How many people the email would go to now, by the rule the send
+         *     uses (``eligible_recipients``). Read only: the post popup's
+         *     "Post and email N people". Only for whoever may send that email.
+         */
+        get: operations["recipient_count_route_announcements_recipient_count_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4684,6 +4704,8 @@ export interface paths {
          * Maintenance Status
          * @description Public (no auth) — returns maintenance mode state so the
          *     SPA can show a banner without a separate superadmin call.
+         *     Rate limited per address (invariant 20): every open tab asks
+         *     about once a minute, so the limit only bites a flood.
          */
         get: operations["maintenance_status_maintenance_status_get"];
         put?: never;
@@ -6384,6 +6406,29 @@ export interface paths {
          * @description Delete a type no department has (409 names how many have it).
          */
         delete: operations["superadmin_delete_department_type_route_superadmin_department_types__type_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/department-types/{type_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Superadmin Department Type Changes Route
+         * @description What saving these rules would change in the stores, read only:
+         *     the departments that would lose tax, "negative sales" or their
+         *     margin, and how many stores they are in. The edit popup asks
+         *     first, naming both, before the PUT.
+         */
+        get: operations["superadmin_department_type_changes_route_superadmin_department_types__type_id__changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -9065,7 +9110,7 @@ export interface components {
             message: string;
             /**
              * Start At Iso
-             * @description ISO-8601 UTC datetime when the banner should go live. Empty = start immediately.
+             * @description ISO-8601 UTC datetime when the banner should go live. Empty = start immediately. A value that is not a date, or one already past, is refused (422). A scheduled banner cannot also be emailed (422): the email goes only with a banner posted now.
              * @default
              */
             start_at_iso: string;
@@ -9082,6 +9127,15 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * AnnouncementRecipientCountResponse
+         * @description How many people the email would reach right now (the same rule
+         *     the send uses), for the "Post and email N people" button.
+         */
+        AnnouncementRecipientCountResponse: {
+            /** Count */
+            count: number;
+        };
         /** AnnouncementResponse */
         AnnouncementResponse: {
             announcement: components["schemas"]["AnnouncementRow"];
@@ -9093,10 +9147,14 @@ export interface components {
          *     — so the SPA doesn't have to recompute the date math client-side.
          */
         AnnouncementRow: {
+            /** Broadcast Recipient Count */
+            broadcast_recipient_count: number | null;
             /** Broadcast Requested */
             broadcast_requested: boolean;
             /** Broadcast Sent At */
             broadcast_sent_at: string;
+            /** Broadcast Sent Count */
+            broadcast_sent_count: number | null;
             /** Created At */
             created_at: string;
             /** Created By */
@@ -12470,6 +12528,19 @@ export interface components {
             department_id: number;
             /** Department Name */
             department_name: string;
+        };
+        /**
+         * DepartmentTypeChangesResponse
+         * @description What saving a type's rules would change in the stores (read
+         *     only): how many departments lose tax, "negative sales" or their
+         *     margin, and in how many stores. The edit popup asks first when
+         *     it is not 0.
+         */
+        DepartmentTypeChangesResponse: {
+            /** Departments */
+            departments: number;
+            /** Stores */
+            stores: number;
         };
         /**
          * DepartmentTypeGroupOrderRequest
@@ -23763,6 +23834,42 @@ export interface operations {
             };
         };
     };
+    recipient_count_route_announcements_recipient_count_get: {
+        parameters: {
+            query?: {
+                /** @description The stores the banner is for; none = every store. */
+                target_store_ids?: number[];
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnouncementRecipientCountResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_route_announcements__ann_id__delete: {
         parameters: {
             query?: never;
@@ -34758,6 +34865,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_department_type_changes_route_superadmin_department_types__type_id__changes_get: {
+        parameters: {
+            query?: {
+                allow_tax?: boolean | null;
+                allow_negative_sales?: boolean | null;
+                enable_margin?: boolean | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                type_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentTypeChangesResponse"];
                 };
             };
             /** @description Validation Error */

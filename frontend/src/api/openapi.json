@@ -2305,7 +2305,8 @@
           },
           "start_at_iso": {
             "default": "",
-            "description": "ISO-8601 UTC datetime when the banner should go live. Empty = start immediately.",
+            "description": "ISO-8601 UTC datetime when the banner should go live. Empty = start immediately. A value that is not a date, or one already past, is refused (422). A scheduled banner cannot also be emailed (422): the email goes only with a banner posted now.",
+            "maxLength": 64,
             "title": "Start At Iso",
             "type": "string"
           },
@@ -2346,6 +2347,21 @@
         "title": "AnnouncementListResponse",
         "type": "object"
       },
+      "AnnouncementRecipientCountResponse": {
+        "additionalProperties": false,
+        "description": "How many people the email would reach right now (the same rule\nthe send uses), for the \"Post and email N people\" button.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "AnnouncementRecipientCountResponse",
+        "type": "object"
+      },
       "AnnouncementResponse": {
         "additionalProperties": false,
         "properties": {
@@ -2363,6 +2379,17 @@
         "additionalProperties": false,
         "description": "One Announcement row. `is_visible` is a derived flag \u2014 True\nwhen the row is_active AND inside its starts_at/expires_at window\n\u2014 so the SPA doesn't have to recompute the date math client-side.",
         "properties": {
+          "broadcast_recipient_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Broadcast Recipient Count"
+          },
           "broadcast_requested": {
             "title": "Broadcast Requested",
             "type": "boolean"
@@ -2370,6 +2397,17 @@
           "broadcast_sent_at": {
             "title": "Broadcast Sent At",
             "type": "string"
+          },
+          "broadcast_sent_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Broadcast Sent Count"
           },
           "created_at": {
             "title": "Created At",
@@ -2441,6 +2479,8 @@
           "created_by",
           "broadcast_requested",
           "broadcast_sent_at",
+          "broadcast_sent_count",
+          "broadcast_recipient_count",
           "target_store_ids",
           "target_store_names"
         ],
@@ -9742,6 +9782,26 @@
           "amount"
         ],
         "title": "DepartmentTotalRow",
+        "type": "object"
+      },
+      "DepartmentTypeChangesResponse": {
+        "additionalProperties": false,
+        "description": "What saving a type's rules would change in the stores (read\nonly): how many departments lose tax, \"negative sales\" or their\nmargin, and in how many stores. The edit popup asks first when\nit is not 0.",
+        "properties": {
+          "departments": {
+            "title": "Departments",
+            "type": "integer"
+          },
+          "stores": {
+            "title": "Stores",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "departments",
+          "stores"
+        ],
+        "title": "DepartmentTypeChangesResponse",
         "type": "object"
       },
       "DepartmentTypeGroupOrderRequest": {
@@ -36168,7 +36228,7 @@
         ]
       },
       "post": {
-        "description": "Mint a new banner. `expires_days=0` (or omitted) means no\nexpiry.\n\n`broadcast=True` triggers the email fan-out to opted-in users\nvia ``api.Core.Jobs.enqueue``. In sync mode (the default; no\nRedis configured) the fan-out runs inline before the response\nreturns \u2014 same as the CLI ``scripts.broadcast_announcement``.\nIn queued mode (``JOB_QUEUE_ENABLED=1`` + ``REDIS_URL``) the\njob is pushed to RQ and the response returns immediately. The\nunderlying ``broadcasts.run()`` is idempotent on\n``broadcast_sent_at`` so a worker retry or a manual CLI replay\nafter the auto-fire is a safe no-op.\n\nScheduled banners (``start_at_iso`` in the future) defer the\nbroadcast until activation \u2014 there's no value in emailing a\nnotice about something that isn't visible yet. The CLI is\nstill available for that manual replay.\n\n`start_at_iso` schedules the banner for a future timestamp \u2014\nthe visibility helper (`active_announcements`) skips rows whose\n`starts_at` is still in the future, so a scheduled announcement\nsilently waits until its time arrives. Empty / unparseable\nfalls back to \"start now\".",
+        "description": "Mint a new banner. `expires_days=0` (or omitted) means no\nexpiry.\n\n`start_at_iso` schedules the banner for a later time \u2014 the\nvisibility helper (`active_announcements`) skips rows whose\n`starts_at` is still in the future. Empty = now. A value that is\nnot a date, or one already past (beyond a short grace for the\nseconds the request took), is a 422: a half-typed or stale time\nmust never quietly become \"now\" (and, with email, mail everyone\nat once).\n\n`broadcast=True` emails the opted-in people of the audience. The\nemail goes only with a banner posted now: nothing sends it later\n(no sweep exists), so a scheduled banner with email is a 422.\nThe send is queued through ``api.Core.Jobs.enqueue`` (top-level\nworker, the announcement id) as a background task, so it starts\nafter the response has left: with the queue off it runs in this\nprocess once the answer is sent, never inside the request (a slow\nmail server used to time the request out, and a repost doubled the\nbanner and the email). The worker is idempotent on\n``broadcast_sent_at``.",
         "operationId": "create_route_announcements_post",
         "parameters": [
           {
@@ -36303,6 +36363,87 @@
           }
         },
         "summary": "Active Route",
+        "tags": [
+          "announcements"
+        ]
+      }
+    },
+    "/announcements/recipient-count": {
+      "get": {
+        "description": "How many people the email would go to now, by the rule the send\nuses (``eligible_recipients``). Read only: the post popup's\n\"Post and email N people\". Only for whoever may send that email.",
+        "operationId": "recipient_count_route_announcements_recipient_count_get",
+        "parameters": [
+          {
+            "description": "The stores the banner is for; none = every store.",
+            "in": "query",
+            "name": "target_store_ids",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "The stores the banner is for; none = every store.",
+              "items": {
+                "type": "integer"
+              },
+              "title": "Target Store Ids",
+              "type": "array"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementRecipientCountResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recipient Count Route",
         "tags": [
           "announcements"
         ]
@@ -52246,7 +52387,7 @@
     },
     "/maintenance-status": {
       "get": {
-        "description": "Public (no auth) \u2014 returns maintenance mode state so the\nSPA can show a banner without a separate superadmin call.",
+        "description": "Public (no auth) \u2014 returns maintenance mode state so the\nSPA can show a banner without a separate superadmin call.\nRate limited per address (invariant 20): every open tab asks\nabout once a minute, so the limit only bites a flood.",
         "operationId": "maintenance_status_maintenance_status_get",
         "responses": {
           "200": {
@@ -61047,6 +61188,130 @@
           }
         },
         "summary": "Superadmin Update Department Type Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/department-types/{type_id}/changes": {
+      "get": {
+        "description": "What saving these rules would change in the stores, read only:\nthe departments that would lose tax, \"negative sales\" or their\nmargin, and how many stores they are in. The edit popup asks\nfirst, naming both, before the PUT.",
+        "operationId": "superadmin_department_type_changes_route_superadmin_department_types__type_id__changes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "type_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Type Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "allow_tax",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Allow Tax"
+            }
+          },
+          {
+            "in": "query",
+            "name": "allow_negative_sales",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Allow Negative Sales"
+            }
+          },
+          {
+            "in": "query",
+            "name": "enable_margin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Enable Margin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentTypeChangesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Department Type Changes Route",
         "tags": [
           "superadmin"
         ]
