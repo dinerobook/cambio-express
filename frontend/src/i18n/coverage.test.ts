@@ -214,6 +214,7 @@ export const COVERED_FILES = [
   "routes/Monthly.tsx",
   "routes/EditMonthly.tsx",
   "routes/Categories.tsx",
+  "routes/SuperadminCategoryTemplates.tsx",
   "api/monthly.ts",
   "routes/ImportReportModal.tsx",
   "routes/Reports.tsx",

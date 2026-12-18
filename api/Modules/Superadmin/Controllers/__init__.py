@@ -16,6 +16,10 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from dataclasses import astuple
+from api.Modules.Monthly.Requests.transactions import (
+    CategoryTemplateListResponse, CategoryTemplateResponse, CategoryTemplateRow,
+    CategoryTemplateWriteRequest,
+)
 from api.Core.Address import (
     AddressError, address_of, address_row, clean_address,
     format_address, set_address, update_address,
@@ -2552,6 +2556,114 @@ def superadmin_delete_department_type_route(
     _audit_and_commit(
         db, sa, "delete_department_type", target_id=str(type_id),
         details=f"{typ.name} ({typ.key})",
+    )
+    return OkResponse(ok=True)
+
+
+# ── Starting P&L categories (owner, 2026-12-18) ──────────────────
+#
+# One list per kind of business, kept here; a store takes one or more
+# lists on Setup → Categories (Monthly INVARIANTS "Starting
+# categories"). Changing a list changes no store.
+
+
+def _template_row(t: Any) -> CategoryTemplateRow:
+    return CategoryTemplateRow(
+        id=int(t.id), business_type=str(t.business_type),
+        section="income" if t.section == "income" else "expense",
+        name=str(t.name), parent=str(t.parent or ""),
+    )
+
+
+def _template_or_404(db: Session, template_id: int) -> Any:
+    from api.Modules.Monthly.Models import CategoryTemplate
+    row = db.get(CategoryTemplate, template_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Category not found")
+    return row
+
+
+def _template_refused(exc: Exception) -> HTTPException:
+    return HTTPException(status_code=422, detail={"field": "name", "message": str(exc)})
+
+
+@router.get("/category-templates", response_model=CategoryTemplateListResponse)
+def superadmin_category_templates_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> CategoryTemplateListResponse:
+    """Every starting category, by kind of business."""
+    from api.Modules.Monthly.Services.starter_categories import list_templates
+    _gate(db, claims, "sa_category_templates", "read")
+    return CategoryTemplateListResponse(rows=[_template_row(t) for t in list_templates(db)])
+
+
+@router.post(
+    "/category-templates", response_model=CategoryTemplateResponse, status_code=201,
+)
+def superadmin_create_category_template_route(
+    body: CategoryTemplateWriteRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> CategoryTemplateResponse:
+    from api.Modules.Monthly.Services.starter_categories import (
+        TemplateError, create_template,
+    )
+    sa = _gate(db, claims, "sa_category_templates", "create")
+    try:
+        row = create_template(db, body.business_type, body.section, body.name, body.parent)
+    except TemplateError as exc:
+        raise _template_refused(exc)
+    _audit_and_commit(
+        db, sa, "create_category_template", target_id=str(row.id),
+        details=f"{row.name} ({row.business_type}, {row.section}"
+                + (f", under {row.parent}" if row.parent else "") + ")",
+    )
+    return CategoryTemplateResponse(row=_template_row(row))
+
+
+@router.put(
+    "/category-templates/{template_id}", response_model=CategoryTemplateResponse,
+)
+def superadmin_update_category_template_route(
+    body: CategoryTemplateWriteRequest,
+    template_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> CategoryTemplateResponse:
+    """Rename one, move it under another or change its half. The kind
+    of business stays; no store changes."""
+    from api.Modules.Monthly.Services.starter_categories import (
+        TemplateError, update_template,
+    )
+    sa = _gate(db, claims, "sa_category_templates", "update")
+    row = _template_or_404(db, template_id)
+    before = f"{row.name} ({row.section}, under {row.parent or '-'})"
+    try:
+        update_template(db, row, body.section, body.name, body.parent)
+    except TemplateError as exc:
+        raise _template_refused(exc)
+    _audit_and_commit(
+        db, sa, "update_category_template", target_id=str(row.id),
+        details=f"{before} -> {row.name} ({row.section}, under {row.parent or '-'})"[:500],
+    )
+    return CategoryTemplateResponse(row=_template_row(row))
+
+
+@router.delete("/category-templates/{template_id}", response_model=OkResponse)
+def superadmin_delete_category_template_route(
+    template_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> OkResponse:
+    """Delete one (its sub-categories go with it). No store changes."""
+    from api.Modules.Monthly.Services.starter_categories import delete_template
+    sa = _gate(db, claims, "sa_category_templates", "delete")
+    row = _template_or_404(db, template_id)
+    details = f"{row.name} ({row.business_type})"
+    delete_template(db, row)
+    _audit_and_commit(
+        db, sa, "delete_category_template", target_id=str(template_id), details=details,
     )
     return OkResponse(ok=True)
 

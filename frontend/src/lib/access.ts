@@ -106,6 +106,7 @@ const STAFF_HOMES = [
   "/superadmin/discounts",
   "/superadmin/maintenance",
   "/superadmin/department-types",
+  "/superadmin/category-templates",
 ];
 
 // A store's own logins: the pages that work on the store a person
@@ -271,6 +272,7 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/superadmin/discounts", perm: "sa_discounts.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/maintenance", perm: "sa_maintenance.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/department-types", perm: "sa_department_types.read", roles: PLATFORM_ROLES },
+  { path: "/superadmin/category-templates", perm: "sa_category_templates.read", roles: PLATFORM_ROLES },
   { path: "/superadmin/*", roles: ["superadmin"] },
 ];
 

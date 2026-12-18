@@ -187,3 +187,71 @@ class PLCategoryResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     category: PLCategoryRow
+
+
+# ── Starting categories (owner, 2026-12-18) ─────────────────────
+
+
+class StarterType(BaseModel):
+    """One kind of business with a starting list."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # msb | cstore | gas_station | grocery
+    key: str
+    count: int
+
+
+class StarterTypesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    types: list[StarterType]
+
+
+class StarterApplyRequest(BaseModel):
+    """The kinds of business whose lists the store takes (one or
+    more: a c-store can also do money services)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    business_types: list[str] = Field(..., min_length=1, max_length=8)
+
+
+class StarterApplyResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The names added, in order; the rest the store already had.
+    added: list[str]
+    skipped: int
+
+
+class CategoryTemplateRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    business_type: str
+    section: Literal["income", "expense"]
+    name: str
+    # "" = top level; a built-in line's field or a template's name.
+    parent: str
+
+
+class CategoryTemplateListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rows: list[CategoryTemplateRow]
+
+
+class CategoryTemplateWriteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    business_type: str = Field(..., max_length=20)
+    section: Literal["income", "expense"] = "expense"
+    name: str = Field(..., max_length=200)
+    parent: str = Field("", max_length=60)
+
+
+class CategoryTemplateResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    row: CategoryTemplateRow

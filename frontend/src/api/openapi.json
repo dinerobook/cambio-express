@@ -4939,6 +4939,110 @@
         "title": "CategorizeResponse",
         "type": "object"
       },
+      "CategoryTemplateListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryTemplateRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "CategoryTemplateListResponse",
+        "type": "object"
+      },
+      "CategoryTemplateResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "row": {
+            "$ref": "#/components/schemas/CategoryTemplateRow"
+          }
+        },
+        "required": [
+          "row"
+        ],
+        "title": "CategoryTemplateResponse",
+        "type": "object"
+      },
+      "CategoryTemplateRow": {
+        "additionalProperties": false,
+        "properties": {
+          "business_type": {
+            "title": "Business Type",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parent": {
+            "title": "Parent",
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "income",
+              "expense"
+            ],
+            "title": "Section",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "business_type",
+          "section",
+          "name",
+          "parent"
+        ],
+        "title": "CategoryTemplateRow",
+        "type": "object"
+      },
+      "CategoryTemplateWriteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "business_type": {
+            "maxLength": 20,
+            "title": "Business Type",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "parent": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Parent",
+            "type": "string"
+          },
+          "section": {
+            "default": "expense",
+            "enum": [
+              "income",
+              "expense"
+            ],
+            "title": "Section",
+            "type": "string"
+          }
+        },
+        "required": [
+          "business_type",
+          "name"
+        ],
+        "title": "CategoryTemplateWriteRequest",
+        "type": "object"
+      },
       "ChangePasswordRequest": {
         "additionalProperties": false,
         "description": "POST body for /auth/change-password. Takes the user's\ncurrent password (proof of identity) plus the new password\ntwice. Same validation rules as the legacy /account/security\nform \u2014 length \u2265 8 and the two new entries must match.",
@@ -24587,6 +24691,85 @@
           }
         },
         "title": "StaffUpdateRequest",
+        "type": "object"
+      },
+      "StarterApplyRequest": {
+        "additionalProperties": false,
+        "description": "The kinds of business whose lists the store takes (one or\nmore: a c-store can also do money services).",
+        "properties": {
+          "business_types": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Business Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "business_types"
+        ],
+        "title": "StarterApplyRequest",
+        "type": "object"
+      },
+      "StarterApplyResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added",
+          "skipped"
+        ],
+        "title": "StarterApplyResponse",
+        "type": "object"
+      },
+      "StarterType": {
+        "additionalProperties": false,
+        "description": "One kind of business with a starting list.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "count"
+        ],
+        "title": "StarterType",
+        "type": "object"
+      },
+      "StarterTypesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/StarterType"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "types"
+        ],
+        "title": "StarterTypesResponse",
         "type": "object"
       },
       "StatusOkResponse": {
@@ -52876,6 +53059,146 @@
         ]
       }
     },
+    "/monthly/categories/starter": {
+      "get": {
+        "description": "The kinds of business with a starting list, and how many\ncategories each holds (Setup \u2192 Categories, \"Add starting\ncategories\").",
+        "operationId": "starter_types_route_monthly_categories_starter_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarterTypesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Starter Types Route",
+        "tags": [
+          "monthly"
+        ]
+      },
+      "post": {
+        "description": "Give the store the starting categories of one or more kinds of\nbusiness (owner, 2026-12-18: several, a c-store can also do money\nservices). A name the store already has is skipped, so pressing it\ntwice adds nothing twice. Monthly INVARIANTS \"Starting categories\".",
+        "operationId": "starter_apply_route_monthly_categories_starter_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StarterApplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarterApplyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Starter Apply Route",
+        "tags": [
+          "monthly"
+        ]
+      }
+    },
     "/monthly/entries/{entry_id}/category": {
       "put": {
         "description": "Put a cash / check expense or purchase entry on another expense\nline of the P&L, or back on its own (`slug` \"\"). Monthly\nINVARIANTS \"Daily entries on another line\". Moves no money in the\ndaily book, so a locked day is fine. Needs `monthly.update` and\nthe switch; another store's entry is a 404, a kind that cannot\nmove or a line the store cannot pick is a 422. Audited.",
@@ -60617,6 +60940,305 @@
           }
         },
         "summary": "Bulk Action Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/category-templates": {
+      "get": {
+        "description": "Every starting category, by kind of business.",
+        "operationId": "superadmin_category_templates_route_superadmin_category_templates_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryTemplateListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Category Templates Route",
+        "tags": [
+          "superadmin"
+        ]
+      },
+      "post": {
+        "operationId": "superadmin_create_category_template_route_superadmin_category_templates_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryTemplateWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryTemplateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Create Category Template Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/category-templates/{template_id}": {
+      "delete": {
+        "description": "Delete one (its sub-categories go with it). No store changes.",
+        "operationId": "superadmin_delete_category_template_route_superadmin_category_templates__template_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Template Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Delete Category Template Route",
+        "tags": [
+          "superadmin"
+        ]
+      },
+      "put": {
+        "description": "Rename one, move it under another or change its half. The kind\nof business stays; no store changes.",
+        "operationId": "superadmin_update_category_template_route_superadmin_category_templates__template_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Template Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryTemplateWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryTemplateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Update Category Template Route",
         "tags": [
           "superadmin"
         ]

@@ -513,7 +513,10 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   On the Monthly P&L a line with sub-categories reads added up and
   opens with the kit `<Disclosure>` to each part and the line's own
   "other". Never a second categories page (Monthly P&L › Categories
-  redirects here).
+  redirects here). "Add starting categories" is a popup of one kit
+  `<Checkbox>` per kind of business (several may be ticked); the lists
+  are the superadmin's, System → Starting categories (one kit
+  `TabsBar` tab per kind).
 - **Reconcile is an inbox** (owner, 2026-12-16: "simple for a new
   user"). Three tabs: `Needs you (N)` (the default, a plain
   `/bank-transactions` link opens it) · `Done (N)` · `Waiting for the

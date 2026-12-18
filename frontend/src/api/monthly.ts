@@ -402,3 +402,37 @@ export function setPLCategoryArchived(
     `${CATS_URL}/${id}/${archived ? "archive" : "restore"}`, { method: "POST" },
   );
 }
+
+// ── Starting categories (owner, 2026-12-18) ──────────────────
+//
+// One list per kind of business, kept by the superadmin; a store takes
+// one or more on Setup → Categories (Monthly INVARIANTS "Starting
+// categories").
+
+/** The kinds of business a starting list is kept for. */
+export const STARTER_KINDS: Array<{ key: string; label: MessageKey }> = [
+  { key: "msb", label: "starter.kind.msb" },
+  { key: "cstore", label: "starter.kind.cstore" },
+  { key: "gas_station", label: "starter.kind.gas_station" },
+  { key: "grocery", label: "starter.kind.grocery" },
+];
+
+export type StarterTypes = components["schemas"]["StarterTypesResponse"];
+export type StarterApplied = components["schemas"]["StarterApplyResponse"];
+
+const STARTER_URL = "/api/v2/monthly/categories/starter";
+
+export function useStarterTypes(enabled: boolean) {
+  const identity = getCurrentIdentity();
+  return useQuery<StarterTypes>({
+    enabled: enabled && identity?.store_id != null,
+    queryKey: ["monthly", "starter", identity?.store_id],
+    queryFn: () => api<StarterTypes>(STARTER_URL),
+  });
+}
+
+/** Take the starting categories of the kinds picked (names the store
+ *  already has are skipped). */
+export function applyStarterCategories(kinds: string[]): Promise<StarterApplied> {
+  return api<StarterApplied>(STARTER_URL, { method: "POST", json: { business_types: kinds } });
+}
