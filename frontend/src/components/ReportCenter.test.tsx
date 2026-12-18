@@ -60,6 +60,27 @@ describe("ReportCenter", () => {
     expect(screen.getByText("Coming soon")).toBeInTheDocument();
   });
 
+  it("opens every group of a short list, so a report is one click away", () => {
+    const { container } = renderCenter();
+    const groups = [...container.querySelectorAll("details")];
+    expect(groups).toHaveLength(2);
+    expect(groups.every((d) => d.open)).toBe(true);
+  });
+
+  it("keeps a long list's groups closed", () => {
+    const many: ReportCategoryRow[] = Array.from({ length: 3 }, (_, g) => ({
+      key: `g${g}`, label: `Group ${g}`, icon: ICON,
+      reports: Array.from({ length: 5 }, (_, r) => ({
+        key: `r${g}-${r}`, label: `Report ${g}-${r}`, description: "",
+        url: "/reports/x", status: "ready" as const,
+      })),
+    }));
+    const { container } = render(
+      <MemoryRouter><ReportCenter title="Reports" categories={many} /></MemoryRouter>,
+    );
+    expect([...container.querySelectorAll("details")].some((d) => d.open)).toBe(false);
+  });
+
   it("searches names and descriptions, and says when nothing matches", async () => {
     renderCenter();
     await userEvent.type(screen.getByRole("searchbox", { name: "Search reports" }), "rejected");
