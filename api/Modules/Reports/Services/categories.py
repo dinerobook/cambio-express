@@ -150,9 +150,10 @@ REPORT_CATEGORIES: list[dict[str, Any]] = [
 # lottery, price-book, and store-accounting surfaces, kept fully
 # separate from the MSB reports (owner directive — MSB and
 # back-office must not blur). Served by the same index route via
-# ``?collection=store``; ready rows carry literal SPA ``url``s
-# (no /app basename — the React Report Center adds it), rows
-# without a url render as Coming soon.
+# ``?collection=store``; rows carry literal SPA ``url``s (no /app
+# basename — the React Report Center adds it). A report not built
+# yet is left out rather than shown as Coming soon (the store's
+# people read a card they cannot open as broken).
 
 STORE_REPORT_CATEGORIES: list[dict[str, Any]] = [
     {
@@ -168,12 +169,10 @@ STORE_REPORT_CATEGORIES: list[dict[str, Any]] = [
              "label": "Item movement",
              "description": "Top sellers — per-item quantity and dollars from register journal data.",
              "url": "/store-reports/item-movement"},
-            {"key": "department_trends",
-             "label": "Department sales trends",
-             "description": "Department mix over time across register closes."},
-            {"key": "fuel_by_grade",
-             "label": "Fuel sales by grade",
-             "description": "Gallons and dollars per grade from register journal data."},
+            {"key": "transactions",
+             "label": "Transactions",
+             "description": "Every ticket the register rang, and every item sold — refunds and voids too.",
+             "url": "/transactions"},
         ],
     },
     {
@@ -185,9 +184,6 @@ STORE_REPORT_CATEGORIES: list[dict[str, Any]] = [
              "label": "Lottery day counts",
              "description": "Tickets sold and value per pack from the day-close counts.",
              "url": "/lottery"},
-            {"key": "pack_settlement",
-             "label": "Pack settlement history",
-             "description": "Settled and returned packs over a period."},
         ],
     },
     {
@@ -199,9 +195,6 @@ STORE_REPORT_CATEGORIES: list[dict[str, Any]] = [
              "label": "Price book",
              "description": "Every item with scan code, price, cost, department, and vendor.",
              "url": "/price-book"},
-            {"key": "margin_by_department",
-             "label": "Margin by department",
-             "description": "Retail vs. cost margins rolled up per department."},
         ],
     },
     {

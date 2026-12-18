@@ -182,10 +182,12 @@ describe("Transactions (register journal)", () => {
     kind_counts: { all: 1, sale: 0, refund: 1, void: 0, voided_items: 1, no_sale: 0 },
   };
 
-  it("lists tickets with their flags and links", async () => {
+  it("lists tickets with their flags, the row opening the ticket", async () => {
     mockFetch({ "GET /api/v2/posimport/transactions": { body: LIST } });
     renderRoute(<Transactions />, { path: "/transactions" });
-    expect(await screen.findByRole("link", { name: "T-1001" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Open ticket T-1001" })).toBeInTheDocument();
+    // The number is plain text: the row opens it, not a second link.
+    expect(screen.queryByRole("link", { name: "T-1001" })).not.toBeInTheDocument();
     expect(screen.getByText("voided item")).toBeInTheDocument();
     expect(screen.getByText("refund")).toBeInTheDocument();
     expect(screen.getAllByText("$12.50").length).toBeGreaterThan(0);
@@ -194,7 +196,7 @@ describe("Transactions (register journal)", () => {
   it("asks the server for voided tickets only on the Voided items tab", async () => {
     const calls = mockFetch({ "GET /api/v2/posimport/transactions": { body: LIST } });
     renderRoute(<Transactions />, { path: "/transactions" });
-    await screen.findByRole("link", { name: "T-1001" });
+    await screen.findByText("T-1001");
     await userEvent.click(screen.getByRole("tab", { name: "Voided items (1)" }));
     await vi.waitFor(() => expect(
       calls.some((c) => c.url.searchParams.get("voided_only") === "true"),
@@ -214,7 +216,7 @@ describe("Transactions (register journal)", () => {
     expect(await screen.findByText("Could not load transactions.")).toBeInTheDocument();
     state.fail = false;
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByRole("link", { name: "T-1001" })).toBeInTheDocument();
+    expect(await screen.findByText("T-1001")).toBeInTheDocument();
   });
 });
 

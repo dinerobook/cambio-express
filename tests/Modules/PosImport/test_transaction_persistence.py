@@ -131,6 +131,40 @@ def test_item_movement_excludes_voided_lines():
         )
 
 
+def test_item_movement_takes_a_returned_item_off():
+    """Passport keeps a PLUS quantity on a minus line: sell two, take
+    one back, and the day moved ONE unit, not three."""
+    from dataclasses import replace
+
+    from api.Modules.PosImport.Models import PosItemDaySale
+    from api.Modules.PosImport.Services.ingest import rebuild_item_day_sales
+
+    with db_session():
+        sid = _store("return-item-store")
+        ev = parse_pjr(SALE_WITH_VOIDED_ITEM)
+        candy = next(i for i in ev.items if i.pos_code == "222222222222")
+        sold = replace(candy, quantity=2.0, amount_cents=600)
+        back = replace(candy, quantity=1.0, amount_cents=-300)
+        rebuild_item_day_sales(
+            db.session, sid, DAY, [replace(ev, items=[sold, back])],
+        )
+        db.session.commit()
+        [row] = db.session.query(PosItemDaySale).filter_by(store_id=sid).all()
+        assert (row.quantity, row.amount_cents) == (1.0, 300)
+
+
+@pytest.mark.parametrize(("qty", "cents", "signed"), [
+    (2.0, 600, 2.0),     # a sale
+    (1.0, -300, -1.0),   # a return: Passport's plus quantity
+    (-1.0, -300, -1.0),  # the few minus lines that carry a minus quantity
+    (1.0, 0, 1.0),       # a free item
+    (None, None, 0.0),
+])
+def test_signed_quantity_takes_the_amounts_sign(qty, cents, signed):
+    from api.Modules.PosImport.Services.ingest import signed_quantity
+    assert signed_quantity(qty, cents) == signed
+
+
 # ── Persistence ─────────────────────────────────────────────
 
 

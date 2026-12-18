@@ -1,6 +1,7 @@
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import styles from "../components/ReceiptPanel.module.css";
+import { ApiError } from "./api";
 
 // The receipt opens beside a Transactions list from this width;
 // narrower, a row opens the ticket's own page (UI-STANDARDS §7
@@ -33,5 +34,25 @@ export function useOpenReceipt() {
     close: () => set(null),
     /** The class that marks the rows of the open ticket. */
     rowClass: (id: number) => (id === selected ? styles.selectedRow : undefined),
+  };
+}
+
+/** A ticket link that finds nothing: its day was booked again from
+ *  the register's files, which gives every ticket a new id. */
+export function isGone(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
+/** "Back to transactions" from a ticket's own page: the list as it
+ *  was left (its dates, search, tab, page and view) when the person
+ *  came from it, else the Receipts list. */
+export function useBackToTransactions() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  // "default" is the key of the first page a tab opened (a pasted
+  // link): there is nothing of ours to go back to.
+  return () => {
+    if (location.key !== "default") void navigate(-1);
+    else void navigate("/transactions");
   };
 }

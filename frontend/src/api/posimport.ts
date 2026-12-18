@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { api } from "../lib/api";
+import { api, ApiError, apiErrorMessage } from "../lib/api";
 import type { components } from "./openapi";
 import { t, type MessageKey } from "../i18n";
 
@@ -131,6 +131,21 @@ export async function commitPriceBookSeed(): Promise<PriceBookSeedResult> {
   });
 }
 
+// The longest ranges the register's lists read: Transactions and its
+// Items view (transactions.py MAX_RANGE_DAYS), Item movement (a
+// year). The pages check a range against them before asking.
+export const TRANSACTIONS_MAX_DAYS = 92;
+export const ITEM_MOVEMENT_MAX_DAYS = 366;
+
+/** What a register list says when it cannot load: the server's own
+ *  reason when it refused the request (a 422 names what is wrong with
+ *  it), else the page's "Could not load …". */
+export function listErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof ApiError && error.status === 422
+    ? apiErrorMessage(error, fallback)
+    : fallback;
+}
+
 // ── Item movement (G-2) ──────────────────────────────────────
 
 export type ItemMovement =
@@ -152,9 +167,10 @@ export function fetchItemMovementPage(params: ItemMovementQuery): Promise<ItemMo
   return api<ItemMovement>(`/api/v2/posimport/item-movement?${p.toString()}`);
 }
 
-export function useItemMovement(params: ItemMovementQuery) {
+/** `enabled` false holds the request (a range the page refused). */
+export function useItemMovement(params: ItemMovementQuery, enabled = true) {
   return useQuery<ItemMovement>({
-    enabled: Boolean(params.start && params.end),
+    enabled: enabled && Boolean(params.start && params.end),
     queryKey: ["posimport", "item-movement", params],
     placeholderData: (prev) => prev,
     queryFn: () => fetchItemMovementPage(params),
@@ -209,11 +225,12 @@ export function fetchPosTransactionsPage(
   );
 }
 
-export function useTransactions(params: PosTransactionQuery) {
+/** `enabled` false holds the request (a range the page refused). */
+export function useTransactions(params: PosTransactionQuery, enabled = true) {
   const qs = posTransactionsQs(params);
   return useQuery<PosTransactionListResponse>({
     // Both dates must be present or the server 422s on the range.
-    enabled: params.start.length === 10 && params.end.length === 10,
+    enabled: enabled && params.start.length === 10 && params.end.length === 10,
     queryKey: ["posimport", "transactions", qs],
     queryFn: () => fetchPosTransactionsPage(params),
     placeholderData: (prev) => prev,
@@ -291,10 +308,11 @@ export function fetchPosLinesPage(params: PosLineQuery): Promise<PosLineListResp
   );
 }
 
-export function useTransactionLines(params: PosLineQuery) {
+/** `enabled` false holds the request (a range the page refused). */
+export function useTransactionLines(params: PosLineQuery, enabled = true) {
   const qs = posLinesQs(params);
   return useQuery<PosLineListResponse>({
-    enabled: params.start.length === 10 && params.end.length === 10,
+    enabled: enabled && params.start.length === 10 && params.end.length === 10,
     queryKey: ["posimport", "transaction-lines", qs],
     queryFn: () => fetchPosLinesPage(params),
     placeholderData: (prev) => prev,

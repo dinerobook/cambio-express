@@ -2,11 +2,39 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { render } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+
 import ItemMovement from "./ItemMovement";
-import { mockFetch } from "../test/fetchMock";
-import { renderRoute } from "../test/renderRoute";
+import { ToastProvider } from "../components/ui/Toast";
+import { callsTo, mockFetch } from "../test/fetchMock";
+import { renderRoute, signInAs } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+
+function ItemsHere() {
+  const { search } = useLocation();
+  return <p>Items {search.slice(1)}</p>;
+}
+
+/** Item movement with the Items view beside it, so a row's link can
+ *  be read back (the query string included). */
+function renderMovement(at: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[at]}>
+          <Routes>
+            <Route path="/store-reports/item-movement" element={<ItemMovement />} />
+            <Route path="/transactions/items" element={<ItemsHere />} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+}
 
 // Item movement: shared table, flags items missing from the price
 // book, live search and rows per page reach the API.
@@ -51,6 +79,47 @@ describe("Item movement", () => {
     mockFetch({ "GET /api/v2/posimport/item-movement": { body: body({ rows: [], total: 0, total_pages: 1 }) } });
     renderRoute(<ItemMovement />);
     expect(await screen.findByText("No movement in this range")).toBeInTheDocument();
+  });
+
+  it("opens the Items view on the row's scan code, same dates", async () => {
+    mockFetch({ "GET /api/v2/posimport/item-movement": { body: body() } });
+    renderMovement("/store-reports/item-movement?start=2026-10-01&end=2026-10-07");
+    await screen.findByText("Coke 20oz");
+    await userEvent.click(screen.getByRole("button", { name: "See every sale of Coke 20oz" }));
+    expect(await screen.findByText("Items q=0001&start=2026-10-01&end=2026-10-07"))
+      .toBeInTheDocument();
+  });
+
+  it("opens the last 92 days of a longer range (the Items view's cap)", async () => {
+    mockFetch({ "GET /api/v2/posimport/item-movement": { body: body() } });
+    renderMovement("/store-reports/item-movement?start=2026-01-01&end=2026-12-31");
+    await screen.findByText("Coke 20oz");
+    await userEvent.click(screen.getByRole("button", { name: "See every sale of Coke 20oz" }));
+    expect(await screen.findByText("Items q=0001&start=2026-10-01&end=2026-12-31"))
+      .toBeInTheDocument();
+  });
+
+  it("does not open rows for someone who cannot read the tickets", async () => {
+    signInAs({ without: ["day_close.read"] });
+    mockFetch({ "GET /api/v2/posimport/item-movement": { body: body() } });
+    renderRoute(<ItemMovement />);
+    await screen.findByText("Coke 20oz");
+    expect(screen.queryByRole("button", { name: /See every sale/ })).not.toBeInTheDocument();
+    signInAs();
+  });
+
+  it("checks the range on the page: at most a year", async () => {
+    const calls = mockFetch({ "GET /api/v2/posimport/item-movement": { body: body() } });
+    renderRoute(<ItemMovement />, { at: "/?start=2024-01-01&end=2026-01-01" });
+    expect((await screen.findAllByText("Pick at most 366 days")).length).toBeGreaterThan(0);
+    expect(callsTo(calls, "GET /api/v2/posimport/item-movement")).toHaveLength(0);
+  });
+
+  it("points an empty range at the store computer and the chart of accounts", async () => {
+    mockFetch({ "GET /api/v2/posimport/item-movement": { body: body({ rows: [], total: 0, total_pages: 1 }) } });
+    renderRoute(<ItemMovement />);
+    expect(await screen.findByText(/Account → Devices/)).toBeInTheDocument();
+    expect(screen.queryByText(/POS import/)).not.toBeInTheDocument();
   });
 
   it("reads in Spanish", async () => {

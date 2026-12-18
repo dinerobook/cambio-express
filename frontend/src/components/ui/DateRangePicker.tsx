@@ -6,7 +6,7 @@ import "react-day-picker/src/style.css";
 import "./dayPicker.css";
 
 import {
-  matchingPreset, presetRange, RANGE_PRESETS, rangeLabel, type IsoRange,
+  matchingPreset, presetRange, RANGE_PRESETS, rangeDays, rangeLabel, type IsoRange,
   type RangePreset,
 } from "../../lib/dateRanges";
 import { toIsoDate, todayIso } from "../../lib/datetime";
@@ -16,6 +16,9 @@ import { ModalActions } from "./Modal";
 import styles from "./DateRangePicker.module.css";
 
 const PRESET_LABELS: Record<RangePreset, MessageKey> = {
+  today: "range.today",
+  yesterday: "range.yesterday",
+  last_7_days: "range.last_7_days",
   this_month: "range.this_month",
   last_month: "range.last_month",
   this_quarter: "range.this_quarter",
@@ -34,20 +37,27 @@ const day = (iso: string) => new Date(`${iso}T00:00:00`);
  * preset applies at once; a custom range applies with "Apply". The
  * periods are worked out from the store's day (`lib/dateRanges.ts`).
  * On a narrow screen one calendar shows and the presets sit above it.
+ * A list the server caps names the periods that fit (`presets`) and
+ * its cap (`maxDays`): a longer custom range cannot be applied.
  */
 export function DateRangePicker({
   value, onChange, today = todayIso(), "aria-label": ariaLabel,
+  presets = RANGE_PRESETS, maxDays,
 }: {
   value: IsoRange;
   onChange: (next: IsoRange) => void;
   /** The store's day (`YYYY-MM-DD`); tests pin it. */
   today?: string;
   "aria-label"?: string;
+  /** The periods offered, in order (default: months to years). */
+  presets?: readonly RangePreset[];
+  /** The longest range the page can read, in days. */
+  maxDays?: number;
 }) {
   const lang = useLanguage();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DateRange | undefined>();
-  const active = matchingPreset(value, today);
+  const active = matchingPreset(value, today, presets);
   const narrow = typeof window !== "undefined" && typeof window.matchMedia === "function"
     && window.matchMedia("(max-width: 40rem)").matches;
 
@@ -61,7 +71,11 @@ export function DateRangePicker({
     setOpen(false);
   }
 
-  const ready = draft?.from && draft.to;
+  const picked = draft?.from && draft.to
+    ? { from: toIsoDate(draft.from), to: toIsoDate(draft.to) }
+    : null;
+  const tooLong = picked !== null && maxDays !== undefined && rangeDays(picked) > maxDays;
+  const ready = picked !== null && !tooLong;
 
   return (
     <Popover.Root open={open} onOpenChange={openChange}>
@@ -87,7 +101,7 @@ export function DateRangePicker({
         >
           <div className={styles.body}>
             <ul className={styles.presets} aria-label={t("range.presets")}>
-              {RANGE_PRESETS.map((p) => (
+              {presets.map((p) => (
                 <li key={p}>
                   <button
                     type="button"
@@ -111,10 +125,10 @@ export function DateRangePicker({
                 locale={lang === "es" ? es : undefined}
               />
               <div className={styles.footer}>
-                <span className={styles.picked}>
-                  {ready
-                    ? rangeLabel({ from: toIsoDate(draft.from!), to: toIsoDate(draft.to!) })
-                    : t("range.pickEnd")}
+                <span className={styles.picked} role={tooLong ? "alert" : undefined}>
+                  {tooLong
+                    ? t("range.tooLong", { days: maxDays })
+                    : picked ? rangeLabel(picked) : t("range.pickEnd")}
                 </span>
                 <ModalActions>
                   <Button tone="secondary" size="sm" onClick={() => setOpen(false)}>
@@ -122,11 +136,7 @@ export function DateRangePicker({
                   </Button>
                   <Button
                     tone="primary" size="sm" disabled={!ready}
-                    onClick={() => {
-                      if (draft?.from && draft.to) {
-                        apply({ from: toIsoDate(draft.from), to: toIsoDate(draft.to) });
-                      }
-                    }}
+                    onClick={() => { if (picked && ready) apply(picked); }}
                   >
                     {t("range.apply")}
                   </Button>

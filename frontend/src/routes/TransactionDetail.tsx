@@ -1,16 +1,18 @@
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 
 import { useSessionStatus } from "../api/account";
 import {
   cashierLabel, eventDetailLabel, ticketKindLabel, useTransaction,
 } from "../api/posimport";
 import {
-  Button, Card, ErrorState, PageHeader, PageShell, PageSkeleton,
+  Button, Card, EmptyState, ErrorState, PageHeader, PageShell, PageSkeleton,
   Pill, Section,
 } from "../components/ui";
 import { Receipt } from "../components/Receipt";
 import { TicketNotes } from "../components/ReceiptPanel";
-import { formatTimestamp } from "../lib/datetime";
+import { apiErrorMessage } from "../lib/api";
+import { formatDate, formatTimestamp } from "../lib/datetime";
+import { isGone, useBackToTransactions } from "../lib/useOpenReceipt";
 import styles from "./TransactionDetail.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { useT } from "../i18n";
@@ -32,7 +34,7 @@ import { useT } from "../i18n";
 export default function TransactionDetail() {
   const t = useT();
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
+  const back = useBackToTransactions();
   const numericId = Number(id);
   const query = useTransaction(Number.isFinite(numericId) ? numericId : null);
   const storeName = useSessionStatus().data?.store_name;
@@ -45,12 +47,26 @@ export default function TransactionDetail() {
       </PageShell>
     );
   }
+  // A day the register re-sent is booked again with new ticket ids,
+  // so an old link finds nothing: say so and lead back to the list,
+  // where the ticket is, rather than offer a Retry that cannot work.
+  if (isGone(query.error)) {
+    return (
+      <PageShell>
+        <PageHeader title={t("posTx.title")} />
+        <EmptyState
+          title={t("posTx.ticketGone")}
+          cta={<Button tone="primary" onClick={back}>{t("posTx.back")}</Button>}
+        />
+      </PageShell>
+    );
+  }
   if (query.isError || !query.data) {
     return (
       <PageShell>
         <PageHeader title={t("posTx.title")} />
         <ErrorState
-          message={t("posTx.detailLoadFailed")}
+          message={apiErrorMessage(query.error, t("posTx.detailLoadFailed"))}
           onRetry={() => { void query.refetch(); }}
         />
       </PageShell>
@@ -65,7 +81,7 @@ export default function TransactionDetail() {
       <PageCrumbs current={tx.transaction_no || `#${tx.id}`} />
       <PageHeader
         title={t("posTx.ticketTitle", { ticket: tx.transaction_no || `#${tx.id}` })}
-        subtitle={at ? formatTimestamp(at) : tx.reporting_date}
+        subtitle={at ? formatTimestamp(at) : formatDate(tx.reporting_date)}
         actions={
           <div className={styles.flags}>
             {tx.detail_type
@@ -92,8 +108,8 @@ export default function TransactionDetail() {
         <Section title={t("posTx.register")}>
           <Card>
             <dl className={styles.meta}>
-              <MetaRow label={t("posTx.reportingDate")} value={tx.reporting_date} />
-              <MetaRow label={t("posTx.businessDate")} value={tx.business_date} />
+              <MetaRow label={t("posTx.reportingDate")} value={formatDate(tx.reporting_date)} />
+              <MetaRow label={t("posTx.businessDate")} value={formatDate(tx.business_date)} />
               <MetaRow label={t("posTx.register")} value={tx.register_id || "—"} />
               <MetaRow
                 label={t("posTx.colCashier")}
@@ -115,7 +131,7 @@ export default function TransactionDetail() {
       </div>
 
       <div className={styles.footerRow}>
-        <Button tone="secondary" onClick={() => navigate("/transactions")}>
+        <Button tone="secondary" onClick={back}>
           {t("posTx.back")}
         </Button>
       </div>

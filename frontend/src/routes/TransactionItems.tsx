@@ -2,19 +2,24 @@ import { useState } from "react";
 
 import { useSessionStatus } from "../api/account";
 import {
-  fetchPosLinesPage, ticketKindLabel, useTransactionLines, type PosLineRow,
+  fetchPosLinesPage, listErrorMessage, ticketKindLabel, TRANSACTIONS_MAX_DAYS,
+  useTransactionLines, type PosLineRow,
 } from "../api/posimport";
 import { csvMoney } from "../lib/csv";
 import {
-  AppLink, Card, DataTable, DateInput, Field, Input, KpiCard, KpiGrid,
+  Card, DataTable, Field, Input, KpiCard, KpiGrid,
   PageShell, Pill, Select, tokens, type DataColumn,
 } from "../components/ui";
 import { ReceiptSplit } from "../components/ReceiptPanel";
+import { RegisterRangeField } from "../components/RegisterRangeField";
 import { useOpenReceipt } from "../lib/useOpenReceipt";
 import { TransactionsHeader } from "../components/TransactionsHeader";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
-import { csvTimestamp, daysAgoIso, formatTimestamp } from "../lib/datetime";
+import {
+  csvDate, csvTimestamp, daysAgoIso, formatDate, formatTimestamp,
+} from "../lib/datetime";
+import { DAY_LIST_PRESETS, rangeLabel, rangeProblem } from "../lib/dateRanges";
 import styles from "./TransactionItems.module.css";
 import { t, useT, type MessageKey } from "../i18n";
 
@@ -65,17 +70,17 @@ function qtyLabel(r: PosLineRow): string {
 const columns = (): DataColumn<PosLineRow>[] => [
   {
     key: "time", header: t("posTx.colTime"), sortKey: "time", sortFirst: "desc",
-    render: (r) => <span className={styles.nowrap}>{r.at ? formatTimestamp(r.at) : r.reporting_date}</span>,
-    csv: (r) => (r.at ? csvTimestamp(r.at) : r.reporting_date),
+    render: (r) => (
+      <span className={styles.nowrap}>{r.at ? formatTimestamp(r.at) : formatDate(r.reporting_date)}</span>
+    ),
+    csv: (r) => (r.at ? csvTimestamp(r.at) : csvDate(r.reporting_date)),
   },
   {
+    // Plain text: the row opens the receipt (one way to open a row,
+    // UI-STANDARDS §7), and the receipt has "Open full page".
     key: "ticket", header: t("posTx.colTicket"),
-    render: (r) => (
-      <AppLink to={`/transactions/${r.transaction_id}`} className="ds-link" style={MONO}>
-        {r.transaction_no || `#${r.transaction_id}`}
-      </AppLink>
-    ),
-    csv: (r) => r.transaction_no,
+    render: (r) => <span style={MONO}>{r.transaction_no || `#${r.transaction_id}`}</span>,
+    csv: (r) => r.transaction_no || `#${r.transaction_id}`,
   },
   {
     key: "code", header: t("posItems.colScanCode"),
@@ -154,10 +159,15 @@ export default function TransactionItems() {
     sort: filters.sort?.key,
     dir: filters.sort?.direction,
   };
+  // A range the server would refuse is the Dates field's error, and
+  // nothing is asked for until it is fixed.
+  const rangeError = rangeProblem(
+    { from: listQuery.start, to: listQuery.end }, TRANSACTIONS_MAX_DAYS,
+  );
   const list = useTransactionLines({
     ...listQuery, page: filters.page, perPage: filters.perPage,
-  });
-  const data = list.data;
+  }, !rangeError);
+  const data = rangeError ? undefined : list.data;
   const margin = data && data.costed_amount > 0
     ? ((data.costed_amount - data.total_cost) / data.costed_amount) * 100
     : null;
@@ -179,26 +189,23 @@ export default function TransactionItems() {
             onChange={(e) => filters.debounced("q", e.target.value)}
           />
         </Field>
-        <Field label={t("posTx.from")}>
-          <DateInput
-            value={filters.params.start}
-            onChange={(e) => filters.setParam("start", e.target.value)}
-          />
-        </Field>
-        <Field label={t("posTx.to")}>
-          <DateInput
-            value={filters.params.end}
-            onChange={(e) => filters.setParam("end", e.target.value)}
-          />
-        </Field>
+        <RegisterRangeField
+          start={filters.params.start} end={filters.params.end}
+          onChange={(start, end) => filters.setParams({ start, end })}
+          error={rangeError}
+          presets={DAY_LIST_PRESETS} maxDays={TRANSACTIONS_MAX_DAYS}
+        />
         <Field label={t("posItems.colDepartment")}>
           <Select
             value={filters.params.department}
             onChange={(e) => filters.setParam("department", e.target.value)}
           >
             <option value="">{t("posItems.allDepartments")}</option>
+            {/* Every number rung in the range; an unmapped one by its number. */}
             {data?.departments.map((d) => (
-              <option key={d.code} value={d.code}>{d.name}</option>
+              <option key={d.code} value={d.code}>
+                {d.name || t("posTx.deptNumber", { code: d.code })}
+              </option>
             ))}
           </Select>
         </Field>
@@ -217,7 +224,7 @@ export default function TransactionItems() {
           <KpiCard
             label={t("posItems.lines")}
             value={fmtNumber(data.total)}
-            sub={`${filters.params.start} → ${filters.params.end}`}
+            sub={rangeLabel({ from: filters.params.start, to: filters.params.end })}
           />
           <KpiCard
             label={t("posItems.quantity")}
@@ -245,17 +252,18 @@ export default function TransactionItems() {
         <ReceiptSplit selected={receipt.selected} storeName={storeName} onClose={receipt.close}>
           <DataTable
             columns={columns()}
-            rows={data?.rows}
+            rows={rangeError ? [] : data?.rows}
             rowKey={(r) => r.id}
             onRowClick={(r) => receipt.open(r.transaction_id)}
             rowLabel={(r) => t("posTx.openTicket", { ticket: r.transaction_no || r.transaction_id })}
             rowClassName={(r) => receipt.rowClass(r.transaction_id)}
             sort={filters.sort}
-            isLoading={list.isLoading} isError={list.isError} error={list.error}
+            isLoading={!rangeError && list.isLoading}
+            isError={!rangeError && list.isError} error={list.error}
             onRetry={() => { void list.refetch(); }}
-            errorMessage={t("posItems.loadFailed")}
-            emptyTitle={t("posItems.empty")}
-            emptyBody={t("posTx.emptyBody")}
+            errorMessage={listErrorMessage(list.error, t("posItems.loadFailed"))}
+            emptyTitle={rangeError || t("posItems.empty")}
+            emptyBody={rangeError ? undefined : t("posTx.emptyBody")}
             page={data && {
               page: data.page, totalPages: data.total_pages, total: data.total,
               onPage: filters.setPage,

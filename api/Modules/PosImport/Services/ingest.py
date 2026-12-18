@@ -164,16 +164,27 @@ def rebuild_hourly_sales(
     return len(sums)
 
 
+def signed_quantity(quantity: float | None, amount_cents: int | None) -> float:
+    """A line's quantity with its amount's sign. Passport keeps a PLUS
+    quantity on a minus line (a refund or a return inside a sale: 56
+    of 3,015 minus lines in the sample stores carry a minus quantity),
+    so a sum of raw quantities counted a returned item as one more
+    sold. Every sum or product of a quantity goes through this (the
+    Items view's SQL twin: ``transaction_lines._signed``)."""
+    qty = float(quantity or 0.0)
+    return -abs(qty) if int(amount_cents or 0) < 0 else qty
+
+
 def rebuild_item_day_sales(
     db: Session, store_id: int, day: date, events: list[PjrEvent],
 ) -> int:
     """Replace the day's per-item movement rows from its events
     (G-2). Same delete-and-rebuild posture as the hourly buckets:
     every (re)commit makes the stored movement the exact sum of
-    the staged originals. Refund quantities/amounts are negative
-    end-to-end so they net out, and fuel/code-less lines are
-    excluded (fuel is grade volume; a code-less line can't be
-    tracked as an item).
+    the staged originals. A refunded or returned line nets out: its
+    amount is minus and its quantity counts minus with it
+    (``signed_quantity``). Fuel/code-less lines are excluded (fuel
+    is grade volume; a code-less line can't be tracked as an item).
 
     Cancelled lines are skipped HERE. They used to be dropped at
     parse time; G-5 keeps them so the transaction viewer can show a
@@ -197,7 +208,9 @@ def rebuild_item_day_sales(
             if line.is_fuel or not line.pos_code:
                 continue
             code = line.pos_code
-            qty[code] = qty.get(code, 0.0) + float(line.quantity or 0)
+            qty[code] = qty.get(code, 0.0) + signed_quantity(
+                line.quantity, line.amount_cents,
+            )
             cents[code] = cents.get(code, 0) + int(line.amount_cents or 0)
             if line.description:
                 desc[code] = line.description
@@ -636,5 +649,5 @@ __all__ = [
     "commit_business_day", "list_mappings", "mapping_status",
     "rebuild_hourly_sales", "rebuild_item_day_sales",
     "rebuild_transactions",
-    "register_label_for", "staged_prepay_completions",
+    "register_label_for", "signed_quantity", "staged_prepay_completions",
 ]

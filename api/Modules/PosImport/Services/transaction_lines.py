@@ -36,6 +36,7 @@ from api.Core.Money import to_dollars
 from api.Core.Sorting import order_by_slug
 from api.Modules.Catalog.Models import PriceBookItem
 from api.Modules.PosImport.Models import PosTransaction, PosTransactionLine
+from api.Modules.PosImport.Services.ingest import signed_quantity
 from api.Modules.PosImport.Services.naxml import (
     LINE_STATUS_CANCEL, LINE_STATUS_NORMAL,
 )
@@ -60,6 +61,16 @@ def _event_time() -> Any:
     return func.coalesce(PosTransaction.ended_at, PosTransaction.started_at)
 
 
+def _signed(column: Any) -> Any:
+    """A line's quantity (or gallons) with its amount's sign — the SQL
+    twin of ``ingest.signed_quantity``. A returned item keeps a PLUS
+    quantity on Passport's line; only its amount is minus."""
+    return case(
+        (PosTransactionLine.amount_cents < 0, -func.abs(column)),
+        else_=column,
+    )
+
+
 def _below_regular() -> Any:
     """Sold under its shelf price: an override, or a deal (2 for $6)."""
     return and_(
@@ -67,8 +78,8 @@ def _below_regular() -> Any:
         PosTransactionLine.regular_price_cents > 0,
         PosTransactionLine.amount_cents != 0,
         func.abs(PosTransactionLine.amount_cents)
-        < PosTransactionLine.regular_price_cents * PosTransactionLine.quantity
-        - _HALF_CENT,
+        < PosTransactionLine.regular_price_cents
+        * func.abs(PosTransactionLine.quantity) - _HALF_CENT,
     )
 
 
@@ -140,18 +151,21 @@ def list_transaction_lines(
             | PosTransactionLine.pos_code.contains(needle),
         )
 
-    # Cost × quantity, only where the price book holds a cost.
+    # Cost × quantity, only where the price book holds a cost. A
+    # returned item's quantity counts minus: its cost comes back off
+    # and its unit is no longer sold.
     known_cost = and_(cost.isnot(None), cost > 0)
-    line_cost = case(
-        (known_cost, cost * PosTransactionLine.quantity), else_=0,
-    )
+    qty_signed = _signed(PosTransactionLine.quantity)
+    line_cost = case((known_cost, cost * qty_signed), else_=0)
     # Units and gallons apart: adding fuel's gallons to items' units
     # would make a number that means nothing.
     fuel = PosTransactionLine.is_fuel.is_(True)
     totals = query.with_entities(
         func.count(PosTransactionLine.id),
-        func.coalesce(func.sum(case((fuel, 0.0), else_=PosTransactionLine.quantity)), 0.0),
-        func.coalesce(func.sum(case((fuel, PosTransactionLine.gallons), else_=0.0)), 0.0),
+        func.coalesce(func.sum(case((fuel, 0.0), else_=qty_signed)), 0.0),
+        func.coalesce(func.sum(case(
+            (fuel, _signed(PosTransactionLine.gallons)), else_=0.0,
+        )), 0.0),
         func.coalesce(func.sum(PosTransactionLine.amount_cents), 0),
         func.coalesce(func.sum(line_cost), 0),
         func.coalesce(func.sum(case(
@@ -174,6 +188,23 @@ def list_transaction_lines(
     tz = store_timezone(db, store_id)
     names = cashier_names(db, store_id)
     departments = department_names(db, store_id)
+    # The Department filter offers every number the register rang in
+    # the range, mapped or not (an unmapped one shows as its number),
+    # plus every mapped one: a filter limited to the mapped numbers
+    # hid exactly the lines a manager needs to find.
+    rung = {
+        str(code) for (code,) in (
+            db.query(PosTransactionLine.merchandise_code)
+            .filter(
+                PosTransactionLine.store_id == store_id,
+                PosTransactionLine.reporting_date >= start,
+                PosTransactionLine.reporting_date <= end,
+                PosTransactionLine.merchandise_code != "",
+            )
+            .distinct()
+        )
+    }
+    choices = {code: departments.get(code, "") for code in rung | set(departments)}
     return {
         "rows": [
             _row(line, txn, unit_cost, tz, names, departments)
@@ -187,10 +218,15 @@ def list_transaction_lines(
         "total_amount": to_dollars(int(amount_cents or 0)),
         "total_cost": to_dollars(int(round(float(cost_cents or 0)))),
         "costed_amount": to_dollars(int(costed_amount_cents or 0)),
+        # Named ones by name, then the unmapped numbers in number order.
         "departments": [
             {"code": code, "name": name}
             for code, name in sorted(
-                departments.items(), key=lambda kv: (kv[1].lower(), kv[0]),
+                choices.items(),
+                key=lambda kv: (
+                    not kv[1], kv[1].lower(),
+                    int(kv[0]) if kv[0].isdigit() else 0, kv[0],
+                ),
             )
         ],
     }
@@ -200,14 +236,17 @@ def _row(
     line: PosTransactionLine, txn: PosTransaction, unit_cost: Any,
     tz: str, names: dict[str, str], departments: dict[str, str],
 ) -> dict[str, Any]:
-    qty = float(line.quantity or 0.0)
     amount = int(line.amount_cents or 0)
+    # A returned item counts minus (its amount's sign), like the totals.
+    qty = signed_quantity(line.quantity, amount)
     regular = int(line.regular_price_cents or 0)
     cancelled = line.status == LINE_STATUS_CANCEL
-    divisor = qty if qty else 1.0
+    divisor = abs(qty) if qty else 1.0
     # A cancelled line carries no amount: it rang at its regular price.
     unit = regular if cancelled else abs(amount) / divisor
     cost_cents = int(unit_cost or 0)
+    # A return's cost is minus too: the item is back on the shelf, so
+    # its margin reads like a sale's (sold $5 at cost $3 → 40%).
     line_cost = round(cost_cents * qty) if cost_cents > 0 and not cancelled else None
     margin = None
     if line_cost is not None and amount:
@@ -234,10 +273,10 @@ def _row(
         "regular_price": to_dollars(regular),
         "below_regular": (
             not cancelled and not line.is_fuel and regular > 0 and amount != 0
-            and abs(amount) < regular * qty - _HALF_CENT
+            and abs(amount) < regular * abs(qty) - _HALF_CENT
         ),
         "is_fuel": bool(line.is_fuel),
-        "gallons": round(float(line.gallons or 0.0), 3),
+        "gallons": round(signed_quantity(line.gallons, amount), 3),
         "cost": to_dollars(line_cost) if line_cost is not None else None,
         "margin_pct": margin,
     }
