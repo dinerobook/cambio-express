@@ -56,6 +56,32 @@
   outline-offset: 2px;
 }
 
+/* A KPI tile that opens the list it counts (KpiCard `to`): the
+ * whole tile is the link, with the interactive card's hover. */
+.ds-kpi-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 0.75rem;
+}
+
+.ds-kpi-card--link {
+  height: 100%;
+  transition:
+    border-color var(--ds-dur-base) var(--ds-ease),
+    background var(--ds-dur-base) var(--ds-ease);
+}
+
+.ds-kpi-link:hover .ds-kpi-card--link {
+  border-color: var(--db-border-strong) !important;
+  background: color-mix(in srgb, var(--db-surface-2) 92%, white) !important;
+}
+
+.ds-kpi-link:focus-visible {
+  outline: 2px solid var(--db-accent);
+  outline-offset: 2px;
+}
+
 /* ── Buttons: scale-press + background tint on hover ───────── */
 
 .ds-btn {

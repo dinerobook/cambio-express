@@ -29,11 +29,18 @@ export function Accordion({
   defaultOpen?: boolean;
   open?: boolean;
 }) {
+  // `defaultOpen` only ever opens the card: once it has been true it
+  // stays so, and the person decides after that. Passing a value
+  // that turns false (the store page's module group whose last
+  // switch was just turned off) used to drop the `open` attribute
+  // and snap the card shut under the person's click.
+  const [opened, setOpened] = useState(defaultOpen);
+  if (defaultOpen && !opened) setOpened(true);
   return (
     <Card padding="0">
       <details
         className={styles.details}
-        open={open || defaultOpen || undefined}
+        open={open || opened || undefined}
       >
         <summary className={styles.summary}>
           <span className={styles.caret}><Caret /></span>

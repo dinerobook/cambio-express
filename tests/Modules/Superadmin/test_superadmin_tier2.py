@@ -261,6 +261,10 @@ class TestBulkAction:
         with db_session():
             from api.Modules.Tenancy.Models import Store
             store = db.session.query(Store).first()
+            # Turned off first: the count is the stores the action
+            # actually changed (audit 2026-12-17 S3).
+            store.is_active = False
+            db.session.commit()
             store_id = store.id
         resp = client.post(
             "/api/v2/superadmin/bulk-action",

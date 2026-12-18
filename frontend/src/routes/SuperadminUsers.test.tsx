@@ -12,7 +12,7 @@ import { TEST_ADMIN } from "../test/setup";
 import type { SuperadminUserRow } from "../api/superadmin";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
-import { clickRowAction } from "../test/rowActions";
+import { clickRowAction, rowActionNames } from "../test/rowActions";
 
 // Platform user admin: every account-level lever a superadmin has
 // (disable, reset password / 2FA, impersonate, revoke sessions).
@@ -58,13 +58,19 @@ vi.mock("../lib/impersonation", async (importOriginal) => {
 function user(id: number, username: string, over: Partial<SuperadminUserRow> = {}): SuperadminUserRow {
   return {
     id, username, full_name: username.toUpperCase(), email: `${username}@x.com`,
-    role: "admin", store_id: 4, store_name: "North", is_active: true,
+    role: "admin", store_id: 4, store_name: "North", other_store_names: [], is_active: true,
     has_2fa: false, last_login_at: "", created_at: "2026-01-01T00:00:00", ...over,
   };
 }
 
 function LocationProbe() {
-  return <div data-testid="search">{useLocation().search}</div>;
+  const loc = useLocation();
+  return (
+    <>
+      <div data-testid="search">{loc.search}</div>
+      <div data-testid="path">{loc.pathname + loc.search}</div>
+    </>
+  );
 }
 
 function renderPage(at = "/superadmin/users") {
@@ -168,14 +174,29 @@ describe("SuperadminUsers", () => {
     expect(refetch).toHaveBeenCalled();
   });
 
-  it("disables a user only after the confirm", async () => {
+  it("turns a login off only after a plain, red confirm", async () => {
     fns.toggleUserActive.mockResolvedValue({ ok: true, is_active: false });
     renderPage();
     const dialog = await pick("ANA", "Disable");
+    expect(dialog).toHaveAccessibleName("Turn off ANA?");
+    expect(dialog).toHaveTextContent("ANA can't sign in until you turn this login back on.");
+    expect(dialog).not.toHaveTextContent(/toggle/i);
     expect(fns.toggleUserActive).not.toHaveBeenCalled();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    const confirm = within(dialog).getByRole("button", { name: "Disable" });
+    expect(confirm.className).toMatch(/danger/);
+    await userEvent.click(confirm);
     await waitFor(() => expect(fns.toggleUserActive).toHaveBeenCalledWith(1));
     expect(await screen.findByText("User disabled.")).toBeInTheDocument();
+  });
+
+  it("turns a login back on with its own words", async () => {
+    fns.toggleUserActive.mockResolvedValue({ ok: true, is_active: true });
+    renderPage();
+    const dialog = await pick("LUIS", "Enable");
+    expect(dialog).toHaveAccessibleName("Turn on LUIS?");
+    expect(dialog).toHaveTextContent("LUIS can sign in again.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Enable" }));
+    await waitFor(() => expect(fns.toggleUserActive).toHaveBeenCalledWith(3));
   });
 
   it("cancel leaves the user untouched", async () => {
@@ -185,24 +206,51 @@ describe("SuperadminUsers", () => {
     expect(fns.revokeUserSessions).not.toHaveBeenCalled();
   });
 
-  it("shows the temporary password once after a reset", async () => {
+  it("shows the temporary password once, naming whose it is, until the list changes", async () => {
     fns.forcePasswordReset.mockResolvedValue({ ok: true, temp_password: "Tmp-9x7Q" });
     renderPage();
     const dialog = await pick("LUIS", "Reset password");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Reset password" }));
     expect(await screen.findByText("Tmp-9x7Q")).toBeInTheDocument();
+    expect(screen.getByText(/Temporary password for LUIS/)).toBeInTheDocument();
     expect(fns.forcePasswordReset).toHaveBeenCalledWith(3);
+    // A new search is another list: the password goes.
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search users" }), "ana");
+    await waitFor(() => expect(screen.queryByText("Tmp-9x7Q")).not.toBeInTheDocument());
   });
 
-  it("signs in as the person from 'Impersonate' (no view-only option)", async () => {
+  it("signs in as the person from 'Sign in as' (no view-only option)", async () => {
     startImpersonation.mockResolvedValue(undefined);
     renderPage();
     expect(within(rowOf("ANA")).queryByRole("button", { name: "View as (read-only)" }))
       .not.toBeInTheDocument();
-    const dialog = await pick("ANA", "Impersonate");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Sign in as user" }));
+    const dialog = await pick("ANA", "Sign in as");
+    expect(dialog).toHaveAccessibleName("Sign in as ANA?");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Sign in as" }));
     await waitFor(() => expect(startImpersonation).toHaveBeenCalledWith(1));
   });
+
+  it("offers no 'Sign in as' for a turned-off login", async () => {
+    renderPage();
+    expect(await rowActionNames(rowOf("LUIS"))).not.toContain("Sign in as");
+    expect(await rowActionNames(rowOf("ANA"))).toContain("Sign in as");
+  });
+
+  it("opens the person's store page on its Users tab from a row click", async () => {
+    renderPage();
+    await userEvent.click(screen.getByText("ANA"));
+    expect(screen.getByTestId("path")).toHaveTextContent("/superadmin/stores/4/drill?tab=users");
+  });
+
+  it("names a login's further stores beside its own", () => {
+    state.data = {
+      rows: [user(5, "both", { other_store_names: ["Store B"] })],
+      total: 1, page: 1, total_pages: 1,
+    };
+    renderPage();
+    expect(within(rowOf("BOTH")).getByText("Also at: Store B")).toBeInTheDocument();
+  });
+
 
   it("shows a refused action on the page once the dialog closes", async () => {
     fns.revokeUserSessions.mockRejectedValue(new ApiError(404, "User not found.", null));
@@ -238,7 +286,8 @@ describe("SuperadminUsers", () => {
     it("words each confirm in Spanish", async () => {
       renderPage();
       let dialog = await pick("ANA", "Entrar como");
-      expect(dialog).toHaveTextContent('¿Entrar como "ana"?');
+      expect(dialog).toHaveTextContent('¿Entrar como "ANA"?');
+      expect(dialog).toHaveAccessibleName("¿Entrar como ANA?");
       expect(englishLeftovers(dialog, ["saUsers."])).toEqual([]);
       await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
       dialog = await pick("LUIS", "Activar");
@@ -277,7 +326,7 @@ describe("SuperadminUsers as platform staff", () => {
     expect(within(row).getByRole("button", { name: "Reset password" })).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Disable" })).not.toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Reset 2FA" })).not.toBeInTheDocument();
-    expect(within(row).queryByRole("button", { name: "Impersonate" })).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Sign in as" })).not.toBeInTheDocument();
   });
 
   it("shows no Team tabs to a staff role", () => {
