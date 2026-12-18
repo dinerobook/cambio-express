@@ -141,6 +141,11 @@ export interface DataTableProps<T> {
   /** Stable key per row; the index is there for feeds with no id. */
   rowKey: (row: T, index: number) => string | number;
   onRowClick?: (row: T) => void;
+  /** With ``onRowClick``: which rows open. A row this says no to is a
+   *  plain row (no button role, no hover), for a list where only some
+   *  records have a popup of their own (the Daily book's lines: only
+   *  the store's own open its form). Default: every row. */
+  rowOpens?: (row: T) => boolean;
   /** Accessible name for a clickable row ("Open transfer 123"). */
   rowLabel?: (row: T) => string;
   rowClassName?: (row: T) => string | undefined;
@@ -167,7 +172,7 @@ export interface DataTableProps<T> {
 }
 
 export function DataTable<T>({
-  columns, rows, rowKey, onRowClick, rowLabel, rowClassName,
+  columns, rows, rowKey, onRowClick, rowOpens, rowLabel, rowClassName,
   isLoading = false, isError = false, error, onRetry,
   errorMessage, emptyTitle, emptyBody, page, sort, expandable, footer,
   exportCsv, toolbar,
@@ -237,7 +242,7 @@ export function DataTable<T>({
             const isOpen = expandable != null && openKeys.has(key);
             // A row with its own job (open a record) keeps it; a row
             // that only opens toggles from anywhere on it.
-            const clickable = Boolean(onRowClick);
+            const clickable = Boolean(onRowClick) && (rowOpens?.(row) ?? true);
             const togglesOnClick = expandable != null && !clickable;
             const open = () => onRowClick?.(row);
             const onClick = (e: MouseEvent<HTMLTableRowElement>) => {

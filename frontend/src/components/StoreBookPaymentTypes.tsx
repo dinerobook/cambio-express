@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from "react";
+import {
+  useState, type Dispatch, type FormEvent, type SetStateAction,
+} from "react";
 
 import {
   saveStoreBookAccounts, type StoreBookAccounts, type StoreBookPaymentType,
@@ -7,7 +9,7 @@ import {
 import { apiErrorMessage } from "../lib/api";
 import { formatDayLabel } from "../lib/datetime";
 import { fmtMoney2 } from "../lib/formatters";
-import { useUnsavedGuard } from "../lib/useUnsavedGuard";
+import type { UnsavedGuard } from "../lib/useUnsavedGuard";
 import {
   Alert, Button, Card, DataTable, EmptyState, FormActions, Input, Pill,
   Section, Select, useToast, type DataColumn,
@@ -26,6 +28,11 @@ import styles from "./StoreBookPaymentTypes.module.css";
 // sheet" go on no line. A number nobody set is not placed (no
 // starting guess, owner 2026-12-15) and the bell asks for it. The
 // rules live on the server (`api/Modules/StoreBook/Services/payment_types.py`).
+//
+// The draft (what was changed and not saved) and its unsaved guard
+// belong to the page, like the Departments tab's: switching to another
+// tab and back keeps what was typed, and leaving the page from any tab
+// asks first.
 
 const PLACES: { key: StoreBookPaymentPlace; label: MessageKey }[] = [
   { key: "cash", label: "pay.place.cash" },
@@ -39,19 +46,26 @@ const PLACES: { key: StoreBookPaymentPlace; label: MessageKey }[] = [
   { key: "loyalty", label: "pay.place.loyalty" },
 ];
 
-type Draft = { place: StoreBookPaymentPlace | null; name: string };
+/** One payment type number as the person left it on the tab. */
+export type PaymentTypeDraft = { place: StoreBookPaymentPlace | null; name: string };
+/** Only what the person changed and has not saved, by number. */
+export type PaymentTypeDrafts = Record<string, PaymentTypeDraft>;
+type Draft = PaymentTypeDraft;
 
 export default function StoreBookPaymentTypes({
-  data, onChange,
+  data, onChange, draft, setDraft, guard,
 }: {
   data: StoreBookAccounts;
   onChange: (next: StoreBookAccounts) => void;
+  /** Kept by the page, so a tab switch never drops it. */
+  draft: PaymentTypeDrafts;
+  setDraft: Dispatch<SetStateAction<PaymentTypeDrafts>>;
+  /** The page's guard over `draft`. */
+  guard: UnsavedGuard;
 }) {
   const t = useT();
   const toast = useToast();
   const rows = data.payment_types;
-  // Only what the person changed and has not saved, by number.
-  const [draft, setDraft] = useState<Record<string, Draft>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,7 +76,6 @@ export default function StoreBookPaymentTypes({
     return c.place !== r.place || c.name.trim() !== r.name;
   });
   const dirty = changed.length > 0;
-  const guard = useUnsavedGuard(dirty && !busy);
 
   function edit(r: StoreBookPaymentType, next: Partial<Draft>) {
     setError(null);

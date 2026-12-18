@@ -99,6 +99,33 @@ describe("StoreBookMonth", () => {
     expect(screen.queryByText(/✓ Matches/)).not.toBeInTheDocument();
   });
 
+  // The day page adds the Lottery day sheet's over / short to its own;
+  // the calendar's pill says the same (2026-12-17).
+  it("adds the lottery over / short to the day's pill", () => {
+    state = {
+      ...state,
+      data: {
+        ...state.data!,
+        rows: [{ ...state.data!.rows[0], lottery_over_short_cents: 200 }],
+      },
+    };
+    renderPage();
+    expect(screen.getByText("−$22.63")).toBeInTheDocument();
+    expect(screen.queryByText("−$24.63")).not.toBeInTheDocument();
+  });
+
+  it("keeps the gallons' thousandths", () => {
+    state = { ...state, data: { ...state.data!, total_fuel_gallons: 1234.567 } };
+    renderPage();
+    expect(screen.getByText("Total gallons").parentElement).toHaveTextContent("1,234.567");
+  });
+
+  it("shows the page's grey outline while the month loads", () => {
+    state = { isLoading: true, isError: false };
+    renderPage();
+    expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
+  });
+
   it("wraps forward into January of the next year", async () => {
     renderPage();
     await userEvent.click(screen.getByRole("button", { name: "Next month" }));

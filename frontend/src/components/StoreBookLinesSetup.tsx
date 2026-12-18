@@ -7,7 +7,8 @@ import {
 import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import {
-  Button, Card, ConfirmDialog, Pill, RowActions, Section, Switch, useToast,
+  Button, ConfirmDialog, DataTable, Pill, RowActions, Section, Switch, useToast,
+  type DataColumn,
 } from "./ui";
 import { useT } from "../i18n";
 import { useDepartmentTypes } from "../api/dayclose";
@@ -28,13 +29,15 @@ import styles from "./StoreBookLinesSetup.module.css";
 // rules live on the server (`api/Modules/StoreBook/Services/lines.py`):
 // the register leaves a line that is off empty, an off line comes back
 // on a day that holds money on it, and only an unused line of the
-// store's own can be deleted.
+// store's own can be deleted (a used one says so: switch it off).
 //
 // Every line is an account (phase 3, owner 2026-12-10): its code (the
 // name a formula uses), category, whether it counts in its column, and
 // where its figure comes from. Hidden (P&L only) is a fourth column,
-// on no column of the cash count. Add and Edit open one form
-// (`StoreBookLineForm`).
+// on no column of the cash count. Add and a click on the store's own
+// line open one form (`StoreBookLineForm`); a column is a kit
+// `<DataTable>` (UI-STANDARDS §7: a row opens one way, the row's menu
+// holds only the other jobs).
 //
 // Every change is saved at once (a switch is a setting) and the
 // server answers with the whole page, handed to `onChange`.
@@ -62,6 +65,10 @@ export default function StoreBookLinesSetup({
   const [deleting, setDeleting] = useState<StoreBookLineRow | null>(null);
 
   const nameOf = (line: StoreBookLineRow) => names.get(line.key) ?? line.name;
+  // A line of the store's own that something uses cannot be deleted:
+  // money, a register figure or a department on it, or another line's
+  // formula naming it.
+  const inUse = (line: StoreBookLineRow) => line.in_use || line.used_by != null;
 
   async function onShown(line: StoreBookLineRow, shown: boolean) {
     setBusyKey(line.key);
@@ -80,6 +87,82 @@ export default function StoreBookLinesSetup({
     }
   }
 
+  const tableColumns: DataColumn<StoreBookLineRow>[] = [
+    {
+      key: "line", header: t("coa.lines.col.line"), label: t("coa.lines.col.line"),
+      render: (line) => (
+        <div className={styles.lineName}>
+          <span className={styles.name}>{nameOf(line)}</span>
+          <code className={`ds-mono ${styles.code}`}>{line.code}</code>
+          <span className={styles.tags}>
+            {line.custom && !line.type_key && (
+              <Pill tone="accent">{t("coa.lines.yours")}</Pill>
+            )}
+            {line.type_key && (
+              <Pill tone="accent">
+                {t(
+                  line.type_payout
+                    ? "coa.lines.forTypePayout" : "coa.lines.forType",
+                  { type: typeName(line.type_key, types?.types) },
+                )}
+              </Pill>
+            )}
+            {line.source === "formula" && (
+              <span title={line.formula ?? undefined}>
+                <Pill tone="info">{t("coa.lines.formula")}</Pill>
+              </span>
+            )}
+            {line.source === "carry" && (
+              <Pill tone="info">
+                {t("coa.lines.carried", { code: line.carry_from ?? "" })}
+              </Pill>
+            )}
+            {line.always_on && (
+              <Pill tone="neutral">{t("coa.lines.alwaysOn")}</Pill>
+            )}
+            {!line.in_total && line.column !== "hidden" && (
+              <Pill tone="neutral">{t("coa.lines.notInTotal")}</Pill>
+            )}
+            {line.hidden && (
+              <Pill tone="neutral">{t("coa.lines.hidden")}</Pill>
+            )}
+          </span>
+          {/* Where Delete would be, the reason it is not. */}
+          {line.custom && inUse(line) && (
+            <span className={styles.inUse}>{t("coa.lines.inUse")}</span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "on", header: t("coa.lines.col.on"), label: t("coa.lines.col.on"),
+      render: (line) => (line.always_on ? null : (
+        <Switch
+          checked={!line.hidden}
+          disabled={busyKey === line.key}
+          aria-label={t("coa.lines.showOf", { name: nameOf(line) })}
+          onChange={(next) => { void onShown(line, next); }}
+        />
+      )),
+    },
+    {
+      // Blank header: the row's other jobs (UI-STANDARDS §7).
+      key: "actions", header: "", label: "", align: "right",
+      render: (line) => (line.custom && !inUse(line) ? (
+        <RowActions
+          title={nameOf(line)}
+          actions={[
+            {
+              label: t("coa.lines.delete"),
+              tone: "danger",
+              onClick: () => setDeleting(line),
+            },
+          ]}
+        />
+      ) : null),
+    },
+  ];
+
   return (
     <>
       <Section
@@ -97,93 +180,26 @@ export default function StoreBookLinesSetup({
             const lines = data.lines.filter((l) => l.column === c.key);
             const shown = lines.filter((l) => !l.hidden).length;
             return (
-              <Card key={c.key} padding="0">
+              <div key={c.key} className={styles.column}>
                 <div className={styles.columnHead}>
                   <h3 className={styles.columnTitle}>{c.label}</h3>
                   <span className={styles.columnCount}>
                     {t("coa.lines.count", { shown, total: lines.length })}
                   </span>
                 </div>
-                {lines.length === 0 && (
-                  <p className={styles.empty}>{t("coa.lines.empty")}</p>
-                )}
-                <ul className={styles.rows}>
-                  {lines.map((line) => (
-                    <li
-                      key={line.key} className={styles.row}
-                      data-hidden={line.hidden || undefined}
-                    >
-                      <div className={styles.lineName}>
-                        <span className={styles.name}>{nameOf(line)}</span>
-                        <code className={`ds-mono ${styles.code}`}>{line.code}</code>
-                        <span className={styles.tags}>
-                          {line.custom && !line.type_key && (
-                            <Pill tone="accent">{t("coa.lines.yours")}</Pill>
-                          )}
-                          {line.type_key && (
-                            <Pill tone="accent">
-                              {t(
-                                line.type_payout
-                                  ? "coa.lines.forTypePayout" : "coa.lines.forType",
-                                { type: typeName(line.type_key, types?.types) },
-                              )}
-                            </Pill>
-                          )}
-                          {line.source === "formula" && (
-                            <span title={line.formula ?? undefined}>
-                              <Pill tone="info">{t("coa.lines.formula")}</Pill>
-                            </span>
-                          )}
-                          {line.source === "carry" && (
-                            <Pill tone="info">
-                              {t("coa.lines.carried", { code: line.carry_from ?? "" })}
-                            </Pill>
-                          )}
-                          {line.always_on && (
-                            <Pill tone="neutral">{t("coa.lines.alwaysOn")}</Pill>
-                          )}
-                          {!line.in_total && line.column !== "hidden" && (
-                            <Pill tone="neutral">{t("coa.lines.notInTotal")}</Pill>
-                          )}
-                          {line.hidden && (
-                            <Pill tone="neutral">{t("coa.lines.hidden")}</Pill>
-                          )}
-                        </span>
-                      </div>
-                      <div className={styles.controls}>
-                        {!line.always_on && (
-                          <Switch
-                            checked={!line.hidden}
-                            disabled={busyKey === line.key}
-                            aria-label={t("coa.lines.showOf", { name: nameOf(line) })}
-                            onChange={(next) => { void onShown(line, next); }}
-                          />
-                        )}
-                        {line.custom && (
-                          <RowActions
-                            title={nameOf(line)}
-                            actions={[
-                              {
-                                label: t("coa.lines.edit"),
-                                onClick: () => setEditing(line),
-                              },
-                              {
-                                label: t("coa.lines.delete"),
-                                tone: "danger",
-                                // In use: money, a register figure or a
-                                // department on it (hide it instead),
-                                // or another line's formula names it.
-                                hidden: line.in_use || line.used_by != null,
-                                onClick: () => setDeleting(line),
-                              },
-                            ]}
-                          />
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </Card>
+                <DataTable
+                  columns={tableColumns}
+                  rows={lines}
+                  rowKey={(line) => line.key}
+                  // Only the store's own line has a form; a built-in
+                  // one is switched on or off, nothing more.
+                  onRowClick={(line) => setEditing(line)}
+                  rowOpens={(line) => line.custom}
+                  rowLabel={(line) => t("common.openNamed", { name: nameOf(line) })}
+                  rowClassName={(line) => (line.hidden ? styles.hiddenRow : undefined)}
+                  emptyTitle={t("coa.lines.empty")}
+                />
+              </div>
             );
           })}
         </div>

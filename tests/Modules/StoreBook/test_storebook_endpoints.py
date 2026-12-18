@@ -62,8 +62,9 @@ def test_cashier_without_day_close_cannot_read(client, test_store_id):
 # ── Reading a day ───────────────────────────────────────────
 
 
-def test_day_is_created_on_first_open(client, test_store_id):
-    """An operator shouldn't have to 'start' a day before typing."""
+def test_a_day_opens_without_being_started(client, test_store_id):
+    """An operator shouldn't have to 'start' a day before typing. The
+    GET saves nothing (test_day_read_only.py); the first write does."""
     tok = _admin(client, test_store_id)
     r = client.get(f"/api/v2/storebook/{DAY}", headers=_h(tok))
     assert r.status_code == 200, r.get_data(as_text=True)

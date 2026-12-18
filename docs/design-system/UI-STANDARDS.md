@@ -439,7 +439,16 @@ month" button, and the copies inside `EditDailyBook.tsx`). Owner,
   container query, not the window) the name goes above the box.
 - A box that saves when you leave it saves only if it was typed in,
   shows "Saved · time" in the toolbar, and an answer from the server
-  never replaces a box that is being typed in.
+  never replaces a box that is being typed in. A save that fails
+  never leaves "Saved" up: the pill turns to "Not saved" (warning), a
+  toast says why, and the box goes again with the next save, whichever
+  box that is for (2026-12-17).
+- Opening a day writes nothing (invariant 17): a day nobody typed on
+  shows empty and is saved by its first write. The page's own pull of
+  the register's numbers stays quiet on success and, on failure, says
+  so in the register strip ("Couldn't take the register's numbers —
+  press Refresh"), still with no toast. The calendar button goes to
+  the month of the day on screen.
 
 ### A figure from the register under a line
 
@@ -791,7 +800,14 @@ needed if the kit had been checked first.
     `<ConfirmDialog>`. Every list of records is a `<DataTable>`, short ones
     too (fuel grades, bank rules with their up / down order, rule
     templates, roles, staff and staff roles moved off hand-made card
-    lists on 2026-12-03), so every row opens the same way. A create form never sits open on the list page
+    lists on 2026-12-03; the Chart of accounts' Lines tab on 2026-12-17),
+    so every row opens the same way. A list where only some records
+    have a popup (the Daily book's lines: only the store's own open
+    their form) passes `rowOpens`; the other rows are plain, never a
+    row that looks clickable and does nothing. A Delete that a record
+    cannot have (a line something uses) is not just left out: the row
+    says why in a short muted note ("In use — switch it off instead").
+    A create form never sits open on the list page
     or drops open above it (Announcements, Feature flags and Support
     tickets had one until 2026-12-03): the Add button opens a popup.
   - **Pinned header, phone cards.** The header stays put while the

@@ -6,7 +6,7 @@
   POST  /storebook/lines                add a line of the store's own
   PATCH /storebook/lines/{key}          rename / hide / show a line
   DELETE /storebook/lines/{key}         delete an unused own line
-  GET   /storebook/{day}                one day's sheet + layout
+  GET   /storebook/{day}                one day's sheet + layout (reads only)
   PATCH /storebook/{day}                partial operator edit
   POST  /storebook/{day}/lock           lock / unlock
   POST  /storebook/{day}/restore        take back an imported value
@@ -44,7 +44,7 @@ from api.Modules.StoreBook.Requests import (
 )
 from api.Modules.StoreBook.Services import (
     COUNT_FIELDS, DayLockedError, StoreBookError, column_totals,
-    get_or_create_entry, month_summary, originals_for, over_short_cents,
+    entry_for_reading, get_or_create_entry, month_summary, originals_for, over_short_cents,
     restore_original, set_lock, update_entry,
 )
 from api.Modules.StoreBook.Services.accounts import (
@@ -208,14 +208,20 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
     )
 
 
+def _lottery_on(db: Session, store_id: int) -> bool:
+    """Whether the store has the Lottery module, whose day sheet's
+    over / short joins the Daily book's."""
+    from api.Modules.Billing.Services.feature_flags import enabled_module_flags
+    from api.Modules.Tenancy.Models import Store
+    store = db.get(Store, store_id)
+    return store is not None and "module_lottery" in enabled_module_flags(db, store)
+
+
 def _lottery_over_short(db: Session, entry: StoreDailyEntry) -> int | None:
     """The day's lottery over / short, for a store with the Lottery
     module; None without a typed receipt."""
-    from api.Modules.Billing.Services.feature_flags import enabled_module_flags
     from api.Modules.Lottery.Services.day_sheet import lottery_over_short
-    from api.Modules.Tenancy.Models import Store
-    store = db.get(Store, int(entry.store_id))
-    if store is None or "module_lottery" not in enabled_module_flags(db, store):
+    if not _lottery_on(db, int(entry.store_id)):
         return None
     return lottery_over_short(db, int(entry.store_id), entry.entry_date)
 
@@ -232,6 +238,11 @@ def storebook_month_route(
     require_permission(claims, "day_close", "read")
     store_id = resolve_store_scope(claims)
     rows = month_summary(db, store_id, year, month)
+    # The Lottery day sheet's over / short, the same figure the day
+    # page adds to its own (``_lottery_over_short``), so a day's pill
+    # on the calendar says what the day says.
+    from api.Modules.Lottery.Services.day_sheet import lottery_over_short
+    lottery = _lottery_on(db, store_id)
 
     # Fuel rollups for the header cards come from the entries
     # themselves rather than a second query shape.
@@ -248,7 +259,17 @@ def storebook_month_route(
     )
     return StoreBookMonthResponse(
         year=year, month=month,
-        rows=[StoreBookMonthRow(**r) for r in rows],
+        rows=[
+            StoreBookMonthRow(
+                **r,
+                lottery_over_short_cents=(
+                    lottery_over_short(
+                        db, store_id, date.fromisoformat(r["entry_date"]),
+                    ) if lottery else None
+                ),
+            )
+            for r in rows
+        ],
         sales_checks=_month_checks(
             db, store_id, date(year, month, 1),
             date(year, month, monthrange(year, month)[1]),
@@ -478,12 +499,12 @@ def storebook_day_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> StoreBookDayResponse:
-    """One day's sheet. Creates the row on first open — the
-    operator shouldn't have to 'start' a day before entering it."""
+    """One day's sheet. Reads only (invariant 17): a day nobody wrote
+    on is shown empty and saved by its first write, so looking at a
+    future day never puts a $0.00 day on the month calendar."""
     require_permission(claims, "day_close", "read")
     store_id = resolve_store_scope(claims)
-    entry = get_or_create_entry(db, store_id, parse_iso_day(day, field="day"))
-    db.commit()
+    entry = entry_for_reading(db, store_id, parse_iso_day(day, field="day"))
     return _day_payload(db, entry)
 
 

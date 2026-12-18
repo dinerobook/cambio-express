@@ -687,14 +687,17 @@ describe("Chart of accounts: the store's own lines", () => {
       expect(updateStoreBookLine).toHaveBeenCalledWith("cards", { hidden: false }));
   });
 
-  it("edits the store's own line; a built-in one has no such action", async () => {
+  // UI-STANDARDS §7: the row opens its form; no Edit item beside it.
+  it("opens the store's own line from its row; a built-in one does not open", async () => {
     fetchAccounts.mockResolvedValue(OWN);
     updateStoreBookLine.mockResolvedValue(OWN);
     renderPage("/account/chart-of-accounts?tab=lines");
-    const club = within(
-      (await screen.findByText("Club Citgo")).closest("li") as HTMLElement,
-    );
-    await userEvent.click(club.getByRole("button", { name: "Edit" }));
+    await screen.findByText("Club Citgo");
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    // Each column is a kit table with a blank header over the row's
+    // other jobs.
+    expect(screen.getAllByRole("columnheader", { name: "Line" }).length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole("button", { name: "Open Club Citgo" }));
     const dialog = await screen.findByRole("dialog");
     const box = within(dialog).getByLabelText(/^Name/);
     expect(box).toHaveValue("Club Citgo");
@@ -706,8 +709,10 @@ describe("Chart of accounts: the store's own lines", () => {
         name: "Club Citgo points", code: undefined, source: "entry",
       })));
     expect(await screen.findByText("Club Citgo points saved.")).toBeInTheDocument();
-    const lottery = within(screen.getByText("Lottery sales").closest("li") as HTMLElement);
-    expect(lottery.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open Lottery sales" })).not.toBeInTheDocument();
+    // Clicking a built-in row opens nothing; its switch still works alone.
+    await userEvent.click(screen.getByText("Lottery sales"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("marks a worked-out line and keeps a line a formula uses", async () => {
@@ -722,11 +727,12 @@ describe("Chart of accounts: the store's own lines", () => {
     });
     renderPage("/account/chart-of-accounts?tab=lines");
     const club = within(
-      (await screen.findByText("Club Citgo")).closest("li") as HTMLElement,
+      (await screen.findByText("Club Citgo")).closest("tr") as HTMLElement,
     );
     expect(club.getByText("Formula")).toBeInTheDocument();
-    // Unused, but a formula names it: no Delete.
+    // Unused, but a formula names it: no Delete, and it says why.
     expect(club.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    expect(club.getByText("In use — switch it off instead")).toBeInTheDocument();
   });
 
   it("deletes only an unused line of the store's own, after asking", async () => {
@@ -735,9 +741,14 @@ describe("Chart of accounts: the store's own lines", () => {
     renderPage("/account/chart-of-accounts?tab=lines");
     // EBT holds something: no Delete, only hiding.
     // Its name and its code are both "EBT".
-    const ebt = within((await screen.findAllByText("EBT"))[0].closest("li") as HTMLElement);
+    const ebt = within((await screen.findAllByText("EBT"))[0].closest("tr") as HTMLElement);
     expect(ebt.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
-    const club = within(screen.getByText("Club Citgo").closest("li") as HTMLElement);
+    // The Delete is not just gone: the row says what to do instead.
+    expect(ebt.getByText("In use — switch it off instead")).toBeInTheDocument();
+    const club = within(screen.getByText("Club Citgo").closest("tr") as HTMLElement);
+    expect(club.queryByText("In use — switch it off instead")).not.toBeInTheDocument();
+    // Built-in lines are never deleted, so they say nothing of it.
+    expect(screen.getAllByText("In use — switch it off instead")).toHaveLength(1);
     await userEvent.click(club.getByRole("button", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/Delete Club Citgo\?/)).toBeInTheDocument();
@@ -777,6 +788,21 @@ describe("Chart of accounts: the store's own lines", () => {
       { code: "8", place: "card", name: "EBT" },
     ] });
     expect(await screen.findByText("Payment types saved.")).toBeInTheDocument();
+  });
+
+  // A tab switch used to drop what was typed (2026-12-17).
+  it("payment types: keeps what was changed across a tab switch", async () => {
+    renderPage("/account/chart-of-accounts?tab=payments");
+    await userEvent.selectOptions(
+      await screen.findByLabelText("Where payment type 8 goes"), "card",
+    );
+    await userEvent.type(screen.getByLabelText("Name for payment type 8"), "EBT");
+    await userEvent.click(screen.getByRole("tab", { name: "Lines" }));
+    await screen.findByRole("tab", { name: "Lines", selected: true });
+    await userEvent.click(screen.getByRole("tab", { name: "Payment types" }));
+    expect(await screen.findByLabelText("Where payment type 8 goes")).toHaveValue("card");
+    expect(screen.getByLabelText("Name for payment type 8")).toHaveValue("EBT");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
   });
 
   it("payment types: a name alone cannot save a number with no place", async () => {
