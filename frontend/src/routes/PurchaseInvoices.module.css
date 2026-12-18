@@ -34,9 +34,19 @@
   }
 }
 
-.lineMeta {
-  font-size: 0.78rem;
-  min-height: 1rem;
+/* Every line labels its boxes (a phone wraps a line onto two
+   columns, where an unlabelled box was a guess). On a wide screen
+   the first line's labels head the columns, so the later lines keep
+   theirs for screen readers only. */
+@media (min-width: 48.0625rem) {
+  .lineRow + .lineRow :global(.ds-field__label) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .totalsRow {

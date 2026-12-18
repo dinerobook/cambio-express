@@ -125,6 +125,23 @@ describe("PurchaseInvoices", () => {
     expect(screen.queryByRole("columnheader", { name: "Actions" })).not.toBeInTheDocument();
   });
 
+  it("offers Delete to purchases.update, the right the server asks, not the price book's", () => {
+    // Price book Edit alone (catalog.update) deletes nothing here.
+    setCurrentIdentity({
+      ...TEST_ADMIN, role: "employee",
+      permissions: ["purchases.read", "catalog.read", "catalog.update"],
+    });
+    const { unmount } = renderPage();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    unmount();
+    setCurrentIdentity({
+      ...TEST_ADMIN, role: "employee",
+      permissions: ["purchases.read", "purchases.update"],
+    });
+    renderPage();
+    expect(within(rowOf("INV-100")).getByRole("button", { name: "Delete" })).toBeInTheDocument();
+  });
+
   it("shows the empty state", () => {
     state = { data: { rows: [], total: 0, page: 1, total_pages: 0 }, isLoading: false, isError: false };
     renderPage();

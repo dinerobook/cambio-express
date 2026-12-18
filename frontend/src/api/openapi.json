@@ -14533,6 +14533,10 @@
             "title": "Item Name",
             "type": "string"
           },
+          "item_pos_code": {
+            "title": "Item Pos Code",
+            "type": "string"
+          },
           "line_total": {
             "title": "Line Total",
             "type": "number"
@@ -14550,6 +14554,7 @@
           "id",
           "item_id",
           "item_name",
+          "item_pos_code",
           "description",
           "quantity",
           "unit_cost",

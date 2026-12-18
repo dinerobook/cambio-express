@@ -411,6 +411,9 @@ def _invoice_row(inv: PurchaseInvoice, *, with_lines: bool = False):
                 id=line.id,
                 item_id=line.item_id,
                 item_name=(line.item.name or "") if line.item else "",
+                item_pos_code=(
+                    (line.item.pos_code or "") if line.item else ""
+                ),
                 description=line.description or "",
                 quantity=float(line.quantity or 0),
                 unit_cost=line.unit_cost,
@@ -563,7 +566,11 @@ def delete_invoice_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict:
     sid = resolve_store_scope(claims)
-    require_permission(claims, "catalog", "update")
+    # Purchases has no delete right of its own: whoever may change an
+    # invoice may delete it, the same box as the list's other row jobs
+    # (it was still the price book's "catalog.update" from before
+    # Purchases was split off, split_resources.py).
+    require_permission(claims, "purchases", "update")
     try:
         invoice = delete_invoice(db, sid, invoice_id)
     except CatalogNotFoundError:
