@@ -3,7 +3,6 @@
 Mounts at `/api/v2/announcements/*`. Endpoints:
 
   GET    /announcements          → list every announcement (newest first)
-  GET    /announcements/recipient-count → who the email would reach (read only)
   POST   /announcements          → create a new banner (+ optional broadcast)
   POST   /announcements/{id}/toggle → enable / disable
   DELETE /announcements/{id}     → hard-delete
@@ -19,7 +18,7 @@ invariant #7).
 """
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy.orm import Session
 
 from api.Core.Database import get_db
@@ -28,7 +27,6 @@ from api.Modules.Announcements.Requests import (
     ActiveAnnouncementsResponse,
     AnnouncementCreateRequest,
     AnnouncementListResponse,
-    AnnouncementRecipientCountResponse,
     AnnouncementResponse,
     AnnouncementRow,
     AnnouncementToggleRequest,
@@ -102,8 +100,6 @@ def _adapt(a, targets: list[tuple[int, str]] | None = None) -> AnnouncementRow:
         created_by=a.created_by,
         broadcast_requested=bool(a.broadcast_requested),
         broadcast_sent_at=_iso(getattr(a, "broadcast_sent_at", None)),
-        broadcast_sent_count=a.broadcast_sent_count,
-        broadcast_recipient_count=a.broadcast_recipient_count,
         target_store_ids=[sid for sid, _ in targets],
         target_store_names=[name for _, name in targets],
     )
@@ -166,74 +162,42 @@ def list_route(
     )
 
 
-@router.get(
-    "/recipient-count", response_model=AnnouncementRecipientCountResponse,
-)
-def recipient_count_route(
-    target_store_ids: list[int] = Query(
-        [], description="The stores the banner is for; none = every store.",
-    ),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> AnnouncementRecipientCountResponse:
-    """How many people the email would go to now, by the rule the send
-    uses (``eligible_recipients``). Read only: the post popup's
-    "Post and email N people". Only for whoever may send that email."""
-    require_platform(db, claims, "sa_announcements", "create")
-    require_platform(db, claims, "sa_announce_email", "update")
-    from api.Modules.Notifications.Services.broadcasts import (
-        eligible_recipients,
-    )
-    ids = list(dict.fromkeys(int(s) for s in target_store_ids))
-    return AnnouncementRecipientCountResponse(
-        count=len(eligible_recipients(db, store_ids=ids or None)),
-    )
-
-
 @router.post("", response_model=AnnouncementResponse, status_code=201)
 def create_route(
     body: AnnouncementCreateRequest,
-    background: BackgroundTasks,
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> AnnouncementResponse:
     """Mint a new banner. `expires_days=0` (or omitted) means no
     expiry.
 
-    `start_at_iso` schedules the banner for a later time — the
-    visibility helper (`active_announcements`) skips rows whose
-    `starts_at` is still in the future. Empty = now. A value that is
-    not a date, or one already past (beyond a short grace for the
-    seconds the request took), is a 422: a half-typed or stale time
-    must never quietly become "now" (and, with email, mail everyone
-    at once).
+    `broadcast=True` triggers the email fan-out to opted-in users
+    via ``api.Core.Jobs.enqueue``. In sync mode (the default; no
+    Redis configured) the fan-out runs inline before the response
+    returns — same as the CLI ``scripts.broadcast_announcement``.
+    In queued mode (``JOB_QUEUE_ENABLED=1`` + ``REDIS_URL``) the
+    job is pushed to RQ and the response returns immediately. The
+    underlying ``broadcasts.run()`` is idempotent on
+    ``broadcast_sent_at`` so a worker retry or a manual CLI replay
+    after the auto-fire is a safe no-op.
 
-    `broadcast=True` emails the opted-in people of the audience. The
-    email goes only with a banner posted now: nothing sends it later
-    (no sweep exists), so a scheduled banner with email is a 422.
-    The send is queued through ``api.Core.Jobs.enqueue`` (top-level
-    worker, the announcement id) as a background task, so it starts
-    after the response has left: with the queue off it runs in this
-    process once the answer is sent, never inside the request (a slow
-    mail server used to time the request out, and a repost doubled the
-    banner and the email). The worker is idempotent on
-    ``broadcast_sent_at``."""
+    Scheduled banners (``start_at_iso`` in the future) defer the
+    broadcast until activation — there's no value in emailing a
+    notice about something that isn't visible yet. The CLI is
+    still available for that manual replay.
+
+    `start_at_iso` schedules the banner for a future timestamp —
+    the visibility helper (`active_announcements`) skips rows whose
+    `starts_at` is still in the future, so a scheduled announcement
+    silently waits until its time arrives. Empty / unparseable
+    falls back to "start now"."""
     user = require_platform(db, claims, "sa_announcements", "create")
     if body.broadcast:
         # Emailing everyone is a power of its own.
         require_platform(db, claims, "sa_announce_email", "update")
     from api.Modules.Announcements.Models import Announcement
     now = utc_now()
-    starts_at = _parse_starts_at(body.start_at_iso, now=now)
-    scheduled = starts_at > now
-    if body.broadcast and scheduled:
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                "A scheduled banner can't be emailed: the email goes only "
-                "with a banner posted now."
-            ),
-        )
+    starts_at = _parse_starts_at(body.start_at_iso, fallback=now)
     # expires_days is measured from the start time so a scheduled
     # banner gets its full visibility window — "10-day banner that
     # goes live next Monday" expires 10 days after Monday, not 10
@@ -258,6 +222,7 @@ def create_route(
     # fewer stores than the operator picked is a worse failure than
     # a clear error.
     targets = _persist_targets(db, a.id, body.target_store_ids)
+    scheduled = starts_at > now
     audit_superadmin(
         db, user, action="create_announcement",
         target_type="announcement", target_id=str(a.id),
@@ -268,13 +233,17 @@ def create_route(
         ),
     )
     db.commit()
-    # After the commit, so the worker re-reads the row by id.
-    if body.broadcast:
+    # Fan-out happens AFTER the commit so the worker can re-fetch
+    # the row by id. ``broadcasts.run()`` is the underlying sender
+    # and is idempotent on ``broadcast_sent_at``. Scheduled
+    # announcements are deferred — sending an email about a banner
+    # that isn't visible yet creates a worse-than-nothing UX.
+    if body.broadcast and not scheduled:
         from api.Core.Jobs import enqueue
         from api.Modules.Notifications.Services.broadcasts import (
             broadcast_announcement,
         )
-        background.add_task(enqueue, broadcast_announcement, int(a.id))
+        enqueue(broadcast_announcement, a.id)
     return AnnouncementResponse(announcement=_adapt(a, targets))
 
 
@@ -308,22 +277,17 @@ def _persist_targets(
     return [(sid, found[sid] or "") for sid in wanted]
 
 
-# A time picked "now" reaches the server a few seconds later; anything
-# further back is a stale or mistyped schedule.
-_PAST_GRACE = timedelta(minutes=5)
+def _parse_starts_at(raw: str, *, fallback: datetime) -> datetime:
+    """Parse the ISO-8601 datetime sent by the SPA. Accepts both
+    naive ("2026-05-15T14:00") and offset-aware ("...Z" / "+00:00")
+    forms; offset-aware values are converted to naive UTC so the
+    column stays homogeneous with the rest of the model.
 
-
-def _parse_starts_at(raw: str, *, now: datetime) -> datetime:
-    """The banner's start from the ISO-8601 datetime the SPA sends.
-    Accepts naive ("2026-05-15T14:00", read as UTC) and offset-aware
-    ("...Z" / "+00:00") forms; the result is naive UTC like the column.
-
-    Empty = ``now``. Not a date, or more than ``_PAST_GRACE`` in the
-    past, is a 422 naming the field (it used to fall back to "now", so
-    a half-typed schedule posted, and emailed, at once). A time inside
-    the grace counts as now."""
+    Bad / empty input falls back to the caller-supplied `fallback`
+    so a typo never blocks the create — the superadmin can still
+    fix the schedule via a follow-up edit (or delete + recreate)."""
     if not raw or not raw.strip():
-        return now
+        return fallback
     text = raw.strip()
     # datetime.fromisoformat in 3.11+ handles "Z" suffix; coerce to
     # the "+00:00" form for older runtimes just in case.
@@ -332,31 +296,12 @@ def _parse_starts_at(raw: str, *, now: datetime) -> datetime:
     try:
         parsed = datetime.fromisoformat(text)
     except ValueError:
-        raise HTTPException(
-            status_code=422,
-            detail={
-                "message": "The start time is not a date and time.",
-                "field_errors": {"start_at_iso": "Pick a date and a time."},
-            },
-        )
+        return fallback
     if parsed.tzinfo is not None:
         # Convert to UTC + drop tzinfo (Announcement.starts_at is naive UTC).
         from datetime import timezone
         parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
-    if parsed < now - _PAST_GRACE:
-        raise HTTPException(
-            status_code=422,
-            detail={
-                "message": "The start time has already passed.",
-                "field_errors": {
-                    "start_at_iso": (
-                        "Pick a time later than now, or leave it empty "
-                        "to post now."
-                    ),
-                },
-            },
-        )
-    return max(parsed, now)
+    return parsed
 
 
 @router.post(

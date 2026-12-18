@@ -74,22 +74,15 @@ export function useTicketsUnread() {
   });
 }
 
-/** The store's own tickets, one page at a time, newest first. `q`
- *  (2+ characters) searches the subject, the text and who filed it;
- *  `status` narrows to one status. */
-export function useMyTickets(opts: {
-  page: number; perPage: number; q?: string; status?: string;
-}) {
+/** The store's own tickets, one page at a time, newest first. */
+export function useMyTickets(opts: { page: number; perPage: number }) {
   const identity = getCurrentIdentity();
   const qs = new URLSearchParams({
     page: String(opts.page), per_page: String(opts.perPage),
   });
-  const q = (opts.q ?? "").trim();
-  if (q.length >= 2) qs.set("q", q);
-  if (opts.status) qs.set("status", opts.status);
   return useQuery<TicketListResponse>({
     enabled: identity != null,
-    queryKey: ["tickets", "mine", qs.toString()],
+    queryKey: ["tickets", "mine", opts.page, opts.perPage],
     queryFn: () => api<TicketListResponse>(`/api/v2/tickets?${qs}`),
     placeholderData: (prev) => prev,
   });
@@ -154,7 +147,6 @@ export async function updateTicket(
   id: number,
   body: {
     status?: string;
-    /** "" clears it. */
     priority?: string;
     admin_reply?: string;
   },
@@ -192,14 +184,6 @@ export function useTicketMessages(ticketId: number, enabled: boolean) {
     queryFn: () =>
       api<MessageListResponse>(`/api/v2/tickets/${ticketId}/messages`),
   });
-}
-
-/** Mark the thread read for the caller's side (clears that side's
- *  unread badge). Only someone who may reply calls it: the server
- *  refuses a view-only login, whose reading must not hide new replies
- *  from the people who answer them. */
-export async function markTicketRead(id: number): Promise<void> {
-  await api(`/api/v2/tickets/${id}/read`, { method: "POST" });
 }
 
 /** Reply into the thread. Returns the ticket — a store-side reply to

@@ -112,37 +112,15 @@ def store_search_filter(needle: str) -> "ColumnElement[bool]":
     return or_(*clauses)
 
 
-# A plan filter's word → the plans it means (the dashboard's tiles).
-PLAN_FILTERS: dict[str, tuple[str, ...]] = {
-    "trial": ("trial",),
-    "paid": ("basic", "pro"),
-    "inactive": ("inactive",),
-}
-
-
-def store_turned_on() -> "ColumnElement[bool]":
-    """A store that is turned on, in SQL: only ``is_active = False``
-    is off, an empty value counts as on (``store_access``)."""
-    return or_(Store.is_active.is_(None), Store.is_active.is_(True))
-
-
 def stores_query(
     db: Session, *, q: str = "", sort: str = "", direction: str = "desc",
-    plan: str = "", status: str = "",
 ) -> "Query[Store]":
     """Every store as a sorted query, optionally narrowed by the
-    search (``store_search_filter``), a plan group (``PLAN_FILTERS``)
-    and on / off, for paging."""
+    search (``store_search_filter``), for paging."""
     query = db.query(Store)
     needle = q.strip()
     if needle:
         query = query.filter(store_search_filter(needle))
-    if plan in PLAN_FILTERS:
-        query = query.filter(Store.plan.in_(PLAN_FILTERS[plan]))
-    if status == "on":
-        query = query.filter(store_turned_on())
-    elif status == "off":
-        query = query.filter(Store.is_active.is_(False))
     return order_by_slug(
         query, STORE_SORT_COLUMNS, sort, direction,
         default=(Store.created_at.desc(), Store.id.desc()),

@@ -9,8 +9,6 @@ doesn't keep accumulating inline ``db.query()`` boilerplate; new
 endpoints should reach for a helper here or add one.
 """
 from api.Modules.Superadmin.Repositories.audit import (
-    audit_target_names,
-    audit_target_type,
     superadmin_audit_query,
 )
 from api.Modules.Superadmin.Repositories.discounts import (
@@ -41,7 +39,5 @@ __all__ = [
     "list_stores_by_ids",
     "list_users_in_store",
     "list_users_with_store_query",
-    "audit_target_names",
-    "audit_target_type",
     "superadmin_audit_query",
 ]

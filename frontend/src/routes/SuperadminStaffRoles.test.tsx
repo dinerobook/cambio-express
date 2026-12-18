@@ -24,8 +24,8 @@ vi.mock("../api/staff", async (importOriginal) => ({
   deleteStaffRole: (...a: unknown[]) => deleteStaffRole(...a),
 }));
 
-const SUPPORT = { id: 1, name: "Help desk", grants: ["sa_tickets.read", "sa_tickets.update"], members: 3, created_by_name: "Owner", can_delete: false, can_edit: false, is_mine: true };
-const BILLING = { id: 2, name: "Billing", grants: ["sa_stores.read", "sa_billing.read", "sa_discounts.read", "sa_tickets.read"], members: 0, created_by_name: "Owner", can_delete: true, can_edit: true, is_mine: false };
+const SUPPORT = { id: 1, name: "Help desk", grants: ["sa_tickets.read", "sa_tickets.update"], members: 3, created_by_name: "Owner", can_delete: false, is_mine: true };
+const BILLING = { id: 2, name: "Billing", grants: ["sa_billing.read"], members: 0, created_by_name: "Owner", can_delete: true, is_mine: false };
 
 const ALL = ["sa_staff_roles.read", "sa_staff_roles.create", "sa_staff_roles.update", "sa_staff_roles.delete"];
 
@@ -63,10 +63,7 @@ describe("SuperadminStaffRoles", () => {
     const support = rowOf("Help desk");
     expect(support.getByText("Your role")).toBeInTheDocument();
     expect(support.getByText("3")).toBeInTheDocument();
-    // What the role opens, by feature name, not a bare count.
-    expect(support.getByText("Support tickets")).toBeInTheDocument();
-    // Two by name, then how many more.
-    expect(rowOf("Billing").getByText("Stores, Billing +2")).toBeInTheDocument();
+    expect(support.getByText("2")).toBeInTheDocument();
     expect(rowOf("Billing").queryByText("Your role")).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Team roles" })).toBeInTheDocument();
   });

@@ -151,7 +151,7 @@ export function AnnouncementBanner() {
       }}
     >
       {rows.map((row) => (
-        <AnnouncementBannerRow
+        <BannerRow
           key={row.id}
           row={row}
           onDismiss={() =>
@@ -167,13 +167,11 @@ export function AnnouncementBanner() {
   );
 }
 
-/** One banner as every store sees it. Without ``onDismiss`` (the
- *  superadmin's preview while writing one) it has no close button. */
-export function AnnouncementBannerRow({
+function BannerRow({
   row, onDismiss,
 }: {
-  row: Pick<ActiveAnnouncementRow, "message" | "level">;
-  onDismiss?: () => void;
+  row: ActiveAnnouncementRow;
+  onDismiss: () => void;
 }) {
   const t = useT();
   const c = palette[row.level] ?? palette.info;
@@ -196,7 +194,7 @@ export function AnnouncementBannerRow({
       <span style={{ flex: 1, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
         {renderWithLinks(row.message)}
       </span>
-      {onDismiss && <button
+      <button
         type="button"
         aria-label={t("announcement.dismiss")}
         onClick={onDismiss}
@@ -214,7 +212,7 @@ export function AnnouncementBannerRow({
         }}
       >
         ×
-      </button>}
+      </button>
     </div>
   );
 }

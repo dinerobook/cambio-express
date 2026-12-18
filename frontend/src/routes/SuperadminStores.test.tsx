@@ -87,7 +87,7 @@ describe("SuperadminStores", () => {
     state = {
       data: {
         rows: [
-          store(1, "Alpha", { plan: "trial", trial_ends_at: "2099-11-01T00:00:00" }),
+          store(1, "Alpha", { plan: "trial", trial_ends_at: "2026-11-01T00:00:00" }),
           store(2, "Bravo", { is_active: false, data_retention_until: "2027-03-01T00:00:00" }),
           store(3, "Charlie"),
         ],
@@ -130,7 +130,7 @@ describe("SuperadminStores", () => {
   it("asks the server for newest stores first, 50 a page", () => {
     renderPage();
     expect(pageHook).toHaveBeenLastCalledWith({
-      q: "", sort: "created", dir: "desc", page: 1, perPage: 50, plan: "", status: "",
+      q: "", sort: "created", dir: "desc", page: 1, perPage: 50,
     });
   });
 
@@ -180,99 +180,29 @@ describe("SuperadminStores", () => {
     expect(refetch).toHaveBeenCalled();
   });
 
-  it("adds trial days to exactly the selected stores with one button", async () => {
+  it("applies a bulk action to exactly the selected stores", async () => {
     renderPage();
     await userEvent.click(screen.getByLabelText("Select Alpha"));
     await userEvent.click(screen.getByLabelText("Select Charlie"));
     expect(screen.getByText("2 selected")).toBeInTheDocument();
-    // Direct buttons, no dropdown + Apply (audit 2026-12-17).
-    expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Add 14 trial days" }));
-    await waitFor(() => expect(bulkStoreAction).toHaveBeenCalledWith([1, 3], "extend_trial", 14));
+    const apply = screen.getByRole("button", { name: "Apply" });
+    expect(apply).toBeDisabled();
+    await userEvent.selectOptions(screen.getByDisplayValue("— Choose action —"), "extend_trial");
+    await userEvent.click(apply);
+    await waitFor(() => expect(bulkStoreAction).toHaveBeenCalledWith([1, 3], "extend_trial"));
     expect(await screen.findByText("2 stores updated.")).toBeInTheDocument();
     expect(screen.queryByText("2 selected")).not.toBeInTheDocument();
-  });
-
-  it("counts the stores changed and names the ones left alone", async () => {
-    bulkStoreAction.mockResolvedValue({
-      ok: true, count: 1,
-      results: [
-        { store_id: 1, name: "Alpha", trial_ends_at: "2099-12-01" },
-        { store_id: 3, name: "Charlie", skipped: "Store is on a paid plan." },
-      ],
-    });
-    renderPage();
-    await userEvent.click(screen.getByLabelText("Select Alpha"));
-    await userEvent.click(screen.getByLabelText("Select Charlie"));
-    await userEvent.click(screen.getByRole("button", { name: "Add 14 trial days" }));
-    expect(await screen.findByText("1 store updated.")).toBeInTheDocument();
-    expect(screen.getByText("Not changed: Charlie")).toBeInTheDocument();
-  });
-
-  it("asks before turning stores off, with a danger button", async () => {
-    renderPage();
-    await userEvent.click(screen.getByLabelText("Select all stores"));
-    await userEvent.click(screen.getByRole("button", { name: "Turn off" }));
-    const dialog = screen.getByRole("dialog", { name: "Turn off 3 stores?" });
-    expect(bulkStoreAction).not.toHaveBeenCalled();
-    expect(dialog).toHaveTextContent("Nobody at these stores can sign in");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(bulkStoreAction).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Turn off" }));
-    const again = screen.getByRole("dialog", { name: "Turn off 3 stores?" });
-    await userEvent.click(within(again).getByRole("button", { name: "Turn off" }));
-    await waitFor(() => expect(bulkStoreAction).toHaveBeenCalledWith([1, 2, 3], "disable"));
   });
 
   it("keeps the selection and shows the refusal when a bulk action fails", async () => {
     bulkStoreAction.mockRejectedValue(new ApiError(400, "Cannot disable a paid store.", null));
     renderPage();
     await userEvent.click(screen.getByLabelText("Select all stores"));
-    await userEvent.click(screen.getByRole("button", { name: "Turn off" }));
-    const dialog = screen.getByRole("dialog", { name: "Turn off 3 stores?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
+    await userEvent.selectOptions(screen.getByDisplayValue("— Choose action —"), "disable");
+    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(bulkStoreAction).toHaveBeenCalledWith([1, 2, 3], "disable"));
-    expect(await within(dialog).findByText("Cannot disable a paid store.")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cannot disable a paid store.");
     expect(screen.getByText("3 selected")).toBeInTheDocument();
-  });
-
-  it("shows only the bulk buttons the person's rights allow", async () => {
-    setCurrentIdentity({
-      ...TEST_ADMIN, role: "staff", store_id: null,
-      permissions: ["sa_stores.read", "sa_store_bulk.update", "sa_store_trial.update"],
-    });
-    renderPage();
-    await userEvent.click(screen.getByLabelText("Select Alpha"));
-    expect(screen.getByRole("button", { name: "Add 14 trial days" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Turn on" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
-  });
-
-  it("says a trial whose date is gone has ended", () => {
-    state.data = {
-      rows: [store(4, "Echo", { plan: "trial", trial_ends_at: "2020-01-05T00:00:00" })],
-      total: 1,
-    };
-    renderPage();
-    const echo = screen.getByText("Echo").closest("tr")!;
-    expect(echo).toHaveTextContent("Trial ended");
-    expect(echo).not.toHaveTextContent("Trial ends");
-  });
-
-  it("filters by plan and by on / off, in the URL", async () => {
-    renderPage();
-    await userEvent.selectOptions(screen.getByLabelText("Plan"), "paid");
-    expect(pageHook).toHaveBeenLastCalledWith(expect.objectContaining({ plan: "paid", page: 1 }));
-    await userEvent.selectOptions(screen.getByLabelText("Turned on or off"), "off");
-    expect(pageHook).toHaveBeenLastCalledWith(expect.objectContaining({ plan: "paid", status: "off" }));
-    expect(screen.getByTestId("search")).toHaveTextContent("plan=paid");
-    expect(screen.getByTestId("search")).toHaveTextContent("status=off");
-  });
-
-  it("opens filtered from a dashboard tile's link", () => {
-    renderPage("/superadmin/stores?plan=trial");
-    expect(pageHook).toHaveBeenLastCalledWith(expect.objectContaining({ plan: "trial", status: "" }));
-    expect(screen.getByLabelText("Plan")).toHaveValue("trial");
   });
 
   // Selection follows the search: a hidden store is never counted or acted on.
@@ -294,7 +224,8 @@ describe("SuperadminStores", () => {
     await userEvent.click(screen.getByLabelText("Select all stores"));
     expect(screen.getByLabelText("Select Charlie")).toBeChecked();
     expect(screen.getByText("1 selected")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Turn on" }));
+    await userEvent.selectOptions(screen.getByDisplayValue("— Choose action —"), "enable");
+    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(bulkStoreAction).toHaveBeenCalledWith([3], "enable"));
   });
 
@@ -311,12 +242,12 @@ describe("SuperadminStores", () => {
     expect(bravo).toHaveTextContent("Se borra el");
     await userEvent.click(screen.getByLabelText("Seleccionar Alpha"));
     expect(screen.getByText("1 seleccionada")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sumar 14 días de prueba" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Extender la prueba (+14 d)" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saStores.", "plan.", "sa."])).toEqual([]);
-    await userEvent.click(screen.getByRole("button", { name: "Activar" }));
+    await userEvent.selectOptions(screen.getByDisplayValue("— Elija una acción —"), "enable");
+    await userEvent.click(screen.getByRole("button", { name: "Aplicar" }));
     expect(await screen.findByText("2 tiendas actualizadas.")).toBeInTheDocument();
   });
-
 
   it("shows a plan or billing cycle it doesn't know as sent", () => {
     state.data = { rows: [store(9, "Delta", { plan: "enterprise", billing_cycle: "weekly" })], total: 1 };

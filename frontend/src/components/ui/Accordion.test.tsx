@@ -47,15 +47,6 @@ describe("<Accordion>", () => {
     );
     expect(box("Second")).toHaveAttribute("open");
   });
-
-  it("stays open when defaultOpen later turns false", () => {
-    // The store page's module group: its last switch turned off makes
-    // "something is on" false, and the card must not shut under the click.
-    const { rerender } = render(<Accordion title="Retail" defaultOpen><p>a</p></Accordion>);
-    expect(box("Retail")).toHaveAttribute("open");
-    rerender(<Accordion title="Retail" defaultOpen={false}><p>a</p></Accordion>);
-    expect(box("Retail")).toHaveAttribute("open");
-  });
 });
 
 // One open/close look across the app (owner, 2026-12-13): the caret

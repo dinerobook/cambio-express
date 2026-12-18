@@ -42,9 +42,7 @@ interface DiscountCodeResponse {
 
 export function useDiscounts() {
   return useQuery<DiscountCodeListResponse>({
-    // Under the platform prefix, so a billing change that refreshes
-    // ["superadmin"] refreshes this list too.
-    queryKey: ["superadmin", "discounts"],
+    queryKey: ["superadmin-discounts"],
     queryFn: () =>
       api<DiscountCodeListResponse>("/api/v2/superadmin/discounts"),
   });

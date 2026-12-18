@@ -167,9 +167,6 @@ class TestScoping:
         assert client.post(
             f"/api/v2/tickets/{tid}/reopen", headers=other_headers,
         ).status_code == 404
-        assert client.post(
-            f"/api/v2/tickets/{tid}/read", headers=other_headers,
-        ).status_code == 404
 
 
 class TestLegacyPutBridge:
@@ -187,80 +184,6 @@ class TestLegacyPutBridge:
         assert thread["total"] == 1
         assert thread["messages"][0]["author_kind"] == "staff"
         assert thread["messages"][0]["body"] == "Via the legacy field."
-
-
-class TestStaffWork:
-    """The platform side's one-click work (audit 2026-12-17)."""
-
-    def test_first_staff_reply_claims_an_unclaimed_ticket(
-        self, client, admin_headers, sa_headers,
-    ):
-        tid = _make_ticket(client, admin_headers)
-        resp = client.post(
-            f"/api/v2/tickets/{tid}/messages", headers=sa_headers,
-            json={"body": "On it."},
-        )
-        assert resp.status_code == 201
-        assert resp.json()["ticket"]["assigned_to_user_id"] is not None
-
-    def test_a_store_reply_claims_nothing(self, client, admin_headers):
-        tid = _make_ticket(client, admin_headers)
-        resp = client.post(
-            f"/api/v2/tickets/{tid}/messages", headers=admin_headers,
-            json={"body": "More detail."},
-        )
-        assert resp.json()["ticket"]["assigned_to_user_id"] is None
-
-    def test_a_closed_ticket_cannot_be_claimed(
-        self, client, admin_headers, sa_headers,
-    ):
-        tid = _make_ticket(client, admin_headers)
-        client.put(f"/api/v2/tickets/{tid}", headers=sa_headers, json={"status": "closed"})
-        resp = client.post(f"/api/v2/tickets/{tid}/claim", headers=sa_headers)
-        assert resp.status_code == 409
-
-    def test_priority_none_clears_it(self, client, admin_headers, sa_headers):
-        tid = _make_ticket(client, admin_headers)
-        set_ = client.put(f"/api/v2/tickets/{tid}", headers=sa_headers, json={"priority": "P1"})
-        assert set_.json()["ticket"]["priority"] == "P1"
-        cleared = client.put(f"/api/v2/tickets/{tid}", headers=sa_headers, json={"priority": ""})
-        assert cleared.status_code == 200
-        assert cleared.json()["ticket"]["priority"] is None
-        bad = client.put(f"/api/v2/tickets/{tid}", headers=sa_headers, json={"priority": "P9"})
-        assert bad.status_code == 422
-
-    def test_a_store_user_admin_reply_is_ignored(self, client, admin_headers):
-        """``admin_reply`` is the platform's answer; a store login's
-        copy neither lands in the thread nor in the legacy column."""
-        tid = _make_ticket(client, admin_headers)
-        resp = client.put(
-            f"/api/v2/tickets/{tid}", headers=admin_headers,
-            json={"admin_reply": "Pretending to be support."},
-        )
-        assert resp.status_code == 200
-        assert resp.json()["ticket"]["admin_reply"] is None
-        thread = client.get(
-            f"/api/v2/tickets/{tid}/messages", headers=admin_headers,
-        ).json()
-        assert thread["total"] == 0
-
-    def test_store_list_searches(self, client, admin_headers):
-        _make_ticket(client, admin_headers, subject="Printer jams daily")
-        _make_ticket(client, admin_headers, subject="Login question")
-        rows = client.get(
-            "/api/v2/tickets?q=printer&page=1", headers=admin_headers,
-        ).json()["tickets"]
-        assert [r["subject"] for r in rows] == ["Printer jams daily"]
-        # One character is ignored (the box's 2-character minimum).
-        rows = client.get("/api/v2/tickets?q=p", headers=admin_headers).json()["tickets"]
-        assert len(rows) >= 2
-
-    def test_queue_finds_a_ticket_by_number(self, client, admin_headers, sa_headers):
-        tid = _make_ticket(client, admin_headers, subject="By number")
-        rows = client.get(
-            f"/api/v2/tickets/all?q=%23{tid}", headers=sa_headers,
-        ).json()["tickets"]
-        assert [r["id"] for r in rows] == [tid]
 
 
 class TestAudit:

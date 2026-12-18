@@ -47,13 +47,9 @@ class DepartmentTypeRow(BaseModel):
     # tax, else a built-in line's key ("fuel_amount").
     book_line: str | None
     sort_order: int
-    # How many of the stores' departments have it, deleted ones too:
-    # the count Delete is refused on (superadmin list only; 0 on the
-    # store's own read).
+    # How many of the stores' departments have it (superadmin list
+    # only; 0 on the store's own read).
     department_count: int
-    # The departments stores still use (not deleted): the number the
-    # superadmin's list shows.
-    active_department_count: int = 0
 
 
 class DepartmentTypeGroupRow(BaseModel):
@@ -103,17 +99,6 @@ class DepartmentTypeResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     type: DepartmentTypeRow
-
-
-class DepartmentTypeChangesResponse(BaseModel):
-    """What saving a type's rules would change in the stores (read
-    only): how many departments lose tax, "negative sales" or their
-    margin, and in how many stores. The edit popup asks first when
-    it is not 0."""
-    model_config = ConfigDict(extra="forbid")
-
-    departments: int
-    stores: int
 
 
 class DepartmentTypeWriteRequest(BaseModel):

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -13,13 +13,13 @@ import { TicketThread } from "../components/TicketThread";
 import { apiErrorMessage } from "../lib/api";
 import {
   Alert, AppLink, Button, Card, DataTable, Field, Input, PageHeader, PageShell,
-  Pill, RowActions, Select, useToast, type DataColumn, type RowActionItem,
+  Pill, RowActions, Select, useToast, type DataColumn,
 } from "../components/ui";
 import styles from "./SuperadminTickets.module.css";
 import { formatDateTime } from "../lib/datetime";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { fmtNumber } from "../lib/formatters";
-import { t as translate, tn, useT, type MessageKey } from "../i18n";
+import { t as translate, tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
 
@@ -191,25 +191,26 @@ function ticketColumns(): DataColumn<TicketRow>[] {
 }
 
 /** Claim = "I'm working this", seen by the whole platform team so
- *  nobody double-handles a ticket. Claim while it is free (never a
- *  closed one), Release while it is yours; someone else's claim can
- *  be taken over or released by the superadmin and staff given the
- *  "Take over" switch (`sa_ticket_takeover`), as the server allows. */
+ *  nobody double-handles a ticket. Only while it is free or yours. */
 function ClaimAction({ ticket: tk }: { ticket: TicketRow }) {
   const t = useT();
   const qc = useQueryClient();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const identity = getCurrentIdentity();
-  const claimed = tk.assigned_to_user_id != null;
-  const claimedByMe = claimed && tk.assigned_to_user_id === identity?.user_id;
-  const closed = tk.status === "closed";
+  const claimedByMe = tk.assigned_to_user_id != null && tk.assigned_to_user_id === identity?.user_id;
+  if (tk.assigned_to_user_id != null && !claimedByMe) return null;
 
-  async function run(fn: (id: number) => Promise<unknown>, done: string) {
+  async function onClaimToggle() {
     setBusy(true);
     try {
-      await fn(tk.id);
-      toast({ message: done, tone: "success" });
+      if (claimedByMe) {
+        await releaseTicket(tk.id);
+        toast({ message: t("saTix.released"), tone: "success" });
+      } else {
+        await claimTicket(tk.id);
+        toast({ message: t("saTix.claimed"), tone: "success" });
+      }
       void qc.invalidateQueries({ queryKey: ["tickets"] });
     } catch (err) {
       toast({ message: apiErrorMessage(err, t("saTix.claimFailed")), tone: "error" });
@@ -218,69 +219,45 @@ function ClaimAction({ ticket: tk }: { ticket: TicketRow }) {
     }
   }
 
-  const actions: RowActionItem[] = [];
-  if (!claimed && !closed) {
-    actions.push({
-      label: t("saTix.claim"), perm: "sa_tickets.update", disabled: busy,
-      onClick: () => { void run(claimTicket, t("saTix.claimed")); },
-    });
-  } else if (claimedByMe) {
-    actions.push({
-      label: t("saTix.release"), perm: "sa_tickets.update", disabled: busy,
-      onClick: () => { void run(releaseTicket, t("saTix.released")); },
-    });
-  } else if (claimed) {
-    if (!closed) {
-      actions.push({
-        label: t("saTix.takeOver"), perm: "sa_ticket_takeover.update", disabled: busy,
-        onClick: () => { void run(claimTicket, t("saTix.claimed")); },
-      });
-    }
-    actions.push({
-      label: t("saTix.release"), perm: "sa_ticket_takeover.update", disabled: busy,
-      onClick: () => { void run(releaseTicket, t("saTix.released")); },
-    });
-  }
-  if (actions.length === 0) return null;
-  return <RowActions title={tk.subject} actions={actions} />;
+  return (
+    <RowActions
+      title={tk.subject}
+      actions={[{
+        label: claimedByMe ? t("saTix.release") : t("saTix.claim"),
+        perm: "sa_tickets.update",
+        disabled: busy,
+        onClick: () => { void onClaimToggle(); },
+      }]}
+    />
+  );
 }
 
-/** The one-click status changes a ticket offers where it stands. A
- *  closed ticket has none here: its conversation offers "Reopen
- *  ticket" in place of the reply box. */
-function statusMoves(status: string): { to: string; label: MessageKey }[] {
-  if (status === "closed") return [];
-  if (status === "resolved") {
-    return [
-      { to: "open", label: "saTix.reopen" },
-      { to: "closed", label: "saTix.closeTicket" },
-    ];
-  }
-  return [
-    { to: "resolved", label: "saTix.markResolved" },
-    { to: "closed", label: "saTix.closeTicket" },
-  ];
-}
-
-/** Under an open row: the conversation, then one-click status
- *  buttons and the priority (saved when picked) for someone who may
- *  work tickets. Both read the ticket as the server last sent it, so
- *  a store's reopen is never undone by a stale form. */
+/** Under an open row: the conversation, then status and priority for
+ *  someone who may work tickets (the support login holds this too). */
 function TicketPanel({ ticket: tk }: { ticket: TicketRow }) {
   const t = useT();
   const qc = useQueryClient();
   const toast = useToast();
+  const [newStatus, setNewStatus] = useState(tk.status);
+  const [newPriority, setNewPriority] = useState(tk.priority || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canWork = canDo("sa_tickets.update");
+  const unchanged = newStatus === tk.status && (newPriority || "") === (tk.priority || "");
 
-  async function save(body: { status?: string; priority?: string }) {
+  async function onSave(e: FormEvent) {
+    e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await updateTicket(tk.id, body);
-      void qc.invalidateQueries({ queryKey: ["tickets"] });
-      toast({ message: t("saTix.updated"), tone: "success" });
+      const body: Record<string, string> = {};
+      if (newStatus !== tk.status) body.status = newStatus;
+      if (newPriority && newPriority !== (tk.priority || "")) body.priority = newPriority;
+      if (Object.keys(body).length > 0) {
+        await updateTicket(tk.id, body);
+        void qc.invalidateQueries({ queryKey: ["tickets"] });
+        toast({ message: t("saTix.updated"), tone: "success" });
+      }
     } catch (err) {
       setError(apiErrorMessage(err, t("saTix.updateFailed")));
     } finally {
@@ -295,13 +272,16 @@ function TicketPanel({ ticket: tk }: { ticket: TicketRow }) {
       <TicketThread ticket={tk} viewerKind="staff" readOnly={!canWork} />
       {error && <Alert tone="error">{error}</Alert>}
       {canWork && (
-        <div className={styles.formGrid}>
+        <form onSubmit={onSave} className={styles.formGrid}>
+          <Field label={t("common.status")}>
+            <Select value={newStatus} onChange={(e) => setNewStatus(e.target.value)}>
+              {TICKET_STATUSES.map((s) => (
+                <option key={s.value} value={s.value}>{t(s.label)}</option>
+              ))}
+            </Select>
+          </Field>
           <Field label={t("saTix.priority")}>
-            <Select
-              value={tk.priority ?? ""}
-              disabled={busy}
-              onChange={(e) => { void save({ priority: e.target.value }); }}
-            >
+            <Select value={newPriority} onChange={(e) => setNewPriority(e.target.value)}>
               <option value="">{t("saTix.none")}</option>
               <option value="P1">{t("saTix.p1")}</option>
               <option value="P2">{t("saTix.p2")}</option>
@@ -310,16 +290,11 @@ function TicketPanel({ ticket: tk }: { ticket: TicketRow }) {
             </Select>
           </Field>
           <div className={styles.formActions}>
-            {statusMoves(tk.status).map((m) => (
-              <Button
-                key={m.to} type="button" tone="secondary" busy={busy} disabled={busy}
-                onClick={() => { void save({ status: m.to }); }}
-              >
-                {t(m.label)}
-              </Button>
-            ))}
+            <Button type="submit" tone="secondary" busy={busy} disabled={busy || unchanged}>
+              {busy ? t("common.saving") : t("saTix.updateStatus")}
+            </Button>
           </div>
-        </div>
+        </form>
       )}
     </div>
   );

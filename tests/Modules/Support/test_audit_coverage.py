@@ -54,9 +54,7 @@ def test_update_ticket_by_admin_emits_operator_audit(client, admin_store_id):
     assert row.target_type == "support_ticket"
     assert row.target_id == str(ticket_id)
     assert "status=resolved" in (row.summary or "")
-    # ``admin_reply`` is the platform's answer: a store login's copy is
-    # ignored (audit 2026-12-17, L5), so the row says no reply landed.
-    assert "reply=no" in (row.summary or "")
+    assert "reply=yes" in (row.summary or "")
 
 
 def test_update_ticket_by_superadmin_emits_superadmin_audit(

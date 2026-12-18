@@ -285,10 +285,9 @@ describe("SupportTickets", () => {
   it("lists my tickets", async () => {
     mockFetch({ "GET /api/v2/tickets": { body: TICKETS } });
     renderRoute(<SupportTickets />);
-    const row = within((await screen.findByText("Receipt prints twice")).closest("tr") as HTMLElement);
-    // The status filter lists "In progress" too: read the row's own.
-    expect(row.getByText("In progress")).toBeInTheDocument();
-    expect(row.getByText("Bug report")).toBeInTheDocument();
+    expect(await screen.findByText("Receipt prints twice")).toBeInTheDocument();
+    expect(screen.getByText("In progress")).toBeInTheDocument();
+    expect(screen.getByText("Bug report")).toBeInTheDocument();
   });
 
   it("files a ticket", async () => {

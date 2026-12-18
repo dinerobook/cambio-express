@@ -92,11 +92,7 @@ export default function SuperadminStaffRoleEdit() {
   }).length;
 
   const isMine = role.data?.role.is_mine ?? false;
-  // A role someone outside the viewer's team has is not theirs to
-  // change (the server refuses it): it opens read-only, saying why.
-  const notYours = !isNew && !isMine && role.data != null && !role.data.role.can_edit;
-  const readOnly = isMine || notYours
-    || !canDo(isNew ? "sa_staff_roles.create" : "sa_staff_roles.update");
+  const readOnly = isMine || !canDo(isNew ? "sa_staff_roles.create" : "sa_staff_roles.update");
   const grants = toGrants(matrix);
   const isDirty = baseline !== ""
     && JSON.stringify({ name: name.trim(), grants }) !== baseline;
@@ -123,9 +119,6 @@ export default function SuperadminStaffRoleEdit() {
         : await updateStaffRole(id as number, name.trim(), grants);
       qc.setQueryData(STAFF_KEYS.role(saved.role.id), saved);
       await qc.invalidateQueries({ queryKey: STAFF_KEYS.roles });
-      // The Team list shows each person's role by name: a rename
-      // shows there at once (L2).
-      void qc.invalidateQueries({ queryKey: STAFF_KEYS.list });
       setBaseline(JSON.stringify({ name: saved.role.name, grants: saved.role.grants }));
       toast({
         message: isNew
@@ -174,8 +167,7 @@ export default function SuperadminStaffRoleEdit() {
           <div className={styles.grid}>
             {error && <Alert tone="error">{error}</Alert>}
             {isMine && <Alert tone="info">{t("staffRoles.ownRole")}</Alert>}
-            {notYours && <Alert tone="info">{t("staffRoles.notYours")}</Alert>}
-            {!isSuperadmin && !isMine && !notYours && (
+            {!isSuperadmin && !isMine && (
               <Alert tone="info">
                 {hiddenCount > 0
                   ? tn("staffRoles.hiddenBoxes", hiddenCount, fmtNumber)
@@ -229,12 +221,6 @@ export default function SuperadminStaffRoleEdit() {
                 <p className={styles.muted}>
                   {tn("staffRoles.changesApply", members.length, fmtNumber)}
                 </p>
-              )}
-              {/* Read-only: one way back instead of a dead end. */}
-              {readOnly && (
-                <Button tone="secondary" type="button" onClick={backToList}>
-                  {t("staffRoles.backToRoles")}
-                </Button>
               )}
               {!readOnly && (
                 <FormActions guard={guard}>

@@ -207,41 +207,6 @@ def _over_ceiling(
     return grant_strings({g for g in grants if g not in limit})
 
 
-ABOVE_YOU = (
-    "This person's role has permissions you do not have, so you cannot "
-    "change or delete their login. Ask someone who has those permissions."
-)
-
-
-def _login_grants(db: Session, user: User) -> set[tuple[str, str]]:
-    """What a staff login's role allows, whether or not the login is
-    switched on (a disabled login switched back on gets them again)."""
-    if user.staff_role_id is None:
-        return set()
-    role = db.get(StaffRole, int(user.staff_role_id))
-    return role_grants(role) if role is not None else set()
-
-
-def may_manage(
-    db: Session, actor: User, target: User,
-    limit: set[tuple[str, str]] | None = None,
-) -> bool:
-    """A staff user changes or deletes only a login whose role fits
-    inside their own (owner's ceiling rule): setting the password of
-    someone with more power would hand that power to the actor. The
-    superadmin manages every staff login."""
-    if is_superadmin(actor):
-        return True
-    if limit is None:
-        limit = ceiling(db, actor)
-    return not _over_ceiling(_login_grants(db, target), limit)
-
-
-def require_may_manage(db: Session, actor: User, target: User) -> None:
-    if not may_manage(db, actor, target):
-        raise StaffError(403, ABOVE_YOU)
-
-
 # ── Staff roles ────────────────────────────────────────────────
 
 
@@ -358,11 +323,6 @@ def update_role(
     Returns (added, removed)."""
     if not is_superadmin(actor) and actor.staff_role_id == role.id:
         raise StaffError(403, "You cannot change your own role.")
-    if not may_edit_role(db, actor, role):
-        raise StaffError(
-            403, "People outside your team have this role, so you cannot "
-            "change it. Ask the person above you.",
-        )
     clean = _clean_role_name(name)
     _assert_free_name(db, clean, int(role.id))
     before = role_grants(role)
@@ -382,24 +342,6 @@ def update_role(
     role.updated_at = utc_now()
     db.flush()
     return wanted - before, before - wanted
-
-
-def may_edit_role(
-    db: Session, actor: User, role: StaffRole,
-    below: set[int] | None = None,
-) -> bool:
-    """A staff user edits a role only while everyone who has it is
-    below them: changing a role changes what its people may do, so a
-    role held by the actor's maker (or anyone beside or above them)
-    is not theirs to change. Never their own role. The superadmin
-    edits every role."""
-    if is_superadmin(actor):
-        return True
-    if actor.staff_role_id == role.id:
-        return False
-    if below is None:
-        below = staff_below(db, int(actor.id))
-    return all(int(u.id) in below for u in role_members(db, int(role.id)))
 
 
 def delete_role(db: Session, actor: User, role: StaffRole) -> str:
@@ -543,13 +485,7 @@ def update_staff(
 ) -> list[str]:
     """Change a staff login the actor manages. Returns what changed,
     for the audit entry. A new password or switching the login off
-    signs it out everywhere. A login whose role is above the actor's
-    own permissions is not theirs to change (``may_manage``).
-
-    A login that signs in with its email (its username IS the email,
-    every login made since 2026-12-06) keeps doing so: changing the
-    email changes the username with it."""
-    require_may_manage(db, actor, target)
+    signs it out everywhere."""
     changes: list[str] = []
     if full_name is not None and full_name.strip() != (target.full_name or ""):
         target.full_name = full_name.strip()
@@ -558,18 +494,10 @@ def update_staff(
         clean = _norm_email(email)
         if not clean:
             raise StaffError(422, "Give the staff login an email.")
-        old = _norm_email(target.email or "")
-        if clean != old:
-            follows = bool(old) and str(target.username or "").lower() == old
-            _assert_free_login(
-                db, clean if follows else "", clean, int(target.id),
-            )
+        if clean != _norm_email(target.email or ""):
+            _assert_free_login(db, "", clean, int(target.id))
             target.email = clean
-            if follows:
-                target.username = clean
-                changes.append("email and sign-in name")
-            else:
-                changes.append("email")
+            changes.append("email")
     if phone is not None and phone.strip() != (target.phone or ""):
         from api.Modules.Auth.Services.identity import normalize_phone
         if phone.strip() and not normalize_phone(phone):
@@ -605,47 +533,15 @@ def update_staff(
     return changes
 
 
-def staff_going_with(db: Session, target: User) -> list[User]:
-    """The live staff logins deleted along with ``target`` (the staff
-    below them, down the chain), by name."""
-    below = staff_below(db, int(target.id))
-    if not below:
-        return []
-    return (
-        db.query(User).filter(User.id.in_(below))
-        .order_by(User.full_name, User.username).all()
-    )
-
-
-def delete_staff(
-    db: Session, actor: User, target: User,
-) -> tuple[list[str], list[str]]:
+def delete_staff(db: Session, actor: User, target: User) -> list[str]:
     """Delete a staff login and every staff login below it. Each is
     marked deleted (signed out, name kept for the audit log, username
     and email freed); the roles, flags, templates, announcements and
     owner links they made move to ``actor``, and a role they made that
     nobody has any more goes too. Stores and their data are never
-    touched. Returns (the deleted usernames, the deleted role names).
-
-    A staff actor may not delete a login whose role is above their
-    own permissions, nor take over (as its maker) a role that is: the
-    whole chain is checked before anything changes."""
+    touched. Returns the deleted usernames."""
     gone_ids = {int(target.id)} | staff_below(db, int(target.id))
     gone = db.query(User).filter(User.id.in_(gone_ids)).all()
-    if not is_superadmin(actor):
-        limit = ceiling(db, actor)
-        if not all(may_manage(db, actor, u, limit) for u in gone):
-            raise StaffError(403, ABOVE_YOU)
-        kept = [
-            r for r in db.query(StaffRole)
-            .filter(StaffRole.created_by.in_(gone_ids)).all()
-            if any(int(m.id) not in gone_ids for m in role_members(db, int(r.id)))
-        ]
-        if any(_over_ceiling(role_grants(r), limit) for r in kept):
-            raise StaffError(
-                403, "Someone you would delete made a role with permissions "
-                "you do not have. Ask someone who has those permissions.",
-            )
     names: list[str] = []
     now = utc_now()
     for user in gone:
@@ -657,14 +553,11 @@ def delete_staff(
         user.email = ""
         user.username = f"{user.username}~deleted~{user.id}"[:80]
     db.flush()
-    roles_gone = _hand_over(db, gone_ids, int(actor.id))
-    return names, roles_gone
+    _hand_over(db, gone_ids, int(actor.id))
+    return names
 
 
-def _hand_over(db: Session, gone_ids: set[int], to_id: int) -> list[str]:
-    """Move what the deleted staff made to ``to_id``; a role they made
-    that nobody has any more is deleted. Returns the deleted roles'
-    names, for the audit row."""
+def _hand_over(db: Session, gone_ids: set[int], to_id: int) -> None:
     from api.Modules.Announcements.Models import Announcement
     from api.Modules.BankSync.Models import BankRuleTemplate
     from api.Modules.Billing.Models import FeatureFlag
@@ -676,15 +569,12 @@ def _hand_over(db: Session, gone_ids: set[int], to_id: int) -> list[str]:
             .filter(model.created_by.in_(gone_ids))
             .update({model.created_by: to_id}, synchronize_session=False)
         )
-    deleted: list[str] = []
     for role in db.query(StaffRole).filter(StaffRole.created_by.in_(gone_ids)).all():
         if role_members(db, int(role.id)):
             role.created_by = to_id
         else:
-            deleted.append(str(role.name))
             db.delete(role)
     db.flush()
-    return sorted(deleted)
 
 
 def areas_payload() -> list[dict[str, Any]]:
@@ -705,9 +595,7 @@ __all__ = [
     "SUPERADMIN", "StaffError", "areas_payload", "ceiling", "create_role",
     "create_staff", "delete_role", "delete_staff", "get_role", "get_staff",
     "has_platform", "is_superadmin", "list_roles", "list_staff",
-    "may_delete", "may_edit_role", "may_manage", "member_counts",
-    "platform_user", "require_may_delete", "require_may_manage",
+    "may_delete", "member_counts", "platform_user", "require_may_delete",
     "require_platform", "role_grants", "role_members", "staff_below",
-    "staff_going_with",
     "staff_grants", "staff_permission_strings", "update_role", "update_staff",
 ]

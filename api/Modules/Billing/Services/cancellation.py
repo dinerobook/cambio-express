@@ -66,12 +66,6 @@ def apply_subscription_cancelled(
     `clear_cancellation_state()` which resets it to None, so a later
     re-cancel stamps a fresh window correctly. The terminal plan /
     billing fields are always re-applied (harmless when repeated).
-
-    A store whose clock the superadmin paused ("Keep this store's
-    data", `pause_retention_clock`) keeps `canceled_at` and has no
-    `data_retention_until`; a redelivered webhook must not restart
-    the clock the superadmin stopped, so the stamp also needs
-    `canceled_at` empty.
     """
     if store.comped_at is not None:
         # The superadmin is carrying this store; the Stripe
@@ -82,29 +76,10 @@ def apply_subscription_cancelled(
     store.plan = "inactive"
     store.billing_cycle = ""
     store.stripe_subscription_id = ""
-    if store.data_retention_until is None and store.canceled_at is None:
+    if store.data_retention_until is None:
         now = utc_now()
         store.canceled_at = now
         store.data_retention_until = now + timedelta(days=retention_days)
-
-
-def pause_retention_clock(store: Store) -> None:
-    """The superadmin keeps a cancelled store's data: the deletion
-    date goes, so the purge leaves the store alone. `canceled_at`
-    stays, so the store is still a cancellation (Recent
-    cancellations, the cancellation anomaly) and the webhook guard
-    above does not restart the clock. Caller commits."""
-    store.data_retention_until = None
-
-
-def restart_retention_clock(
-    store: Store, *, retention_days: int = DEFAULT_RETENTION_DAYS,
-) -> None:
-    """Undo a pause: the store's data is deleted ``retention_days``
-    from now (when the clock stopped is not stored, so the remaining
-    time cannot be resumed). Only for a store with no plan and no
-    deletion date; the caller checks. Caller commits."""
-    store.data_retention_until = utc_now() + timedelta(days=retention_days)
 
 
 def clear_comp_state(store: Store) -> None:

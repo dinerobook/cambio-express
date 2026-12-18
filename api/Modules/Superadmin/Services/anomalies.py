@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from api.Core.Clock import local_today, utc_now
+from api.Core.Clock import utc_now
 
 from api.Modules.Billing.Models import Store
 
@@ -56,81 +56,53 @@ _MAX_ANOMALIES_RETURNED = 25
 
 
 def _store_href(store) -> str:
-    """The store's page in the SPA, or empty string when called with
-    no store."""
+    """SPA store-detail URL, or empty string when called with no
+    store. ``/app/superadmin/stores/<slug>`` is the canonical
+    detail page."""
     if store is None:
         return ""
-    return f"/superadmin/stores/{store.id}/drill"
+    return f"/app/superadmin/stores/{store.slug}"
 
 
-def _store_today(store, today: date | None) -> date:
-    """The day a rule measures from: ``today`` when the caller pins
-    one (tests, the CLI), else the store's OWN calendar day — the
-    server's UTC day is already tomorrow for a US store after about
-    7pm, which made a store look a day quieter than it was."""
-    if today is not None:
-        return today
-    return local_today(getattr(store, "timezone", None))
-
-
-def _query_from(today: date | None, days: int) -> date:
-    """The earliest day a rule's query must read so every store's own
-    window fits: a store's day can be one behind the server's UTC
-    day (US zones), so the query reaches one day further back and
-    each store is then cut to its own window."""
-    base = today if today is not None else utc_now().date()
-    return base - timedelta(days=days + (0 if today is not None else 1))
-
-
-def quiet_store_anomalies(db: Session, today: date | None = None) -> list[dict]:
+def quiet_store_anomalies(db: Session, today: date) -> list[dict]:
     """Stores that USED to be active but have gone silent.
 
     Only flags stores on a paid plan or active trial — inactive /
-    cancelled stores aren't anomalies. Each store is measured from
-    its own day (``_store_today``).
+    cancelled stores aren't anomalies.
     """
     from api.Modules.Transfers.Models import Transfer
 
-    per_day = (
+    cutoff_active = today - timedelta(days=ANOMALY_QUIET_LOOKBACK_ACTIVE_DAYS)
+    cutoff_quiet  = today - timedelta(days=ANOMALY_QUIET_LOOKBACK_QUIET_DAYS)
+    rows = (
         db.query(
             Transfer.store_id,
-            Transfer.send_date,
             func.count(Transfer.id),
+            func.max(Transfer.send_date),
         )
-        .filter(Transfer.send_date >= _query_from(
-            today, ANOMALY_QUIET_LOOKBACK_ACTIVE_DAYS,
-        ))
-        .group_by(Transfer.store_id, Transfer.send_date)
+        .filter(Transfer.send_date >= cutoff_active)
+        .group_by(Transfer.store_id)
         .all()
     )
-    if not per_day:
+    if not rows:
         return []
-    days_by_store: dict[int, list[tuple[date, int]]] = {}
-    for sid, day, n in per_day:
-        if day is not None:
-            days_by_store.setdefault(sid, []).append((day, int(n or 0)))
+    store_ids = [r[0] for r in rows]
     stores = {
         s.id: s for s in
-        db.query(Store).filter(Store.id.in_(list(days_by_store))).all()
+        db.query(Store).filter(Store.id.in_(store_ids)).all()
     }
     out: list[dict] = []
-    for sid, days in days_by_store.items():
+    for sid, count, last_date in rows:
+        if int(count or 0) < ANOMALY_QUIET_MIN_PRIOR_TRANSFERS:
+            continue
+        if not last_date or last_date >= cutoff_quiet:
+            continue
         store = stores.get(sid)
         if not store or not store.is_active:
             continue
         if store.plan == "inactive":
             continue
-        store_today = _store_today(store, today)
-        cutoff_active = store_today - timedelta(days=ANOMALY_QUIET_LOOKBACK_ACTIVE_DAYS)
-        cutoff_quiet = store_today - timedelta(days=ANOMALY_QUIET_LOOKBACK_QUIET_DAYS)
-        window = [(d, n) for d, n in days if d >= cutoff_active]
-        count = sum(n for _, n in window)
-        if count < ANOMALY_QUIET_MIN_PRIOR_TRANSFERS:
-            continue
-        last_date = max(d for d, _ in window)
-        if last_date >= cutoff_quiet:
-            continue
-        days_silent = (store_today - last_date).days
+        days_silent = (today - last_date).days
         out.append({
             "kind":        "quiet_store",
             "severity":    "medium",
@@ -145,19 +117,18 @@ def quiet_store_anomalies(db: Session, today: date | None = None) -> list[dict]:
     return out
 
 
-def big_over_short_anomalies(db: Session, today: date | None = None) -> list[dict]:
-    """Daily reports in the last week (of the store's own days) with
-    |over_short| over the threshold. Big variance = either a counting
-    mistake or something worse; either way superadmin should know.
+def big_over_short_anomalies(db: Session, today: date) -> list[dict]:
+    """Daily reports in the last week with |over_short| over the
+    threshold. Big variance = either a counting mistake or
+    something worse; either way superadmin should know.
     """
     from api.Core.Money import to_cents
     from api.Modules.DailyBook.Models import DailyReport
 
+    cutoff = today - timedelta(days=ANOMALY_OVERSHORT_LOOKBACK_DAYS)
     rows = (
         db.query(DailyReport)
-          .filter(DailyReport.report_date >= _query_from(
-              today, ANOMALY_OVERSHORT_LOOKBACK_DAYS,
-          ))
+          .filter(DailyReport.report_date >= cutoff)
           .filter(
               func.abs(DailyReport.over_short_cents)
               >= to_cents(ANOMALY_OVERSHORT_MEDIUM_THRESHOLD)
@@ -177,11 +148,6 @@ def big_over_short_anomalies(db: Session, today: date | None = None) -> list[dic
     for r in rows:
         store = stores.get(r.store_id)
         if not store or not store.is_active:
-            continue
-        cutoff = _store_today(store, today) - timedelta(
-            days=ANOMALY_OVERSHORT_LOOKBACK_DAYS,
-        )
-        if r.report_date < cutoff:
             continue
         magnitude = abs(r.over_short)
         severity = (
@@ -318,12 +284,12 @@ def compute_platform_anomalies(db: Session) -> list[dict]:
     — if the queue runs over, the truncation is a signal in
     itself.
     """
+    today = date.today()
     now = utc_now()
     anomalies: list[dict] = []
     anomalies.extend(cancellation_spike_anomalies(db, now))
-    # Each store measured from its own day, never the server's.
-    anomalies.extend(big_over_short_anomalies(db))
-    anomalies.extend(quiet_store_anomalies(db))
+    anomalies.extend(big_over_short_anomalies(db, today))
+    anomalies.extend(quiet_store_anomalies(db, today))
     anomalies.extend(password_reset_spike_anomalies(db, now))
     severity_rank = {"high": 0, "medium": 1, "low": 2}
     anomalies.sort(key=lambda a: severity_rank.get(a["severity"], 99))

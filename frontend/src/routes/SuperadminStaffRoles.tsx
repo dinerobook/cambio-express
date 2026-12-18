@@ -10,11 +10,10 @@ import {
   PageHeader, PageShell, Pill, RowActions, useToast,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { resourceLabel } from "../components/PermissionMatrixTable";
 import { TeamTabs } from "../components/TeamTabs";
 import { apiErrorMessage } from "../lib/api";
 import { fmtNumber } from "../lib/formatters";
-import { t as translate, useT } from "../i18n";
+import { useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 import styles from "./SuperadminStaff.module.css";
 
@@ -94,8 +93,8 @@ export default function SuperadminStaffRoles() {
             },
             { key: "people", header: t("staffRoles.colPeople"), align: "right", render: (r) => fmtNumber(r.members) },
             {
-              key: "perms", header: t("staffRoles.colPermissions"),
-              render: (r) => <span className={styles.meta}>{featureSummary(r.grants)}</span>,
+              key: "perms", header: t("staffRoles.colPermissions"), align: "right",
+              render: (r) => fmtNumber(r.grants.length),
             },
             {
               key: "by", header: t("staff.colMadeBy"),
@@ -141,18 +140,4 @@ export default function SuperadminStaffRoles() {
       />
     </PageShell>
   );
-}
-
-/** A role's features by name: the first two and a count of the rest
- *  ("Stores, Tickets +2"), so the list says what a role opens without
- *  opening it. Areas keep the order the role's grants list them. */
-function featureSummary(grants: string[]): string {
-  const areas: string[] = [];
-  for (const g of grants) {
-    const area = g.split(".")[0];
-    if (area && !areas.includes(area)) areas.push(area);
-  }
-  if (areas.length === 0) return translate("staffRoles.noFeatures");
-  const shown = areas.slice(0, 2).map(resourceLabel).join(", ");
-  return areas.length > 2 ? `${shown} +${fmtNumber(areas.length - 2)}` : shown;
 }

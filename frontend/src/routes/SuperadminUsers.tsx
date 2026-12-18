@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -11,7 +10,6 @@ import {
   type SuperadminUserRow,
 } from "../api/superadmin";
 import { RolePill } from "../components/RolePill";
-import { canAccess } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
 import { startImpersonation } from "../lib/impersonation";
 import { formatDate } from "../lib/datetime";
@@ -36,18 +34,15 @@ import { t as translate, tn, useT, type MessageKey } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
 type UserAction =
-  | "turnOff" | "turnOn" | "reset2fa" | "resetpw" | "impersonate" | "revokesessions";
+  | "toggle" | "reset2fa" | "resetpw" | "impersonate" | "revokesessions";
 
 // The Users tab lists store logins only; the superadmin and the team
 // are on the Team tab (owner, 2026-12-05). One search box looks in every
 // field: name, sign-in name, email, phone, role, address, ZIP, store
 // (owner, 2026-12-08: "store aur role filter k dropdown hata do").
 
-// Each confirm asks a question that names the person and says in
-// plain words what happens (audit 2026-12-17: no "Toggle user").
 const CONFIRM_TITLES: Record<UserAction, MessageKey> = {
-  turnOff: "saUsers.titleTurnOff",
-  turnOn: "saUsers.titleTurnOn",
+  toggle: "saUsers.titleToggle",
   reset2fa: "saUsers.titleReset2fa",
   resetpw: "saUsers.titleResetPw",
   revokesessions: "saUsers.titleRevoke",
@@ -55,34 +50,17 @@ const CONFIRM_TITLES: Record<UserAction, MessageKey> = {
 };
 
 const CONFIRM_MESSAGES: Record<UserAction, MessageKey> = {
-  turnOff: "saUsers.confirmTurnOff",
-  turnOn: "saUsers.confirmTurnOn",
+  toggle: "saUsers.confirmToggle",
   reset2fa: "saUsers.confirmReset2fa",
   resetpw: "saUsers.confirmResetPw",
   impersonate: "saUsers.confirmImpersonate",
   revokesessions: "saUsers.confirmRevoke",
 };
 
-// The confirm button says the action it runs.
-const CONFIRM_LABELS: Record<UserAction, MessageKey> = {
-  turnOff: "saUsers.disable",
-  turnOn: "saUsers.enable",
-  reset2fa: "saUsers.reset2fa",
-  resetpw: "saUsers.titleResetPw",
-  impersonate: "saUsers.impersonate",
-  revokesessions: "saUsers.titleRevoke",
-};
-
-// What locks someone out or takes their session asks in red.
-const DANGER: ReadonlySet<UserAction> = new Set(["turnOff", "impersonate", "revokesessions"]);
-
-const nameOf = (u: SuperadminUserRow) => u.full_name || u.username;
-
 export default function SuperadminUsers() {
   const t = useT();
   const qc = useQueryClient();
   const toast = useToast();
-  const navigate = useNavigate();
   // The search and page live in the URL (shareable, back/forward
   // restore them); the box applies as you type (300ms debounce,
   // 2-char minimum).
@@ -93,14 +71,9 @@ export default function SuperadminUsers() {
   const q = filters.params.q.trim();
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // A temporary password belongs to the list it was made on: a new
-  // search or page hides it (it was shown once, by design).
-  const view = `${q}|${filters.page}|${filters.perPage}`;
-  const [tempPw, setTempPw] = useState<{
-    name: string; password: string; view: string;
-  } | null>(null);
+  const [tempPw, setTempPw] = useState<{ userId: number; password: string } | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
-    userId: number; name: string; action: UserAction;
+    userId: number; username: string; action: UserAction;
   } | null>(null);
 
   const listQuery = { q: q.length >= 2 ? q : undefined };
@@ -110,18 +83,17 @@ export default function SuperadminUsers() {
     });
 
   function refresh() {
-    // The store pages list these logins too.
-    void qc.invalidateQueries({ queryKey: ["superadmin"] });
+    qc.invalidateQueries({ queryKey: ["superadmin", "users"] });
   }
 
   async function doAction() {
     if (!confirmAction) return;
-    const { userId, name, action } = confirmAction;
+    const { userId, action } = confirmAction;
     setBusyId(userId);
     setError(null);
     setTempPw(null);
     try {
-      if (action === "turnOff" || action === "turnOn") {
+      if (action === "toggle") {
         const res = await toggleUserActive(userId);
         toast({
           message: res.is_active ? t("saUsers.enabled") : t("saUsers.disabled"),
@@ -134,7 +106,7 @@ export default function SuperadminUsers() {
         refresh();
       } else if (action === "resetpw") {
         const res = await forcePasswordReset(userId);
-        setTempPw({ name, password: res.temp_password, view });
+        setTempPw({ userId, password: res.temp_password });
         toast({ message: t("saUsers.pwReset"), tone: "success" });
         refresh();
       } else if (action === "impersonate") {
@@ -158,10 +130,6 @@ export default function SuperadminUsers() {
     }
   }
 
-  const shownPw = tempPw && tempPw.view === view ? tempPw : null;
-  // A row opens the person's store page on its Users tab (UI-STANDARDS
-  // §7 "Opening a row"), for whoever may open store pages.
-  const canOpenStore = canAccess("/superadmin/stores/0/drill");
 
   return (
     <PageShell>
@@ -174,12 +142,12 @@ export default function SuperadminUsers() {
 
       {error && <Alert tone="error">{error}</Alert>}
 
-      {shownPw && (
+      {tempPw && (
         <Alert tone="success">
           <div className={styles.tempPwLabel}>
-            {t("saUsers.tempPw", { name: shownPw.name })}
+            {t("saUsers.tempPw")}
           </div>
-          <div className={styles.tempPw}>{shownPw.password}</div>
+          <div className={styles.tempPw}>{tempPw.password}</div>
         </Alert>
       )}
 
@@ -199,16 +167,10 @@ export default function SuperadminUsers() {
           columns={userColumns({
             busyId,
             onAction: (u, action) =>
-              setConfirmAction({ userId: u.id, name: nameOf(u), action }),
+              setConfirmAction({ userId: u.id, username: u.username, action }),
           })}
           rows={data?.rows}
           rowKey={(u) => u.id}
-          onRowClick={canOpenStore
-            ? (u) => {
-              if (u.store_id != null) navigate(`/superadmin/stores/${u.store_id}/drill?tab=users`);
-            }
-            : undefined}
-          rowLabel={(u) => t("common.openNamed", { name: nameOf(u) })}
           isLoading={isLoading} isError={isError} error={fetchError}
           onRetry={() => { void refetch(); }}
           emptyTitle={t("saUsers.empty")}
@@ -222,13 +184,20 @@ export default function SuperadminUsers() {
 
       <ConfirmDialog
         open={confirmAction != null}
-        title={confirmAction
-          ? t(CONFIRM_TITLES[confirmAction.action], { name: confirmAction.name }) : ""}
+        title={t(CONFIRM_TITLES[confirmAction?.action ?? "impersonate"])}
         message={confirmAction
-          ? t(CONFIRM_MESSAGES[confirmAction.action], { name: confirmAction.name })
+          ? t(CONFIRM_MESSAGES[confirmAction.action], { name: confirmAction.username })
           : ""}
-        confirmLabel={confirmAction ? t(CONFIRM_LABELS[confirmAction.action]) : ""}
-        confirmTone={confirmAction && DANGER.has(confirmAction.action) ? "danger" : "primary"}
+        confirmLabel={
+          confirmAction?.action === "impersonate" ? t("saUsers.signInAs")
+          : confirmAction?.action === "revokesessions" ? t("saUsers.titleRevoke")
+          : t("common.confirm")
+        }
+        confirmTone={
+          confirmAction?.action === "impersonate" ? "danger"
+          : confirmAction?.action === "revokesessions" ? "danger"
+          : "primary"
+        }
         busy={busyId != null}
         onConfirm={() => { void doAction(); }}
         onCancel={() => setConfirmAction(null)}
@@ -249,7 +218,7 @@ function userColumns({ busyId, onAction }: {
       key: "user", header: t("saUsers.colUser"),
       render: (u) => (
         <div>
-          <div className={styles.userName}>{nameOf(u)}</div>
+          <div className={styles.userName}>{u.full_name || u.username}</div>
           <div className={styles.userMeta}>
             {u.username}
             {u.email ? ` · ${u.email}` : ""}
@@ -260,20 +229,9 @@ function userColumns({ busyId, onAction }: {
     { key: "role", header: t("saUsers.role"), render: (u) => <RolePill role={u.role} /> },
     {
       key: "store", header: t("saUsers.colStore"),
-      render: (u) => (
-        <div>
-          {u.store_name
-            ? <span>{u.store_name}</span>
-            : <span className={styles.monoMuted}>—</span>}
-          {/* A login that works at more stores says so (one login,
-              more than one store: Auth INVARIANTS "Store members"). */}
-          {u.other_store_names.length > 0 && (
-            <div className={styles.userMeta}>
-              {t("saUsers.alsoAt", { names: u.other_store_names.join(", ") })}
-            </div>
-          )}
-        </div>
-      ),
+      render: (u) => (u.store_name
+        ? <span>{u.store_name}</span>
+        : <span className={styles.monoMuted}>—</span>),
     },
     {
       key: "status", header: t("common.status"),
@@ -301,11 +259,10 @@ function userColumns({ busyId, onAction }: {
       key: "actions", header: "", label: "", align: "right",
       render: (u) => (u.role === "superadmin" ? null : (
         <RowActions
-          title={nameOf(u)}
           actions={[
             {
               label: u.is_active ? t("saUsers.disable") : t("saUsers.enable"),
-              onClick: () => onAction(u, u.is_active ? "turnOff" : "turnOn"),
+              onClick: () => onAction(u, "toggle"),
               disabled: busyId === u.id,
               perm: "sa_user_active.update",
             },
@@ -322,10 +279,7 @@ function userColumns({ busyId, onAction }: {
               perm: "sa_user_2fa.update",
             }] : []),
             {
-              // A turned-off login can't be signed in as (the server
-              // refuses it): turn it on first.
               label: t("saUsers.impersonate"),
-              hidden: !u.is_active,
               onClick: () => onAction(u, "impersonate"),
               disabled: busyId === u.id,
               perm: "sa_impersonate.update",

@@ -17,13 +17,11 @@ import { englishLeftovers } from "../test/i18n";
 
 const postTicketMessage = vi.fn();
 const reopenTicket = vi.fn();
-const markTicketRead = vi.fn();
 let messages: { id: number; author_kind: string; author_name: string; created_at: string; body: string }[];
 
 vi.mock("../api/support", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/support")>()),
-  useTicketMessages: () => ({ data: { messages }, isLoading: false, isSuccess: true, dataUpdatedAt: 1 }),
-  markTicketRead: (...a: unknown[]) => markTicketRead(...a),
+  useTicketMessages: () => ({ data: { messages }, isLoading: false, isSuccess: true }),
   postTicketMessage: (...a: unknown[]) => postTicketMessage(...a),
   reopenTicket: (...a: unknown[]) => reopenTicket(...a),
 }));
@@ -33,11 +31,11 @@ const TICKET = {
   submitted_by: "Maria", created_at: "2026-10-08T12:00:00", status: "open",
 } as unknown as TicketRow;
 
-function renderThread(ticket: TicketRow = TICKET, readOnly = false) {
+function renderThread(ticket: TicketRow = TICKET) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <TicketThread ticket={ticket} viewerKind="user" readOnly={readOnly} />
+      <TicketThread ticket={ticket} viewerKind="user" />
     </QueryClientProvider>,
   );
 }
@@ -45,7 +43,6 @@ function renderThread(ticket: TicketRow = TICKET, readOnly = false) {
 beforeEach(() => {
   postTicketMessage.mockReset().mockResolvedValue({});
   reopenTicket.mockReset().mockResolvedValue({});
-  markTicketRead.mockReset().mockResolvedValue(undefined);
   messages = [
     { id: 1, author_kind: "staff", author_name: "", created_at: "2026-10-08T13:00:00", body: "Which printer?" },
   ];
@@ -79,18 +76,6 @@ describe("<TicketThread>", () => {
     expect(screen.queryByPlaceholderText("Write a reply…")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Reopen ticket" }));
     await waitFor(() => expect(reopenTicket).toHaveBeenCalledWith(9));
-  });
-
-  it("marks the thread read once it is shown (a POST, never the GET)", async () => {
-    renderThread();
-    await waitFor(() => expect(markTicketRead).toHaveBeenCalledWith(9));
-  });
-
-  it("leaves the unread count alone for a view-only reader", async () => {
-    renderThread(TICKET, true);
-    expect(screen.getByText("It jams on every receipt.")).toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(markTicketRead).not.toHaveBeenCalled();
   });
 
   it("reads in Spanish, open and closed", () => {

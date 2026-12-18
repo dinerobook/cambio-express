@@ -15,31 +15,8 @@
 import { impersonateUser, stopImpersonationRequest } from "../api/superadmin";
 import { clearAccessToken, refreshToken, setAccessToken } from "./auth";
 
-/** Where the superadmin lands after stepping back out when the page
- *  "Sign in as" was started from is not known (another tab, a
- *  cleared browser). */
+/** Where the superadmin lands after stepping back out. */
 export const IMPERSONATION_RETURN_PATH = "/app/superadmin/users";
-
-// The page "Sign in as" was started from (the store's page or Users),
-// so "Back to my login" returns there (audit 2026-12-17 UX). Kept for
-// this tab only; only a platform page is ever taken back to.
-const RETURN_KEY = "db.impersonation_return";
-
-function rememberReturnPath(): void {
-  const here = window.location.pathname + (window.location.search || "");
-  if (!here.startsWith("/app/superadmin/")) return;
-  try { window.sessionStorage.setItem(RETURN_KEY, here); } catch { /* storage off: Users it is */ }
-}
-
-function takeReturnPath(): string {
-  let saved: string | null = null;
-  try {
-    saved = window.sessionStorage.getItem(RETURN_KEY);
-    window.sessionStorage.removeItem(RETURN_KEY);
-  } catch { /* storage off */ }
-  return saved && saved.startsWith("/app/superadmin/") && !saved.startsWith("//")
-    ? saved : IMPERSONATION_RETURN_PATH;
-}
 
 /** Sign in as the person: one kind of session, never view-only
  *  (owner, 2026-12-02). */
@@ -49,7 +26,6 @@ export async function startImpersonation(userId: number): Promise<void> {
   // claims (role, store, permissions) so the chrome renders the
   // customer's nav on first paint.
   setAccessToken(res.token);
-  rememberReturnPath();
   window.location.assign("/app/dashboard");
 }
 
@@ -69,6 +45,5 @@ export async function stopImpersonation(): Promise<void> {
   }
   clearAccessToken();
   const restored = await refreshToken();
-  const back = takeReturnPath();
-  window.location.assign(restored ? back : "/app/login");
+  window.location.assign(restored ? IMPERSONATION_RETURN_PATH : "/app/login");
 }

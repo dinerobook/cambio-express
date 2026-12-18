@@ -82,14 +82,6 @@ cancel, admin_subscription, password-reset routes).
 cascades through every per-store table (`_STORE_OWNED_MODELS` in
 `api/Modules/Billing/Services/retention.py`) before deleting the
 `Store` row. Add new per-store models to that list.
-The superadmin's "Keep this store's data" (Billing → Overview,
-`clear-retention`) takes only `data_retention_until` off:
-`canceled_at` stays, so the store is still a cancellation and a
-redelivered `subscription.deleted` does not restart the clock (it
-stamps only when both are empty). `restart-retention` gives a kept
-store a fresh `DEFAULT_RETENTION_DAYS` window from today. A trial
-that lapses keeps `plan = "trial"` and gets no clock (listed as
-"Trial ended"; owner question open, 2026-12-17).
 
 **5. Customer upsert (linked stores)** —
 `find_or_upsert_customer()` is the only path that creates or updates

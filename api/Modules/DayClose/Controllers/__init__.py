@@ -132,9 +132,7 @@ def _extras(body: Any) -> dict[str, Any]:
     return {key: getattr(body, key) for key in EXTRA_FIELDS}
 
 
-def type_row(
-    t: Any, department_count: int = 0, active_department_count: int = 0,
-) -> DepartmentTypeRow:
+def type_row(t: Any, department_count: int = 0) -> DepartmentTypeRow:
     return DepartmentTypeRow(
         id=int(t.id), key=str(t.key), name=str(t.name or ""),
         group_key=t.group_key, revenue_mode=t.revenue_mode,
@@ -147,7 +145,6 @@ def type_row(
         book_line=str(t.book_line) if t.book_line else None,
         sort_order=int(t.sort_order or 0),
         department_count=int(department_count),
-        active_department_count=int(active_department_count),
     )
 
 

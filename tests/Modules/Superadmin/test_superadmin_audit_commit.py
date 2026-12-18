@@ -194,35 +194,6 @@ class TestPlatformMutationsAudit:
         rows = _audit_rows("maintenance_mode_toggle", "platform")
         assert len(rows) == 1
 
-    def test_maintenance_switch_and_audit_commit_together(
-        self, client, sa_headers, monkeypatch,
-    ):
-        """The settings used to commit before the audit row was even
-        added: an audit failure left maintenance on with no trace of
-        who turned it on (audit M3). Now nothing lands without it."""
-        from api.Modules.Superadmin.Models import get_setting
-
-        def boom(*_a, **_k):
-            raise RuntimeError("audit store down")
-
-        monkeypatch.setattr(
-            "api.Modules.Superadmin.Controllers._audit_store", boom,
-        )
-        with pytest.raises(RuntimeError):
-            client.post(
-                "/api/v2/superadmin/maintenance",
-                headers=sa_headers,
-                json={"enabled": True, "message": "Half saved?"},
-            )
-        with db_session():
-            assert get_setting(db.session, "maintenance_mode", "false") == "false"
-            assert get_setting(db.session, "maintenance_message", "") != "Half saved?"
-
-    def test_public_maintenance_status_is_rate_limited(self):
-        """A public route carries a rate limit (invariant 20)."""
-        from api.Core.RateLimit import limiter
-        assert "api.main.maintenance_status" in limiter._route_limits
-
     def test_store_role_mutations_persist_audit(
         self, client, sa_headers, test_store_id,
     ):

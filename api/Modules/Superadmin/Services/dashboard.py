@@ -20,7 +20,6 @@ def superadmin_dashboard_counts(db: Session) -> dict[str, int]:
     ``active_count`` is stores not disabled (``is_active``), whatever
     their plan; ``trial_count`` / ``paid_count`` / ``inactive_count``
     count by plan, a paid store being Basic or Pro on either cycle."""
-    from api.Modules.Superadmin.Repositories.stores import store_turned_on
     from api.Modules.Tenancy.Models import Store
 
     by_plan: dict[Any, int] = {
@@ -30,9 +29,7 @@ def superadmin_dashboard_counts(db: Session) -> dict[str, int]:
     }
     return {
         "total_stores": db.query(Store).count(),
-        # An empty switch counts as on, the way the Stores list and
-        # sign-in read it (audit 2026-12-17 B5 / S12).
-        "active_count": db.query(Store).filter(store_turned_on()).count(),
+        "active_count": db.query(Store).filter_by(is_active=True).count(),
         "trial_count": by_plan.get("trial", 0),
         "paid_count": by_plan.get("basic", 0) + by_plan.get("pro", 0),
         "inactive_count": by_plan.get("inactive", 0),

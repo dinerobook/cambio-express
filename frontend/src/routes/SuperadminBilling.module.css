@@ -1,65 +1,31 @@
 .grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr 1fr;
   gap: 1.25rem;
 }
 
 @media (max-width: 768px) {
-  .grid { grid-template-columns: minmax(0, 1fr); }
+  .grid { grid-template-columns: 1fr; }
 }
 
-/* What a list means, in one line over its rows. */
-.hint {
-  margin: 0 0 0.5rem;
-  font-size: 0.85rem;
-  color: var(--db-text-muted);
-}
-
-/* A store's row: the name's link is stretched over the whole row
-   (::after), so a click anywhere opens the store; the buttons sit
-   above it and keep their own click. */
 .storeRow {
-  position: relative;
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  padding: 0.65rem 0.5rem;
-  margin: 0 -0.5rem;
+  padding: 0.55rem 0;
   border-bottom: 1px solid var(--db-border);
-  border-radius: 0.5rem;
-  gap: 0.5rem 1rem;
-  transition: background 150ms ease;
+  gap: 1rem;
 }
 
 .storeRow:last-child { border-bottom: none; }
 
-.storeRow:hover { background: var(--db-fill-subtle); }
-
-.storeText { min-width: 0; }
-
-.storeLink {
+.storeName {
   font-weight: 600;
-  font-size: 0.95rem;
-  color: var(--db-text);
-  text-decoration: none;
-}
-
-.storeLink::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-
-.storeLink:focus-visible { outline: none; }
-
-.storeLink:focus-visible::after {
-  outline: 2px solid var(--db-accent);
-  border-radius: 0.5rem;
+  font-size: 0.9rem;
 }
 
 .storeMeta {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--db-text-muted);
 }
 
@@ -68,11 +34,13 @@
   font-size: 0.85rem;
 }
 
+.monoMuted {
+  composes: mono;
+  color: var(--db-text-muted);
+}
+
 .badge {
-  position: relative;
-  z-index: 1;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   justify-content: flex-end;
@@ -103,30 +71,4 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-}
-
-.dryRunStore {
-  border-bottom: 1px solid var(--db-border);
-  padding-bottom: 0.5rem;
-}
-
-.dryRunStore:last-child { border-bottom: none; }
-
-.dryRunStore .storeRow { border-bottom: none; }
-
-/* The records a deletion takes, one table per line. */
-.tableCounts {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  font-size: 0.85rem;
-}
-
-.tableCounts li {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
 }

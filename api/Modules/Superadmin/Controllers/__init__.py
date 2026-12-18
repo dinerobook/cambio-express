@@ -50,7 +50,6 @@ from api.Modules.Superadmin.Requests.responses import (
     SuperadminClearRetentionResponse,
     SuperadminDashboardResponse,
     SuperadminImpersonateResponse,
-    SuperadminRestartRetentionResponse,
     SuperadminRetentionDryRunResponse,
     SuperadminRevokeSessionsResponse,
     SuperadminStoreAdminRoleResponse,
@@ -99,7 +98,6 @@ from typing import Any
 from api.Core.Clock import utc_now
 from api.Core.Responses import MaintenanceState, OkResponse
 from api.Modules.DayClose.Requests import (
-    DepartmentTypeChangesResponse,
     DepartmentTypeGroupOrderRequest, DepartmentTypeGroupResponse,
     DepartmentTypeGroupWriteRequest, DepartmentTypeListResponse,
     DepartmentTypeResponse, DepartmentTypeWriteRequest,
@@ -143,18 +141,14 @@ def _require_superadmin(claims: dict[str, Any]) -> None:
 
 def _audit_store(db: Session, user: User, action: str,
                  *, target_id: str = "", details: str = "") -> None:
-    """Record a superadmin action with target_type='store' — or, for
-    an action whose target is a login, a department type or the
-    platform (``NON_STORE_TARGETS``), that type, so the audit log
-    never calls a login "store #4".
+    """Record a superadmin action with target_type='store'.
     Delegates to ``api.Core.Audit.audit_superadmin``. Per CLAUDE.md
     invariant #7: every superadmin mutation MUST call record_audit."""
     from api.Core.Audit import audit_superadmin
-    from api.Modules.Superadmin.Repositories import audit_target_type
     audit_superadmin(
         db, user,
         action=action,
-        target_type=audit_target_type(action, "store"),
+        target_type="store",
         target_id=target_id,
         details=details,
     )
@@ -191,14 +185,6 @@ def _normalize_slug(raw: str) -> str:
     return (raw or "").strip().lower().replace(" ", "-")
 
 
-def _store_on(store: Any) -> bool:
-    """One rule for a store's switch on every platform page (audit
-    2026-12-17 S12): only ``is_active = False`` is off; an empty value
-    counts as on, the way sign-in reads it (``store_access``)."""
-    from api.Modules.Auth.Services.store_access import store_is_active
-    return store_is_active(store)
-
-
 def _adapt_detail(s) -> SuperadminStoreDetailRow:
     return SuperadminStoreDetailRow(
         store_id=s.id,
@@ -210,7 +196,7 @@ def _adapt_detail(s) -> SuperadminStoreDetailRow:
         plan=s.plan or "trial",
         business_type=s.business_type or "msb_hybrid",
         billing_cycle=s.billing_cycle or "",
-        is_active=_store_on(s),
+        is_active=bool(s.is_active),
         federal_tax_rate=float(s.federal_tax_rate or 0.0),
         created_at=_iso(s.created_at),
         trial_ends_at=_iso(s.trial_ends_at),
@@ -270,12 +256,11 @@ def set_maintenance_route(
     sa = platform_user(db, claims)
     enabled = body.enabled
     message = body.message
-    # The switch, its message and the audit row commit together
-    # (invariant 7): a failed audit write leaves the switch as it was.
-    set_setting(
-        db, "maintenance_mode", "true" if enabled else "false", commit=False,
-    )
-    set_setting(db, "maintenance_message", str(message)[:500], commit=False)
+    set_setting(db, "maintenance_mode", "true" if enabled else "false")
+    set_setting(db, "maintenance_message", str(message)[:500])
+    # `set_setting` already committed the settings; the audit row is
+    # added afterward so it needs its own commit or `db.close()`
+    # rolls it back (invariant #7).
     _audit_and_commit(
         db, sa,
         "maintenance_mode_toggle",
@@ -330,19 +315,13 @@ def list_users_route(
             "role": u.role or "",
             "store_id": u.store_id,
             "store_name": store_name or "",
-            "other_store_names": [],
             "is_active": bool(u.is_active),
             "has_2fa": bool(u.totp_enrolled_at),
             "last_login_at": _iso(u.last_login_at),
             "created_at": _iso(u.created_at),
         }
 
-    from api.Modules.Superadmin.Repositories.users import other_store_names
-    payload = paginate(query, pagination, adapter=_row)
-    others = other_store_names(db, [int(r["id"]) for r in payload["rows"]])
-    for r in payload["rows"]:
-        r["other_store_names"] = others.get(int(r["id"]), [])
-    return payload
+    return paginate(query, pagination, adapter=_row)
 
 
 
@@ -519,11 +498,7 @@ def stop_impersonation_route(
     from api.Modules.Tenancy.Models import User
     sa = db.get(User, int(by))
     target = db.get(User, int(claims["sub"]))
-    # The superadmin or a platform staff login (``sa_impersonate``)
-    # started it; either one's end is audited and the cookie dropped
-    # (audit 2026-12-17 S6: a staff session used to get a 400 here,
-    # with no audit row and the customer's cookie left in place).
-    if sa is None or sa.role not in ("superadmin", "staff"):
+    if sa is None or sa.role != "superadmin":
         raise HTTPException(status_code=400, detail="Impersonation is no longer valid.")
     _audit_and_commit(
         db, sa, "impersonation_ended",
@@ -645,14 +620,10 @@ def billing_overview_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """Billing health: trials expiring, in grace and ended, the stores
-    whose data will be deleted and the ones whose data is kept,
+    """Billing health: trials expiring, grace, retention queue,
     recent cancellations, webhook events."""
     _gate(db, claims, "sa_billing", "read")
     from datetime import timedelta
-    from api.Modules.Billing.Services import (
-        DEFAULT_RETENTION_DAYS, data_retention_days_left,
-    )
     from api.Modules.Billing.Services.trial import get_trial_status
     from api.Modules.Superadmin.Repositories import list_all_stores
     from api.Modules.Webhooks.Models import WebhookEvent
@@ -662,47 +633,30 @@ def billing_overview_route(
 
     expiring_soon: list[dict[str, Any]] = []
     in_grace: list[dict[str, Any]] = []
-    trial_ended: list[dict[str, Any]] = []
     retention_queue: list[dict[str, Any]] = []
-    data_kept: list[dict[str, Any]] = []
     recent_cancels: list[dict[str, Any]] = []
 
     for s in stores:
         status = get_trial_status(s)
-        row: dict[str, Any] = {
+        row = {
             "store_id": s.id, "name": s.name or "", "slug": s.slug or "",
             "plan": s.plan or "", "email": s.email or "",
         }
         if status == "expiring_soon":
-            expiring_soon.append({**row, "trial_ends_at": _iso(s.trial_ends_at)})
+            row["trial_ends_at"] = _iso(s.trial_ends_at)
+            expiring_soon.append(row)
         elif status == "grace":
-            in_grace.append({**row, "grace_ends_at": _iso(s.grace_ends_at)})
-        elif status == "expired" and s.plan == "trial":
-            # The trial and its grace both ran out, but nothing moves
-            # the store to "inactive": it is locked out, and no
-            # deletion clock runs (whether one should is the owner's
-            # call), so it is listed on its own.
-            trial_ended.append({
-                **row, "trial_ends_at": _iso(s.trial_ends_at),
-                "grace_ends_at": _iso(s.grace_ends_at),
-            })
-        if s.plan == "inactive":
-            if s.data_retention_until is None:
-                data_kept.append({**row, "canceled_at": _iso(s.canceled_at)})
-            elif s.data_retention_until > now:
-                retention_queue.append({
-                    **row,
-                    "data_retention_until": _iso(s.data_retention_until),
-                    "days_left": data_retention_days_left(s),
-                })
+            row["grace_ends_at"] = _iso(s.grace_ends_at)
+            in_grace.append(row)
+        if (s.plan == "inactive" and s.data_retention_until
+                and s.data_retention_until > now):
+            days_left = (s.data_retention_until - now).days
+            row2 = {**row, "data_retention_until": _iso(s.data_retention_until),
+                    "days_left": days_left}
+            retention_queue.append(row2)
         if s.canceled_at and s.canceled_at >= now - timedelta(days=30):
-            recent_cancels.append({
-                **row, "canceled_at": _iso(s.canceled_at),
-                # When its data goes; None while it is kept.
-                "data_retention_until": (
-                    _iso(s.data_retention_until) if s.data_retention_until else None
-                ),
-            })
+            row3 = {**row, "canceled_at": _iso(s.canceled_at)}
+            recent_cancels.append(row3)
 
     # Stripe webhook health (7d)
     webhook_stats: dict[str, int] = {}
@@ -717,23 +671,14 @@ def billing_overview_route(
         for st, cnt in rows:
             webhook_stats[st] = cnt
     except Exception:
-        # The rest of the page still answers; the failure is logged so
-        # an empty webhook card is never mistaken for "no events".
-        import logging
-        logging.getLogger(__name__).exception(
-            "billing overview: webhook counts failed",
-        )
-        db.rollback()
+        pass
 
     return {
         "expiring_soon": expiring_soon,
         "in_grace": in_grace,
-        "trial_ended": trial_ended,
         "retention_queue": retention_queue,
-        "data_kept": data_kept,
         "recent_cancels": recent_cancels,
         "webhook_stats": webhook_stats,
-        "retention_days": DEFAULT_RETENTION_DAYS,
     }
 
 
@@ -782,7 +727,7 @@ def store_drill_route(
             "email": store.email or "", "phone": store.phone or "",
             "address": format_address(*astuple(address_of(store))),
             "plan": store.plan or "", "billing_cycle": store.billing_cycle or "",
-            "is_active": _store_on(store),
+            "is_active": store.is_active is not False,
             "trial_status": get_trial_status(store),
             "created_at": _iso(store.created_at),
             "trial_ends_at": _iso(store.trial_ends_at),
@@ -995,14 +940,6 @@ def list_stores_route(
     )),
     sort: str = Query("", description="name, plan, status or created; empty = newest first."),
     dir: str = Query("desc", pattern=SORT_DIR_PATTERN),
-    plan: str = Query("", pattern=r"^(|trial|paid|inactive)$", description=(
-        "trial, paid (Basic or Pro) or inactive (cancelled); empty = any. "
-        "The dashboard's tiles open the list with it."
-    )),
-    status: str = Query("", pattern=r"^(|on|off)$", description=(
-        "on = the store is turned on (an empty switch counts as on), "
-        "off = turned off; empty = any."
-    )),
     page: int | None = Query(
         None, ge=1,
         description="1-based page. Omit for every store (pickers use this).",
@@ -1013,9 +950,7 @@ def list_stores_route(
 ) -> SuperadminStoreListResponse:
     _gate(db, claims, "sa_stores", "read")
     from api.Modules.Superadmin.Repositories import stores_query
-    query = stores_query(
-        db, q=q, sort=sort, direction=dir, plan=plan, status=status,
-    )
+    query = stores_query(db, q=q, sort=sort, direction=dir)
     if page is None:
         rows = [_store_row(s) for s in query.all()]
         return SuperadminStoreListResponse(rows=rows, total=len(rows))
@@ -1037,7 +972,7 @@ def _store_row(s: Any) -> SuperadminStoreRow:
         phone=s.phone or "",
         plan=s.plan or "trial",
         billing_cycle=s.billing_cycle or "",
-        is_active=_store_on(s),
+        is_active=bool(s.is_active),
         created_at=_iso(s.created_at),
         trial_ends_at=_iso(s.trial_ends_at),
         grace_ends_at=_iso(s.grace_ends_at),
@@ -1300,11 +1235,6 @@ def store_invite_create_route(
     )
     actor = _gate(db, claims, "sa_users", "update")
     store = _invite_store(db, store_id)
-    if body.role == "admin":
-        # Making someone the store's Admin hands out every box of its
-        # modules: the same right as the store page's role picker
-        # (audit 2026-12-17 S2), not Users Edit alone.
-        _gate(db, claims, "sa_store_permissions", "update")
     if body.role == "employee":
         if body.store_role_id is None:
             raise HTTPException(
@@ -1405,27 +1335,6 @@ def update_store_route(
     if s is None:
         raise HTTPException(status_code=404, detail="Store not found")
 
-    # A plan change is the plan right's, not the store-details right's
-    # (audit 2026-12-17 S1), and never a way around billing: a store
-    # paying through Stripe follows its subscription, and a comped
-    # store comes off its comp through End comp. Checked before any
-    # field is touched, so a refusal changes nothing.
-    old_plan = s.plan or ""
-    plan_moves = body.plan is not None and body.plan != old_plan
-    if plan_moves:
-        _gate(db, claims, "sa_store_plan", "update")
-        if is_comped(s):
-            raise HTTPException(status_code=409, detail=(
-                "This store is on a free (comped) plan. Use End comp on "
-                "its Billing tab to change its plan."
-            ))
-        if s.stripe_subscription_id:
-            raise HTTPException(status_code=409, detail=(
-                "This store pays through Stripe, so its plan follows its "
-                "subscription. Use Comp on its Billing tab to give it a "
-                "plan for free."
-            ))
-
     changed: list[str] = []
     if body.slug is not None:
         new_slug = _normalize_slug(body.slug)
@@ -1469,7 +1378,7 @@ def update_store_route(
         raise HTTPException(
             status_code=422, detail={"field": e.field, "message": e.message},
         )
-    if plan_moves and body.plan is not None:
+    if body.plan is not None:
         # Off "inactive" clears the retention timer; onto "trial"
         # with no running window opens one — see
         # ``Superadmin.Services.trials.apply_plan_change``.
@@ -1488,13 +1397,10 @@ def update_store_route(
         changed.append("federal_tax_rate")
 
     if changed:
-        details = ",".join(changed)
-        if "plan" in changed:
-            details += f"; plan {old_plan or '(none)'} → {s.plan}"
         _audit_store(
             db, user, "update_store",
             target_id=str(s.id),
-            details=details,
+            details=",".join(changed),
         )
     db.commit()
     if "business_type" in changed:
@@ -1556,14 +1462,6 @@ def extend_trial_route(
     )
 
 
-def _set_store_active(store: Any, on: bool) -> None:
-    """Turn a store on or off: the one write the single toggle and
-    the bulk action share. What a disabled store refuses is
-    ``Auth/Services/store_access.py``'s business; this only stores
-    the switch."""
-    store.is_active = bool(on)
-
-
 @router.post(
     "/stores/{store_id}/toggle-active", response_model=None,
     responses={200: {"model": SuperadminToggleActiveResponse}},
@@ -1582,10 +1480,9 @@ def toggle_store_active_route(
         raise HTTPException(status_code=404, detail="Store not found")
     # Disabling ends the store's sessions and refuses its staff's
     # logins (Auth INVARIANTS "Disabled stores"); NULL counts as
-    # active, so the first toggle of a NULL row disables it. The bulk
-    # action turns stores on / off through the same helper.
+    # active, so the first toggle of a NULL row disables it.
     from api.Modules.Auth.Services.store_access import store_is_active
-    _set_store_active(s, not store_is_active(s))
+    s.is_active = not store_is_active(s)
     act ="enable_store" if s.is_active else "disable_store"
     _audit_and_commit(db, sa, act, target_id=str(s.id),
                       details=f"{s.name} ({s.slug})")
@@ -1624,12 +1521,9 @@ def clear_retention_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """"Keep this store's data": take the deletion date off so the
-    purge leaves the store alone — does NOT reactivate the Stripe
-    subscription (that goes through Checkout). The cancellation
-    date stays, so the store is still listed as cancelled, and the
-    overview lists it under "Data kept" with a way to start the
-    clock again (``restart-retention``). Use when:
+    """Cancel a store's retention timer so the purge cron will
+    leave it alone — does NOT reactivate the Stripe subscription
+    (that goes through Checkout). Use when:
       * a stuck `customer.subscription.deleted` retry stamped a
         fresh window on a near-expired store
       * the operator asks for an extension while they decide
@@ -1637,65 +1531,25 @@ def clear_retention_route(
       * forensic / support-investigation hold
     """
     _gate(db, claims, "sa_store_retention", "update")
-    from api.Modules.Billing.Services import pause_retention_clock
+    from api.Modules.Billing.Services import clear_cancellation_state
     from api.Modules.Tenancy.Models import Store
     s = db.get(Store, store_id)
     if s is None:
         raise HTTPException(status_code=404, detail="Store not found")
-    if s.data_retention_until is None:
+    if s.data_retention_until is None and s.canceled_at is None:
         return {"ok": True, "already_clear": True}
     sa = platform_user(db, claims)
-    prior = s.data_retention_until.isoformat()
-    pause_retention_clock(s)
+    prior = (
+        s.data_retention_until.isoformat()
+        if s.data_retention_until else "(none)"
+    )
+    clear_cancellation_state(s)
     _audit_and_commit(
         db, sa, "clear_retention",
         target_id=str(s.id),
         details=f"prior retention_until={prior}",
     )
     return {"ok": True}
-
-
-@router.post(
-    "/stores/{store_id}/restart-retention",
-    response_model=SuperadminRestartRetentionResponse,
-)
-def restart_retention_route(
-    store_id: int = Path(..., ge=1),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> SuperadminRestartRetentionResponse:
-    """Undo "Keep this store's data": a store with no plan and no
-    deletion date gets one again, ``DEFAULT_RETENTION_DAYS`` from now
-    (when the clock was stopped is not stored, so the time that was
-    left cannot be given back). 409 for a store that still has a
-    plan or already has a date."""
-    _gate(db, claims, "sa_store_retention", "update")
-    from api.Modules.Billing.Services import (
-        DEFAULT_RETENTION_DAYS, restart_retention_clock,
-    )
-    from api.Modules.Tenancy.Models import Store
-    s = db.get(Store, store_id)
-    if s is None:
-        raise HTTPException(status_code=404, detail="Store not found")
-    if s.plan != "inactive" or s.data_retention_until is not None:
-        raise HTTPException(
-            status_code=409,
-            detail="Only a cancelled store whose data is being kept can get a deletion date.",
-        )
-    sa = platform_user(db, claims)
-    restart_retention_clock(s)
-    _audit_and_commit(
-        db, sa, "restart_retention",
-        target_id=str(s.id),
-        details=(
-            f"{s.name} ({s.slug}): data deleted on "
-            f"{_iso(s.data_retention_until)[:10]} "
-            f"(+{DEFAULT_RETENTION_DAYS} days)"
-        ),
-    )
-    return SuperadminRestartRetentionResponse(
-        ok=True, data_retention_until=_iso(s.data_retention_until),
-    )
 
 
 @router.post(
@@ -1708,57 +1562,41 @@ def bulk_action_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
     """Bulk action on multiple stores. Actions: extend_trial,
-    enable, disable. Each needs the bulk right AND the right its
-    single-store route needs (``sa_store_trial`` / ``sa_store_active``),
-    and runs the same code that route does: ``extend_store_trial``
-    and ``_set_store_active``.
-
-    A store the action does not change (a paid store for a trial, a
-    store already on / off) is reported with ``skipped`` and left
-    out of ``count``, which is the stores actually changed. Every
-    changed store gets its own audit row (``bulk_<action>``, target
-    the store), so the log names each one."""
+    enable, disable. ``extend_trial`` uses the same arithmetic as
+    the single-store route; a paid store in the list is skipped
+    and reported rather than failing the batch."""
     _gate(db, claims, "sa_store_bulk", "update")
-    action = body.action
-    _gate(
-        db, claims,
-        "sa_store_trial" if action == "extend_trial" else "sa_store_active",
-        "update",
-    )
     sa = platform_user(db, claims)
+    store_ids = body.store_ids
+    action = body.action
 
-    from api.Modules.Auth.Services.store_access import store_is_active
     from api.Modules.Superadmin.Repositories import list_stores_by_ids
-    stores = list_stores_by_ids(db, body.store_ids)
+    stores = list_stores_by_ids(db, store_ids)
     if not stores:
         raise HTTPException(status_code=404, detail="No stores found")
 
-    results: list[dict[str, Any]] = []
-    for s in sorted(stores, key=lambda st: int(st.id)):
-        base = {"store_id": s.id, "name": s.name}
+    results = []
+    for s in stores:
         if action == "extend_trial":
             try:
                 extend_store_trial(s, days=body.days)
             except TrialWindowError as exc:
-                results.append({**base, "skipped": str(exc)})
+                results.append({"store_id": s.id, "name": s.name,
+                                "skipped": str(exc)})
                 continue
-            results.append({**base, "trial_ends_at": s.trial_ends_at.isoformat()})
-            details = f"{s.name} ({s.slug}) +{body.days} days → {s.trial_ends_at.isoformat()[:10]}"
-        else:
-            on = action == "enable"
-            if store_is_active(s) == on:
-                results.append({**base, "skipped": (
-                    "Already turned on." if on else "Already turned off."
-                )})
-                continue
-            _set_store_active(s, on)
-            results.append({**base, "is_active": on})
-            details = f"{s.name} ({s.slug})"
-        _audit_store(db, sa, f"bulk_{action}", target_id=str(s.id), details=details)
+            results.append({"store_id": s.id, "name": s.name,
+                           "trial_ends_at": s.trial_ends_at.isoformat()})
+        elif action == "enable":
+            s.is_active = True
+            results.append({"store_id": s.id, "name": s.name, "is_active": True})
+        elif action == "disable":
+            s.is_active = False
+            results.append({"store_id": s.id, "name": s.name, "is_active": False})
 
-    db.commit()
-    changed = sum(1 for r in results if not r.get("skipped"))
-    return {"ok": True, "count": changed, "results": results}
+    _audit_and_commit(db, sa, f"bulk_{action}",
+                      target_id=",".join(str(s.id) for s in stores),
+                      details=f"{len(stores)} stores")
+    return {"ok": True, "count": len(stores), "results": results}
 
 
 # ── Store account credit (Stripe balance) ──────────────────
@@ -1943,13 +1781,9 @@ def email_store_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> dict[str, Any]:
-    """Send an email to a store's admin(s). The sending goes through
-    the job queue (invariant 16, audit 2026-12-17 S7): ``sent_to`` is
-    who the mail server took when the queue is off, and who it was
-    queued for when it is on."""
+    """Send an email to a store's admin(s)."""
     _gate(db, claims, "sa_store_email", "update")
-    from api.Core.Jobs import enqueue
-    from api.Modules.Superadmin.Services.store_email import send_store_admin_email
+    from api.Modules.Notifications.Services.smtp import send_email
     from api.Modules.Tenancy.Models import Store
     sa = platform_user(db, claims)
     store = db.get(Store, store_id)
@@ -1964,73 +1798,47 @@ def email_store_route(
     recipients = [u for u in admins if u.email]
     if not recipients:
         raise HTTPException(status_code=422, detail="No admin with an email address found for this store")
-    addresses = [str(u.email) for u in recipients]
-    # The audit row lands first: the message is on its way whatever
-    # one mail server answers.
+    sent_to = []
+    for u in recipients:
+        ok = send_email(db, u.email, subject, message)
+        if ok:
+            sent_to.append(u.email)
     _audit_and_commit(db, sa, "email_store", target_id=str(store_id),
-                      details=f"Subject: {subject[:60]} → {len(addresses)} recipient(s)")
-    result = enqueue(send_store_admin_email, addresses, subject, message)
-    sent_to = addresses if result is None else list(result)
+                      details=f"Subject: {subject[:60]} → {len(sent_to)} recipient(s)")
     return {"ok": True, "sent_to": sent_to, "total": len(sent_to)}
 
 
 @router.get("/audit-log", response_model=SuperadminAuditListResponse)
 def list_audit_route(
     pagination: PaginationParams = Depends(pagination_dep),
-    action: str = Query("", max_length=60, description="Optional substring filter on action"),
-    q: str = Query(
-        "", max_length=120,
-        description=(
-            "Search: the action (a space counts as '_'), who did it, the "
-            "details, and the target's type and id."
-        ),
-    ),
-    actions: str = Query(
-        "", max_length=4000,
-        description=(
-            "Comma-separated action slugs whose words (in the reader's "
-            "language) contain the search: their rows match `q` too."
-        ),
-    ),
+    action: str = Query("", description="Optional substring filter on action"),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> SuperadminAuditListResponse:
     """Paginated platform-wide audit log. Newest entries first.
-    `action` is a case-insensitive substring filter on the action;
-    `q` is the page's search box. Each row says what its target
-    really is (`target_type`, corrected for older rows) and names it
-    (`target_name`), with the store a login or ticket belongs to
-    (`target_store_id`) so the page can link to it."""
+    `action` is a case-insensitive substring filter so the
+    superadmin can drill into a specific event type (e.g. "trial",
+    "comp_plan", "feature_toggle"). The superadmin's only report
+    (Reports → Audit log)."""
     _gate(db, claims, "sa_audit_log", "read")
-    from api.Modules.Superadmin.Repositories import (
-        audit_target_names, audit_target_type, superadmin_audit_query,
-    )
-    query = superadmin_audit_query(
-        db, action=action, q=q,
-        actions=[a.strip() for a in actions.split(",")[:200] if a.strip()],
-    )
-    payload = paginate(query, pagination)
-    found = payload["rows"]
-    names = audit_target_names(db, found)
+    from api.Modules.Superadmin.Repositories import superadmin_audit_query
+    q = superadmin_audit_query(db, action=action)
 
     def _row(r: Any) -> SuperadminAuditRow:
-        kind = audit_target_type(r.action or "", r.target_type or "")
-        name, store_id = names.get((kind, str(r.target_id or "")), ("", None))
         return SuperadminAuditRow(
             id=r.id,
             admin_id=r.admin_id,
             admin_name=r.admin_name or "",
             action=r.action or "",
-            target_type=kind,
+            target_type=r.target_type or "",
             target_id=r.target_id or "",
-            target_name=name,
-            target_store_id=store_id,
             details=r.details or "",
             created_at=_iso(r.created_at),
         )
 
+    payload = paginate(q, pagination, adapter=_row)
     return SuperadminAuditListResponse(
-        rows=[_row(r) for r in found],
+        rows=payload["rows"],
         total=payload["total"],
         page=payload["page"],
         per_page=pagination.per_page,
@@ -2044,7 +1852,7 @@ def list_anomalies_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> SuperadminAnomalyListResponse:
     """Read-only feed of platform-wide anomalies (quiet stores,
-    big over/short variances), each store measured from its own day.
+    big over/short variances) computed against today's date.
 
     Backed by `compute_platform_anomalies()` — same Service the
     legacy /superadmin/controls overview already runs on every
@@ -2057,10 +1865,9 @@ def list_anomalies_route(
         SuperadminAnomalyRow(
             kind=a["kind"],
             severity=a["severity"],
-            # A password-reset spike may be a login with no store.
-            store_id=a["store"].id if a["store"] is not None else None,
-            store_name=(a["store"].name or "") if a["store"] is not None else "",
-            store_slug=(a["store"].slug or "") if a["store"] is not None else "",
+            store_id=a["store"].id,
+            store_name=a["store"].name or "",
+            store_slug=a["store"].slug or "",
             description=a["description"],
             href=a.get("href", ""),
         )
@@ -2105,11 +1912,11 @@ def list_discounts_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> DiscountCodeListResponse:
-    """List every promo code saved in this database (newest first).
-    Nothing in the app creates these rows any more (codes are made
-    in the Stripe Dashboard and work at checkout without a row
-    here), so the list is often empty; the page says so. Reads
-    only the database."""
+    """List every minted promo code (newest first). Read-only by
+    design — Stripe coupon mint + new-code generation stays on the
+    legacy site for now (those need careful Stripe error handling).
+    This endpoint only renders + toggles; it never makes Stripe
+    API calls."""
     _gate(db, claims, "sa_discounts", "read")
     from api.Modules.Superadmin.Repositories import list_discount_codes
     rows = list_discount_codes(db)
@@ -2128,35 +1935,16 @@ def toggle_discount_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> DiscountCodeResponse:
-    """Turn a discount code on or off. Checkout lets Stripe decide
-    which codes work (``allow_promotion_codes``), so a code saved
-    with a Stripe promotion code is switched in Stripe FIRST: 503
-    when Stripe is not configured here, 502 when Stripe refuses, and
-    nothing is changed either way. The code stays in the DB + Stripe
-    (historical invoices keep their references)."""
+    """Flip a discount's `is_active` flag without touching Stripe.
+    Inactive codes still exist in the DB + Stripe (so historical
+    invoices keep their references) but new Checkout sessions
+    that try to apply them are rejected by `is_redeemable`."""
     user = _gate(db, claims, "sa_discounts", "update")
-    from api.Modules.Billing.Services.checkout import StripeServiceError
-    from api.Modules.Billing.Services.config import StripeNotConfiguredError
     from api.Modules.Superadmin.Repositories import get_discount_code
-    from api.Modules.Superadmin.Services.discounts import set_discount_active
     d = get_discount_code(db, discount_id)
     if d is None:
         raise HTTPException(status_code=404, detail="Discount code not found")
-    try:
-        in_stripe = set_discount_active(d, body.is_active)
-    except StripeNotConfiguredError:
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "Billing isn't set up on this server, so the code can't be "
-                "changed in Stripe. Nothing was changed."
-            ),
-        )
-    except StripeServiceError:
-        raise HTTPException(
-            status_code=502,
-            detail="Stripe refused to change this code. Nothing was changed.",
-        )
+    d.is_active = body.is_active
     # CLAUDE.md invariant #7: every superadmin mutation records an
     # audit entry. ``_audit_store`` is hardcoded to target_type="store";
     # this toggles a DiscountCode, so call the underlying service
@@ -2168,10 +1956,7 @@ def toggle_discount_route(
         action="toggle_discount",
         target_type="discount",
         target_id=str(d.id),
-        details=(
-            f"code={d.code or ''}, is_active={body.is_active}"
-            + (" (Stripe updated)" if in_stripe else "")
-        ),
+        details=f"code={d.code or ''}, is_active={body.is_active}",
     )
     db.commit()
     return DiscountCodeResponse(discount=_adapt_discount(d))
@@ -2386,20 +2171,21 @@ def superadmin_delete_store_role_route(
 
 
 def _types_answer(db: Session) -> DepartmentTypeListResponse:
+    from sqlalchemy import func as _func
+
     from api.Modules.DayClose.Controllers import group_rows, type_row
+    from api.Modules.DayClose.Models import Department
     from api.Modules.DayClose.Services.department_types import (
-        book_lines, department_counts, list_types,
+        book_lines, list_types,
     )
-    # Deleted departments too: the count Delete is refused on; the
-    # list shows the ones stores still use.
-    counts = department_counts(db)
-    active = department_counts(db, active_only=True)
+    counts = dict(
+        db.query(Department.department_type, _func.count(Department.id))
+        .filter(Department.is_active == True)  # noqa: E712
+        .group_by(Department.department_type).all()
+    )
     types = list_types(db)
     return DepartmentTypeListResponse(
-        types=[
-            type_row(t, int(counts.get(t.key, 0)), int(active.get(t.key, 0)))
-            for t in types
-        ],
+        types=[type_row(t, int(counts.get(t.key, 0))) for t in types],
         groups=group_rows(db, types),
         book_lines=list(book_lines()),
     )
@@ -2447,35 +2233,6 @@ def superadmin_create_department_type_route(
     return DepartmentTypeResponse(type=type_row(typ))
 
 
-@router.get(
-    "/department-types/{type_id}/changes",
-    response_model=DepartmentTypeChangesResponse,
-)
-def superadmin_department_type_changes_route(
-    type_id: int = Path(..., ge=1),
-    allow_tax: bool | None = Query(None),
-    allow_negative_sales: bool | None = Query(None),
-    enable_margin: bool | None = Query(None),
-    db: Session = Depends(get_db),
-    claims: dict[str, Any] = Depends(get_principal),
-) -> DepartmentTypeChangesResponse:
-    """What saving these rules would change in the stores, read only:
-    the departments that would lose tax, "negative sales" or their
-    margin, and how many stores they are in. The edit popup asks
-    first, naming both, before the PUT."""
-    from api.Modules.DayClose.Models import DepartmentType
-    from api.Modules.DayClose.Services.department_types import rule_changes
-    _gate(db, claims, "sa_department_types", "update")
-    typ = db.get(DepartmentType, type_id)
-    if typ is None:
-        raise HTTPException(status_code=404, detail="Department type not found")
-    departments, stores = rule_changes(
-        db, typ, allow_tax=allow_tax,
-        allow_negative_sales=allow_negative_sales, enable_margin=enable_margin,
-    )
-    return DepartmentTypeChangesResponse(departments=departments, stores=stores)
-
-
 @router.put(
     "/department-types/{type_id}", response_model=DepartmentTypeResponse,
 )
@@ -2489,48 +2246,23 @@ def superadmin_update_department_type_route(
     store's departments of the type at once (a type that stops
     allowing tax takes tax off them)."""
     from api.Modules.DayClose.Controllers import type_row
-    from api.Modules.DayClose.Models import DepartmentType
     from api.Modules.DayClose.Services.department_types import (
-        DepartmentTypeError, departments_using, rule_changes, type_values,
-        update_type,
+        DepartmentTypeError, departments_using, update_type,
     )
     sa = _gate(db, claims, "sa_department_types", "update")
-    before = db.get(DepartmentType, type_id)
-    old = type_values(before) if before is not None else {}
-    reached = (0, 0)
-    if before is not None:
-        reached = rule_changes(
-            db, before, allow_tax=body.allow_tax,
-            allow_negative_sales=body.allow_negative_sales,
-            enable_margin=body.enable_margin,
-        )
     try:
         typ = update_type(db, type_id, **body.model_dump())
     except DepartmentTypeError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.message)
-    new = type_values(typ)
-    # Old and new values, so a change that reached every store's
-    # departments can be put back by hand.
     changed = ", ".join(
-        f"{k}: {old.get(k)!r} -> {v!r}" for k, v in new.items()
-        if old.get(k) != v
-    )
-    reach = (
-        f"; departments changed: {reached[0]} in {reached[1]} store(s)"
-        if reached[0] else ""
+        f"{k}={v}" for k, v in body.model_dump(exclude_none=True).items()
     )
     _audit_and_commit(
         db, sa, "update_department_type", target_id=str(typ.id),
-        details=f"{typ.name} ({typ.key}): {changed or 'no change'}{reach}",
-    )
-    from api.Modules.DayClose.Services.department_types import (
-        department_counts,
+        details=f"{typ.name} ({typ.key}): {changed or 'no change'}",
     )
     return DepartmentTypeResponse(
-        type=type_row(
-            typ, departments_using(db, typ.key),
-            department_counts(db, active_only=True).get(str(typ.key), 0),
-        ),
+        type=type_row(typ, departments_using(db, typ.key)),
     )
 
 

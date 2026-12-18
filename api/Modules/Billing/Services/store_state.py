@@ -54,17 +54,11 @@ def data_retention_days_left(store: Store | None) -> int | None:
     next run). Always non-negative — the chrome shows
     "Cancelled, data purges in N days" and N=0 is a valid display
     state for the day-of-purge.
-
-    Rounds UP, like ``trial_days_left``: with 30 hours left the
-    store has "2 days", not "1" — a countdown to a deletion must
-    never undersell the time that is left.
     """
     if not store or not store.data_retention_until:
         return None
-    seconds = (store.data_retention_until - utc_now()).total_seconds()
-    if seconds <= 0:
-        return 0
-    return int(-(-seconds // 86400))
+    delta = store.data_retention_until - utc_now()
+    return int(max(0, delta.days))
 
 
 # Gate reasons returned by ``store_gate_status``. Ordered by

@@ -32,15 +32,8 @@
   font-size: 0.85rem;
 }
 
-/* A trial whose date is gone: the warning tone, not muted. */
-.trialEnded {
-  color: var(--db-warning);
-  font-size: 0.85rem;
-}
-
 .bulkBar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   padding: 0.6rem 1rem;

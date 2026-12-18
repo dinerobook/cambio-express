@@ -41,12 +41,6 @@ class Announcement(Base):
     # the announcement is edited later or the sender is run manually.
     broadcast_requested  = Column(Boolean, default=False)
     broadcast_sent_at    = Column(DateTime, nullable=True)
-    # Written when a broadcast run finishes: the emails the mail server
-    # took, of the people it was for. NULL = not finished (or a run
-    # from before these columns). ``broadcast_sent_at`` is stamped only
-    # when at least one email went out.
-    broadcast_sent_count      = Column(Integer, nullable=True)
-    broadcast_recipient_count = Column(Integer, nullable=True)
 
 
 class AnnouncementStore(Base):

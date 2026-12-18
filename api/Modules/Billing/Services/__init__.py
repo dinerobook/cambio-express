@@ -14,8 +14,6 @@ from api.Modules.Billing.Services.cancellation import (
     apply_subscription_cancelled,
     clear_cancellation_state,
     find_store_by_subscription_id,
-    pause_retention_clock,
-    restart_retention_clock,
 )
 from api.Modules.Billing.Services.config import (
     stripe_is_configured,
@@ -109,8 +107,6 @@ __all__ = [
     "issue_store_credit",
     "lookup_referral_code",
     "new_referral_code",
-    "pause_retention_clock",
-    "restart_retention_clock",
     "PAID_PLAN_KEYS",
     "PLAN_CATALOG",
     "plan_key",

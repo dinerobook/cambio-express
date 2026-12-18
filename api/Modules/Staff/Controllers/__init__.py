@@ -35,12 +35,11 @@ from api.Modules.Staff.Requests import (
     StaffUpdateRequest,
 )
 from api.Modules.Staff.Services import (
-    StaffError, areas_payload, ceiling, create_role, create_staff,
-    delete_role, delete_staff, get_role, get_staff, has_platform,
-    is_superadmin, list_roles, list_staff, may_delete, may_edit_role,
-    may_manage, member_counts, platform_user, require_platform,
-    role_grants, role_members, staff_below, staff_going_with,
-    staff_grants, update_role, update_staff,
+    StaffError, areas_payload, create_role, create_staff, delete_role,
+    delete_staff, get_role, get_staff, has_platform, is_superadmin,
+    list_roles, list_staff, may_delete, member_counts, platform_user,
+    require_platform, role_grants, role_members, staff_grants, update_role,
+    update_staff,
 )
 from api.Modules.Staff.Services.areas import grant_strings
 from api.Modules.Tenancy.Models import User
@@ -69,7 +68,7 @@ def _names(db: Session, ids: set[int]) -> dict[int, str]:
 
 def _role_row(
     db: Session, actor: User, role: StaffRole, members: int,
-    names: dict[int, str], below: set[int] | None = None,
+    names: dict[int, str],
 ) -> dict[str, Any]:
     return {
         "id": int(role.id),
@@ -79,15 +78,8 @@ def _role_row(
         "created_by_name": names.get(int(role.created_by), "")
         if role.created_by is not None else "",
         "can_delete": members == 0 and may_delete(db, actor, role.created_by),
-        "can_edit": may_edit_role(db, actor, role, below),
         "is_mine": actor.staff_role_id == role.id,
     }
-
-
-def _below(db: Session, actor: User) -> set[int] | None:
-    """The staff below a staff actor, worked out once per answer; None
-    for the superadmin (who reaches everyone)."""
-    return None if is_superadmin(actor) else staff_below(db, int(actor.id))
 
 
 @router.get("/staff-areas", response_model=StaffAreasResponse)
@@ -118,11 +110,9 @@ def list_staff_roles_route(
     roles = list_roles(db)
     counts = member_counts(db)
     names = _names(db, {int(r.created_by) for r in roles if r.created_by is not None})
-    below = _below(db, actor)
     return {
         "roles": [
-            _role_row(db, actor, r, counts.get(int(r.id), 0), names, below)
-            for r in roles
+            _role_row(db, actor, r, counts.get(int(r.id), 0), names) for r in roles
         ],
     }
 
@@ -216,10 +206,8 @@ def delete_staff_role_route(
 
 def _staff_row(
     db: Session, actor: User, user: User, roles: dict[int, str],
-    names: dict[int, str], limit: set[tuple[str, str]] | None,
-    may_delete_any: bool,
+    names: dict[int, str],
 ) -> dict[str, Any]:
-    manage = may_manage(db, actor, user, limit)
     return {
         "id": int(user.id),
         "username": str(user.username),
@@ -234,13 +222,7 @@ def _staff_row(
         "created_by_name": names.get(int(user.created_by_id), "")
         if user.created_by_id is not None else "",
         "last_login_at": user.last_login_at,
-        "can_manage": manage,
-        "can_delete": may_delete_any and manage,
-        # Deleting a login deletes the staff below it too: the
-        # confirm names them.
-        "goes_with": [
-            u.full_name or u.username for u in staff_going_with(db, user)
-        ],
+        "can_delete": has_delete(db, actor),
     }
 
 
@@ -261,12 +243,7 @@ def list_staff_route(
     staff = list_staff(db, actor)
     names = _names(db, {int(u.created_by_id) for u in staff if u.created_by_id is not None})
     roles = _role_names(db)
-    limit = ceiling(db, actor)
-    may_delete_any = has_delete(db, actor)
-    return {"staff": [
-        _staff_row(db, actor, u, roles, names, limit, may_delete_any)
-        for u in staff
-    ]}
+    return {"staff": [_staff_row(db, actor, u, roles, names) for u in staff]}
 
 
 @router.post("/staff", status_code=201, response_model=StaffListResponse)
@@ -329,14 +306,10 @@ def delete_staff_route(
     if int(user_id) == int(actor.id):
         raise HTTPException(status_code=403, detail="You cannot delete your own login.")
     target = get_staff(db, actor, user_id)
-    names, roles_gone = delete_staff(db, actor, target)
-    details = ", ".join(names)
-    if roles_gone:
-        # A role only they had goes with them (L4): name it.
-        details += "; roles deleted: " + ", ".join(roles_gone)
+    names = delete_staff(db, actor, target)
     audit_superadmin(
         db, actor, action="staff_deleted", target_type="staff",
-        target_id=str(user_id), details=details,
+        target_id=str(user_id), details=", ".join(names),
     )
     db.commit()
     return list_staff_route(db, claims)

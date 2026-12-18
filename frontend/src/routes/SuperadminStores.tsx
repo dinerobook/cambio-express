@@ -10,11 +10,11 @@ import {
 import { billingCycleLabel, planLabel, planTone } from "../api/billing";
 import { canAccess, canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
-import { formatDate, parseTimestamp, todayIso } from "../lib/datetime";
+import { formatDate } from "../lib/datetime";
 import { useStoreSelection } from "../lib/useStoreSelection";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import {
-  Alert, Button, Checkbox, ConfirmDialog,
+  Alert, Button, Checkbox,
   Card, DataTable, Empty, Input, PageHeader, PageShell, Pill,
   Select, useToast, type DataColumn,
 } from "../components/ui";
@@ -26,34 +26,24 @@ import { t as translate, tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
 // Platform-wide stores list at /app/superadmin/stores — superadmin's
-// "what's going on across all customers?" view. Search, plan and
-// on / off filters, sort and paging run on the server and live in the
-// URL (the dashboard's tiles open it filtered); the bulk bar acts on
+// "what's going on across all customers?" view. Search, sort and
+// paging run on the server and live in the URL; the bulk bar acts on
 // the stores ticked on this page.
-
-type BulkAction = "extend_trial" | "enable" | "disable";
-
-// The bulk bar's three buttons (audit 2026-12-17: a direct button per
-// action, no dropdown + Apply). Each shows only to whoever holds the
-// right its single-store button needs.
-const TRIAL_DAYS = 14;
 
 export default function SuperadminStores() {
   const t = useT();
   // Ticking stores only feeds the bulk bar: without the bulk right
   // there is no tick column and no bar.
-  const canBulk = canDo("sa_store_bulk.update")
-    && (canDo("sa_store_trial.update") || canDo("sa_store_active.update"));
-  const filters = useUrlFilterState({ q: "", plan: "", status: "" }, {
+  const canBulk = canDo("sa_store_bulk.update");
+  const filters = useUrlFilterState({ q: "" }, {
     pageSizeKey: "superadmin-stores",
     defaultSort: { key: "created", direction: "desc" },
   });
-  const { q, plan, status } = filters.params;
+  const q = filters.params.q;
   const listQuery = {
     q: q.length >= 2 ? q : "",
     sort: filters.sort?.key,
     dir: filters.sort?.direction,
-    plan, status,
   };
   const { data, isLoading, isError, error, refetch } = useSuperadminStoresPage({
     ...listQuery, page: filters.page, perPage: filters.perPage,
@@ -62,9 +52,9 @@ export default function SuperadminStores() {
   const toast = useToast();
   const [adding, setAdding] = useState(false);
   const navigate = useNavigate();
-  const [bulkBusy, setBulkBusy] = useState<BulkAction | null>(null);
+  const [bulkAction, setBulkAction] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
-  const [askOff, setAskOff] = useState(false);
 
   // Selection is over the stores on screen: "Select all" means the
   // visible rows, and a bulk action never reaches a store the search
@@ -82,32 +72,21 @@ export default function SuperadminStores() {
     onToggleAll: selection.toggleAll,
   });
 
-  async function runBulk(action: BulkAction) {
-    if (selected.length === 0) return;
-    setBulkBusy(action);
+  async function runBulk() {
+    if (selected.length === 0 || !bulkAction) return;
+    setBulkBusy(true);
     setBulkError(null);
     try {
-      const res = action === "extend_trial"
-        ? await bulkStoreAction(selected, action, TRIAL_DAYS)
-        : await bulkStoreAction(selected, action);
-      // The count is the stores that changed; the ones left as they
-      // were are named (a paid store gets no trial days, a store
-      // already on stays on).
+      const action = bulkAction as "extend_trial" | "enable" | "disable";
+      const res = await bulkStoreAction(selected, action);
       toast({ message: tn("saStores.updated", res.count, fmtNumber), tone: "success" });
-      const skipped = (res.results ?? []).filter((r) => r.skipped).map((r) => r.name ?? "");
-      if (skipped.length > 0) {
-        toast({ message: t("saStores.notChanged", { names: skipped.join(", ") }), tone: "warning" });
-      }
       selection.clear();
-      setAskOff(false);
-      // The dashboard and Billing count these stores too.
-      void qc.invalidateQueries({ queryKey: ["superadmin"] });
+      setBulkAction("");
+      qc.invalidateQueries({ queryKey: ["superadmin", "stores"] });
     } catch (err) {
-      // Turning off shows a refusal inside its dialog; the others
-      // under the bar. The selection stays for another try.
       setBulkError(apiErrorMessage(err, t("saStores.bulkFailed")));
     } finally {
-      setBulkBusy(null);
+      setBulkBusy(false);
     }
   }
 
@@ -120,7 +99,6 @@ export default function SuperadminStores() {
     );
   }
 
-  const filtered = q.length >= 2 || Boolean(plan) || Boolean(status);
   return (
     <PageShell>
 
@@ -129,7 +107,7 @@ export default function SuperadminStores() {
       <PageHeader
         title={navWord("Stores")}
         subtitle={data
-          ? tn(filtered ? "saStores.matches" : "saStores.stores", data.total, fmtNumber)
+          ? tn(q.length >= 2 ? "saStores.matches" : "saStores.stores", data.total, fmtNumber)
           : "—"}
         actions={(
           <Button tone="primary" perm="sa_stores.create" onClick={() => setAdding(true)}>
@@ -144,79 +122,38 @@ export default function SuperadminStores() {
           <span className={styles.bulkCount}>
             {tn("saStores.selected", selected.length, fmtNumber)}
           </span>
+          <Select value={bulkAction} onChange={(e) => setBulkAction(e.target.value)}>
+            <option value="">{t("saStores.chooseAction")}</option>
+            <option value="extend_trial">{t("saStores.extendTrial")}</option>
+            <option value="enable">{t("saStores.enable")}</option>
+            <option value="disable">{t("saStores.disable")}</option>
+          </Select>
           <Button
-            size="sm" tone="secondary" perm="sa_store_trial.update"
-            busy={bulkBusy === "extend_trial"} disabled={bulkBusy != null}
-            onClick={() => { void runBulk("extend_trial"); }}
+            onClick={() => { void runBulk(); }}
+            busy={bulkBusy}
+            disabled={!bulkAction || bulkBusy}
+            size="sm"
           >
-            {t("saStores.addTrialDays")}
+            {t("saStores.apply")}
           </Button>
-          <Button
-            size="sm" tone="secondary" perm="sa_store_active.update"
-            busy={bulkBusy === "enable"} disabled={bulkBusy != null}
-            onClick={() => { void runBulk("enable"); }}
-          >
-            {t("saStores.turnOn")}
-          </Button>
-          {/* Turning stores off locks their people out: it asks first. */}
-          <Button
-            size="sm" tone="danger" perm="sa_store_active.update"
-            disabled={bulkBusy != null}
-            onClick={() => { setBulkError(null); setAskOff(true); }}
-          >
-            {t("saStores.turnOff")}
-          </Button>
-          <Button tone="secondary" size="sm" onClick={selection.clear} disabled={bulkBusy != null}>
+          <Button tone="secondary" size="sm" onClick={selection.clear}>
             {t("saStores.clear")}
           </Button>
         </div>
       )}
 
-      {bulkError && !askOff && <Alert tone="error">{bulkError}</Alert>}
-
-      <ConfirmDialog
-        open={askOff}
-        title={tn("saStores.turnOffTitle", selected.length, fmtNumber)}
-        message={t("saStores.turnOffBody")}
-        confirmLabel={t("saStores.turnOff")}
-        confirmTone="danger"
-        busy={bulkBusy === "disable"}
-        error={askOff ? bulkError : null}
-        onConfirm={() => { void runBulk("disable"); }}
-        onCancel={() => { setAskOff(false); setBulkError(null); }}
-      />
+      {bulkError && <Alert tone="error">{bulkError}</Alert>}
 
       <Card>
         <DataTable
           toolbar={(
-            <>
-              <Input
-                type="search"
-                value={filters.draft.q ?? q}
-                placeholder={t("saStores.search")}
-                aria-label={t("saStores.searchLabel")}
-                onChange={(e) => filters.debounced("q", e.target.value)}
-              />
-              <Select
-                aria-label={t("saStores.colPlan")}
-                value={plan}
-                onChange={(e) => filters.setParam("plan", e.target.value)}
-              >
-                <option value="">{t("saStores.anyPlan")}</option>
-                <option value="trial">{t("saStores.planTrial")}</option>
-                <option value="paid">{t("saStores.planPaid")}</option>
-                <option value="inactive">{t("saStores.planCancelled")}</option>
-              </Select>
-              <Select
-                aria-label={t("saStores.statusFilter")}
-                value={status}
-                onChange={(e) => filters.setParam("status", e.target.value)}
-              >
-                <option value="">{t("saStores.anyStatus")}</option>
-                <option value="on">{t("saStores.statusOn")}</option>
-                <option value="off">{t("saStores.statusOff")}</option>
-              </Select>
-            </>
+            <Input
+              type="search"
+              value={filters.draft.q ?? q}
+              placeholder={t("saStores.search")}
+              aria-label={t("saStores.searchLabel")}
+              onChange={(e) => filters.debounced("q", e.target.value)}
+            />
           )}
           columns={columns}
           rows={data?.rows}
@@ -332,15 +269,9 @@ function TrialCell({ row }: { row: SuperadminStoreRow }) {
     );
   }
   if (row.plan === "trial" && row.trial_ends_at) {
-    // A date already gone says so: "Trial ended", not "Trial ends".
-    // Compared as store days: the trial's last day against today.
-    const end = parseTimestamp(row.trial_ends_at);
-    const ended = end != null && todayIso(end) < todayIso();
     return (
-      <span className={ended ? styles.trialEnded : styles.trialEnds}>
-        {t(ended ? "saStores.trialEnded" : "saStores.trialEnds", {
-          date: formatDate(row.trial_ends_at),
-        })}
+      <span className={styles.trialEnds}>
+        {t("saStores.trialEnds", { date: formatDate(row.trial_ends_at) })}
       </span>
     );
   }

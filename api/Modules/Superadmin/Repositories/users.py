@@ -90,27 +90,5 @@ def list_users_with_store_query(db: Session) -> Any:
     return (
         db.query(User, Store.name)
           .outerjoin(Store, User.store_id == Store.id)
-          # Newest first; the id breaks a tie, so logins made in the
-          # same second never swap pages (audit 2026-12-17 S9).
-          .order_by(User.created_at.desc(), User.id.desc())
+          .order_by(User.created_at.desc())
     )
-
-
-def other_store_names(db: Session, user_ids: list[int]) -> dict[int, list[str]]:
-    """The further stores each login works at (``StoreMember``), by
-    name, for the Users list's Store column: a many-store login is
-    listed under its own store, with these beside it."""
-    if not user_ids:
-        return {}
-    from api.Modules.Tenancy.Models import Store, StoreMember
-    out: dict[int, list[str]] = {}
-    rows = (
-        db.query(StoreMember.user_id, Store.name)
-          .join(Store, Store.id == StoreMember.store_id)
-          .filter(StoreMember.user_id.in_(user_ids))
-          .order_by(Store.name, Store.id)
-          .all()
-    )
-    for uid, name in rows:
-        out.setdefault(int(uid), []).append(str(name or ""))
-    return out

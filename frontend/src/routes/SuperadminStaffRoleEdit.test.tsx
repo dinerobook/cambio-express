@@ -45,7 +45,7 @@ function detail(grants: string[], over: Record<string, unknown> = {}) {
     role: {
       id: 5, name: "Mesa", grants, members: 1,
       created_by_name: "Owner",
-      can_delete: false, can_edit: true, is_mine: false, ...over,
+      can_delete: false, is_mine: false, ...over,
     },
     member_list: [{ id: 10, username: "ali", full_name: "Ali Khan" }],
   };
@@ -129,20 +129,6 @@ describe("SuperadminStaffRoleEdit", () => {
     expect(await screen.findByText("This is your own role. Someone else has to change it.")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: /^View — Stores/ })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Save role" })).not.toBeInTheDocument();
-    // Read-only is never a dead end: one button goes back.
-    await userEvent.click(screen.getByRole("button", { name: "Back to roles" }));
-    expect(await screen.findByText("Roles list")).toBeInTheDocument();
-  });
-
-  it("opens a role someone outside the viewer's team has read-only, saying why", async () => {
-    signInAs({ role: "staff", store_id: null, permissions: ["sa_staff_roles.read", "sa_staff_roles.update", "sa_stores.read"] });
-    fetchAreas.mockResolvedValue(areasOf(["sa_stores.read", "sa_staff_roles.read", "sa_staff_roles.update"], false));
-    fetchRole.mockResolvedValue(detail(["sa_stores.read"], { can_edit: false }));
-    renderAt("/superadmin/staff/roles/5");
-    expect(await screen.findByText("People outside your team have this role, so you cannot change it.")).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: /^View — Stores/ })).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Save role" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Back to roles" })).toBeInTheDocument();
   });
 
   it("speaks Spanish", async () => {

@@ -336,13 +336,6 @@ export function zonedInputToUtcIso(local: string): string {
   return new Date(t).toISOString();
 }
 
-/** The zone a ``datetime-local`` value is read in (the store's clock,
- *  ``zonedInputToUtcIso``) as its short name ("CST"), for the hint
- *  beside a time a person picks. ``""`` when the browser can't say. */
-export function displayZoneLabel(at: Date = new Date()): string {
-  return formatTzAbbrev(at, _displayTz);
-}
-
 /** An API timestamp as a ``datetime-local`` input value on the
  *  store's wall clock. ``""`` for empty or unparseable input. */
 export function utcToZonedInput(iso: string | null | undefined): string {
