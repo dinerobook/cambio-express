@@ -4804,6 +4804,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/monthly/categories/starter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Starter Types Route
+         * @description The kinds of business with a starting list, and how many
+         *     categories each holds (Setup → Categories, "Add starting
+         *     categories").
+         */
+        get: operations["starter_types_route_monthly_categories_starter_get"];
+        put?: never;
+        /**
+         * Starter Apply Route
+         * @description Give the store the starting categories of one or more kinds of
+         *     business (owner, 2026-12-18: several, a c-store can also do money
+         *     services). A name the store already has is skipped, so pressing it
+         *     twice adds nothing twice. Monthly INVARIANTS "Starting categories".
+         */
+        post: operations["starter_apply_route_monthly_categories_starter_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/monthly/entries/{entry_id}/category": {
         parameters: {
             query?: never;
@@ -6297,6 +6326,52 @@ export interface paths {
          */
         post: operations["bulk_action_route_superadmin_bulk_action_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/category-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Superadmin Category Templates Route
+         * @description Every starting category, by kind of business.
+         */
+        get: operations["superadmin_category_templates_route_superadmin_category_templates_get"];
+        put?: never;
+        /** Superadmin Create Category Template Route */
+        post: operations["superadmin_create_category_template_route_superadmin_category_templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/category-templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Superadmin Update Category Template Route
+         * @description Rename one, move it under another or change its half. The kind
+         *     of business stays; no store changes.
+         */
+        put: operations["superadmin_update_category_template_route_superadmin_category_templates__template_id__put"];
+        post?: never;
+        /**
+         * Superadmin Delete Category Template Route
+         * @description Delete one (its sub-categories go with it). No store changes.
+         */
+        delete: operations["superadmin_delete_category_template_route_superadmin_category_templates__template_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10555,6 +10630,49 @@ export interface components {
          */
         CategorizeResponse: {
             transaction: components["schemas"]["BankTransactionRow"];
+        };
+        /** CategoryTemplateListResponse */
+        CategoryTemplateListResponse: {
+            /** Rows */
+            rows: components["schemas"]["CategoryTemplateRow"][];
+        };
+        /** CategoryTemplateResponse */
+        CategoryTemplateResponse: {
+            row: components["schemas"]["CategoryTemplateRow"];
+        };
+        /** CategoryTemplateRow */
+        CategoryTemplateRow: {
+            /** Business Type */
+            business_type: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Parent */
+            parent: string;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "income" | "expense";
+        };
+        /** CategoryTemplateWriteRequest */
+        CategoryTemplateWriteRequest: {
+            /** Business Type */
+            business_type: string;
+            /** Name */
+            name: string;
+            /**
+             * Parent
+             * @default
+             */
+            parent: string;
+            /**
+             * Section
+             * @default expense
+             * @enum {string}
+             */
+            section: "income" | "expense";
         };
         /**
          * ChangePasswordRequest
@@ -18567,6 +18685,37 @@ export interface components {
             state?: string | null;
             /** Zip Code */
             zip_code?: string | null;
+        };
+        /**
+         * StarterApplyRequest
+         * @description The kinds of business whose lists the store takes (one or
+         *     more: a c-store can also do money services).
+         */
+        StarterApplyRequest: {
+            /** Business Types */
+            business_types: string[];
+        };
+        /** StarterApplyResponse */
+        StarterApplyResponse: {
+            /** Added */
+            added: string[];
+            /** Skipped */
+            skipped: number;
+        };
+        /**
+         * StarterType
+         * @description One kind of business with a starting list.
+         */
+        StarterType: {
+            /** Count */
+            count: number;
+            /** Key */
+            key: string;
+        };
+        /** StarterTypesResponse */
+        StarterTypesResponse: {
+            /** Types */
+            types: components["schemas"]["StarterType"][];
         };
         /**
          * StatusOkResponse
@@ -31488,6 +31637,76 @@ export interface operations {
             };
         };
     };
+    starter_types_route_monthly_categories_starter_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterTypesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    starter_apply_route_monthly_categories_starter_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StarterApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterApplyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     entry_category_route_monthly_entries__entry_id__category_put: {
         parameters: {
             query?: never;
@@ -34612,6 +34831,150 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminBulkActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_category_templates_route_superadmin_category_templates_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryTemplateListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_create_category_template_route_superadmin_category_templates_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryTemplateWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryTemplateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_update_category_template_route_superadmin_category_templates__template_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                template_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryTemplateWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryTemplateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_delete_category_template_route_superadmin_category_templates__template_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                template_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
                 };
             };
             /** @description Validation Error */

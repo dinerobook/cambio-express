@@ -412,6 +412,27 @@ of the bank rows tagged into it, by booking day.
   blank slot (`other_expense_*`) is not listed on Setup → Categories:
   a store adds its own category instead.
 
+## Starting categories (owner, 2026-12-18)
+
+The superadmin keeps one starting list of P&L categories per kind of
+business (`msb_category_template`, `Services/starter_categories.py`,
+System → Starting categories, staff area `sa_category_templates`,
+audited `*_category_template`). Kinds: `msb`, `cstore`, `gas_station`,
+`grocery`. A template's `parent` is "" (top level), a built-in line's
+field, or another template's name in the same list (two levels; a
+sub-category takes its parent's half).
+
+- **A store takes one or more lists** (Setup → Categories, "Add
+  starting categories", `POST /monthly/categories/starter`,
+  `monthly.update`, audited `monthly_category_starter`): owner Q21, a
+  c-store can also do money services. The union by name (case and
+  spaces ignored); a name the store already has is skipped, so a second
+  press adds nothing; sub-categories go under the built-in line or the
+  store's category of that name.
+- **What a store got is its own.** Editing or deleting a template
+  changes no store; nothing is ever added to a store by itself.
+- The first lists are seeded by the migration (`d8b4f2a6c1e3`).
+
 ## Daily entries on another line (`pl_transactions`)
 
 A cash / check expense or purchase entry

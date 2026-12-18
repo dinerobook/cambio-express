@@ -19,3 +19,10 @@
 .muted td:first-child {
   color: var(--db-text-muted);
 }
+
+.help {
+  margin: 0;
+  color: var(--db-text-muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}

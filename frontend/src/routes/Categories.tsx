@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  MONTHLY_SECTION_LABELS, createPLCategory, monthlyLineName,
+  MONTHLY_SECTION_LABELS, STARTER_KINDS, applyStarterCategories,
+  createPLCategory, monthlyLineName, useStarterTypes,
   renamePLCategory, setPLCategoryArchived, updateMonthlyLabels,
   useMonthlyLabels, usePLCategories,
   type MonthlyLineLabel, type PLCategoryRow,
@@ -11,7 +12,7 @@ import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { fmtNumber } from "../lib/formatters";
 import {
-  Alert, Button, Card, ConfirmDialog, ErrorState, Field, Input, Loading,
+  Alert, Button, Card, Checkbox, ConfirmDialog, ErrorState, Field, Input, Loading,
   Modal, ModalActions, PageHeader, PageShell, Pill, RowActions, Select,
   Table, SectionTitle, tdStyle, tdStyleRight, thStyle, thStyleRight,
   useToast, type RowActionItem,
@@ -59,6 +60,7 @@ export default function Categories() {
   const cats = usePLCategories();
   const [editing, setEditing] = useState<Editing | null>(null);
   const [archiving, setArchiving] = useState<PLCategoryRow | null>(null);
+  const [starting, setStarting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -181,12 +183,17 @@ export default function Categories() {
         title={t("cats.title")}
         subtitle={t("cats.subtitle")}
         actions={(
-          <Button
-            tone="primary" perm="monthly.update"
-            onClick={() => { setErr(null); setEditing({ mode: "add", parent: null }); }}
-          >
-            {t("storeCat.add")}
-          </Button>
+          <>
+            <Button tone="secondary" perm="monthly.update" onClick={() => setStarting(true)}>
+              {t("starter.storeButton")}
+            </Button>
+            <Button
+              tone="primary" perm="monthly.update"
+              onClick={() => { setErr(null); setEditing({ mode: "add", parent: null }); }}
+            >
+              {t("storeCat.add")}
+            </Button>
+          </>
         )}
       />
 
@@ -246,6 +253,17 @@ export default function Categories() {
           onClose={() => setEditing(null)}
           onSaved={(message) => {
             setEditing(null);
+            toast({ message, tone: "success" });
+            refresh();
+          }}
+        />
+      )}
+
+      {starting && (
+        <StarterForm
+          onClose={() => setStarting(false)}
+          onSaved={(message) => {
+            setStarting(false);
             toast({ message, tone: "success" });
             refresh();
           }}
@@ -348,6 +366,67 @@ function CategoryForm({
           </Button>
           <Button type="submit" tone="primary" disabled={busy || (!blankOk && name.trim() === "")}>
             {busy ? t("common.saving") : editing.mode === "add" ? t("storeCat.add") : t("storeCat.saveName")}
+          </Button>
+        </ModalActions>
+      </form>
+    </Modal>
+  );
+}
+
+/** "Add starting categories": the store ticks one or more kinds of
+ *  business (a c-store can also do money services) and takes their
+ *  lists, kept by the superadmin. A name it already has is skipped
+ *  (Monthly INVARIANTS "Starting categories"). */
+function StarterForm({
+  onClose, onSaved,
+}: {
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const types = useStarterTypes(true);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const count = (key: string) => types.data?.types.find((x) => x.key === key)?.count ?? 0;
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await applyStarterCategories(picked);
+      onSaved(res.added.length > 0
+        ? tn("starter.addedCount", res.added.length, fmtNumber)
+        : t("starter.nothingNew"));
+    } catch (e2) {
+      setErr(apiErrorMessage(e2, t("storeCat.saveFailed")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} disabled={busy} title={t("starter.storeButton")}>
+      <form onSubmit={onSubmit} className="ds-form">
+        {err && <Alert tone="error">{err}</Alert>}
+        <p className={styles.help}>{t("starter.storeHelp")}</p>
+        {types.isLoading && <Loading />}
+        {STARTER_KINDS.map((k) => (
+          <Checkbox
+            key={k.key}
+            checked={picked.includes(k.key)}
+            disabled={count(k.key) === 0}
+            onChange={(on) => setPicked((p) => (on ? [...p, k.key] : p.filter((x) => x !== k.key)))}
+          >
+            {t(k.label)} · {tn("starter.categoryCount", count(k.key), fmtNumber)}
+          </Checkbox>
+        ))}
+        <ModalActions>
+          <Button type="button" tone="secondary" onClick={onClose} disabled={busy}>
+            {t("common.cancel")}
+          </Button>
+          <Button type="submit" tone="primary" disabled={busy || picked.length === 0}>
+            {busy ? t("common.saving") : t("starter.storeApply")}
           </Button>
         </ModalActions>
       </form>

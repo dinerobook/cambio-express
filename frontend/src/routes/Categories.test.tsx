@@ -29,6 +29,7 @@ const updateMonthlyLabels = vi.fn();
 const createPLCategory = vi.fn();
 const renamePLCategory = vi.fn();
 const setPLCategoryArchived = vi.fn();
+const applyStarterCategories = vi.fn();
 
 const line = (over: Record<string, unknown>) => ({
   label: "", default_label: "", is_custom: false, section: "Expenses",
@@ -71,6 +72,14 @@ vi.mock("../api/monthly", async (importOriginal) => {
     createPLCategory: (...a: unknown[]) => createPLCategory(...a),
     renamePLCategory: (...a: unknown[]) => renamePLCategory(...a),
     setPLCategoryArchived: (...a: unknown[]) => setPLCategoryArchived(...a),
+    useStarterTypes: () => ({
+      data: { types: [
+        { key: "msb", count: 9 }, { key: "cstore", count: 17 },
+        { key: "gas_station", count: 20 }, { key: "grocery", count: 0 },
+      ] },
+      isLoading: false,
+    }),
+    applyStarterCategories: (...a: unknown[]) => applyStarterCategories(...a),
   };
 });
 
@@ -95,6 +104,8 @@ async function action(name: string, label: string) {
 
 beforeEach(() => {
   setCurrentIdentity(TEST_ADMIN);
+  applyStarterCategories.mockReset();
+  applyStarterCategories.mockResolvedValue({ added: ["Rent", "Water"], skipped: 1 });
   for (const f of [updateMonthlyLabels, createPLCategory, renamePLCategory, setPLCategoryArchived]) {
     f.mockReset();
     f.mockResolvedValue({ lines: [], category: { name: "Saved" } });
@@ -215,7 +226,32 @@ describe("Categories", () => {
     });
     renderPage();
     expect(screen.queryByRole("button", { name: "Add category" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add starting categories" })).toBeNull();
     expect(within(rowOf("Utilities")).queryByRole("button")).toBeNull();
+  });
+
+  it("adds the starting categories of every kind of business ticked", async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Add starting categories" }));
+    const dialog = screen.getByRole("dialog");
+    const apply = within(dialog).getByRole("button", { name: "Add categories" });
+    expect(apply).toBeDisabled();
+    // A kind with no list cannot be ticked.
+    expect(within(dialog).getByRole("checkbox", { name: /Grocery store/ })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: /Convenience store · 17 categories/ }));
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: /Money services/ }));
+    await userEvent.click(apply);
+    expect(applyStarterCategories).toHaveBeenCalledWith(["cstore", "msb"]);
+    expect(await screen.findByText("2 categories added.")).toBeInTheDocument();
+  });
+
+  it("says so when the store already has them all", async () => {
+    applyStarterCategories.mockResolvedValue({ added: [], skipped: 9 });
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Add starting categories" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /Money services/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Add categories" }));
+    expect(await screen.findByText("You already have all of these.")).toBeInTheDocument();
   });
 
   it("reads in Spanish", () => {

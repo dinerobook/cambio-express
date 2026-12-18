@@ -253,3 +253,27 @@ class MonthlyPLCategory(Base):
     @property
     def slug(self) -> str:
         return f"plc_{self.id}"
+
+
+class CategoryTemplate(Base):
+    """One starting P&L category for a kind of business, kept by the
+    superadmin (System → Starting categories; owner, 2026-12-18). A
+    store picks one or more business types on Setup → Categories and
+    gets each type's categories as its own (``MonthlyPLCategory``
+    rows), once: changing the list later changes no store.
+
+    ``parent`` is "" at the top level, else a built-in P&L line's field
+    ("rebates_commissions") or another template's ``name`` of the same
+    type: then it is a sub-category, in its parent's half.
+    """
+
+    __tablename__ = "msb_category_template"
+    id            = Column(Integer, primary_key=True)
+    # msb | cstore | gas_station | grocery (starter_categories.TYPES).
+    business_type = Column(String(20), nullable=False, index=True)
+    section       = Column(String(10), nullable=False)
+    name          = Column(String(60), nullable=False)
+    parent        = Column(String(60), nullable=False, default="", server_default="")
+    position      = Column(Integer, nullable=False, default=0, server_default="0")
+    created_at    = Column(DateTime, default=utc_now)
+    updated_at    = Column(DateTime, default=utc_now, onupdate=utc_now)

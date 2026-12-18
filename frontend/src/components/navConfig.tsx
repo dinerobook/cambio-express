@@ -431,6 +431,9 @@ export const NAV: NavGroup[] = [
       // Retail department types and their rules, one list for every
       // store (owner, 2026-12-10).
       { to: "/superadmin/department-types", label: "Department types", icon: iconSystem(), desc: "Retail department types and their rules." },
+      // The P&L categories a store can start with, one list per kind
+      // of business (owner, 2026-12-18).
+      { to: "/superadmin/category-templates", label: "Starting categories", icon: iconRollup(), desc: "P&L categories a store can start with." },
       { to: "/account/sessions",         label: "Devices",       icon: iconDevice(),      desc: "Signed-in devices and sessions." },
     ],
   },

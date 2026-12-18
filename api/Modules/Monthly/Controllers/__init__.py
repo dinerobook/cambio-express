@@ -26,6 +26,9 @@ from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services import resolve_store_scope
 from api.Modules.Auth.Services.principal import has_permission, require_permission
 from api.Modules.Monthly.Repositories import list_logged_months
+from api.Modules.Monthly.Requests.transactions import (
+    StarterApplyRequest, StarterApplyResponse, StarterType, StarterTypesResponse,
+)
 from api.Modules.Monthly.Requests import (
     MonthLogged,
     MonthlyCustomLine,
@@ -331,6 +334,55 @@ def archive_custom_category_route(
         _audit_category(db, claims, "monthly_category_archive", row, "archived")
         db.commit()
     return _category_answer(db, sid, row)
+
+
+@router.get("/categories/starter", response_model=StarterTypesResponse)
+def starter_types_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> StarterTypesResponse:
+    """The kinds of business with a starting list, and how many
+    categories each holds (Setup → Categories, "Add starting
+    categories")."""
+    from api.Modules.Monthly.Services.starter_categories import TYPES, list_templates
+    require_permission(claims, "monthly", "read")
+    resolve_store_scope(claims)
+    counts = {k: 0 for k in TYPES}
+    for t in list_templates(db):
+        if t.business_type in counts:
+            counts[str(t.business_type)] += 1
+    return StarterTypesResponse(types=[StarterType(key=k, count=n) for k, n in counts.items()])
+
+
+@router.post("/categories/starter", response_model=StarterApplyResponse)
+def starter_apply_route(
+    body: StarterApplyRequest = Body(...),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> StarterApplyResponse:
+    """Give the store the starting categories of one or more kinds of
+    business (owner, 2026-12-18: several, a c-store can also do money
+    services). A name the store already has is skipped, so pressing it
+    twice adds nothing twice. Monthly INVARIANTS "Starting categories"."""
+    from api.Modules.Monthly.Services.starter_categories import TemplateError, apply
+    require_permission(claims, "monthly", "update")
+    sid = resolve_store_scope(claims)
+    _custom_on(db, sid)
+    try:
+        res = apply(db, sid, body.business_types)
+    except TemplateError as exc:
+        raise HTTPException(status_code=422, detail={"field": "business_types", "message": str(exc)})
+    if res.added:
+        audit_operator(
+            db, claims, action="monthly_category_starter",
+            target_type="monthly_pl_category", target_id="",
+            target_label=", ".join(sorted(set(body.business_types)))[:160],
+            summary=f"Added {len(res.added)} starting categor"
+                    f"{'y' if len(res.added) == 1 else 'ies'}",
+            store_id=sid,
+        )
+    db.commit()
+    return StarterApplyResponse(added=res.added, skipped=res.skipped)
 
 
 @router.post("/categories/custom/{cat_id}/restore", response_model=PLCategoryResponse)
