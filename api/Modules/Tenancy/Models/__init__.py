@@ -156,6 +156,13 @@ class Store(Base):
     # Which connected bank account is the MSB account (a
     # bank_stripe_account id of this store, checked on save; no FK).
     msb_bank_account_id = Column(Integer, nullable=True)
+    # JSON list of the picked bank's built-in rules (by their words)
+    # this store turned off (Bank & rules). NULL = all on. Read via
+    # msb_banks.rules_off — never raw.
+    msb_bank_rules_off = Column(Text, nullable=True)
+    # The first bank day the picked bank's rules apply to, set when the
+    # bank is changed. NULL = every day. Older rows keep their answers.
+    msb_bank_since = Column(Date, nullable=True)
     # The fee a new returned check starts with. NULL = none ($0).
     return_check_fee_default = Column(Float, nullable=True)
     # Reconcile: an ACH pull off the daily book by up to this much is

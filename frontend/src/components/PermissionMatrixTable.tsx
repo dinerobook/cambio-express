@@ -85,6 +85,7 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   sa_maintenance: "perm.sa_maintenance",
   sa_department_types: "perm.sa_department_types",
   sa_category_templates: "perm.sa_category_templates",
+  sa_banks: "perm.sa_banks",
   sa_billing: "perm.sa_billing",
   sa_reports_export: "perm.sa_reports_export",
   sa_audit_log: "perm.sa_audit_log",
@@ -168,6 +169,7 @@ export const RESOURCE_GROUPS: { title: MessageKey; resources: string[] }[] = [
       "sa_maintenance",
       "sa_department_types",
       "sa_category_templates",
+      "sa_banks",
     ],
   },
   {

@@ -517,6 +517,17 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   `<Checkbox>` per kind of business (several may be ticked); the lists
   are the superadmin's, System → Starting categories (one kit
   `TabsBar` tab per kind).
+- **Bank & rules: one page for every rule** (`/bank/rules`; owner,
+  2026-12-18). On top, the bank's own rules: one kit `<Table>` row per
+  rule with a kit `<Switch>` (on / off is the only choice a store
+  has), the day they apply from and a link to Money services, where
+  the bank is picked. Below, the store's own rules. Changing the bank
+  in Money services is a `ConfirmDialog` with a kit `<DateInput>`:
+  "Its rules apply from" (today by default). The banks themselves are
+  the superadmin's, System → Banks: a kit `<Table>`, Add / Edit in a
+  popup whose rules are a `<fieldset>` of rows (words, "MSB account
+  only" `<Checkbox>`, Remove), Reset for an edited built-in bank,
+  Delete for an added one, both confirmed.
 - **Reconcile is an inbox** (owner, 2026-12-16: "simple for a new
   user"). Three tabs: `Needs you (N)` (the default, a plain
   `/bank-transactions` link opens it) · `Done (N)` · `Waiting for the

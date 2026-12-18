@@ -34,6 +34,9 @@ const toggleRule = vi.fn();
 const deleteRule = vi.fn();
 const refetch = vi.fn();
 const useBankRules = vi.fn();
+const useBuiltinRules = vi.fn();
+const switchBuiltinRule = vi.fn();
+const builtinRefetch = vi.fn();
 
 vi.mock("../api/bankSync", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/bankSync")>();
@@ -46,6 +49,8 @@ vi.mock("../api/bankSync", async (importOriginal) => {
     toggleRule: (...a: unknown[]) => toggleRule(...a),
     deleteRule: (...a: unknown[]) => deleteRule(...a),
     useBankRules: (...a: unknown[]) => useBankRules(...a),
+    useBuiltinRules: () => useBuiltinRules(),
+    switchBuiltinRule: (...a: unknown[]) => switchBuiltinRule(...a),
     useBankAccounts: () => ({
       data: { rows: [{ id: 7, label: "MSB ••0230" }] },
       isLoading: false, isError: false,
@@ -99,6 +104,19 @@ function setRules(rows: unknown[], extra: Record<string, unknown> = {}) {
   });
 }
 
+const NIZARI = {
+  bank_key: "nizari", bank_name: "Nizari Progressive Federal Credit Union",
+  picked: true, since: "2026-12-01", transfer_words: ["PC CU TRANSFER"],
+  rules: [
+    { words: "REMOTE DEPOSIT FEE", msb_only: true, on: true },
+    { words: "MSB W/D FEE", msb_only: false, on: false },
+  ],
+};
+
+function setBuiltin(data: unknown) {
+  useBuiltinRules.mockReturnValue({ data, refetch: builtinRefetch });
+}
+
 function renderPage() {
   return render(
     <ToastProvider>
@@ -128,8 +146,11 @@ function asRole(permissions: string[]) {
 beforeEach(() => {
   for (const fn of [
     createRule, updateRule, applyRule, reorderRules, toggleRule, deleteRule,
-    refetch, useBankRules,
+    refetch, useBankRules, useBuiltinRules, switchBuiltinRule, builtinRefetch,
   ]) fn.mockReset();
+  builtinRefetch.mockResolvedValue({});
+  switchBuiltinRule.mockResolvedValue(NIZARI);
+  setBuiltin(NIZARI);
   refetch.mockResolvedValue({});
   reorderRules.mockResolvedValue({ rows: [], total: 0 });
   toggleRule.mockResolvedValue({});
@@ -394,6 +415,61 @@ describe("Bank rule form", () => {
   });
 });
 
+describe("Your bank's own rules", () => {
+  it("lists the bank's rules with their switch, the day they start and the transfer words", () => {
+    setCurrentIdentity(TEST_ADMIN);
+    renderPage();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Bank & rules");
+    expect(screen.getByText("Nizari Progressive Federal Credit Union: its own rules")).toBeInTheDocument();
+    expect(screen.getByText(/They apply to bank rows from Dec 1, 2026/)).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Rule REMOTE DEPOSIT FEE" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Rule MSB W/D FEE" })).not.toBeChecked();
+    expect(screen.getByText("REMOTE DEPOSIT FEE").closest("tr")).toHaveTextContent("MSB account only");
+    expect(screen.getByText("PC CU TRANSFER")).toBeInTheDocument();
+  });
+
+  it("turns a rule off and on", async () => {
+    setCurrentIdentity(TEST_ADMIN);
+    renderPage();
+    await userEvent.click(screen.getByRole("switch", { name: "Rule REMOTE DEPOSIT FEE" }));
+    await waitFor(() => expect(switchBuiltinRule).toHaveBeenCalledWith("REMOTE DEPOSIT FEE", false));
+    expect(builtinRefetch).toHaveBeenCalled();
+    expect(await screen.findByText(/Rows it already tagged keep their tag/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("switch", { name: "Rule MSB W/D FEE" }));
+    await waitFor(() => expect(switchBuiltinRule).toHaveBeenCalledWith("MSB W/D FEE", true));
+  });
+
+  it("reports a refused switch", async () => {
+    setCurrentIdentity(TEST_ADMIN);
+    switchBuiltinRule.mockRejectedValue(new ApiError(422, "That is not one of your bank's rules.", {}));
+    renderPage();
+    await userEvent.click(screen.getByRole("switch", { name: "Rule REMOTE DEPOSIT FEE" }));
+    expect(await screen.findByText("That is not one of your bank's rules.")).toBeInTheDocument();
+  });
+
+  it("without bank_sync.update the switches are read only", () => {
+    asRole(["bank_sync.read"]);
+    renderPage();
+    expect(screen.getByRole("switch", { name: "Rule REMOTE DEPOSIT FEE" })).toBeDisabled();
+  });
+
+  it("no bank picked: says these are the rules every store starts with", () => {
+    setCurrentIdentity(TEST_ADMIN);
+    setBuiltin({ ...NIZARI, picked: false, since: "" });
+    renderPage();
+    expect(screen.getByText("Built-in bank rules")).toBeInTheDocument();
+    expect(screen.getByText(/No bank is picked in Money services yet/)).toBeInTheDocument();
+  });
+
+  it("a bank with no rules of its own says so", () => {
+    setCurrentIdentity(TEST_ADMIN);
+    setBuiltin({ ...NIZARI, bank_name: "Another bank", rules: [], transfer_words: [] });
+    renderPage();
+    expect(screen.getByText("This bank has no rules of its own. Add yours below.")).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+});
+
 describe("Bank rules permissions", () => {
   it("read-only: sees rules but no create or row actions", () => {
     asRole(["bank_sync.read"]);
@@ -439,7 +515,7 @@ describe("Bank rules in Spanish", () => {
   it("the rules read as Spanish sentences", () => {
     setLanguage("es");
     renderPage();
-    expect(screen.getByRole("heading", { name: "Reglas bancarias" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Banco y reglas" })).toBeInTheDocument();
     expect(screen.getByText("2 reglas")).toBeInTheDocument();
     expect(screen.getByText("4 coincidencias")).toBeInTheDocument();
     expect(screen.getAllByText("Si").length).toBeGreaterThanOrEqual(2);

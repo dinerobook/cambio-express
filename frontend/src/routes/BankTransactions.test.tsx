@@ -374,7 +374,7 @@ describe("BankTransactions as Reconcile", () => {
     await userEvent.click(screen.getByRole("button", { name: "More actions" }));
     const menu = await screen.findByRole("menu");
     const items = within(menu).getAllByRole("menuitem").map((i) => i.textContent);
-    expect(items).toEqual(expect.arrayContaining(["Bank rules", "Manage accounts"]));
+    expect(items).toEqual(expect.arrayContaining(["Bank & rules", "Manage accounts"]));
     // Nothing is in the daily book twice: no entry for it.
     expect(screen.queryByRole("menuitem", { name: /twice/ })).not.toBeInTheDocument();
   });

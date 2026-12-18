@@ -16,6 +16,10 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from dataclasses import astuple
+from api.Modules.BankSync.Requests.banks import (
+    BankCatalogListResponse, BankCatalogResponse, BankCatalogRow,
+    BankCatalogWriteRequest, BuiltinRuleRow,
+)
 from api.Modules.Monthly.Requests.transactions import (
     CategoryTemplateListResponse, CategoryTemplateResponse, CategoryTemplateRow,
     CategoryTemplateWriteRequest,
@@ -2664,6 +2668,123 @@ def superadmin_delete_category_template_route(
     delete_template(db, row)
     _audit_and_commit(
         db, sa, "delete_category_template", target_id=str(template_id), details=details,
+    )
+    return OkResponse(ok=True)
+
+
+# ── Banks (owner, 2026-12-18, Q28) ───────────────────────────────
+#
+# The banks a store's money services can run through, with their own
+# rules and transfer words. Stores pick one in Settings → Money
+# services; no store's rows change when a bank is edited here (only
+# bank rows that come in afterwards meet the new rules).
+
+
+def _bank_row(db: Session, key: str) -> BankCatalogRow:
+    from api.Modules.BankSync.Services.bank_catalog import (
+        edited_keys, rule_dicts, store_counts,
+    )
+    from api.Modules.BankSync.Services.msb_banks import MSB_BANKS, catalog
+    bank = catalog(db)[key]
+    return BankCatalogRow(
+        key=bank.key, name=bank.name, accounts=list(bank.accounts),
+        transfer_words=list(bank.transfer_words),
+        rules=[BuiltinRuleRow(**r) for r in rule_dicts(bank)],  # type: ignore[arg-type]
+        built_in=key in MSB_BANKS,
+        edited=key in edited_keys(db),
+        stores=store_counts(db).get(key, 0),
+    )
+
+
+def _bank_rules_in(body: BankCatalogWriteRequest) -> list[Any]:
+    from api.Modules.BankSync.Services.bank_catalog import RuleIn
+    return [RuleIn(r.words, r.msb_only) for r in body.rules]
+
+
+@router.get("/banks", response_model=BankCatalogListResponse)
+def superadmin_banks_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> BankCatalogListResponse:
+    """Every bank a store can pick, built-in ones first."""
+    from api.Modules.BankSync.Services.msb_banks import catalog
+    _gate(db, claims, "sa_banks", "read")
+    return BankCatalogListResponse(rows=[_bank_row(db, k) for k in catalog(db)])
+
+
+@router.post("/banks", response_model=BankCatalogResponse, status_code=201)
+def superadmin_add_bank_route(
+    body: BankCatalogWriteRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> BankCatalogResponse:
+    from api.Modules.BankSync.Services.bank_catalog import add_bank
+    sa = _gate(db, claims, "sa_banks", "create")
+    try:
+        bank = add_bank(
+            db, key=body.key, name=body.name, accounts=body.accounts,
+            transfer_words=body.transfer_words, rules=_bank_rules_in(body),
+        )
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc))
+    _audit_and_commit(
+        db, sa, "create_bank", target_id=bank.key,
+        details=f"{bank.name}: {len(bank.rules)} rules",
+    )
+    return BankCatalogResponse(bank=_bank_row(db, bank.key))
+
+
+@router.put("/banks/{key}", response_model=BankCatalogResponse)
+def superadmin_edit_bank_route(
+    body: BankCatalogWriteRequest,
+    key: str = Path(..., max_length=40),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> BankCatalogResponse:
+    """Edit a bank's name, accounts, transfer words or rules. The key
+    stays. Bank rows already answered keep their answers."""
+    from api.Modules.BankSync.Services.bank_catalog import edit_bank
+    sa = _gate(db, claims, "sa_banks", "update")
+    try:
+        bank = edit_bank(
+            db, key, name=body.name, accounts=body.accounts,
+            transfer_words=body.transfer_words, rules=_bank_rules_in(body),
+        )
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Bank not found.")
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc))
+    _audit_and_commit(
+        db, sa, "update_bank", target_id=bank.key,
+        details=f"{bank.name}: {len(bank.rules)} rules",
+    )
+    return BankCatalogResponse(bank=_bank_row(db, bank.key))
+
+
+@router.delete("/banks/{key}", response_model=OkResponse)
+def superadmin_remove_bank_route(
+    key: str = Path(..., max_length=40),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> OkResponse:
+    """A built-in bank goes back to how it came; an added bank is
+    deleted, unless a store picked it (409)."""
+    from api.Modules.BankSync.Services.bank_catalog import BankInUse, remove_bank
+    sa = _gate(db, claims, "sa_banks", "delete")
+    try:
+        what = remove_bank(db, key)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Bank not found.")
+    except BankInUse:
+        raise HTTPException(
+            status_code=409,
+            detail="A store uses this bank. It can be deleted once no store has it picked.",
+        )
+    _audit_and_commit(
+        db, sa, "reset_bank" if what == "reset" else "delete_bank", target_id=key,
+        details=what,
     )
     return OkResponse(ok=True)
 

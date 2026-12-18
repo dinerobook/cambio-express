@@ -85,7 +85,7 @@ def mt_company_rows(store: Any) -> list[MTCompanyEntry]:
 # store-info fields, and the General tab never sends them).
 BANK_FIELDS: frozenset[str] = frozenset({
     "msb_bank", "msb_bank_account_id", "return_check_fee_default",
-    "ach_small_difference",
+    "ach_small_difference", "msb_bank_since",
 })
 
 
@@ -109,12 +109,25 @@ def apply_bank_settings(
     save. Raises ValueError (a 422) for an unknown bank, an account
     that is not this store's, or an account picked by a caller who
     may not see the store's bank; PermissionError for the last."""
-    from api.Modules.BankSync.Services.msb_banks import msb_bank_for_key
+    from api.Modules.BankSync.Services.msb_banks import (
+        effective_msb_bank, msb_bank_for_key,
+    )
     if "msb_bank" in fields:
         key = str(fields["msb_bank"] or "").strip().lower()
-        if key and msb_bank_for_key(key) is None:
+        if key and msb_bank_for_key(key, db) is None:
             raise ValueError("Pick a bank from the list.")
+        before = effective_msb_bank(store).key
         store.msb_bank = key or None
+        if effective_msb_bank(store).key != before:
+            # A new bank (owner, Q25-Q27): its rules apply from the day
+            # picked (today unless one is sent) and all start on; rows
+            # before that day keep the answers they have.
+            since = fields.get("msb_bank_since")
+            if since is None:
+                from api.Core.Clock import store_local_today
+                since = store_local_today(db, int(store.id))
+            store.msb_bank_since = since
+            store.msb_bank_rules_off = None
     if "msb_bank_account_id" in fields:
         account_id = int(fields["msb_bank_account_id"] or 0)
         if account_id:
@@ -141,7 +154,7 @@ def money_services_settings(
         MsbBankAccountOption, MsbBankOption,
     )
     from api.Modules.BankSync.Services.msb_banks import (
-        MSB_BANKS, store_msb_bank,
+        catalog, store_msb_bank,
     )
     from api.Modules.Batches.Services.ach_auto import small_difference_cents
     from api.Modules.Billing.Services.feature_flags import opt_in_flag_enabled
@@ -159,8 +172,11 @@ def money_services_settings(
                 key=b.key, name=b.name, accounts=list(b.accounts),
                 rules=[r.substring for r in b.rules],
             )
-            for b in MSB_BANKS.values()
+            for b in catalog(db).values()
         ],
+        msb_bank_since=(
+            store.msb_bank_since.isoformat() if store.msb_bank_since else ""
+        ),
         bank_accounts_connected=len(accounts),
         bank_accounts=[
             MsbBankAccountOption(

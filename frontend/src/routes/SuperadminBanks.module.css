@@ -1,0 +1,43 @@
+/* Layout for SuperadminBanks.tsx (System → Banks). Table, pill, form
+ * fields and buttons are the kit's. */
+
+.name {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.rules {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.rule {
+  display: grid;
+  grid-template-columns: minmax(min(12rem, 100%), 1fr) auto auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* The rules: a group of rows, not one field (a <label> would swallow
+ * the row buttons). */
+.rulesBox {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.hint {
+  margin: 0;
+  color: var(--db-text-muted);
+  font-size: 0.92rem;
+}

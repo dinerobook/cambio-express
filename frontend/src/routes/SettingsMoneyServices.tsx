@@ -13,7 +13,7 @@ import {
 } from "../api/batches";
 import { AchScheduleModal } from "../components/AchAutoReconcile";
 import {
-  Alert, AppLink, Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState,
+  Alert, AppLink, Button, Card, ConfirmDialog, DataTable, DateInput, EmptyState, ErrorState,
   Field, FormActions, InfoTip, Input, Loading, Modal, ModalActions,
   MoneyInput, Pill, RowActions, Section, SectionTitle, Select, Switch, useToast,
   type DataColumn,
@@ -21,6 +21,7 @@ import {
 import { canAccess, canDo } from "../lib/access";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
+import { formatDate, todayIso } from "../lib/datetime";
 import { fmtMoney2 } from "../lib/formatters";
 import { MONEY_SERVICES_MODULE, RETURNED_CHECKS_MODULE } from "../lib/storeModules";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
@@ -546,9 +547,20 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
   const taxInvalid = draft.taxPct.trim() === "" || !Number.isFinite(taxPct)
     || taxPct < 0 || taxPct > 100;
 
-  async function onSubmit(e: FormEvent) {
+  // A new bank (owner, Q25-Q27) is confirmed in a popup that also
+  // asks the first day its rules apply to; rows before keep theirs.
+  const bankChanged = draft.bank !== (settings.msb_bank ?? "");
+  const [bankConfirm, setBankConfirm] = useState(false);
+  const [since, setSince] = useState(() => todayIso());
+
+  function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (taxInvalid) { setErr(t("money.taxInvalid")); return; }
+    if (bankChanged) { setSince(todayIso()); setBankConfirm(true); return; }
+    void save();
+  }
+
+  async function save() {
     setErr(null);
     setBusy(true);
     const body: MoneyServicesUpdate = {
@@ -561,6 +573,7 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
       body.receipt_tax_id = draft.taxId;
     }
     body.msb_bank = draft.bank;
+    if (bankChanged && since) body.msb_bank_since = since;
     body.ach_small_difference = draft.achSmall;
     if (returnedOn) body.return_check_fee_default = draft.rcFee;
     // The MSB account is the store's bank detail: only someone who may
@@ -571,8 +584,10 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
       setDraft(draftOf(res.settings));
       setBaseline(JSON.stringify(draftOf(res.settings)));
       await afterSave(res.settings);
+      setBankConfirm(false);
       toast({ message: t("money.saved"), tone: "success" });
     } catch (e2) {
+      setBankConfirm(false);
       setErr(apiErrorMessage(e2, t("money.saveFailed")));
     } finally {
       setBusy(false);
@@ -582,7 +597,7 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
   return (
     // noValidate: the card says what is wrong in its own words (both
     // languages) instead of the browser's bubble.
-    <form noValidate onSubmit={(e) => { void onSubmit(e); }} className={styles.page}>
+    <form noValidate onSubmit={onSubmit} className={styles.page}>
       <Card>
         <SectionTitle>
           {t("money.transfersTitle")}
@@ -698,6 +713,22 @@ function TransfersCard({ settings }: { settings: MoneyServicesSettings }) {
           </Button>
         </FormActions>
       )}
+      <ConfirmDialog
+        open={bankConfirm}
+        title={t("money.bankChangeTitle")}
+        message={(
+          <>
+            <p>{t("money.bankChangeMessage")}</p>
+            <Field label={t("money.bankChangeSince")}>
+              <DateInput value={since} onChange={(e) => setSince(e.target.value)} />
+            </Field>
+          </>
+        )}
+        confirmLabel={t("money.bankChangeConfirm")}
+        busy={busy}
+        onConfirm={() => { void save(); }}
+        onCancel={() => setBankConfirm(false)}
+      />
     </form>
   );
 }
@@ -803,6 +834,16 @@ function BankCard({
             </div>
           ) : (
             <p className={styles.hint}>{t("money.bankRulesNone")}</p>
+          )}
+          {picked.key === settings.msb_bank && settings.msb_bank_since && (
+            <p className={styles.hint}>
+              {t("money.bankSince", { date: formatDate(settings.msb_bank_since) })}
+            </p>
+          )}
+          {picked.rules.length > 0 && canAccess("/bank/rules") && (
+            <p className={styles.hint}>
+              <AppLink to="/bank/rules">{t("money.bankRulesLink")}</AppLink>
+            </p>
           )}
         </>
       )}
