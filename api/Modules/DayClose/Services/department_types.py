@@ -167,13 +167,18 @@ def departments_using(db: Session, key: str) -> int:
     return department_counts(db).get(key, 0)
 
 
-def department_counts(db: Session) -> dict[str, int]:
+def department_counts(db: Session, *, active_only: bool = False) -> dict[str, int]:
     """{type key: departments holding it}, deleted departments too (a
-    deleted department still names its type for the days it sold)."""
+    deleted department still names its type for the days it sold).
+    ``active_only`` counts the departments stores still use: the number
+    the superadmin's list shows, so deleted departments never make a
+    type look busier than it is (2026-12-18)."""
+    q = db.query(Department.department_type, func.count(Department.id))
+    if active_only:
+        q = q.filter(Department.is_active == True)  # noqa: E712
     return {
         str(k): int(n) for k, n in
-        db.query(Department.department_type, func.count(Department.id))
-        .group_by(Department.department_type).all()
+        q.group_by(Department.department_type).all()
     }
 
 

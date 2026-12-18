@@ -23,7 +23,7 @@ const SA = {
 };
 
 const TYPES = SEED_TYPES.map((x) => (
-  x.key === "merchandise" ? { ...x, department_count: 3 } : x
+  x.key === "merchandise" ? { ...x, department_count: 5, active_department_count: 3 } : x
 ));
 
 // An empty group the superadmin added (it can be deleted).
@@ -60,8 +60,9 @@ describe("SuperadminDepartmentTypes", () => {
     const merch = (await screen.findByText("Merchandise", { selector: "td" })).closest("tr")!;
     expect(within(merch).getByText("Full sale")).toBeInTheDocument();
     expect(within(merch).getByText("3")).toBeInTheDocument();
-    // A type a department has cannot be deleted, and the button says why.
-    expect(within(merch).getByRole("button", { name: "Delete (used by 3 departments)" }))
+    // The list shows the departments stores still use (3); Delete counts
+    // deleted ones too (5), the number the server refuses on.
+    expect(within(merch).getByRole("button", { name: "Delete (used by 5 departments)" }))
       .toBeDisabled();
     // The row opens Edit: no separate Edit button (UI-STANDARDS §7).
     expect(within(merch).queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();

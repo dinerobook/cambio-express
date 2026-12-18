@@ -162,7 +162,8 @@ export default function SuperadminDepartmentTypes() {
     },
     {
       key: "used", header: t("dtype.used"), label: t("dtype.used"), align: "right",
-      render: (r) => <span className="ds-mono">{fmtNumber(r.department_count)}</span>,
+      // Departments stores still use; Delete counts deleted ones too.
+      render: (r) => <span className="ds-mono">{fmtNumber(r.active_department_count)}</span>,
     },
     {
       key: "actions", header: "", label: "", align: "right",
@@ -547,9 +548,9 @@ function TypeModal({ row, groups, bookLines, onClose, onSaved }: {
             );
           })}
         </div>
-        {row && row.department_count > 0 && (
+        {row && row.active_department_count > 0 && (
           <p className={styles.intro}>
-            {t("dtype.rulesReach", { count: fmtNumber(row.department_count) })}
+            {t("dtype.rulesReach", { count: fmtNumber(row.active_department_count) })}
           </p>
         )}
         <ModalActions>

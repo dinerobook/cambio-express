@@ -2390,11 +2390,16 @@ def _types_answer(db: Session) -> DepartmentTypeListResponse:
     from api.Modules.DayClose.Services.department_types import (
         book_lines, department_counts, list_types,
     )
-    # Deleted departments too: the count Delete is refused on.
+    # Deleted departments too: the count Delete is refused on; the
+    # list shows the ones stores still use.
     counts = department_counts(db)
+    active = department_counts(db, active_only=True)
     types = list_types(db)
     return DepartmentTypeListResponse(
-        types=[type_row(t, int(counts.get(t.key, 0))) for t in types],
+        types=[
+            type_row(t, int(counts.get(t.key, 0)), int(active.get(t.key, 0)))
+            for t in types
+        ],
         groups=group_rows(db, types),
         book_lines=list(book_lines()),
     )
@@ -2518,8 +2523,14 @@ def superadmin_update_department_type_route(
         db, sa, "update_department_type", target_id=str(typ.id),
         details=f"{typ.name} ({typ.key}): {changed or 'no change'}{reach}",
     )
+    from api.Modules.DayClose.Services.department_types import (
+        department_counts,
+    )
     return DepartmentTypeResponse(
-        type=type_row(typ, departments_using(db, typ.key)),
+        type=type_row(
+            typ, departments_using(db, typ.key),
+            department_counts(db, active_only=True).get(str(typ.key), 0),
+        ),
     )
 
 

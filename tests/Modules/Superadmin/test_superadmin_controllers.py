@@ -247,6 +247,27 @@ def test_audit_log_names_its_targets_and_fixes_old_user_rows(client, test_store_
     assert rows["maintenance_mode_toggle"]["target_type"] == "platform"
 
 
+def test_audit_log_names_a_store_switch_by_label_and_store(client, test_store_id):
+    """A store switch row reads "<switch label> · <store>", not
+    "#fuel_book:<id>" (browser pass 2, 2026-12-18); an unknown flag
+    falls back to its key."""
+    from api.Modules.Billing.Models import FeatureFlag
+    from api.Modules.Tenancy.Models import Store
+    with db_session():
+        store_name = db.session.get(Store, test_store_id).name
+        if not db.session.query(FeatureFlag).filter_by(key="audit_switch_x").first():
+            db.session.add(FeatureFlag(key="audit_switch_x", label="Switch X"))
+            db.session.commit()
+        _seed_audit(action="set_feature_override", target_type="feature_flag",
+                    target_id=f"audit_switch_x:{test_store_id}")
+        _seed_audit(action="clear_feature_override", target_type="feature_flag",
+                    target_id=f"no_such_flag:{test_store_id}")
+    rows = {r["action"]: r for r in _audit_rows(client)}
+    assert rows["set_feature_override"]["target_name"] == f"Switch X · {store_name}"
+    assert rows["set_feature_override"]["target_store_id"] == test_store_id
+    assert rows["clear_feature_override"]["target_name"] == f"no_such_flag · {store_name}"
+
+
 def test_user_actions_now_record_a_user_target(client, test_store_id):
     from api.Modules.Audit.Models import SuperadminAuditLog
     from api.Modules.Tenancy.Models import User

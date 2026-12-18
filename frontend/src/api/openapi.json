@@ -9938,6 +9938,11 @@
       "DepartmentTypeRow": {
         "additionalProperties": false,
         "properties": {
+          "active_department_count": {
+            "default": 0,
+            "title": "Active Department Count",
+            "type": "integer"
+          },
           "allow_negative_sales": {
             "title": "Allow Negative Sales",
             "type": "boolean"

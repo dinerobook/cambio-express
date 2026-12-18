@@ -104,9 +104,11 @@ def test_a_deleted_department_counts_where_delete_checks(client, test_store_id):
         from api.Modules.DayClose.Models import Department
         db.session.get(Department, dept["id"]).is_active = False
         db.session.commit()
-    counts = {r["key"]: r["department_count"]
-              for r in client.get(TYPES, headers=sa).json()["types"]}
-    assert counts["service"] == 1
+    rows = {r["key"]: r for r in client.get(TYPES, headers=sa).json()["types"]}
+    assert rows["service"]["department_count"] == 1
+    # The list shows the departments stores still use (browser pass,
+    # 2026-12-18): the deleted one is not among them.
+    assert rows["service"]["active_department_count"] == 0
     resp = client.delete(f"{TYPES}/{_type_id(client, sa, 'service')}", headers=sa)
     assert resp.status_code == 409
 

@@ -177,12 +177,12 @@ describe("SuperadminUsers", () => {
   it("turns a login off only after a plain, red confirm", async () => {
     fns.toggleUserActive.mockResolvedValue({ ok: true, is_active: false });
     renderPage();
-    const dialog = await pick("ANA", "Disable");
+    const dialog = await pick("ANA", "Turn off");
     expect(dialog).toHaveAccessibleName("Turn off ANA?");
     expect(dialog).toHaveTextContent("ANA can't sign in until you turn this login back on.");
     expect(dialog).not.toHaveTextContent(/toggle/i);
     expect(fns.toggleUserActive).not.toHaveBeenCalled();
-    const confirm = within(dialog).getByRole("button", { name: "Disable" });
+    const confirm = within(dialog).getByRole("button", { name: "Turn off" });
     expect(confirm.className).toMatch(/danger/);
     await userEvent.click(confirm);
     await waitFor(() => expect(fns.toggleUserActive).toHaveBeenCalledWith(1));
@@ -192,10 +192,10 @@ describe("SuperadminUsers", () => {
   it("turns a login back on with its own words", async () => {
     fns.toggleUserActive.mockResolvedValue({ ok: true, is_active: true });
     renderPage();
-    const dialog = await pick("LUIS", "Enable");
+    const dialog = await pick("LUIS", "Turn on");
     expect(dialog).toHaveAccessibleName("Turn on LUIS?");
     expect(dialog).toHaveTextContent("LUIS can sign in again.");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Enable" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Turn on" }));
     await waitFor(() => expect(fns.toggleUserActive).toHaveBeenCalledWith(3));
   });
 
@@ -277,7 +277,7 @@ describe("SuperadminUsers", () => {
       renderPage();
       expect(screen.getByText("3 usuarios")).toBeInTheDocument();
       expect(within(rowOf("ANA")).getByText("Configurada")).toBeInTheDocument();
-      expect(within(rowOf("LUIS")).getByRole("button", { name: "Activar" })).toBeInTheDocument();
+      expect(within(rowOf("LUIS")).getByRole("button", { name: "Encender" })).toBeInTheDocument();
       expect(screen.getByRole("searchbox", { name: "Buscar usuarios" }))
         .toHaveAttribute("placeholder", "Nombre, correo, teléfono, rol, dirección, código postal, tienda…");
       expect(englishLeftovers(document.body, ["saUsers.", "role."])).toEqual([]);
@@ -290,7 +290,7 @@ describe("SuperadminUsers", () => {
       expect(dialog).toHaveAccessibleName("¿Entrar como ANA?");
       expect(englishLeftovers(dialog, ["saUsers."])).toEqual([]);
       await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
-      dialog = await pick("LUIS", "Activar");
+      dialog = await pick("LUIS", "Encender");
       expect(englishLeftovers(dialog, ["saUsers."])).toEqual([]);
       await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
       expect(fns.toggleUserActive).not.toHaveBeenCalled();
@@ -324,7 +324,7 @@ describe("SuperadminUsers as platform staff", () => {
     renderPage();
     const row = rowOf("ANA");
     expect(within(row).getByRole("button", { name: "Reset password" })).toBeInTheDocument();
-    expect(within(row).queryByRole("button", { name: "Disable" })).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Reset 2FA" })).not.toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Sign in as" })).not.toBeInTheDocument();
   });

@@ -124,6 +124,34 @@ def audit_target_names(
             StaffRole.id.in_(wanted["staff_role"]),
         ):
             out[("staff_role", str(rid))] = (str(name or ""), None)
+    # A store switch is "<flag key>:<store id>": its label and the
+    # store's name, so the row reads "Fuel book · Store B", not
+    # "#fuel_book:2" (browser pass 2, 2026-12-18).
+    switches: dict[str, tuple[str, int]] = {}
+    for r in rows:
+        tid = str(r.target_id or "")
+        if (r.target_type or "") == "feature_flag" and ":" in tid:
+            key, _, sid_text = tid.rpartition(":")
+            if key and sid_text.isdigit():
+                switches[tid] = (key, int(sid_text))
+    if switches:
+        from api.Modules.Billing.Models import FeatureFlag
+        labels = {
+            str(k): str(label or "") for k, label in db.query(
+                FeatureFlag.key, FeatureFlag.label,
+            ).filter(FeatureFlag.key.in_({k for k, _ in switches.values()}))
+        }
+        store_names = {
+            int(sid): str(name or "") for sid, name in db.query(
+                Store.id, Store.name,
+            ).filter(Store.id.in_({s for _, s in switches.values()}))
+        }
+        for tid, (key, sid) in switches.items():
+            label = labels.get(key) or key
+            name = store_names.get(sid)
+            out[("feature_flag", tid)] = (
+                f"{label} · {name}" if name else label, sid,
+            )
     if wanted.get("support_ticket"):
         for tid, subject, sid in db.query(
             SupportTicket.id, SupportTicket.subject, SupportTicket.store_id,

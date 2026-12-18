@@ -12603,6 +12603,11 @@ export interface components {
         };
         /** DepartmentTypeRow */
         DepartmentTypeRow: {
+            /**
+             * Active Department Count
+             * @default 0
+             */
+            active_department_count: number;
             /** Allow Negative Sales */
             allow_negative_sales: boolean;
             /** Allow Tax */

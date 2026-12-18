@@ -555,7 +555,7 @@ describe("<SuperadminStoreDrill> Roles and Users tabs", () => {
 
   it("Users lists the store's own logins with their count", async () => {
     renderPage("/superadmin/stores/7?tab=users");
-    expect(await screen.findByText("People at this store (3)")).toBeInTheDocument();
+    expect(await screen.findByText("This store's logins (3)")).toBeInTheDocument();
     expect(screen.getByText("Maria Lopez")).toBeInTheDocument();
     expect(rolesCalls()[0][0]).toBe("/api/v2/superadmin/stores/7/roles");
   });
