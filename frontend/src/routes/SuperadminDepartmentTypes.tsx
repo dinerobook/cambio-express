@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, apiErrorMessage } from "../lib/api";
@@ -16,7 +16,7 @@ import {
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { navWord } from "../i18n/navWords";
-import { t, useT, type MessageKey } from "../i18n";
+import { t, tn, useT, type MessageKey } from "../i18n";
 import styles from "./SuperadminDepartmentTypes.module.css";
 
 // /superadmin/department-types — the retail department types every
@@ -31,6 +31,7 @@ type TypeRow = components["schemas"]["DepartmentTypeRow"];
 type GroupRow = components["schemas"]["DepartmentTypeGroupRow"];
 type TypeList = components["schemas"]["DepartmentTypeListResponse"];
 type RevenueMode = TypeRow["revenue_mode"];
+type TypeChanges = components["schemas"]["DepartmentTypeChangesResponse"];
 
 const MODES: { key: RevenueMode; label: MessageKey; hint: MessageKey }[] = [
   { key: "full_sale", label: "dtype.mode.full_sale", hint: "dtype.modeHint.full_sale" },
@@ -56,6 +57,8 @@ export default function SuperadminDepartmentTypes() {
   const [editingGroup, setEditingGroup] = useState<GroupRow | "new" | null>(null);
   const [deletingGroup, setDeletingGroup] = useState<GroupRow | null>(null);
   const [busy, setBusy] = useState(false);
+  const moving = useRef(false);
+  const [movingGroup, setMovingGroup] = useState(false);
   const title = navWord("Department types");
   const types = list.data?.types ?? [];
   const groups = list.data?.groups ?? [];
@@ -95,13 +98,20 @@ export default function SuperadminDepartmentTypes() {
     }
   }
 
-  /** Move a group one place up (-1) or down (+1). */
+  /** Move a group one place up (-1) or down (+1). One move at a time,
+   *  from the order as it stands now (the cache a finished move just
+   *  wrote), never the order this render started with: a quick second
+   *  click used to send a stale list. */
   async function moveGroup(group: GroupRow, step: -1 | 1) {
-    const ids = groups.map((g) => g.id);
+    if (moving.current) return;
+    const current = qc.getQueryData<TypeList>(KEY)?.groups ?? groups;
+    const ids = current.map((g) => g.id);
     const at = ids.indexOf(group.id);
     const to = at + step;
     if (at < 0 || to < 0 || to >= ids.length) return;
     [ids[at], ids[to]] = [ids[to], ids[at]];
+    moving.current = true;
+    setMovingGroup(true);
     try {
       const next = await api<TypeList>("/api/v2/superadmin/department-type-groups", {
         method: "PUT", json: { ids },
@@ -111,8 +121,13 @@ export default function SuperadminDepartmentTypes() {
     } catch (err) {
       toastApiError(err, t("dtype.groupMoveFailed"));
       refresh();
+    } finally {
+      moving.current = false;
+      setMovingGroup(false);
     }
   }
+
+  const canEdit = canDo("sa_department_types.update");
 
   const columns: DataColumn<TypeRow>[] = [
     {
@@ -151,13 +166,18 @@ export default function SuperadminDepartmentTypes() {
     },
     {
       key: "actions", header: "", label: "", align: "right",
+      // The row opens Edit (UI-STANDARDS §7); Delete is the row's
+      // other job, off (saying why) while any department, deleted
+      // ones too, has the type: the same count the server checks.
       render: (r) => (
         <RowActions
           title={typeName(r.key, types)}
           actions={[
-            { label: t("common.edit"), perm: "sa_department_types.update", onClick: () => setEditing(r) },
             {
-              label: t("common.delete"), perm: "sa_department_types.delete", tone: "danger",
+              label: r.department_count > 0
+                ? tn("dtype.deleteBlocked", r.department_count, fmtNumber)
+                : t("common.delete"),
+              perm: "sa_department_types.delete", tone: "danger",
               disabled: r.department_count > 0, onClick: () => setDeleting(r),
             },
           ]}
@@ -207,11 +227,13 @@ export default function SuperadminDepartmentTypes() {
                   },
                   {
                     label: t("dtype.moveUp"), perm: "sa_department_types.update",
-                    disabled: i === 0, onClick: () => { void moveGroup(g.group, -1); },
+                    disabled: i === 0 || movingGroup,
+                    onClick: () => { void moveGroup(g.group, -1); },
                   },
                   {
                     label: t("dtype.moveDown"), perm: "sa_department_types.update",
-                    disabled: i === all.length - 1, onClick: () => { void moveGroup(g.group, 1); },
+                    disabled: i === all.length - 1 || movingGroup,
+                    onClick: () => { void moveGroup(g.group, 1); },
                   },
                   {
                     label: t("common.delete"), perm: "sa_department_types.delete", tone: "danger",
@@ -220,7 +242,12 @@ export default function SuperadminDepartmentTypes() {
                 ]}
               />
             </div>
-            <DataTable columns={columns} rows={g.types} rowKey={(r) => r.id} emptyTitle={t("dtype.none")} />
+            <DataTable
+              columns={columns} rows={g.types} rowKey={(r) => r.id}
+              emptyTitle={t("dtype.none")}
+              onRowClick={canEdit ? (r) => setEditing(r) : undefined}
+              rowLabel={(r) => t("common.openNamed", { name: typeName(r.key, types) })}
+            />
           </div>
         ))}
       </Section>
@@ -244,7 +271,6 @@ export default function SuperadminDepartmentTypes() {
       {editing != null && (
         <TypeModal
           row={editing === "new" ? null : editing}
-          types={types}
           groups={groups}
           bookLines={list.data?.book_lines ?? []}
           onClose={() => setEditing(null)}
@@ -271,7 +297,10 @@ function GroupModal({ row, onClose, onSaved }: {
   onSaved: () => void;
 }) {
   const toast = useToast();
-  const [name, setName] = useState(row ? groupName(row) : "");
+  // The stored name, never its translation: what is saved here is
+  // what every store reads (a Spanish label saved back would rename
+  // the group for everyone).
+  const [name, setName] = useState(row ? row.name : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
@@ -340,16 +369,24 @@ function bookLineLabel(key: string): string {
   return said === word ? key : said;
 }
 
-function TypeModal({ row, types, groups, bookLines, onClose, onSaved }: {
+// The four rules, each with what it does in plain words.
+const RULES: { key: "allowTax" | "inventory" | "negative" | "margin"; label: MessageKey; hint: MessageKey }[] = [
+  { key: "allowTax", label: "dtype.allowTax", hint: "dtype.allowTaxHint" },
+  { key: "inventory", label: "dtype.defaultInventory", hint: "dtype.defaultInventoryHint" },
+  { key: "negative", label: "dtype.allowNegative", hint: "dtype.allowNegativeHint" },
+  { key: "margin", label: "dtype.enableMargin", hint: "dtype.enableMarginHint" },
+];
+
+function TypeModal({ row, groups, bookLines, onClose, onSaved }: {
   row: TypeRow | null;
-  types: TypeRow[];
   groups: GroupRow[];
   bookLines: string[];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const toast = useToast();
-  const [name, setName] = useState(row ? typeName(row.key, types) : "");
+  // The stored name, never its translation (see GroupModal).
+  const [name, setName] = useState(row ? row.name : "");
   const [group, setGroup] = useState<string>(row?.group_key ?? groups[0]?.key ?? "");
   const [mode, setMode] = useState<RevenueMode>(row?.revenue_mode ?? "full_sale");
   const [commission, setCommission] = useState(
@@ -365,20 +402,13 @@ function TypeModal({ row, types, groups, bookLines, onClose, onSaved }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
+  // What a save would change in the stores, while the confirm is up.
+  const [reach, setReach] = useState<TypeChanges | null>(null);
   const modeHint = MODES.find((m) => m.key === mode)?.hint;
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    setTried(true);
-    if (!name.trim()) return;
+  function body() {
     const pct = commission.trim() === "" ? null : Number(commission.trim());
-    if (pct != null && (Number.isNaN(pct) || pct < 0 || pct > 100)) {
-      setError(t("dtype.commissionInvalid"));
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    const body = {
+    return {
       name: name.trim(), group_key: group, revenue_mode: mode,
       commission_rate: mode === "commission_only" && pct != null ? Number((pct / 100).toFixed(6)) : (row ? 0 : null),
       allow_tax: allowTax, default_track_inventory: inventory,
@@ -386,19 +416,70 @@ function TypeModal({ row, types, groups, bookLines, onClose, onSaved }: {
       book_side: side,
       book_line: bookLine,
     };
+  }
+
+  async function write() {
+    setBusy(true);
+    setError(null);
     try {
       if (row) {
-        await api(`/api/v2/superadmin/department-types/${row.id}`, { method: "PUT", json: body });
+        await api(`/api/v2/superadmin/department-types/${row.id}`, { method: "PUT", json: body() });
       } else {
-        await api("/api/v2/superadmin/department-types", { method: "POST", json: body });
+        await api("/api/v2/superadmin/department-types", { method: "POST", json: body() });
       }
       toast({ message: t("dtype.saved", { name: name.trim() }), tone: "success" });
+      setReach(null);
       onSaved();
     } catch (err) {
+      setReach(null);
       setError(apiErrorMessage(err, t("dtype.saveFailed")));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setTried(true);
+    if (!name.trim()) return;
+    const pct = commission.trim() === "" ? null : Number(commission.trim());
+    if (pct != null && (Number.isNaN(pct) || pct < 0 || pct > 100)) {
+      setError(t("dtype.commissionInvalid"));
+      return;
+    }
+    // A rule turned off reaches every store's departments of the
+    // type (tax, negative sales or the margin comes off them): ask
+    // first, naming how many, before anything is saved.
+    const turnedOff = row != null && (
+      (row.allow_tax && !allowTax)
+      || (row.allow_negative_sales && !negative)
+      || (row.enable_margin && !margin)
+    );
+    if (row && turnedOff) {
+      setBusy(true);
+      setError(null);
+      try {
+        const qs = new URLSearchParams({
+          allow_tax: String(allowTax),
+          allow_negative_sales: String(negative),
+          enable_margin: String(margin),
+        });
+        const found = await api<TypeChanges>(
+          `/api/v2/superadmin/department-types/${row.id}/changes?${qs}`,
+        );
+        if (found.departments > 0) {
+          setReach(found);
+          return;
+        }
+      } catch (err) {
+        setError(apiErrorMessage(err, t("dtype.reachFailed")));
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
+    await write();
   }
 
   return (
@@ -449,18 +530,22 @@ function TypeModal({ row, types, groups, bookLines, onClose, onSaved }: {
           </Field>
         )}
         <div className={styles.checks}>
-          <Checkbox checked={allowTax} onChange={setAllowTax} disabled={busy}>
-            {t("dtype.allowTax")}
-          </Checkbox>
-          <Checkbox checked={inventory} onChange={setInventory} disabled={busy}>
-            {t("dtype.defaultInventory")}
-          </Checkbox>
-          <Checkbox checked={negative} onChange={setNegative} disabled={busy}>
-            {t("dtype.allowNegative")}
-          </Checkbox>
-          <Checkbox checked={margin} onChange={setMargin} disabled={busy}>
-            {t("dtype.enableMargin")}
-          </Checkbox>
+          {RULES.map((rule) => {
+            const [checked, set] = {
+              allowTax: [allowTax, setAllowTax],
+              inventory: [inventory, setInventory],
+              negative: [negative, setNegative],
+              margin: [margin, setMargin],
+            }[rule.key] as [boolean, (v: boolean) => void];
+            return (
+              <div key={rule.key}>
+                <Checkbox checked={checked} onChange={set} disabled={busy}>
+                  {t(rule.label)}
+                </Checkbox>
+                <p className={styles.checkHint}>{t(rule.hint)}</p>
+              </div>
+            );
+          })}
         </div>
         {row && row.department_count > 0 && (
           <p className={styles.intro}>
@@ -476,6 +561,24 @@ function TypeModal({ row, types, groups, bookLines, onClose, onSaved }: {
           </Button>
         </ModalActions>
       </form>
+      <ConfirmDialog
+        open={reach != null}
+        title={t("dtype.reachTitle")}
+        message={(
+          <>
+            <p className={styles.intro}>{t("dtype.reachBody")}</p>
+            <ul className={styles.reachList}>
+              <li>{t("dtype.reachDepts", { count: fmtNumber(reach?.departments ?? 0) })}</li>
+              <li>{t("dtype.reachStores", { count: fmtNumber(reach?.stores ?? 0) })}</li>
+            </ul>
+          </>
+        )}
+        confirmLabel={t("dtype.reachConfirm")}
+        confirmTone="danger"
+        busy={busy}
+        onConfirm={() => { void write(); }}
+        onCancel={() => setReach(null)}
+      />
     </Modal>
   );
 }

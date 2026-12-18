@@ -9,6 +9,7 @@
   align-items: center;
   gap: 1rem;
   justify-content: space-between;
+  flex-wrap: wrap;
 }
 
 .statusDot {
@@ -21,8 +22,8 @@
 
 .dotOn {
   composes: statusDot;
-  background: var(--db-negative);
-  box-shadow: 0 0 8px var(--db-negative);
+  background: var(--db-warning);
+  box-shadow: 0 0 8px var(--db-warning);
 }
 
 .dotOff {
@@ -39,13 +40,12 @@
   margin-top: 0.25rem;
 }
 
-.preview {
-  margin-top: 0.5rem;
-  padding: 1rem 1.25rem;
-  border-radius: 0.5rem;
-  background: var(--db-tone-warning-bg);
-  border: 1px solid var(--db-tone-warning-border);
-  color: var(--db-tone-warning-fg);
-  font-size: 0.9rem;
-  text-align: center;
+.confirmBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.confirmText {
+  margin: 0;
 }

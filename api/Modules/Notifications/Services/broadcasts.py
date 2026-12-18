@@ -113,10 +113,12 @@ def run(
 ) -> int:
     """Fan out an announcement email to every opted-in user.
 
-    Returns the count of emails actually attempted (not counting
-    users filtered out). Idempotent: the first successful run
-    stamps ``Announcement.broadcast_sent_at`` and subsequent
-    calls no-op.
+    Returns the count of emails the mail server took (a failed send
+    is not counted). Every finished run writes
+    ``broadcast_sent_count`` / ``broadcast_recipient_count``.
+    Idempotent: a run that sent at least one email stamps
+    ``Announcement.broadcast_sent_at`` and subsequent calls no-op;
+    a run that sent none leaves it empty so it can be replayed.
 
     The caller owns the session lifecycle — this function commits
     inside the session on a successful broadcast (so the dedup
@@ -169,7 +171,10 @@ def run(
             year=now.year,
             base_url=base_url,
         )
-        send_email(session, u.email, subject, plain_body, html)
+        # Only an email the mail server took counts (send_email is
+        # False on a failure or with no SMTP configured).
+        if send_email(session, u.email, subject, plain_body, html):
+            sent += 1
         # Fan out a Web Push notification too — best-effort, doesn't
         # block the email send if VAPID isn't configured (the helper
         # short-circuits returning 0) or pywebpush isn't installed.
@@ -197,8 +202,13 @@ def run(
             logging.getLogger(__name__).warning(
                 "announcement push failed for user %s: %s", u.id, exc,
             )
-        sent += 1
-    setattr(ann, "broadcast_sent_at", now)
+    # "Sent to N of M" on the Announcements page. The dedup stamp only
+    # when something went out: a run where every email failed can be
+    # replayed (scripts.broadcast_announcement) without double-sending.
+    setattr(ann, "broadcast_sent_count", sent)
+    setattr(ann, "broadcast_recipient_count", len(recipients))
+    if sent:
+        setattr(ann, "broadcast_sent_at", now)
     session.commit()
     return sent
 

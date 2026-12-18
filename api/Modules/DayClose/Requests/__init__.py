@@ -101,6 +101,17 @@ class DepartmentTypeResponse(BaseModel):
     type: DepartmentTypeRow
 
 
+class DepartmentTypeChangesResponse(BaseModel):
+    """What saving a type's rules would change in the stores (read
+    only): how many departments lose tax, "negative sales" or their
+    margin, and in how many stores. The edit popup asks first when
+    it is not 0."""
+    model_config = ConfigDict(extra="forbid")
+
+    departments: int
+    stores: int
+
+
 class DepartmentTypeWriteRequest(BaseModel):
     """A type and its rules (superadmin). On an edit, an omitted field
     is left as it is; ``commission_rate`` 0 clears it."""

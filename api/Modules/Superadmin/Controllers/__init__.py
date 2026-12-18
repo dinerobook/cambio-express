@@ -98,6 +98,7 @@ from typing import Any
 from api.Core.Clock import utc_now
 from api.Core.Responses import MaintenanceState, OkResponse
 from api.Modules.DayClose.Requests import (
+    DepartmentTypeChangesResponse,
     DepartmentTypeGroupOrderRequest, DepartmentTypeGroupResponse,
     DepartmentTypeGroupWriteRequest, DepartmentTypeListResponse,
     DepartmentTypeResponse, DepartmentTypeWriteRequest,
@@ -256,11 +257,12 @@ def set_maintenance_route(
     sa = platform_user(db, claims)
     enabled = body.enabled
     message = body.message
-    set_setting(db, "maintenance_mode", "true" if enabled else "false")
-    set_setting(db, "maintenance_message", str(message)[:500])
-    # `set_setting` already committed the settings; the audit row is
-    # added afterward so it needs its own commit or `db.close()`
-    # rolls it back (invariant #7).
+    # The switch, its message and the audit row commit together
+    # (invariant 7): a failed audit write leaves the switch as it was.
+    set_setting(
+        db, "maintenance_mode", "true" if enabled else "false", commit=False,
+    )
+    set_setting(db, "maintenance_message", str(message)[:500], commit=False)
     _audit_and_commit(
         db, sa,
         "maintenance_mode_toggle",
@@ -2171,18 +2173,12 @@ def superadmin_delete_store_role_route(
 
 
 def _types_answer(db: Session) -> DepartmentTypeListResponse:
-    from sqlalchemy import func as _func
-
     from api.Modules.DayClose.Controllers import group_rows, type_row
-    from api.Modules.DayClose.Models import Department
     from api.Modules.DayClose.Services.department_types import (
-        book_lines, list_types,
+        book_lines, department_counts, list_types,
     )
-    counts = dict(
-        db.query(Department.department_type, _func.count(Department.id))
-        .filter(Department.is_active == True)  # noqa: E712
-        .group_by(Department.department_type).all()
-    )
+    # Deleted departments too: the count Delete is refused on.
+    counts = department_counts(db)
     types = list_types(db)
     return DepartmentTypeListResponse(
         types=[type_row(t, int(counts.get(t.key, 0))) for t in types],
@@ -2233,6 +2229,35 @@ def superadmin_create_department_type_route(
     return DepartmentTypeResponse(type=type_row(typ))
 
 
+@router.get(
+    "/department-types/{type_id}/changes",
+    response_model=DepartmentTypeChangesResponse,
+)
+def superadmin_department_type_changes_route(
+    type_id: int = Path(..., ge=1),
+    allow_tax: bool | None = Query(None),
+    allow_negative_sales: bool | None = Query(None),
+    enable_margin: bool | None = Query(None),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> DepartmentTypeChangesResponse:
+    """What saving these rules would change in the stores, read only:
+    the departments that would lose tax, "negative sales" or their
+    margin, and how many stores they are in. The edit popup asks
+    first, naming both, before the PUT."""
+    from api.Modules.DayClose.Models import DepartmentType
+    from api.Modules.DayClose.Services.department_types import rule_changes
+    _gate(db, claims, "sa_department_types", "update")
+    typ = db.get(DepartmentType, type_id)
+    if typ is None:
+        raise HTTPException(status_code=404, detail="Department type not found")
+    departments, stores = rule_changes(
+        db, typ, allow_tax=allow_tax,
+        allow_negative_sales=allow_negative_sales, enable_margin=enable_margin,
+    )
+    return DepartmentTypeChangesResponse(departments=departments, stores=stores)
+
+
 @router.put(
     "/department-types/{type_id}", response_model=DepartmentTypeResponse,
 )
@@ -2246,20 +2271,39 @@ def superadmin_update_department_type_route(
     store's departments of the type at once (a type that stops
     allowing tax takes tax off them)."""
     from api.Modules.DayClose.Controllers import type_row
+    from api.Modules.DayClose.Models import DepartmentType
     from api.Modules.DayClose.Services.department_types import (
-        DepartmentTypeError, departments_using, update_type,
+        DepartmentTypeError, departments_using, rule_changes, type_values,
+        update_type,
     )
     sa = _gate(db, claims, "sa_department_types", "update")
+    before = db.get(DepartmentType, type_id)
+    old = type_values(before) if before is not None else {}
+    reached = (0, 0)
+    if before is not None:
+        reached = rule_changes(
+            db, before, allow_tax=body.allow_tax,
+            allow_negative_sales=body.allow_negative_sales,
+            enable_margin=body.enable_margin,
+        )
     try:
         typ = update_type(db, type_id, **body.model_dump())
     except DepartmentTypeError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.message)
+    new = type_values(typ)
+    # Old and new values, so a change that reached every store's
+    # departments can be put back by hand.
     changed = ", ".join(
-        f"{k}={v}" for k, v in body.model_dump(exclude_none=True).items()
+        f"{k}: {old.get(k)!r} -> {v!r}" for k, v in new.items()
+        if old.get(k) != v
+    )
+    reach = (
+        f"; departments changed: {reached[0]} in {reached[1]} store(s)"
+        if reached[0] else ""
     )
     _audit_and_commit(
         db, sa, "update_department_type", target_id=str(typ.id),
-        details=f"{typ.name} ({typ.key}): {changed or 'no change'}",
+        details=f"{typ.name} ({typ.key}): {changed or 'no change'}{reach}",
     )
     return DepartmentTypeResponse(
         type=type_row(typ, departments_using(db, typ.key)),

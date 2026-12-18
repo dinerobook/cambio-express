@@ -91,6 +91,81 @@ def test_a_type_a_department_has_cannot_be_deleted(client, test_store_id):
     assert counts["merchandise"] == 1
 
 
+def test_a_deleted_department_counts_where_delete_checks(client, test_store_id):
+    """The list's count and Delete's refusal are one number: a deleted
+    department still holds its type (audit D3), so the page never
+    offers a Delete the server refuses."""
+    sa = _sa(client)
+    h = _h(login_admin(client, test_store_id))
+    dept = client.post(DEPTS, headers=h, json={
+        "name": "Old car wash", "department_type": "service",
+    }).json()["department"]
+    with db_session():
+        from api.Modules.DayClose.Models import Department
+        db.session.get(Department, dept["id"]).is_active = False
+        db.session.commit()
+    counts = {r["key"]: r["department_count"]
+              for r in client.get(TYPES, headers=sa).json()["types"]}
+    assert counts["service"] == 1
+    resp = client.delete(f"{TYPES}/{_type_id(client, sa, 'service')}", headers=sa)
+    assert resp.status_code == 409
+
+
+def test_the_changes_a_rule_edit_would_make_are_counted_first(
+    client, test_store_id,
+):
+    """Read only: how many departments in how many stores lose tax,
+    negative sales or their margin if the rules are saved (audit D2)."""
+    from api.Modules.Tenancy.Models import Store
+    from api.Modules.DayClose.Models import Department
+    sa = _sa(client)
+    with db_session():
+        other = Store(name="Other", slug="dtype-other", email="o@x.com", plan="basic")
+        db.session.add(other)
+        db.session.flush()
+        for sid, name, taxed in (
+            (test_store_id, "Ice", True), (test_store_id, "Bags", False),
+            (other.id, "Ice 2", True),
+        ):
+            db.session.add(Department(
+                store_id=sid, name=name, department_type="misc",
+                is_taxable=taxed, tax_rate=0.0825 if taxed else None,
+            ))
+        db.session.commit()
+    tid = _type_id(client, sa, "misc")
+    url = f"{TYPES}/{tid}/changes"
+    assert client.get(url, headers=sa).json() == {"departments": 0, "stores": 0}
+    assert client.get(f"{url}?allow_tax=false", headers=sa).json() == {
+        "departments": 2, "stores": 2,
+    }
+    # Nothing is written by asking.
+    with db_session():
+        assert db.session.query(Department).filter_by(
+            department_type="misc", is_taxable=True).count() == 2
+    h = _h(login_admin(client, test_store_id))
+    assert client.get(url, headers=h).status_code == 403
+
+
+def test_a_rule_edit_audits_old_and_new_values(client, test_store_id):
+    from api.Modules.Audit.Models import SuperadminAuditLog
+    sa = _sa(client)
+    h = _h(login_admin(client, test_store_id))
+    client.post(DEPTS, headers=h, json={
+        "name": "Ice", "department_type": "misc", "tax_rate": 0.0825,
+    })
+    tid = _type_id(client, sa, "misc")
+    assert client.put(f"{TYPES}/{tid}", headers=sa, json={
+        "allow_tax": False,
+    }).status_code == 200
+    with db_session():
+        row = db.session.query(SuperadminAuditLog).filter_by(
+            action="update_department_type").order_by(
+            SuperadminAuditLog.id.desc()).first()
+        details = row.details
+    assert "allow_tax: True -> False" in details
+    assert "departments changed: 1 in 1 store(s)" in details
+
+
 def test_no_store_login_changes_the_list(client, test_store_id):
     h = _h(login_admin(client, test_store_id))
     assert client.get(TYPES, headers=h).status_code == 403

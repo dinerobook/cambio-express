@@ -1,0 +1,17 @@
+/* The maintenance banner above every signed-in page (and its preview
+   on System → Maintenance). Warning tokens, like a "warning" banner. */
+.banner {
+  background: var(--db-tone-warning-bg);
+  border: 1px solid var(--db-tone-warning-border);
+  color: var(--db-tone-warning-fg);
+  padding: 0.6rem 1.25rem;
+  text-align: center;
+  font-size: 0.88rem;
+  font-weight: 500;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.preview {
+  border-radius: 0.5rem;
+}

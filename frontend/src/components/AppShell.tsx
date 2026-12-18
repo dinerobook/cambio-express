@@ -14,6 +14,7 @@ import { reconcileTheme } from "../lib/theme";
 import { reconcileLanguage, useT } from "../i18n";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { ImpersonationBanner } from "./ImpersonationBanner";
+import { MaintenanceBanner } from "./MaintenanceBanner";
 import { CommandPalette } from "./CommandPalette";
 import { HelpCenter } from "./HelpCenter";
 import { InstallAppButton } from "./InstallAppButton";
@@ -397,35 +398,6 @@ function ReferralBadge({ code }: { code: string }) {
       </svg>
       <span className="app-referral-badge-amount">$100</span>
     </button>
-  );
-}
-
-function MaintenanceBanner() {
-  const [msg, setMsg] = useState<string | null>(null);
-  const t = useT();
-  useEffect(() => {
-    fetch("/api/v2/maintenance-status")
-      .then((r) => r.json())
-      .then((d: { enabled: boolean; message: string }) => {
-        // "" = on, with no message of its own: the default below.
-        if (d.enabled) setMsg(d.message || "");
-        else setMsg(null);
-      })
-      .catch(() => {});
-  }, []);
-  if (msg === null) return null;
-  return (
-    <div style={{
-      background: "var(--db-tone-warning-bg)",
-      border: "1px solid var(--db-tone-warning-border)",
-      color: "var(--db-tone-warning-fg)",
-      padding: "0.6rem 1.25rem",
-      textAlign: "center",
-      fontSize: "0.88rem",
-      fontWeight: 500,
-    }}>
-      {msg || t("shell.maintenance")}
-    </div>
   );
 }
 
