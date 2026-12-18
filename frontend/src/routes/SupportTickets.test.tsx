@@ -75,7 +75,7 @@ describe("SupportTickets", () => {
 
   it("asks for page 1 with 50 rows by default", () => {
     renderPage();
-    expect(useMyTickets).toHaveBeenLastCalledWith({ page: 1, perPage: 50 });
+    expect(useMyTickets).toHaveBeenLastCalledWith({ page: 1, perPage: 50, q: "", status: "" });
   });
 
   it("opens and closes a conversation under its row", async () => {
@@ -102,12 +102,32 @@ describe("SupportTickets", () => {
     ));
     renderPage();
     await userEvent.click(screen.getByRole("button", { name: /Next/ }));
-    expect(useMyTickets).toHaveBeenLastCalledWith({ page: 2, perPage: 50 });
+    expect(useMyTickets).toHaveBeenLastCalledWith({ page: 2, perPage: 50, q: "", status: "" });
   });
 
   it("reads the page from a shared link", () => {
     renderPage("/account/tickets?page=3");
-    expect(useMyTickets).toHaveBeenLastCalledWith({ page: 3, perPage: 50 });
+    expect(useMyTickets).toHaveBeenLastCalledWith({ page: 3, perPage: 50, q: "", status: "" });
+  });
+
+  it("searches as you type and filters by status, both in the URL", async () => {
+    renderPage();
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search tickets" }), "printer");
+    await waitFor(() => expect(useMyTickets).toHaveBeenLastCalledWith(
+      { page: 1, perPage: 50, q: "printer", status: "" },
+    ), { timeout: 1500 });
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Status" }), "closed");
+    await waitFor(() => expect(useMyTickets).toHaveBeenLastCalledWith(
+      { page: 1, perPage: 50, q: "printer", status: "closed" },
+    ));
+  });
+
+  it("restores the search from a shared link and says nothing matched", () => {
+    useMyTickets.mockReturnValue(listed([]));
+    renderPage("/account/tickets?q=fee&status=open");
+    expect(useMyTickets).toHaveBeenLastCalledWith({ page: 1, perPage: 50, q: "fee", status: "open" });
+    expect(screen.getByRole("searchbox", { name: "Search tickets" })).toHaveValue("fee");
+    expect(screen.getByText("No tickets match the search.")).toBeInTheDocument();
   });
 
   it("shows an empty state when the store has no tickets", () => {

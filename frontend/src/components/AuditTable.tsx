@@ -1,6 +1,6 @@
 import type { AdminAuditRow } from "../api/admin";
 import { csvTimestamp, formatTimestamp } from "../lib/datetime";
-import { DataTable, type DataColumn, type DataTableProps } from "./ui";
+import { AppLink, DataTable, type DataColumn, type DataTableProps } from "./ui";
 import { AuditActionBadge } from "./AuditActionBadge";
 import styles from "./AuditTable.module.css";
 import { auditTargetLabel } from "./auditFilters";
@@ -15,6 +15,9 @@ export type AuditTableRow =
     user_name?: string;
     user_role?: string;
     store_name?: string;
+    /** Where the target opens (the platform log links a store, a
+     *  login, a team role or a ticket to its page). */
+    target_href?: string;
   };
 
 /** An audit feed as a table: When · Actor/Store · Action · Target ·
@@ -91,7 +94,13 @@ function columnsFor(who: "actor" | "store" | "both"): DataColumn<AuditTableRow>[
       render: (r) => (
         <span>
           <span className={styles.targetType}>{r.target_type ? auditTargetLabel(r.target_type) : "—"}</span>
-          {r.target_label && <span className={styles.targetLabel}>{r.target_label}</span>}
+          {r.target_label && (
+            <span className={styles.targetLabel}>
+              {r.target_href
+                ? <AppLink to={r.target_href} fallback="text">{r.target_label}</AppLink>
+                : r.target_label}
+            </span>
+          )}
         </span>
       ),
       csv: (r) => [r.target_type, r.target_label].filter(Boolean).join(" "),

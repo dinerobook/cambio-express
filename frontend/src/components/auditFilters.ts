@@ -31,13 +31,98 @@ const ACTION_KEYS: Record<string, MessageKey> = {
   lock: "audit.actLock",
   unlock: "audit.actUnlock",
   status_changed: "audit.actStatusChanged",
+  // The platform log (Superadmin → Audit log): every action the
+  // superadmin and the team record, in plain words (audit
+  // 2026-12-17, M5). A new platform action adds its row here.
+  maintenance_mode_toggle: "audit.saMaintenance",
+  disable_user: "audit.saDisableUser",
+  enable_user: "audit.saEnableUser",
+  reset_2fa: "audit.saReset2fa",
+  force_password_reset: "audit.saPasswordReset",
+  revoke_user_sessions: "audit.saSignOut",
+  impersonate_user: "audit.saSignInAs",
+  impersonation_ended: "audit.saSignInAsEnded",
+  comp_plan: "audit.saComp",
+  end_comp: "audit.saEndComp",
+  create_store: "audit.saCreateStore",
+  store_invite_sent: "audit.saInviteSent",
+  store_invite_cancelled: "audit.saInviteCancelled",
+  update_store: "audit.saUpdateStore",
+  extend_trial: "audit.saExtendTrial",
+  enable_store: "audit.saEnableStore",
+  disable_store: "audit.saDisableStore",
+  clear_retention: "audit.saClearRetention",
+  restart_retention: "audit.saRestartRetention",
+  bulk_extend_trial: "audit.saBulkTrial",
+  bulk_enable: "audit.saBulkEnable",
+  bulk_disable: "audit.saBulkDisable",
+  credit_store: "audit.saCredit",
+  freeze_store: "audit.saFreeze",
+  unfreeze_store: "audit.saUnfreeze",
+  email_store: "audit.saEmailStore",
+  toggle_discount: "audit.saDiscount",
+  create_store_role: "audit.saStoreRoleCreated",
+  update_store_role: "audit.saStoreRoleChanged",
+  delete_store_role: "audit.saStoreRoleDeleted",
+  update_store_admin_role: "audit.saAdminRoleChanged",
+  assign_store_role: "audit.saRoleGiven",
+  unassign_store_role: "audit.saRoleTaken",
+  delete_store_user: "audit.saStoreLoginDeleted",
+  create_department_type: "audit.saDeptTypeCreated",
+  update_department_type: "audit.saDeptTypeChanged",
+  delete_department_type: "audit.saDeptTypeDeleted",
+  create_department_type_group: "audit.saDeptGroupCreated",
+  update_department_type_group: "audit.saDeptGroupChanged",
+  delete_department_type_group: "audit.saDeptGroupDeleted",
+  order_department_type_groups: "audit.saDeptGroupsOrdered",
+  create_announcement: "audit.saAnnouncementPosted",
+  toggle_announcement: "audit.saAnnouncementToggled",
+  delete_announcement: "audit.saAnnouncementDeleted",
+  set_feature_override: "audit.saSwitchSet",
+  clear_feature_override: "audit.saSwitchCleared",
+  staff_role_created: "audit.saTeamRoleCreated",
+  staff_role_updated: "audit.saTeamRoleChanged",
+  staff_role_deleted: "audit.saTeamRoleDeleted",
+  staff_created: "audit.saTeamAdded",
+  staff_updated: "audit.saTeamChanged",
+  staff_deleted: "audit.saTeamDeleted",
+  reply_support_ticket: "audit.saTicketAnswered",
+  reopen_support_ticket: "audit.saTicketReopened",
+  claim_support_ticket: "audit.saTicketClaimed",
+  release_support_ticket: "audit.saTicketReleased",
+  update_support_ticket: "audit.saTicketChanged",
+  delete_register_files: "audit.saRegisterFilesDeleted",
+  convert_owner_to_admin: "audit.saOwnerToAdmin",
+  convert_support_to_staff: "audit.saSupportToTeam",
 };
 
 const TARGET_KEYS: Record<string, MessageKey> = {
   transfer: "audit.targetTransfer",
   daily_report: "audit.targetDailyReport",
   batch: "audit.targetBatch",
+  // The platform log's targets.
+  store: "audit.targetStore",
+  user: "audit.targetUser",
+  staff: "audit.targetStaff",
+  staff_role: "audit.targetStaffRole",
+  support_ticket: "audit.targetTicket",
+  announcement: "audit.targetAnnouncement",
+  feature_flag: "audit.targetFeatureFlag",
+  discount: "audit.targetDiscount",
+  department_type: "audit.targetDepartmentType",
+  department_type_group: "audit.targetDepartmentGroup",
+  platform: "audit.targetPlatform",
 };
+
+/** Every action slug this list names, so the platform log's search
+ *  can find a row by its words in the reader's language. */
+export function auditActionsMatching(words: string): string[] {
+  const needle = words.trim().toLowerCase();
+  if (needle.length < 2) return [];
+  return Object.keys(ACTION_KEYS).filter(
+    (slug) => t(ACTION_KEYS[slug]).toLowerCase().includes(needle),
+  );
+}
 
 /** An audit row's action slug in the reader's language. A slug the
  *  list doesn't know (a newer server) shows as sent. */

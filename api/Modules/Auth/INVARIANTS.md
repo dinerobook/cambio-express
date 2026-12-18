@@ -485,9 +485,13 @@ never touched. Rules the flow keeps:
   `(via superadmin <name>)`;
 - `POST /superadmin/impersonate/stop` runs on the impersonation
   token (gate = the `impersonated_by` claim, 400 without it),
-  audits `impersonation_ended` against the superadmin and clears
-  the access cookie; the SPA then calls `/auth/refresh`, which
-  re-mints the superadmin from their untouched refresh cookie.
+  audits `impersonation_ended` against the superadmin or the staff
+  login who started it (audit 2026-12-17: a staff session used to
+  get a 400, no audit row, cookie left) and clears the access
+  cookie; the SPA then calls `/auth/refresh`, which re-mints the
+  platform login from their untouched refresh cookie, and returns to
+  the page "Sign in as" was started from (`lib/impersonation.ts`).
+  The strip's button says "Back to my login".
 - the store gate still applies: a frozen or lapsed store shows
   the superadmin exactly the screen its users see.
 
@@ -611,7 +615,12 @@ there is no Casbin row and nothing baked in the token that matters.
   below).
 - **Ceiling.** A staff user hands out only the grants they hold.
   Editing a role keeps the boxes they do not hold. Nobody edits
-  their own role or deletes their own login.
+  their own role or deletes their own login. The ceiling also guards
+  the logins and roles themselves (2026-12-17): a staff user never
+  changes or deletes a login whose role holds more than they do
+  (setting its password would take that power), never becomes the
+  maker of such a role through a delete, and edits a role only while
+  everyone who has it is below them (Staff `CLAUDE.md`).
 - **No 2FA** (`needs_totp` is unchanged; the owner's call). Their
   refresh chain hard-expires after 7 days, like support.
 - **Impersonation by staff.** It needs the one switch

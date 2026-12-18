@@ -22,7 +22,7 @@ mount or the OpenAPI ``root_path`` carry it.
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from sqlalchemy.orm import Session
 
 from api.Core.Database import get_db
@@ -351,9 +351,14 @@ def create_app() -> FastAPI:
         "/maintenance-status", tags=["meta"], response_model=None,
         responses={200: {"model": MaintenanceState}},
     )
-    def maintenance_status(db: Session = Depends(get_db)) -> dict:
+    @slow_limiter.limit("120/minute")
+    def maintenance_status(
+        request: Request, db: Session = Depends(get_db),
+    ) -> dict:
         """Public (no auth) — returns maintenance mode state so the
-        SPA can show a banner without a separate superadmin call."""
+        SPA can show a banner without a separate superadmin call.
+        Rate limited per address (invariant 20): every open tab asks
+        about once a minute, so the limit only bites a flood."""
         try:
             from api.Modules.Superadmin.Models import get_setting
             enabled = get_setting(db, "maintenance_mode", "false") == "true"

@@ -2,8 +2,9 @@
 
   GET /tickets/unread     — per-side total (store side vs staff)
   GET /tickets            — per-ticket ``unread_count``
-  GET /tickets/{id}/messages — stamps the caller's side's read
-                               receipt (clears the badge)
+  POST /tickets/{id}/read  — stamps the caller's side's read
+                             receipt (clears the badge); reading the
+                             thread (GET .../messages) changes nothing
 
 The read state is per conversation SIDE (shared inbox), not per
 person — mirrors the store-scoped list endpoints.
@@ -65,8 +66,8 @@ class TestUnreadBadge:
             f"/api/v2/tickets/{tid}/messages", headers=sa_headers,
             json={"body": "Reply one."},
         )
-        # Opening the thread stamps the store side's read receipt.
-        client.get(f"/api/v2/tickets/{tid}/messages", headers=admin_headers)
+        # Marking the thread read stamps the store side's receipt.
+        client.post(f"/api/v2/tickets/{tid}/read", headers=admin_headers)
         assert _unread(client, admin_headers) == 0
         rows = client.get(
             "/api/v2/tickets", headers=admin_headers,
@@ -86,7 +87,7 @@ class TestUnreadBadge:
             json={"body": "Adding more detail."},
         )
         assert _unread(client, sa_headers) == base + 1
-        client.get(f"/api/v2/tickets/{tid}/messages", headers=sa_headers)
+        client.post(f"/api/v2/tickets/{tid}/read", headers=sa_headers)
         assert _unread(client, sa_headers) == base
 
     def test_own_replies_never_count_as_unread(
@@ -108,7 +109,7 @@ class TestUnreadBadge:
             json={"body": "Staff reply."},
         )
         # Staff opening THEIR side must not clear the store side.
-        client.get(f"/api/v2/tickets/{tid}/messages", headers=sa_headers)
+        client.post(f"/api/v2/tickets/{tid}/read", headers=sa_headers)
         assert _unread(client, admin_headers) == 1
 
     def test_multiple_replies_accumulate(
@@ -121,6 +122,20 @@ class TestUnreadBadge:
                 json={"body": f"Reply {i}."},
             )
         assert _unread(client, admin_headers) == 3
+
+    def test_reading_the_thread_writes_nothing(
+        self, client, admin_headers, sa_headers,
+    ):
+        """Invariant 17: no GET changes state. Fetching the thread
+        leaves the badge as it is; only POST .../read clears it."""
+        tid = _make_ticket(client, admin_headers)
+        client.post(
+            f"/api/v2/tickets/{tid}/messages", headers=sa_headers,
+            json={"body": "Staff reply."},
+        )
+        resp = client.get(f"/api/v2/tickets/{tid}/messages", headers=admin_headers)
+        assert resp.status_code == 200
+        assert _unread(client, admin_headers) == 1
 
     def test_unread_requires_auth(self, client):
         resp = client.get("/api/v2/tickets/unread")

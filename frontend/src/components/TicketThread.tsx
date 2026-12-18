@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  postTicketMessage, reopenTicket, useTicketMessages,
+  markTicketRead, postTicketMessage, reopenTicket, useTicketMessages,
   type TicketRow,
 } from "../api/support";
 import { apiErrorMessage } from "../lib/api";
@@ -34,17 +34,26 @@ export function TicketThread({
   const qc = useQueryClient();
   const thread = useTicketMessages(ticket.id, true);
 
-  // Fetching the thread stamps this side's read receipt on the
-  // server, so once it loads, refresh the badge + list counts.
-  // Targeted keys only — invalidating the ["tickets"] prefix here
-  // would refetch this very thread and loop.
-  const threadLoaded = thread.isSuccess;
+  // Once the thread is on screen, mark it read for this side (a POST:
+  // reading it changes nothing on the server, invariant 17), then
+  // refresh the badge + list counts. Only someone who may reply does:
+  // a view-only reader must not clear the count for the people who
+  // answer. Each new load of the thread (a reply arrived) marks it
+  // again. Targeted keys only — invalidating the ["tickets"] prefix
+  // here would refetch this very thread and loop.
+  const loadedAt = thread.isSuccess ? thread.dataUpdatedAt : 0;
+  const ticketId = ticket.id;
   useEffect(() => {
-    if (!threadLoaded) return;
-    void qc.invalidateQueries({ queryKey: ["tickets", "unread"] });
-    void qc.invalidateQueries({ queryKey: ["tickets", "mine"] });
-    void qc.invalidateQueries({ queryKey: ["tickets", "all"] });
-  }, [threadLoaded, qc]);
+    if (!loadedAt || readOnly) return;
+    let live = true;
+    markTicketRead(ticketId).then(() => {
+      if (!live) return;
+      void qc.invalidateQueries({ queryKey: ["tickets", "unread"] });
+      void qc.invalidateQueries({ queryKey: ["tickets", "mine"] });
+      void qc.invalidateQueries({ queryKey: ["tickets", "all"] });
+    }).catch(() => { /* the badge stays; nothing for the reader to do */ });
+    return () => { live = false; };
+  }, [loadedAt, readOnly, ticketId, qc]);
 
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);

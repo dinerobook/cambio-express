@@ -67,6 +67,29 @@ describe("impersonation", () => {
     expect(assign).toHaveBeenCalledWith("/app/superadmin/users");
   });
 
+  it("stop returns to the page Sign in as was started from", async () => {
+    window.sessionStorage.clear();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { assign, pathname: "/app/superadmin/stores/7/drill", search: "?tab=users" },
+    });
+    const token = fakeJwt({ sub: "42", role: "admin", store_id: 7, impersonated_by: 1 });
+    fetchMock
+      .mockResolvedValueOnce(new Response(
+        JSON.stringify({ token, user: { id: 42, username: "m", role: "admin", store_id: 7, full_name: "" } }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        user_id: 1, username: "superadmin", full_name: "", role: "superadmin",
+        store_id: null, permissions: [],
+      }), { status: 200 }));
+    await startImpersonation(42);
+    expect(assign).toHaveBeenLastCalledWith("/app/dashboard");
+    await stopImpersonation();
+    expect(assign).toHaveBeenLastCalledWith("/app/superadmin/stores/7/drill?tab=users");
+  });
+
   it("stop falls back to the login page when the superadmin session is gone", async () => {
     fetchMock
       .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }))

@@ -1,17 +1,17 @@
 """Pydantic schemas for the platform discount-code endpoints.
 
-Read-only list + activation toggle. Stripe coupon mint + new-code
-generation stays on the legacy site for now (those need careful
-Stripe error handling). This module is safe to operate without
-Stripe being reachable — it never makes outbound API calls.
+Read-only list + activation toggle. Codes are made in the Stripe
+Dashboard; the toggle also switches the code's Stripe promotion code
+(``Superadmin/Services/discounts.py``).
 """
 from pydantic import BaseModel, ConfigDict
 
 
 class DiscountCodeRow(BaseModel):
-    """One DiscountCode row. `value_label` carries the legacy
-    derived display text ("$5 off" / "20% off") so the SPA renders
-    without recomputing. `is_redeemable` is True when the code is
+    """One DiscountCode row. `value_label` is the English text
+    ("$5.00 off" / "20% off") for API callers; the SPA builds its own
+    from `percent_off` / `amount_off_cents` in the reader's language.
+    `is_redeemable` is True when the code is
     active AND not expired AND under any max_redemptions cap."""
     model_config = ConfigDict(extra="forbid")
 

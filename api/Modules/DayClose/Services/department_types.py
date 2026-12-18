@@ -161,11 +161,67 @@ def update_type(db: Session, type_id: int, **fields: Any) -> DepartmentType:
 
 
 def departments_using(db: Session, key: str) -> int:
-    return int(
-        db.query(func.count(Department.id))
-        .filter(Department.department_type == key, Department.is_active == True)  # noqa: E712
-        .scalar() or 0
+    """How many departments hold the type, deleted ones too: the count
+    the superadmin's list shows and the one ``delete_type`` refuses on,
+    so a Delete the page offers is never refused."""
+    return department_counts(db).get(key, 0)
+
+
+def department_counts(db: Session, *, active_only: bool = False) -> dict[str, int]:
+    """{type key: departments holding it}, deleted departments too (a
+    deleted department still names its type for the days it sold).
+    ``active_only`` counts the departments stores still use: the number
+    the superadmin's list shows, so deleted departments never make a
+    type look busier than it is (2026-12-18)."""
+    q = db.query(Department.department_type, func.count(Department.id))
+    if active_only:
+        q = q.filter(Department.is_active == True)  # noqa: E712
+    return {
+        str(k): int(n) for k, n in
+        q.group_by(Department.department_type).all()
+    }
+
+
+# The type fields an edit can change, for the audit's old -> new.
+TYPE_FIELDS = (
+    "name", "group_key", "revenue_mode", "commission_rate", "allow_tax",
+    "default_track_inventory", "allow_negative_sales", "enable_margin",
+    "book_side", "book_line", "sort_order",
+)
+
+
+def type_values(typ: DepartmentType) -> dict[str, Any]:
+    return {f: getattr(typ, f) for f in TYPE_FIELDS}
+
+
+def rule_changes(
+    db: Session, typ: DepartmentType, *, allow_tax: bool | None = None,
+    allow_negative_sales: bool | None = None,
+    enable_margin: bool | None = None,
+) -> tuple[int, int]:
+    """(departments, stores) whose settings ``apply_type_rules`` would
+    change if the type took these rules: a rule turned off takes tax,
+    "negative sales" or the margin off every active department of the
+    type that has it. Reads only. None = the rule stays as it is."""
+    tax = typ.allow_tax if allow_tax is None else allow_tax
+    neg = typ.allow_negative_sales if allow_negative_sales is None else allow_negative_sales
+    margin = typ.enable_margin if enable_margin is None else enable_margin
+    hit: list[Any] = []
+    if not tax:
+        hit.append((Department.is_taxable == True) | Department.tax_rate.isnot(None))  # noqa: E712
+    if not neg:
+        hit.append(Department.is_negative_sales == True)  # noqa: E712
+    if not margin:
+        hit.append(Department.retail_margin.isnot(None))
+    if not hit:
+        return 0, 0
+    from sqlalchemy import or_
+    rows = (
+        db.query(Department.store_id)
+        .filter(Department.department_type == typ.key, or_(*hit))
+        .all()
     )
+    return len(rows), len({int(sid) for (sid,) in rows})
 
 
 def delete_type(db: Session, type_id: int) -> DepartmentType:
@@ -175,11 +231,7 @@ def delete_type(db: Session, type_id: int) -> DepartmentType:
     typ = db.get(DepartmentType, type_id)
     if typ is None:
         raise DepartmentTypeError("Department type not found", 404)
-    held = int(
-        db.query(func.count(Department.id))
-        .filter(Department.department_type == typ.key)
-        .scalar() or 0
-    )
+    held = departments_using(db, str(typ.key))
     if held:
         raise DepartmentTypeError(
             f"{held} department(s) have this type. Give them another type first.",
@@ -319,8 +371,9 @@ def seed_default_types(db: Session) -> int:
 
 
 __all__ = [
-    "DepartmentTypeError", "apply_type_rules", "create_group", "create_type",
-    "delete_group", "delete_type", "departments_using", "group_by_key",
+    "DepartmentTypeError", "TYPE_FIELDS", "apply_type_rules", "create_group",
+    "create_type", "delete_group", "delete_type", "department_counts",
+    "departments_using", "group_by_key", "rule_changes", "type_values",
     "keys_by_group", "list_groups", "list_types", "order_groups",
     "book_lines", "rename_group", "require_type", "seed_default_types", "type_by_key",
     "types_in_group", "update_type",

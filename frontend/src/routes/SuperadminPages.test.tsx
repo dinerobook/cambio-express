@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Dashboard from "./Dashboard";
 import SuperadminAuditLog from "./SuperadminAuditLog";
-import SuperadminBilling from "./SuperadminBilling";
 import SuperadminDashboard from "./SuperadminDashboard";
 import { StoreFormModal } from "../components/StoreFormModal";
 import { callsTo, mockFetch, type MockHandler } from "../test/fetchMock";
@@ -14,9 +13,9 @@ import { englishLeftovers } from "../test/i18n";
 
 // The platform pages. Each reads platform-wide data, so pin that the
 // server's figures render, that a failed load offers a retry, that a
-// store login fetches nothing, and the writes here (pause a store's
-// retention clock, create / edit a store in its popup) on success
-// and refusal.
+// store login fetches nothing, and the writes here (create / edit a
+// store in its popup) on success and refusal. Billing has its own
+// file, SuperadminBilling.test.tsx.
 
 vi.mock("react-chartjs-2", () => ({
   Line: () => <div data-testid="chart" />,
@@ -47,10 +46,23 @@ describe("SuperadminDashboard", () => {
     const tile = async (label: string) =>
       (await screen.findByText(label)).parentElement as HTMLElement;
     expect(within(await tile("Total stores")).getByText("1,500")).toBeInTheDocument();
-    expect(within(await tile("Active stores")).getByText("1,200")).toBeInTheDocument();
-    expect(within(await tile("Trial stores")).getByText("100")).toBeInTheDocument();
-    expect(within(await tile("Paid stores")).getByText("1,100")).toBeInTheDocument();
-    expect(within(await tile("Inactive")).getByText("300")).toBeInTheDocument();
+    expect(within(await tile("Stores turned on")).getByText("1,200")).toBeInTheDocument();
+    expect(within(await tile("On a trial")).getByText("100")).toBeInTheDocument();
+    expect(within(await tile("On a paid plan")).getByText("1,100")).toBeInTheDocument();
+    expect(within(await tile("Cancelled")).getByText("300")).toBeInTheDocument();
+  });
+
+  it("opens the Stores list narrowed to what each tile counts", async () => {
+    mockFetch({ "GET /api/v2/superadmin/dashboard": { body: DASH } });
+    renderRoute(<SuperadminDashboard />);
+    await screen.findByText("1,500");
+    const hrefOf = (label: string) =>
+      screen.getByText(label).closest("a")?.getAttribute("href");
+    expect(hrefOf("Total stores")).toBe("/superadmin/stores");
+    expect(hrefOf("Stores turned on")).toBe("/superadmin/stores?status=on");
+    expect(hrefOf("On a trial")).toBe("/superadmin/stores?plan=trial");
+    expect(hrefOf("On a paid plan")).toBe("/superadmin/stores?plan=paid");
+    expect(hrefOf("Cancelled")).toBe("/superadmin/stores?plan=inactive");
   });
 
   it("shows no revenue, signups, churn, volume or activity (owner, 2026-12-04)", async () => {
@@ -89,30 +101,32 @@ describe("SuperadminAuditLog", () => {
     total: 1, page: 1, total_pages: 1,
   };
 
-  it("lists entries and filters by action as you type", async () => {
+  it("lists entries and searches as you type", async () => {
     const calls = mockFetch({ "GET /api/v2/superadmin/audit-log": { body: LOG } });
     renderRoute(<SuperadminAuditLog />);
     expect(await screen.findByText("store.extend_trial")).toBeInTheDocument();
     expect(screen.getByText("+14 days")).toBeInTheDocument();
-    const box = screen.getByPlaceholderText("Filter by action…");
+    const box = screen.getByPlaceholderText("Search who, what, or details…");
     await userEvent.type(box, "s");
     await new Promise((r) => setTimeout(r, 450));
     // One character is under the 2-char minimum: no filtered request.
-    expect(calls.some((c) => c.url.searchParams.has("action"))).toBe(false);
+    expect(calls.some((c) => c.url.searchParams.has("q"))).toBe(false);
     await userEvent.type(box, "t");
     // No Enter, no blur: the debounce applies it.
     await vi.waitFor(() => expect(
-      calls.some((c) => c.url.searchParams.get("action") === "st"),
+      calls.some((c) => c.url.searchParams.get("q") === "st"),
     ).toBe(true), { timeout: 2000 });
     expect(box).toHaveFocus();
   });
 
-  it("restores the action filter from the URL", async () => {
+  it("restores the search from the URL", async () => {
     const calls = mockFetch({ "GET /api/v2/superadmin/audit-log": { body: LOG } });
-    renderRoute(<SuperadminAuditLog />, { at: "/?action=trial" });
+    renderRoute(<SuperadminAuditLog />, { at: "/?q=trial" });
     expect(await screen.findByText("store.extend_trial")).toBeInTheDocument();
-    expect(calls[0].url.searchParams.get("action")).toBe("trial");
-    expect(screen.getByPlaceholderText("Filter by action…")).toHaveValue("trial");
+    expect(calls[0].url.searchParams.get("q")).toBe("trial");
+    // "Trial extended" holds the word: its action rides along.
+    expect(calls[0].url.searchParams.get("actions")).toContain("extend_trial");
+    expect(screen.getByPlaceholderText("Search who, what, or details…")).toHaveValue("trial");
   });
 
   it("shows the empty state", async () => {
@@ -139,76 +153,7 @@ describe("SuperadminAuditLog", () => {
   });
 });
 
-describe("SuperadminBilling", () => {
-  const BILLING = {
-    expiring_soon: [{ store_id: 1, name: "Uno", slug: "uno", plan: "trial",
-      email: "uno@x.test", trial_ends_at: "2026-10-20" }],
-    in_grace: [],
-    retention_queue: [{ store_id: 2, name: "Dos", slug: "dos", plan: "inactive",
-      email: "", days_left: 40 }],
-    recent_cancels: [],
-    webhook_stats: { ok: 10, error: 1 },
-  };
-
-  it("renders each queue and the empty ones", async () => {
-    mockFetch({ "GET /api/v2/superadmin/billing-overview": { body: BILLING } });
-    renderRoute(<SuperadminBilling />);
-    expect(await screen.findByText("uno · uno@x.test")).toBeInTheDocument();
-    expect(screen.getByText("40 days left")).toBeInTheDocument();
-    expect(screen.getByText("No stores in grace period.")).toBeInTheDocument();
-    expect(screen.getByText("No cancellations in the last 30 days.")).toBeInTheDocument();
-  });
-
-  it("pauses a store's retention clock after confirming", async () => {
-    const calls = mockFetch({
-      "GET /api/v2/superadmin/billing-overview": { body: BILLING },
-      "POST /api/v2/superadmin/stores/2/clear-retention": { body: { ok: true } },
-    });
-    renderRoute(<SuperadminBilling />);
-    await userEvent.click(await screen.findByRole("button", { name: "Pause clock" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText(/Clear the retention timer for "Dos"/)).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Pause clock" }));
-    expect(await screen.findByText("Retention timer cleared for Dos.")).toBeInTheDocument();
-    expect(callsTo(calls, "POST /api/v2/superadmin/stores/2/clear-retention")).toHaveLength(1);
-  });
-
-  it("shows a refused pause", async () => {
-    mockFetch({
-      "GET /api/v2/superadmin/billing-overview": { body: BILLING },
-      "POST /api/v2/superadmin/stores/2/clear-retention": { status: 403, body: { detail: "Superadmin only." } },
-    });
-    renderRoute(<SuperadminBilling />);
-    await userEvent.click(await screen.findByRole("button", { name: "Pause clock" }));
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Pause clock" }));
-    expect(await screen.findByText("Superadmin only.")).toBeInTheDocument();
-  });
-
-  it("previews the purge and shows a failed preview", async () => {
-    let fail = false;
-    mockFetch({
-      "GET /api/v2/superadmin/billing-overview": { body: BILLING },
-      "GET /api/v2/superadmin/retention-dry-run": () => (fail
-        ? { status: 500, body: { detail: "Purge preview failed." } }
-        : { body: { now: "", store_count: 1, total_child_rows: 1234, stores: [{
-            store_id: 2, name: "Dos", slug: "dos", canceled_at: "", data_retention_until: "",
-            row_count: 1234, row_counts: { transfers: 1234, batches: 0 } }] } }),
-    });
-    renderRoute(<SuperadminBilling />);
-    await userEvent.click(await screen.findByRole("button", { name: "Preview impact" }));
-    expect(await screen.findByText("dos · 1,234 rows (transfers: 1234)")).toBeInTheDocument();
-    fail = true;
-    await userEvent.click(screen.getByRole("button", { name: "Refresh preview" }));
-    expect(await screen.findByText("Purge preview failed.")).toBeInTheDocument();
-  });
-
-  it("offers a retry on a failed load", async () => {
-    mockFetch({ "GET /api/v2/superadmin/billing-overview": { status: 500, body: {} } });
-    renderRoute(<SuperadminBilling />);
-    expect(await screen.findByText(/went wrong on our side/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
-  });
-});
+// Platform → Billing: SuperadminBilling.test.tsx.
 
 describe("Dashboard as superadmin", () => {
   it("sends the superadmin to the platform dashboard without asking for a store summary", () => {
@@ -321,15 +266,17 @@ describe("StoreFormModal (add / edit store popup)", () => {
     expect(screen.getByRole("dialog", { name: "Edit store" })).toBeInTheDocument();
     expect(name).toHaveValue("Uno");
     expect(screen.queryByLabelText(/Admin password/)).not.toBeInTheDocument();
+    // The plan is changed on the Billing tab (Comp, End comp, Extend
+    // trial), never here (audit 2026-12-17 S1).
+    expect(screen.queryByLabelText("Plan")).not.toBeInTheDocument();
     await userEvent.clear(name);
     await userEvent.type(name, "Uno Renamed");
-    await userEvent.selectOptions(screen.getByLabelText("Plan"), "pro");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Store updated.")).toBeInTheDocument();
     expect(onClose).toHaveBeenCalled();
-    expect(callsTo(calls, "PATCH /api/v2/superadmin/stores/7")[0].body).toMatchObject({
-      name: "Uno Renamed", slug: "uno", plan: "pro", federal_tax_rate: 0.01,
-    });
+    const body = callsTo(calls, "PATCH /api/v2/superadmin/stores/7")[0].body;
+    expect(body).toMatchObject({ name: "Uno Renamed", slug: "uno", federal_tax_rate: 0.01 });
+    expect(body).not.toHaveProperty("plan");
   });
 
   it("shows a refused edit", async () => {
@@ -366,7 +313,7 @@ describe("platform pages in Spanish", () => {
     renderRoute(<SuperadminAuditLog />);
     expect(await screen.findByText("1 registro")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Registro de auditoría" })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Filtrar por acción…")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Buscar quién, qué o detalles…")).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["saAudit.", "sa."])).toEqual([]);
   });
 });
@@ -374,40 +321,15 @@ describe("platform pages in Spanish", () => {
 describe("platform pages in Spanish, part 2", () => {
   beforeEach(() => { setLanguage("es"); });
 
-  it("reads billing in Spanish, the purge preview and popup included", async () => {
-    mockFetch({
-      "GET /api/v2/superadmin/billing-overview": { body: {
-        expiring_soon: [{ store_id: 1, name: "Uno", slug: "uno", plan: "trial",
-          email: "uno@x.test", trial_ends_at: "2026-10-20" }],
-        in_grace: [],
-        retention_queue: [{ store_id: 2, name: "Dos", slug: "dos", plan: "inactive", email: "", days_left: 1 }],
-        recent_cancels: [{ store_id: 3, name: "Tres", slug: "tres", plan: "basic", email: "", canceled_at: "2026-10-01" }],
-        webhook_stats: {},
-      } },
-      "GET /api/v2/superadmin/retention-dry-run": { body: { now: "", store_count: 1, total_child_rows: 1,
-        stores: [{ store_id: 2, name: "Dos", slug: "dos", canceled_at: "", data_retention_until: "",
-          row_count: 1, row_counts: { transfers: 1 } }] } },
-    });
-    renderRoute(<SuperadminBilling />);
-    expect(await screen.findByText("Queda 1 día")).toBeInTheDocument();
-    expect(screen.getByText("tres · Basic")).toBeInTheDocument();
-    expect(screen.getByText("No hay tiendas en período de gracia.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Ver el impacto" }));
-    expect(await screen.findByText("Se borraría 1 tienda (1 fila relacionada)")).toBeInTheDocument();
-    expect(englishLeftovers(document.body, ["saBill."])).toEqual([]);
-    await userEvent.click(screen.getAllByRole("button", { name: "Pausar el plazo" })[0]);
-    const dialog = await screen.findByRole("dialog", { name: "¿Pausar el plazo de retención?" });
-    expect(englishLeftovers(dialog, ["saBill."])).toEqual([]);
-  });
-
   it("reads the dashboard in Spanish", async () => {
     mockFetch({ "GET /api/v2/superadmin/dashboard": { body: {
       total_stores: 15, active_count: 12, trial_count: 1, paid_count: 11, inactive_count: 3,
     } } });
     renderRoute(<SuperadminDashboard />);
-    expect(await screen.findByText("Tiendas activas")).toBeInTheDocument();
+    expect(await screen.findByText("Tiendas activadas")).toBeInTheDocument();
     expect(screen.getByText("Tiendas en total")).toBeInTheDocument();
-    expect(englishLeftovers(document.body, ["saDash."])).toEqual([]);
+    expect(screen.getByText("En un plan de pago")).toBeInTheDocument();
+    expect(englishLeftovers(document.body, ["saDash.", "saStores."])).toEqual([]);
   });
 
   it("reads the store popup in Spanish, the first Admin's fields too", async () => {

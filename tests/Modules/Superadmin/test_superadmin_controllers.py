@@ -194,3 +194,91 @@ def test_audit_log_pagination(client):
     assert body["page"] == 2
     assert body["total_pages"] == 3
     assert len(body["rows"]) == 2
+
+
+def _audit_rows(client, query=""):
+    token = _login_superadmin(client)
+    resp = client.get(
+        f"/api/v2/superadmin/audit-log{query}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.get_json()["rows"]
+
+
+def test_audit_log_search_reads_like_a_person(client):
+    """M5: the box matches who did it, the details, the target and
+    the action with a space for "_"."""
+    with db_session():
+        _seed_audit(action="disable_user", target_type="user", target_id="7",
+                    details="User maria", admin_name="Sara Staff")
+        _seed_audit(action="extend_trial", target_id="42", details="Corner Mart")
+        _seed_audit(action="comp_plan", target_type="store", target_id="99")
+    by = lambda q: {r["action"] for r in _audit_rows(client, q)}  # noqa: E731
+    assert by("?q=disable+user") == {"disable_user"}
+    assert by("?q=sara") == {"disable_user"}
+    assert by("?q=corner") == {"extend_trial"}
+    assert by("?q=99") == {"comp_plan"}
+    assert by("?q=user") >= {"disable_user"}
+    # The page sends the slugs whose words (here Spanish) hold the
+    # search: "desactivado" names disable_user in the reader's words.
+    assert by("?q=desactivado&actions=disable_user,disable_store") == {"disable_user"}
+    assert by("?q=desactivado") == set()
+
+
+def test_audit_log_names_its_targets_and_fixes_old_user_rows(client, test_store_id):
+    """M5: a login action written before 2026-12-17 said target
+    "store" with the login's id; the log reads it as the login, by
+    username, with its store for the link."""
+    from api.Modules.Tenancy.Models import Store, User
+    with db_session():
+        user = db.session.query(User).filter_by(store_id=test_store_id, role="admin").first()
+        uid, uname = user.id, user.username
+        store_name = db.session.get(Store, test_store_id).name
+        _seed_audit(action="disable_user", target_type="store", target_id=str(uid))
+        _seed_audit(action="extend_trial", target_type="store", target_id=str(test_store_id))
+        _seed_audit(action="maintenance_mode_toggle", target_type="store", target_id="platform")
+    rows = {r["action"]: r for r in _audit_rows(client)}
+    assert rows["disable_user"]["target_type"] == "user"
+    assert rows["disable_user"]["target_name"] == uname
+    assert rows["disable_user"]["target_store_id"] == test_store_id
+    assert rows["extend_trial"]["target_type"] == "store"
+    assert rows["extend_trial"]["target_name"] == store_name
+    assert rows["maintenance_mode_toggle"]["target_type"] == "platform"
+
+
+def test_audit_log_names_a_store_switch_by_label_and_store(client, test_store_id):
+    """A store switch row reads "<switch label> · <store>", not
+    "#fuel_book:<id>" (browser pass 2, 2026-12-18); an unknown flag
+    falls back to its key."""
+    from api.Modules.Billing.Models import FeatureFlag
+    from api.Modules.Tenancy.Models import Store
+    with db_session():
+        store_name = db.session.get(Store, test_store_id).name
+        if not db.session.query(FeatureFlag).filter_by(key="audit_switch_x").first():
+            db.session.add(FeatureFlag(key="audit_switch_x", label="Switch X"))
+            db.session.commit()
+        _seed_audit(action="set_feature_override", target_type="feature_flag",
+                    target_id=f"audit_switch_x:{test_store_id}")
+        _seed_audit(action="clear_feature_override", target_type="feature_flag",
+                    target_id=f"no_such_flag:{test_store_id}")
+    rows = {r["action"]: r for r in _audit_rows(client)}
+    assert rows["set_feature_override"]["target_name"] == f"Switch X · {store_name}"
+    assert rows["set_feature_override"]["target_store_id"] == test_store_id
+    assert rows["clear_feature_override"]["target_name"] == f"no_such_flag · {store_name}"
+
+
+def test_user_actions_now_record_a_user_target(client, test_store_id):
+    from api.Modules.Audit.Models import SuperadminAuditLog
+    from api.Modules.Tenancy.Models import User
+    with db_session():
+        uid = db.session.query(User).filter_by(store_id=test_store_id, role="admin").first().id
+    token = _login_superadmin(client)
+    resp = client.post(
+        f"/api/v2/superadmin/users/{uid}/revoke-sessions",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 200, resp.text
+    with db_session():
+        row = db.session.query(SuperadminAuditLog).filter_by(action="revoke_user_sessions").one()
+        assert (row.target_type, row.target_id) == ("user", str(uid))

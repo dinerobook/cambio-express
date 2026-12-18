@@ -92,6 +92,10 @@ export function useSuperadminStores() {
  *  ``useSuperadminStores``. */
 export interface SuperadminStoresQuery {
   q: string; sort?: string; dir?: string; page: number; perPage: number;
+  /** "trial", "paid" (Basic or Pro) or "inactive" (cancelled). */
+  plan?: string;
+  /** "on" or "off": the store's switch. */
+  status?: string;
 }
 
 /** One page of Platform → Stores — the request the page and its CSV
@@ -99,19 +103,24 @@ export interface SuperadminStoresQuery {
 export function fetchSuperadminStoresPage(
   opts: SuperadminStoresQuery,
 ): Promise<SuperadminStoreListResponse> {
-  const { q, sort = "", dir = "desc", page, perPage } = opts;
+  const { q, sort = "", dir = "desc", page, perPage, plan = "", status = "" } = opts;
   const qs = new URLSearchParams({
     q, sort, dir, page: String(page), per_page: String(perPage),
   });
+  if (plan) qs.set("plan", plan);
+  if (status) qs.set("status", status);
   return api<SuperadminStoreListResponse>(`/api/v2/superadmin/stores?${qs}`);
 }
 
 export function useSuperadminStoresPage(opts: SuperadminStoresQuery) {
   const identity = getCurrentIdentity();
-  const { q, sort = "", dir = "desc", page, perPage } = opts;
+  const { q, sort = "", dir = "desc", page, perPage, plan = "", status = "" } = opts;
   return useQuery<SuperadminStoreListResponse>({
     enabled: canDo("sa_stores.read"),
-    queryKey: ["superadmin", "stores", identity?.user_id, "page", q, sort, dir, page, perPage],
+    queryKey: [
+      "superadmin", "stores", identity?.user_id, "page",
+      q, sort, dir, page, perPage, plan, status,
+    ],
     queryFn: () => fetchSuperadminStoresPage(opts),
     placeholderData: (prev) => prev,
   });
@@ -158,27 +167,34 @@ export async function updateSuperadminStore(
 }
 
 /** One page of the platform audit log — the request the page and
- *  its CSV export both make. */
+ *  its CSV export both make. `q` is the search box (the server
+ *  matches who, the details, the target and the action with a space
+ *  for "_"); `actions` are the action slugs whose words in the
+ *  reader's language hold it (`auditActionsMatching`), so a search in
+ *  Spanish finds rows too. */
 export function fetchSuperadminAuditLog(
-  page = 1, action = "", perPage = 50,
+  page = 1, q = "", perPage = 50, actions: string[] = [],
 ): Promise<SuperadminAuditListResponse> {
   const p = new URLSearchParams();
   p.set("page", String(page));
   p.set("per_page", String(perPage));
-  if (action) p.set("action", action);
+  if (q) p.set("q", q);
+  if (q && actions.length > 0) p.set("actions", actions.join(","));
   return api<SuperadminAuditListResponse>(
     `/api/v2/superadmin/audit-log?${p.toString()}`,
   );
 }
 
 export function useSuperadminAuditLog(
-  page = 1, action = "", perPage = 50,
+  page = 1, q = "", perPage = 50, actions: string[] = [],
 ) {
   const identity = getCurrentIdentity();
   return useQuery<SuperadminAuditListResponse>({
     enabled: canDo("sa_audit_log.read"),
-    queryKey: ["superadmin", "audit-log", identity?.user_id, page, action, perPage],
-    queryFn: () => fetchSuperadminAuditLog(page, action, perPage),
+    queryKey: [
+      "superadmin", "audit-log", identity?.user_id, page, q, perPage, actions.join(","),
+    ],
+    queryFn: () => fetchSuperadminAuditLog(page, q, perPage, actions),
     placeholderData: (prev) => prev,
   });
 }
@@ -374,9 +390,21 @@ export async function retentionDryRun() {
   );
 }
 
+/** "Keep this store's data": the deletion date comes off; the store
+ *  stays cancelled and is listed under "Data kept". */
 export async function clearStoreRetention(storeId: number) {
   return api<Schemas["SuperadminClearRetentionResponse"]>(
     `/api/v2/superadmin/stores/${storeId}/clear-retention`,
+    { method: "POST" },
+  );
+}
+
+/** Undo a kept store: its data gets a deletion date again, a full
+ *  retention window from today. 409 for a store with a plan or a
+ *  date already. */
+export async function restartStoreRetention(storeId: number) {
+  return api<Schemas["SuperadminRestartRetentionResponse"]>(
+    `/api/v2/superadmin/stores/${storeId}/restart-retention`,
     { method: "POST" },
   );
 }

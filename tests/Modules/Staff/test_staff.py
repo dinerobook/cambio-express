@@ -554,3 +554,162 @@ def test_taking_sign_in_as_away_ends_the_session(client, sa, test_store_id):
     # The superadmin's own sign-in is untouched by any of this.
     full = _sign_in_as(client, sa, _store_login(test_store_id))
     assert client.get("/api/v2/admin/store-info", headers=full).status_code == 200
+
+
+# ── The ceiling reaches logins and roles too (audit 2026-12-17) ──
+#
+# H1: a staff user may not change the password or details of, or
+# delete, a login whose role is above their own permissions; nor take
+# over (as maker) a role that is. H2: a staff user edits a role only
+# while everyone who has it is below them.
+
+
+def _raise_role(client, sa, role_id, extra):
+    role = client.get(f"/api/v2/superadmin/staff-roles/{role_id}", headers=sa).get_json()["role"]
+    resp = client.put(
+        f"/api/v2/superadmin/staff-roles/{role_id}", headers=sa,
+        json={"name": role["name"], "grants": [*role["grants"], *extra]},
+    )
+    assert resp.status_code == 200, resp.text
+
+
+def _team_role_id(client, sa):
+    roles = client.get("/api/v2/superadmin/staff-roles", headers=sa).get_json()["roles"]
+    return next(r["id"] for r in roles if r["name"] == "Team")
+
+
+def test_a_login_above_the_actor_cannot_be_changed_or_deleted(client, sa):
+    h_sara, _h_ali, ali, zara = _tree(client, sa)
+    # The superadmin gives the Team role (Ali's and Zara's) billing,
+    # which Sara does not have.
+    _raise_role(client, sa, _team_role_id(client, sa), ["sa_billing.read"])
+    for body in ({"password": "takeover123!"}, {"full_name": "Ali X"},
+                 {"email": "ali.new@staff.test"}, {"is_active": False}):
+        resp = client.patch(f"/api/v2/superadmin/staff/{ali}", headers=h_sara, json=body)
+        assert resp.status_code == 403, body
+        assert "permissions you do not have" in resp.get_json()["detail"]
+    assert client.delete(f"/api/v2/superadmin/staff/{ali}", headers=h_sara).status_code == 403
+    rows = {s["id"]: s for s in client.get("/api/v2/superadmin/staff", headers=h_sara).get_json()["staff"]}
+    assert rows[ali]["can_manage"] is False and rows[ali]["can_delete"] is False
+    # Nothing changed, and the superadmin still manages them.
+    from api.Modules.Tenancy.Models import User
+    with db_session():
+        assert db.session.get(User, ali).full_name == "Ali"
+        assert db.session.get(User, ali).check_password(PASSWORD)
+    ok = client.patch(f"/api/v2/superadmin/staff/{zara}", headers=sa, json={"full_name": "Zara K"})
+    assert ok.status_code == 200
+
+
+def test_a_login_inside_the_ceiling_is_still_managed(client, sa):
+    h_sara, _h_ali, ali, zara = _tree(client, sa)
+    rows = {s["id"]: s for s in client.get("/api/v2/superadmin/staff", headers=h_sara).get_json()["staff"]}
+    assert rows[ali]["can_manage"] is True and rows[ali]["can_delete"] is True
+    # Deleting Ali takes Zara too: the row says so before anyone clicks.
+    assert rows[ali]["goes_with"] == ["Zara"]
+    assert rows[zara]["goes_with"] == []
+    resp = client.patch(f"/api/v2/superadmin/staff/{ali}", headers=h_sara, json={"full_name": "Ali K"})
+    assert resp.status_code == 200, resp.text
+
+
+def test_a_role_above_the_actor_is_not_handed_over(client, sa):
+    """Deleting a login moves the roles it made to the actor: never a
+    role with permissions the actor does not have."""
+    h_sara, h_ali, ali, _zara = _tree(client, sa)
+    # Ali may make roles too (Sara holds that, so it stays inside her).
+    _raise_role(client, sa, _team_role_id(client, sa), ["sa_staff_roles.create"])
+    made = client.post(
+        "/api/v2/superadmin/staff-roles", headers=h_ali,
+        json={"name": "Ali's viewers", "grants": ["sa_stores.read"]},
+    )
+    assert made.status_code == 201, made.text
+    rid = made.get_json()["role"]["id"]
+    # Someone outside Ali's chain has it, and it grows past Sara.
+    _staff(client, sa, "omar", rid)
+    _raise_role(client, sa, rid, ["sa_billing.read"])
+    resp = client.delete(f"/api/v2/superadmin/staff/{ali}", headers=h_sara)
+    assert resp.status_code == 403
+    assert client.delete(f"/api/v2/superadmin/staff/{ali}", headers=sa).status_code == 200
+
+
+def test_a_role_held_outside_the_actors_team_is_not_theirs_to_edit(client, sa):
+    h_sara, _h_ali, _ali, _zara = _tree(client, sa)
+    viewer = _role(client, sa, "Viewer", ["sa_stores.read"])
+    _staff(client, sa, "omar", viewer)  # made by the superadmin, not below Sara
+    resp = client.put(
+        f"/api/v2/superadmin/staff-roles/{viewer}", headers=h_sara,
+        json={"name": "Viewer", "grants": []},
+    )
+    assert resp.status_code == 403
+    # The role Sara's own team holds is hers to change.
+    team = _team_role_id(client, sa)
+    ok = client.put(
+        f"/api/v2/superadmin/staff-roles/{team}", headers=h_sara,
+        json={"name": "Team two", "grants": ["sa_staff.read", "sa_staff.create", "sa_stores.read"]},
+    )
+    assert ok.status_code == 200, ok.text
+    rows = {r["id"]: r for r in client.get("/api/v2/superadmin/staff-roles", headers=h_sara).get_json()["roles"]}
+    assert rows[viewer]["can_edit"] is False
+    assert rows[team]["can_edit"] is True
+
+
+def test_changing_the_email_changes_the_sign_in_name(client, sa):
+    """A login that signs in with its email keeps doing so (L3)."""
+    rid = _role(client, sa, "Stores", ["sa_stores.read"])
+    sid = _staff(client, sa, "ali", rid)
+    resp = client.patch(
+        f"/api/v2/superadmin/staff/{sid}", headers=sa,
+        json={"email": "Ali.New@Staff.test"},
+    )
+    assert resp.status_code == 200, resp.text
+    row = next(s for s in resp.get_json()["staff"] if s["id"] == sid)
+    assert row["username"] == row["email"] == "ali.new@staff.test"
+    signed_in = client.post(
+        "/api/v2/auth/login",
+        json={"username": "ali.new@staff.test", "password": PASSWORD, "store_id": None},
+    )
+    assert signed_in.status_code == 200
+    # A taken sign-in name is refused.
+    _staff(client, sa, "zara", rid)
+    taken = client.patch(
+        f"/api/v2/superadmin/staff/{sid}", headers=sa, json={"email": _email("zara")},
+    )
+    assert taken.status_code == 409
+
+
+def test_an_older_username_stays_when_the_email_changes(client, sa):
+    rid = _role(client, sa, "Stores", ["sa_stores.read"])
+    sid = _staff(client, sa, "ali", rid)
+    from api.Modules.Tenancy.Models import User
+    with db_session():
+        db.session.get(User, sid).username = "ali-old"
+        db.session.commit()
+    resp = client.patch(
+        f"/api/v2/superadmin/staff/{sid}", headers=sa, json={"email": "ali2@staff.test"},
+    )
+    row = next(s for s in resp.get_json()["staff"] if s["id"] == sid)
+    assert row["username"] == "ali-old" and row["email"] == "ali2@staff.test"
+
+
+def test_roles_deleted_with_a_login_are_named_in_the_audit(client, sa):
+    """L4: a role only the deleted staff had goes with them, by name."""
+    h_sara, h_ali, ali, _zara = _tree(client, sa)
+    # Ali may make roles too (Sara holds that, so it stays inside her).
+    _raise_role(client, sa, _team_role_id(client, sa), ["sa_staff_roles.create"])
+    made = client.post(
+        "/api/v2/superadmin/staff-roles", headers=h_ali,
+        json={"name": "Spare role", "grants": ["sa_stores.read"]},
+    )
+    assert made.status_code == 201, made.text
+    assert client.delete(f"/api/v2/superadmin/staff/{ali}", headers=h_sara).status_code == 200
+    from api.Modules.Audit.Models import SuperadminAuditLog
+    with db_session():
+        row = db.session.query(SuperadminAuditLog).filter_by(action="staff_deleted").one()
+    assert "Spare role" in row.details
+
+
+def test_view_only_tickets_cannot_clear_the_teams_unread(client, sa):
+    """M1: only someone who may answer marks a thread read for the team."""
+    rid = _role(client, sa, "Tickets", ["sa_tickets.read"])
+    _staff(client, sa, "ali", rid)
+    h = _login(client, "ali")
+    assert client.post("/api/v2/tickets/1/read", headers=h).status_code == 403

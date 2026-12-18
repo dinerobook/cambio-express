@@ -1,11 +1,14 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
   ANNOUNCEMENT_LEVEL_TONES,
+  broadcastSending,
   createAnnouncement,
   deleteAnnouncement,
+  refreshAnnouncements,
   toggleAnnouncement,
+  useAnnouncementRecipientCount,
   useAnnouncements,
   type AnnouncementRow,
   type CreateAnnouncementBody,
@@ -15,11 +18,13 @@ import {
   Input, Loading, Modal, ModalActions, PageHeader, PageShell, Pill, RowActions,
   SectionTitle, Select, Textarea, DataTable, type DataColumn,
 } from "../components/ui";
+import { AnnouncementBannerRow } from "../components/AnnouncementBanner";
 import { useSuperadminStores } from "../api/superadmin";
 import { apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
 import {
-  formatDate, formatDateTime, formatShortDate, parseTimestamp, zonedInputToUtcIso,
+  displayZoneLabel, formatDate, formatDateTime, formatShortDate, parseTimestamp,
+  zonedInputToUtcIso,
 } from "../lib/datetime";
 import styles from "./SuperadminAnnouncements.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -49,6 +54,15 @@ function levelLabel(level: string): string {
   return Object.hasOwn(LEVEL_LABELS, level) ? translate(LEVEL_LABELS[level]) : level;
 }
 
+// "Show for": how long the banner stays up from its start, as days
+// (`expires_days`; 0 = until someone turns it off).
+const SHOW_FOR: { days: number; label: MessageKey }[] = [
+  { days: 0, label: "saAnn.showFor.always" },
+  { days: 1, label: "saAnn.showFor.day" },
+  { days: 7, label: "saAnn.showFor.week" },
+  { days: 30, label: "saAnn.showFor.month" },
+];
+
 export default function SuperadminAnnouncements() {
   const t = useT();
   const qc = useQueryClient();
@@ -65,7 +79,7 @@ export default function SuperadminAnnouncements() {
   }
 
   function refresh() {
-    qc.invalidateQueries({ queryKey: ["announcements", "list"] });
+    refreshAnnouncements(qc);
   }
 
   return (
@@ -114,51 +128,87 @@ function CreateForm({ onCreated, onClose }: { onCreated: () => void; onClose: ()
   const [message, setMessage] = useState("");
   const [level, setLevel] =
     useState<CreateAnnouncementBody["level"]>("info");
-  const [expiresDays, setExpiresDays] = useState("0");
+  const [showFor, setShowFor] = useState("0");
   const [broadcast, setBroadcast] = useState(false);
-  // Local form field for the optional schedule. Empty = "start
-  // now". Stored as `<input type="datetime-local">` returns a
-  // local string ("2026-05-15T14:00") so we convert to ISO+UTC
-  // at submit.
+  // The optional schedule, as the `datetime-local` box holds it
+  // ("2026-05-15T14:00", the store's clock). Empty = post now.
   const [scheduleLocal, setScheduleLocal] = useState("");
+  const [scheduleErr, setScheduleErr] = useState<string | null>(null);
   // Targeting: "all" = global (no target rows), "specific" = the
   // selected store ids. Kept as a Set for O(1) toggle.
   const [targetMode, setTargetMode] = useState<"all" | "specific">("all");
   const [targetIds, setTargetIds] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
+  // A second click lands before React re-renders the busy button.
+  const posting = useRef(false);
   const [err, setErr] = useState<string | null>(null);
+
+  const canEmail = canDo("sa_announce_email.update");
+  // The email goes only with a banner posted now: nothing sends a
+  // scheduled banner's email later.
+  const scheduled = scheduleLocal !== "";
+  const emailing = canEmail && broadcast && !scheduled;
+  const audience = targetMode === "specific" ? Array.from(targetIds) : [];
+  const recipients = useAnnouncementRecipientCount(
+    audience, emailing && (targetMode === "all" || audience.length > 0),
+  );
+  const zone = displayZoneLabel();
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (posting.current) return;
     setErr(null);
+    setScheduleErr(null);
     // A "specific" targeting with no store picked is almost certainly
     // a mistake — block it rather than silently posting a global
     // banner or one nobody can see.
-    const target_store_ids =
-      targetMode === "specific" ? Array.from(targetIds) : [];
-    if (targetMode === "specific" && target_store_ids.length === 0) {
+    if (targetMode === "specific" && audience.length === 0) {
       setErr(t("saAnn.pickStore"));
       return;
     }
+    // A box with only part of a date in it reads as "" — never let
+    // that post (and email) at once.
+    const box = e.currentTarget instanceof HTMLFormElement
+      ? e.currentTarget.elements.namedItem("start_at")
+      : null;
+    const partial = box instanceof HTMLInputElement && box.validity.badInput;
+    const start = zonedInputToUtcIso(scheduleLocal);
+    if (partial || (scheduleLocal && !start)) {
+      setScheduleErr(t("saAnn.scheduleIncomplete"));
+      return;
+    }
+    if (start && Date.parse(start) <= Date.now()) {
+      setScheduleErr(t("saAnn.schedulePast"));
+      return;
+    }
+    posting.current = true;
     setBusy(true);
     try {
       await createAnnouncement({
         message: message.trim(),
         level,
-        expires_days: Number(expiresDays) || 0,
-        broadcast,
-        // "2026-05-15T14:00" is read on the same clock every
-        // other time on screen uses; sent as a UTC instant.
-        start_at_iso: zonedInputToUtcIso(scheduleLocal),
-        target_store_ids,
+        expires_days: Number(showFor) || 0,
+        broadcast: emailing,
+        start_at_iso: start,
+        target_store_ids: audience,
       });
       onCreated();
     } catch (e) {
       setErr(apiErrorMessage(e, t("saAnn.postFailed")));
     } finally {
+      posting.current = false;
       setBusy(false);
     }
   }
+
+  const count = recipients.data?.count;
+  const postLabel = busy
+    ? t("saAnn.posting")
+    : emailing
+      ? count != null
+        ? tn("saAnn.postAndEmail", count, fmtNumber)
+        : t("saAnn.postAndEmailAll")
+      : t("saAnn.post");
 
   return (
     <Modal open onClose={onClose} title={t("saAnn.newBanner")} size="lg" disabled={busy}>
@@ -186,30 +236,25 @@ function CreateForm({ onCreated, onClose }: { onCreated: () => void; onClose: ()
               ))}
             </Select>
           </Field>
-          <Field label={t("saAnn.expires")}>
-            <Input
-              type="number"
-              min="0"
-              max="365"
-              value={expiresDays}
-              onChange={(e) => setExpiresDays(e.target.value)}
-              placeholder={t("saAnn.noExpiry")}
-            />
+          <Field label={t("saAnn.showFor")}>
+            <Select value={showFor} onChange={(e) => setShowFor(e.target.value)}>
+              {SHOW_FOR.map((o) => (
+                <option key={o.days} value={String(o.days)}>{t(o.label)}</option>
+              ))}
+            </Select>
           </Field>
-          <Field label={t("saAnn.schedule")}>
+          <Field
+            label={t("saAnn.schedule")}
+            hint={zone ? t("saAnn.scheduleHintZone", { zone }) : t("saAnn.scheduleHint")}
+            error={scheduleErr ?? undefined}
+          >
             <Input
+              name="start_at"
               type="datetime-local"
               value={scheduleLocal}
-              onChange={(e) => setScheduleLocal(e.target.value)}
+              onChange={(e) => { setScheduleLocal(e.target.value); setScheduleErr(null); }}
             />
           </Field>
-          {canDo("sa_announce_email.update") && (
-            <Field label={t("saAnn.emailBlast")}>
-              <Checkbox checked={broadcast} onChange={setBroadcast}>
-                {t("saAnn.alsoEmail")}
-              </Checkbox>
-            </Field>
-          )}
         </div>
         <Field label={t("saAnn.audience")}>
           <div className={styles.targetModes}>
@@ -232,6 +277,25 @@ function CreateForm({ onCreated, onClose }: { onCreated: () => void; onClose: ()
             <StorePicker selected={targetIds} onChange={setTargetIds} />
           )}
         </Field>
+        {canEmail && (
+          <Field
+            label={t("saAnn.emailBlast")}
+            hint={scheduled ? t("saAnn.emailOnlyNow") : undefined}
+          >
+            <Checkbox
+              checked={broadcast && !scheduled}
+              onChange={setBroadcast}
+              disabled={scheduled || busy}
+            >
+              {t("saAnn.alsoEmail")}
+            </Checkbox>
+          </Field>
+        )}
+        <Field label={t("saAnn.preview")} hint={t("saAnn.previewHint")}>
+          <AnnouncementBannerRow
+            row={{ message: message.trim() || t("saAnn.previewEmpty"), level }}
+          />
+        </Field>
         {err && <Alert tone="error">{err}</Alert>}
         <ModalActions>
           <Button tone="secondary" type="button" onClick={onClose} disabled={busy}>
@@ -243,7 +307,7 @@ function CreateForm({ onCreated, onClose }: { onCreated: () => void; onClose: ()
             busy={busy}
             disabled={busy || !message.trim()}
           >
-            {busy ? t("saAnn.posting") : t("saAnn.post")}
+            {postLabel}
           </Button>
         </ModalActions>
       </form>
@@ -352,7 +416,7 @@ function announcementColumns(onChanged: () => void): DataColumn<AnnouncementRow>
       key: "expires", header: t("saAnn.colExpires"),
       render: (r) => (r.expires_at
         ? <span className={styles.dateCell}>{formatDate(r.expires_at)}</span>
-        : <span className="ds-muted">—</span>),
+        : <span className="ds-muted">{t("saAnn.untilOff")}</span>),
     },
     { key: "broadcast", header: t("saAnn.colBroadcast"), render: (r) => <BroadcastCell row={r} /> },
     {
@@ -487,20 +551,42 @@ function AudienceCell({ row }: { row: AnnouncementRow }) {
   );
 }
 
-// Broadcast-state pill: shows whether "Also email all users" was
-// ticked at create time and whether the fan-out has fired yet.
-//
-//   not requested  → "—"            (creator didn't ask for email)
-//   requested + not sent → "pending"  (queued or scheduled banner not yet activated)
-//   sent           → "sent · MMM dd"  (with date the broadcast landed)
+// The email's state, from what the send run wrote (audit A3: only
+// emails that really went out count):
+//   not asked for          → "—"
+//   just posted, running   → "Sending…"
+//   finished, N of M sent  → "Sent to N of M" / "Not sent: 0 of M" /
+//                            "No one to email" (M = 0)
+//   sent before the counts were kept → "Sent · date"
+//   asked for, never ran   → "Not sent"
 function BroadcastCell({ row }: { row: AnnouncementRow }) {
   const t = useT();
   if (!row.broadcast_requested) {
     return <span className="ds-muted">—</span>;
   }
-  if (!row.broadcast_sent_at) {
+  if (broadcastSending(row)) {
     return <Pill tone="warning">{t("saAnn.pending")}</Pill>;
   }
-  const stamp = formatShortDate(row.broadcast_sent_at);
-  return <Pill tone="accent">{t("saAnn.sent", { date: stamp })}</Pill>;
+  const sent = row.broadcast_sent_count;
+  const total = row.broadcast_recipient_count;
+  if (sent != null && total != null) {
+    if (total === 0) return <Pill tone="neutral">{t("saAnn.noRecipients")}</Pill>;
+    if (sent === 0) {
+      return (
+        <Pill tone="negative">
+          {t("saAnn.notSentOf", { total: fmtNumber(total) })}
+        </Pill>
+      );
+    }
+    return (
+      <Pill tone="accent">
+        {t("saAnn.sentOf", { sent: fmtNumber(sent), total: fmtNumber(total) })}
+      </Pill>
+    );
+  }
+  if (row.broadcast_sent_at) {
+    const stamp = formatShortDate(row.broadcast_sent_at);
+    return <Pill tone="accent">{t("saAnn.sent", { date: stamp })}</Pill>;
+  }
+  return <Pill tone="negative">{t("saAnn.notSent")}</Pill>;
 }
