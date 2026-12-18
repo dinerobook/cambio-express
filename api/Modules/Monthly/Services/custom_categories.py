@@ -64,15 +64,43 @@ def _taken(db: Session, store_id: int, name: str, but: int | None = None) -> boo
     )
 
 
-def create_category(db: Session, store_id: int, name: str, section: str) -> Any:
+def parent_section(db: Session, store_id: int, parent: str) -> str:
+    """The section a sub-category under ``parent`` counts in: a
+    built-in line's half of the P&L, or the store category's. Raises
+    CategoryError when ``parent`` cannot hold a sub-category (two
+    levels only: a sub-category never has its own)."""
+    from api.Modules.Monthly.Services.labels import (
+        MONTHLY_LINE_DEFAULTS, MONTHLY_LINE_SECTIONS,
+    )
+    if parent in MONTHLY_LINE_DEFAULTS:
+        return "income" if MONTHLY_LINE_SECTIONS[parent] == "Income" else "expense"
+    cid = category_id(parent)
+    row = find_category(db, store_id, cid) if cid is not None else None
+    if row is None or row.archived_at is not None:
+        raise CategoryError("Pick a category to put it under.")
+    if row.parent:
+        raise CategoryError("A sub-category cannot have its own sub-categories.")
+    return str(row.section)
+
+
+def create_category(
+    db: Session, store_id: int, name: str, section: str,
+    parent: str | None = None,
+) -> Any:
+    """A store category, or with ``parent`` a sub-category under a
+    built-in line or one of the store's categories (its section is
+    the parent's, whatever ``section`` says)."""
     from api.Modules.Monthly.Models import MonthlyPLCategory
 
     text = _clean(name)
+    parent = (parent or "").strip() or None
+    if parent is not None:
+        section = parent_section(db, store_id, parent)
     if section not in SECTIONS:
         raise CategoryError("Pick income or expense.")
     if _taken(db, store_id, text):
         raise CategoryError("The store already has a category with that name.")
-    row = MonthlyPLCategory(store_id=store_id, name=text, section=section)
+    row = MonthlyPLCategory(store_id=store_id, name=text, section=section, parent=parent)
     db.add(row)
     db.flush()
     return row
@@ -128,6 +156,11 @@ class CustomLine:
     name: str
     section: str
     amount: float
+    # A sub-category's parent (a built-in field or ``plc_<id>``) and
+    # its name; "" at the top level. Display only: the line counts on
+    # its own.
+    parent: str = ""
+    parent_name: str = ""
 
 
 def custom_lines_for_month(
@@ -152,14 +185,32 @@ def custom_lines_for_month(
             *month_clauses(year, month, by_booking_day=True),
         ).group_by(BankTransaction.category_slug)
     }
+    cats = store_categories(db, store_id)
+    names = parent_names(db, store_id, cats)
     return [
         CustomLine(
             id=int(c.id), slug=c.slug, name=str(c.name), section=str(c.section),
             amount=round(sums[c.slug] / 100.0, 2),
+            parent=str(c.parent or ""), parent_name=names.get(c.slug, ""),
         )
-        for c in store_categories(db, store_id)
+        for c in cats
         if sums.get(c.slug)
     ]
+
+
+def parent_names(db: Session, store_id: int, cats: list[Any]) -> dict[str, str]:
+    """``{sub-category slug: its parent's name}`` (the store's name for
+    a built-in line, or the parent category's)."""
+    subs = [c for c in cats if c.parent]
+    if not subs:
+        return {}
+    from api.Modules.Monthly.Services.labels import line_label, resolved_line_labels
+    by_slug = {x.slug: str(x.name) for x in cats}
+    labels = resolved_line_labels(db, store_id)
+    return {
+        c.slug: by_slug.get(str(c.parent)) or line_label(labels, str(c.parent))
+        for c in subs
+    }
 
 
 def category_options(db: Session, store_id: int) -> list[tuple[str, str]]:
@@ -168,8 +219,17 @@ def category_options(db: Session, store_id: int) -> list[tuple[str, str]]:
     if not enabled(db, store_id):
         return []
     used = in_use(db, store_id)
+    cats = store_categories(db, store_id)
     return [
-        (c.slug, str(c.name) + (" (archived)" if c.archived_at else ""))
-        for c in store_categories(db, store_id)
+        (c.slug, option_name(db, store_id, c, cats) + (" (archived)" if c.archived_at else ""))
+        for c in cats
         if c.archived_at is None or int(c.id) in used
     ]
+
+
+def option_name(db: Session, store_id: int, c: Any, cats: list[Any]) -> str:
+    """A category's name in a picker: a sub-category reads
+    "Utilities › Electricity", so the picker says where it counts."""
+    if not c.parent:
+        return str(c.name)
+    return f"{parent_names(db, store_id, [*cats, c]).get(c.slug, '')} › {c.name}"

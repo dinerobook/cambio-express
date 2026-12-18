@@ -246,6 +246,39 @@ describe("Monthly P&L transactions tab", () => {
     expect(where()).toContain("line=plc_1");
   });
 
+  it("adds sub-categories up under their line and opens to each", async () => {
+    useMonthly.mockReturnValue(ok({
+      report: {
+        ...report, total_expenses: 175.36, net_profit: 724.64,
+        custom_lines: [
+          // Under a built-in line with its own $45 (the "other").
+          { id: 3, slug: "plc_3", name: "Square", section: "expense", amount: 10.01,
+            parent: "credit_card_fees", parent_name: "Credit card fees" },
+          // Under a store category with nothing of its own this month.
+          { id: 5, slug: "plc_5", name: "Electricity", section: "expense", amount: 100.12,
+            parent: "plc_4", parent_name: "Utilities" },
+          { id: 6, slug: "plc_6", name: "Water", section: "expense", amount: 20.23,
+            parent: "plc_4", parent_name: "Utilities" },
+        ],
+      },
+      labels: {}, transactions_enabled: true,
+    }));
+    renderPage("/monthly?year=2026&month=11");
+    const [, expenses] = screen.getAllByRole("table");
+    const card = within(expenses).getByText("Credit card fees").closest("tr")!;
+    expect(card).toHaveTextContent("$55.01");
+    const util = within(expenses).getByText("Utilities").closest("tr")!;
+    expect(util).toHaveTextContent("$120.35");
+    // Each sub-category counts once: the half's total is the server's.
+    expect(expenses).toHaveTextContent("$175.36");
+    await userEvent.click(within(card).getByText("Credit card fees"));
+    expect(within(card).getByRole("link", { name: "Square" })).toBeVisible();
+    expect(within(card).getByText("Credit card fees, other")).toBeInTheDocument();
+    await userEvent.click(within(util).getByText("Utilities"));
+    await userEvent.click(within(util).getByRole("link", { name: "Water" }));
+    expect(where()).toContain("line=plc_6");
+  });
+
   it("switching view keeps the month and asks for that view", async () => {
     renderPage();
     await userEvent.click(screen.getByRole("button", { name: /1 bank transaction to review/ }));

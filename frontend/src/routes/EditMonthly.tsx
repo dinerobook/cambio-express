@@ -202,7 +202,7 @@ export default function EditMonthly() {
         <p className={styles.headerNote}>
           {tNodes("pl.renameNote", {
             link: (
-              <AppLink to="/monthly/categories">{t("pl.renameLink")}</AppLink>
+              <AppLink to="/account/categories">{t("pl.renameLink")}</AppLink>
             ),
           })}
         </p>

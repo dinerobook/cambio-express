@@ -154,6 +154,8 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/daily/edit", perm: "daily_book.update" },
   { path: "/monthly", perm: "monthly.read" },
   { path: "/monthly/edit", perm: "monthly.update" },
+  { path: "/account/categories", perm: "monthly.update" },
+  // Old address of Setup → Categories (a redirect).
   { path: "/monthly/categories", perm: "monthly.update" },
 
   // ── Store (retail) books ───────────────────────────────────

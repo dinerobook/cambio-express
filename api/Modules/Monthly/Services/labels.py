@@ -159,6 +159,42 @@ def custom_line_labels(db: Session, store_id: int) -> dict[str, str]:
     }
 
 
+def hidden_lines(db: Session, store_id: int) -> set[str]:
+    """The built-in lines the store hid from its pickers (Setup →
+    Categories: hide, never delete)."""
+    return {
+        str(r.field) for r in
+        db.query(MonthlyLineLabel).filter(
+            MonthlyLineLabel.store_id == store_id,
+            MonthlyLineLabel.hidden_at.isnot(None),
+        )
+        if str(r.field) in MONTHLY_LINE_DEFAULTS
+    }
+
+
+def set_line_hidden(db: Session, store_id: int, field: str, hidden: bool) -> None:
+    """Hide a built-in line from the store's pickers, or show it
+    again. Rows and months already on it keep counting. Caller
+    commits."""
+    if field not in MONTHLY_LINE_DEFAULTS:
+        raise UnknownMonthlyLineError(field)
+    row = (
+        db.query(MonthlyLineLabel)
+          .filter_by(store_id=store_id, field=field).first()
+    )
+    if hidden:
+        if row is None:
+            row = MonthlyLineLabel(store_id=store_id, field=field, label="")
+            db.add(row)
+        if row.hidden_at is None:
+            row.hidden_at = utc_now()
+    elif row is not None:
+        row.hidden_at = None
+        if not str(row.label or "").strip():
+            db.delete(row)
+    db.flush()
+
+
 def resolved_line_labels(db: Session, store_id: int) -> dict[str, str]:
     """``{field: label}`` for EVERY renameable line, the store's
     name where it set one and the shipped default everywhere else.
@@ -220,7 +256,11 @@ def set_line_labels(
         value = (raw or "").strip()[:MAX_LABEL_LEN]
         row = existing.get(field)
         if not value:
-            if row is not None:
+            if row is not None and row.hidden_at is not None:
+                # Back to the shipped name, still hidden.
+                row.label = ""
+                row.updated_at = utc_now()
+            elif row is not None:
                 db.delete(row)
             continue
         if row is None:

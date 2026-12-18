@@ -293,7 +293,7 @@ describe("EditMonthly in Spanish", () => {
     expect(screen.getByText(/Del banco: suma/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Flujo de efectivo" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Cámbieles el nombre" }))
-      .toHaveAttribute("href", "/monthly/categories");
+      .toHaveAttribute("href", "/account/categories");
     expect(englishLeftovers(document.body, ["pl."])).toEqual([]);
 
     await userEvent.click(screen.getByRole("button", { name: "Guardar" }));

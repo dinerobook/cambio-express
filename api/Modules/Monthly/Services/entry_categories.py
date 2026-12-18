@@ -51,9 +51,10 @@ def target_options(db: Session, store_id: int) -> list[tuple[str, str]]:
         (slug, label) for slug, label in _pl_options(db, store_id)
         if BANK_PL_CATEGORIES.get(slug) in EXPENSE_FIELDS
     ]
+    cats = custom_categories.store_categories(db, store_id, include_archived=False)
     out += [
-        (c.slug, str(c.name))
-        for c in custom_categories.store_categories(db, store_id, include_archived=False)
+        (c.slug, custom_categories.option_name(db, store_id, c, cats))
+        for c in cats
         if c.section == "expense"
     ]
     return out

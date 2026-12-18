@@ -144,7 +144,7 @@ def test_a_store_category_and_a_moved_entry_count_in_a_cut_month(client, test_st
     r = _range(client, sid, "2026-11-04", "2026-11-08").get_json()["report"]
     assert r["custom_lines"] == [{
         "id": cat["id"], "slug": cat["slug"], "name": "Ice",
-        "section": "expense", "amount": 40.0,
+        "section": "expense", "amount": 40.0, "parent": "", "parent_name": "",
     }]
     assert r["cash_expenses"] == 0.0 and r["total_expenses"] == 40.0
 

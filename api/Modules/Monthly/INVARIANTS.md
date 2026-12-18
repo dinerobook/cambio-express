@@ -392,6 +392,25 @@ of the bank rows tagged into it, by booking day.
 - Reading needs `monthly.read`; add / rename / archive / restore
   need `monthly.update` and each writes an audit row
   (`monthly_category_*`). Another store's id is a 404.
+- **Sub-categories** (owner, 2026-12-16/18; Setup → Categories,
+  `/account/categories`): `parent` is the built-in line's field
+  ("money_order_rent") or a top-level store category's `plc_<id>`.
+  Two levels only (a sub-category is never a parent; 422), the half
+  is ALWAYS the parent's (whatever `section` says), and an archived
+  parent takes no new one. **A sub-category still counts as its own
+  line** (`custom_lines` with `parent` / `parent_name`): grouping it
+  under its parent is display only, so `total_income` /
+  `total_expenses` are exactly what they were and the P&L tallies to
+  the cent. The P&L shows the parent added up, opening with the kit
+  caret to each sub-category and the parent's own "other". The bank
+  picker names it "Parent › Child".
+- **A built-in line is hidden, never deleted**
+  (`MonthlyLineLabel.hidden_at`, `PUT /monthly/labels` `hidden`,
+  audited `monthly_lines_hidden`): it leaves the bank and entry
+  pickers unless rows are already on it; months with money on it still
+  show it. Renaming or resetting the name keeps it hidden. An unnamed
+  blank slot (`other_expense_*`) is not listed on Setup → Categories:
+  a store adds its own category instead.
 
 ## Daily entries on another line (`pl_transactions`)
 

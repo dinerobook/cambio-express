@@ -208,7 +208,7 @@ export default function BankRules() {
             <ButtonLink to="/bank-transactions" tone="secondary">
               {navWord("Reconcile")}
             </ButtonLink>
-            <ButtonLink to="/monthly/categories" tone="secondary">
+            <ButtonLink to="/account/categories" tone="secondary">
               {t("rules.plCategories")}
             </ButtonLink>
             <Button perm="bank_sync.create" onClick={() => setEditing("new")}>

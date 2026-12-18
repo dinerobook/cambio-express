@@ -231,16 +231,20 @@ def _pl_options(
     """
     from api.Modules.Monthly.Services.labels import (
         MONTHLY_LINE_DEFAULTS, NAMEABLE_SLOT_FIELDS, custom_line_labels,
-        line_label,
+        hidden_lines, line_label,
     )
 
     named: dict[str, str] = {}
+    hidden: set[str] = set()
     in_use: set[str] = set()
     hide_unclaimed = store_id is not None
     if store_id is not None:
         named = custom_line_labels(db, store_id)
-        if any(f in NAMEABLE_SLOT_FIELDS and f not in named
-               for f in BANK_PL_CATEGORIES.values()):
+        # Lines the store hid (Setup → Categories) leave the picker
+        # too, unless rows are already on them.
+        hidden = hidden_lines(db, store_id)
+        if hidden or any(f in NAMEABLE_SLOT_FIELDS and f not in named
+                         for f in BANK_PL_CATEGORIES.values()):
             in_use = _slugs_in_use(db, store_id)
 
     # P&L order, not slug order: the picker should read like the
@@ -255,8 +259,8 @@ def _pl_options(
     for slug, field in ordered:
         if (
             hide_unclaimed
-            and field in NAMEABLE_SLOT_FIELDS
-            and field not in named
+            and (field in hidden
+                 or (field in NAMEABLE_SLOT_FIELDS and field not in named))
             and slug not in in_use
         ):
             continue

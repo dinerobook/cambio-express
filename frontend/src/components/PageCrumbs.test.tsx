@@ -48,7 +48,7 @@ describe("PageCrumbs", () => {
   it("hangs a page the sidebar does not list under the page named", () => {
     expect(
       trailAt(
-        "/monthly/categories",
+        "/monthly/edit",
         <PageCrumbs under="/reports" via={[{ label: "Monthly P&L", to: "/monthly" }]} current="Categories" />,
       ),
     ).toEqual([
