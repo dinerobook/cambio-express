@@ -521,8 +521,10 @@ def test_expected_lists_pulls_and_unmatched_deposits(client, sid, admin, pinned_
     _two_days(sid)
     _schedule(sid)
     late = _line(sid, TODAY - timedelta(days=20), "check_deposit", 50_000)
-    fresh = _line(sid, TODAY - timedelta(days=2), "drop", 30_000)
-    _line(sid, TODAY - timedelta(days=60), "drop", 1_000)            # too old
+    fresh = _line(sid, TODAY - timedelta(days=2), "held_check_deposit", 30_000)
+    _line(sid, TODAY - timedelta(days=60), "check_deposit", 1_000)   # too old
+    # A cash drop goes to the office, not the bank (owner, 2026-12-19).
+    _line(sid, TODAY - timedelta(days=2), "drop", 9_000)
     _line(sid, TODAY - timedelta(days=3), "cash_expense", 2_000)     # never expected
     taken = _line(sid, TODAY - timedelta(days=4), "check_deposit", 7_000)
     acct = _account(sid)
@@ -540,7 +542,7 @@ def test_expected_lists_pulls_and_unmatched_deposits(client, sid, admin, pinned_
     assert set(entries) == {late, fresh}
     assert entries[late]["status"] == "not_seen" and entries[late]["amount"] == 500.0
     assert entries[late]["label"] == "Check deposit"
-    assert entries[fresh]["status"] == "waiting" and entries[fresh]["entry_kind"] == "drop"
+    assert entries[fresh]["status"] == "waiting" and entries[fresh]["entry_kind"] == "held_check_deposit"
     pulls = [r for r in body["rows"] if r["kind"] == "ach_pull"]
     mon = next(r for r in pulls if r["pull"]["scheduled_on"] == MON.isoformat())
     assert mon["status"] == "not_seen" and mon["label"] == "Intermex"
@@ -565,9 +567,9 @@ def test_expected_lists_entries_even_with_matching_stored_off(
     """Bank matching is permanent, so an old stored off changes nothing."""
     _switch(sid, "reconcile_one_place")
     _switch(sid, "bank_matching", on=False)
-    _line(sid, TODAY - timedelta(days=2), "drop", 30_000)
+    _line(sid, TODAY - timedelta(days=2), "check_deposit", 30_000)
     assert [r["entry_kind"] for r in client.get(EXPECTED, headers=admin).json()["rows"]
-            if r["kind"] == "entry"] == ["drop"]
+            if r["kind"] == "entry"] == ["check_deposit"]
 
 
 def test_expected_needs_bank_read_and_ach_rows_need_batches_read(client, sid, pinned_clock):
@@ -575,7 +577,7 @@ def test_expected_needs_bank_read_and_ach_rows_need_batches_read(client, sid, pi
     _switch(sid, "bank_matching")
     _two_days(sid)
     _schedule(sid)
-    _line(sid, TODAY - timedelta(days=2), "drop", 30_000)
+    _line(sid, TODAY - timedelta(days=2), "check_deposit", 30_000)
     _c, none = make_employee_client(sid, permissions={"bank_sync": {"read": False}})
     assert client.get(EXPECTED, headers=_h(none)).status_code == 403
     _c, bank_only = make_employee_client(sid, permissions={
@@ -588,11 +590,23 @@ def test_expected_needs_bank_read_and_ach_rows_need_batches_read(client, sid, pi
     assert kinds == {"entry", "ach_pull"}
 
 
+def test_a_cash_drop_never_waits_for_the_bank(client, sid, admin, pinned_clock):
+    """A cash drop is money dropped in the office (owner, 2026-12-19):
+    it tallies the daily book against the companies' reports and is
+    never waiting for a bank row, however old."""
+    _switch(sid, "reconcile_one_place")
+    for days in (2, 20):
+        _line(sid, TODAY - timedelta(days=days), "drop", 30_000)
+    body = client.get(EXPECTED, headers=admin).json()
+    assert [r for r in body["rows"] if r["kind"] == "entry"] == []
+    assert client.get(TXNS, headers=admin).json()["expected_count"] == len(body["rows"])
+
+
 def test_expected_never_shows_another_store(client, sid, admin, pinned_clock):
     from tests.Modules.Notifications.test_bell import _second_store
     other = _second_store()
     _switch(sid, "reconcile_one_place")
     _switch(sid, "bank_matching")
     _switch(other, "bank_matching")
-    _line(other, TODAY - timedelta(days=2), "drop", 30_000)
+    _line(other, TODAY - timedelta(days=2), "check_deposit", 30_000)
     assert client.get(EXPECTED, headers=admin).json()["rows"] == []

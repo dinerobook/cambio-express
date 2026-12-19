@@ -436,10 +436,12 @@ before (accept / unmatch a pull, match, categorize).
 bank_sync.read; ACH rows also need batches.read): what the books say
 should reach the bank and has no bank row yet, newest first: ACH pulls
 waiting, not seen, changed, or in review with no bank row; and daily
-book check deposits, held check deposits and cash drops from the last
-35 days that no bank row matched or booked (`not_seen` once past a few
-days, else `waiting`). Read only; `expected_count` on the list feeds
-the tab.
+book check deposits and held check deposits from the last 35 days
+that no bank row matched or booked (`not_seen` once past a few days,
+else `waiting`). Read only; `expected_count` on the list feeds the
+tab. **A cash drop is never expected** (owner, 2026-12-19): it is money
+dropped in the office, and it tallies the daily book against the
+companies' reports, not the bank.
 
 
 ## Audit
