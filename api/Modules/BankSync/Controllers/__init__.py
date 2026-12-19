@@ -332,7 +332,7 @@ def expected_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> ExpectedResponse:
     """What the books say should reach the bank and no bank row took
-    yet: ACH pulls due, and deposits / cash drops from the daily book
+    yet: ACH pulls due, and check deposits from the daily book
     (BankSync INVARIANTS "One engine"). Read only."""
     require_permission(claims, "bank_sync", "read")
     sid = resolve_store_scope(claims)

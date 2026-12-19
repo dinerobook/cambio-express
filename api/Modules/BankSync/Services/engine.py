@@ -315,10 +315,12 @@ def ach_rows_to_review(db: Session, store_id: int) -> set[tuple[str, str, Any]]:
 
 # ── Expected: on the books, not in the bank yet ────────────
 
-# The daily book money that should reach the bank by itself: deposits
-# and cash drops (owner's pick, 2026-12-16). Written checks clear when
-# the payee cashes them, so they are not "expected" on a date.
-EXPECTED_LINE_KINDS = ("check_deposit", "drop", "held_check_deposit")
+# The daily book money that should reach the bank by itself: check
+# deposits. Written checks clear when the payee cashes them, so they
+# are not "expected" on a date. A cash drop is money dropped in the
+# office, not the bank (owner, 2026-12-19): it tallies the daily book
+# against the companies' reports, so it never waits for the bank.
+EXPECTED_LINE_KINDS = ("check_deposit", "held_check_deposit")
 # How far back the tab looks (the ACH pulls list's own reach).
 EXPECTED_BACK_DAYS = 35
 WAITING = "waiting"      # the bank's window is still open
@@ -343,7 +345,7 @@ def expected(
     """What the books say should reach the bank and has no bank row
     yet, newest first: ACH pulls (``with_ach`` and the store's ACH
     switch on) that are due, not seen, waiting for a pick or changed
-    since; and, with bank matching on, deposits and cash drops typed
+    since; and, with bank matching on, check deposits typed
     in the daily book that no bank row matched or booked. Read only."""
     from datetime import timedelta
 

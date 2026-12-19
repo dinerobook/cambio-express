@@ -2210,7 +2210,7 @@ export const es: Record<MessageKey, string> = {
   "reconcile.colExpected": "Esperado",
   "reconcile.openDay": "Abrir el libro de ese día",
   "reconcile.openExpected": "Abrir {what}, {day}",
-  "reconcile.expectedHelp": "Lo que los libros dicen que debe llegar al banco y que ninguna fila del banco ha tomado todavía: retiros ACH que ya tocan, y depósitos y entregas de efectivo del libro diario.",
+  "reconcile.expectedHelp": "Lo que los libros dicen que debe llegar al banco y que ninguna fila del banco ha tomado todavía: retiros ACH que ya tocan, y depósitos de cheques del libro diario. Las entregas de efectivo van a la oficina, no al banco, así que nunca esperan aquí.",
   "reconcile.expectedEmpty": "Nada está esperando al banco.",
   "bankTxn.pageTotal": "Total de la página:",
   "bankTxn.ruleTitle": "Crear una regla con este movimiento",

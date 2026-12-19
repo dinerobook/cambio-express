@@ -2206,7 +2206,7 @@ export const en = {
   "reconcile.colExpected": "Expected",
   "reconcile.openDay": "Open that day's book",
   "reconcile.openExpected": "Open {what}, {day}",
-  "reconcile.expectedHelp": "What the books say should reach the bank and no bank row has taken yet: ACH pulls that are due, and deposits and cash drops from the daily book.",
+  "reconcile.expectedHelp": "What the books say should reach the bank and no bank row has taken yet: ACH pulls that are due, and check deposits from the daily book. Cash drops go to the office, not the bank, so they never wait here.",
   "reconcile.expectedEmpty": "Nothing is waiting for the bank.",
   "bankTxn.pageTotal": "Page total:",
   "bankTxn.ruleTitle": "Make a rule from this transaction",
