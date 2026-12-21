@@ -1,6 +1,6 @@
 # ADR-004 — Alembic for migrations
 
-> **Status:** PROPOSED.
+> **Status:** ACCEPTED — executed; Alembic is the only schema mechanism.
 > **Last updated:** 2026-05-11
 > **Authors:** Claude (drafting).
 > **Tracked by:** BACKLOG.md item D4.

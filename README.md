@@ -1,8 +1,9 @@
 # DineroBook
 
-Multi-tenant bookkeeping SaaS for money-service businesses (MSBs).
-Each Store has admins + employees; multi-store Owners connect via
-invite codes; the platform runs under one Superadmin.
+Multi-tenant bookkeeping SaaS for money-service businesses (MSBs),
+growing into a back office for convenience stores and gas stations.
+Each store has Admins and people with roles; one login can work in
+several stores; the platform runs under one Superadmin.
 
 > First time on this codebase? Read [docs/architecture/request-lifecycle.md](docs/architecture/request-lifecycle.md)
 > before opening a PR. It traces a request end-to-end through
@@ -18,7 +19,7 @@ invite codes; the platform runs under one Superadmin.
 | Billing | Stripe Checkout + Billing Portal + webhooks | `api/Modules/Billing/`, `api/Modules/Webhooks/` |
 | Auth | JWT (httpOnly cookie + rotating refresh), password + TOTP + WebAuthn | `api/Modules/Auth/` |
 | Observability | Sentry (opt-in via DSN), structlog, X-Request-ID middleware | `api/Core/Observability/` |
-| Tests | pytest (~1,770) + Playwright browser smoke (optional) | `tests/`, `tests/smoke/` |
+| Tests | pytest (~6,500) + Vitest (~3,200) + Playwright browser smoke (optional) | `tests/`, `tests/smoke/` |
 
 Flask was retired in PRs #546–#550 — ``asgi.py`` is the single
 entry point and FastAPI handles every request.
@@ -37,7 +38,7 @@ uvicorn asgi:asgi_app --reload --port 5000
 cd frontend && npm run dev    # opens :5173, proxies /api/v2 → :5000
 
 # 4. Run tests
-pytest tests/                  # full suite (~1,770 tests, ~2 min)
+pytest tests/                  # full suite (~6,500 tests; takes a while)
 pytest tests/ -x -q            # stop on first failure, quiet
 pytest tests/ --ignore=tests/smoke   # skip browser tests if no Chromium
 
@@ -46,9 +47,9 @@ cd frontend && npm run build   # writes to frontend/dist/
 cd frontend && npm run lint    # eslint --max-warnings 0
 ```
 
-First boot seeds a superadmin (`superadmin / super2025!`) and a demo
-store admin (`admin / cambio2025!`). Override the seed passwords via
-`SUPERADMIN_PASSWORD` / `ADMIN_PASSWORD` env vars in prod.
+First boot on an empty database seeds one login, `superadmin /
+super2025!`, for your own computer. In production set
+`SUPERADMIN_PASSWORD` before the first boot; it is read only then.
 
 ### Postgres in dev (optional, recommended for DB-heavy work)
 
@@ -110,21 +111,14 @@ seeding isn't required on every restart.
 │   │   ├── PasswordHash.py #     stdlib-only werkzeug-compat hasher
 │   │   └── RateLimit.py    #     slowapi singleton + decorator
 │   └── Modules/            #   One folder per domain (Auth, Admin,
-│                           #     Announcements, Audit, BankSync,
-│                           #     Batches, Billing, Customers, DailyBook,
-│                           #     Dashboard, FeatureFlags, Monthly,
-│                           #     Notifications, Owners, Reports,
-│                           #     ReturnChecks, Superadmin, Tenancy,
-│                           #     Transfers, TVDisplay, Webhooks).
+│                           #     BankSync, DailyBook, StoreBook, Fuel,
+│                           #     …). The full map is in api/CLAUDE.md.
 │                           #     Each has Controllers / Services /
 │                           #     Repositories / Models / Requests.
-├── templates/              # Jinja2 templates — only the public-facing
-│                             auth pages (landing, login, signup,
-│                             forgot-password, …) + email templates.
-│                             Authed surfaces all render from the SPA.
-├── static/                 # Design tokens + content/shell stylesheets.
-│                             Loaded by both the SPA shell AND the
-│                             remaining Jinja templates.
+├── templates/              # Jinja2: the offline page, the public TV
+│                             board and the emails. Every other page
+│                             is the SPA.
+├── static/                 # Design tokens, logos, the service worker.
 ├── frontend/               # React 19 SPA.
 │   ├── src/
 │   │   ├── routes/         #   One file per page. Each route can have
@@ -172,7 +166,7 @@ seeding isn't required on every restart.
 | **Toggle a feature for a single store** | `store_feature_enabled(store, key)` in `api/Modules/FeatureFlags/`. Defaults in `_DEFAULT_FEATURE_FLAGS`. Superadmin UI: the store's page, Modules tab (one card per module). |
 | **Audit a superadmin mutation** | `record_audit(action, target_type, target_id, details)` in `api/Modules/Audit/Services/recorder.py` — every mutation route already calls this; new ones MUST. |
 | **Move slow work off the request path** | Wrap the call in `api.Core.Jobs.enqueue(fn, *args)`. Sync mode is the default (= direct call); flipping `JOB_QUEUE_ENABLED=1` + setting `REDIS_URL` makes the call go to the RQ worker. See CLAUDE.md invariant #16. |
-| **Style something** | Read the "Design system" section of `CLAUDE.md`. Dark-only, neon `#3fff00` is the only saturated color, three fonts. SPA primitives in `frontend/src/components/ui/` (one file per component). Page-specific styles go in a co-located `<Route>.module.css`. |
+| **Style something** | Read the "Design system" section of `CLAUDE.md`. Dark by default with a light theme per person, neon `#3fff00` the only accent, three fonts. SPA primitives in `frontend/src/components/ui/` (one file per component). Page-specific styles go in a co-located `<Route>.module.css`. |
 | **Add a test** | Mirror the path: `api/Modules/X/Services/foo.py` → `tests/Modules/X/test_foo.py`. Browser smoke tests go in `tests/smoke/test_chrome_smoke.py`. Fixtures live in `tests/conftest.py` (+ `tests/smoke/conftest.py` for browser layer). |
 
 ## Common workflows
@@ -225,8 +219,9 @@ python -m scripts.purge_expired_stores
 ```
 
 Cascades through `_STORE_OWNED_MODELS` before deleting the `Store`
-row. Add any new per-store model to that list. Render's cron
-service runs this daily at 03:15 UTC.
+row. Add any new per-store model to that list. `render.yaml`
+declares it as a daily cron (03:15 UTC), suspended by hand as of
+2026-12-21.
 
 ### Backfill historical federal_tax
 
@@ -241,7 +236,7 @@ helper the create/edit routes use. Idempotent.
 ## Production deploy
 
 The primary service is `dinerobook` on Render, hostnamed at
-`https://dinerobook.com`. Database is `dinerobook-db` (Postgres),
+`https://www.dinerobook.com`. Database is `dinerobook-db` (Postgres),
 linked via `fromDatabase:` in `render.yaml`. Every push to `main`
 auto-deploys.
 
@@ -255,7 +250,8 @@ Required environment variables (set in the Render dashboard):
 | `STRIPE_SECRET_KEY`, `STRIPE_BASIC_PRICE_ID`, `STRIPE_PRO_PRICE_ID`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLISHABLE_KEY` | Stripe Checkout + webhook verification + Financial Connections. |
 | `APP_BASE_URL` | `https://dinerobook.com` — used by SMTP / Stripe URL builders + WebAuthn. |
 | `WEBAUTHN_RP_ID` | `dinerobook.com` — pins WebAuthn Relying Party ID. Changing invalidates every existing passkey. |
-| `SUPERADMIN_PASSWORD`, `ADMIN_PASSWORD` | Override the dev seed passwords in prod. |
+| `SUPERADMIN_PASSWORD` | The first superadmin's password; read only when there is none yet. |
+| `CHECK_PII_KEY` | Encrypts check cashing customers' SSN / ITIN. Never change or lose it. |
 | `SENTRY_DSN` (Python), `VITE_SENTRY_DSN` (SPA) | Optional — error tracking. |
 | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Transactional email (password reset, announcements, locked-day digest). |
 | `RATELIMIT_STORAGE_URI` | Optional Redis URL for slowapi to share buckets across web workers. In-memory default works for single-worker. |

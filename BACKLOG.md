@@ -403,18 +403,15 @@ impact ÷ effort. Numbers are an estimate.
 > Render dashboard or vendor-portal actions. Owner of each ops
 > item lives in [`docs/architecture/deployment.md`](docs/architecture/deployment.md).
 
-- [ ] **Bank matching switched on** (ops, not urgent — owner
-      2026-10-21) — PR #980 shipped "Bank matched to daily book"
-      behind the per-store flag `bank_matching` (off). Turn it on
-      for the owner's store first on Platform → Feature flags, check
-      the Bank page's Daily book column and "Match now", then other
-      stores. See BankSync `INVARIANTS.md` → "Matching".
-- [ ] **Notification bell switched on** (ops — owner 2026-11-04) —
-      the top-bar bell shipped behind the per-store flag
-      `notification_bell` (off). Turn it on for the owner's store on
-      Platform → Feature flags, use it for a few days, then set the
-      flag's default on for every store. See
-      `api/Modules/Notifications/CLAUDE.md` → "The bell".
+- [x] **Bank matching and the notification bell** — permanent for every
+      store since 2026-12-16, no switch (`PERMANENT_FLAG_KEYS`).
+- [ ] **Stripe webhook address** (ops) — in Stripe → Webhooks check that
+      the endpoint is `https://www.dinerobook.com/webhooks/stripe`.
+      Without the `www` the site answers 301, and Stripe counts a
+      redirect as a failed delivery.
+- [ ] **First-boot passwords out of `render.yaml`** — change
+      `SUPERADMIN_PASSWORD` and `ADMIN_PASSWORD` to `sync: false`
+      (`docs/architecture/secrets-audit.md`).
 - [ ] **Stripe bank webhook event** (ops, not urgent — owner
       2026-10-21) — add `financial_connections.account.refreshed_transactions`
       to the Stripe webhook endpoint so new bank transactions sync
@@ -464,15 +461,11 @@ impact ÷ effort. Numbers are an estimate.
       "Secrets rotation → Stripe live mode swap".
 - [ ] **Re-enable cron services** (ops) — the two crons declared in
       `render.yaml` (`dinerobook-data-retention-purge`,
-      `dinerobook-daily-summary`) were deleted from the Render
-      dashboard pre-launch to stay under the free-tier instance
-      cap (paid `starter` plan, no real users to email or expired
-      stores to purge yet). Re-create them via Blueprint sync
-      before public launch — the YAML is still the source of
-      truth, so it's a single sync action plus filling in the
-      `sync: false` SMTP envvars on the daily-summary cron. The
-      web service is unaffected by their absence; both crons are
-      idempotent so a missed day on either is a no-op.
+      `dinerobook-daily-summary`) are suspended by hand in the Render
+      dashboard. Until the purge cron runs, no 180-day clock starts for
+      a lapsed trial and no store past its date is deleted. Resume both
+      there, with the SMTP variables filled in on the daily-summary
+      cron. The web service does not need them; both are idempotent.
 - [x] **Data retention cron** — landed. `render.yaml` declares
       a `type: cron` service `dinerobook-data-retention-purge`
       that runs `python -m scripts.purge_expired_stores` daily at
@@ -606,35 +599,24 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       (name + column), hide any line, rename / delete its own unused
       ones; departments go on them on the Chart of accounts page
       (`api/Modules/StoreBook/CLAUDE.md`, same switch).
-- [ ] Store's own lines, not built yet (said to the owner as the next
-      steps): payment types → line (Credit Card vs Credit Card -
-      Jobber, EBT); line kinds "subtotal" (shown, not counted, like
-      Total Merchandise Sales) and "carried from the previous day"
-      (opening cash / check); the two-column In / Out layout with
-      Over short = Out − In seen in their current back office; the
-      monthly P&L reading a store's own lines.
+- [ ] Store's own lines, still not built: the monthly P&L reading them
+      (the Retail P&L). Built since: formulas, lines carried from the day
+      before, lines left out of the total (#1130), In / Out (#1146).
 - [x] Payment types are the store's (owner, 2026-12-14): the Chart of
       accounts page's Payment types tab says what each register number
-      is (cash, card, pump, none); no choice keeps the starting guess
+      is (cash, card, pump, none); the bell names a number nobody set
       (`api/Modules/StoreBook/CLAUDE.md`).
-- [ ] Chart of accounts, not built: a department puts only its sales on a line, not
-      its refunds, discounts or count separately; the owner has not
-      yet compared the page with Modisoft's own.
+- [x] A department's discounts and refunds can go on their own lines
+      (#1160, 2026-12-17).
 - [x] Fuel book (owner, 2026-11-28; flag `fuel_book`): `/fuel` with
       Daily and Grades tabs. Gallons sold by grade from the register's
       fuel report, deliveries and the closing stick typed, the book
       inventory and over / short; Plus as a blend of the tanks
       (`api/Modules/Fuel/CLAUDE.md`).
-- [ ] Fuel book, not built yet (said to the owner as the next PRs):
-      fuel invoices (date, payee, invoice and BOL number; per grade
-      gross / net gallons, rack price, jobber commission, tax per
-      gallon; freight, freight tax and a fee; the net gallons fill
-      that day's Delivered and the cost per gallon shows beside it);
-      fuel payments and what is owed (unpaid invoices less the card
-      sales the jobber keeps: credit, debit, outside credit / debit by
-      day, which needs the register's payment types named first); the
-      fuel page's link to the daily book's fuel line; a low-tank alert
-      (a bell item).
+- [x] Fuel invoices (#1152) and fuel payments (#1153), 2026-12-16.
+- [ ] Fuel book, not built yet: the fuel page's link to the daily
+      book's fuel line; fuel profit and over / short at cost (with the
+      Retail P&L); a low-tank alert (a bell item).
 - [x] Platform staff (owner, 2026-11-30): the superadmin makes staff
       roles from every superadmin feature and staff logins; every
       `/superadmin` route asks its permission (`api/Modules/Staff`).
@@ -644,14 +626,11 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       a staff user only some stores; the store side's own roles
       discussion (owner, next).
 - [ ] Before switching `register_day_book` on beyond the first store:
-      check a second site against its current back office. Open
-      points: set the store's payment type numbers on the Chart of
-      accounts page first (the guess is 3 and 4 inside cards); the register's
-      expected cash is not put on Closing cash; a store that closes
-      just before midnight gets the NEXT day's sales under the
-      business date the register writes (the period is shown on the
-      page) and the owner has not chosen which date they belong to;
-      Gross sales is still added into the Sales total like any line.
+      check a second site against its current back office, and set the
+      store's payment numbers first. Settled since: which date a period
+      belongs to (the date holding most of it, #1150 / #1157) and closing
+      cash (counted cash in the box, the register's expected figure
+      under it).
 - [ ] Only business-day reports (`PrimaryReportPeriod` 2,
       `DAY_REPORT_PERIOD`) are summarised; confirm what other
       periods a site sends before using them.
@@ -1177,32 +1156,9 @@ gaps. Ordered by "what I'd do next" at the top.
       dashed amber outline on cells outside the configured
       ``store_hours`` window so off-hours activity stands out.
       Excludes canceled / rejected transfers from the counts.
-- [~] **Receipt customization** — built but currently HIDDEN.
-      DineroBook is a ledger, not a money-transmitter, so the
-      customer-facing receipt surface doesn't fit the product
-      today. The full feature still lives in the codebase so
-      enabling it later is a one-line revert.
-
-      What's still in the repo (unused):
-        * ``Store.receipt_logo_url`` / ``receipt_footer`` /
-          ``receipt_tax_id`` columns (migration ``2d8f1e6c4a09``).
-        * ``GET /api/v2/transfers/{id}/receipt`` + Pydantic
-          schemas + the round-trip tests.
-        * ``frontend/src/routes/TransferReceipt.tsx`` +
-          ``.module.css``.
-        * Read-/write-side adapters on the admin store-info
-          endpoint (empty strings round-trip cleanly).
-
-      What's hidden:
-        * SPA route ``/app/transfers/{id}/receipt`` is not
-          registered in ``App.tsx``.
-        * "Print receipt" action on the edit-transfer page.
-        * "Receipt customization" section on
-          ``/app/settings``.
-
-      To re-enable: revert the "hide receipt printing" commit.
-      To wipe entirely: drop the route file + endpoint + the
-      three columns (Alembic migration required).
+- [x] **Transfer receipt** — live for every store since 2026-12-16
+      (`transfer_receipt` is a permanent feature); its logo, footer and
+      tax id are in Store settings → Money services.
 - [ ] **Currency / locale** — hardcoded USD today. Needed before any
       non-US expansion.
 - [x] **Data export (`/app/admin/data-export`)** — shipped.
@@ -1442,7 +1398,10 @@ gaps. Ordered by "what I'd do next" at the top.
       + ``Store.bank_routing`` + ``Store.check_number_next``
       columns.
 
-### Owner umbrella (`/owner/settings` — doesn't exist yet)
+### Owner umbrella — removed
+The owner role and every `/owner/*` page were removed on 2026-12-04
+(#1095). The entries below are history; don't build on them.
+
 - [x] **Cross-store defaults** — landed.
       ``POST /api/v2/owner/cross-store-defaults`` pushes the
       same field defaults (fed-tax-rate, timezone, business

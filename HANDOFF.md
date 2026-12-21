@@ -7,8 +7,26 @@
 > current: when a "Next up" item ships, move it to "Shipped" with its PR
 > number.
 
-_Last updated: 2026-08-22 (STRATEGIC PIVOT — see §2; read it before
-picking up any roadmap work)._
+_Last updated: 2026-12-21. The pivot in §2 still stands; read it before
+picking up roadmap work._
+
+**Read this as history plus direction.** The sections below were written
+between July and November 2026 and keep the names of that time. What has
+changed since:
+
+- **No owner role** (2026-12-04): no Owner overview, `/owner/*` pages or
+  invite codes. A store has Admins, one always kept; one login can work
+  in several stores; people join by email invite. "Owner" below means
+  either that old role or the person who runs DineroBook.
+- **Access comes from permission boxes**, never from a role's name;
+  Employee and Accountant are ordinary saved roles.
+- **Live since:** retail departments and the chart of accounts with
+  formulas, the register feeding the Daily book (switch per store), the
+  fuel book with invoices and payments, the lottery sheet, bank Reconcile
+  with ACH matching, P&L categories.
+- **Next on retail:** the Daily book built from the chart, then the
+  Retail P&L.
+- Open work is in [`BACKLOG.md`](BACKLOG.md), the rules in `CLAUDE.md`.
 
 ---
 
@@ -19,7 +37,7 @@ not in any Claude subscription or account. A brand-new account, pointed
 at this repo, inherits all of it automatically on its first session:
 
 - **`CLAUDE.md` (root)** — auto-loaded every session. Stack, deploy
-  target, the 22 critical invariants as one-liners, git/PR workflow and
+  target, the numbered critical invariants as one-liners, git/PR workflow and
   the "what NOT to do" list. Each invariant names the file holding its
   detail.
 - **Nested `CLAUDE.md` files** — loaded automatically when Claude reads
@@ -30,7 +48,7 @@ at this repo, inherits all of it automatically on its first session:
   money module under `api/Modules/<X>/CLAUDE.md`, which imports that
   module's `INVARIANTS.md`.
 - **Per-module `INVARIANTS.md`** —
-  `api/Modules/{Auth,BankSync,DailyBook,Monthly,Transfers}/INVARIANTS.md`.
+  `api/Modules/{Auth,BankSync,CheckCashing,DailyBook,Monthly,Transfers}/INVARIANTS.md`.
   Read the local one before editing a money-flow module.
   `tests/test_instruction_files.py` checks that every one is imported by
   its module's `CLAUDE.md` and that every path the instruction files
@@ -39,8 +57,8 @@ at this repo, inherits all of it automatically on its first session:
   `simplifier`, `test-writer`), skills (`sweep`, `dedupe`, `scout`,
   `simplify-pass`, `add-tests`), and `settings.json`. All git-tracked,
   so a new account gets the same tooling.
-- **`docs/design-system/`** — the dark-first / neon-green design source
-  of truth. Any UI change starts here.
+- **`docs/design-system/`** — the design source of truth (dark by
+  default, light per person, neon green). Any UI change starts here.
 - **`BACKLOG.md`** — deferred work; the "Before going live" items are
   launch gates.
 
@@ -571,8 +589,7 @@ real world"; PRs #900–#901):**
   costs the same as store #1 or earns a multi-store discount.
   Don't build it without that answer.
 
-**Phase 2+ (not yet scoped in detail):** inventory basics; fuel module (needs a
-gas-station design partner first); Modisoft/Cronysoft migration
+**Phase 2+ (not yet scoped in detail):** inventory basics; Modisoft/Cronysoft migration
 importers; public API/webhooks GA; loyalty / scan-data rebates;
 POS; payments. QuickBooks Online OAuth (P1-8 phase B) joins
 this queue.
@@ -644,53 +661,12 @@ separate `_audit_store(...)`.
 
 ---
 
-## 4. Launch gates — OPS / CONFIG, not code (from PR #774)
+## 4. Launch gates
 
-These are **Render / Stripe configuration**, not code changes. None block
-a PR, but all block a real beta with paying customers. Verify each on the
-`dinerobook` Render service before launch:
-
-- [ ] **SMTP not configured** → password-reset & notification emails
-      silently never send. Set the SMTP env vars (or Resend key).
-- [ ] **Cron services deleted from Render** → `purge_expired_stores`,
-      `send_daily_summaries`, `send_trial_reminders`,
-      `send_missed_shift_digest` don't run. (The #774 purge fix only
-      matters once the purge cron is back.) Re-declare them.
-- [ ] **Stripe still in test mode** → any "paid" beta subscription is
-      fake. Switch to live keys + verify the webhook signing secret.
-- [ ] **DB backups not verified** → free-tier Postgres has no PITR.
-      Confirm backups/retention before real tenant data lands.
-- [ ] **Playwright E2E runs with `continue-on-error`** → never blocks a
-      PR. Decide whether to make it blocking before beta.
-      _Reviewed 2026-07-28: this is a deliberate, documented choice — the
-      `continue-on-error: true` on the two Playwright steps in
-      `.github/workflows/ci.yml` has an inline plan to drop it "when smoke
-      is reliably passing for a week." The unit suite is the ground-truth
-      gate. **Decision only — no code change recommended yet**; flipping
-      it now risks gating every PR on flaky Chromium installs. Owner to
-      decide when to make it blocking._
-- [ ] **Hidden receipt endpoint still live** → review/remove before beta.
-      _Reviewed 2026-07-28: the only receipt route is
-      `GET /api/v2/transfers/{id}/receipt`, which is **authed**
-      (`require_permission(claims, "transfers", "read")`) and
-      **tenant-scoped** (cross-tenant lookups 404) — not an unauthenticated
-      leak. The receipt **UI** is intentionally hidden (`App.tsx` +
-      `Settings.tsx` comments: "ledger-only product… backend stays so
-      re-enabling is a one-line revert"). **Decision only** — removing the
-      backend would undo that documented intent and make re-enabling
-      multi-file. Recommend **keep as-is**; owner to confirm._
-
----
-
-## 5. Pre-beta UI / workflow polish (fill this in)
-
-> The owner mentioned "small issues in UI and workflows to fix before
-> beta." Enumerate them here so the new account can pick them up. Suggested
-> format per item: page/route, what's wrong, expected behavior. Remember
-> every UI change starts from `docs/design-system/` and uses the kit
-> primitives in `frontend/src/components/ui/index.tsx`.
-
-- [ ] _(add items)_
+One list: `BACKLOG.md` → "Before going live". Two decisions from the old
+list still stand: the Playwright steps in CI stay `continue-on-error`
+until they are reliably green, and the transfer receipt is a live feature
+(2026-12-16), not a hidden one.
 
 ---
 
@@ -712,27 +688,8 @@ When you switch to the new Claude subscription:
    skills/agents; you should see `sweep`, `dedupe`, `scout`, etc. from
    `.claude/`. If not, `.claude/` didn't come across — check it's not
    gitignored (it is currently tracked).
-5. **Prime the first session** — point it at this file: *"Read HANDOFF.md
-   and CLAUDE.md, then let's start on PR B."*
-
----
-
-## 7. Suggested first actions for the new account
-
-- [x] ~~Confirm the exact scope of PR B with the owner, then implement.~~
-      **Done — shipped as PR #777.**
-- [x] ~~Knock out PR D (audit-commit fix).~~ **Done — shipped as PR #778.**
-- [x] ~~Review the code-only §4 items.~~ **Done — the receipt endpoint and
-      Playwright `continue-on-error` are both deliberate, documented
-      decisions (see §4 annotations); no unilateral code change made.**
-- [ ] **Next: PR C** (store freeze + webhook replay) — re-derive scope,
-      confirm design, implement.
-- [ ] Walk the remaining §4 ops checklist with the owner (SMTP, cron
-      services, Stripe live keys, DB backups — Render/Stripe dashboard
-      access, not code).
-- [ ] Fill in §5 from the owner's UI/workflow punch list.
-- [ ] _(Optional)_ Open a durable GitHub issue for PR C. PR B/D no longer
-      need issues — the merged PRs (#777/#778) are the durable references.
+5. **Prime the first session** — point it at this file and `CLAUDE.md`,
+   then say what to work on.
 
 ---
 
