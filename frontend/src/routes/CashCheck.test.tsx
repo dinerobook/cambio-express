@@ -218,7 +218,10 @@ describe("cash a check", () => {
     } };
     try {
       renderRoute(<CashCheck />);
-      expect(await screen.findByRole("button", { name: "Scan check" })).toHaveFocus();
+      // The button shows the moment the app says "ready"; the focus lands
+      // in an effect just after, so wait for the focus itself.
+      const scanButton = await screen.findByRole("button", { name: "Scan check" });
+      await waitFor(() => expect(scanButton).toHaveFocus());
       await userEvent.keyboard("{Enter}");
       await waitFor(() => expect(screen.getByLabelText("Routing number")).toHaveValue("021000021"));
       expect(screen.getByLabelText("Check number")).toHaveValue("1001");
