@@ -405,10 +405,14 @@ impact ÷ effort. Numbers are an estimate.
 
 - [x] **Bank matching and the notification bell** — permanent for every
       store since 2026-12-16, no switch (`PERMANENT_FLAG_KEYS`).
-- [ ] **Stripe webhook address** (ops) — in Stripe → Webhooks check that
-      the endpoint is `https://www.dinerobook.com/webhooks/stripe`.
-      Without the `www` the site answers 301, and Stripe counts a
-      redirect as a failed delivery.
+- [x] **Stripe webhook address** — looked at in Stripe on 2026-12-21:
+      it is `https://www.dinerobook.com/webhooks/stripe`, with the
+      `www` it needs.
+- [ ] **Stripe plan change event** (ops) — the endpoint listens to
+      `checkout.session.completed` and `customer.subscription.deleted`
+      only. Add `customer.subscription.updated`: without it a store that
+      changes plan or cadence in the Billing Portal keeps its old plan
+      here.
 - [ ] **First-boot passwords out of `render.yaml`** — change
       `SUPERADMIN_PASSWORD` and `ADMIN_PASSWORD` to `sync: false`
       (`docs/architecture/secrets-audit.md`).
