@@ -17,6 +17,10 @@ Modisoft; until then Sales and Tenders, and the code keeps the keys
 `sales` / `tenders`). Over/short is Out minus In. Money is integer cents.
 
 ## The sheet
+- **A day with no closing cash typed is not short** (owner,
+  2026-12-22: not every store counts). The month calendar gives it no
+  over / short pill (`StoreBookMonthRow.cash_counted`) and the day page
+  no red, locked or not.
 - **Only the register's own lines are built in** (owner, 2026-12-10:
   "bs wahi rehne do jo built in gilbarco se ati ha"): Taxable, Non
   tax, Sales tax, Fuel (+ gallons), Cards, Gas POS cards, Purchases,
@@ -407,8 +411,8 @@ its own daily book fields; two of their stores show different sets.
   instead, so no figure loses its line.
 - Every money path takes both kinds of key: `update_entry`,
   `apply_import`, `restore_original`, `column_totals` (so the month
-  page and over/short count them). The monthly P&L does NOT read a
-  store's own lines yet (`BACKLOG.md`).
+  page and over/short count them). The Retail P&L reads them by their
+  category; the Monthly P&L (MSB) does not.
 
 ## Every line is an account; formulas
 `Services/formulas.py`, migration `a3d8f1c6e9b2` (phase 3 of the
@@ -453,6 +457,7 @@ owner's retail engine, 2026-12-10). The Lines tab's one form
 - The owner's three examples are `tests/Modules/StoreBook/
   test_formulas.py`. Example 3's stated totals do not add up; the test
   holds what its listed lines add up to (owner: check on a real store).
-- Not yet: the Daily book drawn from the chart (phase 4), the Retail
-  P&L reading categories and hidden lines (phase 5), a department's
-  Primary / Tax COA.
+- The Retail P&L reads the categories and the hidden lines
+  (`api/Modules/RetailPL/CLAUDE.md`).
+- Not yet: the Daily book drawn from the chart (phase 4), a
+  department's Primary / Tax COA.

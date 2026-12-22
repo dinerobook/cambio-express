@@ -36,6 +36,21 @@ the kit first, then use it — never hand-roll one in a route.
 Radio-for-a-boolean is banned: a two-option radio group whose value is
 a single `true/false` is a `<Checkbox>` (form) or `<Switch>` (setting).
 
+### A figure that fills itself stays open
+(owner, 2026-12-22: "auto fill ho jaye khud, agar garbar ho toh change
+kar ke save".) A figure the bank, the register, an invoice or a formula
+gives is filled in for the person, and can be changed:
+
+- Never lock or hide a box because something fills it. Changing it and
+  saving is enough; the person's figure then counts, also when more
+  arrives later.
+- The automatic figure stays readable under it ("Automatic: $200.00"),
+  with one button back ("Use the automatic figure").
+- A store with no bank feed and no counts gets the same whole page:
+  what nobody counted is one calm sentence, never red, never a loss.
+- The Retail P&L (`RetailPLFigureForm`) and the Daily book's register
+  figures (§3) are the examples.
+
 ### Fields — one anatomy, every state
 
 Every form control sits in a `<Field label hint error required>`
@@ -717,6 +732,7 @@ Known shared components, and what they own:
 | `DeskNoStore` (`components/DeskPage.tsx`) | a check cashing page's own "sign in to a store" frame |
 | `CheckPartyList` (`components/CheckPartyList.tsx`) | a check cashing customer / company list page with its own status tabs, search and CSV wiring |
 | `describeAppliedRule` (`lib/bankRules`) | your own "N tagged, N booked, N skipped (day locked)" toast text |
+| `StatementTable` (`components/StatementTable.tsx`) | a profit and loss part: lines with a "From" pill, a note, an optional button, sums and the total — the Monthly P&L and the Retail P&L both render it |
 | `BankCategoryCell` + `BankRuleFromRow` (`components/`) | a bank row's own category dropdown, "Change day" / locked-day recovery, double-count question ("Is it the same money as…") or "Make a rule" popup — the Reconcile page and the Monthly P&L's Transactions tab render the same two |
 | `TransferForm` (`components/TransferForm.tsx`, schema + starting values in `lib/transferForm.ts`) | a new or edit money transfer page with its own fields, company / country lists, employee picker, payout / debit card rules or save flow — New transfer and Edit transfer both render it and keep only their title, trail and save call (they were two copies that drifted: Edit had no "(USD)" on the amounts and no roster error, New had no "(former)" employee) |
 | `MoneyInput` | `<input type="number">` + your own cents parsing |

@@ -400,6 +400,7 @@ def _invoice_row(inv: PurchaseInvoice, *, with_lines: bool = False):
         status=inv.status or "open",
         paid_on=inv.paid_on.isoformat() if inv.paid_on else None,
         notes=inv.notes or "",
+        paid_from_register=bool(inv.paid_from_register),
         line_count=len(inv.lines),
     )
     if not with_lines:

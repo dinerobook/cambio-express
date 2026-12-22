@@ -31,6 +31,10 @@ const ACTION_KEYS: Record<string, MessageKey> = {
   lock: "audit.actLock",
   unlock: "audit.actUnlock",
   status_changed: "audit.actStatusChanged",
+  retail_pl_entry_save: "audit.actRetailPlSaved",
+  retail_pl_entry_delete: "audit.actRetailPlDeleted",
+  retail_pl_figure: "audit.actRetailPlFigure",
+  retail_pl_bank_line: "audit.actRetailPlBankLine",
   // The platform log (Superadmin → Audit log): every action the
   // superadmin and the team record, in plain words (audit
   // 2026-12-17, M5). A new platform action adds its row here.
@@ -100,6 +104,9 @@ const TARGET_KEYS: Record<string, MessageKey> = {
   transfer: "audit.targetTransfer",
   daily_report: "audit.targetDailyReport",
   batch: "audit.targetBatch",
+  bank_category: "audit.targetBankCategory",
+  retail_pl_entry: "audit.targetRetailPlAmount",
+  retail_pl_line: "audit.targetRetailPlLine",
   // The platform log's targets.
   store: "audit.targetStore",
   user: "audit.targetUser",

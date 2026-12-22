@@ -317,11 +317,11 @@ describe("Store daily book: taking the register's day close", () => {
     expect(within(wrong.parentElement!).getByRole("img")).toBeInTheDocument();
     expect(screen.queryByText(note)).not.toBeInTheDocument();
     typed.unmount();
-    // A locked day is finished: its number is the answer.
+    // A lock is not a count: a store may lock its days and never count
+    // the cash (owner, 2026-12-22), and that is not a loss.
     fetchDay.mockResolvedValue({ ...TAKEN, is_locked: true });
     renderPage();
-    await screen.findByLabelText("Lottery sales");
-    expect(screen.queryByText(note)).not.toBeInTheDocument();
+    expect(await screen.findByText(note)).toBeInTheDocument();
   });
 
   // The per-register "Registers" section was taken off the day

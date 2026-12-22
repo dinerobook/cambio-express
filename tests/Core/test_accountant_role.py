@@ -206,7 +206,7 @@ def test_route_list_is_view_only_and_narrow():
         if (m, p) in own_account_writes:
             continue
         assert m == "GET", (m, p)
-        assert p.startswith(("/reports", "/monthly/", "/admin/tax-export", "/auth/", "/announcements/active")), p
+        assert p.startswith(("/reports", "/monthly/", "/retail-pl", "/admin/tax-export", "/auth/", "/announcements/active")), p
 
 
 @pytest.fixture

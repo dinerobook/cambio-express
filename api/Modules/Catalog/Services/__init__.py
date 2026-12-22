@@ -468,6 +468,7 @@ def create_invoice(
         status=status,
         paid_on=fields.get("paid_on"),
         notes=str(fields.get("notes") or "").strip(),
+        paid_from_register=bool(fields.get("paid_from_register")),
         created_by=created_by,
     )
     invoice.lines = _build_lines(db, store_id, fields.get("lines") or [])
@@ -539,6 +540,8 @@ def update_invoice(
         invoice.paid_on = changes["paid_on"]
     if changes.get("notes") is not None:
         invoice.notes = str(changes["notes"]).strip()
+    if changes.get("paid_from_register") is not None:
+        invoice.paid_from_register = bool(changes["paid_from_register"])
     if changes.get("lines") is not None:
         invoice.lines = _build_lines(db, store_id, changes["lines"])
     db.flush()

@@ -87,5 +87,12 @@ undone. A paid invoice cannot be changed or deleted (409); a paid card
 row's fee cannot change. Every write is audited.
 
 ## Not built yet (`BACKLOG.md`)
-The fuel page's link to the daily book's fuel line; fuel profit and the
-over / short at cost on the Retail P&L.
+The fuel page's link to the daily book's fuel line; a fuel payment's
+card total typed by hand (its rows come only from the register).
+
+## What the gallons sold cost
+`Services/cost.py`, read by the Retail P&L
+(`api/Modules/RetailPL/CLAUDE.md`): the weighted average per tank,
+rolled from the store's first figure so a past day never changes; a
+delivery is averaged in before its own day's sales; a blend costs its
+parts at their share; a cost nobody knows is None, never 0.

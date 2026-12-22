@@ -604,8 +604,15 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       (name + column), hide any line, rename / delete its own unused
       ones; departments go on them on the Chart of accounts page
       (`api/Modules/StoreBook/CLAUDE.md`, same switch).
-- [ ] Store's own lines, still not built: the monthly P&L reading them
-      (the Retail P&L). Built since: formulas, lines carried from the day
+- [x] Retail P&L (owner, 2026-12-22; `api/Modules/RetailPL/CLAUDE.md`):
+      store and fuel profit for any dates, typed amounts and changed
+      figures beside the bank.
+- [ ] Typing beside an automatic bank on the MSB pages (owner,
+      2026-12-22, audited, not built): the Monthly P&L locks a line one
+      bank row feeds and saves the bank's sum over a typed one; a bank
+      rule can book money already typed; a day whose cash nobody
+      counted reads as a loss.
+- [x] Store's own lines on a P&L (the Retail P&L). Also built: formulas, lines carried from the day
       before, lines left out of the total (#1130), In / Out (#1146).
 - [x] Payment types are the store's (owner, 2026-12-14): the Chart of
       accounts page's Payment types tab says what each register number
@@ -620,8 +627,8 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       (`api/Modules/Fuel/CLAUDE.md`).
 - [x] Fuel invoices (#1152) and fuel payments (#1153), 2026-12-16.
 - [ ] Fuel book, not built yet: the fuel page's link to the daily
-      book's fuel line; fuel profit and over / short at cost (with the
-      Retail P&L); a low-tank alert (a bell item).
+      book's fuel line; a fuel payment's card total typed by hand; a
+      low-tank alert (a bell item).
 - [x] Platform staff (owner, 2026-11-30): the superadmin makes staff
       roles from every superadmin feature and staff logins; every
       `/superadmin` route asks its permission (`api/Modules/Staff`).

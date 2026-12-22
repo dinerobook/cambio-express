@@ -56,7 +56,7 @@ from api.Modules.StoreBook.Services.formulas import (
     mentions, store_accounts,
 )
 from api.Modules.StoreBook.Services.type_lines import (
-    split_type_key, store_codes,
+    line_category, split_type_key, store_codes, type_categories,
 )
 
 COLUMNS: tuple[str, ...] = ("sales", "tenders", "deposit", "hidden")
@@ -235,6 +235,7 @@ def lines_overview(db: Session, store_id: int) -> list[dict[str, Any]]:
     hidden = off_lines(db, store_id)
     own = own_lines(db, store_id)
     used = _users_of_codes(db, store_id)
+    by_type = type_categories(db)
     out: list[dict[str, Any]] = []
     for column in FIELD_GROUPS:
         for section in column["sections"]:
@@ -254,15 +255,16 @@ def lines_overview(db: Session, store_id: int) -> list[dict[str, Any]]:
                 })
         for line in own:
             if line.column == column["column"]:
-                out.append(_own_row(db, store_id, line, used))
+                out.append(_own_row(db, store_id, line, used, by_type))
     for line in own:
         if line.column == HIDDEN_COLUMN:
-            out.append(_own_row(db, store_id, line, used))
+            out.append(_own_row(db, store_id, line, used, by_type))
     return out
 
 
 def _own_row(
     db: Session, store_id: int, line: StoreBookLine, used: dict[str, str],
+    by_type: dict[str, str],
 ) -> dict[str, Any]:
     code = str(line.code or "")
     return {
@@ -279,8 +281,7 @@ def _own_row(
             line.type_key and split_type_key(str(line.type_key))[1]
         ),
         "code": code,
-        "category": str(line.category or COLUMN_CATEGORY.get(
-            str(line.column or ""), "revenue")),
+        "category": line_category(line, by_type),
         "source": str(line.source or "entry"),
         "formula": line.formula if line.source == "formula" else None,
         "carry_from": line.carry_from if line.source == "carry" else None,

@@ -214,6 +214,17 @@ files = [
     # ── api/Modules/StoreBook ────────────────────────────────
     # The day's transactions beside the day close (S4, P5, P8).
     "api/Modules/StoreBook/Services/day_transactions.py",
+    # ── api/Modules/RetailPL ─────────────────────────────────
+    "api/Modules/RetailPL/Controllers/__init__.py",
+    "api/Modules/RetailPL/Models/__init__.py",
+    "api/Modules/RetailPL/Requests/__init__.py",
+    "api/Modules/RetailPL/Services/__init__.py",
+    "api/Modules/RetailPL/Services/book.py",
+    "api/Modules/RetailPL/Services/entries.py",
+    "api/Modules/RetailPL/Services/figures.py",
+    "api/Modules/RetailPL/Services/fuel.py",
+    "api/Modules/RetailPL/Services/money.py",
+    "api/Modules/RetailPL/Services/shapes.py",
     # ── api/Modules/Reports ──────────────────────────────────
     "api/Modules/Reports/Repositories/transfers.py",
     "api/Modules/Reports/Requests/common.py",

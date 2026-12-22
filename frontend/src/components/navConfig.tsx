@@ -205,6 +205,15 @@ export const NAV: NavGroup[] = [
         desc: "Vendor invoices and costs.",
       },
       {
+        // The store's profit and loss for any dates, fuel and store
+        // apart. The P&L's own rights, like the Monthly P&L.
+        to: "/retail-pl", label: "Retail P&L",
+        roles: STORE_LOGIN_ROLES,
+        flag: "module_day_close",
+        icon: iconRollup(),
+        desc: "What the store and the fuel earned, after costs.",
+      },
+      {
         to: "/store-reports", label: "Store reports",
         roles: STORE_LOGIN_ROLES,
         flag: "module_day_close",

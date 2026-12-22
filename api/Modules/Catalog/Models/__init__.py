@@ -171,6 +171,11 @@ class PurchaseInvoice(Base):
     other    = DollarView("other_cents")
     status   = Column(String(16), nullable=False, default="open")
     paid_on  = Column(Date, nullable=True)
+    # Paid from the register's cash: the register's payouts already
+    # hold it, so the Retail P&L does not count it again.
+    paid_from_register = Column(
+        Boolean, nullable=False, default=False, server_default=false(),
+    )
     notes      = Column(String(500), nullable=False, default="")
     created_by = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
     created_at = Column(DateTime, default=utc_now)

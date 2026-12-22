@@ -54,6 +54,9 @@ ACCOUNTANT_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("GET", "/monthly/{year}/{month}"),
     # Any date range (the Period P&L, merged into the Monthly P&L).
     ("GET", "/monthly/range"),
+    # Retail P&L, view only.
+    ("GET", "/retail-pl"),
+    ("GET", "/retail-pl/entries"),
     # Tax pack (the ZIP and its year picker).
     ("GET", "/admin/tax-export/years"),
     ("GET", "/admin/tax-export.zip"),

@@ -206,9 +206,32 @@ def deliveries(
     return out
 
 
+def priced_gallons(
+    db: Session, store_id: int, end: date,
+) -> dict[date, dict[int, float]]:
+    """``deliveries`` up to ``end``, only the gallons on a line with an
+    amount: a line typed without one says nothing about the price."""
+    out: dict[date, dict[int, float]] = {}
+    for day, gid, gallons in (
+        db.query(
+            FuelInvoice.invoice_date, FuelInvoiceLine.grade_id,
+            func.sum(FuelInvoiceLine.net_gallons),
+        )
+        .join(FuelInvoiceLine, FuelInvoiceLine.invoice_id == FuelInvoice.id)
+        .filter(
+            FuelInvoice.store_id == store_id, FuelInvoice.invoice_date <= end,
+            FuelInvoiceLine.amount_cents > 0,
+        )
+        .group_by(FuelInvoice.invoice_date, FuelInvoiceLine.grade_id)
+    ):
+        out.setdefault(day, {})[int(gid)] = round(float(gallons or 0), 3)
+    return out
+
+
 __all__ = [
     "FuelInvoiceError", "FuelInvoiceNotFound", "cost_per_gallon_cents",
     "create_invoice", "delete_invoice", "deliveries", "describe",
     "get_invoice", "invoice_gallons", "invoice_total_cents", "list_invoices",
+    "priced_gallons",
     "update_invoice",
 ]

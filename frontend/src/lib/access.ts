@@ -71,6 +71,7 @@ export const ACCOUNTANT_PAGES: string[] = [
   "/reports",
   "/reports/*",
   "/monthly",
+  "/retail-pl",
   "/admin/data-export",
   "/settings",
   "/settings/profile",
@@ -190,6 +191,7 @@ export const ROUTE_ACCESS: RouteAccess[] = [
   { path: "/purchase-invoices", perm: "purchases.read" },
   { path: "/purchase-invoices/new", perm: "purchases.create" },
   { path: "/purchase-invoices/:id", perm: "purchases.update" },
+  { path: "/retail-pl", perm: "monthly.read" },
 
   // ── Reports ────────────────────────────────────────────────
   // A report: Reports AND check cashing View, as the server asks.

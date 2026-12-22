@@ -310,6 +310,12 @@ def test_month_summary_lists_days_with_totals_and_lock_state():
         assert rows[0]["sales_cents"] == 196_300
         assert rows[0]["is_locked"] is True
         assert rows[1]["is_locked"] is False
+        # A lock is not a count: only a typed closing cash is.
+        assert [r["cash_counted"] for r in rows] == [False, False]
+        update_entry(db.session, e2, {"closing_cash": 50_000})
+        db.session.commit()
+        rows = month_summary(db.session, sid, 2026, 8)
+        assert [r["cash_counted"] for r in rows] == [False, True]
 
 
 def test_month_summary_isolates_stores():

@@ -156,8 +156,12 @@ export default function StoreBookMonth() {
                 hasData: true,
                 locked: row.is_locked,
                 primary: fmtMoney2(row.sales_cents / 100),
-                variance: (row.over_short_cents
-                  + (row.lottery_over_short_cents ?? 0)) / 100,
+                // No closing cash typed: the day only looks short, and a
+                // store that never counts its cash is not told it lost.
+                variance: row.cash_counted
+                  ? (row.over_short_cents
+                    + (row.lottery_over_short_cents ?? 0)) / 100
+                  : undefined,
                 varianceTitle: t("sbMonth.overShortTitle"),
                 check,
               };

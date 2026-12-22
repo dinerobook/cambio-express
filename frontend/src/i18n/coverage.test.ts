@@ -215,6 +215,10 @@ export const COVERED_FILES = [
   "api/support.ts",
   // Monthly P&L and reports
   "routes/Monthly.tsx",
+  "routes/RetailPL.tsx",
+  "components/RetailPLEntryForm.tsx",
+  "components/RetailPLFigureForm.tsx",
+  "components/StatementTable.tsx",
   "routes/EditMonthly.tsx",
   "routes/Categories.tsx",
   "routes/SuperadminCategoryTemplates.tsx",

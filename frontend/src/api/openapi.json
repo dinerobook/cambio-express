@@ -14944,6 +14944,10 @@
             "title": "Other",
             "type": "number"
           },
+          "paid_from_register": {
+            "title": "Paid From Register",
+            "type": "boolean"
+          },
           "paid_on": {
             "anyOf": [
               {
@@ -14994,6 +14998,7 @@
           "status",
           "paid_on",
           "notes",
+          "paid_from_register",
           "line_count",
           "lines"
         ],
@@ -15193,6 +15198,10 @@
             "title": "Other",
             "type": "number"
           },
+          "paid_from_register": {
+            "title": "Paid From Register",
+            "type": "boolean"
+          },
           "paid_on": {
             "anyOf": [
               {
@@ -15243,6 +15252,7 @@
           "status",
           "paid_on",
           "notes",
+          "paid_from_register",
           "line_count"
         ],
         "title": "InvoiceRow",
@@ -15333,6 +15343,17 @@
               }
             ],
             "title": "Other"
+          },
+          "paid_from_register": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid From Register"
           },
           "paid_on": {
             "anyOf": [
@@ -15451,6 +15472,11 @@
             "minimum": 0.0,
             "title": "Other",
             "type": "number"
+          },
+          "paid_from_register": {
+            "default": false,
+            "title": "Paid From Register",
+            "type": "boolean"
           },
           "paid_on": {
             "anyOf": [
@@ -22778,6 +22804,671 @@
         "title": "ResetRoleBody",
         "type": "object"
       },
+      "RetailPLBankLineRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "counted": {
+            "title": "Counted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "counted"
+        ],
+        "title": "RetailPLBankLineRequest",
+        "type": "object"
+      },
+      "RetailPLChecks": {
+        "additionalProperties": false,
+        "properties": {
+          "bank_on_monthly": {
+            "title": "Bank On Monthly",
+            "type": "boolean"
+          },
+          "bank_rows_without_category": {
+            "title": "Bank Rows Without Category",
+            "type": "integer"
+          },
+          "days_not_closed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Days Not Closed",
+            "type": "array"
+          },
+          "fuel_below_empty": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fuel Below Empty",
+            "type": "array"
+          },
+          "fuel_big_sticks": {
+            "items": {
+              "$ref": "#/components/schemas/RetailPLDayAmount"
+            },
+            "title": "Fuel Big Sticks",
+            "type": "array"
+          },
+          "fuel_days_differ": {
+            "items": {
+              "$ref": "#/components/schemas/RetailPLDayAmount"
+            },
+            "title": "Fuel Days Differ",
+            "type": "array"
+          },
+          "no_goods_cost": {
+            "title": "No Goods Cost",
+            "type": "boolean"
+          },
+          "pass_through_in_sales": {
+            "items": {
+              "$ref": "#/components/schemas/RetailPLNamedLine"
+            },
+            "title": "Pass Through In Sales",
+            "type": "array"
+          },
+          "register_days_not_in_book": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Register Days Not In Book",
+            "type": "array"
+          }
+        },
+        "required": [
+          "register_days_not_in_book",
+          "days_not_closed",
+          "fuel_days_differ",
+          "fuel_below_empty",
+          "fuel_big_sticks",
+          "pass_through_in_sales",
+          "no_goods_cost",
+          "bank_on_monthly",
+          "bank_rows_without_category"
+        ],
+        "title": "RetailPLChecks",
+        "type": "object"
+      },
+      "RetailPLDayAmount": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "gallons": {
+            "title": "Gallons",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "name",
+          "gallons",
+          "amount_cents"
+        ],
+        "title": "RetailPLDayAmount",
+        "type": "object"
+      },
+      "RetailPLEntriesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/RetailPLOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RetailPLEntryRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "options"
+        ],
+        "title": "RetailPLEntriesResponse",
+        "type": "object"
+      },
+      "RetailPLEntryRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "new_name": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Name"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Note",
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "slug",
+          "amount_cents"
+        ],
+        "title": "RetailPLEntryRequest",
+        "type": "object"
+      },
+      "RetailPLEntryRow": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "day",
+          "slug",
+          "name",
+          "amount_cents",
+          "note"
+        ],
+        "title": "RetailPLEntryRow",
+        "type": "object"
+      },
+      "RetailPLFigureRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Cents"
+          },
+          "key": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "month": {
+            "format": "date",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "key",
+          "amount_cents"
+        ],
+        "title": "RetailPLFigureRequest",
+        "type": "object"
+      },
+      "RetailPLFuel": {
+        "additionalProperties": false,
+        "properties": {
+          "auto_cost_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Cost Cents"
+          },
+          "bought_cents": {
+            "title": "Bought Cents",
+            "type": "integer"
+          },
+          "cost_cents": {
+            "title": "Cost Cents",
+            "type": "integer"
+          },
+          "gallons": {
+            "title": "Gallons",
+            "type": "number"
+          },
+          "grades": {
+            "items": {
+              "$ref": "#/components/schemas/RetailPLFuelGrade"
+            },
+            "title": "Grades",
+            "type": "array"
+          },
+          "has_invoices": {
+            "title": "Has Invoices",
+            "type": "boolean"
+          },
+          "no_cost_gallons": {
+            "title": "No Cost Gallons",
+            "type": "number"
+          },
+          "no_cost_sales_cents": {
+            "title": "No Cost Sales Cents",
+            "type": "integer"
+          },
+          "over_short_cents": {
+            "title": "Over Short Cents",
+            "type": "integer"
+          },
+          "over_short_gallons": {
+            "title": "Over Short Gallons",
+            "type": "number"
+          },
+          "profit_cents": {
+            "title": "Profit Cents",
+            "type": "integer"
+          },
+          "sales_cents": {
+            "title": "Sales Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "gallons",
+          "sales_cents",
+          "no_cost_sales_cents",
+          "no_cost_gallons",
+          "cost_cents",
+          "bought_cents",
+          "has_invoices",
+          "auto_cost_cents",
+          "over_short_gallons",
+          "over_short_cents",
+          "profit_cents",
+          "grades"
+        ],
+        "title": "RetailPLFuel",
+        "type": "object"
+      },
+      "RetailPLFuelGrade": {
+        "additionalProperties": false,
+        "properties": {
+          "cost_cents": {
+            "title": "Cost Cents",
+            "type": "integer"
+          },
+          "gallons": {
+            "title": "Gallons",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "no_cost_gallons": {
+            "title": "No Cost Gallons",
+            "type": "number"
+          },
+          "sales_cents": {
+            "title": "Sales Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "gallons",
+          "sales_cents",
+          "cost_cents",
+          "no_cost_gallons"
+        ],
+        "title": "RetailPLFuelGrade",
+        "type": "object"
+      },
+      "RetailPLLeftOut": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "bank": {
+            "title": "Bank",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "derived",
+              "commission",
+              "subtotal",
+              "carried",
+              "fuel_invoices",
+              "lottery_sheet",
+              "lottery_line",
+              "typed",
+              "choice",
+              "paid_from_register",
+              "changed"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "amount_cents",
+          "reason",
+          "bank"
+        ],
+        "title": "RetailPLLeftOut",
+        "type": "object"
+      },
+      "RetailPLLine": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "auto_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Cents"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "book",
+              "invoices",
+              "bank",
+              "typed",
+              "lottery",
+              "fuel"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "amount_cents",
+          "source",
+          "count",
+          "auto_cents"
+        ],
+        "title": "RetailPLLine",
+        "type": "object"
+      },
+      "RetailPLNamedLine": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "RetailPLNamedLine",
+        "type": "object"
+      },
+      "RetailPLOption": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "cost",
+              "fuel",
+              "income",
+              "expense"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "section"
+        ],
+        "title": "RetailPLOption",
+        "type": "object"
+      },
+      "RetailPLResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "cash_counted": {
+            "title": "Cash Counted",
+            "type": "boolean"
+          },
+          "cash_over_short_cents": {
+            "title": "Cash Over Short Cents",
+            "type": "integer"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/RetailPLChecks"
+          },
+          "cost": {
+            "items": {
+              "$ref": "#/components/schemas/RetailPLLine"
+            },
+            "title": "Cost",
+            "type": "array"
+          },
+          "cost_cents": {
+            "title": "Cost Cents",
+            "type": "integer"
+          },
+          "d_from": {
+            "title": "D From",
+            "type": "string"
+          },
+          "d_to": {
+            "title": "D To",
+            "type": "string"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "days_in_book": {
+            "title": "Days In Book",
+            "type": "integer"
+          },
+          "expenses": {
+            "items": {
+              "$ref": "#/components/schemas/RetailPLLine"
+            },
+            "title": "Expenses",
+            "type": "array"
+          },
+          "expenses_cents": {
+            "title": "Expenses Cents",
+            "type": "integer"
+          },
+          "fuel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetailPLFuel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fuel_profit_cents": {
+            "title": "Fuel Profit Cents",
+            "type": "integer"
+          },
+          "gross_profit_cents": {
+            "title": "Gross Profit Cents",
+            "type": "integer"
+          },
+          "left_out": {
+            "items": {
+              "$ref": "#/components/schemas/RetailPLLeftOut"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "lottery_over_short_cents": {
+            "title": "Lottery Over Short Cents",
+            "type": "integer"
+          },
+          "net_profit_cents": {
+            "title": "Net Profit Cents",
+            "type": "integer"
+          },
+          "other_income": {
+            "items": {
+              "$ref": "#/components/schemas/RetailPLLine"
+            },
+            "title": "Other Income",
+            "type": "array"
+          },
+          "other_income_cents": {
+            "title": "Other Income Cents",
+            "type": "integer"
+          },
+          "over_short_cents": {
+            "title": "Over Short Cents",
+            "type": "integer"
+          },
+          "sales": {
+            "items": {
+              "$ref": "#/components/schemas/RetailPLLine"
+            },
+            "title": "Sales",
+            "type": "array"
+          },
+          "sales_cents": {
+            "title": "Sales Cents",
+            "type": "integer"
+          },
+          "store_profit_cents": {
+            "title": "Store Profit Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "d_from",
+          "d_to",
+          "days",
+          "days_in_book",
+          "sales",
+          "cost",
+          "fuel",
+          "other_income",
+          "expenses",
+          "sales_cents",
+          "cost_cents",
+          "store_profit_cents",
+          "fuel_profit_cents",
+          "other_income_cents",
+          "gross_profit_cents",
+          "expenses_cents",
+          "cash_counted",
+          "cash_over_short_cents",
+          "lottery_over_short_cents",
+          "over_short_cents",
+          "net_profit_cents",
+          "left_out",
+          "checks"
+        ],
+        "title": "RetailPLResponse",
+        "type": "object"
+      },
       "ReturnCheckBatchCheckRequest": {
         "additionalProperties": false,
         "description": "One check on the New batch form. The returned date is the\nbatch's.",
@@ -26403,6 +27094,10 @@
       "StoreBookMonthRow": {
         "additionalProperties": false,
         "properties": {
+          "cash_counted": {
+            "title": "Cash Counted",
+            "type": "boolean"
+          },
           "deposit_cents": {
             "title": "Deposit Cents",
             "type": "integer"
@@ -26445,7 +27140,8 @@
           "tenders_cents",
           "deposit_cents",
           "over_short_cents",
-          "is_locked"
+          "is_locked",
+          "cash_counted"
         ],
         "title": "StoreBookMonthRow",
         "type": "object"
@@ -58902,6 +59598,601 @@
         "summary": "Csv Export",
         "tags": [
           "reports"
+        ]
+      }
+    },
+    "/retail-pl": {
+      "get": {
+        "description": "The store's retail profit and loss, worked out from its books\n(at most a year). No dates = this month so far.",
+        "operationId": "retail_pl_route_retail_pl_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 10,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 10,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetailPLResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retail Pl Route",
+        "tags": [
+          "retail-pl"
+        ]
+      }
+    },
+    "/retail-pl/bank-lines/{slug}": {
+      "put": {
+        "description": "Count one bank category on the statement, or leave it out\nbecause the books already hold that money.",
+        "operationId": "bank_line_route_retail_pl_bank_lines__slug__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 60,
+              "minLength": 1,
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetailPLBankLineRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bank Line Route",
+        "tags": [
+          "retail-pl"
+        ]
+      }
+    },
+    "/retail-pl/entries": {
+      "get": {
+        "description": "What a person typed on these dates, newest first, and what an\namount can be for.",
+        "operationId": "entries_route_retail_pl_entries_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 10,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 10,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetailPLEntriesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Entries Route",
+        "tags": [
+          "retail-pl"
+        ]
+      },
+      "post": {
+        "description": "Type an amount on the statement: the rent, a fuel bill.",
+        "operationId": "add_entry_route_retail_pl_entries_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetailPLEntryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Entry Route",
+        "tags": [
+          "retail-pl"
+        ]
+      }
+    },
+    "/retail-pl/entries/{entry_id}": {
+      "delete": {
+        "operationId": "delete_entry_route_retail_pl_entries__entry_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Entry Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Entry Route",
+        "tags": [
+          "retail-pl"
+        ]
+      },
+      "put": {
+        "operationId": "change_entry_route_retail_pl_entries__entry_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Entry Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetailPLEntryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Entry Route",
+        "tags": [
+          "retail-pl"
+        ]
+      }
+    },
+    "/retail-pl/figures": {
+      "put": {
+        "description": "Change a figure that filled itself, for one month; the store's\nown then counts. No amount goes back to the automatic one.",
+        "operationId": "figure_route_retail_pl_figures_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetailPLFigureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Figure Route",
+        "tags": [
+          "retail-pl"
         ]
       }
     },
