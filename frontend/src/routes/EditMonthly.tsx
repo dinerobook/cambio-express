@@ -35,7 +35,7 @@ import { navWord } from "../i18n/navWords";
 // returned-check line are the server's and never in the PUT. Of the
 // typed lines, those the bank feed (`bank_locked`) or the daily books
 // (`daily_fed`) fill this month render read-only with the live
-// figure and are left out of the PUT — the server writes its own.
+// figure and are left out of the PUT: what was typed under it stays.
 
 const FIELDS = MONTHLY_LINES.filter((l) => l.editable) as Array<
   MonthlyLine & { key: keyof MonthlyUpdateBody & keyof MonthlyRow }
@@ -123,8 +123,8 @@ export default function EditMonthly() {
     try {
       const body: MonthlyUpdateBody = { notes: form.notes ?? "" };
       for (const f of FIELDS) {
-        // A bank- or daily-fed line is the server's to write; sending
-        // the displayed sum back would be harmless but misleading.
+        // A bank- or daily-fed line shows the live figure, not a typed
+        // one: it is not sent (the server would leave it out too).
         if (lockedSource(f.key)) continue;
         const v = form[f.key];
         if (typeof v === "number" || typeof v === "string") {
@@ -228,6 +228,7 @@ export default function EditMonthly() {
                         : 0
                     }
                     onChange={(v) => set(f.key, v as never)}
+                    placeholder={locked ? "0.00" : undefined}
                     readOnly={locked != null}
                     disabled={locked != null}
                     hint={locked && LOCKED_HINTS[locked] ? t(LOCKED_HINTS[locked]) : undefined}

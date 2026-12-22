@@ -3319,6 +3319,11 @@
             "title": "Matched",
             "type": "integer"
           },
+          "maybe_in_daily_book": {
+            "default": 0,
+            "title": "Maybe In Daily Book",
+            "type": "integer"
+          },
           "tagged": {
             "default": 0,
             "title": "Tagged",
@@ -17199,7 +17204,7 @@
       },
       "MatchLinesRequest": {
         "additionalProperties": false,
-        "description": "POST body for match (\"Yes, same money\") and reject (\"No,\ndifferent\"): the entries in question.",
+        "description": "POST body for match (\"Yes, same money\"): the entries in\nquestion.",
         "properties": {
           "line_ids": {
             "items": {
@@ -21399,7 +21404,14 @@
         "additionalProperties": false,
         "properties": {
           "bank_entry": {
-            "$ref": "#/components/schemas/MatchedEntry"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchedEntry"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "transaction": {
             "$ref": "#/components/schemas/BankTransactionRow"
@@ -21410,7 +21422,6 @@
         },
         "required": [
           "transaction",
-          "bank_entry",
           "typed_entry"
         ],
         "title": "PossibleDoubleRow",
@@ -22622,6 +22633,26 @@
           "gross_sales"
         ],
         "title": "RegisterCloseWriteRequest",
+        "type": "object"
+      },
+      "RejectLinesRequest": {
+        "additionalProperties": false,
+        "description": "POST body for reject (\"No, different\"; \"None of these\" sends\nevery entry the popup listed).",
+        "properties": {
+          "line_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Line Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "line_ids"
+        ],
+        "title": "RejectLinesRequest",
         "type": "object"
       },
       "ReportBadCheckBody": {
@@ -41002,7 +41033,7 @@
     },
     "/bank/reconcile/doubles": {
       "get": {
-        "description": "Money that is probably in the daily book twice: the bank\nadded an entry, and a typed entry of the same kind and amount\nsits inside the window. Listed only \u2014 a person decides.",
+        "description": "Money that is probably in the books twice: the bank added an\nentry (or counts on a P&L line, `bank_entry` null), and a typed\nentry of the same amount sits inside the window. Listed only \u2014 a\nperson decides.",
         "operationId": "doubles_route_bank_reconcile_doubles_get",
         "parameters": [
           {
@@ -42315,7 +42346,7 @@
     },
     "/bank/transactions/{txn_id}/match": {
       "post": {
-        "description": "\"Yes, same money\": link this bank row to the entries a person\npicked. They must be one day's entries of one matchable kind\nthat add up to the bank amount exactly, going the bank's way,\ninside the date window, and not already in the bank. An untagged\nrow takes the entries' tag (nothing is booked).",
+        "description": "\"Yes, same money\": link this bank row to the entries a person\npicked. They must be one day's entries of one matchable kind\nthat add up to the bank amount exactly, going the bank's way,\ninside the date window, and not already in the bank. An untagged\nrow takes the entries' tag (nothing is booked), and a check a\nbank rule had a P&L line for goes on that line.",
         "operationId": "match_route_bank_transactions__txn_id__match_post",
         "parameters": [
           {
@@ -42401,7 +42432,7 @@
     },
     "/bank/transactions/{txn_id}/reject": {
       "post": {
-        "description": "\"No, different\": these entries are not this bank row. Never\nsuggested again; nothing in the daily book changes.",
+        "description": "\"No, different\": these entries are not this bank row. Never\nsuggested again; nothing in the daily book changes. A bank rule\nthat waited for this answer tags the row now.",
         "operationId": "reject_route_bank_transactions__txn_id__reject_post",
         "parameters": [
           {
@@ -42451,7 +42482,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MatchLinesRequest"
+                "$ref": "#/components/schemas/RejectLinesRequest"
               }
             }
           },
@@ -42715,7 +42746,7 @@
     },
     "/bank/transactions/{txn_id}/use-entry": {
       "post": {
-        "description": "The same money is in twice \u2014 once typed, once added by the\nbank. Keep the typed entry: remove the bank's entry (rolling\nits day back) and match the bank row to the typed one. Removing\nan entry needs Delete on the daily book, and a locked day\nrefuses (409) \u2014 unlock it first.",
+        "description": "The same money is in twice \u2014 once typed, once added by the\nbank. Keep the typed entry: remove the bank's entry (rolling\nits day back) and match the bank row to the typed one. Removing\nan entry needs Delete on the daily book, and a locked day\nrefuses (409) \u2014 unlock it first. A bank row on a P&L line has no\nentry to remove: it is matched, and the typed one takes its line.",
         "operationId": "use_entry_route_bank_transactions__txn_id__use_entry_post",
         "parameters": [
           {
@@ -55150,7 +55181,7 @@
         ]
       },
       "put": {
-        "description": "Save the editable monthly P&L fields. Server auto-derives\ndaily-summed + return-check-net + bank-charge fields and\noverwrites client values for those \u2014 same locked-fields\ncontract as the legacy /monthly/<year>/<month> POST.\n\nJWT-required. Principal's store_id MUST match the URL scope\n(cross-store / superadmin \u2192 403). Admin role required (the\nlegacy admin-side route is gated by admin_required).\n\nAuto-creates the row when missing.",
+        "description": "Save the typed monthly P&L fields. A value sent for a line the\nbank or the daily books speak for this month is left out, so\nwhat was typed on it stays; the daily books' own lines and the\nreturned-check line are stored from their source.\n\nJWT-required. Principal's store_id MUST match the URL scope\n(cross-store / superadmin \u2192 403). Admin role required (the\nlegacy admin-side route is gated by admin_required).\n\nAuto-creates the row when missing.",
         "operationId": "update_monthly_route_monthly__year___month__put",
         "parameters": [
           {

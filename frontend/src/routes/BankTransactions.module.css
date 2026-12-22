@@ -33,7 +33,10 @@
   flex-wrap: wrap;
 }
 
-
+/* The "counted twice" line, kept off the filters under it. */
+.notice:not(:empty) {
+  margin-bottom: 1rem;
+}
 
 .bookedLink {
   font-size: 0.8rem;

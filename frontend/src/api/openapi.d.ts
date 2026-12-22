@@ -2089,9 +2089,10 @@ export interface paths {
         };
         /**
          * Doubles Route
-         * @description Money that is probably in the daily book twice: the bank
-         *     added an entry, and a typed entry of the same kind and amount
-         *     sits inside the window. Listed only — a person decides.
+         * @description Money that is probably in the books twice: the bank added an
+         *     entry (or counts on a P&L line, `bank_entry` null), and a typed
+         *     entry of the same amount sits inside the window. Listed only — a
+         *     person decides.
          */
         get: operations["doubles_route_bank_reconcile_doubles_get"];
         put?: never;
@@ -2410,7 +2411,8 @@ export interface paths {
          *     picked. They must be one day's entries of one matchable kind
          *     that add up to the bank amount exactly, going the bank's way,
          *     inside the date window, and not already in the bank. An untagged
-         *     row takes the entries' tag (nothing is booked).
+         *     row takes the entries' tag (nothing is booked), and a check a
+         *     bank rule had a P&L line for goes on that line.
          */
         post: operations["match_route_bank_transactions__txn_id__match_post"];
         delete?: never;
@@ -2431,7 +2433,8 @@ export interface paths {
         /**
          * Reject Route
          * @description "No, different": these entries are not this bank row. Never
-         *     suggested again; nothing in the daily book changes.
+         *     suggested again; nothing in the daily book changes. A bank rule
+         *     that waited for this answer tags the row now.
          */
         post: operations["reject_route_bank_transactions__txn_id__reject_post"];
         delete?: never;
@@ -2520,7 +2523,8 @@ export interface paths {
          *     bank. Keep the typed entry: remove the bank's entry (rolling
          *     its day back) and match the bank row to the typed one. Removing
          *     an entry needs Delete on the daily book, and a locked day
-         *     refuses (409) — unlock it first.
+         *     refuses (409) — unlock it first. A bank row on a P&L line has no
+         *     entry to remove: it is matched, and the typed one takes its line.
          */
         post: operations["use_entry_route_bank_transactions__txn_id__use_entry_post"];
         delete?: never;
@@ -4970,10 +4974,10 @@ export interface paths {
         get: operations["monthly_route_monthly__year___month__get"];
         /**
          * Update Monthly Route
-         * @description Save the editable monthly P&L fields. Server auto-derives
-         *     daily-summed + return-check-net + bank-charge fields and
-         *     overwrites client values for those — same locked-fields
-         *     contract as the legacy /monthly/<year>/<month> POST.
+         * @description Save the typed monthly P&L fields. A value sent for a line the
+         *     bank or the daily books speak for this month is left out, so
+         *     what was typed on it stays; the daily books' own lines and the
+         *     returned-check line are stored from their source.
          *
          *     JWT-required. Principal's store_id MUST match the URL scope
          *     (cross-store / superadmin → 403). Admin role required (the
@@ -9966,6 +9970,11 @@ export interface components {
              * @default 0
              */
             matched: number;
+            /**
+             * Maybe In Daily Book
+             * @default 0
+             */
+            maybe_in_daily_book: number;
             /**
              * Tagged
              * @default 0
@@ -15588,8 +15597,8 @@ export interface components {
         };
         /**
          * MatchLinesRequest
-         * @description POST body for match ("Yes, same money") and reject ("No,
-         *     different"): the entries in question.
+         * @description POST body for match ("Yes, same money"): the entries in
+         *     question.
          */
         MatchLinesRequest: {
             /** Line Ids */
@@ -17390,7 +17399,7 @@ export interface components {
         };
         /** PossibleDoubleRow */
         PossibleDoubleRow: {
-            bank_entry: components["schemas"]["MatchedEntry"];
+            bank_entry?: components["schemas"]["MatchedEntry"] | null;
             transaction: components["schemas"]["BankTransactionRow"];
             typed_entry: components["schemas"]["MatchedEntry"];
         };
@@ -17941,6 +17950,15 @@ export interface components {
              * @default
              */
             shift_label: string;
+        };
+        /**
+         * RejectLinesRequest
+         * @description POST body for reject ("No, different"; "None of these" sends
+         *     every entry the popup listed).
+         */
+        RejectLinesRequest: {
+            /** Line Ids */
+            line_ids: number[];
         };
         /** ReportBadCheckBody */
         ReportBadCheckBody: {
@@ -27062,7 +27080,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MatchLinesRequest"];
+                "application/json": components["schemas"]["RejectLinesRequest"];
             };
         };
         responses: {

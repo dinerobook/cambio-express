@@ -32,6 +32,11 @@ A locked day never gets a line: the tag is kept, the booking is
 skipped, and the outcome says so, so the transactions page can
 show "day locked" instead of silently doing nothing.
 
+A rule asks first (INVARIANTS): a row a rule would put on a P&L line
+while the daily book already has a typed check of that amount is left
+untagged for a person, the way a person's own click is stopped
+(409 `maybe_in_daily_book`). `reconcile.TwinGuard` decides.
+
 Built-in rules NEVER post to the daily book regardless — the
 `post_to_daily=False` is hard-coded for them per CLAUDE.md.
 
@@ -121,11 +126,40 @@ def _apply_rule(db: Session, row: Any, rule: Any, *, allow_auto_post: bool) -> A
     )
 
 
+def _held(guard: Any, row: Any, slug: str) -> bool:
+    """Whether a typed check may be this row, so the rule must not put
+    it on a P&L line (`reconcile.plan_twins`)."""
+    from api.Modules.BankSync.Services.categories import counts_on_pl
+
+    return bool(
+        guard is not None and int(row.id) in guard.entry_of and counts_on_pl(slug))
+
+
+def rule_target(
+    db: Session, row: Any, account: Any, rules: list[Any] | None = None,
+) -> tuple[Any, str]:
+    """`(store rule or None, category)` the rule chain would give
+    `row`: the store's rules first, then its bank's built-in ones.
+    ("" when nothing recognises it.)"""
+    from api.Modules.Tenancy.Models import Store
+
+    rule = find_matching_rule(db, row.store_id, row, rules)
+    if rule is not None:
+        return rule, str(rule.target_kind)
+    # The store's bank (Settings → Money services) decides which
+    # built-in rules apply; `db.get` reads it from the session's
+    # identity map after the first row.
+    return None, match_builtin_bank_rule(
+        row, account, db.get(Store, row.store_id)) or ""
+
+
 def apply_rules_to_uncategorized_row(
     db: Session, row: Any, account: Any, *, allow_auto_post: bool,
+    guard: Any = None, rules: list[Any] | None = None,
 ) -> bool:
     """Apply the rule chain to `row`. Returns True iff the row
-    was tagged.
+    was tagged. `guard` is the run's `reconcile.TwinGuard`: a row it
+    holds stays for a person.
 
     Order matters:
       1. Operator BankRule chain (lowest priority first). If a
@@ -139,20 +173,14 @@ def apply_rules_to_uncategorized_row(
     if row.category_slug or row.dismissed_at is not None:
         return False
 
-    rule = find_matching_rule(db, row.store_id, row)
+    rule, slug = rule_target(db, row, account, rules)
+    if _held(guard, row, slug):
+        return False
     if rule is not None:
         return _apply_rule(db, row, rule, allow_auto_post=allow_auto_post).tagged
-
-    # The store's bank (Settings → Money services) decides which
-    # built-in rules apply; `db.get` reads it from the session's
-    # identity map after the first row.
-    from api.Modules.Tenancy.Models import Store
-    builtin = match_builtin_bank_rule(
-        row, account, db.get(Store, row.store_id),
-    )
-    if builtin:
+    if slug:
         categorize_transaction(
-            db, row, builtin,
+            db, row, slug,
             rule=None,
             post_to_daily=False,
             is_daily_book_kind=is_daily_book_kind,
@@ -170,6 +198,8 @@ class RuleApplyReport:
     booked: int = 0
     locked_skipped: int = 0
     matched: int = 0
+    # Left for a person: the daily book may have them already.
+    maybe_in_daily_book: int = 0
 
 
 def apply_rule_to_existing(
@@ -182,30 +212,24 @@ def apply_rule_to_existing(
     operator just said so. Locked days are still skipped.
 
     Only uncategorised rows are touched: a rule never overrides a
-    tag someone set by hand. Caller commits.
+    tag someone set by hand. A row the daily book may already have
+    is left for a person. Caller commits.
     """
-    from sqlalchemy import or_
-
-    from api.Modules.BankSync.Models import BankTransaction
+    from api.Modules.BankSync.Services import engine, reconcile
 
     if not rule.enabled:
         return RuleApplyReport()
-    rows = (
-        db.query(BankTransaction)
-          .filter(
-              BankTransaction.store_id == rule.store_id,
-              BankTransaction.dismissed_at.is_(None),
-              or_(
-                  BankTransaction.category_slug.is_(None),
-                  BankTransaction.category_slug == "",
-              ),
-          )
-          .order_by(BankTransaction.posted_at.asc(), BankTransaction.id.asc())
-          .all()
-    )
-    tagged = booked = locked = matched = 0
+    rows = reconcile.untagged_rows(db, int(rule.store_id))
+    guard = reconcile.plan_twins(
+        db, int(rule.store_id), rows,
+        engine.rule_targets(db, int(rule.store_id), first=rule))
+    tagged = booked = locked = matched = maybe = 0
     for row in rows:
-        if not rule_matches(rule, row):
+        fires = rule_matches(rule, row)
+        if not fires:
+            continue
+        if _held(guard, row, str(rule.target_kind)):
+            maybe += 1
             continue
         out = _apply_rule(db, row, rule, allow_auto_post=allow_auto_post)
         tagged += 1
@@ -214,4 +238,5 @@ def apply_rule_to_existing(
         matched += int(out.matched)
     return RuleApplyReport(
         tagged=tagged, booked=booked, locked_skipped=locked, matched=matched,
+        maybe_in_daily_book=maybe,
     )

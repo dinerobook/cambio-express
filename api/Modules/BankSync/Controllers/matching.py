@@ -31,7 +31,7 @@ from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services import resolve_store_scope
 from api.Modules.Auth.Services.principal import require_permission
 from api.Modules.BankSync.Controllers import (
-    _adapt_txn, _audit_bank_action, _entry, _find_owned_txn,
+    _adapt_txn, _adapt_txns, _audit_bank_action, _entry, _find_owned_txn,
 )
 from api.Modules.BankSync.Models import BankTransaction
 from api.Modules.BankSync.Requests import (
@@ -43,10 +43,12 @@ from api.Modules.BankSync.Requests import (
     MatchLinesRequest,
     PossibleDoubleRow,
     PossibleDoublesResponse,
+    RejectLinesRequest,
     ReconcileRunResponse,
     UseEntryRequest,
 )
-from api.Modules.BankSync.Services import reconcile
+from api.Modules.BankSync.Services import engine, reconcile
+from api.Modules.BankSync.Services.categories import counts_on_pl
 from api.Modules.BankSync.Services.categorize import (
     DailyBookLockedError,
     _refuse_locked_line,
@@ -55,6 +57,7 @@ from api.Modules.BankSync.Services.categorize import (
     unbook_from_daily,
 )
 from api.Modules.DailyBook.Models import DailyLineItem
+from api.Modules.Monthly.Services.entry_categories import keep_line
 
 
 router = APIRouter()
@@ -148,7 +151,8 @@ def match_route(
     picked. They must be one day's entries of one matchable kind
     that add up to the bank amount exactly, going the bank's way,
     inside the date window, and not already in the bank. An untagged
-    row takes the entries' tag (nothing is booked)."""
+    row takes the entries' tag (nothing is booked), and a check a
+    bank rule had a P&L line for goes on that line."""
     sid = _scope(db, claims, "bank_sync", "update")
     txn = _find_owned_txn(db, sid, txn_id)
     _refuse_dismissed(txn)
@@ -193,7 +197,7 @@ def match_route(
             status_code=422,
             detail="The entries don't add up to the bank amount.",
         )
-    if not reconcile._in_window(rule, bank_date_for(txn), lines[0].report_date):
+    if not reconcile._in_window(rule, bank_date_for(txn), lines[0].report_date, late=True):
         raise HTTPException(
             status_code=422,
             detail="That day is too far from the bank's date for this kind of entry.",
@@ -206,9 +210,12 @@ def match_route(
             "entry_taken",
             "One of those entries is already matched to another bank transaction.",
         )
+    held = engine.rows_held(db, sid, int(txn.amount_cents or 0))
     if not txn.category_slug:
+        keep_line(db, sid, engine.rule_slug(db, txn), lines)
         categorize_transaction(db, txn, tag, post_to_daily=False, match=False)
     reconcile.link(db, txn, lines, method="confirmed", user_id=int(claims["sub"]))
+    _release(db, sid, txn, held, claims)
     _audit_bank_action(
         db, claims=claims, action="match_bank_transaction",
         target_type="bank_transaction", target_id=str(txn.id),
@@ -225,13 +232,14 @@ def match_route(
     response_model=CategorizeResponse,
 )
 def reject_route(
-    body: MatchLinesRequest,
+    body: RejectLinesRequest,
     txn_id: int = Path(..., ge=1),
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> CategorizeResponse:
     """"No, different": these entries are not this bank row. Never
-    suggested again; nothing in the daily book changes."""
+    suggested again; nothing in the daily book changes. A bank rule
+    that waited for this answer tags the row now."""
     sid = _scope(db, claims, "bank_sync", "update")
     txn = _find_owned_txn(db, sid, txn_id)
     _refuse_dismissed(txn)
@@ -240,11 +248,16 @@ def reject_route(
     if matched & {int(x.id) for x in lines}:
         raise _conflict("already_matched", "That entry is matched. Use Unmatch instead.")
     reconcile.reject(db, txn, [int(x.id) for x in lines], user_id=int(claims["sub"]))
+    if not txn.category_slug:
+        engine.release_rows(db, sid, [int(txn.id)])
     _audit_bank_action(
         db, claims=claims, action="reject_bank_match",
         target_type="bank_transaction", target_id=str(txn.id),
         target_label=(txn.description or "")[:160],
-        summary=f"entries={','.join(str(x.id) for x in lines)}",
+        summary=(
+            f"entries={','.join(str(x.id) for x in lines)}"
+            + (f" rule={txn.category_slug}" if txn.category_slug else "")
+        ),
     )
     db.commit()
     db.refresh(txn)
@@ -294,15 +307,18 @@ def use_entry_route(
     bank. Keep the typed entry: remove the bank's entry (rolling
     its day back) and match the bank row to the typed one. Removing
     an entry needs Delete on the daily book, and a locked day
-    refuses (409) — unlock it first."""
+    refuses (409) — unlock it first. A bank row on a P&L line has no
+    entry to remove: it is matched, and the typed one takes its line."""
     sid = _scope(db, claims, "bank_sync", "update")
-    require_permission(claims, "daily_book", "delete")
     txn = _find_owned_txn(db, sid, txn_id)
     _refuse_dismissed(txn)
     bank_line = (
         db.get(DailyLineItem, int(txn.daily_line_item_id))
         if txn.daily_line_item_id else None
     )
+    if bank_line is None and counts_on_pl(txn.category_slug):
+        return _keep_typed_check(db, sid, txn, body.line_id, claims)
+    require_permission(claims, "daily_book", "delete")
     if bank_line is None:
         raise _conflict("not_on_books", "The bank didn't add an entry for this transaction.")
     typed = _owned_lines(db, sid, [body.line_id])[0]
@@ -339,6 +355,52 @@ def use_entry_route(
         target_type="bank_transaction", target_id=str(txn.id),
         target_label=(txn.description or "")[:160],
         summary=f"removed bank entry on {removed_day}, matched entry={typed.id}",
+    )
+    db.commit()
+    db.refresh(txn)
+    return CategorizeResponse(transaction=_adapt_txn(db, txn))
+
+
+def _release(
+    db: Session, sid: int, txn: BankTransaction, held: set[int],
+    claims: dict[str, Any],
+) -> None:
+    """The check is `txn`'s now: another row that waited on it goes on."""
+    for row in engine.release_rows(db, sid, held):
+        _audit_bank_action(
+            db, claims=claims, action="bank_rule_goes_on",
+            target_type="bank_transaction", target_id=str(row.id),
+            target_label=(row.description or "")[:160],
+            summary=f"category={row.category_slug}",
+        )
+
+
+def _keep_typed_check(
+    db: Session, sid: int, txn: BankTransaction, line_id: int,
+    claims: dict[str, Any],
+) -> CategorizeResponse:
+    """The typed check and this bank row on a P&L line are one payment:
+    the check stays, on the line the bank row was on."""
+    typed = _owned_lines(db, sid, [line_id])[0]
+    was = str(txn.category_slug)
+    if int(typed.id) not in reconcile.TwinGuard(db, sid, [txn]).fits(txn, was):
+        raise HTTPException(
+            status_code=422,
+            detail="That entry isn't the same money as this transaction.",
+        )
+    held = engine.rows_held(db, sid, int(txn.amount_cents or 0))
+    keep_line(db, sid, was, [typed])
+    categorize_transaction(
+        db, txn, reconcile.TAG_FOR_LINE_KIND[str(typed.kind)],
+        post_to_daily=False, match=False,
+    )
+    reconcile.link(db, txn, [typed], method="confirmed", user_id=int(claims["sub"]))
+    _release(db, sid, txn, held, claims)
+    _audit_bank_action(
+        db, claims=claims, action="keep_typed_entry",
+        target_type="bank_transaction", target_id=str(txn.id),
+        target_label=(txn.description or "")[:160],
+        summary=f"was={was} matched entry={typed.id}",
     )
     db.commit()
     db.refresh(txn)
@@ -434,17 +496,20 @@ def doubles_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> PossibleDoublesResponse:
-    """Money that is probably in the daily book twice: the bank
-    added an entry, and a typed entry of the same kind and amount
-    sits inside the window. Listed only — a person decides."""
+    """Money that is probably in the books twice: the bank added an
+    entry (or counts on a P&L line, `bank_entry` null), and a typed
+    entry of the same amount sits inside the window. Listed only — a
+    person decides."""
     sid = _scope(db, claims, "bank_sync", "read")
+    found = reconcile.possible_doubles(db, sid)
+    rows = _adapt_txns(db, sid, [d.txn for d in found])
     return PossibleDoublesResponse(rows=[
         PossibleDoubleRow(
-            transaction=_adapt_txn(db, d.txn),
-            bank_entry=_entry(d.bank_line),
+            transaction=row,
+            bank_entry=_entry(d.bank_line) if d.bank_line is not None else None,
             typed_entry=_entry(d.typed_line),
         )
-        for d in reconcile.possible_doubles(db, sid)
+        for d, row in zip(found, rows)
     ])
 
 
@@ -456,7 +521,6 @@ def reconcile_run_route(
     """Match every waiting bank row whose entry is surely on the
     books (sync does this on its own; this is the button)."""
     sid = _scope(db, claims, "bank_sync", "update")
-    from api.Modules.BankSync.Services import engine
     if engine.enabled(db, sid):
         # One engine (INVARIANTS "One engine"): ACH pulls, rules and
         # the match in one order, whichever button starts it.

@@ -161,6 +161,7 @@ export function describeAppliedRule(a: BankRuleApplyReport | null | undefined): 
   const parts = [t("rule.appliedTagged", { count: a.tagged })];
   if (a.booked) parts.push(t("rule.appliedBooked", { count: a.booked }));
   if (a.matched) parts.push(t("rule.appliedMatched", { count: a.matched }));
+  if (a.maybe_in_daily_book) parts.push(t("rule.appliedMaybe", { count: a.maybe_in_daily_book }));
   if (a.locked_skipped) parts.push(t("rule.appliedSkipped", { count: a.locked_skipped }));
   return ` ${parts.join(", ")}.`;
 }

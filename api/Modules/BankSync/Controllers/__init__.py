@@ -450,13 +450,22 @@ def list_accounts_route(
 
 
 def _adapt_txn(db: Session, txn: BankTransaction) -> BankTransactionRow:
-    """Build the response row for a single BankTransaction. Re-uses
-    `_account_labels` for the per-account nickname lookup."""
-    labels = _account_labels(db, [txn.stripe_bank_account_id])
-    booked = _booked_dates(db, [txn.daily_line_item_id])
-    states = _books_states(db, int(txn.store_id), [txn])
-    answers = _answers(db, int(txn.store_id), [txn], states)
-    return _txn_row(txn, labels, booked, states, answers)
+    """Build the response row for a single BankTransaction."""
+    return _adapt_txns(db, int(txn.store_id), [txn])[0]
+
+
+def _adapt_txns(
+    db: Session, store_id: int, txns: list[BankTransaction],
+) -> list[BankTransactionRow]:
+    """The response rows for these transactions of one store, in a
+    fixed number of queries."""
+    if not txns:
+        return []
+    labels = _account_labels(db, [t.stripe_bank_account_id for t in txns])
+    booked = _booked_dates(db, [t.daily_line_item_id for t in txns])
+    states = _books_states(db, store_id, txns)
+    answers = _answers(db, store_id, txns, states)
+    return [_txn_row(t, labels, booked, states, answers) for t in txns]
 
 
 def _is_matched(db: Session, txn: BankTransaction) -> bool:
@@ -513,11 +522,16 @@ def categorize_route(
                 "message": "Unknown category for this store.",
             },
         )
-    if not body.force:
-        from api.Modules.BankSync.Services.reconcile import line_label as twin_label
-        from api.Modules.Monthly.Services.ledger import daily_twins
-        twins = daily_twins(db, txn, body.target_kind)
-        if twins:
+    from api.Modules.BankSync.Services.reconcile import FORCED, line_label as twin_label, reject
+    from api.Modules.Monthly.Services.ledger import daily_twins
+    twins = daily_twins(db, txn, body.target_kind)
+    if twins:
+        if body.force:
+            # "It is different money" is an answer: not asked again
+            # while the row stays on the P&L.
+            reject(db, txn, [int(i.id) for i in twins],
+                   user_id=int(claims["sub"]), method=FORCED)
+        else:
             raise HTTPException(
                 status_code=409,
                 detail={
@@ -535,7 +549,7 @@ def categorize_route(
                             "amount": int(i.amount_cents or 0) / 100.0,
                             "note": i.note or "",
                         }
-                        for i in twins
+                        for i in twins[:5]
                     ],
                 },
             )
@@ -758,7 +772,7 @@ def _apply_report(rep: RuleApplyReport | None) -> BankRuleApplyReport | None:
         return None
     return BankRuleApplyReport(
         tagged=rep.tagged, booked=rep.booked, locked_skipped=rep.locked_skipped,
-        matched=rep.matched,
+        matched=rep.matched, maybe_in_daily_book=rep.maybe_in_daily_book,
     )
 
 

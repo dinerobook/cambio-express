@@ -430,12 +430,53 @@ def _line_item_row_with_settled(
     return _line_item_row(item, settled_cents_=done)
 
 
-def _match_bank_to_line(db: Session, line: DailyLineItem) -> None:
+def _match_bank_to_line(
+    db: Session, line: DailyLineItem, claims: dict[str, Any],
+) -> None:
     """Store with bank matching on: link a waiting bank transaction
-    that is surely this entry (BankSync INVARIANTS.md "Matching")."""
+    that is surely this entry (BankSync INVARIANTS.md "Matching"), or
+    send back to Reconcile the one a bank rule already put on the
+    Monthly P&L ("A rule asks first")."""
     from api.Modules.BankSync.Services import reconcile
-    if reconcile.matching_enabled(db, int(line.store_id)):
-        reconcile.match_new_line(db, line)
+    if not reconcile.matching_enabled(db, int(line.store_id)):
+        return
+    if reconcile.match_new_line(db, line) is not None:
+        return
+    asked = reconcile.ask_again(db, line)
+    if asked is not None:
+        _audit_daily_action(
+            db, claims, "bank_row_asks_again",
+            target_type="bank_transaction", target_id=str(asked.id),
+            target_label=(asked.description or "")[:160],
+            summary=f"typed entry={line.id} may be the same money",
+        )
+
+
+def _bank_rows_waiting(
+    db: Session, store_id: int, kind: str, cents: int,
+) -> set[int]:
+    """The bank rows a typed check of this amount holds back (BankSync
+    INVARIANTS.md "A rule asks first"). Ask BEFORE the check goes."""
+    from api.Modules.BankSync.Services import engine, reconcile
+    if kind not in reconcile._pl_line_kinds():
+        return set()
+    return engine.rows_held(db, store_id, -cents)
+
+
+def _let_bank_rows_go(
+    db: Session, store_id: int, held: set[int], claims: dict[str, Any],
+) -> None:
+    """The check is gone, or is another amount now: the row it held
+    back goes where its rule says at once, so the payment is not
+    missing from the P&L until the next sync."""
+    from api.Modules.BankSync.Services import engine
+    for row in engine.release_rows(db, store_id, held):
+        _audit_daily_action(
+            db, claims, "bank_rule_goes_on",
+            target_type="bank_transaction", target_id=str(row.id),
+            target_label=(row.description or "")[:160],
+            summary=f"category={row.category_slug}",
+        )
 
 
 def _refuse_locked_day(db: Session, store_id: int, d: date) -> None:
@@ -592,7 +633,7 @@ def line_items_create_route(
         raise HTTPException(status_code=422, detail=str(exc))
     # A bank transaction that was waiting for this entry is matched
     # to it now (moves no money).
-    _match_bank_to_line(db, row)
+    _match_bank_to_line(db, row, claims)
     # Each cash-ledger entry the cashier logs (cash in, cash out,
     # drop, bank deposit, …) is financially material — "who logged
     # this $500 drop at 2pm?" should be answerable from the audit
@@ -682,6 +723,11 @@ def line_items_update_route(
         )
 
     original_amount = float(item.amount or 0)
+    original_cents = int(item.amount_cents or 0)
+    held = (
+        _bank_rows_waiting(db, int(store_id), str(item.kind), original_cents)
+        if amount is not None else set()
+    )
     original_marked = bool(item.expects_settlement)
     settle_kwargs: dict[str, Any] = {}
     if "expects_settlement" in fields:
@@ -713,7 +759,8 @@ def line_items_update_route(
     if float(item.amount or 0) != original_amount:
         from api.Modules.BankSync.Services import reconcile
         reconcile.drop_matches_for_line(db, int(item.id))
-        _match_bank_to_line(db, item)
+        _match_bank_to_line(db, item, claims)
+        _let_bank_rows_go(db, int(store_id), held, claims)
 
     # Audit row — same shape as delete (kind + amount delta).
     new_amount = float(item.amount or 0)
@@ -767,6 +814,8 @@ def line_items_delete_route(
     _refuse_locked_day(db, int(store_id), report_date)
     kind = item.kind
     deleted_amount = float(getattr(item, "amount", 0) or 0)
+    deleted_cents = int(item.amount_cents or 0)
+    held = _bank_rows_waiting(db, int(store_id), str(kind), deleted_cents)
     try:
         delete_line_item(db, item)
     except LineItemValidationError as exc:
@@ -775,6 +824,7 @@ def line_items_delete_route(
     # the books" so it is not forgotten.
     from api.Modules.BankSync.Services import reconcile
     reconcile.drop_matches_for_line(db, int(item_id))
+    _let_bank_rows_go(db, int(store_id), held, claims)
     target_field = field_for_kind(kind)
     if target_field:
         recompute_line_items_total(

@@ -26,6 +26,7 @@ import { clickRowAction } from "../test/rowActions";
 //   - No platform rule templates any more (removed 2026-12-04): no
 //     Templates card, no "Use", no template request.
 
+const refreshBank = vi.fn();
 const createRule = vi.fn();
 const updateRule = vi.fn();
 const applyRule = vi.fn();
@@ -42,6 +43,7 @@ vi.mock("../api/bankSync", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/bankSync")>();
   return {
     ...real,
+    useRefreshBank: () => refreshBank,
     createRule: (...a: unknown[]) => createRule(...a),
     updateRule: (...a: unknown[]) => updateRule(...a),
     applyRule: (...a: unknown[]) => applyRule(...a),
@@ -543,7 +545,7 @@ describe("Bank rules in Spanish", () => {
     expect(postOffsetLabel(0)).toBe("La misma fecha del banco");
     expect(postOffsetLabel(-1)).toBe("1 día antes de la fecha del banco");
     expect(postOffsetLabel(2)).toBe("2 días después de la fecha del banco");
-    expect(describeAppliedRule({ tagged: 5, booked: 3, locked_skipped: 1, matched: 0 }))
+    expect(describeAppliedRule({ tagged: 5, booked: 3, locked_skipped: 1, matched: 0, maybe_in_daily_book: 0 }))
       .toBe(" 5 con categoría, 3 registrados en el libro diario, 1 omitidos (día cerrado).");
   });
 });

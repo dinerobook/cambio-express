@@ -129,6 +129,17 @@ def is_bank_charge_family(slug: str | None) -> bool:
     return bool(slug) and (slug == "bank_charge" or str(slug).startswith("bank_charge_"))
 
 
+def counts_on_pl(slug: str | None) -> bool:
+    """A tag the Monthly P&L sums by itself: a `pl_*` line, a bank
+    charge or one of a store's own categories (`plc_<id>`)."""
+    from api.Modules.Monthly.Services.custom_categories import category_id
+
+    return bool(slug) and (
+        slug in BANK_PL_CATEGORIES or is_bank_charge_family(slug)
+        or category_id(slug) is not None
+    )
+
+
 def monthly_field_for(slug: str | None) -> str | None:
     """The MonthlyFinancial column a slug feeds, or None when the
     slug has no P&L effect (daily-book kinds reach the P&L through

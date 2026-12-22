@@ -254,6 +254,7 @@ def categorize_transaction(
     surface the lock (the manual endpoint does).
     """
     from api.Modules.BankSync.Services import reconcile
+    from api.Modules.BankSync.Services.categories import counts_on_pl
 
     if txn.dismissed_at is not None:
         raise TransactionDismissedError()
@@ -270,6 +271,8 @@ def categorize_transaction(
     # person — nothing is booked. Decided BEFORE the lock check: a
     # link moves no money, so a locked day does not stop it.
     kind_changes = (txn.category_slug or "") != (target_kind or "")
+    if kind_changes and not counts_on_pl(target_kind):
+        reconcile.forget_forced(db, txn)
     sure_lines: list[DailyLineItem] = []
     if (
         match
@@ -342,6 +345,7 @@ def uncategorize_transaction(
     _refuse_locked_line(db, txn.daily_line_item_id)
     unbook_from_daily(db, txn)
     reconcile.drop_matches_for_txn(db, txn)
+    reconcile.forget_forced(db, txn)
     # A transfer pair goes with it (the other row back to Needs you).
     from api.Modules.BankSync.Services.transfers import release
     release(db, txn)

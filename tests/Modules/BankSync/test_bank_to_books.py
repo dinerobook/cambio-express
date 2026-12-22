@@ -413,7 +413,8 @@ def test_create_rule_with_apply_to_existing_books_matching_rows(client, test_sto
     )
     assert resp.status_code == 201, resp.get_data(as_text=True)
     body = resp.get_json()
-    assert body["applied"] == {"tagged": 2, "booked": 2, "locked_skipped": 0, "matched": 0}
+    assert body["applied"] == {
+        "tagged": 2, "booked": 2, "locked_skipped": 0, "matched": 0, "maybe_in_daily_book": 0}
     assert body["rule"]["match_count"] == 2
     with db_session():
         assert abs(_report(test_store_id, date(2026, 5, 6)).checks_deposit - 900.0) < 0.005
@@ -461,7 +462,8 @@ def test_apply_rule_endpoint(client, test_store_id):
     resp = client.post(f"/api/v2/bank/rules/{rid}/apply",
                        headers=_login(client, test_store_id))
     assert resp.status_code == 200
-    assert resp.get_json()["applied"] == {"tagged": 1, "booked": 0, "locked_skipped": 0, "matched": 0}
+    assert resp.get_json()["applied"] == {
+        "tagged": 1, "booked": 0, "locked_skipped": 0, "matched": 0, "maybe_in_daily_book": 0}
 
 
 def test_reorder_rewrites_priorities_in_the_given_order(client, test_store_id):
@@ -520,7 +522,9 @@ def test_pl_category_feeds_and_locks_its_monthly_column(client, test_store_id):
     with db_session():
         row = db.session.query(MonthlyFinancial).filter_by(
             store_id=test_store_id, year=2026, month=5).one()
-        assert abs(row.credit_card_fees - 32.5) < 0.005
+        # The bank's figure is read live, never stored as if typed.
+        assert row.credit_card_fees == 0.0
+        assert abs(row.money_order_rent - 75.0) < 0.005
 
 
 def test_monthly_read_shows_live_bank_sum_without_resave(client, test_store_id):

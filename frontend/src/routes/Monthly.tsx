@@ -9,6 +9,7 @@ import {
 } from "../api/monthly";
 import { Delta } from "../components/Delta";
 import { PLTransactions } from "../components/PLTransactions";
+import { PossibleDoublesNotice } from "./BankMatching";
 import { StatementTable } from "../components/StatementTable";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
@@ -206,6 +207,9 @@ export default function Monthly() {
           range={range}
           query={ranged}
         />
+      )}
+      {withTransactions && year && month && (
+        <PossibleDoublesNotice month={`${year}-${String(month).padStart(2, "0")}`} />
       )}
       {detail.isLoading && <Loading />}
       {detail.isError && (
@@ -434,7 +438,10 @@ function Statement({
       .map((c) => [c.parent, c.parent_name || c.parent] as const),
   )];
   const shown = lines.filter(
-    (l) => Number(r[l.key]) !== 0 || subsOf(l.key as string).length > 0,
+    // A bank line that came to nothing (a charge the bank gave back)
+    // still shows: its rows are behind it.
+    (l) => Number(r[l.key]) !== 0 || subsOf(l.key as string).length > 0
+      || monthlyLineSource(r, l.key) === "bank",
   );
   const hidden = lines.length - shown.length;
   const rows = [

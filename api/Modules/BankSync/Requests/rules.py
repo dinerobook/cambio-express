@@ -94,6 +94,8 @@ class BankRuleApplyReport(BaseModel):
     # Linked to an entry already on the daily book instead of booked.
     matched: int = 0
     locked_skipped: int = 0
+    # Left in Needs you: a typed daily book check may be the same money.
+    maybe_in_daily_book: int = 0
 
 
 class BankRuleResponse(BaseModel):

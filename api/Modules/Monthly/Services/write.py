@@ -2,19 +2,25 @@
 
 Mirrors the legacy `/monthly/<year>/<month>` POST handler.
 
-The tricky bit is auto-derived fields: certain monthly columns
-must equal the sum of the underlying daily-book / bank-charge /
-return-check rows. The server enforces them on save so a stale
-form submission (or a tampered POST) can't drift the monthly
-P&L away from the daily ledger.
+**A column a person can type holds only what a person typed**
+(owner, 2026-12-22). The page reads the bank and the daily books live
+(`summarize_monthly`), so their figures are never written over a typed
+one: a value sent for a line they speak for this month is left out,
+and what was typed before is still there when they go silent.
 
-Auto-derived fields:
+The columns nobody can type (the daily books' own lines, the return
+check line) are stored as they read at the save.
+
+Stored from the feeds:
   cash_purchases, check_purchases, cash_expenses, check_expenses,
   cash_payroll, check_payroll, check_cashing_fees → sums from both
-  daily books over the month; sales, service fees, hold fees and
-  rebates too when the daily books have a figure for them
-  (`daily_feed.py` owns the map).
+  daily books over the month (`daily_feed.py` owns the map).
   return_check_gl → net P&L from the ReturnCheck workflow.
+
+Lines the feeds may speak for instead of the person (read live,
+never stored):
+  sales, service fees, hold fees and rebates, when the daily books
+  have a figure for them.
   bank-fed lines → `bank_charges_total` (every bank_charge slug)
   plus any column a `pl_*` bank category feeds (credit-card
   fees, money-order rent, other income…). Each is locked ONLY
@@ -22,8 +28,7 @@ Auto-derived fields:
   the operator's typed value stands. `bank_pl_sums_for_month`
   is the single source of that set.
 
-Operator-editable fields: everything else in `_DAILY_REPORT_FIELDS`
-plus the dozens of one-off P&L columns.
+Typed fields: `EDITABLE_MONTHLY_FIELDS` and `bank_charges_total`.
 """
 from sqlalchemy.orm import Session
 
@@ -66,8 +71,8 @@ def bank_fed_fields(
     """MonthlyFinancial column → the bank feed's sum for the month,
     for every column the bank has tagged rows for. Absent columns
     are the operator's to type. Shared by the write path (which
-    applies them) and the read path (which reports them as
-    `bank_locked`).
+    leaves a typed column alone while the bank speaks for it) and the
+    read path (which reports them as `bank_locked`).
 
     With `pl_transactions` on, a row counts in the month of its
     booking day, not the bank's posting date (INVARIANTS.md
@@ -85,9 +90,9 @@ def update_monthly(
     store_id: int, year: int, month: int,
     fields: dict[str, float], notes: str = "",
 ) -> MonthlyFinancial:
-    """Save the editable monthly fields. Auto-derives the
-    daily-summed + return-check-net + bank-charge fields server-
-    side, overwriting client-supplied values for those.
+    """Save the typed monthly fields: every one the bank feed and the
+    daily books are silent on this month. The lines nobody can type
+    are stored from the daily books and the return-check workflow.
 
     Auto-creates the MonthlyFinancial row when missing (matches
     the legacy POST behavior). Caller commits.
@@ -104,45 +109,35 @@ def update_monthly(
         db.add(row)
         db.flush()
 
-    # 1) Apply operator-editable fields.
-    for field in EDITABLE_MONTHLY_FIELDS:
-        if field in fields and fields[field] is not None:
-            setattr(row, field, float(fields[field]))
-
-    # 2) Daily books: the derived lines always, once the month has a
-    #    day in either book (a month that predates the daily book
-    #    keeps what was saved on it); then every operator line the
-    #    daily books have a figure for — the same sums the read side
-    #    shows (`daily_feed.py`).
-    feed = daily_feed_for_month(db, store_id, year, month)
-    fed = bank_fed_fields(db, store_id, year, month)
-    # Entries put on another line (`pl_transactions`): the same move
-    # the read side makes (`summarize_monthly`), so what is stored is
-    # what the page shows.
+    # 1) What speaks for each line this month, exactly as the page
+    #    reads it (`summarize_monthly`): the bank, the daily books,
+    #    and entries put on another line.
     from api.Modules.Monthly.Services.entry_categories import (
         apply_moves, entry_moves,
     )
+    feed = daily_feed_for_month(db, store_id, year, month)
+    fed = bank_fed_fields(db, store_id, year, month)
     apply_moves(entry_moves(db, store_id, year, month), feed.derived, feed.fed, fed)
-    for field, value in {**feed.derived, **feed.fed}.items():
-        setattr(row, field, float(value))
+    spoken = {*fed, *feed.fed, *feed.derived}
 
-    # 3) Overwrite return_check_gl from the workflow.
+    # 2) The typed fields. One something else speaks for keeps what
+    #    was typed on it: the value a page sends back is the feed's
+    #    figure, and storing it lost the typed one (and counted the
+    #    money twice once the bank row moved to another line).
+    for field in (*EDITABLE_MONTHLY_FIELDS, "bank_charges_total"):
+        value = fields.get(field)
+        if value is not None and field not in spoken:
+            setattr(row, field, float(value))
+
+    # 3) The lines nobody types: the daily books' sums, once the
+    #    month has a day in either book (a month that predates the
+    #    daily book keeps what was saved on it), and the return-check
+    #    workflow.
+    for field, value in feed.derived.items():
+        setattr(row, field, float(value))
     setattr(row, "return_check_gl", _auto_return_check_gl(
         db, store_id, year, month,
     ))
-
-    # 4) Bank-fed lines: the bank's sum wins for every column it has
-    #    tagged rows for this month. Columns it is silent on keep
-    #    the operator's value (applied in step 1, or the legacy
-    #    `bank_charges_total` manual entry below) — stores without
-    #    bank sync keep typing.
-    for field, value in fed.items():
-        setattr(row, field, float(value))
-    if (
-        "bank_charges_total" not in fed
-        and fields.get("bank_charges_total") is not None
-    ):
-        setattr(row, "bank_charges_total", float(fields["bank_charges_total"]))
 
     setattr(row, "notes", notes or "")
     setattr(row, "updated_at", utc_now())

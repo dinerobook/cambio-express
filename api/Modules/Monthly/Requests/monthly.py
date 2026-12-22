@@ -93,7 +93,7 @@ class MonthlyRow(BaseModel):
     bank_locked:            list[str] = []
     # Every line whose figure comes from the daily books this month
     # (and not the bank). Read-only on the form like `bank_locked`;
-    # the server writes the daily figure on save.
+    # the server leaves a value sent for one out.
     daily_fed:              list[str] = []
     # Distinct days entered in either daily book this month.
     days_entered:           int = 0

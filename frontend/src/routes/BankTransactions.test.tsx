@@ -481,10 +481,10 @@ describe("BankTransactions as Reconcile", () => {
     }
   });
 
-  it("two daily book entries that fit: pick the entry", async () => {
+  it("money typed already: the question, and the button to answer it", async () => {
     serve([{ ...row, review_reason: "entries_fit", books_status: "suggested" }]);
     renderPage();
-    expect(screen.getByText("More than one daily book entry could be this.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Pick the entry" })).toBeInTheDocument();
+    expect(screen.getByText("The daily book already has this amount. Is it the same money?")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "See it and answer" })).toBeInTheDocument();
   });
 });
