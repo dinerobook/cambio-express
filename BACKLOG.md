@@ -608,10 +608,9 @@ fixtures of the same shape (`tests/Modules/PosImport/movement_fixtures.py`).
       store and fuel profit for any dates, typed amounts and changed
       figures beside the bank.
 - [ ] Typing beside an automatic bank on the MSB pages (owner,
-      2026-12-22, audited, not built): the Monthly P&L locks a line one
-      bank row feeds and saves the bank's sum over a typed one; a bank
-      rule can book money already typed; a day whose cash nobody
-      counted reads as a loss.
+      2026-12-22, audited): the Monthly P&L locks a line one bank row
+      feeds; a day whose cash nobody counted reads as a loss. Built:
+      the same money once, a typed number kept, signed refunds.
 - [x] Store's own lines on a P&L (the Retail P&L). Also built: formulas, lines carried from the day
       before, lines left out of the total (#1130), In / Out (#1146).
 - [x] Payment types are the store's (owner, 2026-12-14): the Chart of

@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 
 import {
@@ -12,6 +11,7 @@ import {
   useBankCategories,
   useBankTransactions,
   usePossibleDoubles,
+  useRefreshBank,
   type BankCategoryGroup,
   type BankTransactionFilters,
   type BankTransactionRow,
@@ -20,7 +20,7 @@ import { BankCategoryCell } from "../components/BankCategoryCell";
 import { BankCategoryOptions } from "../components/BankCategoryOptions";
 import { BankRuleFromRow } from "../components/BankRuleFromRow";
 import {
-  Card, Checkbox, DataTable, DateInput, Disclosure, Empty, Field, Input, Modal,
+  Card, Checkbox, DataTable, DateInput, Disclosure, Empty, Field, Input,
   monoStyle, PageHeader, PageShell, RowActions, Select, TabsBar, TabsButton, useToast,
   type DataColumn, type DataTableProps,
 } from "../components/ui";
@@ -36,7 +36,7 @@ import styles from "./BankTransactions.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { AnswerCell, ExpectedTable, NextStep, RowPanel } from "../components/ReconcileParts";
 import { answerCsv, reasonText } from "../lib/reconcile";
-import { DismissBeforeDialog, DismissTicked, PossibleDoublesCard } from "./BankMatching";
+import { DismissBeforeDialog, DismissTicked, PossibleDoublesDialog, PossibleDoublesNotice } from "./BankMatching";
 import { canDismissRow } from "../lib/bankMatching";
 import { tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
@@ -49,7 +49,7 @@ import { navWord } from "../i18n/navWords";
 //   * Needs you (the default, the bell's count): each row asks ONE
 //     question in plain words, with the one or two answers that settle
 //     it right on the row ("What to do", ReconcileParts `NextStep`):
-//     an ACH pull off the daily book, two entries that fit, money not
+//     an ACH pull off the daily book, money typed already, money not
 //     on the books, money nothing recognised (pick a category; "Make
 //     a rule" = always do this);
 //   * Done: everything answered, by the daily book match, an ACH pull,
@@ -58,7 +58,7 @@ import { navWord } from "../i18n/navWords";
 //
 // Search and the account stay on top; the other filters sit under
 // "More filters". Sync leads the header; the rest (Check again,
-// possibly in the daily book twice, dismiss before a date, bank rules,
+// possibly counted twice, dismiss before a date, bank rules,
 // accounts) sits in its menu. The ACH batches page is history only:
 // pulls are answered here.
 
@@ -79,7 +79,7 @@ export default function BankTransactions() {
   const identity = getCurrentIdentity();
   const accounts = useBankAccounts();
   const categories = useBankCategories();
-  const qc = useQueryClient();
+  const refreshBank = useRefreshBank();
   const navigate = useNavigate();
   const toast = useToast();
   const toastApiError = useApiErrorToast();
@@ -144,7 +144,7 @@ export default function BankTransactions() {
     try {
       const r = await syncBankTransactions();
       toast({ message: tn("bankTxn.synced", r.new_rows, fmtNumber), tone: "success" });
-      void qc.invalidateQueries({ queryKey: ["bank"] });
+      refreshBank();
     } catch (err) {
       toastApiError(err, t("bankTxn.syncFailed"));
     } finally {
@@ -160,7 +160,7 @@ export default function BankTransactions() {
         message: r.matched ? tn("match.matchedToast", r.matched, fmtNumber) : t("match.nothingNew"),
         tone: "success",
       });
-      void qc.invalidateQueries({ queryKey: ["bank"] });
+      refreshBank();
     } catch (err) {
       toastApiError(err, t("match.matchFailed"));
     } finally {
@@ -225,6 +225,9 @@ export default function BankTransactions() {
         {showExpected ? <ExpectedTable /> : (
         <>
         <p className="ds-muted">{t(needsYou ? "reconcile.needsYouHelp" : "reconcile.doneHelp")}</p>
+        {needsYou && matching && (
+          <div className={styles.notice}><PossibleDoublesNotice /></div>
+        )}
         <div className="ds-filter-bar">
           <Field label={t("bankTxn.search")}>
             <Input
@@ -329,10 +332,7 @@ export default function BankTransactions() {
       </Card>
 
       <BankRuleFromRow row={ruleFor} onClose={() => setRuleFor(null)} />
-      <Modal open={doublesOpen} size="lg" onClose={() => setDoublesOpen(false)}
-        title={t("match.doublesTitle")}>
-        <PossibleDoublesCard />
-      </Modal>
+      <PossibleDoublesDialog open={doublesOpen} onClose={() => setDoublesOpen(false)} />
       <DismissBeforeDialog open={beforeOpen} onClose={() => setBeforeOpen(false)} />
     </PageShell>
   );
@@ -355,17 +355,11 @@ function TxnTable({
   DataTableProps<BankTransactionRow>,
   "isLoading" | "isError" | "error" | "onRetry" | "sort" | "page" | "exportCsv"
 >) {
-  const qc = useQueryClient();
-  const identity = getCurrentIdentity();
+  const refresh = useRefreshBank();
   const t = useT();
   const labels = useMemo(() => categoryLabels(groups), [groups]);
   const bookable = useMemo(() => dailyBookSlugs(groups), [groups]);
   const columns = useMemo<DataColumn<BankTransactionRow>[]>(() => {
-    function refresh() {
-      void qc.invalidateQueries({
-        queryKey: ["bank", "transactions", identity?.store_id],
-      });
-    }
     const canDismiss = matching && hasPermission("bank_dismiss", "update");
     const tickColumn: DataColumn<BankTransactionRow>[] = canDismiss ? [{
       key: "tick", header: t("bankTxn.select"),
@@ -442,7 +436,7 @@ function TxnTable({
       ...answerColumns,
     ];
   }, [
-    qc, identity?.store_id, groups, labels, bookable, onMakeRule,
+    refresh, groups, labels, bookable, onMakeRule,
     matching, needsYou, smallCents, ticked, onTick, t,
   ]);
   return (

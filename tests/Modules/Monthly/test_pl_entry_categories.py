@@ -151,7 +151,7 @@ def test_a_bank_row_booked_from_an_entry_follows_it(client, test_store_id):
     assert (bank_row["line"], bank_row["counted"]) == ("accounting_charges", True)
 
 
-def test_saving_the_month_stores_the_moved_figures(client, test_store_id):
+def test_saving_the_month_keeps_the_moved_figures_live(client, test_store_id):
     from api.Modules.Monthly.Models import MonthlyFinancial
     sid = test_store_id
     _flags(sid)
@@ -163,11 +163,15 @@ def test_saving_the_month_stores_the_moved_figures(client, test_store_id):
         headers=_admin(client, sid),
     )
     assert resp.status_code == 200, resp.text
+    report = resp.get_json()["report"]
+    assert (report["cash_expenses"], report["accounting_charges"]) == (10.0, 50.0)
     with db_session():
         row = db.session.query(MonthlyFinancial).filter_by(
             store_id=sid, year=Y, month=M,
         ).one()
-        assert (row.cash_expenses, row.accounting_charges) == (10.0, 50.0)
+        # The daily books' own line is stored as it read; the moved
+        # entry is not stored on a line a person types.
+        assert (row.cash_expenses, row.accounting_charges) == (10.0, 0.0)
 
 
 def test_allowed_on_a_locked_day(client, test_store_id):

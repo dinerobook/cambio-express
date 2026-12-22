@@ -448,6 +448,7 @@ def test_the_guard_ignores_cash_entries_and_checks_outside_the_window(
     _flags(sid)
     acct = _account(sid)
     _entry(sid, date(Y, M, 3), "cash_expense", 180.0)
-    _entry(sid, date(Y, M, 25), "check_expense", 180.0)  # after the bank date
+    # Typed more than 7 days after the bank paid (owner, 2026-12-22).
+    _entry(sid, date(Y, M, 28), "check_expense", 180.0)
     txn = _bank(sid, acct, -18000, datetime(Y, M, 20, 10))
     assert _categorize(client, sid, txn, "pl_accounting_charges").status_code == 200

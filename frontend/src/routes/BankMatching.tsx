@@ -1,22 +1,25 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 
 import {
+  categoryLabels,
   dismissTransactions,
   keepTypedEntry,
   matchTransaction,
   rejectMatch,
   restoreTransaction,
   unmatchTransaction,
+  useBankCategories,
   useMatchCandidates,
   usePossibleDoubles,
+  useRefreshBank,
   type BankTransactionRow,
   type MatchCandidate,
   type MatchedEntry,
+  type PossibleDouble,
 } from "../api/bankSync";
 import {
-  Alert, AppLink, Button, Card, ConfirmDialog, DateInput, Empty, ErrorState, Field,
-  Loading, Modal, Pill, SectionTitle, useToast,
+  Alert, AppLink, Button, ConfirmDialog, DateInput, Empty, ErrorState, Field,
+  Loading, Modal, Pill, useToast,
   type PillTone,
 } from "../components/ui";
 import { apiErrorMessage } from "../lib/api";
@@ -48,11 +51,6 @@ const PILL: Record<string, { label: MessageKey; tone: PillTone }> = {
 
 function entryText(e: MatchedEntry): string {
   return `${e.kind_label}, ${formatDate(e.report_date)}`;
-}
-
-function useRefreshBank() {
-  const qc = useQueryClient();
-  return () => { void qc.invalidateQueries({ queryKey: ["bank"] }); };
 }
 
 /** Dismiss old bank rows (admin, confirmed, Restore undoes it), by
@@ -250,20 +248,29 @@ export function BooksCell({ row }: { row: BankTransactionRow }) {
 }
 
 /** "Check match" / "Find in daily book": the entries this bank row
- *  could be, each with Yes / No. */
+ *  could be, each with Yes / No. "No" on the last one lets a bank
+ *  rule that waited for the answer tag the row, so the popup closes
+ *  and says where the money went. */
 export function MatchReviewModal({
   row, onClose,
-}: { row: BankTransactionRow; onClose: () => void }) {
+}: {
+  row: Pick<BankTransactionRow, "id" | "bank_date" | "posted_at" | "description" | "amount">;
+  onClose: () => void;
+}) {
   const toast = useToast();
   const refresh = useRefreshBank();
   const cands = useMatchCandidates(row.id);
+  const labels = categoryLabels(useBankCategories().data?.groups);
   useT();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const list = cands.data?.candidates ?? [];
 
-  async function act(c: MatchCandidate, yes: boolean) {
-    const key = `${yes ? "y" : "n"}${c.line_ids.join(",")}`;
-    setBusy(key); setErr(null);
+  // `picked` null = "None of these".
+  async function act(picked: MatchCandidate | null, yes: boolean) {
+    const answered = picked ? [picked] : list;
+    const c = answered[0];
+    setBusy(`${yes ? "y" : "n"}${picked ? c.line_ids.join(",") : ""}`); setErr(null);
     try {
       if (yes) {
         await matchTransaction(row.id, c.line_ids);
@@ -271,9 +278,18 @@ export function MatchReviewModal({
         refresh();
         onClose();
       } else {
-        await rejectMatch(row.id, c.line_ids);
-        void cands.refetch();
+        const slug = (await rejectMatch(
+          row.id, [...new Set(answered.flatMap((x) => x.line_ids))],
+        )).transaction?.category_slug;
+        toast({
+          message: slug
+            ? t("match.keptApartOn", { line: labels.get(slug) ?? slug })
+            : t("match.keptBoth"),
+          tone: "success",
+        });
         refresh();
+        if (slug || answered.length === list.length) onClose();
+        else void cands.refetch();
       }
     } catch (e) {
       setErr(apiErrorMessage(e, t("match.failed")));
@@ -282,14 +298,23 @@ export function MatchReviewModal({
     }
   }
 
-  const list = cands.data?.candidates ?? [];
   return (
     <Modal
       open
       onClose={onClose}
       title={t("match.reviewTitle")}
       size="lg"
-      actions={<Button tone="secondary" onClick={onClose}>{t("match.close")}</Button>}
+      actions={(
+        <>
+          {list.length > 1 && (
+            <Button tone="secondary" busy={busy === "n"} disabled={busy != null}
+              onClick={() => { void act(null, false); }}>
+              {t("match.noneOfThese")}
+            </Button>
+          )}
+          <Button tone="secondary" onClick={onClose}>{t("match.close")}</Button>
+        </>
+      )}
     >
       <p className={styles.modalLead}>
         {t("match.bankLine", { date: formatDate(row.bank_date || row.posted_at) })}{" "}
@@ -349,25 +374,47 @@ export function MatchReviewModal({
   );
 }
 
-/** Money that is probably in the daily book twice: typed by hand
- *  AND added by the bank feed. Shown only when there is some. */
-export function PossibleDoublesCard() {
+function DayLink({ day }: { day: string }) {
+  return <AppLink to={`/daily/edit?date=${day}`}>{formatDate(day)}</AppLink>;
+}
+
+/** Money that is probably in the books twice: typed by hand AND
+ *  counted from the bank, as an entry the feed added (keeping the
+ *  typed one removes it, so that asks first) or on a Monthly P&L
+ *  line (`bank_entry` null: nothing to remove, so no confirm).
+ *  Shown only when there is some. */
+export function PossibleDoublesList() {
   const toast = useToast();
   const toastApiError = useApiErrorToast();
   const refresh = useRefreshBank();
   const doubles = usePossibleDoubles(true);
+  const labels = categoryLabels(useBankCategories().data?.groups);
   useT();
   const [keep, setKeep] = useState<{ txn: number; line: number; day: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // The row being answered: it stays answered until the list is read
+  // again, so a second click can't send the answer twice.
+  const [answering, setAnswering] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const rows = doubles.data?.rows ?? [];
   if (rows.length === 0) return null;
+  const keyOf = (d: PossibleDouble) => `${d.transaction.id}:${d.typed_entry.id}`;
+  async function answer(key: string, fn: () => Promise<unknown>, done: string) {
+    setAnswering((a) => [...a, key]);
+    try {
+      await fn();
+      toast({ message: done, tone: "success" });
+    } catch (e) {
+      setAnswering((a) => a.filter((x) => x !== key));
+      toastApiError(e, t("match.failed"));
+    }
+    refresh();
+  }
   const canFix = hasPermission("bank_sync", "update");
   const canDelete = hasPermission("daily_book", "delete");
 
   return (
-    <Card>
-      <SectionTitle>{t("match.doublesTitle")}</SectionTitle>
+    <>
       <p className={styles.modalLead}>{t("match.doublesLead")}</p>
       <ul className={styles.candidateList}>
         {rows.map((d) => (
@@ -375,33 +422,46 @@ export function PossibleDoublesCard() {
             <div>
               <strong>{d.typed_entry.kind_label} {fmtMoney2(d.typed_entry.amount)}</strong>
               <div className={styles.candidateMeta}>
-                {tNodes("match.typedOn", {
-                  typed: <AppLink to={`/daily/edit?date=${d.typed_entry.report_date}`}>{formatDate(d.typed_entry.report_date)}</AppLink>,
-                  bank: <AppLink to={`/daily/edit?date=${d.bank_entry.report_date}`}>{formatDate(d.bank_entry.report_date)}</AppLink>,
+                {d.bank_entry ? tNodes("match.typedOn", {
+                  typed: <DayLink day={d.typed_entry.report_date} />,
+                  bank: <DayLink day={d.bank_entry.report_date} />,
+                }) : tNodes("match.typedOnLine", {
+                  typed: <DayLink day={d.typed_entry.report_date} />,
+                  bank: formatDate(d.transaction.bank_date),
+                  line: labels.get(d.transaction.category_slug) ?? d.transaction.category_slug,
                 })}
                 {d.transaction.description && ` · ${d.transaction.description}`}
               </div>
+              {canFix && d.bank_entry && !canDelete && (
+                <div className={styles.candidateMeta}>{t("match.needsDelete")}</div>
+              )}
             </div>
             {canFix && (
               <div className={styles.headerActions}>
-                {canDelete && (
+                {d.bank_entry ? canDelete && (
                   <Button size="sm" onClick={() => {
                     setErr(null);
-                    setKeep({ txn: d.transaction.id, line: d.typed_entry.id, day: d.bank_entry.report_date });
+                    setKeep({ txn: d.transaction.id, line: d.typed_entry.id, day: d.bank_entry?.report_date ?? "" });
                   }}>
                     {t("match.keepTyped")}
                   </Button>
+                ) : (
+                  <Button size="sm" disabled={answering.includes(keyOf(d))}
+                    onClick={() => {
+                      void answer(keyOf(d),
+                        () => keepTypedEntry(d.transaction.id, d.typed_entry.id),
+                        t("match.countedOnce"));
+                    }}>
+                    {t("match.yes")}
+                  </Button>
                 )}
-                <Button size="sm" tone="secondary" onClick={async () => {
-                  try {
-                    await rejectMatch(d.transaction.id, [d.typed_entry.id]);
-                    toast({ message: t("match.keptBoth"), tone: "success" });
-                    refresh();
-                  } catch (e) {
-                    toastApiError(e, t("match.failed"));
-                  }
-                }}>
-                  {t("match.notSame")}
+                <Button size="sm" tone="secondary" disabled={answering.includes(keyOf(d))}
+                  onClick={() => {
+                    void answer(keyOf(d),
+                      () => rejectMatch(d.transaction.id, [d.typed_entry.id]),
+                      t("match.keptBoth"));
+                  }}>
+                  {t(d.bank_entry ? "match.notSame" : "match.no")}
                 </Button>
               </div>
             )}
@@ -429,6 +489,49 @@ export function PossibleDoublesCard() {
         }}
         onCancel={() => setKeep(null)}
       />
-    </Card>
+    </>
+  );
+}
+
+/** The list in a popup. Says so when the last one is answered,
+ *  instead of leaving an empty box. */
+export function PossibleDoublesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const doubles = usePossibleDoubles(open);
+  useT();
+  return (
+    <Modal open={open} size="lg" onClose={onClose} title={t("match.doublesTitle")}
+      actions={<Button tone="secondary" onClick={onClose}>{t("match.close")}</Button>}>
+      {doubles.data && doubles.data.rows.length === 0
+        ? <Empty>{t("match.doublesNone")}</Empty>
+        : <PossibleDoublesList />}
+    </Modal>
+  );
+}
+
+/** One line where the total may be wrong (Reconcile's Needs you, the
+ *  Monthly P&L), for someone who can answer it. `month` ("2026-11")
+ *  keeps to money that month's P&L may count twice. */
+export function PossibleDoublesNotice({ month }: { month?: string }) {
+  const allowed = hasPermission("bank_sync", "read") && hasPermission("bank_sync", "update");
+  const doubles = usePossibleDoubles(allowed);
+  const [open, setOpen] = useState(false);
+  useT();
+  const count = (doubles.data?.rows ?? []).filter((d) => !month || (
+    d.bank_entry == null && [d.transaction.bank_date, d.typed_entry.report_date]
+      .some((day) => day.startsWith(month))
+  )).length;
+  if (!allowed || (count === 0 && !open)) return null;
+  return (
+    <>
+      {count > 0 && (
+        <Alert tone="warning">
+          {tn("reconcile.doublesNote", count, fmtNumber)}{" "}
+          <Button size="sm" tone="secondary" onClick={() => setOpen(true)}>
+            {t("reconcile.doublesCheck")}
+          </Button>
+        </Alert>
+      )}
+      <PossibleDoublesDialog open={open} onClose={() => setOpen(false)} />
+    </>
   );
 }

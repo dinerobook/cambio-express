@@ -4,7 +4,7 @@ categories".
 
 Only with the Transactions tab on (`pl_transactions`): off, the
 store has none (none offered, none counted). A bank row goes on one
-with the slug ``plc_<id>``; the month counts Σ |amount| of those rows
+with the slug ``plc_<id>``; the month counts their signed sum
 by their booking day, in the category's half of the P&L.
 """
 from __future__ import annotations
@@ -167,8 +167,8 @@ def custom_lines_for_month(
     db: Session, store_id: int, year: int, month: int,
 ) -> list[CustomLine]:
     """The month's figure for every store category with rows on it
-    (by booking day; dismissed and void rows count nowhere). Empty
-    with the switch off."""
+    (by booking day; dismissed and void rows count nowhere), signed by
+    its half: a refund lowers it. Empty with the switch off."""
     from api.Modules.BankSync.Models import BankTransaction
     from api.Modules.BankSync.Services.charges import month_clauses
 
@@ -178,10 +178,11 @@ def custom_lines_for_month(
         str(slug): int(cents or 0)
         for slug, cents in db.query(
             BankTransaction.category_slug,
-            func.coalesce(func.sum(func.abs(BankTransaction.amount_cents)), 0),
+            func.coalesce(func.sum(BankTransaction.amount_cents), 0),
         ).filter(
             BankTransaction.store_id == store_id,
             BankTransaction.category_slug.like(f"{PREFIX}%"),
+            BankTransaction.amount_cents != 0,
             *month_clauses(year, month, by_booking_day=True),
         ).group_by(BankTransaction.category_slug)
     }
@@ -190,11 +191,11 @@ def custom_lines_for_month(
     return [
         CustomLine(
             id=int(c.id), slug=c.slug, name=str(c.name), section=str(c.section),
-            amount=round(sums[c.slug] / 100.0, 2),
+            amount=(sums[c.slug] if c.section == "income" else -sums[c.slug]) / 100.0,
             parent=str(c.parent or ""), parent_name=names.get(c.slug, ""),
         )
         for c in cats
-        if sums.get(c.slug)
+        if c.slug in sums
     ]
 
 

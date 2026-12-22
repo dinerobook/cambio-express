@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   useReconcileExpected,
+  useRefreshBank,
   type BankTransactionRow,
   type ExpectedRow,
 } from "../api/bankSync";
@@ -121,6 +122,7 @@ export function NextStep({
 function AchAnswers({ row, smallCents }: { row: BankTransactionRow; smallCents: number }) {
   useT();
   const qc = useQueryClient();
+  const refreshBank = useRefreshBank();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -130,8 +132,10 @@ function AchAnswers({ row, smallCents }: { row: BankTransactionRow; smallCents: 
   if (!pull || pull.schedule_id == null || !off) return null;
   const scheduleId = pull.schedule_id;
   const amount = fmtMoney2(achOffAmount(row));
-  const refresh = () => Promise.all(["batches", "bank", "monthly"].map((k) =>
-    qc.invalidateQueries({ queryKey: [k] })));
+  const refresh = () => {
+    refreshBank();
+    return qc.invalidateQueries({ queryKey: ["batches"] });
+  };
 
   async function run(fn: () => Promise<unknown>, done: string) {
     setBusy(true); setErr(null);

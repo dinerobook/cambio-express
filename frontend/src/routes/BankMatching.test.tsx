@@ -161,7 +161,7 @@ describe("Bank page, matching switched off", () => {
     expect(screen.queryByRole("columnheader", { name: "Daily book" })).not.toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Select" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Match now" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Possibly in the daily book twice")).not.toBeInTheDocument();
+    expect(screen.queryByText("Possibly counted twice")).not.toBeInTheDocument();
   });
 });
 
@@ -356,11 +356,11 @@ describe("Money in the daily book twice", () => {
   });
 
   /** The header menu opens the list in a popup. */
-  const card = () => screen.getByRole("dialog", { name: "Possibly in the daily book twice" });
+  const card = () => screen.getByRole("dialog", { name: "Possibly counted twice" });
 
   it("removes the bank's copy only after the confirm", async () => {
     renderPage();
-    await fromMenu("Possibly in the daily book twice (1)");
+    await fromMenu("Possibly counted twice (1)");
     await userEvent.click(within(card()).getByRole("button", { name: "Keep typed entry" }));
     const ask = screen.getByRole("dialog", { name: "Remove the bank's copy?" });
     expect(keepTypedEntry).not.toHaveBeenCalled();
@@ -370,16 +370,23 @@ describe("Money in the daily book twice", () => {
 
   it("keeps both on Not the same", async () => {
     renderPage();
-    await fromMenu("Possibly in the daily book twice (1)");
+    await fromMenu("Possibly counted twice (1)");
     await userEvent.click(within(card()).getByRole("button", { name: "Not the same" }));
     expect(rejectMatch).toHaveBeenCalledWith(21, [80]);
     expect(keepTypedEntry).not.toHaveBeenCalled();
   });
 
+  it("says so in one line over Needs you, and opens the list", async () => {
+    renderPage();
+    expect(screen.getByText(/1 bank transaction may be counted twice\./)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Check now" }));
+    expect(card()).toBeInTheDocument();
+  });
+
   it("needs daily_book.delete to remove a copy", async () => {
     withPermissions(["daily_book.delete"]);
     renderPage();
-    await fromMenu("Possibly in the daily book twice (1)");
+    await fromMenu("Possibly counted twice (1)");
     expect(screen.queryByRole("button", { name: "Keep typed entry" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Not the same" })).toBeInTheDocument();
   });

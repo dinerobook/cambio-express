@@ -581,8 +581,11 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   - **Search and the account stay on top**; every other filter sits
     in a kit `<Disclosure>` "More filters", open by itself when one is
     on. **Sync leads the header**; the rarer tools (check again,
-    possibly in the daily book twice, dismiss before a date, bank
-    rules, accounts) sit behind its "⋯" (`<RowActions>`).
+    possibly counted twice, dismiss before a date, bank rules,
+    accounts) sit behind its "⋯" (`<RowActions>`). Money that may be
+    counted twice also says so in one line over Needs you and on
+    the Monthly P&L of that month (`PossibleDoublesNotice`, "Check
+    now"): a total that may be wrong is never only in a menu.
   - **An ACH pull off the daily book** is answered on the row: up to
     the store's small difference (Settings → Money services, $5.00
     unless set; $0 = always ask) "Accept, $X to ACH differences"; the

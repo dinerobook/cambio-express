@@ -8,7 +8,7 @@ instead — a `pl_*` column ("Accounting") or a store category
 itself is untouched (same money, same day, same drawer), which is why
 it may change on a locked day.
 
-The month then reads (`apply_moves`, on read AND on save):
+The month then reads (`apply_moves`, worked out live):
 
 * the kind's line, less the moved entries;
 * a `pl_*` column: the bank's sum for it plus the moved entries when
@@ -62,6 +62,20 @@ def target_options(db: Session, store_id: int) -> list[tuple[str, str]]:
 
 def is_valid_target(db: Session, store_id: int, slug: str) -> bool:
     return any(slug == s for s, _ in target_options(db, store_id))
+
+
+def keep_line(db: Session, store_id: int, slug: str | None, entries: list[Any]) -> None:
+    """The bank row for these typed entries was on (or headed for) the
+    P&L line `slug`; now the entries carry the money, so they keep it
+    on that line. An entry a person already put somewhere, one that
+    can't move (payroll) and a line that takes no entries stay put."""
+    movable = movable_kinds()
+    if not slug or not is_valid_target(db, store_id, slug):
+        return
+    for e in entries:
+        if str(e.kind) in movable and not e.pl_category:
+            e.pl_category = slug
+    db.flush()
 
 
 def _target_line(slug: str, custom: dict[str, Any]) -> str | None:

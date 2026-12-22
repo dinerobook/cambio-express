@@ -196,7 +196,7 @@ def _bank_rows(
     from api.Modules.BankSync.Services.categories import (
         BANK_CHARGES_PL_FIELD, BANK_PL_CATEGORIES, is_bank_charge_family,
     )
-    from api.Modules.BankSync.Services.charges import booking_day_expr
+    from api.Modules.BankSync.Services.charges import booking_day_expr, pl_cents
     from api.Modules.DailyBook.Models import DailyLineItem
     from api.Modules.Monthly.Services import custom_categories
     from api.Modules.Monthly.Services.entry_categories import movable_kinds
@@ -308,12 +308,14 @@ def _bank_rows(
         source = "rule" if t.matched_rule_id else "person"
         if slug in BANK_PL_CATEGORIES:
             row.line, row.status, row.counted = BANK_PL_CATEGORIES[slug], source, True
+            row.amount = pl_cents(BANK_PL_CATEGORIES[slug], cents) / 100.0
         elif is_bank_charge_family(slug):
             row.line, row.status, row.counted = BANK_CHARGES_PL_FIELD, source, True
-            row.amount = -cents / 100.0
+            row.amount = pl_cents(BANK_CHARGES_PL_FIELD, cents) / 100.0
         elif slug in custom:
             row.line, row.status, row.counted = slug, source, True
             row.section = custom[slug]
+            row.amount = (cents if row.section == "income" else -cents) / 100.0
         elif not slug or slug in review_slugs:
             row.status = "to_review"
             review.append(t)
@@ -524,70 +526,31 @@ def view_counts(rows: list[LedgerRow]) -> dict[str, int]:
 # ── the double-count guard ───────────────────────────────────
 
 def daily_twins(db: Session, txn: Any, slug: str) -> list[Any]:
-    """Daily book entries that may be the same money as `txn`, when a
-    person is about to put it on a P&L line (`slug`, a `pl_*` category
-    or a bank charge).
+    """Daily book entries that may be the same money as `txn`, when it
+    is about to go on a P&L line (`slug`: a `pl_*` category, a bank
+    charge or a store's own category).
 
     Tagging the bank row for a rent check to "Rent" while the cashier
     already typed that check as a check expense counts the rent twice.
     So: an entry that can reach the bank on a P&L line (a check
     expense, purchase or payroll — `reconcile.MATCH_RULES`), the same
     amount, inside that kind's match window (a check clears up to 90
-    days after it is written), not already tied to a bank row — the
-    entries "Same money" can link. Empty unless the store has
-    `pl_transactions` on. The categorize endpoint answers 409
-    `maybe_in_daily_book` with these until the person says it is
-    different money (`force`) or links it (the match endpoint)."""
-    from datetime import timedelta
-
-    from sqlalchemy import and_, exists
-
-    from api.Modules.BankSync.Models import BankDailyMatch, BankTransaction
+    days after it is written), not already tied to a bank row and not
+    one a person said is different money (`reconcile.TwinGuard`): the
+    entries "Same money" can link, the nearest day first. The
+    categorize endpoint answers 409 `maybe_in_daily_book` with them
+    until the person says it is different money (`force`, remembered)
+    or links it (the match endpoint); a bank rule leaves the row for a
+    person (BankSync INVARIANTS "A rule asks first")."""
     from api.Modules.BankSync.Services import reconcile
-    from api.Modules.BankSync.Services.categories import (
-        BANK_PL_CATEGORIES, is_bank_charge_family,
-    )
-    from api.Modules.BankSync.Services.categorize import bank_date_for
+    from api.Modules.BankSync.Services.categories import counts_on_pl
     from api.Modules.DailyBook.Models import DailyLineItem
 
-    from api.Modules.Monthly.Services.custom_categories import category_id
-
-    if not (
-        slug in BANK_PL_CATEGORIES or is_bank_charge_family(slug)
-        or category_id(slug) is not None
-    ):
+    if not counts_on_pl(slug) or not pl_transactions_enabled(db, int(txn.store_id)):
         return []
-    store_id = int(txn.store_id)
-    if not pl_transactions_enabled(db, store_id):
-        return []
-    cents = int(txn.amount_cents or 0)
-    if cents == 0:
-        return []
-    pl_kinds = set(_kind_lines())
-    rules = [
-        r for r in reconcile.MATCH_RULES.values()
-        if r.line_kind in pl_kinds and r.credit == (cents > 0)
-    ]
-    if not rules:
-        return []
-    day = bank_date_for(txn)
-    windows = [
-        and_(
-            DailyLineItem.kind == r.line_kind,
-            DailyLineItem.report_date >= day - timedelta(days=r.after),
-            DailyLineItem.report_date <= day + timedelta(days=r.before),
-        )
-        for r in rules
-    ]
-    return list(
-        db.query(DailyLineItem).filter(
-            DailyLineItem.store_id == store_id,
-            DailyLineItem.amount_cents == abs(cents),
-            or_(*windows),
-            ~exists().where(BankTransaction.daily_line_item_id == DailyLineItem.id),
-            ~exists().where(
-                BankDailyMatch.daily_line_item_id == DailyLineItem.id,
-                BankDailyMatch.state == reconcile.MATCHED,
-            ),
-        ).order_by(DailyLineItem.report_date.desc(), DailyLineItem.id).limit(5)
-    )
+    ids = reconcile.TwinGuard(db, int(txn.store_id), [txn]).fits(txn, slug)
+    by_id = {
+        int(i.id): i for i in
+        db.query(DailyLineItem).filter(DailyLineItem.id.in_(ids))
+    } if ids else {}
+    return [by_id[i] for i in ids if i in by_id]

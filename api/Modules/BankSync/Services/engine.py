@@ -26,7 +26,8 @@ sync, "Match now" and "Check now" all call ``run`` and it goes:
    alone.
 3. **Bank rules** on rows still untagged: store rules, then built-in
    ones. Only rows this sync brought in may book a daily line (the
-   rule's own "auto post"), exactly as before.
+   rule's own "auto post"), exactly as before. A row whose money a
+   typed check may already be is left for a person (`TwinGuard`).
 4. **ACH again** when a rule put an "MT ACH" tag on a row, so the
    pull it belongs to is linked in the same run.
 5. **Daily book match** (``bank_matching`` on): a tagged row whose
@@ -41,7 +42,7 @@ for a row that still needs a person, the reason, read live.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Sequence
+from typing import Any, Callable, Iterable, Sequence
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -80,29 +81,16 @@ class RunResult:
     transfers: int = 0
 
 
-def _untagged(db: Session, store_id: int) -> list[Any]:
-    from api.Modules.BankSync.Models import BankTransaction
-    return (
-        db.query(BankTransaction)
-          .filter(
-              BankTransaction.store_id == store_id,
-              BankTransaction.dismissed_at.is_(None),
-              or_(BankTransaction.category_slug.is_(None),
-                  BankTransaction.category_slug == ""),
-          )
-          .order_by(BankTransaction.posted_at, BankTransaction.id)
-          .all()
-    )
-
-
 class _Rules:
     """The store's rule chain, for asking "would a rule tag this row?"
     without tagging it."""
 
     def __init__(self, db: Session, store_id: int) -> None:
         from api.Modules.BankSync.Models import StripeBankAccount
+        from api.Modules.BankSync.Services.matcher import enabled_rules
         from api.Modules.Tenancy.Models import Store
         self.db = db
+        self.chain = enabled_rules(db, store_id)
         self.store_id = store_id
         self.store = db.get(Store, store_id)
         self.accounts = {
@@ -113,12 +101,12 @@ class _Rules:
     def account(self, row: Any) -> Any:
         return self.accounts.get(int(row.stripe_bank_account_id))
 
+    def target(self, row: Any) -> str:
+        from api.Modules.BankSync.Services.applier import rule_target
+        return rule_target(self.db, row, self.account(row), self.chain)[1]
+
     def would_tag(self, row: Any) -> bool:
-        from api.Modules.BankSync.Services.builtin_rules import match_builtin_bank_rule
-        from api.Modules.BankSync.Services.matcher import find_matching_rule
-        if find_matching_rule(self.db, self.store_id, row) is not None:
-            return True
-        return bool(match_builtin_bank_rule(row, self.account(row), self.store))
+        return bool(self.target(row))
 
 
 def _ach_on(db: Session, store_id: int) -> bool:
@@ -157,9 +145,12 @@ def run(
         out.ach_reconciled += res.reconciled
         out.ach_review += res.review
     ach_tagged = False
-    for row in _untagged(db, store_id):
+    rows = reconcile.untagged_rows(db, store_id)
+    guard = reconcile.plan_twins(db, store_id, rows, rules.target)
+    for row in rows:
         if apply_rules_to_uncategorized_row(
             db, row, rules.account(row), allow_auto_post=int(row.id) in fresh,
+            guard=guard, rules=rules.chain,
         ):
             out.tagged += 1
             ach_tagged = ach_tagged or str(row.category_slug or "").startswith("mt_ach_")
@@ -170,8 +161,82 @@ def run(
         out.ach_review += res.review
     if reconcile.matching_enabled(db, store_id):
         out.matched = reconcile.reconcile_store(db, store_id)
+    if reconcile.any_linked(db, store_id, guard.entry_of.values()):
+        # A check that found its own row (in either step above) holds
+        # no other row back.
+        out.tagged += len(release_rows(db, store_id, guard.entry_of, fresh_ids=fresh))
     db.flush()
     return out
+
+
+def rule_slug(db: Session, txn: Any) -> str:
+    """The category the store's rules would give this row ("" = none)."""
+    return _Rules(db, int(txn.store_id)).target(txn)
+
+
+def rule_targets(
+    db: Session, store_id: int, *, first: Any = None,
+) -> Callable[[Any], str]:
+    """What the store's rules would tag a row, for
+    `reconcile.plan_twins`. `first` is a rule being applied by hand: it
+    speaks before the others."""
+    from api.Modules.BankSync.Services.matcher import rule_matches
+
+    rules = _Rules(db, store_id)
+
+    def target(row: Any) -> str:
+        if first is not None and rule_matches(first, row):
+            return str(first.target_kind)
+        return rules.target(row)
+
+    return target
+
+
+def rows_held(db: Session, store_id: int, amount_cents: int) -> set[int]:
+    """The untagged bank rows of this (signed) amount that wait on a
+    typed check. Ask before the check changes, then `release_rows`."""
+    from api.Modules.BankSync.Models import BankTransaction
+    from api.Modules.BankSync.Services import reconcile
+
+    rows = reconcile.untagged_rows(
+        db, store_id, BankTransaction.amount_cents == amount_cents)
+    guard = reconcile.plan_twins(db, store_id, rows, rule_targets(db, store_id))
+    return {int(t.id) for t in rows} & set(guard.entry_of)
+
+
+def release_rows(
+    db: Session, store_id: int, held: Iterable[int], *,
+    fresh_ids: Iterable[int] = (),
+) -> list[Any]:
+    """What these rows waited on is gone (a person said "No,
+    different", or the typed check was linked, deleted or got another
+    amount): the rules tag those that wait on nothing now, so the P&L
+    is right at once and not at the next sync. No other row is looked
+    at. Returns the rows tagged, for the audit log. Caller commits."""
+    from api.Modules.BankSync.Models import BankTransaction
+    from api.Modules.BankSync.Services import reconcile
+    from api.Modules.BankSync.Services.applier import apply_rules_to_uncategorized_row
+
+    ids = {int(i) for i in held}
+    if not ids or not enabled(db, store_id):
+        return []
+    amounts = {
+        int(cents) for (cents,) in
+        db.query(BankTransaction.amount_cents)
+          .filter(BankTransaction.store_id == store_id,
+                  BankTransaction.id.in_(sorted(ids)))
+    }
+    fresh = {int(i) for i in fresh_ids}
+    rules = _Rules(db, store_id)
+    rows = reconcile.untagged_rows(
+        db, store_id, BankTransaction.amount_cents.in_(sorted(amounts)))
+    guard = reconcile.plan_twins(db, store_id, rows, rules.target)
+    return [
+        row for row in rows
+        if int(row.id) in ids and apply_rules_to_uncategorized_row(
+            db, row, rules.account(row), allow_auto_post=int(row.id) in fresh,
+            guard=guard, rules=rules.chain)
+    ]
 
 
 # ── Reading: each row's one answer ─────────────────────────
@@ -210,15 +275,6 @@ def _pulls_for(db: Session, store_id: int, ids: Sequence[int]) -> dict[int, Any]
     }
 
 
-def _is_pl(db: Session, store_id: int, slug: str) -> bool:
-    from api.Modules.BankSync.Services.categories import (
-        BANK_PL_CATEGORIES, is_bank_charge_family,
-    )
-    from api.Modules.Monthly.Services.custom_categories import category_id
-    return (slug in BANK_PL_CATEGORIES or is_bank_charge_family(slug)
-            or category_id(slug) is not None)
-
-
 def answers(
     db: Session, store_id: int, txns: Sequence[Any],
     states: dict[int, Any] | None,
@@ -238,6 +294,7 @@ def answers(
         for s in db.query(ACHSchedule).filter(ACHSchedule.store_id == store_id)
     } if pulls else {}
     from api.Modules.BankSync.Services import transfers
+    from api.Modules.BankSync.Services.categories import counts_on_pl
     from api.Modules.Tenancy.Models import Store
 
     review = set(reconcile._review_slugs())
@@ -273,7 +330,7 @@ def answers(
             out[tid] = Answer(ACH)
         elif slug == transfers.TRANSFER_SLUG and int(t.transfer_pair_id or 0) > 0:
             out[tid] = Answer(TRANSFER, other_account=others.get(tid, ""))
-        elif slug and _is_pl(db, store_id, slug):
+        elif counts_on_pl(slug):
             out[tid] = Answer(PL_LINE)
         elif slug and slug not in review:
             out[tid] = Answer(TAG)

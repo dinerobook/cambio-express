@@ -103,21 +103,26 @@ def rule_matches(rule: Any, txn: Any) -> bool:
     return True
 
 
-def find_matching_rule(db: Session, store_id: int, txn: Any) -> Any:
-    """First enabled rule (lowest priority first) that matches
-    `txn` for the given store. None when no rule applies.
-
-    Tie-break on `id` so the order is deterministic when two
-    rules share a priority.
-    """
+def enabled_rules(db: Session, store_id: int) -> list[Any]:
+    """The store's rules that are on, in the order they are asked.
+    Tie-break on `id` so the order is deterministic when two rules
+    share a priority."""
     from api.Modules.BankSync.Models import BankRule
-    rules = (
+    return (
         db.query(BankRule)
           .filter_by(store_id=store_id, enabled=True)
           .order_by(BankRule.priority.asc(), BankRule.id.asc())
           .all()
     )
-    for rule in rules:
+
+
+def find_matching_rule(
+    db: Session, store_id: int, txn: Any, rules: list[Any] | None = None,
+) -> Any:
+    """First enabled rule (lowest priority first) that matches
+    `txn` for the given store. None when no rule applies. A caller
+    with many rows passes `enabled_rules` once."""
+    for rule in enabled_rules(db, store_id) if rules is None else rules:
         if rule_matches(rule, txn):
             return rule
     return None

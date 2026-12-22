@@ -245,7 +245,7 @@ def test_a_typed_line_stands_until_the_daily_book_has_a_figure(
     assert r["non_taxable"] == 50.0
 
 
-def test_saving_writes_the_daily_figure_over_a_stale_typed_one(
+def test_a_stale_value_for_a_daily_fed_line_is_not_stored_as_typed(
     client, test_store_id,
 ):
     from api.Modules.Monthly.Models import MonthlyFinancial
@@ -255,11 +255,13 @@ def test_saving_writes_the_daily_figure_over_a_stale_typed_one(
     resp = _put(client, test_store_id, {"taxable_sales": 1.0, "other_taxes": 9.0})
 
     assert resp.status_code == 200
+    assert resp.get_json()["report"]["taxable_sales"] == 640.0
     with db_session():
         row = db.session.query(MonthlyFinancial).filter_by(
             store_id=test_store_id, year=Y, month=M,
         ).one()
-        assert float(row.taxable_sales) == 640.0
+        # Neither the stale 1.00 nor the daily books' sum (read live).
+        assert float(row.taxable_sales) == 0.0
         assert float(row.cash_expenses) == 12.0
         assert float(row.other_taxes) == 9.0
 

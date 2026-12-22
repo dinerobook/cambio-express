@@ -200,7 +200,8 @@ decides matches; `Services/applier.py` applies them.
   as `matched`), and dismissed rows are never touched.
 - **Apply to existing is explicit.** `POST /rules` with
   `apply_to_existing` and `POST /rules/{id}/apply` return
-  `{tagged, booked, locked_skipped}`; the SPA shows the counts. A
+  `{tagged, booked, matched, locked_skipped, maybe_in_daily_book}`;
+  the SPA shows the counts. A
   rule saved without it affects only future syncs.
 - **The SPA's "Make a rule" prefill** (`lib/bankRuleSuggest.ts`)
   strips digits, dates and reference numbers from the description
@@ -209,6 +210,55 @@ decides matches; `Services/applier.py` applies them.
 - **Match-type names are shared.** The request schema's pattern,
   `DESC_MATCH_TYPES` and the SPA's `MATCH_TYPE_OPTIONS` must agree.
   The SPA once sent `exact` for a backend that only knew `equals`.
+
+
+### A rule asks first (owner, 2026-12-22)
+
+A person who puts a bank row on a P&L line is stopped when the daily
+book already has a typed check of that amount (409
+`maybe_in_daily_book`). A rule used to go straight past it, so a
+$2,000 rent check typed in the daily book counted $4,000. Now a store
+rule and a built-in rule stop at the same place
+(`reconcile.TwinGuard`, `tests/Modules/Monthly/test_typed_beside_bank.py`):
+
+- **Held, not tagged.** The row stays untagged in Needs you, reason
+  `entries_fit`. "Yes, same money" links it, and the check goes on the
+  line the rule had for it (`entry_categories.keep_line`). "No,
+  different" is remembered and the rule tags the row at once
+  (`engine.release_rows`). A person's `force` is remembered too, but
+  only while the row stays on the P&L (`FORCED`, `forget_forced`):
+  re-tagged or cleared, the entry can be found again.
+- **One check holds one row**, and ONE order says which
+  (`plan_twins`), for the rules, a check typed later and "Possibly
+  counted twice" alike: rows on a P&L line or that a rule would tag,
+  then rows nothing recognises. Inside each, every month settles its own
+  checks among its own payments first, then the leftovers go the
+  oldest month first, so the next month never moves one that adds up; the check goes to the payment nearest its day,
+  then to the oldest row left over (`TwinGuard.settle`). So four $500 rows and one typed $500 check hold back one row
+  and the total is right before anybody answers, and money that was in
+  twice before keeps its own check: it never holds back a later
+  month's row. Random-store tests count it by hand.
+- **The check typed later** (`ask_again`, audited as
+  `bank_row_asks_again`): the rule-tagged row this entry makes a
+  double goes back to Needs you. A row a PERSON tagged (or a built-in
+  rule, which leaves no rule id) and a row that was in twice before
+  are never touched, and neither is a row of ANOTHER MONTH (typing on one day never moves
+  another month's P&L) or one whose rule is off or changed since
+  (nothing could put it back). They are listed under "Possibly counted
+  twice". Nothing old is changed by itself.
+- **The typed check deleted, given another amount, or linked to
+  another row** (by a person, or by the match step of `engine.run`):
+  the rows that waited on it, and only those
+  (`engine.rows_held` before, `release_rows` after; audited as
+  `bank_rule_goes_on`), go where their rule says at once, so the
+  payment is not missing until the next sync.
+- A match of a row the bank later voided holds no entry: the row that
+  replaces it meets the check like the first one did.
+- Not caught (they were not before either): two typed checks that one
+  bank payment covers, and a day typed as one total with no entries.
+- `POST /rules/{id}/apply` counts them as `maybe_in_daily_book`.
+- Only a check kind can hold a row: a cash entry never reaches the
+  bank, and money coming in is never a written check.
 
 
 ## Rule templates — removed (2026-12-04)
@@ -285,12 +335,16 @@ for "switch off" below are no longer reached.
   `drop`, `held_checks_deposited` → `held_check_deposit`,
   `from_bank`): the bank's date from 1 day before to 7 days after
   the entry's day. Written checks (`check_expense`,
-  `check_purchase`, `payroll_check`): same day to 90 days after. The bank's day is
+  `check_purchase`, `payroll_check`): same day to 90 days after, and
+  an entry typed up to 7 days AFTER the bank paid it (`late`; owner,
+  2026-12-22), which is only suggested, never linked by itself, unless the check number is the same.
+  The bank's day is
   `bank_date_for` (posted date). Amounts match to the cent.
 - **Sure** = exactly one candidate entry and no other bank row
   that could take it, OR a unique check-number hit (number in the
   bank description equals the number in the entry's note).
-  **Suggested** = several candidates, or 2–4 same-day entries of
+  **Suggested** = several candidates, an untagged row with even one
+  ("A rule asks first"), or 2–4 same-day entries of
   one kind that add up (searched only on days with ≤ 12 entries).
   A person confirms with "Yes, same money" (`method="confirmed"`)
   or "No, different" (`state="rejected"`, never suggested again).
@@ -302,7 +356,8 @@ for "switch off" below are no longer reached.
 - **A link moves no money**, so matching to an entry on a locked
   day is allowed. "Keep typed entry" (`/use-entry`), which REMOVES
   the bank's line, is refused on a locked day (409) and needs
-  `daily_book.delete` as well as `bank_sync.update`.
+  `daily_book.delete` as well as `bank_sync.update`. (A bank row on
+  a P&L line has no line to remove; see "In twice".)
 - **The daily book side.** Adding a matchable entry looks for a
   waiting bank row (`match_new_line`); changing its amount or
   deleting it drops its links (`drop_matches_for_line`) and looks
@@ -336,7 +391,10 @@ for "switch off" below are no longer reached.
   purpose. `/restore` undoes it.
 - **In twice** (`possible_doubles`, `GET /reconcile/doubles`): a
   line the feed added AND a typed entry with the same kind, amount
-  and window. Listed only, never deleted automatically.
+  and window; or a bank row on a P&L line AND a typed check of that
+  amount (`bank_entry` null; "Yes, same money" = `use-entry`, which
+  has nothing to remove, so `bank_sync.update` is enough). Listed
+  only, never deleted automatically; Needs you says how many.
 - **Sync feeds it.** A sync looks back `LOOKBACK_DAYS` (30) or to
   the account's newest row minus a day when older, capped at 90 —
   late-posting banks used to be missed. Stripe's
@@ -468,7 +526,8 @@ summary; the slug and whether a line was booked go in.
   pull's bank row keeps its non-posting `mt_ach_*` tag.
 - **Monthly** — `bank_pl_sums_for_month` is the feed;
   `Monthly/INVARIANTS.md` → "Category 3" owns the conditional-lock
-  rule (bank sum wins when > 0, else the typed value). Adding a
+  rule (the bank's figure wins while it has tagged rows, a refund
+  taking off its line; else the typed value). Adding a
   `pl_*` slug = one `BANK_PL_CATEGORIES` row whose column is in
   `EDITABLE_MONTHLY_FIELDS` + `INCOME_FIELDS` / `EXPENSE_FIELDS`
   AND in `MONTHLY_LINE_DEFAULTS` (the picker renders the store's

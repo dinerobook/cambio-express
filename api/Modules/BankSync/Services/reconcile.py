@@ -32,13 +32,14 @@ number of queries.
 """
 from __future__ import annotations
 
+import heapq
 import itertools
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from typing import Any, Iterable, Sequence
+from typing import Any, Callable, Iterable, Iterator, Sequence
 
-from sqlalchemy import and_, not_, or_
+from sqlalchemy import and_, not_, or_, select
 from sqlalchemy.orm import Session
 
 from api.Modules.BankSync.Models import BankDailyMatch, BankTransaction
@@ -51,6 +52,9 @@ FEATURE_FLAG = "bank_matching"
 
 MATCHED = "matched"
 REJECTED = "rejected"
+# How a rejection came about: "It is different money" while putting the
+# row on a P&L line. It answers for that tag only (`forget_forced`).
+FORCED = "forced"
 
 
 @dataclass(frozen=True)
@@ -67,11 +71,15 @@ class MatchRule:
     before: int
     after: int
     label: str
+    # Days after the bank's date an entry may still be typed: a person
+    # is only ever asked about those, they never link by themselves.
+    late: int = 0
 
 
 # bank tag slug → the daily book entries it can be. Owner-approved
 # windows (2026-10-21): deposits and bank runs within a week, written
-# checks within 90 days (they clear when the payee cashes them).
+# checks within 90 days (they clear when the payee cashes them), and
+# up to 7 days after the bank paid them (2026-12-22: typed late).
 MATCH_RULES: dict[str, MatchRule] = {
     "check_deposit":  MatchRule("check_deposit", True, 1, 7, "Check deposit"),
     "drop":           MatchRule("drop", True, 1, 7, "Cash drop"),
@@ -81,9 +89,9 @@ MATCH_RULES: dict[str, MatchRule] = {
         "held_check_deposit", True, 1, 7, "Held checks deposited",
     ),
     "from_bank":      MatchRule("from_bank", False, 1, 7, "Cash from bank"),
-    "check_expense":  MatchRule("check_expense", False, 0, 90, "Check expense"),
-    "check_purchase": MatchRule("check_purchase", False, 0, 90, "Check purchase"),
-    "payroll_check":  MatchRule("payroll_check", False, 0, 90, "Check payroll"),
+    "check_expense":  MatchRule("check_expense", False, 0, 90, "Check expense", late=7),
+    "check_purchase": MatchRule("check_purchase", False, 0, 90, "Check purchase", late=7),
+    "payroll_check":  MatchRule("payroll_check", False, 0, 90, "Check payroll", late=7),
 }
 
 TAG_FOR_LINE_KIND: dict[str, str] = {
@@ -156,9 +164,12 @@ def _posted_between(lo: date, hi: date) -> tuple[Any, Any]:
     )
 
 
-def _in_window(rule: MatchRule, bank_day: date, line_day: date) -> bool:
+def _in_window(
+    rule: MatchRule, bank_day: date, line_day: date, *, late: bool = False,
+) -> bool:
+    """`late` also takes an entry typed after its usual days."""
     delta = (bank_day - line_day).days
-    return -rule.before <= delta <= rule.after
+    return -rule.before - (rule.late if late else 0) <= delta <= rule.after
 
 
 @dataclass
@@ -169,6 +180,8 @@ class Candidate:
     lines: list[DailyLineItem]
     tag: str
     by_check_number: bool = False
+    # Typed after the bank's day: only ever suggested.
+    late: bool = False
 
     @property
     def line_ids(self) -> list[int]:
@@ -195,13 +208,48 @@ def _bank_added_line_ids(db: Session, store_id: int) -> set[int]:
 
 
 def _matched_pairs(db: Session, store_id: int) -> list[tuple[int, int]]:
+    """A link of a row the bank later voided holds no entry: the row
+    that replaces it is the money."""
     return [
         (int(t), int(l)) for t, l in
         db.query(BankDailyMatch.bank_transaction_id,
                  BankDailyMatch.daily_line_item_id)
+          .join(BankTransaction,
+                BankTransaction.id == BankDailyMatch.bank_transaction_id)
           .filter(BankDailyMatch.store_id == store_id,
-                  BankDailyMatch.state == MATCHED)
+                  BankDailyMatch.state == MATCHED,
+                  or_(BankTransaction.status.is_(None),
+                      BankTransaction.status != "void"))
     ]
+
+
+def _chunks(ids: Sequence[int], size: int = 500) -> Iterator[Sequence[int]]:
+    for n in range(0, len(ids), size):
+        yield ids[n:n + size]
+
+
+def _taken_line_ids(db: Session, store_id: int, ids: Sequence[int]) -> set[int]:
+    """Which of these entries a bank row already accounts for (it
+    added them, or is matched to them)."""
+    out: set[int] = set()
+    for part in _chunks(ids):
+        out |= {
+            int(i) for (i,) in
+            db.query(BankTransaction.daily_line_item_id)
+              .filter(BankTransaction.store_id == store_id,
+                      BankTransaction.daily_line_item_id.in_(part))
+        } | {
+            int(i) for (i,) in
+            db.query(BankDailyMatch.daily_line_item_id)
+              .join(BankTransaction,
+                    BankTransaction.id == BankDailyMatch.bank_transaction_id)
+              .filter(BankDailyMatch.store_id == store_id,
+                      BankDailyMatch.state == MATCHED,
+                      BankDailyMatch.daily_line_item_id.in_(part),
+                      or_(BankTransaction.status.is_(None),
+                          BankTransaction.status != "void"))
+        }
+    return out
 
 
 class CandidateIndex:
@@ -213,7 +261,7 @@ class CandidateIndex:
         self.store_id = store_id
         days = [bank_date_for(t) for t in txns] or [utc_now().date()]
         lo = min(days) - timedelta(days=max(r.after for r in MATCH_RULES.values()))
-        hi = max(days) + timedelta(days=max(r.before for r in MATCH_RULES.values()))
+        hi = max(days) + timedelta(days=max(r.before + r.late for r in MATCH_RULES.values()))
         self.lines: list[DailyLineItem] = (
             db.query(DailyLineItem)
               .filter(
@@ -259,7 +307,7 @@ class CandidateIndex:
                 if str(ln.kind) == rule.line_kind
                 and int(ln.id) not in self.taken
                 and (int(txn.id or 0), int(ln.id)) not in self.rejected
-                and _in_window(rule, bank_day, ln.report_date)
+                and _in_window(rule, bank_day, ln.report_date, late=True)
             ]
             for ln in pool:
                 if int(ln.amount_cents or 0) == amount:
@@ -269,11 +317,15 @@ class CandidateIndex:
                             check_no is not None
                             and check_no in _note_numbers(ln.note)
                         ),
+                        late=not _in_window(rule, bank_day, ln.report_date),
                     ))
             if include_sums and tagged:
                 by_day: dict[date, list[DailyLineItem]] = {}
                 for ln in pool:
-                    if 0 < int(ln.amount_cents or 0) < amount:
+                    if (
+                        0 < int(ln.amount_cents or 0) < amount
+                        and _in_window(rule, bank_day, ln.report_date)
+                    ):
                         by_day.setdefault(ln.report_date, []).append(ln)
                 for day_lines in by_day.values():
                     if len(day_lines) > _MAX_DAY_ENTRIES:
@@ -283,10 +335,268 @@ class CandidateIndex:
                             if sum(int(x.amount_cents or 0) for x in combo) == amount:
                                 out.append(Candidate(list(combo), tag))
         out.sort(key=lambda c: (
-            not c.by_check_number, len(c.lines),
+            not c.by_check_number, c.late, len(c.lines),
             abs((bank_day - c.report_date).days), c.line_ids,
         ))
         return out
+
+
+def any_linked(db: Session, store_id: int, line_ids: Iterable[int]) -> bool:
+    """Whether the bank side of one of these entries is known now."""
+    ids = sorted({int(i) for i in line_ids})
+    return bool(ids) and bool(_taken_line_ids(db, store_id, ids))
+
+
+def _pl_line_kinds() -> set[str]:
+    """The matchable kinds whose entries count on the Monthly P&L (the
+    written checks): the ones a bank row on a P&L line can double."""
+    from api.Modules.Monthly.Services.ledger import _kind_lines
+
+    return set(_kind_lines()) & MATCHABLE_LINE_KINDS
+
+
+class TwinGuard:
+    """Which daily book entries bank rows may be, so the same money is
+    not put on a P&L line a second time (INVARIANTS "A rule asks
+    first").
+
+    One entry stands for one bank row: four $500 rows and one typed
+    $500 check hold back one row, not four, so the total is right
+    before anybody answers. `settle` gives each entry to the row
+    nearest its day, month by month; `claim` then finds a row that got none an
+    entry of its own, moving another row onto its other choice when
+    that leaves room for both. `plan_twins` says who goes first."""
+
+    def __init__(
+        self, db: Session, store_id: int, txns: Sequence[BankTransaction],
+    ) -> None:
+        self.entry_of: dict[int, int] = {}   # bank row → its entry
+        self._row_of: dict[int, int] = {}    # entry → its bank row
+        self._choices: dict[int, list[int]] = {}
+        self.skip: set[int] = set()          # entries not to give out
+        self._pl_kinds = _pl_line_kinds()
+        self._entries: dict[int, list[tuple[int, str, date]]] = {}
+        self._rejected: set[tuple[int, int]] = set()
+        rules = [r for r in MATCH_RULES.values() if r.line_kind in self._pl_kinds]
+        rows = [t for t in txns if self._can_be_an_entry(t)]
+        if not rows or not rules:
+            return
+        days = [bank_date_for(t) for t in rows]
+        amounts = {_abs_cents(t) for t in rows}
+        found = [
+            (int(i), str(kind), day, int(cents)) for i, kind, day, cents in
+            db.query(
+                DailyLineItem.id, DailyLineItem.kind,
+                DailyLineItem.report_date, DailyLineItem.amount_cents,
+            ).filter(
+                DailyLineItem.store_id == store_id,
+                DailyLineItem.kind.in_(self._pl_kinds),
+                DailyLineItem.report_date >= min(days) - timedelta(days=max(r.after for r in rules)),
+                DailyLineItem.report_date <= max(days) + timedelta(days=max(r.before + r.late for r in rules)),
+            ).order_by(DailyLineItem.report_date, DailyLineItem.id)
+            if int(cents or 0) in amounts
+        ]
+        if not found:
+            # Most rows: no typed check has their amount, so the
+            # store's match history is never read.
+            return
+        taken = _taken_line_ids(db, store_id, [f[0] for f in found])
+        for i, kind, day, cents in found:
+            if i not in taken:
+                self._entries.setdefault(cents, []).append((i, kind, day))
+        if self._entries:
+            self._rejected = {
+                (int(t), int(l)) for t, l in
+                db.query(BankDailyMatch.bank_transaction_id,
+                         BankDailyMatch.daily_line_item_id)
+                  .filter(BankDailyMatch.store_id == store_id,
+                          BankDailyMatch.state == REJECTED)
+            }
+
+    @staticmethod
+    def _can_be_an_entry(txn: BankTransaction) -> bool:
+        return (
+            bool(txn.amount_cents) and txn.dismissed_at is None
+            and (txn.status or "") != "void"
+        )
+
+    @property
+    def has_entries(self) -> bool:
+        return bool(self._entries)
+
+    def has_entry_for(self, txn: BankTransaction) -> bool:
+        """Whether a free entry has this row's amount at all."""
+        return _abs_cents(txn) in self._entries
+
+    def fits(self, txn: BankTransaction, slug: str | None) -> list[int]:
+        """The entries this row could be, its own month's first, then
+        the nearest day. `slug` is
+        the tag it has or is about to get: a P&L line (or none yet)
+        can double any P&L entry, a daily book tag only its own kind,
+        any other tag none."""
+        return [i for _, _, i in self._near(txn, slug)]
+
+    def _near(
+        self, txn: BankTransaction, slug: str | None,
+    ) -> list[tuple[bool, int, int]]:
+        """(another month, days apart, entry) for every entry that
+        fits, the best first."""
+        from api.Modules.BankSync.Services.categories import counts_on_pl
+
+        if not self._entries or not self._can_be_an_entry(txn):
+            return []
+        if not slug or counts_on_pl(slug):
+            kinds = self._pl_kinds
+        elif slug in MATCH_RULES:
+            kinds = self._pl_kinds & {MATCH_RULES[slug].line_kind}
+        else:
+            return []
+        day = bank_date_for(txn)
+        credit = _is_credit(txn)
+        found: list[tuple[bool, int, int]] = []
+        for i, kind, entry_day in self._entries.get(_abs_cents(txn), []):
+            rule = MATCH_RULES[TAG_FOR_LINE_KIND[kind]]
+            if (
+                kind in kinds and rule.credit == credit
+                and _in_window(rule, day, entry_day, late=True)
+                and (int(txn.id or 0), i) not in self._rejected
+            ):
+                found.append((
+                    (day.year, day.month) != (entry_day.year, entry_day.month),
+                    abs((day - entry_day).days), i,
+                ))
+        return sorted(found)
+
+    def settle(self, rows: Sequence[tuple[BankTransaction, str]]) -> None:
+        """Give `rows` (each with its slug) their entries. First every
+        month by itself, its own checks among its own payments, as far
+        as they go; only then what is left over, across months, the
+        oldest month's payments first. So the next month's payments
+        never move a month that adds up."""
+        near = {int(t.id): self._near(t, slug) for t, slug in rows}
+        months: dict[tuple[int, int], list[tuple[BankTransaction, str]]] = {}
+        for t, slug in sorted(rows, key=lambda r: bank_date_for(r[0])):
+            day = bank_date_for(t)
+            months.setdefault((day.year, day.month), []).append((t, slug))
+        for own_month in (True, False):
+            for tid, fitting in near.items():
+                self._choices[tid] = [
+                    i for other_month, _, i in fitting
+                    if not (own_month and other_month)
+                ]
+            for month in months.values():
+                self._take_nearest(
+                    {int(t.id): near[int(t.id)] for t, _ in month}, own_month)
+                for t, slug in month:
+                    self.claim(t, slug)
+
+    def _take_nearest(
+        self, near: dict[int, list[tuple[bool, int, int]]], own_month: bool,
+    ) -> None:
+        """Every free entry goes to the row nearest its day, the
+        earlier row when two are as near."""
+        ids = list(near)
+        left = [iter(near[tid]) for tid in ids]
+        heap: list[tuple[int, int, int]] = []
+
+        def next_choice(n: int) -> None:
+            for other_month, days, i in left[n]:
+                if own_month and other_month:
+                    return      # its own month's come first
+                if i not in self._row_of and i not in self.skip:
+                    heapq.heappush(heap, (days, n, i))
+                    return
+
+        for n, tid in enumerate(ids):
+            if tid not in self.entry_of:
+                next_choice(n)
+        while heap:
+            _, n, i = heapq.heappop(heap)
+            if i in self._row_of:
+                next_choice(n)
+                continue
+            self._row_of[i] = ids[n]
+            self.entry_of[ids[n]] = i
+
+    def claim(self, txn: BankTransaction, slug: str | None) -> bool:
+        """Give this row an entry of its own; False when none is left."""
+        tid = int(txn.id)
+        if tid in self.entry_of:
+            return True
+        if tid not in self._choices:
+            self._choices[tid] = self.fits(txn, slug)
+        # Breadth first, never recursive: a store may hold a thousand
+        # checks of one amount.
+        came: dict[int, int] = {}    # entry → the row that reached it
+        rows = [tid]
+        for row in rows:
+            for i in self._choices[row]:
+                if i in came or i in self.skip:
+                    continue
+                came[i] = row
+                other = self._row_of.get(i)
+                if other is not None:
+                    rows.append(other)
+                    continue
+                at: int | None = i
+                while at is not None:
+                    owner = came[at]
+                    before = self.entry_of.get(owner)
+                    self._row_of[at] = owner
+                    self.entry_of[owner] = at
+                    at = before
+                return True
+        return False
+
+
+def plan_twins(
+    db: Session, store_id: int, rows: Sequence[BankTransaction],
+    target: Callable[[BankTransaction], str],
+) -> TwinGuard:
+    """Who holds which typed check, over `rows` (untagged) and the
+    bank rows of the same amounts already on a P&L line. ONE order,
+    whoever asks (the rules, a check typed later, "Possibly counted
+    twice"), so they never disagree:
+
+    1. rows on a P&L line, and rows a rule (`target`) would tag;
+    2. rows nothing recognises: they count nowhere yet, so they never
+       let a rule count the check again.
+
+    Inside each, every month settles its own first, then the nearest
+    day wins, then the oldest row left over (`TwinGuard.settle`). So money that was in twice before keeps its
+    own check, and never holds back (or gives up) the next month's
+    row."""
+    guard = TwinGuard(db, store_id, rows)
+    tagged = (
+        db.query(BankTransaction)
+          .filter(BankTransaction.store_id == store_id, _pl_tagged(),
+                  BankTransaction.dismissed_at.is_(None),
+                  BankTransaction.amount_cents.in_(
+                      sorted({int(t.amount_cents) for t in rows
+                              if guard.has_entry_for(t)})))
+          .all()
+    ) if guard.has_entries else []
+    if tagged:
+        guard = TwinGuard(db, store_id, [*rows, *tagged])
+    return _claim_in_order(guard, [*rows, *tagged], target)
+
+
+def _claim_in_order(
+    guard: TwinGuard, rows: Sequence[BankTransaction],
+    target: Callable[[BankTransaction], str], *, without: int | None = None,
+) -> TwinGuard:
+    """Let the rows claim in `plan_twins`' order. `without` leaves one
+    entry out."""
+    if without is not None:
+        guard.skip = {without}
+    todo = [
+        (t, str(t.category_slug or "") or target(t))
+        for t in sorted(rows, key=lambda t: (bank_date_for(t), int(t.id)))
+        if guard.has_entry_for(t)
+    ]
+    for known in (True, False):
+        guard.settle([(t, slug) for t, slug in todo if bool(slug) == known])
+    return guard
 
 
 def _has_live_booked_line(db: Session, txn: BankTransaction) -> bool:
@@ -323,7 +633,7 @@ def _rivals(
     rule = MATCH_RULES[tag]
     amount = _abs_cents(txn)
     signed = amount if rule.credit else -amount
-    lo = line.report_date - timedelta(days=rule.before + 1)
+    lo = line.report_date - timedelta(days=rule.before + rule.late + 1)
     hi = line.report_date + timedelta(days=rule.after + 1)
     rows = (
         db.query(BankTransaction)
@@ -359,7 +669,7 @@ def _rivals(
             continue
         if _has_live_booked_line(db, r):
             continue
-        if not _in_window(rule, bank_date_for(r), line.report_date):
+        if not _in_window(rule, bank_date_for(r), line.report_date, late=True):
             continue
         n += 1
     return n
@@ -382,8 +692,9 @@ def sure_match(
     by_number = [c for c in cands if c.by_check_number and len(c.lines) == 1]
     if len(by_number) == 1:
         return by_number[0], cands
-    if len(cands) == 1 and len(cands[0].lines) == 1:
-        only = cands[0]
+    usual = [c for c in cands if not c.late]
+    if len(usual) == 1 and len(usual[0].lines) == 1:
+        only = usual[0]
         if _rivals(db, txn, only.lines[0], tag) == 0:
             return only, cands
     return None, cands
@@ -418,7 +729,7 @@ def link(
 
 def reject(
     db: Session, txn: BankTransaction, line_ids: Iterable[int], *,
-    user_id: int | None = None,
+    user_id: int | None = None, method: str = "confirmed",
 ) -> None:
     """"No, different": never pair these again. Caller commits."""
     for lid in set(int(i) for i in line_ids):
@@ -434,7 +745,7 @@ def reject(
             )
             db.add(row)
         row.state = REJECTED
-        row.method = "confirmed"
+        row.method = method
         row.created_by = user_id
         row.created_at = utc_now()
     db.flush()
@@ -459,6 +770,16 @@ def drop_matches_for_txn(db: Session, txn: BankTransaction) -> None:
     for another kind. Rejections stay (still "not that one")."""
     (db.query(BankDailyMatch)
        .filter_by(bank_transaction_id=txn.id, state=MATCHED)
+       .delete(synchronize_session=False))
+    db.flush()
+
+
+def forget_forced(db: Session, txn: BankTransaction) -> None:
+    """The row leaves the P&L line it was put on as "different money":
+    that answer went with the tag, so the entry can be found again. A
+    plain "No, different" stays."""
+    (db.query(BankDailyMatch)
+       .filter_by(bank_transaction_id=txn.id, state=REJECTED, method=FORCED)
        .delete(synchronize_session=False))
     db.flush()
 
@@ -510,7 +831,7 @@ def match_new_line(db: Session, line: DailyLineItem) -> int | None:
     rule = MATCH_RULES[tag]
     amount = int(line.amount_cents or 0)
     signed = amount if rule.credit else -amount
-    lo = line.report_date - timedelta(days=rule.before + 1)
+    lo = line.report_date - timedelta(days=rule.before + rule.late + 1)
     hi = line.report_date + timedelta(days=rule.after + 1)
     waiting = (
         db.query(BankTransaction)
@@ -529,6 +850,83 @@ def match_new_line(db: Session, line: DailyLineItem) -> int | None:
             int(x.id) == int(line.id) for x in matched_lines(db, txn)
         ):
             return int(txn.id)
+    return None
+
+
+def untagged_rows(
+    db: Session, store_id: int, *extra: Any,
+) -> list[BankTransaction]:
+    """Rows nobody and no rule has answered, oldest first."""
+    return (
+        db.query(BankTransaction)
+          .filter(
+              BankTransaction.store_id == store_id,
+              BankTransaction.dismissed_at.is_(None),
+              or_(BankTransaction.category_slug.is_(None),
+                  BankTransaction.category_slug == ""),
+              *extra,
+          )
+          .order_by(BankTransaction.posted_at, BankTransaction.id)
+          .all()
+    )
+
+
+def _pl_tagged() -> Any:
+    """SQL for a bank row the Monthly P&L sums by itself
+    (`categories.counts_on_pl`)."""
+    from api.Modules.BankSync.Services.categories import BANK_PL_CATEGORIES
+    from api.Modules.Monthly.Services.custom_categories import PREFIX
+
+    slug = BankTransaction.category_slug
+    return or_(
+        slug.in_(list(BANK_PL_CATEGORIES)), slug == "bank_charge",
+        slug.like("bank_charge_%"), slug.like(f"{PREFIX}%"),
+    )
+
+
+def ask_again(db: Session, line: DailyLineItem) -> BankTransaction | None:
+    """The check was typed after its bank row came in: a rule already
+    put that row on a P&L line, so the money is in twice. The one row
+    this entry makes a double goes back to Needs you, and is returned
+    (the caller audits it). Left alone, and listed by
+    `possible_doubles`: a row a person tagged, a row whose rule is
+    gone or changed (nothing could put it back), a row that was in
+    twice before this entry, and a row of another month: typing on one
+    day never moves another month."""
+    from api.Modules.BankSync.Services.categorize import (
+        booking_date_for, uncategorize_transaction,
+    )
+    from api.Modules.BankSync.Services.engine import rule_targets
+
+    if str(line.kind) not in _pl_line_kinds():
+        return None
+    store_id = int(line.store_id)
+    rule = MATCH_RULES[TAG_FOR_LINE_KIND[str(line.kind)]]
+    amount = int(line.amount_cents or 0)
+    same = BankTransaction.amount_cents == (amount if rule.credit else -amount)
+    tagged = (
+        db.query(BankTransaction)
+          .filter(BankTransaction.store_id == store_id, same, _pl_tagged(),
+                  BankTransaction.dismissed_at.is_(None))
+          .all()
+    )
+    if not any(t.matched_rule_id is not None for t in tagged):
+        return None
+    target = rule_targets(db, store_id)
+    rows = [*untagged_rows(db, store_id, same), *tagged]
+    before = _claim_in_order(
+        TwinGuard(db, store_id, rows), rows, target, without=int(line.id)).entry_of
+    after = _claim_in_order(TwinGuard(db, store_id, rows), rows, target)
+    for t in tagged:
+        if (
+            t.matched_rule_id is not None
+            and int(t.id) in after.entry_of and int(t.id) not in before
+            and booking_date_for(t, None).replace(day=1) == line.report_date.replace(day=1)
+            and target(t) == t.category_slug
+        ):
+            uncategorize_transaction(db, t)
+            db.flush()
+            return t
     return None
 
 
@@ -765,14 +1163,62 @@ def line_bank_marks(
 @dataclass
 class PossibleDouble:
     txn: BankTransaction
-    bank_line: DailyLineItem
+    # The entry the bank added, or None when the bank row counts on a
+    # P&L line instead (it never touched the daily book).
+    bank_line: DailyLineItem | None
     typed_line: DailyLineItem
 
 
 def possible_doubles(db: Session, store_id: int) -> list[PossibleDouble]:
     """Bank rows that booked an entry while a typed entry of the same
-    kind and amount sits inside the window: probably the same money
-    twice. Listed for a person to fix; nothing is deleted here."""
+    kind and amount sits inside the window, then bank rows on a P&L
+    line while a typed check of that amount does: probably the same
+    money twice. Listed for a person to fix; nothing is deleted here."""
+    return _booked_doubles(db, store_id) + _pl_doubles(db, store_id)
+
+
+def _pl_doubles(db: Session, store_id: int) -> list[PossibleDouble]:
+    """Newest first; each entry once, and none a row in Needs you is
+    already asking about."""
+    from api.Modules.BankSync.Services.engine import rule_targets
+
+    # Only rows with a typed check of their amount: the rest of a
+    # store's history is never loaded.
+    typed = select(-DailyLineItem.amount_cents).where(
+        DailyLineItem.store_id == store_id,
+        DailyLineItem.kind.in_(_pl_line_kinds()),
+    )
+    same = BankTransaction.amount_cents.in_(typed)
+    rows = (
+        db.query(BankTransaction)
+          .filter(BankTransaction.store_id == store_id, _pl_tagged(), same,
+                  BankTransaction.dismissed_at.is_(None))
+          .order_by(BankTransaction.posted_at, BankTransaction.id)
+          .all()
+    )
+    if not rows:
+        return []
+    waiting = untagged_rows(db, store_id, same)
+    both = [*waiting, *rows]
+    guard = _claim_in_order(
+        TwinGuard(db, store_id, both), both, rule_targets(db, store_id))
+    found = [t for t in rows if int(t.id) in guard.entry_of]
+    lines = _lines_by_id(db, [guard.entry_of[int(t.id)] for t in found])
+    return [
+        PossibleDouble(t, None, lines[guard.entry_of[int(t.id)]])
+        for t in reversed(found)
+    ]
+
+
+def _lines_by_id(db: Session, ids: Sequence[int]) -> dict[int, DailyLineItem]:
+    return {
+        int(x.id): x
+        for part in _chunks(ids)
+        for x in db.query(DailyLineItem).filter(DailyLineItem.id.in_(part))
+    }
+
+
+def _booked_doubles(db: Session, store_id: int) -> list[PossibleDouble]:
     booked = (
         db.query(BankTransaction, DailyLineItem)
           .join(DailyLineItem, DailyLineItem.id == BankTransaction.daily_line_item_id)
@@ -801,7 +1247,7 @@ def possible_doubles(db: Session, store_id: int) -> list[PossibleDouble]:
         rule = MATCH_RULES[TAG_FOR_LINE_KIND[str(bline.kind)]]
         bank_day = bank_date_for(txn)
         lo = bank_day - timedelta(days=rule.after)
-        hi = bank_day + timedelta(days=rule.before)
+        hi = bank_day + timedelta(days=rule.before + rule.late)
         typed = (
             db.query(DailyLineItem)
               .filter(
@@ -836,10 +1282,11 @@ __all__ = [
     "ADDED", "BooksState", "Candidate", "CandidateIndex", "DISMISSED",
     "FEATURE_FLAG", "MATCHED", "MATCH_RULES", "MATCHABLE_LINE_KINDS",
     "MatchRule", "NOT_ON_BOOKS", "PossibleDouble", "REJECTED", "SUGGESTED",
-    "TAG_FOR_LINE_KIND", "auto_match", "bank_check_number", "books_clause",
+    "TAG_FOR_LINE_KIND", "TwinGuard", "ask_again", "auto_match", "bank_check_number", "books_clause",
     "books_counts", "books_states",
-    "drop_matches_for_line", "drop_matches_for_txn", "line_bank_marks",
+    "drop_matches_for_line", "drop_matches_for_txn", "forget_forced",
+    "line_bank_marks",
     "line_label", "link", "match_new_line", "matched_lines",
-    "matching_enabled", "possible_doubles", "reconcile_store", "reject",
-    "rules_for", "sure_match", "unmatch",
+    "matching_enabled", "plan_twins", "possible_doubles", "reconcile_store", "reject",
+    "rules_for", "sure_match", "unmatch", "untagged_rows",
 ]

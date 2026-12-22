@@ -28,6 +28,7 @@ const usePLTransactions = vi.fn();
 const categorizeTransaction = vi.fn();
 const acceptPLSuggestions = vi.fn();
 const matchTransaction = vi.fn();
+const useMatchCandidates = vi.fn();
 const setEntryCategory = vi.fn();
 
 vi.mock("../api/monthly", async (importOriginal) => {
@@ -61,6 +62,8 @@ vi.mock("../api/bankSync", async (importOriginal) => {
     }),
     categorizeTransaction: (...a: unknown[]) => categorizeTransaction(...a),
     matchTransaction: (...a: unknown[]) => matchTransaction(...a),
+    useMatchCandidates: () => useMatchCandidates(),
+    usePossibleDoubles: () => ({ data: { rows: [] } }),
   };
 });
 
@@ -362,6 +365,28 @@ describe("Monthly P&L transactions tab", () => {
     const zelle = screen.getByText("ZELLE PAYMENT").closest("tr")!;
     await userEvent.click(within(zelle).getByRole("button", { name: "Make a rule" }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("Make a rule from this transaction");
+  });
+
+  it("Accept on money the daily book may have asks, instead of doing nothing", async () => {
+    usePLTransactions.mockReturnValue(listOf([
+      { ...ROWS[0], suggested_slug: "pl_accounting_charges", suggested_source: "history" },
+    ], undefined, 1));
+    useMatchCandidates.mockReturnValue({
+      data: { candidates: [{
+        line_ids: [55], kind: "check_expense", kind_label: "Check expense",
+        report_date: "2026-11-03", days_from_bank: 2, by_check_number: false,
+        entries: [{ id: 55, amount: 9.99, note: "" }],
+      }] },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    acceptPLSuggestions.mockResolvedValue({ accepted: 0, locked: 0, maybe_in_daily_book: 1 });
+    matchTransaction.mockResolvedValue({ transaction: {} });
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Accept" }));
+    const ask = await screen.findByRole("dialog");
+    expect(ask).toHaveTextContent("Check expense");
+    await userEvent.click(within(ask).getByRole("button", { name: "Yes, same money" }));
+    expect(matchTransaction).toHaveBeenCalledWith(7, [55]);
   });
 
   it("offers a suggestion on a row to review and accepts it", async () => {

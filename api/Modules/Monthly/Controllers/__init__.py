@@ -722,10 +722,10 @@ def update_monthly_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> MonthlyResponse:
-    """Save the editable monthly P&L fields. Server auto-derives
-    daily-summed + return-check-net + bank-charge fields and
-    overwrites client values for those — same locked-fields
-    contract as the legacy /monthly/<year>/<month> POST.
+    """Save the typed monthly P&L fields. A value sent for a line the
+    bank or the daily books speak for this month is left out, so
+    what was typed on it stays; the daily books' own lines and the
+    returned-check line are stored from their source.
 
     JWT-required. Principal's store_id MUST match the URL scope
     (cross-store / superadmin → 403). Admin role required (the

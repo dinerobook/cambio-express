@@ -173,8 +173,8 @@ The read side lists them (with every Category 2 / 2c line, once the
 month has a day entered) in `MonthlyRow.daily_fed`; the SPA renders
 them read-only "From daily book" and leaves them out of the PUT. A
 stale client that sends one anyway is not refused (the column is in
-the schema so it can be typed in other months) — the server writes
-the daily figure over it on save. **The bank feed wins over the
+the schema so it can be typed in other months) — the server leaves
+it out ("Typed beside the bank" below). **The bank feed wins over the
 daily feed** for a bank-taggable line (`rebates_commissions`): a
 column in `bank_locked` is never in `daily_fed`.
 
@@ -244,27 +244,36 @@ bank category slug to column is `BANK_PL_CATEGORIES` in
 difference a person put on a `pl_*` line (Batches CLAUDE.md "On the
 P&L"; `ach_auto.pl_differences`, the bank row's month). It returns
 ONLY the columns that have tagged rows (or such a difference) this
-month, and the rule (from `update_monthly`, step 4) is:
+month. For every one of those columns independently:
 
-```python
-fed = bank_fed_fields(db, store_id, year, month)   # column → sum, absent when 0
-for field, value in fed.items():
-    setattr(row, field, value)                       # bank wins
-if "bank_charges_total" not in fed and fields.get("bank_charges_total") is not None:
-    setattr(row, "bank_charges_total", ...)          # legacy manual entry
-```
-
-So, for every one of those columns independently:
-
-- **The bank has tagged rows for it this month** → the server's
-  sum wins; the value the operator typed for that column is
-  ignored. The read side reports the column in
+- **The bank has tagged rows for it this month** → the bank's
+  figure wins; the value the operator typed for that column waits
+  under it. The read side reports the column in
   `MonthlyRow.bank_locked` and returns the LIVE sum (a row tagged
   after the last save shows without a re-save, and the totals
   include it — "trust the ledger, never the stored value").
 - **The bank is silent on it** → the operator's typed value wins,
   exactly as before. Stores on the Basic plan (no bank sync) keep
   typing every line.
+
+**A refund takes back what it refunds** (owner, 2026-12-22). A line's
+bank figure is its rows' signed sum read by its half
+(`charges.pl_cents`; `plc_` categories by their section): $200 out and
+$50 back on an expense is $150, not $250. It may come to 0 or below;
+the bank still speaks for the line then.
+
+### Typed beside the bank (owner, 2026-12-22)
+
+**A column a person can type holds only what a person typed.** The
+page reads the bank and the daily books live, so `update_monthly`
+never writes their figures into an `EDITABLE_MONTHLY_FIELDS` column or
+`bank_charges_total`, and leaves out a value sent for a line they
+speak for this month (it is their own figure coming back). Before
+this, any save wrote the bank's sum over a typed number, and moving
+that bank row to another line afterwards counted it on both. A month
+saved before 2026-12-22 may still hold such a copy: it cannot be told
+from a typed number, so nothing cleans it up by itself.
+`tests/Modules/Monthly/test_typed_beside_bank.py`.
 
 Don't unconditionally lock any of these or you'll wipe Basic-plan
 stores' manual entries on every save. Don't return zeros from
@@ -340,8 +349,9 @@ P&L's Transactions tab lists what the statement is made of:
   same amount, inside that kind's match window and not tied to any
   bank row, exists → 409 `maybe_in_daily_book` with up to five
   candidates (`ledger.daily_twins`). The person links it (the match
-  endpoint) or sends `force: true` for different money. Off without
-  the switch.
+  endpoint) or sends `force: true` for different money, which is
+  remembered. A bank rule stops there too (BankSync INVARIANTS "A
+  rule asks first"). Off without the switch.
 - Needs `monthly.read` AND `bank_sync.read`; switch off → 403
   `pl_transactions_off`. Not on the accountant route list.
 
@@ -371,8 +381,9 @@ Needs `bank_sync.update` and the switch.
 With the switch on, a store can add as many P&L categories of its
 own as it likes (owner, 2026-11-27) — `Services/custom_categories.py`,
 `/monthly/categories/custom`. They are not columns: each is a bank
-category with the slug `plc_<id>`, and a month's figure is Σ |amount|
-of the bank rows tagged into it, by booking day.
+category with the slug `plc_<id>`, and a month's figure is the signed
+sum of the bank rows tagged into it (a refund lowers it), by booking
+day.
 
 - **Its half is fixed at creation.** `section` is income or expense
   and is never changed (moving it would rewrite closed months).
@@ -443,10 +454,11 @@ store category (`DailyLineItem.pl_category`, `PUT
 same money, same day, same drawer — so it may be done on a locked
 day.
 
-- **One move, on read and on save.** `entry_moves` +
+- **One move, worked out live.** `entry_moves` +
   `apply_moves` take the entry off its kind's line (`daily.derived`)
-  and put it on the target, inside `summarize_monthly` AND
-  `update_monthly`, so what is stored is what the page shows.
+  and put it on the target, inside `summarize_monthly`.
+  `update_monthly` asks the same question, only to know which lines
+  something else speaks for ("Typed beside the bank").
 - **On a `pl_*` column** it adds to the bank's sum when the bank
   feeds that column (`bank_locked`), else the moved entries speak for
   the line alone (`daily_fed`; a typed value stops counting, the way
@@ -616,7 +628,7 @@ The monthly P&L reads from:
 - **BankSync** (`api/Modules/BankSync/`): `bank_charges_total` =
   `Σ BankTransaction WHERE category_slug LIKE 'bank_charge%'` for
   the month (legacy `bank_charge` slug + every per-account slug);
-  every other bank-fed column = `Σ |amount|` of rows tagged with
+  every other bank-fed column = the signed sum of rows tagged with
   its `pl_*` slug (`BANK_PL_CATEGORIES`). Adding a bank-fed line
   is one row in that map — the column must already be in
   `EDITABLE_MONTHLY_FIELDS` and `INCOME_FIELDS` / `EXPENSE_FIELDS`.

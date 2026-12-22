@@ -77,7 +77,7 @@ def bank_charges_by_account(
     totals = {"count": 0, "amount": 0.0}
     for aid, count, cents in rows_q:
         c = int(count or 0)
-        amt = abs(float(cents or 0)) / 100.0
+        amt = -int(cents or 0) / 100.0  # less what the bank gave back
         a = accounts.get(aid)
         rows.append({
             "account": a.label if a else "(no account)",

@@ -1,8 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  categoryLabels, dailyBookSlugs, useBankCategories,
+  categoryLabels, dailyBookSlugs, useBankCategories, useRefreshBank,
 } from "../api/bankSync";
 import {
   acceptPLSuggestions, fetchPLTransactions, MONTHLY_LINES, monthlyLineName,
@@ -15,6 +14,7 @@ import {
   Button, DataTable, Input, Pill, Select, TabsBar, TabsButton, useToast,
   type DataColumn, type PillTone,
 } from "./ui";
+import { MatchReviewModal } from "../routes/BankMatching";
 import { apiErrorMessage } from "../lib/api";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { hasPermission } from "../lib/permissions";
@@ -103,7 +103,6 @@ export function PLTransactions({
   labels: Record<string, string>;
 }) {
   const tr = useT();
-  const qc = useQueryClient();
   const url = useUrlFilterState(
     { view: "", line: "", source: "", q: "" },
     { pageSizeKey: "pl-transactions" },
@@ -128,6 +127,8 @@ export function PLTransactions({
   const bookable = useMemo(() => dailyBookSlugs(groups), [groups]);
   const [ruleFor, setRuleFor] = useState<RuleSourceRow | null>(null);
   const [accepting, setAccepting] = useState(false);
+  const [asking, setAsking] = useState<PLTransactionRow | null>(null);
+  const refresh = useRefreshBank();
   const toast = useToast();
   const data = list.data;
   const targets = useMemo(() => data?.entry_targets ?? [], [data]);
@@ -136,30 +137,33 @@ export function PLTransactions({
   );
 
   /** "Accept" one row's suggestion, or every one ("Accept all"). */
-  const accept = useCallback(async (txnIds: number[] = [], entryIds: number[] = []) => {
+  const accept = useCallback(async (
+    txnIds: number[] = [], entryIds: number[] = [], row?: PLTransactionRow,
+  ) => {
     setAccepting(true);
     try {
       const res: PLAcceptResponse = await acceptPLSuggestions(year, month, txnIds, entryIds);
+      if (row && res.maybe_in_daily_book) {
+        // One row, and the daily book may have it: ask, don't just
+        // say it was left.
+        setAsking(row);
+        return;
+      }
       const left = res.locked + res.maybe_in_daily_book;
       toast({
         message: tn("plTx.accepted", res.accepted, fmtNumber)
           + (left ? ` ${tn("plTx.acceptLeft", left, fmtNumber)}` : ""),
         tone: res.accepted ? "success" : "info",
       });
-      void qc.invalidateQueries({ queryKey: ["monthly"] });
-      void qc.invalidateQueries({ queryKey: ["bank"] });
+      refresh();
     } catch (e) {
       toast({ message: apiErrorMessage(e, t("plTx.acceptFailed")), tone: "error" });
     } finally {
       setAccepting(false);
     }
-  }, [year, month, toast, qc]);
+  }, [year, month, toast, refresh]);
 
   const columns = useMemo<DataColumn<PLTransactionRow>[]>(() => {
-    function refresh() {
-      void qc.invalidateQueries({ queryKey: ["monthly"] });
-      void qc.invalidateQueries({ queryKey: ["bank"] });
-    }
     return [
       {
         key: "day", header: tr("plTx.colDay"),
@@ -194,7 +198,7 @@ export function PLTransactions({
                 </span>
                 <Button
                   size="sm" tone="secondary" disabled={accepting}
-                  onClick={() => { void accept([txnId]); }}
+                  onClick={() => { void accept([txnId], [], r); }}
                 >
                   {tr("plTx.accept")}
                 </Button>
@@ -287,7 +291,7 @@ export function PLTransactions({
       },
     ];
   }, [
-    tr, qc, canTag, canMove, groups, catLabels, bookable, labels, accept,
+    tr, refresh, canTag, canMove, groups, catLabels, bookable, labels, accept,
     accepting, targets, targetLabels, toast,
   ]);
 
@@ -396,6 +400,16 @@ export function PLTransactions({
       />
 
       <BankRuleFromRow row={ruleFor} onClose={() => setRuleFor(null)} />
+      {asking?.txn_id != null && (
+        <MatchReviewModal
+          row={{
+            id: asking.txn_id, description: asking.description,
+            bank_date: asking.bank_date ?? "", posted_at: asking.day ?? "",
+            amount: asking.bank_amount ?? asking.amount,
+          }}
+          onClose={() => setAsking(null)}
+        />
+      )}
     </div>
   );
 }

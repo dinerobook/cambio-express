@@ -10,6 +10,7 @@ import {
   useBankCategories,
   useBankRules,
   useBuiltinRules,
+  useRefreshBank,
   type BankRuleRow,
 } from "../api/bankSync";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
@@ -51,6 +52,7 @@ export default function BankRules() {
   const labels = useMemo(() => categoryLabels(categories.data?.groups), [categories.data]);
 
   const [q, setQ] = useState("");
+  const refreshBank = useRefreshBank();
   const [editing, setEditing] = useState<
     BankRuleRow | "new" | null
   >(null);
@@ -81,6 +83,7 @@ export default function BankRules() {
     setBusyId(r.id);
     try {
       const resp = await applyRule(r.id);
+      refreshBank();
       await rules.refetch();
       toast({ message: `${t("rules.applied")}${describeAppliedRule(resp.applied)}`, tone: "success" });
     } catch (e) {
@@ -275,6 +278,7 @@ export default function BankRules() {
             onCancel={() => setEditing(null)}
             onSaved={async (resp, mode) => {
               setEditing(null);
+              refreshBank();
               await rules.refetch();
               toast({
                 message: mode === "edit"

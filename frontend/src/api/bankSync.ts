@@ -4,7 +4,8 @@
 // live on the legacy Flask /bank routes (Stripe Financial
 // Connections session needs Stripe.js to drive the modal).
 
-import { useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { MessageKey } from "../i18n";
 import { api, ApiError } from "../lib/api";
@@ -305,6 +306,16 @@ export function useMatchCandidates(txnId: number | null) {
         `/api/v2/bank/transactions/${txnId}/candidates`,
       ),
   });
+}
+
+/** Re-read what an answer to a bank row can move: every bank list
+ *  and the Monthly P&L. Every screen that answers one calls this. */
+export function useRefreshBank(): () => void {
+  const qc = useQueryClient();
+  return useCallback(() => {
+    void qc.invalidateQueries({ queryKey: ["bank"] });
+    void qc.invalidateQueries({ queryKey: ["monthly"] });
+  }, [qc]);
 }
 
 export function usePossibleDoubles(enabled: boolean) {

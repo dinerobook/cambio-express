@@ -5,7 +5,8 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  BooksCell, DismissBeforeDialog, DismissTicked, MatchReviewModal, PossibleDoublesCard,
+  BooksCell, DismissBeforeDialog, DismissTicked, MatchReviewModal, PossibleDoublesList,
+  PossibleDoublesDialog, PossibleDoublesNotice,
 } from "./BankMatching";
 import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
@@ -41,6 +42,9 @@ vi.mock("../api/bankSync", async (importOriginal) => {
     restoreTransaction: (...a: unknown[]) => api.restoreTransaction(...a),
     runMatching: (...a: unknown[]) => api.runMatching(...a),
     unmatchTransaction: (...a: unknown[]) => api.unmatchTransaction(...a),
+    useBankCategories: () => ({ data: { groups: [{ label: "P&L", options: [
+      { slug: "pl_money_order_rent", label: "Rent" },
+    ] }] } }),
     useMatchCandidates: () => candidates(),
     usePossibleDoubles: () => doubles(),
   };
@@ -180,13 +184,40 @@ describe("MatchReviewModal", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("records a no and keeps the dialog open", async () => {
+  it("a no with other entries left keeps the dialog open", async () => {
+    candidates.mockReturnValue({
+      data: { candidates: [CANDIDATE, { ...CANDIDATE, line_ids: [42] }] },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
     api.rejectMatch.mockResolvedValue({});
     const onClose = vi.fn();
     wrap(<MatchReviewModal row={row()} onClose={onClose} />);
-    await userEvent.click(screen.getByRole("button", { name: "No, different" }));
+    await userEvent.click(screen.getAllByRole("button", { name: "No, different" })[0]);
     await waitFor(() => expect(api.rejectMatch).toHaveBeenCalledWith(7, [41]));
+    expect(await screen.findByText("Kept apart. Both count.")).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("None of these answers every entry at once and closes", async () => {
+    candidates.mockReturnValue({
+      data: { candidates: [CANDIDATE, { ...CANDIDATE, line_ids: [42] }] },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    api.rejectMatch.mockResolvedValue({});
+    const onClose = vi.fn();
+    wrap(<MatchReviewModal row={row()} onClose={onClose} />);
+    await userEvent.click(screen.getByRole("button", { name: "None of these" }));
+    await waitFor(() => expect(api.rejectMatch).toHaveBeenCalledWith(7, [41, 42]));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("a no on the last entry says where the bank rule put the money, and closes", async () => {
+    api.rejectMatch.mockResolvedValue({ transaction: { category_slug: "pl_money_order_rent" } });
+    const onClose = vi.fn();
+    wrap(<MatchReviewModal row={row()} onClose={onClose} />);
+    await userEvent.click(screen.getByRole("button", { name: "No, different" }));
+    expect(await screen.findByText("Kept apart. The bank transaction is on Rent now.")).toBeInTheDocument();
+    expect(onClose).toHaveBeenCalled();
   });
 
   it("shows a refused match as an error and stays open", async () => {
@@ -268,7 +299,7 @@ describe("DismissBeforeDialog", () => {
   });
 });
 
-describe("PossibleDoublesCard", () => {
+describe("PossibleDoublesList", () => {
   const DOUBLE = {
     transaction: row({ id: 9, description: "MOBILE DEPOSIT" }),
     bank_entry: { id: 50, kind_label: "Check deposit", amount: 500, report_date: "2026-10-20" },
@@ -276,14 +307,14 @@ describe("PossibleDoublesCard", () => {
   };
 
   it("renders nothing when there are no doubles", () => {
-    const { container } = wrap(<PossibleDoublesCard />);
+    const { container } = wrap(<PossibleDoublesList />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it("removes the bank's copy only after a confirm", async () => {
     doubles.mockReturnValue({ data: { rows: [DOUBLE] } });
     api.keepTypedEntry.mockResolvedValue({});
-    wrap(<PossibleDoublesCard />);
+    wrap(<PossibleDoublesList />);
     await userEvent.click(screen.getByRole("button", { name: "Keep typed entry" }));
     const dialog = await screen.findByRole("dialog");
     expect(api.keepTypedEntry).not.toHaveBeenCalled();
@@ -294,17 +325,67 @@ describe("PossibleDoublesCard", () => {
   it("keeps both when told they differ", async () => {
     doubles.mockReturnValue({ data: { rows: [DOUBLE] } });
     api.rejectMatch.mockResolvedValue({});
-    wrap(<PossibleDoublesCard />);
+    wrap(<PossibleDoublesList />);
     await userEvent.click(screen.getByRole("button", { name: "Not the same" }));
     await waitFor(() => expect(api.rejectMatch).toHaveBeenCalledWith(9, [41]));
-    expect(await screen.findByText("Kept both.")).toBeInTheDocument();
+    expect(await screen.findByText("Kept apart. Both count.")).toBeInTheDocument();
+  });
+
+  it("counts a check once when its bank row is on a P&L line: no copy to remove, no confirm", async () => {
+    withPerms(["bank_sync.read", "bank_sync.update"]);
+    doubles.mockReturnValue({ data: { rows: [{
+      ...DOUBLE, bank_entry: null,
+      transaction: row({ id: 9, description: "LANDLORD LLC", category_slug: "pl_money_order_rent" }),
+    }] } });
+    api.keepTypedEntry.mockResolvedValue({});
+    wrap(<PossibleDoublesList />);
+    expect(screen.queryByRole("button", { name: "Keep typed entry" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Yes, same money" }));
+    await waitFor(() => expect(api.keepTypedEntry).toHaveBeenCalledWith(9, 41));
+    expect(await screen.findByText("Done. It counts once now.")).toBeInTheDocument();
+    // Answered: a second click can't send the answer again.
+    expect(screen.getByRole("button", { name: "Yes, same money" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "No, different" })).toBeDisabled();
+    expect(api.keepTypedEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it("a refused answer can be given again", async () => {
+    doubles.mockReturnValue({ data: { rows: [{ ...DOUBLE, bank_entry: null }] } });
+    api.keepTypedEntry.mockRejectedValue(new ApiError(422, "Not the same money.", null));
+    wrap(<PossibleDoublesList />);
+    await userEvent.click(screen.getByRole("button", { name: "Yes, same money" }));
+    expect(await screen.findByText("Not the same money.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Yes, same money" })).toBeEnabled();
   });
 
   it("offers Keep typed entry only to someone who may delete daily book entries", () => {
     withPerms(["bank_sync.read", "bank_sync.update"]);
     doubles.mockReturnValue({ data: { rows: [DOUBLE] } });
-    wrap(<PossibleDoublesCard />);
+    wrap(<PossibleDoublesList />);
     expect(screen.queryByRole("button", { name: "Keep typed entry" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Not the same" })).toBeInTheDocument();
+    expect(screen.getByText(/Someone who can delete Daily book entries/)).toBeInTheDocument();
+  });
+
+  it("the popup says so when nothing is left, never an empty box", async () => {
+    wrap(<PossibleDoublesDialog open onClose={vi.fn()} />);
+    expect(await screen.findByText("Nothing is counted twice.")).toBeInTheDocument();
+  });
+
+  it("the one-line notice keeps to the month, and to people who can answer", () => {
+    const onLine = {
+      ...DOUBLE, bank_entry: null,
+      typed_entry: { ...DOUBLE.typed_entry, report_date: "2026-09-30" },
+    };
+    doubles.mockReturnValue({ data: { rows: [onLine, DOUBLE] } });
+    const { unmount } = wrap(<PossibleDoublesNotice month="2026-10" />);
+    expect(screen.getByText(/1 bank transaction may be counted twice/)).toBeInTheDocument();
+    unmount();
+    const other = wrap(<PossibleDoublesNotice month="2026-08" />);
+    expect(screen.queryByText(/counted twice/)).not.toBeInTheDocument();
+    other.unmount();
+    withPerms(["bank_sync.read"]);
+    wrap(<PossibleDoublesNotice />);
+    expect(screen.queryByText(/counted twice/)).not.toBeInTheDocument();
   });
 });

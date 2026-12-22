@@ -225,12 +225,21 @@ class MatchCandidatesResponse(BaseModel):
 
 
 class MatchLinesRequest(BaseModel):
-    """POST body for match ("Yes, same money") and reject ("No,
-    different"): the entries in question."""
+    """POST body for match ("Yes, same money"): the entries in
+    question."""
 
     model_config = ConfigDict(extra="forbid")
 
     line_ids: list[int] = Field(..., min_length=1, max_length=4)
+
+
+class RejectLinesRequest(BaseModel):
+    """POST body for reject ("No, different"; "None of these" sends
+    every entry the popup listed)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    line_ids: list[int] = Field(..., min_length=1, max_length=500)
 
 
 class DismissRequest(BaseModel):
@@ -266,7 +275,9 @@ class PossibleDoubleRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     transaction: BankTransactionRow
-    bank_entry: MatchedEntry
+    # The entry the bank added; null when the bank row is on a Monthly
+    # P&L line instead.
+    bank_entry: MatchedEntry | None = None
     typed_entry: MatchedEntry
 
 

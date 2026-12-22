@@ -2,15 +2,18 @@
 
 Pure-DB readers used by the monthly P&L:
 
-  - `bank_charges_for_month`: scalar sum of absolute amounts for
-    a single category (or a prefix family). Feeds the
-    `MonthlyFinancial.bank_charges_total` auto-fill and per-account
-    P&L lines (bank_charges_210 / 230 / etc).
+  - `bank_charges_for_month`: what one category (or a prefix
+    family) came to: charges less the ones the bank gave back.
+  - `bank_pl_sums_for_month`: every P&L line the bank feeds.
   - `bank_charges_breakdown_for_month`: two-level group-by
     description for the expandable Bank Charges block on the P&L.
     Sorted by total descending.
 
-Both functions accept a SQLAlchemy `Session` so callers can run
+**A refund takes back what it refunds** (owner, 2026-12-22): the
+stored amounts are signed, and a line is their sum read by its half
+(`pl_cents`), so money coming back on an expense lowers it.
+
+All functions accept a SQLAlchemy `Session` so callers can run
 them outside the Flask app context (CLI exports, tests, future
 FastAPI controllers).
 """
@@ -22,6 +25,15 @@ from sqlalchemy import or_, func
 from sqlalchemy.orm import Session
 
 from api.Modules.BankSync.Models import BankTransaction, StripeBankAccount
+
+
+def pl_cents(field: str, cents: int) -> int:
+    """Signed bank cents as a P&L line shows them: money in adds to an
+    income line, money out adds to an expense line, and the other way
+    round takes off it (so a line can come to less than zero)."""
+    from api.Modules.Monthly.Services.monthly import INCOME_FIELDS
+
+    return cents if field in INCOME_FIELDS else -cents
 
 
 def booking_day_expr() -> Any:
@@ -74,19 +86,16 @@ def bank_charges_for_month(
     prefix: str | None = None,
     by_booking_day: bool = False,
 ) -> float:
-    """Sum the absolute amount of `BankTransaction` rows tagged for
-    the given month.
+    """What the month's `BankTransaction` rows with this tag cost.
 
     Pass either an exact `category_slug` or a `prefix` (used by
     the bank-charges P&L feed to roll up every per-account slug
     like `bank_charge / bank_charge_210 / bank_charge_<last4>` in
     one query).
 
-    Stored amounts are signed (debits negative); P&L expense
-    columns use positive numbers, so we abs(). Returns 0.0 when
-    no transactions match — the monthly_report route only LOCKs
-    the P&L field when this is > 0, leaving the manual value in
-    place for stores without bank sync.
+    Stored amounts are signed (debits negative); a P&L expense is a
+    positive number, so the sign is turned round: charges less what
+    the bank gave back. Returns 0.0 when no transactions match.
     """
     q = db.query(
         func.coalesce(func.sum(BankTransaction.amount_cents), 0)
@@ -104,8 +113,7 @@ def bank_charges_for_month(
         ))
     else:
         q = q.filter(BankTransaction.category_slug == category_slug)
-    cents = q.scalar()
-    return abs(float(cents or 0)) / 100.0
+    return -int(q.scalar() or 0) / 100.0
 
 
 def bank_charges_breakdown_for_month(
@@ -179,7 +187,7 @@ def bank_charges_breakdown_for_month(
             "count": 0,
             "transactions": [],
         })
-        amt = abs(float(r.amount_cents or 0) / 100.0)
+        amt = -int(r.amount_cents or 0) / 100.0
         g["total"] += amt
         g["count"] += 1
         acct = accts.get(r.stripe_bank_account_id)
@@ -199,9 +207,11 @@ def bank_pl_sums_for_month(
     *, by_booking_day: bool = False,
 ) -> dict[str, float]:
     """Every MonthlyFinancial column the bank feed can fill, with
-    the month's summed absolute amount — `bank_charges_total` from
-    the bank-charge slug family plus one entry per `pl_*` category
-    that has at least one tagged row.
+    the month's figure — `bank_charges_total` from the bank-charge
+    slug family plus one entry per `pl_*` category that has at least
+    one tagged row. Signed by the line's half (`pl_cents`): a refund
+    lowers its line, down to zero or below when more came back than
+    went out, and the bank still speaks for the line then.
 
     Columns with no tagged rows are ABSENT from the result rather
     than 0.0: the monthly P&L treats presence as "the bank is
@@ -213,32 +223,29 @@ def bank_pl_sums_for_month(
         BANK_CHARGES_PL_FIELD, BANK_PL_CATEGORIES,
     )
 
-    out: dict[str, float] = {}
-    charges = bank_charges_for_month(
-        db, store_id, year, month, prefix="bank_charge",
-        by_booking_day=by_booking_day,
-    )
-    if charges > 0:
-        out[BANK_CHARGES_PL_FIELD] = charges
-
     rows = (
         db.query(
             BankTransaction.category_slug,
-            func.coalesce(func.sum(func.abs(BankTransaction.amount_cents)), 0),
+            func.coalesce(func.sum(BankTransaction.amount_cents), 0),
         )
         .filter(
             BankTransaction.store_id == store_id,
             *month_clauses(year, month, by_booking_day=by_booking_day),
-            BankTransaction.category_slug.in_(list(BANK_PL_CATEGORIES)),
+            BankTransaction.amount_cents != 0,
+            or_(
+                BankTransaction.category_slug.in_(list(BANK_PL_CATEGORIES)),
+                BankTransaction.category_slug == "bank_charge",
+                BankTransaction.category_slug.like("bank_charge_%"),
+            ),
         )
         .group_by(BankTransaction.category_slug)
         .all()
     )
+    sums: dict[str, int] = {}
     for slug, cents in rows:
-        field = BANK_PL_CATEGORIES[str(slug)]
-        dollars = float(cents or 0) / 100.0
-        if dollars > 0:
-            out[field] = round(out.get(field, 0.0) + dollars, 2)
+        field = BANK_PL_CATEGORIES.get(str(slug), BANK_CHARGES_PL_FIELD)
+        sums[field] = sums.get(field, 0) + pl_cents(field, int(cents or 0))
+    out: dict[str, float] = {f: c / 100.0 for f, c in sums.items()}
     # An ACH pull accepted with a difference the person put on a P&L
     # line (a bonus the company kept off the pull): bank money too,
     # in its bank row's month (Batches CLAUDE.md "On the P&L").
