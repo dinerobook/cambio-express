@@ -6,7 +6,7 @@ This bundle was exported from [`claude.ai/design`](https://claude.ai/design) and
 
 ## TL;DR — the rules
 
-1. **Dark only.** `data-theme="dark"` is unconditional across the app. No light-mode fallback exists or should be re-introduced.
+1. **Dark by default, light per person.** `data-theme` is `dark` unless the person chose light (`User.theme_preference`, `ThemeToggle.tsx`). Every surface works in both, through the semantic `--db-*` tokens.
 2. **One saturated color.** Neon green `#3fff00` is the ONLY primary accent. Use it for: CTAs, positive values, active nav indicators, the primary chart stroke. Everything else is cool gray so the neon actually reads.
 3. **Typography.**
    - **Space Grotesk** — display / headlines / brand wordmark / stat values (`--db-font-display`)
@@ -19,30 +19,22 @@ This bundle was exported from [`claude.ai/design`](https://claude.ai/design) and
 
 ## How this maps to live production code
 
+The whole UI is the React SPA. The binding rules are in [`UI-STANDARDS.md`](UI-STANDARDS.md) and [`frontend/CLAUDE.md`](../../frontend/CLAUDE.md); this export is the look they came from.
+
 | Design-system asset | Lives in code at |
 |---|---|
-| `project/colors_and_type.css` (tokens) | `static/design-tokens.css` — renamed `--db-*` + legacy-token aliases |
-| `project/ui_kits/admin_app/Sidebar.jsx` | `templates/base.html` sidebar + `static/shell.css` |
-| `project/ui_kits/admin_app/Topbar.jsx` | `templates/base.html` topbar + `static/shell.css` |
-| `project/ui_kits/admin_app/StatCards.jsx` | `static/content.css` `.stat-card` (richer sparklines are phase C.2) |
-| `project/ui_kits/admin_app/TransfersTable.jsx` | `templates/transfers.html` + `static/content.css` table rules |
-| `project/ui_kits/admin_app/Dashboard.jsx` | `templates/dashboard_admin.html` + `static/content.css` |
-| `project/ui_kits/auth/LoginLeft.jsx`, `LoginRight.jsx` | `templates/login.html` (and `_login_chrome.html` for 2FA) |
-| `project/ui_kits/marketing/Hero.jsx` + `HeroIsometric.jsx` | `templates/landing.html` hero section (isometric inlined as SVG) |
-| `project/ui_kits/marketing/Features.jsx` + `Mocks.jsx` | `templates/landing.html` features section |
-| `project/ui_kits/marketing/Pricing.jsx` | `templates/landing.html` pricing section |
-| `project/ui_kits/marketing/FAQ.jsx` | `templates/landing.html` FAQ (native `<details>`) |
-| `project/ui_kits/marketing/HowItWorks.jsx` + `CTABand.jsx` + `Footer.jsx` | `templates/landing.html` |
+| `project/colors_and_type.css` (tokens) | `static/design-tokens.css`, names prefixed `--db-*` |
+| `project/ui_kits/admin_app/` | `frontend/src/components/` (the shell, `ui/` for the kit) |
+| `project/ui_kits/auth/` | the sign-in pages in `frontend/src/routes/` |
+| `project/ui_kits/marketing/` | the landing page in `frontend/src/routes/` |
 | `project/assets/logo*.{svg,png}` | `static/logo.svg`, `static/logo-192.png`, `static/logo-512.png` |
-
-`colors_and_type.css` (in the bundle) uses names like `--neon` and `--bg`. The live tokens use `--db-*` prefixed names to avoid colliding with legacy `app.css` vars during the migration — same values, namespaced.
 
 ## When you make UI changes
 
 1. **Read this file and `project/README.md`.** The README in `project/` has the detailed content, voice, and layout rules (8px spacing base, 240px sidebar, how gradients are used, etc.) — don't re-invent them.
 2. **Look in `project/ui_kits/`** for the closest existing component. If you're building a new page, find the kit file that matches the surface (marketing/auth/admin) and pixel-reference it.
-3. **Add tokens to `static/design-tokens.css`**, not to individual templates. If you need a new semantic color, add it as a `--db-*` token with a comment explaining its role.
-4. **Use `static/content.css` class overrides** if your change affects a legacy class like `.card` or `.badge`. Template-specific styles go in `{% block head %}`.
+3. **Add tokens to `static/design-tokens.css`**, never to a single page. If you need a new semantic color, add it as a `--db-*` token, with a value for each theme and a comment explaining its role.
+4. **Page styles go in the route's own `<Route>.module.css`**, and only after checking the kit (`frontend/src/components/ui/index.tsx`) for an existing piece.
 5. **Preserve the neon discipline.** If you feel the urge to add a second saturated color (blue, purple, gold, whatever) — don't. The single-neon rule is load-bearing for how the brand reads. Use `--db-co-intermex/maxi/barri` for the three company tints when you need the jewel tones; use `--db-info/warning/negative` for state colors; otherwise stay in cool gray.
 
 ## Layout of this directory
@@ -77,9 +69,6 @@ A few things in the bundle describe an earlier iteration the user rejected. The 
 - `project/README.md` has both the pre-pivot visual-foundations section (navy/gold) and the new voice rules. Palette-wise trust `colors_and_type.css`; voice-wise trust the README.
 - The bundle's own `CLAUDE.md` (a Flask-era copy of the engineering rules) was removed in the instruction-files cleanup: Claude Code loads any `CLAUDE.md` it finds next to a file it reads, so the stale copy was teaching dead rules. The **repo-root** `CLAUDE.md` and `frontend/CLAUDE.md` are the source of truth.
 
-## Phase roadmap
+## Where the work is tracked
 
-- **Phase A/B** (shipped) — design tokens, app shell (sidebar + topbar).
-- **Phase C** (shipped, PR #75) — every template on the dark+neon system: landing, auth, dashboards, transfers, reports, batches, bank, admin, subscribe, superadmin, owner portal, 2FA, static pages.
-- **Phase C.2** (open) — port the richer kit components from `ui_kits/admin_app/`: sparklines on stat cards, 14-day volume area chart, stacked company breakdown bar, ACH variance cards.
-- **Phase D** (open) — retire the legacy `--navy / --gold / --cream` tokens from `app.css` once a week of main has confirmed nothing still references them.
+The phases that brought the app onto this system are finished. Open design work is in the root [`BACKLOG.md`](../../BACKLOG.md).

@@ -49,7 +49,7 @@ columns; we treat the rest of the stack as untrusted input.
 | `auth_password_reset_token` | `token_hash` = sha256(raw token), 1-hour expiry, single-use (`used_at` set after consumption). |
 | `auth_login_event` | Audit row per login attempt: timestamp, user_id (when known), username (raw input), succeeded, ip, user_agent. |
 | `tenancy_store_member` | A further store a person works in: `user_id`, `store_id`, `role` there (`admin` / `employee`), the saved role there (`store_role_id`), `added_by`. Their own store stays on `tenancy_user.store_id` (see "Store members"). |
-| `tenancy_store_invite` | A store's invite to one email: `email` (lower-cased), `role` / `store_role_id`, `token_hash` = sha256 of the link's token, `invited_user_id` (the one login with that email when it was made), 7-day `expires_at`, ended by exactly one of `accepted_at` / `declined_at` / `cancelled_at` (see "Store invites"). |
+| `tenancy_store_invite` | A store's invite to one email: `email` (lower-cased), `role` / `store_role_id`, `token_hash` = sha256 of the link's token, `invited_user_id` (the one login with that email when it was made), 3-day `expires_at` (`INVITE_DAYS`), ended by exactly one of `accepted_at` / `declined_at` / `cancelled_at` (see "Store invites"). |
 | `auth_trusted_browser` | A browser remembered on the 2FA step: `user_id`, `secret_hash` = sha256 of the cookie's secret, `stamp` (password + 2FA fingerprint), `expires_at` (30 days), `last_used_at`. |
 
 
@@ -819,8 +819,8 @@ tests: `tests/Modules/Auth/test_store_invites.py`.
   does (no 2FA: a store login). An email that has a login by then
   is a 409 (sign in and accept instead).
 - **An invite ends** by exactly one of accept, decline, cancel
-  (the store, or deleting its saved role) and is dead after 7
-  days; an ended invite answers 410 with the reason. Every send,
+  (the store, or deleting its saved role) and is dead after 3
+  days (`INVITE_DAYS`); an ended invite answers 410 with the reason. Every send,
   cancel, accept and decline is an operator-audit row at the
   inviting store.
 - **Retention.** `StoreInvite` is in the purge list, before

@@ -18,8 +18,9 @@ in the same PR.** An out-of-date catalog is worse than no catalog.
   CSS variables declared in `static/design-tokens.css`. Hard-coded
   hex blocks a PR review (see CLAUDE.md "Design system"
   invariant).
-- **Dark-only.** `data-theme="dark"` is unconditional; no light
-  mode. Components don't render a theme toggle.
+- **Dark by default, light per person** (`User.theme_preference`).
+  Every component works in both: use the semantic `--db-*` tokens,
+  which flip with the theme.
 - **One accent color.** Neon green `#3fff00` for primary CTAs +
   positive money + active nav. Jewel tones for secondary
   emphasis (`--db-co-intermex/maxi/barri`) and the four state

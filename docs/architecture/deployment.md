@@ -1,6 +1,6 @@
 # DineroBook — Deployment Runbook
 
-> Last updated: 2026-05-12
+> Last updated: 2026-12-21
 > Audience: anyone deploying to Render, rotating secrets, doing a
 > trial restore, or debugging a prod incident.
 
@@ -15,8 +15,8 @@ auto-deploys via `render.yaml`. The legacy `cashnet` service and
 |---|---|
 | Repo | `dinerobook/cambio-express` (GitHub) |
 | Render service | `dinerobook` (web, Python) |
-| Render DB | `dinerobook-db` (Postgres, free tier today — upgrade to Starter $7/mo before paid launch) |
-| Production URL | `https://dinerobook.com` (custom domain → Render edge) |
+| Render DB | `dinerobook-db` (Postgres, plan `starter`; never `free`: Render deletes a free database after 90 days) |
+| Production URL | `https://www.dinerobook.com` (`https://dinerobook.com` answers 301 to it) |
 | Render-internal URL | `https://dinerobook.onrender.com` (no longer canonical; keep for emergencies) |
 | Deploy trigger | `git push origin main` → Render reads `render.yaml` → builds + restarts |
 | Build script | `scripts/build.sh` — installs Python deps, installs Node via `nodeenv`, builds SPA bundle |
@@ -31,8 +31,7 @@ every-deploy work, jump to §2.
 ### a) Render dashboard
 
 1. **Create the database first.** Render → New → Postgres. Region
-   matching the web service. Default plan = free; upgrade to
-   Starter ($7/mo) before paid launch.
+   matching the web service. Plan `starter` or above, never `free`.
    - Database name: `dinerobook`
    - User: `dinerobook`
    - Region: same as web service
@@ -65,25 +64,28 @@ every-deploy work, jump to §2.
    - **`scripts/build.sh` fails** → check the Node version. The
      script pins via `nodeenv`; if upstream Node changed a major
      line, bump the version in `scripts/build.sh`.
-   - **`alembic_version` table mismatch** → DB was previously
-     used by a different fork. Drop the DB or `flask
-     alembic-stamp <revision>`.
-6. **Verify the seed user.** First boot creates
-   `superadmin / super2025!` and `admin / cambio2025!`. **Change
-   both passwords immediately** via /superadmin and /admin
-   logins. The seed values are also override-able via
-   `SUPERADMIN_PASSWORD` / `ADMIN_PASSWORD` env vars in
-   `render.yaml` — set those instead and re-deploy.
+   - **`alembic upgrade head` refuses to run** → two migration heads
+     on `main`; see [`migrations.md`](migrations.md) "One head, always".
+6. **The first login.** On an empty database the first boot creates one
+   login, `superadmin`, with the password in `SUPERADMIN_PASSWORD`. Set
+   that variable to a strong random value in the Render dashboard
+   **before** the first boot. It is read only when no superadmin exists;
+   changing it later changes nothing. If the login was ever created with
+   a value written in this repo, reset it on the Render shell with
+   `python -m scripts.reset_superadmin`. No store login is created.
 7. **Stripe webhook endpoint.** Stripe → Webhooks → Add endpoint
-   → `https://dinerobook.com/webhooks/stripe`. Subscribe to:
+   → `https://www.dinerobook.com/webhooks/stripe`. Keep the `www`: the
+   address without it answers 301, and Stripe counts a redirect as a
+   failed delivery. Subscribe to the four events the app handles:
      - `checkout.session.completed`
-     - `customer.subscription.deleted`
      - `customer.subscription.updated`
-     - `invoice.payment_failed`
+     - `customer.subscription.deleted`
+     - `financial_connections.account.refreshed_transactions`
+       (new bank rows arrive without pressing Sync)
    Copy the signing secret into `STRIPE_WEBHOOK_SECRET` (step 4)
    and re-deploy if it changed.
 8. **Resend webhook endpoint (optional).** Resend → Webhooks →
-   `https://dinerobook.com/webhooks/resend`. Subscribe to
+   `https://www.dinerobook.com/webhooks/resend`. Subscribe to
    `email.delivered`, `email.bounced`, `email.complained`.
    Copy the signing secret to `RESEND_WEBHOOK_SECRET`.
 
@@ -104,11 +106,15 @@ ending with `==> Your service is live 🎉`. If it shows yellow
 
 ### Roll back
 
-Render → service → Manual Deploy → pick the previous successful
-deploy (deploys are tagged by commit SHA). One click; no Git
-revert needed on the repo.
+First look at what the bad deploys brought:
 
-For DB-schema rollbacks see §5.
+- **No file under `alembic/versions/`:** Render → service → Manual
+  Deploy → pick the last good deploy. One click, no Git revert.
+- **A migration came with them:** do **not** roll back. The database
+  already carries the new revision, the older code does not know it, and
+  the boot stops at "Can't locate revision". Ship a fix instead: a PR
+  that reverts the code but **keeps the migration file**. Migrations
+  here are additive, so the reverted code runs on the newer schema.
 
 ## 3. Secrets rotation
 
@@ -118,12 +124,11 @@ For DB-schema rollbacks see §5.
   2. Pull live values for the five `STRIPE_*` env vars (step 4 in
      §1) and update them in Render → Environment.
   3. Add a webhook in **Live mode** Stripe → Developers →
-     Webhooks → `https://dinerobook.com/webhooks/stripe`. Copy
+     Webhooks → `https://www.dinerobook.com/webhooks/stripe`. Copy
      its signing secret into `STRIPE_WEBHOOK_SECRET`.
   4. Restart the service (env-var change → auto-restart).
-  5. Verify via `/superadmin/health` (Reports → System health) → "Stripe
-     connection" card. The card shows `live` mode and the
-     account's `id` once verified.
+  5. In Stripe → Webhooks, check that the endpoint's latest deliveries
+     answered 200.
   6. Test the round-trip: take a fresh test Store off-trial,
      pick a plan at `/subscribe`, run a real card through, watch
      `/superadmin/stores` (Customers → Stores) show the new `plan` =
@@ -152,19 +157,10 @@ For DB-schema rollbacks see §5.
 
 ### Schema migrations
 
-DineroBook uses a hybrid approach. Read
-[`migrations.md`](migrations.md) for the full story, but in
-short:
-
-* **Adding a column** → append to `_ADDED_COLUMNS` at the bottom
-  of `app.py`. `_ensure_added_columns()` runs on boot, idempotent.
-* **New table** → just define the `db.Model` class; `db.create_all()`
-  picks it up.
-* **Dropping a column** → not allowed without coordination.
-  See `migrations.md` for the deprecate-then-drop sequence.
-* **Alembic** → baseline migration `99691740424c_baseline_2026_05`
-  pins the current schema. Cutover (stamp + retire
-  `_ADDED_COLUMNS`) is the open item in BACKLOG D4 phase 2.
+Alembic only: `init_db()` runs `alembic upgrade head` at every boot, so
+a merged revision is applied by the next deploy. Before merging a branch
+with a revision, check there is one head on branch + `main`
+([`migrations.md`](migrations.md)).
 
 ### Backups
 
@@ -182,28 +178,30 @@ Backups. **Before paid launch:**
 
 ### Data-retention purge
 
-Stores on the 180-day retention deadline are reaped by:
-
 ```bash
-flask purge-expired-stores
+python -m scripts.purge_expired_stores
 ```
 
-Run on the Render Shell. Cascades through `_STORE_OWNED_MODELS`
-before deleting the `Store` row. **Schedule this as a cron in
-Render** (Render → service → Cron Jobs) so it doesn't depend on
-human attention.
+`render.yaml` declares it as the daily cron
+`dinerobook-data-retention-purge` (03:15 UTC). It first starts the
+180-day clock for trials that ended without a subscription, then deletes
+the stores whose clock has run out, table by table
+(`_STORE_OWNED_MODELS`). `dinerobook-daily-summary` is the second cron.
+**Both are suspended by hand in the Render dashboard** (as of
+2026-12-21), so no clock starts and nothing is deleted until they are
+resumed.
 
 ## 5. Incident playbook
 
 | Symptom | First check | Likely fix |
 |---|---|---|
 | `502 Bad Gateway` from Render | Render → Logs → look for `WORKER TIMEOUT` | Restart the service. If it recurs, increase `--timeout 120` in the start command (already set). |
+| `502` right after a deploy, log says "Multiple head revisions" | `alembic heads` on `main` | Two PRs each added a migration. Merge a revision that joins them (as #1167 did). |
 | `500` on every page | Sentry → most recent issue | Almost always a missed env var or a DB-schema drift after a release. |
-| `503` from `/bank/stripe/connect` | `/superadmin/health` → Stripe card | Either `STRIPE_SECRET_KEY` or `STRIPE_PUBLISHABLE_KEY` is missing/wrong. |
-| Stripe webhook → no plan change | Stripe → Webhooks → Recent deliveries → 4xx/5xx? | Often `STRIPE_WEBHOOK_SECRET` is stale after a webhook rotation. Copy the current signing secret from Stripe and re-deploy. |
-| Login screen → "Network error" | Render → Logs → `WORKER TIMEOUT` near `/api/v2/auth/*` | Was a real prod incident in early 2026 — `a2wsgi` bridge leaked asyncio tasks. Fix shipped: `asgi.py` routes `/api/v2/*` natively. If symptom recurs, check Logs for "ASGIMiddleware" tracebacks — escalation to maintainer. |
-| 429 from `/login` after deploy | Logs show `ratelimit ... exceeded` | Honest — someone IS hammering /login from one IP. Confirm via IP in the log line. If false-positive (e.g. someone behind a NAT), bump the limit in `app.py` `_apply_rate_limits()`. |
-| `flask reset-superadmin` won't accept | Stale 2FA recovery codes | Add `--reset-2fa` to wipe TOTP too. |
+| `503` when connecting a bank | Render → Environment | Either `STRIPE_SECRET_KEY` or `STRIPE_PUBLISHABLE_KEY` is missing/wrong. |
+| Stripe webhook → no plan change | Stripe → Webhooks → Recent deliveries → 4xx/5xx? | 301: the endpoint is missing the `www`. 400: `STRIPE_WEBHOOK_SECRET` is stale after a webhook rotation. Copy the current signing secret from Stripe and re-deploy. |
+| 429 when signing in | Logs show the limit and the address | Someone is trying too often from one address. A false alarm (a shared address): raise that route's `@_rate_limiter.limit(...)`; the limiter is `api/Core/RateLimit.py`. |
+| The superadmin cannot sign in | Lost password or 2FA | `python -m scripts.reset_superadmin` on the Render shell; add `--reset-2fa` when the recovery codes are lost too. |
 
 ### When you don't know what changed
 
@@ -213,42 +211,22 @@ human attention.
 3. Sentry → filter by `release` if release tracking is set, OR
    filter by "first seen" within the deploy window.
 4. If the change is small and clearly the trigger → roll back
-   via Render dashboard (see §2 "Roll back"). DON'T edit prod
+   as §2 "Roll back" says (not when it carried a migration). DON'T edit prod
    files directly.
 
 ## 6. Pre-launch checklist (canonical copy)
 
-The `BACKLOG.md` "Before going live" section is the authoritative
-gate. Re-read it the morning of launch. As of 2026-05 the open
-items are:
-
-* SMTP env vars set + a real password-reset round-trip verified
-  end-to-end
-* Stripe LIVE mode swap (§3 secrets rotation) + a real card test
-* DB backups verified via trial restore (§4)
-* Data-retention purge cron scheduled (§4)
-* Secrets audit: confirm no hardcoded keys; review `git log -p
-  -- render.yaml` for any accidentally-committed values
-
-Closed items don't need re-checking unless you've touched the
-relevant code — track-via-PR; the BACKLOG marker tells you
-exactly when it landed.
+The list lives in one place: [`BACKLOG.md`](../../BACKLOG.md) "Before
+going live". It is not copied here, because the copy went stale.
 
 ## 7. Local prod-parity dev
 
-For a development loop that exactly matches production routing:
-
 ```bash
-python -m uvicorn asgi:asgi_app --host 0.0.0.0 --port 5000
+uvicorn asgi:asgi_app --reload --port 5000
 ```
 
-This boots the same `asgi.py` entrypoint Render uses, including
-the native `/api/v2/*` routing that bypasses the leaky bridge.
-Run it when you're debugging anything that touches the FastAPI
-mount.
-
-For day-to-day dev, `python app.py` (Flask dev server) is fine —
-the bridge bug doesn't manifest in single-user sessions.
+This is the same entry point production runs. See
+[`api/CLAUDE.md`](../../api/CLAUDE.md) "Running locally".
 
 ## 8. Doc maintenance contract
 
@@ -258,8 +236,6 @@ Update this doc when you:
 * Rotate any service (Sentry, Resend, Stripe) at the
   infrastructure level
 * Change the boot command in `render.yaml`
-* Add a new "Before going live" item in BACKLOG.md (mirror it
-  here under §6)
 * Hit a new incident class — add a row to §5
 
 An out-of-date runbook is worse than no runbook. Keep this

@@ -1,6 +1,6 @@
 # ADR-003 — Background job queue (RQ + Redis)
 
-> **Status:** PROPOSED.
+> **Status:** ACCEPTED — executed (`api.Core.Jobs`); no worker runs yet, so jobs run in the request.
 > **Last updated:** 2026-05-11
 > **Authors:** Claude (drafting).
 > **Tracked by:** BACKLOG.md item D5.

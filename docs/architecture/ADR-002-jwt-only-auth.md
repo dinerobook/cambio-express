@@ -1,6 +1,6 @@
 # ADR-002 — JWT-only auth (retire Flask cookie sessions)
 
-> **Status:** PROPOSED.
+> **Status:** ACCEPTED — executed (Flask removed, PRs #546–#550).
 > **Last updated:** 2026-05-11
 > **Authors:** Claude (drafting).
 > **Tracked by:** BACKLOG.md item D3.

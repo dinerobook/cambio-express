@@ -1,6 +1,7 @@
 # DineroBook — Secrets Audit
 
-> Last updated: 2026-05-12
+> Audit run: 2026-05-12. Checked against the code again: 2026-12-21
+> (the repository is public now; Flask is gone).
 > Audience: anyone reviewing the repo for accidentally-committed
 > secrets, or evaluating "Before going live" gate from BACKLOG.md.
 
@@ -40,75 +41,32 @@ All real secrets are sourced from environment variables (see
 `render.yaml` — every `sync: false` value gets entered in the
 Render dashboard, never committed).
 
-### ⚠️ Documented dev-fallback secrets (intentional, gated in prod)
+### ⚠️ Known default values (for development only)
 
-Three known-public fallback values exist in the source. They're
-all gated behind explicit env-var overrides AND a prod safety
-check that refuses to boot if the env var is missing:
+Everyone can read these in the repo, so production must never depend on
+them:
 
-| Fallback | Where | Override env var | Prod gate |
+| Default | Where | Set instead | When production runs without it |
 |---|---|---|---|
-| `app.secret_key` = `"dinerobook-dev-secret-change-in-prod"` | `app.py:58` | `SECRET_KEY` | **HARD REFUSAL** — `RuntimeError` at boot if `APP_BASE_URL` starts with `https://` and `SECRET_KEY` is unset/empty |
-| Superadmin seed pw `"super2025!"` | `app.py` `init_db()` | `SUPERADMIN_PASSWORD` | CRITICAL-level structured log at boot if missing in prod |
-| Admin seed pw `"cambio2025!"` | `app.py` `init_db()` | `ADMIN_PASSWORD` | CRITICAL-level structured log at boot if missing in prod |
+| Signing secret for sign-in tokens | `api/Core/Config/settings.py` | `SECRET_KEY` (Render generates it) or `AUTH_JWT_SECRET` | CRITICAL log at boot (`warn_default_signing_secret`). It does **not** refuse to boot, so look for the line after changing the environment. |
+| First superadmin password | `api/Core/Boot.py` `init_db()` | `SUPERADMIN_PASSWORD` | CRITICAL log at boot (`warn_default_seed_passwords`). |
 
-#### Why hard-refuse on `SECRET_KEY` but only warn on the seed passwords?
+`SUPERADMIN_PASSWORD` is read once, when the database has no superadmin.
+Changing it afterwards does not change the login's password; the person
+changes that in the app, or `python -m scripts.reset_superadmin` does.
+`ADMIN_PASSWORD` creates no login any more; only the boot warning reads
+it.
 
-The signed session cookie is the foundation of every auth check.
-A prod deploy that boots with the dev `SECRET_KEY` is
-catastrophically broken — an attacker who has read this
-public repo can forge a session as **any** user, including
-superadmin. There's no recovery from that state without
-rotating the key (and force-logging-out everyone). Refusing to
-boot is the safer mode.
+### ⚠️ render.yaml still holds first-boot values
 
-The seed passwords are different. Even if `SUPERADMIN_PASSWORD`
-isn't set in prod, the seed password only matters at first boot —
-once an operator logs in once and changes the password through
-the UI (or via `flask reset-superadmin`), the default value
-becomes irrelevant. So a loud log warning is enough: it nudges
-the operator without breaking the deploy.
+`render.yaml` gives `SUPERADMIN_PASSWORD` and `ADMIN_PASSWORD` a value in
+the file, meant only for the very first boot. The boot warning does not
+fire for them, because the variables are set. Still to do:
 
-### ⚠️ render.yaml has placeholder values for the seed passwords
-
-`render.yaml` lines 27–30:
-
-```yaml
-- key: SUPERADMIN_PASSWORD
-  value: super2025!   # CHANGE THIS after first deploy
-- key: ADMIN_PASSWORD
-  value: cambio2025!  # CHANGE THIS after first deploy
-```
-
-These are intentional for the first-time Blueprint deploy
-(see [`deployment.md`](deployment.md) §1) — Render reads
-`render.yaml` at deploy time and uses the value verbatim. The
-expectation is that the operator removes these (or replaces
-with new random values) immediately after first boot, then
-re-deploys to force the change.
-
-**Recommendation for paid launch:**
-
-1. Render dashboard → Environment → set both vars to fresh random
-   strings.
-2. Remove the placeholder lines from `render.yaml`, OR change
-   them to `sync: false` so Render prompts for a value at deploy
-   time and never reads the committed value.
-3. The CRITICAL log at boot (added in this PR) becomes the
-   regression guard: any deploy where the env vars aren't set
-   prints a loud warning in Render → Logs.
-
-## Prod safety gates (added in this PR)
-
-* `app.py:58–98` — `_SECRET_KEY_DEV_FALLBACK` guard that raises
-  `RuntimeError` if the prod-flagged deploy is still running the
-  fallback. Detected via `APP_BASE_URL` starting with `https://`
-  (same env-var gate the session-cookie + SMTP / Stripe URL
-  builders use).
-* Same block emits a CRITICAL structured-log warning if
-  `SUPERADMIN_PASSWORD` or `ADMIN_PASSWORD` is missing in prod.
-  Sentry + Render → Logs surface this; the operator sees it
-  immediately on the first deploy.
+1. Make sure the live superadmin's password was changed since the first
+   boot.
+2. Change both to `sync: false` in `render.yaml`, so Render keeps the
+   value and the repo has none.
 
 ## Recurring audit checklist
 
@@ -117,7 +75,7 @@ When reviewing a PR that touches secrets management:
 * [ ] Any new `os.environ.get("KEY", "literal-default")` — confirm
   the literal is safe to ship (low-entropy placeholder, NOT a
   real credential). If the default is sensitive, gate behind the
-  same `APP_BASE_URL` HTTPS check that this audit added.
+  same `APP_BASE_URL` HTTPS check `api/Core/Boot.py` uses.
 * [ ] No `sk_live_*` / `pk_live_*` / `whsec_*` strings in the
   diff (test fixtures using stubs like `sk_live_x` are fine).
 * [ ] No `Bearer <real-token>` in test fixtures or docs.
@@ -131,11 +89,5 @@ When reviewing a PR that touches secrets management:
 
 ## Sign-off
 
-This audit completes the "Secrets audit" line in
-[`BACKLOG.md`](../../BACKLOG.md)'s "Before going live" section.
-The repo is **safe to make public** assuming the seed-password
-placeholders in `render.yaml` get scrubbed before the public
-push.
-
-Next item on the list: [`deployment.md`](deployment.md) §6
-("Pre-launch checklist") for the remaining gates.
+No real key was found in the 2026-05 audit. The two steps under
+"render.yaml still holds first-boot values" are the only open part.

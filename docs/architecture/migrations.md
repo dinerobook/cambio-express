@@ -1,163 +1,73 @@
 # Database migrations workflow
 
-> See also: [ADR-004 — Alembic adoption](ADR-004-alembic-adoption.md).
+> Last updated: 2026-12-21
+> The binding rules are in [`alembic/CLAUDE.md`](../../alembic/CLAUDE.md);
+> this page is the how-to. Background:
+> [ADR-004](ADR-004-alembic-adoption.md).
 
-DineroBook is mid-migration between two schema-evolution mechanisms:
+Alembic is the only thing that changes the schema. `init_db()` runs
+`alembic upgrade head` every time the app boots, so a merged revision is
+applied by the next deploy. There is no `db.create_all()`, no
+`_ADDED_COLUMNS` list and no separate pre-deploy step.
 
-| | Legacy (still active) | Target |
-|---|---|---|
-| Mechanism | `_ADDED_COLUMNS` list + `_ensure_added_columns()` in `app.py` | Alembic revisions in `alembic/versions/` |
-| Triggered by | Every app boot | `alembic upgrade head` on deploy |
-| Capabilities | `ADD COLUMN` only, idempotent | Full DDL — drop, rename, alter, backfill, downgrade |
+## Making a change
 
-The cutover is staged across multiple PRs so production never sees
-both running at the same time. This doc describes how to write
-schema changes today (during the staged migration) and how the flow
-shifts once the cutover lands.
-
-## Today — both mechanisms coexist
-
-Until the cutover PR retires `_ADDED_COLUMNS`:
-
-- **`db.create_all()` runs on every app boot** and picks up new
-  tables from `db.metadata`.
-- **`_ensure_added_columns()` runs on every app boot** and applies
-  every entry in `_ADDED_COLUMNS`. Idempotent.
-- **Alembic baseline migration exists** (`alembic/versions/*baseline*.py`)
-  but is **never auto-run**. It encodes the exact schema that
-  `db.create_all` + `_ensure_added_columns` produce, so a fresh
-  install can be brought up via either mechanism.
-
-### Adding a new column today
-
-Still do what you've always done — add a row to `_ADDED_COLUMNS`:
-
-```python
-("table_name", "column_name", "<DDL after ADD COLUMN>"),
-```
-
-And in the same PR, add a follow-up Alembic revision so the two
-stay in sync:
-
-```bash
-DINEROBOOK_SKIP_INIT_DB=1 \
-DATABASE_URL=sqlite:///tmp/scratch.db \
-SECRET_KEY=dev \
-STRIPE_SECRET_KEY=sk_test \
-STRIPE_BASIC_PRICE_ID=p \
-STRIPE_PRO_PRICE_ID=p \
-STRIPE_WEBHOOK_SECRET=ws \
-alembic revision --autogenerate -m "add <column> to <table>"
-```
-
-Review the generated revision under `alembic/versions/`, then commit
-it. The `test_alembic_baseline_produces_same_columns_as_create_all`
-test in `tests/test_alembic_baseline.py` will fail in CI if the
-Alembic revisions drift from `db.metadata`.
-
-### Adding a new table today
-
-`db.create_all()` picks it up automatically. Generate the matching
-Alembic revision in the same PR (same command as above) so a future
-`alembic upgrade head` against a stamped DB will create it too.
-
-Name the table `<area>_<thing>` with its module's prefix from
-`MODULE_PREFIX` in `api/Core/Schema.py` (CLAUDE.md "Table naming"),
-then run `python -m scripts.dump_schema_doc` and commit the
-regenerated `docs/SCHEMA.md`. `tests/Core/test_table_prefixes.py`
-fails otherwise.
-
-## Cutover PR (future)
-
-The cutover PR (per ADR-004 §6) does three things in one deploy:
-
-1. Runs `alembic stamp head` against production once to mark the
-   baseline as applied (no DDL).
-2. Adds `preDeploy: alembic upgrade head` to `render.yaml`.
-3. Deletes `_ADDED_COLUMNS` and `_ensure_added_columns()` from
-   `app.py`.
-
-After the cutover, `db.create_all()` stays — it's still used by the
-test suite, which creates a fresh in-memory SQLite DB per session.
-
-## After cutover — Alembic only
-
-The standard SQLAlchemy / Alembic workflow:
-
-1. Change a model in `api/Modules/<Module>/Models/` (or, while the
-   monolith still owns models, in `app.py`).
-2. Generate a revision:
+1. Change the model in `api/Modules/<Module>/Models/`.
+2. Generate a revision against a **scratch** database, never one you
+   care about:
    ```bash
-   alembic revision --autogenerate -m "what changed"
-   ```
-3. **Review the generated revision.** Autogenerate isn't perfect — it
-   misses index renames, some constraint changes, and anything
-   custom. Edit the upgrade/downgrade bodies as needed.
-4. Run it locally:
-   ```bash
+   export DATABASE_URL=sqlite:///scratch.db
    alembic upgrade head
+   alembic revision --autogenerate -m "add foo.bar"
    ```
-5. Run the test suite. The Alembic-baseline-parity test in
-   `tests/test_alembic_baseline.py` will catch drift.
-6. Open the PR. The Render deploy runs `alembic upgrade head` before
-   the new container goes live.
+3. Read and edit every line of the file. Autogenerate misses backfills,
+   index renames and SQLite batch-mode quirks.
+4. New columns are nullable or have a server default. Check that the
+   column or table is missing before adding it, so a replay is harmless.
+5. Write names out in full. A migration never imports application code.
+6. A new table takes its area prefix (`MODULE_PREFIX`,
+   `api/Core/Schema.py`); run `python -m scripts.dump_schema_doc` and
+   commit `docs/SCHEMA.md`. A per-store table also joins
+   `_STORE_OWNED_MODELS`.
+7. Run `alembic upgrade head` and the tests.
 
-## Merge conflicts
+## One head, always
 
-Two branches each add a revision → both have a child of the same
-parent → conflict on `down_revision`. Resolve with:
+Two branches that each add a revision on the same parent both pass CI,
+and leave two heads once both are merged. The app then refuses to boot
+and the live site answers 502 (it happened on 2026-12-18, fixed in
+#1167). So before merging a branch with a revision:
 
-```bash
-alembic merge -m "merge <branch-a> and <branch-b>" <rev-a> <rev-b>
-```
+1. merge `origin/main` into it;
+2. run `alembic heads`. If it lists two, set your revision's
+   `down_revision` to the other one, or join them with
+   `alembic merge -m "join heads" <rev-a> <rev-b>`.
 
-That creates a merge revision with both parents. Future revisions
-point at the merge.
+`tests/Core/test_alembic_single_head.py` catches it only once both
+revisions are on the same branch.
 
-## Backfills
+## Backfills and drops
 
-When a new column needs values from existing rows, do it in two
-revisions:
-
-1. Revision A — add the column, nullable, no default.
-2. Revision B — `op.execute("UPDATE …")` or
-   `op.bulk_insert(...)`, then alter the column to `NOT NULL`.
-
-That way A can deploy first (zero-downtime — old code ignores the
-new nullable column), then B can backfill safely while the new
-code is reading the column.
+- Fill a new column in its own revision after the one that adds it.
+- Never drop a column from a running database in the same step that
+  stops using it: stop using it, deploy, copy what matters, drop later.
+- A data fix that takes minutes on a big table belongs in a script under
+  `scripts/`, not in a revision: the app does not serve until the
+  upgrade finishes.
 
 ## Rolling back
 
-`alembic downgrade -1` exists. Use it sparingly — forward-rolling is
-the healthier pattern in production. The downgrade path is mostly
-useful for local development ("oops, that wasn't the change I
-meant") and emergencies.
+Go forward: ship a PR that reverts the code and **keeps the migration
+file**. Additive migrations mean the reverted code runs on the newer
+schema. Never delete a revision that has reached production, and never
+redeploy a commit from before it: that code does not know the revision
+in the database, and `upgrade head` at boot stops at "Can't locate
+revision". `alembic downgrade -1` is for your own computer.
 
-## Test environment
+## Postgres and SQLite
 
-Tests don't run Alembic on every fixture setup — they use
-`db.create_all()` against an in-memory SQLite per conftest, which
-is faster. The dedicated `tests/test_alembic_baseline.py` suite
-runs the migration once per session and asserts schema parity, so
-drift is caught without paying the migration cost on every test.
-
-## Dialect notes
-
-- **Postgres (prod):** all DDL works. `op.alter_column` for type /
-  default changes runs in place.
-- **SQLite (dev / test):** ALTER TABLE is limited. Alembic batch
-  mode (`render_as_batch=True` in `alembic/env.py`) papers over
-  most of it by rebuilding the table when needed. Some constraint
-  changes still fall through; if a revision blows up on SQLite but
-  works on Postgres, branch on `op.get_context().dialect.name`.
-
-## When NOT to use Alembic
-
-- **Data backfills that take >5 minutes on a large table.** Alembic
-  holds a table lock during ALTER. Use a separate management script
-  outside the migration framework for long-running data fixes.
-- **Multi-step "expand / migrate / contract"** patterns for
-  zero-downtime breaking changes. Each phase ships as its own
-  Alembic revision but the orchestration lives in the PR
-  description + the deploy runbook.
+Production is Postgres; the tests use SQLite, where `ALTER TABLE` is
+limited (`alembic/env.py` turns on batch mode). If a revision needs to
+differ, branch on `op.get_context().dialect.name`. For anything that
+depends on foreign keys or locking, try it on Postgres
+(`docker compose up -d`).

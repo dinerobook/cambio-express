@@ -35,9 +35,9 @@ builds the full production image; Render doesn't use it (it runs the
 native Python service from `render.yaml`) — it exists so the app stays
 portable.
 
-First boot seeds a superadmin (`superadmin / super2025!`) and demo store
-admin (`admin / cambio2025!`). Override via `SUPERADMIN_PASSWORD` /
-`ADMIN_PASSWORD` env vars in prod.
+First boot on an empty database seeds one login, `superadmin /
+super2025!`. `SUPERADMIN_PASSWORD` replaces that password and is read
+only then; no store login is seeded (the tests make their own).
 
 Passkey env (optional): `WEBAUTHN_RP_ID` pins the WebAuthn Relying Party
 ID in prod (`dinerobook.com`). Dev falls back to `request.host` with the
@@ -169,8 +169,9 @@ webhook ingest endpoint is bucketed by slowapi.
   into one shared bucket. Public Starlette routes (`api/PublicRoutes.py`)
   use the same limiter. Any address we show or store (Account → Devices,
   sign-in alerts) comes from the same `client_ip`.
-- Storage defaults to in-memory; prod sets `RATELIMIT_STORAGE_URI=redis://...`
-  in `render.yaml`. `RATELIMIT_ENABLED=0` disables the limiter (the test
+- Storage defaults to memory, so each web worker counts on its own;
+  `RATELIMIT_STORAGE_URI=redis://...` shares the count (`render.yaml` sets
+  none). `RATELIMIT_ENABLED=0` disables the limiter (the test
   conftest sets it — never in prod).
 - slowapi captures `enabled` at import time; tests that exercise the 429
   path spawn a subprocess (`tests/test_rate_limiting.py`).
