@@ -408,20 +408,21 @@ impact ÷ effort. Numbers are an estimate.
 - [x] **Stripe webhook address** — looked at in Stripe on 2026-12-21:
       it is `https://www.dinerobook.com/webhooks/stripe`, with the
       `www` it needs.
-- [ ] **Stripe plan change event** (ops) — the endpoint listens to
-      `checkout.session.completed` and `customer.subscription.deleted`
-      only. Add `customer.subscription.updated`: without it a store that
-      changes plan or cadence in the Billing Portal keeps its old plan
-      here.
+- [x] **Stripe plan change and bank events** — added to the live
+      endpoint on 2026-12-21 (owner's yes):
+      `customer.subscription.updated` (a plan change in the Billing
+      Portal reaches the store) and
+      `financial_connections.account.refreshed_transactions` (bank
+      rows arrive without the Sync button). It now listens to all
+      four events the app handles.
+- [ ] **First Stripe webhook delivery** (ops) — nothing had been
+      delivered in the week before 2026-12-21, so the signing secret on
+      Render is unproven. Open the endpoint's Event deliveries after the
+      next bank refresh (daily, from about 1:48 AM US Central) and see
+      a 200; a 400 means `STRIPE_WEBHOOK_SECRET` does not match.
 - [ ] **First-boot passwords out of `render.yaml`** — change
       `SUPERADMIN_PASSWORD` and `ADMIN_PASSWORD` to `sync: false`
       (`docs/architecture/secrets-audit.md`).
-- [ ] **Stripe bank webhook event** (ops, not urgent — owner
-      2026-10-21) — add `financial_connections.account.refreshed_transactions`
-      to the Stripe webhook endpoint so new bank transactions sync
-      on their own. Until then, bank rows only arrive through the
-      Sync button (there is no scheduled bank sync; a daily cron
-      was left out on purpose).
 - [ ] **SMTP configured** (ops) — set `SMTP_HOST` / `SMTP_USER` /
       `SMTP_PASS` (optionally `SMTP_PORT` / `SMTP_FROM`) on Render
       → Environment so `/forgot-password` actually emails. Gmail +
