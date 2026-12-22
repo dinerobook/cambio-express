@@ -434,6 +434,9 @@ export const NAV: NavGroup[] = [
       // The P&L categories a store can start with, one list per kind
       // of business (owner, 2026-12-18).
       { to: "/superadmin/category-templates", label: "Starting categories", icon: iconRollup(), desc: "P&L categories a store can start with." },
+      // The Daily book lines a store can start with, basic to advanced
+      // (owner, 2026-12-22).
+      { to: "/superadmin/starter-lines", label: "Starting lines", icon: iconRollup(), desc: "Ready-made Daily book lines for retail stores." },
       { to: "/superadmin/banks", label: "Banks", icon: iconBank(), desc: "Banks a store can pick, with their rules." },
       { to: "/account/sessions",         label: "Devices",       icon: iconDevice(),      desc: "Signed-in devices and sessions." },
     ],

@@ -6,7 +6,9 @@ import {
   useDepartmentTypes, useMissingDepartmentNumbers, type Department,
   type DepartmentType, type DepartmentTypeInfo, type MissingDepartmentNumber,
 } from "../api/dayclose";
+import { useSessionStatus } from "../api/account";
 import { BELL_QUERY_KEY } from "../api/bell";
+import { useStoreBookAccounts } from "../api/storebook";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
@@ -20,7 +22,10 @@ import {
 } from "./ui";
 import styles from "./DepartmentsManager.module.css";
 import { DepartmentImportModal } from "./DepartmentImportModal";
+import DepartmentBookLine, { type BookLineChoice } from "./DepartmentBookLine";
+import { REGISTER_DAY_FLAG } from "./navConfig";
 import { DepartmentTypeOptions } from "./DepartmentTypeOptions";
+import { LINE_NEW, LINE_TYPE, typePlace } from "../lib/storeBookLines";
 import { ratePercentText, typeHint, typeName } from "../lib/departmentTypes";
 import { t, tn, useT } from "../i18n";
 
@@ -39,6 +44,8 @@ import { t, tn, useT } from "../i18n";
 const ADD_PERM = "departments.create";
 const EDIT_PERM = "departments.update";
 const DELETE_PERM = "departments.delete";
+// Saying where its sales go is a change of the Chart of accounts.
+const LINE_PERM = "chart_of_accounts.update";
 
 const POS_CODE = /^[0-9A-Za-z]{1,20}$/;
 const NACS_CODE = /^[0-9A-Za-z]{0,10}$/;
@@ -424,7 +431,12 @@ function DepartmentForm({
   const [posText, setPosText] = useState(
     existing?.pos_codes.join(", ") ?? prefill?.code ?? "",
   );
-  const [type, setType] = useState<DepartmentType>(existing?.department_type ?? "merchandise");
+  // A number the register sold asks for its type: starting on
+  // Merchandise put "Money Transfer" into store sales on a quick Save.
+  const [type, setType] = useState<DepartmentType | "">(
+    existing?.department_type ?? (prefill ? "" : "merchandise"),
+  );
+  const [typeError, setTypeError] = useState<string | null>(null);
   // The type's rules (owner, 2026-12-10): what the form offers follows
   // the superadmin's list. Until it loads, everything is offered.
   const typeList = useDepartmentTypes().data?.types;
@@ -469,6 +481,28 @@ function DepartmentForm({
   const [posError, setPosError] = useState<string | null>(null);
   const [nacsError, setNacsError] = useState<string | null>(null);
 
+  // Where its sales go on the Daily book (DepartmentBookLine). Sent
+  // only for a new department or when somebody changed it; a store
+  // without the register feed, or a person without the Chart of
+  // accounts box, is not asked.
+  const feedOn = useSessionStatus().data?.features?.includes(REGISTER_DAY_FLAG) ?? false;
+  const accounts = useStoreBookAccounts(feedOn && canDo(LINE_PERM)).data;
+  const [linePicked, setLinePicked] = useState<BookLineChoice | null>(null);
+  const [lineError, setLineError] = useState<string | null>(null);
+  const follows = accounts && type !== ""
+    ? typePlace(accounts, type, rules?.book_line ?? null, allowNegative && negative)
+    : null;
+  // Nobody picked: as it is saved, else what its type says; a type
+  // with no line yet asks.
+  const keepsLine = existing != null && (
+    !existing.book_line_from_type || existing.department_type === type);
+  const lineChoice: BookLineChoice = linePicked ?? {
+    line: keepsLine && !existing.book_line_from_type
+      ? existing.book_line
+      : keepsLine || follows != null ? LINE_TYPE : "",
+    name: "",
+  };
+
   // Valid parents: top-level departments other than this one
   // (sub-departments go one level deep — the server enforces it,
   // the picker just doesn't offer invalid choices).
@@ -480,6 +514,7 @@ function DepartmentForm({
 
   function onTypeChange(next: DepartmentType) {
     setType(next);
+    setTypeError(null);
     const nextRules = typeList?.find((x) => x.key === next);
     if (!taxTouched) setTaxable((nextRules?.allow_tax ?? true) && next === "merchandise");
     // A new department starts with the type's inventory setting.
@@ -518,7 +553,14 @@ function DepartmentForm({
     setNacsError(nErr);
     setRateError(rErr);
     setExtraError(xErr);
-    if (pErr || nErr || rErr || xErr) return;
+    const tErr = type === "" ? t("dept.typeNeeded") : null;
+    setTypeError(tErr);
+    const lErr = accounts == null || type === "" ? null
+      : lineChoice.line === "" ? t("dept.line.needed")
+        : lineChoice.line === LINE_NEW && !lineChoice.name.trim()
+          ? t("dept.line.needName") : null;
+    setLineError(lErr);
+    if (pErr || nErr || rErr || xErr || lErr || type === "") return;
     setBusy(true);
     setError(null);
     const common = {
@@ -534,6 +576,11 @@ function DepartmentForm({
       import_to_deli: deli,
       age_time_restricted: ageTimed,
       pos_icon: posIcon.trim(),
+      ...(accounts != null && linePicked != null && {
+        book_line: linePicked.line,
+        book_line_name: linePicked.line === LINE_NEW
+          ? linePicked.name.trim() : null,
+      }),
     };
     try {
       if (existing) {
@@ -604,14 +651,33 @@ function DepartmentForm({
             onBlur={() => setPosError(checkPos(posText))}
           />
         </Field>
-        <Field label={t("dept.typeLabel")} hint={typeHint(type)}>
+        <Field
+          label={t("dept.typeLabel")}
+          hint={type === "" ? undefined : typeHint(type)} error={typeError}
+        >
           <Select
             value={type}
             onChange={(e) => onTypeChange(e.target.value as DepartmentType)}
           >
+            {type === "" && (
+              <option value="" disabled>{t("dept.typeChoose")}</option>
+            )}
             <DepartmentTypeOptions />
           </Select>
         </Field>
+
+        {accounts != null && type !== "" && (
+          <div className={styles.bookLine}>
+            <DepartmentBookLine
+              data={accounts}
+              value={lineChoice}
+              onChange={(next) => { setLinePicked(next); setLineError(null); }}
+              follows={follows}
+              departmentName={name}
+              error={lineError}
+            />
+          </div>
+        )}
 
         <p className={styles.groupTitle}>{t("dept.salesRules")}</p>
         {/* Taxable and its rate share one row, so ticking the box shows

@@ -38,7 +38,7 @@ from api.Modules.PosImport.Models import (
     PosMiscSummaryMovement, PosTransaction, PosTransactionLine,
     PosTransactionTender,
 )
-from api.Modules.PosImport.Services.movement_ingest import DAY_REPORT_PERIOD
+from api.Modules.PosImport.Services.movement_ingest import is_day_report
 from api.Modules.PosImport.Services.naxml import (
     CARD_TENDER_CODES, LINE_STATUS_NORMAL,
 )
@@ -187,7 +187,7 @@ def register_sales_by_day(
         db.query(PosMiscSummaryMovement)
         .filter(
             PosMiscSummaryMovement.store_id == store_id,
-            PosMiscSummaryMovement.primary_report_period == DAY_REPORT_PERIOD,
+            is_day_report(PosMiscSummaryMovement),
             PosMiscSummaryMovement.book_date >= start,
             PosMiscSummaryMovement.book_date <= end,
             PosMiscSummaryMovement.summary_code == "totalizer",

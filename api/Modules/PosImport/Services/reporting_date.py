@@ -43,7 +43,7 @@ from api.Modules.PosImport.Models import (
     PosTaxLevelMovement,
     book_date_for,
 )
-from api.Modules.PosImport.Services.movement_ingest import DAY_REPORT_PERIOD
+from api.Modules.PosImport.Services.movement_ingest import is_day_report
 
 # Passport writes an open period's end in this year.
 _OPEN_END_YEAR = 2100
@@ -108,7 +108,7 @@ def load_periods(
             )
             .filter(
                 model.store_id == store_id,
-                model.primary_report_period == DAY_REPORT_PERIOD,
+                is_day_report(model),
                 model.business_date >= start,
                 model.business_date <= last,
                 model.end_date.isnot(None),

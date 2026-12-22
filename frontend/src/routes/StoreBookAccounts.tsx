@@ -3,23 +3,30 @@ import { useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  saveStoreBookAccounts, storeBookLabel, useStoreBookAccounts,
+  saveStoreBookAccounts, useStoreBookAccounts,
   type StoreBookAccountDepartment, type StoreBookAccounts,
 } from "../api/storebook";
+import { canDo } from "../lib/access";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { typeName } from "../lib/departmentTypes";
-import { useDepartmentTypes } from "../api/dayclose";
+import { useDepartmentTypes, useMissingDepartmentNumbers } from "../api/dayclose";
 import { formatDayLabel } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
+import {
+  MERCHANDISE, NONE, isLine, lineGroups, lineNaming, usualEffect,
+  type LineGroup,
+} from "../lib/storeBookLines";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
-  Alert, Button, ButtonLink, Card, EmptyState, ErrorState, Field,
+  Alert, Button, ButtonLink, Card, Disclosure, EmptyState, ErrorState, Field,
   FormActions, InfoTip, Input, PageHeader, PageShell, PageSkeleton,
   Pill, Section, SegmentedControl, Select, TabsBar, TabsButton,
   useToast,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
+import StarterLinesModal from "../components/StarterLinesModal";
+import StoreBookSetupSteps from "../components/StoreBookSetupSteps";
 import StoreBookLinesSetup from "../components/StoreBookLinesSetup";
 import StoreBookPaymentTypes, {
   type PaymentTypeDrafts,
@@ -50,9 +57,6 @@ import styles from "./StoreBookAccounts.module.css";
 // Payment types (what each register payment number is —
 // components/StoreBookPaymentTypes.tsx).
 
-const MERCHANDISE = "merchandise";
-const NONE = "none";
-
 type Choice = {
   line: string;
   effect: 1 | -1;
@@ -78,10 +82,6 @@ const PROBLEM: Record<string, MessageKey> = {
   waiting: "coa.problem.waiting",
 };
 
-function isLine(line: string): boolean {
-  return line !== MERCHANDISE && line !== NONE;
-}
-
 function sameChoice(a: Choice, b: Choice): boolean {
   // The effect only means something on a real line.
   return a.line === b.line && (!isLine(a.line) || a.effect === b.effect)
@@ -91,69 +91,6 @@ function sameChoice(a: Choice, b: Choice): boolean {
 /** A cents amount with its sign always written: +$497.00, -$120.00. */
 function signedMoney(cents: number): string {
   return (cents > 0 ? "+" : "") + fmtMoney2(cents / 100);
-}
-
-type LineGroup = {
-  label: string;
-  lines: { key: string; label: string; hidden: boolean }[];
-};
-
-// The section the store's own lines sit in (Services/lines.py).
-const OWN_SECTION = "store_lines";
-
-/** Every line of the sheet by key, named the way a person reads it:
- *  a built-in line whose own name says little ("Amount", "Purchases")
- *  carries its section's name; the store's own line is its name. */
-function lineNaming(data: StoreBookAccounts): Map<string, string> {
-  const names = new Map<string, string>();
-  for (const column of data.layout) {
-    for (const section of column.sections) {
-      const sectionName = storeBookLabel(section.key, section.label);
-      for (const field of section.fields) {
-        const name = storeBookLabel(field.key, field.label);
-        let label = name;
-        if (section.key === OWN_SECTION) {
-          label = name;
-        } else if (section.fields.length === 1) {
-          if (sectionName.length > name.length) label = sectionName;
-        } else if (!name.toLowerCase().startsWith(sectionName.toLowerCase())) {
-          label = `${sectionName} · ${name}`;
-        }
-        names.set(field.key, label);
-      }
-    }
-  }
-  return names;
-}
-
-/** The lines a department may be put on, grouped by column. A hidden
- *  line is marked: a row offers it only while it is that row's choice. */
-function lineGroups(
-  data: StoreBookAccounts, names: Map<string, string>,
-): LineGroup[] {
-  const targets = new Set(data.targets);
-  const hidden = new Set(data.lines.filter((l) => l.hidden).map((l) => l.key));
-  const groups: LineGroup[] = [];
-  for (const column of data.layout) {
-    const lines: LineGroup["lines"] = [];
-    for (const section of column.sections) {
-      for (const field of section.fields) {
-        if (!targets.has(field.key)) continue;
-        lines.push({
-          key: field.key,
-          label: names.get(field.key) ?? field.label,
-          hidden: hidden.has(field.key),
-        });
-      }
-    }
-    if (lines.length > 0) {
-      groups.push({
-        label: storeBookLabel(column.column, column.label, "column"),
-        lines,
-      });
-    }
-  }
-  return groups;
 }
 
 type Tab = "departments" | "lines" | "payments";
@@ -171,6 +108,8 @@ export default function StoreBookAccounts() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [show, setShow] = useState<Show>("all");
+  const [readyMade, setReadyMade] = useState(false);
+  const missingNumbers = useMissingDepartmentNumbers(canDo("departments.create"));
   const [params, setParams] = useSearchParams();
   const asked = params.get("tab");
   const tab: Tab = asked === "lines" || asked === "payments" ? asked : "departments";
@@ -307,12 +246,12 @@ export default function StoreBookAccounts() {
   const changedCount = departments.filter(
     (d) => !sameChoice(choiceOf(d), defaultOf(d)),
   ).length;
-  const noLineCount = departments.filter(
-    (d) => choiceOf(d).line === NONE,
-  ).length;
   const lastClose = data.last_close;
   const problem = lastClose && !lastClose.ready
     ? PROBLEM[lastClose.problem] : undefined;
+  // The first step says it already, with the button for it.
+  const stepSaysIt = lastClose?.problem === "departments"
+    && (missingNumbers.data?.numbers.length ?? 0) > 0;
 
   return (
     <PageShell>
@@ -342,31 +281,21 @@ export default function StoreBookAccounts() {
         />
       ) : (
       <>
-      <Card padding="0">
-        <dl className={styles.stats}>
-          <div className={styles.stat}>
-            <dt>{t("coa.lastClose")}</dt>
-            <dd>
-              {lastClose ? formatDayLabel(lastClose.date) : t("coa.noClose")}
-            </dd>
-          </div>
-          <div className={styles.stat}>
-            <dt>{t("coa.stat.departments")}</dt>
-            <dd className={styles.num}>{fmtNumber(departments.length)}</dd>
-          </div>
-          <div className={styles.stat}>
-            <dt>{t("coa.stat.changed")}</dt>
-            <dd className={styles.num}>{fmtNumber(changedCount)}</dd>
-          </div>
-          <div className={styles.stat}>
-            <dt>{t("coa.stat.noLine")}</dt>
-            <dd className={styles.num}>{fmtNumber(noLineCount)}</dd>
-          </div>
-        </dl>
-      </Card>
+      <StoreBookSetupSteps
+        data={data}
+        onShowNoLine={() => { setSearch(""); setShow("none"); }}
+        onAddLines={() => setReadyMade(true)}
+        onOpenPayments={() => openTab("payments")}
+      />
+      <StarterLinesModal
+        open={readyMade} data={data}
+        onClose={() => setReadyMade(false)} onAdded={replaceData}
+      />
 
       {!lastClose && <Alert tone="info">{t("coa.noCloseHint")}</Alert>}
-      {problem && <Alert tone="warning">{t(problem)}</Alert>}
+      {problem && !stepSaysIt && (
+        <Alert tone="warning">{t(problem)}</Alert>
+      )}
 
       {departments.length === 0 ? (
         <Card>
@@ -397,7 +326,9 @@ export default function StoreBookAccounts() {
                 onChange={(e) => setShow(e.target.value as Show)}
               >
                 <option value="all">{t("coa.show.all")}</option>
-                <option value="changed">{t("coa.show.changed")}</option>
+                <option value="changed">
+                  {t("coa.show.changed", { count: fmtNumber(changedCount) })}
+                </option>
                 <option value="none">{t("coa.show.none")}</option>
               </Select>
             </div>
@@ -405,9 +336,12 @@ export default function StoreBookAccounts() {
             <Card padding="0">
               <div className={styles.head} aria-hidden="true">
                 <span>{t("coa.col.department")}</span>
-                <span className={styles.right}>{t("coa.col.lastClose")}</span>
+                <span className={styles.right}>
+                  {lastClose
+                    ? t("coa.col.soldOn", { day: formatDayLabel(lastClose.date) })
+                    : t("coa.col.lastClose")}
+                </span>
                 <span>{t("coa.col.goesTo")}</span>
-                <span>{t("coa.col.effect")}</span>
                 <span className={styles.right}>{t("coa.col.onLine")}</span>
               </div>
               {rows.length === 0 ? (
@@ -424,6 +358,7 @@ export default function StoreBookAccounts() {
                       groups={groups}
                       lineNames={lineNames}
                       disabled={busy}
+                      usual={(line) => usualEffect(data, line)}
                       onChoose={(next) => choose(d, next)}
                       onReset={() => choose(d, defaultOf(d))}
                     />
@@ -449,7 +384,7 @@ export default function StoreBookAccounts() {
       )}
 
       {data.fixed.length > 0 && (
-        <Section title={t("coa.fixed.title")}>
+        <Disclosure summary={t("coa.fixed.title")} prominent>
           <Card padding="0">
             <p className={styles.fixedHint}>{t("coa.fixed.hint")}</p>
             <ul className={styles.fixedRows}>
@@ -472,7 +407,7 @@ export default function StoreBookAccounts() {
               })}
             </ul>
           </Card>
-        </Section>
+        </Disclosure>
       )}
       </>
       )}
@@ -482,7 +417,7 @@ export default function StoreBookAccounts() {
 
 function DepartmentRow({
   department: d, choice, isSaved, isDefault, groups, lineNames, disabled,
-  onChoose, onReset,
+  usual, onChoose, onReset,
 }: {
   department: StoreBookAccountDepartment;
   choice: Choice;
@@ -491,6 +426,8 @@ function DepartmentRow({
   groups: LineGroup[];
   lineNames: Map<string, string>;
   disabled: boolean;
+  /** The sign a line starts with: minus in Out, plus elsewhere. */
+  usual: (line: string) => 1 | -1;
   onChoose: (next: Choice) => void;
   onReset: () => void;
 }) {
@@ -502,6 +439,12 @@ function DepartmentRow({
   // A line the sheet dropped since this was saved still shows, so the
   // person sees what is stored instead of a silently different value.
   const knownLine = !onLine || lineNames.has(choice.line);
+
+  // "In" or "Out" beside the figure: money paid out arrives as a minus
+  // and is a plus figure on an Out line.
+  const columnLabel = groups.find(
+    (g) => g.lines.some((line) => line.key === choice.line),
+  )?.label;
 
   // What its sales line keeps: the net sale less what goes apart.
   const salesPart = sold == null ? null : sold
@@ -552,8 +495,9 @@ function DepartmentRow({
             ...choice,
             line: e.target.value,
             // A fresh line starts on what the type says when that is
-            // its line, else on plain "add".
-            effect: e.target.value === d.default_line ? d.default_effect : 1,
+            // its line, else on the line's column's usual sign.
+            effect: e.target.value === d.default_line
+              ? d.default_effect : usual(e.target.value),
           })}
         >
           {groups.map((group) => (
@@ -576,56 +520,68 @@ function DepartmentRow({
         </Select>
       </div>
 
-      <div className={styles.effect}>
-        {onLine ? (
-          <SegmentedControl<1 | -1>
-            fullWidth disabled={disabled}
-            aria-label={t("coa.effectOf", { name: d.name })}
-            value={choice.effect}
-            onChange={(effect) => onChoose({ ...choice, effect })}
-            options={[
-              {
-                value: 1,
-                label: <><span aria-hidden="true">+</span> {t("coa.add")}</>,
-              },
-              {
-                value: -1,
-                label: <><span aria-hidden="true">−</span> {t("coa.subtract")}</>,
-              },
-            ]}
-          />
-        ) : (
-          <span className={styles.noEffect} aria-hidden="true">—</span>
-        )}
-      </div>
-
       <div className={styles.result}>
         <span className={styles.cellLabel}>{t("coa.col.onLine")}</span>
         <span className={onLine && sold != null ? styles.num : styles.resultText}>
           {result}
         </span>
+        {onLine && sold != null && columnLabel && (
+          <span className={styles.resultText}>{columnLabel}</span>
+        )}
       </div>
 
-      {/* A department on no line puts nothing on the sheet, its
-          discounts and refunds included: the two choices disappear. */}
+      {/* Seldom needed, so folded away: whether it adds or subtracts
+          (set by the line's column on its own), and lines apart for its
+          discounts and refunds. Open while one of them is not as usual.
+          A department on no line puts nothing on the sheet: no fold. */}
       {choice.line !== NONE && (
-        <div className={styles.apart}>
-          <ApartSelect
-            label={t("coa.apart.discounts")}
-            ariaLabel={t("coa.apart.discountsOf", { name: d.name })}
-            value={choice.discount}
-            cents={d.last_discount_cents}
-            groups={groups} lineNames={lineNames} disabled={disabled}
-            onChange={(discount) => onChoose({ ...choice, discount })}
-          />
-          <ApartSelect
-            label={t("coa.apart.refunds")}
-            ariaLabel={t("coa.apart.refundsOf", { name: d.name })}
-            value={choice.refund}
-            cents={d.last_refund_cents}
-            groups={groups} lineNames={lineNames} disabled={disabled}
-            onChange={(refund) => onChoose({ ...choice, refund })}
-          />
+        <div className={styles.more}>
+          <Disclosure
+            summary={t("coa.more")}
+            defaultOpen={choice.discount != null || choice.refund != null
+              || (onLine && choice.effect !== usual(choice.line)
+                && choice.effect !== d.default_effect)}
+          >
+            <div className={styles.apart}>
+              {onLine && (
+                <div className={styles.effect}>
+                  <span className={styles.effectLabel}>{t("coa.col.effect")}</span>
+                  <SegmentedControl<1 | -1>
+                    fullWidth disabled={disabled}
+                    aria-label={t("coa.effectOf", { name: d.name })}
+                    value={choice.effect}
+                    onChange={(effect) => onChoose({ ...choice, effect })}
+                    options={[
+                      {
+                        value: 1,
+                        label: <><span aria-hidden="true">+</span> {t("coa.add")}</>,
+                      },
+                      {
+                        value: -1,
+                        label: <><span aria-hidden="true">−</span> {t("coa.subtract")}</>,
+                      },
+                    ]}
+                  />
+                </div>
+              )}
+              <ApartSelect
+                label={t("coa.apart.discounts")}
+                ariaLabel={t("coa.apart.discountsOf", { name: d.name })}
+                value={choice.discount}
+                cents={d.last_discount_cents}
+                groups={groups} lineNames={lineNames} disabled={disabled}
+                onChange={(discount) => onChoose({ ...choice, discount })}
+              />
+              <ApartSelect
+                label={t("coa.apart.refunds")}
+                ariaLabel={t("coa.apart.refundsOf", { name: d.name })}
+                value={choice.refund}
+                cents={d.last_refund_cents}
+                groups={groups} lineNames={lineNames} disabled={disabled}
+                onChange={(refund) => onChoose({ ...choice, refund })}
+              />
+            </div>
+          </Disclosure>
         </div>
       )}
     </li>

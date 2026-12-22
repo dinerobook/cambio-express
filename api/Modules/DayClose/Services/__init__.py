@@ -280,7 +280,6 @@ def create_department(
     db.flush()
     if pos_codes:
         _set_pos_codes(db, store_id, dept, pos_codes)
-    _ensure_book_line(db, store_id, dept)
     return dept
 
 
@@ -294,12 +293,17 @@ def update_department(
     min_age: int | None = None,
     nacs_code: str | None = None,
     pos_codes: list[str] | None = None,
+    book_line: str | None = None,
     **extras: object,
 ) -> Department:
+    """Change a department. ``book_line`` is the Daily book line the
+    person picked with it (put on it by the route, ``department_line``):
+    never cleaned up as a line nobody uses."""
     from api.Modules.DayClose.Services.department_types import apply_type_rules
     dept = db.get(Department, department_id)
     if dept is None or dept.store_id != store_id or not dept.is_active:
         raise DayCloseNotFoundError("Department not found")
+    was = (str(dept.department_type), bool(dept.is_negative_sales))
     if name is not None:
         if _department_name_taken(db, store_id, name, exclude_id=dept.id):
             raise DayCloseStateError(
@@ -338,19 +342,19 @@ def update_department(
     if pos_codes is not None:
         _set_pos_codes(db, store_id, dept, pos_codes)
     db.flush()
-    _ensure_book_line(db, store_id, dept)
+    if (str(dept.department_type), bool(dept.is_negative_sales)) != was:
+        _leave_type_line(db, store_id, *was, keep=book_line)
     return dept
 
 
-def _ensure_book_line(db: Session, store_id: int, dept: Department) -> None:
-    """The store's Daily book line for this department's type (its
-    payout line for a negative department), made by the first such
-    department (StoreBook ``type_lines``)."""
-    from api.Modules.StoreBook.Services.type_lines import ensure_type_line
-    ensure_type_line(
-        db, store_id, str(dept.department_type),
-        negative=bool(dept.is_negative_sales),
-    )
+def _leave_type_line(
+    db: Session, store_id: int, department_type: str, negative: bool, *,
+    keep: str | None = None,
+) -> None:
+    """A type line the app made by itself goes with the last department
+    on it (StoreBook ``department_line``)."""
+    from api.Modules.StoreBook.Services.department_line import leave_type_line
+    leave_type_line(db, store_id, department_type, negative, keep=keep)
 
 
 def delete_department(
@@ -362,7 +366,9 @@ def delete_department(
 
     - its register numbers are freed, so a sale on one shows as a
       department that is not set up (the bell says so);
-    - its Daily book line (chart of accounts) goes;
+    - its place on the Daily book (chart of accounts) goes, and with the
+      last department of a type the line the app made for that type,
+      when nothing else uses it; a line a person made stays;
     - its sub-departments become top-level;
     - price-book items in it have no department.
     """
@@ -388,6 +394,9 @@ def delete_department(
     dept.is_active = False
     dept.parent_id = None
     db.flush()
+    _leave_type_line(
+        db, store_id, str(dept.department_type), bool(dept.is_negative_sales),
+    )
     return dept
 
 

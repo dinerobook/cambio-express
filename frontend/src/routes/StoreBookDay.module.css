@@ -43,7 +43,7 @@
 }
 
 .registerMeta {
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   color: var(--db-text-muted);
 }
 
@@ -65,7 +65,7 @@
   margin: 0;
   padding-top: 0.5rem;
   border-top: 1px solid var(--db-border);
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   color: var(--db-text-muted);
 }
 
@@ -142,7 +142,7 @@
   background: none;
   color: var(--db-accent);
   font: inherit;
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   cursor: pointer;
   transition: background-color 150ms ease;
 }
@@ -156,7 +156,7 @@
 
 .groupTitle {
   padding-top: 0.3rem;
-  font-size: 0.72rem;
+  font-size: 0.85rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -188,7 +188,7 @@
 /* "Not in the total": a line shown only for information. */
 .rowNote {
   display: block;
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   color: var(--db-text-muted);
 }
 
@@ -210,10 +210,25 @@
 .gallonsBox {
   flex: 0 0 auto;
   min-width: 0;
-  width: 6.25rem;
+  width: 7.5rem;
+  position: relative;
+}
+
+/* Two boxes on one line: the unit stays in sight inside its box, typed
+   or not, the way the money box keeps its "$". */
+.gallonsUnit {
+  position: absolute;
+  inset: 0 auto 0 0.6rem;
+  display: flex;
+  align-items: center;
+  font-size: 0.85rem;
+  color: var(--db-text-muted);
+  pointer-events: none;
 }
 
 .gallonsBox input {
+  padding-left: 2.4rem;
+  padding-right: 0.6rem;
   text-align: right;
   font-family: var(--db-font-mono);
 }
@@ -234,6 +249,14 @@
   }
 }
 
+/* A line with two boxes (fuel) needs that sooner: on a phone its name
+   had no room for a whole word. */
+@container (max-width: 22.5rem) {
+  .row:has(.gallonsBox) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Where the register's figure sits under its line (the figure itself
    is the shared RegisterFigure). */
 .reg {
@@ -251,7 +274,7 @@
 
 .brandsNote {
   margin: 0.6rem 0 0;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   line-height: 1.4;
   color: var(--db-text-muted);
 }

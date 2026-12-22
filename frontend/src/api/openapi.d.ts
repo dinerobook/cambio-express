@@ -2112,7 +2112,7 @@ export interface paths {
         /**
          * Expected Route
          * @description What the books say should reach the bank and no bank row took
-         *     yet: ACH pulls due, and deposits / cash drops from the daily book
+         *     yet: ACH pulls due, and check deposits from the daily book
          *     (BankSync INVARIANTS "One engine"). Read only.
          */
         get: operations["expected_route_bank_reconcile_expected_get"];
@@ -6163,6 +6163,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/storebook/starter-lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Storebook Starter Lines Route
+         * @description The superadmin's ready-made lines, and which the store has.
+         */
+        get: operations["storebook_starter_lines_route_storebook_starter_lines_get"];
+        put?: never;
+        /**
+         * Storebook Starter Take Route
+         * @description Add the ticked ready-made lines to the store's Daily book. One
+         *     it already has is left as it is.
+         */
+        post: operations["storebook_starter_take_route_storebook_starter_lines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/storebook/{day}": {
         parameters: {
             query?: never;
@@ -6845,6 +6870,51 @@ export interface paths {
         head?: never;
         /** Update Staff Route */
         patch: operations["update_staff_route_superadmin_staff__user_id__patch"];
+        trace?: never;
+    };
+    "/superadmin/starter-lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Superadmin Starter Lines Route
+         * @description Every ready-made line, basic first.
+         */
+        get: operations["superadmin_starter_lines_route_superadmin_starter_lines_get"];
+        put?: never;
+        /** Superadmin Create Starter Line Route */
+        post: operations["superadmin_create_starter_line_route_superadmin_starter_lines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/starter-lines/{line_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Superadmin Update Starter Line Route
+         * @description Change one. A store that took it already keeps its own.
+         */
+        put: operations["superadmin_update_starter_line_route_superadmin_starter_lines__line_id__put"];
+        post?: never;
+        /**
+         * Superadmin Delete Starter Line Route
+         * @description Delete one from the list. No store changes.
+         */
+        delete: operations["superadmin_delete_starter_line_route_superadmin_starter_lines__line_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/superadmin/stores": {
@@ -12813,6 +12883,10 @@ export interface components {
         DepartmentRow: {
             /** Age Time Restricted */
             age_time_restricted: boolean;
+            /** Book Line */
+            book_line: string;
+            /** Book Line From Type */
+            book_line_from_type: boolean;
             /** Department Type */
             department_type: string;
             /** Id */
@@ -13016,6 +13090,10 @@ export interface components {
         DepartmentUpdateRequest: {
             /** Age Time Restricted */
             age_time_restricted?: boolean | null;
+            /** Book Line */
+            book_line?: string | null;
+            /** Book Line Name */
+            book_line_name?: string | null;
             /** Department Type */
             department_type?: string | null;
             /** Import To Deli */
@@ -13055,6 +13133,10 @@ export interface components {
         DepartmentWriteRequest: {
             /** Age Time Restricted */
             age_time_restricted?: boolean | null;
+            /** Book Line */
+            book_line?: string | null;
+            /** Book Line Name */
+            book_line_name?: string | null;
             /**
              * Department Type
              * @default merchandise
@@ -18921,6 +19003,70 @@ export interface components {
             /** Skipped */
             skipped: number;
         };
+        /** StarterLineListResponse */
+        StarterLineListResponse: {
+            /** Rows */
+            rows: components["schemas"]["StarterLineRow"][];
+        };
+        /** StarterLineResponse */
+        StarterLineResponse: {
+            row: components["schemas"]["StarterLineRow"];
+        };
+        /** StarterLineRow */
+        StarterLineRow: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "revenue" | "liability" | "asset" | "expense" | "cogs" | "tender" | "equity";
+            /**
+             * Column
+             * @enum {string}
+             */
+            column: "sales" | "tenders" | "deposit" | "hidden";
+            /** Id */
+            id: number;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "basic" | "more" | "advanced";
+            /** Name */
+            name: string;
+            /** Note */
+            note: string;
+            /** Type Key */
+            type_key: string | null;
+        };
+        /**
+         * StarterLineWriteRequest
+         * @description A category left out is the type's, or the column's; a line for a
+         *     department type sits on the side the type says.
+         */
+        StarterLineWriteRequest: {
+            /** Category */
+            category?: ("revenue" | "liability" | "asset" | "expense" | "cogs" | "tender" | "equity") | null;
+            /**
+             * Column
+             * @default sales
+             * @enum {string}
+             */
+            column: "sales" | "tenders" | "deposit" | "hidden";
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "basic" | "more" | "advanced";
+            /** Name */
+            name: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Type Key */
+            type_key?: string | null;
+        };
         /**
          * StarterType
          * @description One kind of business with a starting list.
@@ -19168,6 +19314,7 @@ export interface components {
             originals: {
                 [key: string]: number;
             };
+            previous_closing: components["schemas"]["StoreBookPreviousClosing"] | null;
             register_day: components["schemas"]["StoreBookRegisterDay"] | null;
             /** Store Id */
             store_id: number;
@@ -19420,6 +19567,16 @@ export interface components {
             place: "cash" | "card" | "pump" | "none" | "ebt" | "loyalty";
         };
         /**
+         * StoreBookPreviousClosing
+         * @description The closing cash counted on the store's previous sheet.
+         */
+        StoreBookPreviousClosing: {
+            /** Cents */
+            cents: number;
+            /** Entry Date */
+            entry_date: string;
+        };
+        /**
          * StoreBookRegisterDay
          * @description The register's day close for this day, for a store that has
          *     the register feed switched on.
@@ -19513,6 +19670,44 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+        };
+        /** StoreBookStarterLine */
+        StoreBookStarterLine: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "revenue" | "liability" | "asset" | "expense" | "cogs" | "tender" | "equity";
+            /**
+             * Column
+             * @enum {string}
+             */
+            column: "sales" | "tenders" | "deposit" | "hidden";
+            /** Have */
+            have: boolean;
+            /** Id */
+            id: number;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "basic" | "more" | "advanced";
+            /** Name */
+            name: string;
+            /** Note */
+            note: string;
+            /** Type Key */
+            type_key: string | null;
+        };
+        /** StoreBookStarterLinesResponse */
+        StoreBookStarterLinesResponse: {
+            /** Rows */
+            rows: components["schemas"]["StoreBookStarterLine"][];
+        };
+        /** StoreBookStarterTakeRequest */
+        StoreBookStarterTakeRequest: {
+            /** Ids */
+            ids: number[];
         };
         /**
          * StoreBookTotals
@@ -34799,6 +34994,76 @@ export interface operations {
             };
         };
     };
+    storebook_starter_lines_route_storebook_starter_lines_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreBookStarterLinesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    storebook_starter_take_route_storebook_starter_lines_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreBookStarterTakeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreBookAccountsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     storebook_day_route_storebook__day__get: {
         parameters: {
             query?: never;
@@ -36371,6 +36636,150 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_starter_lines_route_superadmin_starter_lines_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterLineListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_create_starter_line_route_superadmin_starter_lines_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StarterLineWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterLineResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_update_starter_line_route_superadmin_starter_lines__line_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                line_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StarterLineWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterLineResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    superadmin_delete_starter_line_route_superadmin_starter_lines__line_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                line_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
                 };
             };
             /** @description Validation Error */

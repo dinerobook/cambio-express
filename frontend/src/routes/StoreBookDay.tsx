@@ -76,6 +76,7 @@ const COLUMN_TONE: Record<string, ColumnTone> = {
 const NOTES_KEY = "notes";
 // The counted cash line; the day page shows what it needs to balance.
 const CLOSING_CASH = "closing_cash";
+const OPENING_BALANCE = "opening_balance";
 // The group holding Taxable and Non tax, where the department sums
 // button sits.
 const SALES_SECTION = "sales";
@@ -192,8 +193,11 @@ export default function StoreBookDay() {
   const canEdit = canDo("day_close.update");
   const readOnly = locked || !canEdit;
   const register = data?.register_day ?? null;
+  // A day the register sent but could not fill (a department not set
+  // up) has no figures to show: "Register $0.00" would be untrue.
   const registerLines = useMemo(
-    () => new Set(register?.lines ?? []), [register],
+    () => new Set(register && !register.problem ? register.lines : []),
+    [register],
   );
   const deptSplit: Record<string, number> = register?.department_split ?? {};
   // The Lottery day sheet's over / short joins this one (owner 8j).
@@ -214,14 +218,16 @@ export default function StoreBookDay() {
   }
 
   /** What the boxes in `keys` hold now, as the PATCH body. */
-  function bodyFor(keys: string[]): Parameters<typeof updateStoreBookDay>[1] {
+  function bodyFor(
+    keys: string[], over: Record<string, number> = {},
+  ): Parameters<typeof updateStoreBookDay>[1] {
     const body: Parameters<typeof updateStoreBookDay>[1] = {};
     const values: Record<string, number> = {};
     const c: Record<string, number> = {};
     for (const k of keys) {
       if (k === NOTES_KEY) body.notes = notes;
       else if (data && Object.hasOwn(data.counts, k)) c[k] = Number(counts[k] ?? 0) || 0;
-      else values[k] = dollarsToCents(money[k] ?? 0);
+      else values[k] = dollarsToCents(over[k] ?? money[k] ?? 0);
     }
     if (Object.keys(values).length) body.values = values;
     if (Object.keys(c).length) body.counts = c;
@@ -229,8 +235,9 @@ export default function StoreBookDay() {
   }
 
   /** Save the boxes in `keys` if any of them was typed in, with every
-   *  box whose earlier save failed and is still unsaved. */
-  async function save(keys: string[]) {
+   *  box whose earlier save failed and is still unsaved. `over`: a
+   *  figure put in a box just now, which `money` does not hold yet. */
+  async function save(keys: string[], over: Record<string, number> = {}) {
     if (readOnly) return;
     if (!keys.some((k) => dirty.current.has(k))) return;
     const all = [...new Set([
@@ -239,7 +246,7 @@ export default function StoreBookDay() {
     ])];
     const sent = all.map((k) => [k, dirty.current.get(k)] as const);
     try {
-      const next = await updateStoreBookDay(day, bodyFor(all));
+      const next = await updateStoreBookDay(day, bodyFor(all, over));
       // Typed in again while the save was on its way: still unsaved.
       for (const [k, stamp] of sent) {
         failed.current.delete(k);
@@ -255,6 +262,15 @@ export default function StoreBookDay() {
       setSaveFailed(true);
       toastApiError(err, t("sbDay.saveFailed"));
     }
+  }
+
+  /** Opening balance = the closing cash counted on the sheet before,
+   *  when the person says so: never filled by itself. */
+  function takePreviousClosing(cents: number) {
+    const dollars = centsToDollars(cents);
+    touch(OPENING_BALANCE);
+    setMoney((m) => ({ ...m, [OPENING_BALANCE]: dollars }));
+    void save([OPENING_BALANCE], { [OPENING_BALANCE]: dollars });
   }
 
   function saveRow(f: StoreBookField) {
@@ -368,6 +384,10 @@ export default function StoreBookDay() {
                 : t("sbDay.overShortTipLottery", { amount: fmtMoney2(lotteryOverShort / 100) })}
               value={(totals.overShort + (lotteryOverShort ?? 0)) / 100}
               negative={totals.overShort + (lotteryOverShort ?? 0) < 0}
+              // Before the cash is counted the day always looks short:
+              // not a loss, so no red until Closing cash is typed.
+              pending={!locked && totals.overShort !== 0 && !money[CLOSING_CASH]
+                ? t("sbDay.overShortPending") : undefined}
             />
             {locked ? (
               <Pill tone="warning" dot>
@@ -504,6 +524,11 @@ export default function StoreBookDay() {
                               f.key === CLOSING_CASH
                                 ? totals.expectedClosing : undefined
                             }
+                            previous={
+                              f.key === OPENING_BALANCE
+                                ? data.previous_closing ?? undefined : undefined
+                            }
+                            onUsePrevious={takePreviousClosing}
                             deptSum={
                               showDeptSums ? deptSplit[f.key] : undefined
                             }
@@ -566,8 +591,8 @@ export default function StoreBookDay() {
  *  the gallons box beside fuel) on the right, and under them the
  *  register's figure when the register reported one. */
 function BookRow({
-  field, readOnly, value, gallonsValue, original, fed, expected, deptSum,
-  onMoney, onCompanion, onCommit, onRestore, brands,
+  field, readOnly, value, gallonsValue, original, fed, expected, previous,
+  onUsePrevious, deptSum, onMoney, onCompanion, onCommit, onRestore, brands,
 }: {
   field: StoreBookField;
   readOnly: boolean;
@@ -581,6 +606,10 @@ function BookRow({
   /** Cents the day needs here to balance (Closing cash only): shown
    *  under the box, never put in it. */
   expected?: number;
+  /** The closing cash counted on the sheet before (Opening balance
+   *  only), with a button that puts it in the box. */
+  previous?: { entry_date: string; cents: number };
+  onUsePrevious: (cents: number) => void;
   /** Cents the merchandise departments add up to on this line
    *  (Taxable / Non tax), shown while the person asked for it. */
   deptSum?: number;
@@ -629,17 +658,22 @@ function BookRow({
             <Input
               type="number" step="0.001" inputMode="decimal"
               aria-label={t("sbDay.gallons")}
-              placeholder={t("sbDay.gal")}
               value={gallonsValue}
               disabled={readOnly}
               onChange={(e) => onCompanion(field.gallons_field!, e.target.value)}
             />
+            <span className={styles.gallonsUnit} aria-hidden="true">
+              {t("sbDay.gal")}
+            </span>
           </div>
         )}
         <div className={styles.moneyBox}>
           <MoneyInput
             aria-label={label}
-            aria-describedby={hasRegister || expected != null ? captionId : undefined}
+            aria-describedby={
+              hasRegister || expected != null || previous != null
+                ? captionId : undefined
+            }
             value={value}
             onChange={onMoney}
             disabled={readOnly}
@@ -674,6 +708,22 @@ function BookRow({
           value={fmtMoney2(expected / 100)}
           text={t("sbDay.expectedCash", { amount: fmtMoney2(expected / 100) })}
           differs={expected !== cents}
+          empty={cents === 0 && expected !== 0}
+        />
+      )}
+      {!hasRegister && previous != null && (
+        <RegisterFigure
+          id={captionId}
+          className={styles.reg}
+          value={fmtMoney2(previous.cents / 100)}
+          text={t("sbDay.previousClosing", {
+            day: formatDayLabel(previous.entry_date),
+            amount: fmtMoney2(previous.cents / 100),
+          })}
+          differs={previous.cents !== cents}
+          empty={cents === 0 && previous.cents !== 0}
+          useTitle={t("sbDay.previousClosingUse")}
+          onUse={readOnly ? undefined : () => onUsePrevious(previous.cents)}
         />
       )}
       {brands && brands.rows.length > 0 && (
@@ -772,6 +822,16 @@ function RegisterStrip({
 }) {
   const t = useT();
 
+  if (register.problem === "shifts") {
+    return (
+      <div className={styles.register}>
+        <RegisterIcon />
+        <p className={`${styles.registerNote} ${styles.registerWarn}`}>
+          {t("sbDay.reg.shifts")}
+        </p>
+      </div>
+    );
+  }
   if (!register.has_data) {
     return (
       <div className={`${styles.register} ${styles.registerQuiet}`}>

@@ -43,22 +43,16 @@
   color: var(--db-text);
 }
 
-.columnCount {
-  font-size: 0.8rem;
-  color: var(--db-text-muted);
-  white-space: nowrap;
-}
-
-/* A hidden line: dimmed AND marked with an "Off" pill (never by
-   colour alone). */
+/* A line that is off: dimmed, under "Switched off", its switch off
+   (never by colour alone). */
 .hiddenRow .name {
   color: var(--db-text-muted);
 }
 
-/* Where Delete would be on a line something uses: why it is not. */
+/* A short muted note under a line's name. */
 .inUse {
   flex-basis: 100%;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   color: var(--db-text-muted);
 }
 
@@ -84,11 +78,10 @@
   display: none;
 }
 
-/* A line's code: what a formula names it by. */
-.code {
-  font-size: 0.72rem;
-  color: var(--db-text-muted);
-  overflow-wrap: anywhere;
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .lineForm {

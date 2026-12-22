@@ -189,6 +189,7 @@ Library-owned, not renamed: `alembic_version`, `casbin_rule`.
 | `retail_purchase_invoice` | `PurchaseInvoice` | `Catalog` | store | `retail_vendor.id`, `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_purchase_invoice_line` | `PurchaseInvoiceLine` | `Catalog` | store | `retail_price_book_item.id`, `retail_purchase_invoice.id`, `tenancy_store.id` | — |
 | `retail_register_close` | `RegisterClose` | `DayClose` | store | `tenancy_store.id`, `tenancy_user.id` | — |
+| `retail_starter_line` | `StarterLine` | `StoreBook` | global | — | — |
 | `retail_store_book_account` | `StoreBookAccount` | `StoreBook` | store | `retail_department.id`, `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_store_book_line` | `StoreBookLine` | `StoreBook` | store | `tenancy_store.id`, `tenancy_user.id` | — |
 | `retail_store_daily_entry` | `StoreDailyEntry` | `StoreBook` | store | `tenancy_store.id`, `tenancy_user.id` | — |

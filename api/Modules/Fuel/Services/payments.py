@@ -110,7 +110,7 @@ def card_rows(db: Session, store_id: int) -> list[CardRow]:
     """Every book day's card money the jobber holds, per payment number,
     with its fee; newest first."""
     from api.Modules.PosImport.Models import PosMiscSummaryMovement as Msm
-    from api.Modules.PosImport.Services.movement_ingest import DAY_REPORT_PERIOD
+    from api.Modules.PosImport.Services.movement_ingest import is_day_report
 
     codes = _jobber_codes(db, store_id)
     if not codes:
@@ -119,7 +119,7 @@ def card_rows(db: Session, store_id: int) -> list[CardRow]:
         db.query(Msm.book_date, Msm.summary_sub_code_modifier, func.sum(Msm.summary_amount_cents))
         .filter(
             Msm.store_id == store_id,
-            Msm.primary_report_period == DAY_REPORT_PERIOD,
+            is_day_report(Msm),
             Msm.summary_code == "sales", Msm.summary_sub_code == "MOP",
             Msm.summary_sub_code_modifier.in_(list(codes)),
             Msm.book_date.isnot(None),

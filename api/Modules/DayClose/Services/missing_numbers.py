@@ -11,8 +11,8 @@ months after it opened; with its old back office that took a phone
 call. Here the register tells the store: the bell counts these numbers
 (``departments.missing``), and the Departments page lists them, each
 with "Set up", which opens the department form with the number and the
-register's own name for it filled in. Picking the type then makes its
-Daily book line (StoreBook ``type_lines``).
+register's own name for it filled in; the form asks which Daily book
+line its sales go to (StoreBook ``department_line``).
 
 A number counts when it sold something in the last ``LOOK_BACK_DAYS``
 store days. A pure read.
@@ -45,15 +45,13 @@ def _unheld(db: Session, store_id: int, today: date):  # type: ignore[no-untyped
     from api.Modules.PosImport.Models import (
         PosMerchandiseCodeMovement as Mcm, PosMerchandiseMap,
     )
-    from api.Modules.PosImport.Services.movement_ingest import (
-        DAY_REPORT_PERIOD,
-    )
+    from api.Modules.PosImport.Services.movement_ingest import is_day_report
     held = select(PosMerchandiseMap.merchandise_code).where(
         PosMerchandiseMap.store_id == store_id,
     )
     return db.query(Mcm).filter(
         Mcm.store_id == store_id,
-        Mcm.primary_report_period == DAY_REPORT_PERIOD,
+        is_day_report(Mcm),
         Mcm.book_date >= today - timedelta(days=LOOK_BACK_DAYS),
         Mcm.sales_amount_cents != 0,
         Mcm.merchandise_code.not_in(held),

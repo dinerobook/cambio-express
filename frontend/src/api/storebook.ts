@@ -125,10 +125,10 @@ export type StoreBookPaymentTypeChange =
 
 export const STORE_BOOK_ACCOUNTS_URL = "/api/v2/storebook/accounts";
 
-export function useStoreBookAccounts() {
+export function useStoreBookAccounts(enabled = true) {
   const identity = getCurrentIdentity();
   return useQuery<StoreBookAccounts>({
-    enabled: identity?.store_id != null,
+    enabled: enabled && identity?.store_id != null,
     queryKey: ["storebook", "accounts", identity?.store_id],
     queryFn: () => api<StoreBookAccounts>(STORE_BOOK_ACCOUNTS_URL),
     // A 404 is the answer "this store has no register feed", not a
@@ -192,4 +192,32 @@ export async function deleteStoreBookLine(
     `/api/v2/storebook/lines/${encodeURIComponent(key)}`,
     { method: "DELETE" },
   );
+}
+
+// ── Ready-made lines (owner, 2026-12-22) ─────────────────────
+// The superadmin's list (System → Starting lines), basic to advanced;
+// a store ticks what it needs and gets it as lines of its own.
+
+export type StarterLineRow = components["schemas"]["StarterLineRow"];
+export type StarterLevel = StarterLineRow["level"];
+export type StoreBookStarterLines =
+  components["schemas"]["StoreBookStarterLinesResponse"];
+
+const STARTER_LINES_URL = "/api/v2/storebook/starter-lines";
+
+export function useStarterLines() {
+  const identity = getCurrentIdentity();
+  return useQuery<StoreBookStarterLines>({
+    // Under "accounts", so a line added or deleted by hand is seen.
+    queryKey: ["storebook", "accounts", identity?.store_id, "starter-lines"],
+    queryFn: () => api<StoreBookStarterLines>(STARTER_LINES_URL),
+    staleTime: 0,
+  });
+}
+
+/** Give the store the ticked lines; one it has already is left alone. */
+export async function takeStarterLines(ids: number[]): Promise<StoreBookAccounts> {
+  return api<StoreBookAccounts>(STARTER_LINES_URL, {
+    method: "POST", json: { ids },
+  });
 }

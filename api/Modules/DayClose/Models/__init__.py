@@ -159,7 +159,7 @@ class DepartmentType(Base):
     book_side   = Column(String(10), nullable=False, default="in", server_default="in")
     # Where the Daily book puts the type's sales (owner, 2026-12-15: the
     # superadmin changes everything about a type). NULL: the store's own
-    # line for the type (made by its first department, in ``book_side``);
+    # line for the type (made by a person, in ``book_side``);
     # ``TAX_SPLIT_LINE``: the register's tax report, Taxable / Non tax;
     # else a built-in line's key (``fuel_amount``).
     book_line   = Column(String(30), nullable=True)

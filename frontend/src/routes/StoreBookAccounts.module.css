@@ -20,51 +20,6 @@
   text-align: right;
 }
 
-/* ── The four facts above the list ─────────────────────────── */
-
-.stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 0;
-}
-
-.stat {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.9rem 1rem;
-  min-width: 0;
-  border-top: 1px solid var(--db-border-subtle);
-}
-
-.stat:nth-child(-n + 2) {
-  border-top: 0;
-}
-
-.stat:nth-child(even) {
-  border-left: 1px solid var(--db-border-subtle);
-}
-
-.stat dt {
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--db-text-muted);
-}
-
-.stat dd {
-  margin: 0;
-  font-family: var(--db-font-display);
-  font-size: 1.15rem;
-  font-weight: 600;
-  color: var(--db-text);
-  overflow-wrap: anywhere;
-}
-
-.stat dd.num {
-  font-family: var(--db-font-mono);
-}
-
 /* ── Search and filter: one row at every width ─────────────── */
 
 .form {
@@ -110,9 +65,8 @@
   grid-template-areas:
     "dept dept"
     "goes goes"
-    "effect effect"
     "sold result"
-    "apart apart";
+    "more more";
   gap: 0.75rem 1rem;
   padding: 1rem;
   border-top: 1px solid var(--db-border-subtle);
@@ -145,7 +99,7 @@
 }
 
 .meta {
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   color: var(--db-text-muted);
   overflow-wrap: anywhere;
 }
@@ -172,7 +126,7 @@
   padding: 0.2rem 0.35rem;
   border-radius: var(--db-radius-sm);
   font: inherit;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   color: var(--db-accent);
   cursor: pointer;
   text-decoration: underline;
@@ -198,9 +152,22 @@
   min-width: 0;
 }
 
-.effect {
-  grid-area: effect;
+.more {
+  grid-area: more;
   min-width: 0;
+}
+
+.effect {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.effectLabel {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--db-text);
 }
 
 .sold,
@@ -222,25 +189,21 @@
 }
 
 .cellLabel {
-  font-size: 0.72rem;
+  font-size: 0.85rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--db-text-muted);
 }
 
 .resultText {
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   color: var(--db-text-muted);
 }
 
-.noEffect {
-  display: none;
-}
-
-/* Where the department's discounts and refunds go: two full-size
-   selects, stacked on a phone, side by side from a tablet up. */
+/* The plus or minus, and where the department's discounts and refunds
+   go: full-size controls, stacked on a phone, side by side from a
+   tablet up. */
 .apart {
-  grid-area: apart;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem 1rem;
@@ -259,7 +222,7 @@
 .fixedHint {
   margin: 0;
   padding: 0.9rem 1rem;
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   color: var(--db-text-muted);
   border-bottom: 1px solid var(--db-border-subtle);
 }
@@ -287,7 +250,7 @@
 
 .fixedSource {
   grid-area: source;
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   color: var(--db-text-muted);
 }
 
@@ -304,69 +267,50 @@
   }
 }
 
-/* ── Tablet: the line and its plus / minus share a row ─────── */
+/* ── Tablet ────────────────────────────────────────────────── */
 
 @media (min-width: 36rem) {
   .row {
-    grid-template-columns: minmax(0, 1.4fr) minmax(12rem, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, 1.2fr);
     grid-template-areas:
-      "dept dept"
-      "goes effect"
+      "dept goes"
       "sold result"
-      "apart apart";
+      "more more";
   }
 
   .apart {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
   }
 }
 
 /* ── Wide: one row per department under a header ───────────── */
 
 @media (min-width: 60rem) {
-  .stats {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .stat,
-  .stat:nth-child(-n + 2) {
-    border-top: 0;
-  }
-
-  .stat:nth-child(even) {
-    border-left: 0;
-  }
-
-  .stat + .stat {
-    border-left: 1px solid var(--db-border-subtle);
-  }
-
   .head,
   .row {
     /* The line's name needs the room: the widest ("Merchandise (tax
        report)") must show whole from 1100px up. */
     grid-template-columns:
-      minmax(9rem, 1.1fr) 6.5rem minmax(13rem, 1.5fr) 12rem 8rem;
-    grid-template-areas: "dept sold goes effect result";
+      minmax(10rem, 1.2fr) 8.5rem minmax(14rem, 1.5fr) 9rem;
+    grid-template-areas: "dept sold goes result";
     column-gap: 1rem;
     align-items: center;
   }
 
-  /* The two choices sit under the line and its plus / minus. */
   .row {
     grid-template-areas:
-      "dept sold goes effect result"
-      ". . apart apart apart";
+      "dept sold goes result"
+      "more more more more";
   }
 
-  .apart {
-    margin-top: 0.6rem;
+  .more {
+    margin-top: 0.35rem;
   }
 
   .head {
     display: grid;
     padding: 0.6rem 1rem;
-    font-size: 0.72rem;
+    font-size: 0.85rem;
     letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--db-text-muted);
@@ -389,11 +333,6 @@
   .sold {
     text-align: right;
     align-items: flex-end;
-  }
-
-  .noEffect {
-    display: inline;
-    color: var(--db-text-muted);
   }
 
   .fixedRow {

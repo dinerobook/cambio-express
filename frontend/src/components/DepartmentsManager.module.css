@@ -36,7 +36,7 @@
 
 .sub {
   color: var(--db-text-muted);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
 
 /* The popup's fields: one column on a phone, two side by side once
@@ -48,6 +48,13 @@
 }
 
 .full {
+  grid-column: 1 / -1;
+}
+
+/* Where its sales go: the whole width, so the line's name is readable. */
+.bookLine {
+  display: grid;
+  gap: 0.75rem;
   grid-column: 1 / -1;
 }
 
@@ -65,7 +72,7 @@
   grid-column: 1 / -1;
   margin: 0.5rem 0 0;
   color: var(--db-text-muted);
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;

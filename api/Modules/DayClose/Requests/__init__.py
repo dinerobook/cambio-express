@@ -165,6 +165,19 @@ NacsCode = Annotated[
 ]
 
 
+# Where a department's sales go on the store Daily book: "type" (what
+# its type says), "new" (a line made now, named ``book_line_name``),
+# "merchandise" (the tax report's split), "none", or a line's key.
+BookLineChoice = Annotated[
+    str, StringConstraints(
+        strip_whitespace=True, max_length=40, pattern=r"^([a-z_]+|line:\d+)$",
+    ),
+]
+BookLineName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40),
+]
+
+
 class DepartmentWriteRequest(_DepartmentExtras):
 
     name:       str = Field(..., min_length=1, max_length=80)
@@ -178,6 +191,10 @@ class DepartmentWriteRequest(_DepartmentExtras):
     min_age:    int | None = Field(None, ge=1, le=99)
     nacs_code:  NacsCode = ""
     pos_codes:  list[PosCode] = Field(default_factory=list, max_length=20)
+    # None = follows its type; sent only by a person who may change the
+    # Chart of accounts.
+    book_line:  BookLineChoice | None = None
+    book_line_name: BookLineName | None = None
 
 
 class DepartmentUpdateRequest(_DepartmentExtras):
@@ -200,6 +217,9 @@ class DepartmentUpdateRequest(_DepartmentExtras):
     # The complete list of register numbers for this department
     # (None = leave unchanged, [] = none).
     pos_codes:  list[PosCode] | None = Field(None, max_length=20)
+    # None = its Daily book line stays as it is.
+    book_line:  BookLineChoice | None = None
+    book_line_name: BookLineName | None = None
 
 
 class DepartmentRow(BaseModel):
@@ -226,6 +246,11 @@ class DepartmentRow(BaseModel):
     age_time_restricted: bool
     import_to_deli: bool
     pos_icon: str
+    # Where its sales go on the Daily book: a line's key, "merchandise"
+    # (the tax report's split) or "none"; and whether that is what its
+    # type says rather than the store's own choice.
+    book_line: str
+    book_line_from_type: bool
 
 
 class DepartmentListResponse(BaseModel):

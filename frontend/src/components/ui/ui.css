@@ -85,6 +85,8 @@
 /* ── Buttons: scale-press + background tint on hover ───────── */
 
 .ds-btn {
+  /* A link styled as a button is as tall as a button beside it. */
+  box-sizing: border-box;
   transition:
     transform var(--ds-dur-fast) var(--ds-ease),
     background var(--ds-dur-base) var(--ds-ease),

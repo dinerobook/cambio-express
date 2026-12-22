@@ -163,6 +163,34 @@ def test_other_periods_days_and_start_times_are_other_reports(
     ) == 2
 
 
+def test_a_shift_close_is_kept_and_read_into_no_day(
+    client, test_store_id, agent_key,
+):
+    """Passport can send both a Store Close (secondary period 0) and its
+    Shift Closes (1, 2, ...): the shifts' sales are already in the
+    Store Close, whichever file arrives first."""
+    from api.Modules.PosImport.Services.movement_ingest import day_report_rows
+
+    _agent_upload(client, agent_key, "MCM-s1.xml", mcm(secondary_period="1"))
+    with db_session():
+        book_day = db.session.query(PosMerchandiseCodeMovement).first().book_date
+        assert day_report_rows(
+            db.session, PosMerchandiseCodeMovement, test_store_id, book_day,
+        ) == []
+    _agent_upload(client, agent_key, "MCM-day.xml", mcm())
+    _agent_upload(client, agent_key, "MCM-s2.xml", mcm(
+        secondary_period="2", begin_time="12:00:00",
+    ))
+    # Nothing missed: every file is kept. Nothing doubled: one is read.
+    assert _count(PosMerchandiseCodeMovement) == 6
+    with db_session():
+        rows = day_report_rows(
+            db.session, PosMerchandiseCodeMovement, test_store_id, book_day,
+        )
+        assert {r.source_file for r in rows} == {"MCM-day.xml"}
+        assert len(rows) == 2
+
+
 def test_an_unreadable_report_is_staged_under_its_day(
     client, test_store_id, agent_key,
 ):

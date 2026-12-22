@@ -456,9 +456,11 @@ def _tax_rate(db: Session, store_id: int) -> Decimal:
     return Decimal(str(getattr(store, "sales_tax_rate", 0) or 0))
 
 
-def _previous_entry(
+def previous_entry(
     db: Session, entry: StoreDailyEntry,
 ) -> StoreDailyEntry | None:
+    """The store's sheet before this one (the latest earlier day with
+    one), or None."""
     return (
         db.query(StoreDailyEntry)
         .filter(
@@ -569,7 +571,7 @@ def worked_day(
     previous: dict[str, int] = {}
     carried = [a for a in chart.worked if a.source == "carry"]
     if carried:
-        before = _previous_entry(db, entry)
+        before = previous_entry(db, entry)
         if before is not None:
             for account in carried:
                 source = chart.by_code.get(str(account.carry_from or ""))
@@ -598,5 +600,5 @@ __all__ = [
     "Account", "Chart", "FormulaError", "RESERVED", "SECTION_COLUMNS",
     "WorkedDay", "build_chart", "builtin_accounts", "check_chart",
     "clean_code", "code_from", "free_code", "mentions", "parse",
-    "store_accounts", "work_out", "worked_day",
+    "previous_entry", "store_accounts", "work_out", "worked_day",
 ]

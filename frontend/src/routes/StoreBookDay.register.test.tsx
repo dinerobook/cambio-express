@@ -97,7 +97,7 @@ function sheet(over: Record<string, unknown> = {}) {
     originals: {}, notes: "", layout: LAYOUT, is_locked: false,
     locked_at: null, updated_at: null,
     totals: { sales_cents: 0, tenders_cents: 0, deposit_cents: 0, over_short_cents: 0 },
-    register_day: REGISTER,
+    register_day: REGISTER, previous_closing: null,
     ...over,
   };
 }
@@ -129,6 +129,48 @@ beforeEach(() => {
   pullStoreBookRegister.mockReset();
   updateStoreBookDay.mockReset();
   restoreStoreBookField.mockReset();
+});
+
+describe("Store daily book: opening balance", () => {
+  const layout = [{
+    column: "sales", label: "In",
+    sections: [{ key: "opening_balance", label: "Opening balance", fields: [
+      { key: "opening_balance", label: "Opening balance" },
+    ] }],
+  }];
+  const opening = (cents: number, over: Record<string, unknown> = {}) => sheet({
+    layout, values: { opening_balance: cents },
+    register_day: { ...REGISTER, lines: [] },
+    previous_closing: { entry_date: "2026-09-13", cents: 50_000 },
+    ...over,
+  });
+
+  it("shows the last closing cash and puts it in only when asked", async () => {
+    fetchDay.mockResolvedValue(opening(0));
+    updateStoreBookDay.mockResolvedValue(opening(50_000));
+    renderPage();
+    expect(await screen.findByText(/^Closing cash .*: \$500\.00$/)).toBeInTheDocument();
+    // Never filled by itself: a person counted, a person says so.
+    expect(updateStoreBookDay).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: /^Use: Closing cash/ }));
+    await waitFor(() => expect(updateStoreBookDay).toHaveBeenCalledWith(
+      DAY, { values: { opening_balance: 50_000 } },
+    ));
+    expect(await screen.findByRole("img", { name: "The same." })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Use/ })).not.toBeInTheDocument();
+  });
+
+  it("offers no button on a locked day, and nothing with no day before", async () => {
+    fetchDay.mockResolvedValue(opening(0, { is_locked: true }));
+    const { unmount } = renderPage();
+    expect(await screen.findByText(/^Closing cash .*: \$500\.00$/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Use/ })).not.toBeInTheDocument();
+    unmount();
+    fetchDay.mockResolvedValue(opening(0, { previous_closing: null }));
+    renderPage();
+    await screen.findByLabelText("Opening balance");
+    expect(screen.queryByText(/^Closing cash/)).not.toBeInTheDocument();
+  });
 });
 
 describe("Store daily book: a line kept out of the total", () => {
@@ -233,6 +275,53 @@ describe("Store daily book: taking the register's day close", () => {
     await user.click(await screen.findByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(pullStoreBookRegister).toHaveBeenCalledWith(DAY));
     expect(await screen.findByText("Register numbers updated.")).toBeInTheDocument();
+  });
+
+  it("says when the register sent only shift closes", async () => {
+    fetchDay.mockResolvedValue(sheet({
+      register_day: {
+        ...REGISTER, has_data: false, ready: false, problem: "shifts",
+        period_start: null, period_end: null,
+      },
+    }));
+    renderPage();
+    expect(await screen.findByText(/sent only shift closes for this day/))
+      .toBeInTheDocument();
+    // Nothing was read, so no line claims the register said 0.00.
+    expect(screen.queryByText("Register $0.00")).not.toBeInTheDocument();
+    expect(pullStoreBookRegister).not.toHaveBeenCalled();
+  });
+
+  it("shows no shortage in red until the closing cash is typed", async () => {
+    const note = "Closing cash not typed yet";
+    fetchDay.mockResolvedValue(TAKEN);
+    const { unmount } = renderPage();
+    expect(await screen.findByText(note)).toBeInTheDocument();
+    unmount();
+    const layout = LAYOUT.map((c) => (c.column !== "tenders" ? c : {
+      ...c, sections: [...c.sections, { key: "cash", label: "Cash", fields: [
+        { key: "closing_cash", label: "Closing cash" },
+      ] }],
+    }));
+    fetchDay.mockResolvedValue({ ...TAKEN, layout });
+    const empty = renderPage();
+    // What should be there, with no "not equal" mark on an empty box.
+    const hint = await screen.findByText(/^Expected \$/);
+    expect(within(hint.parentElement!).queryByRole("img")).not.toBeInTheDocument();
+    empty.unmount();
+    fetchDay.mockResolvedValue({
+      ...TAKEN, layout, values: { ...FROM_REGISTER, closing_cash: 100 },
+    });
+    const typed = renderPage();
+    const wrong = await screen.findByText(/^Expected \$/);
+    expect(within(wrong.parentElement!).getByRole("img")).toBeInTheDocument();
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+    typed.unmount();
+    // A locked day is finished: its number is the answer.
+    fetchDay.mockResolvedValue({ ...TAKEN, is_locked: true });
+    renderPage();
+    await screen.findByLabelText("Lottery sales");
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
   });
 
   // The per-register "Registers" section was taken off the day
@@ -544,6 +633,8 @@ describe("Store daily book: what the register could not place", () => {
     expect(screen.getByText("3 · Lottery Paid In")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Set up departments" }))
       .toHaveAttribute("href", "/account/departments");
+    // It sold, so no box may say the register had $0.00.
+    expect(screen.queryByText("Register $0.00")).not.toBeInTheDocument();
     expect(pullStoreBookRegister).not.toHaveBeenCalled();
   });
 

@@ -104,6 +104,12 @@
   letter-spacing: -0.01em;
 }
 
+.osReadoutNote {
+  margin-top: 0.15rem;
+  font-size: 0.8rem;
+  color: var(--db-text-muted);
+}
+
 /* ── Sticky per-column summary header ────────────────────────
  * One header per column. Pins just under the toolbar so its column
  * body scrolls behind it. Subtle, design-system-safe: dark surface

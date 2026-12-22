@@ -73,6 +73,7 @@ from api.Modules.DayClose.Requests import (
 )
 from api.Modules.StoreBook.Services import (
     DayLockedError,
+    StoreBookError,
     assert_day_writable,
 )
 from api.Modules.DayClose.Services import (
@@ -102,7 +103,9 @@ from api.Modules.DayClose.Services.modisoft_departments import (
 router = APIRouter(prefix="/dayclose", tags=["dayclose"])
 
 
-def _department_row(d: Department, pos_codes: list[str]) -> DepartmentRow:
+def _department_row(
+    d: Department, pos_codes: list[str], place: tuple[str, bool],
+) -> DepartmentRow:
     return DepartmentRow(
         id=d.id, name=d.name or "",
         sort_order=int(d.sort_order or 0),
@@ -124,7 +127,46 @@ def _department_row(d: Department, pos_codes: list[str]) -> DepartmentRow:
         age_time_restricted=bool(d.age_time_restricted),
         import_to_deli=bool(d.import_to_deli),
         pos_icon=d.pos_icon or "",
+        book_line=place[0], book_line_from_type=place[1],
     )
+
+
+def _may_place(
+    db: Session, sid: int, body: Any, claims: dict[str, Any],
+) -> None:
+    """A department sent with a Daily book line needs the store switch
+    and the box the Chart of accounts page needs. Asked before anything
+    of the form is written."""
+    if body.book_line is None:
+        return
+    from api.Modules.StoreBook.Services.register_day import register_day_enabled
+    if not register_day_enabled(db, sid):
+        raise HTTPException(
+            status_code=404,
+            detail="The register feed is not switched on for this store.",
+        )
+    require_permission(claims, "chart_of_accounts", "update")
+
+
+def _place(
+    db: Session, sid: int, dept: Department, body: Any,
+    claims: dict[str, Any],
+) -> str:
+    """Put the department on the Daily book line the person picked in
+    its form, if they picked one (``_may_place`` ran first). What
+    changed, for the audit log."""
+    if body.book_line is None:
+        return ""
+    from api.Modules.StoreBook.Services.department_line import place_department
+    try:
+        changed = place_department(
+            db, sid, dept, body.book_line, name=body.book_line_name,
+            user_id=int(claims["sub"]),
+        )
+    except StoreBookError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc))
+    return "; " + "; ".join(changed) if changed else ""
 
 
 def _extras(body: Any) -> dict[str, Any]:
@@ -168,7 +210,11 @@ def group_rows(db: Session, types: list[Any]) -> list[DepartmentTypeGroupRow]:
 
 
 def _one_department_row(db: Session, sid: int, d: Department) -> DepartmentRow:
-    return _department_row(d, pos_codes_by_department(db, sid).get(d.id, []))
+    from api.Modules.StoreBook.Services.accounts import department_places
+    return _department_row(
+        d, pos_codes_by_department(db, sid).get(d.id, []),
+        department_places(db, sid, [d])[int(d.id)],
+    )
 
 
 def _close_row(c: RegisterClose) -> RegisterCloseRow:
@@ -233,12 +279,14 @@ def list_departments_route(
 ) -> DepartmentListResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "day_close", "read")
+    from api.Modules.StoreBook.Services.accounts import department_places
     codes = pos_codes_by_department(db, sid)
-    return DepartmentListResponse(
-        departments=[_department_row(d, codes.get(d.id, [])) for d in list_departments(
-            db, sid, include_inactive=include_inactive,
-        )],
-    )
+    rows = list_departments(db, sid, include_inactive=include_inactive)
+    places = department_places(db, sid, rows)
+    return DepartmentListResponse(departments=[
+        _department_row(d, codes.get(d.id, []), places[int(d.id)])
+        for d in rows
+    ])
 
 
 @router.get(
@@ -275,6 +323,7 @@ def create_department_route(
 ) -> DepartmentResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "departments", "create")
+    _may_place(db, sid, body, claims)
     try:
         dept = create_department(
             db, sid, name=body.name.strip(), sort_order=body.sort_order,
@@ -295,6 +344,7 @@ def create_department_route(
         )
     except DayCloseStateError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
+    placed = _place(db, sid, dept, body, claims)
     row = _one_department_row(db, sid, dept)
     audit_operator(
         db, claims, action="create_department",
@@ -302,8 +352,8 @@ def create_department_route(
         summary=(
             f"department {dept.name} ({row.department_type}"
             + (f", POS {', '.join(row.pos_codes)}" if row.pos_codes else "")
-            + ")"
-        ),
+            + ")" + placed
+        )[:500],
     )
     db.commit()
     return DepartmentResponse(department=row)
@@ -318,6 +368,7 @@ def update_department_route(
 ) -> DepartmentResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "departments", "update")
+    _may_place(db, sid, body, claims)
     try:
         dept = update_department(
             db, sid, department_id,
@@ -330,6 +381,7 @@ def update_department_route(
             min_age=body.min_age,
             nacs_code=body.nacs_code,
             pos_codes=body.pos_codes,
+            book_line=body.book_line,
             **_extras(body),
         )
     except DepartmentTypeError as exc:
@@ -338,11 +390,12 @@ def update_department_route(
         raise HTTPException(status_code=404, detail="Department not found")
     except DayCloseStateError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
+    placed = _place(db, sid, dept, body, claims)
     row = _one_department_row(db, sid, dept)
     audit_operator(
         db, claims, action="update_department",
         target_type="department", target_id=str(dept.id),
-        summary=f"department {dept.name} updated",
+        summary=f"department {dept.name} updated{placed}"[:500],
     )
     db.commit()
     return DepartmentResponse(department=row)

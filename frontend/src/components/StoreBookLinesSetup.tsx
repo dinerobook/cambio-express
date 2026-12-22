@@ -5,15 +5,18 @@ import {
   type StoreBookLineRow,
 } from "../api/storebook";
 import { apiErrorMessage } from "../lib/api";
+import { fmtNumber } from "../lib/formatters";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import {
-  Button, ConfirmDialog, DataTable, Pill, RowActions, Section, Switch, useToast,
+  Button, ConfirmDialog, DataTable, Disclosure, Pill, RowActions, Section,
+  Switch, useToast,
   type DataColumn,
 } from "./ui";
-import { useT } from "../i18n";
+import { useT, type MessageKey } from "../i18n";
 import { useDepartmentTypes } from "../api/dayclose";
 import { typeName } from "../lib/departmentTypes";
 import StoreBookLineForm from "./StoreBookLineForm";
+import StarterLinesModal from "./StarterLinesModal";
 import { LINE_COLUMNS } from "../lib/storeBookLines";
 import styles from "./StoreBookLinesSetup.module.css";
 
@@ -24,16 +27,22 @@ import styles from "./StoreBookLinesSetup.module.css";
 // different sets. So a store adds lines (a name and a column), switches
 // off the ones it does not use, renames or deletes its own. The
 // built-in lines are only what the register's day close fills, plus
-// Opening balance and Closing cash, which are always on; a line marked
-// "For <type>" was made by the first department of that type. The
-// rules live on the server (`api/Modules/StoreBook/Services/lines.py`):
+// Opening balance and Closing cash, which are always on. No line makes
+// itself (owner, 2026-12-22): a person adds one here, ticks ready-made
+// ones the superadmin prepared (`StarterLinesModal`), or names one on
+// the department form. A line marked "For <type>" takes the
+// departments of that type. The rules live on the server (`api/Modules/StoreBook/Services/lines.py`):
 // the register leaves a line that is off empty, an off line comes back
 // on a day that holds money on it, and only an unused line of the
-// store's own can be deleted (a used one says so: switch it off).
+// store's own can be deleted (the sentence on top says so).
+//
+// A column lists the lines on the book; the ones switched off are
+// folded under it, so the page reads like the book itself.
 //
 // Every line is an account (phase 3, owner 2026-12-10): its code (the
 // name a formula uses), category, whether it counts in its column, and
-// where its figure comes from. Hidden (P&L only) is a fourth column,
+// where its figure comes from. The code is in the line's form only: in
+// the list nobody could tell what LOTTERY_SALES was. Hidden (P&L only) is a fourth column,
 // on no column of the cash count. Add and a click on the store's own
 // line open one form (`StoreBookLineForm`); a column is a kit
 // `<DataTable>` (UI-STANDARDS §7: a row opens one way, the row's menu
@@ -41,6 +50,13 @@ import styles from "./StoreBookLinesSetup.module.css";
 //
 // Every change is saved at once (a switch is a setting) and the
 // server answers with the whole page, handed to `onChange`.
+
+// Two of the register's own lines say when to switch them on: counting
+// the safe with the drawer already holds this money.
+const LINE_HINT: Record<string, MessageKey> = {
+  safe_drop: "coa.lines.hintSafe",
+  safe_loan: "coa.lines.hintSafe",
+};
 
 export default function StoreBookLinesSetup({
   data, names, onChange,
@@ -63,12 +79,17 @@ export default function StoreBookLinesSetup({
   // null: closed; "new": adding; a line: changing it.
   const [editing, setEditing] = useState<StoreBookLineRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<StoreBookLineRow | null>(null);
+  const [readyMade, setReadyMade] = useState(false);
 
   const nameOf = (line: StoreBookLineRow) => names.get(line.key) ?? line.name;
   // A line of the store's own that something uses cannot be deleted:
   // money, a register figure or a department on it, or another line's
   // formula naming it.
   const inUse = (line: StoreBookLineRow) => line.in_use || line.used_by != null;
+
+  const sameName = (line: StoreBookLineRow) => !line.type_payout
+    && line.type_key != null
+    && nameOf(line).toLowerCase() === typeName(line.type_key, types?.types).toLowerCase();
 
   async function onShown(line: StoreBookLineRow, shown: boolean) {
     setBusyKey(line.key);
@@ -93,12 +114,12 @@ export default function StoreBookLinesSetup({
       render: (line) => (
         <div className={styles.lineName}>
           <span className={styles.name}>{nameOf(line)}</span>
-          <code className={`ds-mono ${styles.code}`}>{line.code}</code>
           <span className={styles.tags}>
             {line.custom && !line.type_key && (
               <Pill tone="accent">{t("coa.lines.yours")}</Pill>
             )}
-            {line.type_key && (
+            {/* "For Lottery sales" beside "Lottery sales" says nothing. */}
+            {line.type_key && !sameName(line) && (
               <Pill tone="accent">
                 {t(
                   line.type_payout
@@ -123,13 +144,12 @@ export default function StoreBookLinesSetup({
             {!line.in_total && line.column !== "hidden" && (
               <Pill tone="neutral">{t("coa.lines.notInTotal")}</Pill>
             )}
-            {line.hidden && (
-              <Pill tone="neutral">{t("coa.lines.hidden")}</Pill>
-            )}
           </span>
-          {/* Where Delete would be, the reason it is not. */}
-          {line.custom && inUse(line) && (
-            <span className={styles.inUse}>{t("coa.lines.inUse")}</span>
+          {LINE_HINT[line.key] && (
+            <span className={styles.inUse}>{t(LINE_HINT[line.key])}</span>
+          )}
+          {line.type_key && !line.in_use && (
+            <span className={styles.inUse}>{t("coa.lines.unused")}</span>
           )}
         </div>
       ),
@@ -168,37 +188,65 @@ export default function StoreBookLinesSetup({
       <Section
         title={t("coa.lines.title")}
         actions={
-          <Button size="sm" onClick={() => setEditing("new")}>
-            {t("coa.lines.add")}
-          </Button>
+          <div className={styles.actions}>
+            <Button size="sm" tone="secondary" onClick={() => setEditing("new")}>
+              {t("coa.lines.add")}
+            </Button>
+            <Button size="sm" onClick={() => setReadyMade(true)}>
+              {t("readyLines.open")}
+            </Button>
+          </div>
         }
       >
         <p className={styles.intro}>{t("coa.lines.hint")}</p>
-        <p className={styles.intro}>{t("coa.lines.addHint")}</p>
         <div className={styles.columns}>
           {columns.map((c) => {
             const lines = data.lines.filter((l) => l.column === c.key);
-            const shown = lines.filter((l) => !l.hidden).length;
+            const on = lines.filter((l) => !l.hidden);
+            const off = lines.filter((l) => l.hidden);
+            const tableOf = (rows: StoreBookLineRow[]) => (
+              <DataTable
+                columns={tableColumns}
+                rows={rows}
+                rowKey={(line) => line.key}
+                // Only the store's own line has a form; a built-in
+                // one is switched on or off, nothing more.
+                onRowClick={(line) => setEditing(line)}
+                rowOpens={(line) => line.custom}
+                rowLabel={(line) => t("common.openNamed", { name: nameOf(line) })}
+                rowClassName={(line) => (line.hidden ? styles.hiddenRow : undefined)}
+                emptyTitle={t("coa.lines.empty")}
+              />
+            );
+            const table = (
+              <>
+                {tableOf(on)}
+                {off.length > 0 && (
+                  <Disclosure
+                    summary={t("coa.lines.offTitle", { count: fmtNumber(off.length) })}
+                  >
+                    {tableOf(off)}
+                  </Disclosure>
+                )}
+              </>
+            );
+            // On no column of the cash count and seldom used: folded.
+            if (c.key === "hidden") {
+              return (
+                <Disclosure
+                  key={c.key} summary={c.label}
+                  defaultOpen={lines.length > 0}
+                >
+                  {table}
+                </Disclosure>
+              );
+            }
             return (
               <div key={c.key} className={styles.column}>
                 <div className={styles.columnHead}>
                   <h3 className={styles.columnTitle}>{c.label}</h3>
-                  <span className={styles.columnCount}>
-                    {t("coa.lines.count", { shown, total: lines.length })}
-                  </span>
                 </div>
-                <DataTable
-                  columns={tableColumns}
-                  rows={lines}
-                  rowKey={(line) => line.key}
-                  // Only the store's own line has a form; a built-in
-                  // one is switched on or off, nothing more.
-                  onRowClick={(line) => setEditing(line)}
-                  rowOpens={(line) => line.custom}
-                  rowLabel={(line) => t("common.openNamed", { name: nameOf(line) })}
-                  rowClassName={(line) => (line.hidden ? styles.hiddenRow : undefined)}
-                  emptyTitle={t("coa.lines.empty")}
-                />
+                {table}
               </div>
             );
           })}
@@ -221,6 +269,12 @@ export default function StoreBookLinesSetup({
             tone: "success",
           });
         }}
+      />
+      <StarterLinesModal
+        open={readyMade}
+        data={data}
+        onClose={() => setReadyMade(false)}
+        onAdded={onChange}
       />
       <DeleteDialog
         line={deleting}

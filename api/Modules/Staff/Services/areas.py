@@ -61,6 +61,9 @@ STAFF_AREA_GROUPS: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ..
         # The starting P&L categories a store can take, one list per
         # kind of business (owner, 2026-12-18).
         ("sa_category_templates", PAGE),
+        # The ready-made Daily book lines a retail store can take
+        # (owner, 2026-12-22).
+        ("sa_starter_lines", PAGE),
         # The banks a store's money services can run through, with
         # their own rules (owner, 2026-12-18, Q28).
         ("sa_banks", PAGE),

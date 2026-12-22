@@ -304,7 +304,7 @@ def _users_of_codes(db: Session, store_id: int) -> dict[str, str]:
     return used
 
 
-def _clean_name(name: str) -> str:
+def clean_name(name: str) -> str:
     cleaned = " ".join(str(name or "").split())
     if not cleaned:
         raise StoreBookError("A line needs a name.")
@@ -370,7 +370,7 @@ def add_line(
     source: str = "entry", formula: str | None = None,
     carry_from: str | None = None,
 ) -> StoreBookLine:
-    cleaned = _clean_name(name)
+    cleaned = clean_name(name)
     if column not in COLUMNS:
         raise StoreBookError(f"Unknown column {column!r}.")
     _assert_name_free(db, store_id, cleaned)
@@ -454,7 +454,7 @@ def update_line(
     line = _own_line(db, store_id, key)
     changes: list[str] = []
     if name is not None:
-        cleaned = _clean_name(name)
+        cleaned = clean_name(name)
         if cleaned != line.name:
             _assert_name_free(db, store_id, cleaned, except_id=int(line.id))
             changes.append(f"renamed {line.name!r} to {cleaned!r}")
@@ -552,6 +552,24 @@ def _change_account(
     return changes
 
 
+def delete_unused_made_line(
+    db: Session, store_id: int, line: StoreBookLine,
+) -> str | None:
+    """Delete a department type's line the app once made by itself
+    (until 2026-12-22 the first department of a type made one) when
+    nothing uses it. A line a person made, renamed or switched
+    (``updated_by`` set), one with money, a register figure or a
+    department on it, or one a formula names stays: a person deletes
+    that. Returns its name, None when it stays."""
+    if not line.type_key or line.updated_by is not None:
+        return None
+    if _users_of_codes(db, store_id).get(str(line.code or "")):
+        return None
+    if _in_use(db, store_id, line):
+        return None
+    return delete_line(db, store_id, line_key(int(line.id)))
+
+
 def delete_line(db: Session, store_id: int, key: str) -> str:
     """Delete one of the store's own lines that nothing uses. Returns
     its name. A line with money, a register figure or a department on
@@ -579,7 +597,8 @@ def delete_line(db: Session, store_id: int, key: str) -> str:
 
 
 __all__ = [
-    "COLUMNS", "HIDDEN_COLUMN", "LineNotFound", "OWN_SECTION_KEY", "add_line", "delete_line",
+    "COLUMNS", "HIDDEN_COLUMN", "LineNotFound", "OWN_SECTION_KEY", "add_line", "clean_name", "delete_line",
+    "delete_unused_made_line",
     "layout_for", "lines_overview", "off_lines", "own_lines",
     "own_values", "update_line",
 ]

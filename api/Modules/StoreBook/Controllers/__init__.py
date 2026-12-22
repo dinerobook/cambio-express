@@ -39,8 +39,10 @@ from api.Modules.StoreBook.Requests import (
     StoreBookCardBrand, StoreBookCardBrandList, StoreBookSalesCheck,
     StoreBookLineCreateRequest, StoreBookLineRow, StoreBookLineUpdateRequest,
     StoreBookDayResponse, StoreBookLockRequest, StoreBookMonthResponse,
-    StoreBookMonthRow, StoreBookRegisterDay, StoreBookRegisterItem,
-    StoreBookRestoreRequest, StoreBookTotals, StoreBookUpdateRequest,
+    StoreBookMonthRow, StoreBookPreviousClosing, StoreBookRegisterDay, StoreBookRegisterItem,
+    StoreBookRestoreRequest, StoreBookStarterLine,
+    StoreBookStarterLinesResponse, StoreBookStarterTakeRequest,
+    StoreBookTotals, StoreBookUpdateRequest,
 )
 from api.Modules.StoreBook.Services import (
     COUNT_FIELDS, DayLockedError, StoreBookError, column_totals,
@@ -50,7 +52,7 @@ from api.Modules.StoreBook.Services import (
 from api.Modules.StoreBook.Services.accounts import (
     AccountDepartmentNotFound, overview, save_changes,
 )
-from api.Modules.StoreBook.Services.formulas import worked_day
+from api.Modules.StoreBook.Services.formulas import previous_entry, worked_day
 from api.Modules.StoreBook.Services.payment_types import save_payment_types
 from api.Modules.StoreBook.Services.lines import (
     LineNotFound, add_line, delete_line, layout_for, lines_overview,
@@ -205,6 +207,20 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
         layout=layout_for(db, store_id, entry),  # type: ignore[arg-type]
         register_day=_register_payload(db, entry),
         lottery_over_short_cents=_lottery_over_short(db, entry),
+        previous_closing=_previous_closing(db, entry),
+    )
+
+
+def _previous_closing(
+    db: Session, entry: StoreDailyEntry,
+) -> StoreBookPreviousClosing | None:
+    """The cash counted at the end of the sheet before this one."""
+    before = previous_entry(db, entry)
+    cents = int(before.closing_cash_cents or 0) if before is not None else 0
+    if before is None or not cents:
+        return None
+    return StoreBookPreviousClosing(
+        entry_date=before.entry_date.isoformat(), cents=cents,
     )
 
 
@@ -366,6 +382,58 @@ def storebook_line_add_route(
         + (f": {line.formula}" if line.formula else "")
         + (f": {line.carry_from}" if line.carry_from else "") + ")",
     )
+    db.commit()
+    return _accounts_payload(db, store_id)
+
+
+def starter_fields(row: Any) -> dict[str, Any]:
+    """A ``StarterLine`` as its row on both pages (the superadmin's
+    Starting lines, the store's Lines tab)."""
+    return dict(
+        id=int(row.id), level=str(row.level), name=str(row.name),
+        column=str(row.column), category=str(row.category),
+        type_key=row.type_key, note=str(row.note or ""),
+    )
+
+
+@router.get("/starter-lines", response_model=StoreBookStarterLinesResponse)
+def storebook_starter_lines_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> StoreBookStarterLinesResponse:
+    """The superadmin's ready-made lines, and which the store has."""
+    store_id = resolve_store_scope(claims)
+    _require_register_feed(db, store_id)
+    require_permission(claims, "chart_of_accounts", "update")
+    from api.Modules.StoreBook.Services.starter_lines import for_store
+    return StoreBookStarterLinesResponse(rows=[
+        StoreBookStarterLine(**starter_fields(row), have=have)
+        for row, have in for_store(db, store_id)
+    ])
+
+
+@router.post("/starter-lines", response_model=StoreBookAccountsResponse)
+def storebook_starter_take_route(
+    body: StoreBookStarterTakeRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> StoreBookAccountsResponse:
+    """Add the ticked ready-made lines to the store's Daily book. One
+    it already has is left as it is."""
+    store_id = resolve_store_scope(claims)
+    _require_register_feed(db, store_id)
+    require_permission(claims, "chart_of_accounts", "update")
+    from api.Modules.StoreBook.Services.starter_lines import take
+    try:
+        added = take(db, store_id, body.ids, user_id=int(claims["sub"]))
+    except StoreBookError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc))
+    if added:
+        _audit_lines(
+            db, claims, store_id,
+            f"added ready-made daily book lines: {', '.join(added)}",
+        )
     db.commit()
     return _accounts_payload(db, store_id)
 

@@ -25,6 +25,17 @@ const updateDepartment = vi.fn();
 const deleteDepartment = vi.fn();
 let departments: unknown[] = [];
 let missing: unknown[] = [];
+// The Chart of accounts, null = a store without the register feed.
+let accounts: unknown = null;
+
+vi.mock("../api/account", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/account")>()),
+  useSessionStatus: () => ({ data: { features: accounts ? ["register_day_book"] : [] } }),
+}));
+vi.mock("../api/storebook", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/storebook")>()),
+  useStoreBookAccounts: (enabled = true) => ({ data: enabled ? accounts ?? undefined : undefined }),
+}));
 
 vi.mock("../api/dayclose", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/dayclose")>()),
@@ -41,6 +52,7 @@ const BASE = {
   department_type: "merchandise", is_taxable: true, tax_rate: null as number | null,
   min_age: null,
   nacs_code: "", pos_codes: [] as string[],
+  book_line: "merchandise", book_line_from_type: true,
 };
 const TOBACCO = { ...BASE, id: 4, name: "Tobacco", min_age: 21, nacs_code: "400", pos_codes: ["9"] };
 const LOTTERY = {
@@ -69,6 +81,7 @@ async function openAdd() {
 beforeEach(() => {
   setCurrentIdentity(TEST_ADMIN);
   missing = [];
+  accounts = null;
   createDepartment.mockReset().mockResolvedValue({});
   updateDepartment.mockReset().mockResolvedValue({});
   deleteDepartment.mockReset().mockResolvedValue(undefined);
@@ -202,6 +215,11 @@ describe("<DepartmentsManager>", () => {
     // The register's number and name are filled in; the store picks the type.
     expect(within(dialog).getByLabelText("Name")).toHaveValue("MONEY ORDER");
     expect(within(dialog).getByLabelText(/^POS dept no/)).toHaveValue("4");
+    // Nothing is picked for them: a quick Save asks for the type.
+    expect(within(dialog).getByLabelText(/^Type/)).toHaveValue("");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add department" }));
+    expect(within(dialog).getByText("Choose what this department sells.")).toBeInTheDocument();
+    expect(createDepartment).not.toHaveBeenCalled();
     await userEvent.selectOptions(within(dialog).getByLabelText(/^Type/), "money_order");
     await userEvent.click(within(dialog).getByRole("button", { name: "Add department" }));
     await waitFor(() => expect(createDepartment).toHaveBeenCalledWith(expect.objectContaining({
@@ -369,5 +387,132 @@ describe("<DepartmentsManager>", () => {
     expect(within(dialog).getByLabelText(/^Departamento principal/)).toHaveDisplayValue("Ninguno (principal)");
     expect(within(dialog).getByLabelText("Edad mínima")).toHaveDisplayValue("21+");
     expect(englishLeftovers(dialog, ["dept."])).toEqual([]);
+  });
+});
+
+// Owner, 2026-12-22: what a person has to make, a person makes, in
+// Gilbarco and then here. Saving a department makes no line by itself,
+// so the form asks where the sales go.
+describe("where its sales go on the Daily book", () => {
+  const LABEL = "Where do its sales go on the Daily book?";
+  const line = (key: string, over: Record<string, unknown> = {}) => ({
+    key, name: key, column: "sales", custom: true, hidden: false,
+    type_key: null, type_payout: false, in_use: false, ...over,
+  });
+  const chart = (lines: Record<string, unknown>[] = []) => ({
+    layout: [{
+      column: "sales", label: "In", sections: [
+        { key: "fuel_sales", label: "Fuel sales", fields: [{ key: "fuel_amount", label: "Fuel" }] },
+        { key: "store_lines", label: "Your lines", fields: lines.map((l) => ({ key: l.key, label: l.name })) },
+      ],
+    }],
+    lines: [line("fuel_amount", { custom: false }), ...lines],
+    targets: ["fuel_amount", ...lines.map((l) => l.key)],
+    departments: [], fixed: [], last_close: null, payment_types: [],
+  });
+
+  it("is not asked without the register feed or the Chart of accounts box", async () => {
+    renderManager();
+    let dialog = await openAdd();
+    expect(within(dialog).queryByLabelText(LABEL)).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    accounts = chart();
+    setCurrentIdentity({
+      ...TEST_ADMIN, role: "employee",
+      permissions: ["departments.create", "departments.update"],
+    });
+    renderManager();
+    await userEvent.click(screen.getAllByRole("button", { name: "+ Add department" }).at(-1)!);
+    dialog = await screen.findByRole("dialog", { name: "Add a department" });
+    expect(within(dialog).queryByLabelText(LABEL)).not.toBeInTheDocument();
+  });
+
+  it("follows a type that has a place, and sends nothing extra", async () => {
+    accounts = chart();
+    renderManager();
+    const dialog = await openAdd();
+    const select = within(dialog).getByLabelText(LABEL);
+    expect(select).toHaveValue("type");
+    expect(within(select).getByRole("option", {
+      name: "Same as its type: Store sales (Taxable / Non tax)",
+    })).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText(/^Name/), "Grocery");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add department" }));
+    await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(1));
+    expect(createDepartment.mock.calls[0][0]).not.toHaveProperty("book_line");
+  });
+
+  it("asks when the type has no line, and makes the one the person names", async () => {
+    accounts = chart();
+    renderManager();
+    const dialog = await openAdd();
+    await userEvent.type(within(dialog).getByLabelText(/^Name/), "LOTTERY");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Type"), "lottery_sell");
+    const select = within(dialog).getByLabelText(LABEL);
+    expect(select).toHaveValue("");
+    const save = within(dialog).getByRole("button", { name: "Add department" });
+    await userEvent.click(save);
+    expect(within(dialog).getByText("Choose where its sales go.")).toBeInTheDocument();
+    expect(createDepartment).not.toHaveBeenCalled();
+
+    await userEvent.selectOptions(select, "new");
+    // The department's own name to start from; blank is refused.
+    const name = within(dialog).getByLabelText(/^Name of the new line/);
+    expect(name).toHaveValue("LOTTERY");
+    await userEvent.clear(name);
+    await userEvent.click(save);
+    expect(within(dialog).getByText("Name the new line.")).toBeInTheDocument();
+    await userEvent.type(name, "Lottery sales");
+    await userEvent.click(save);
+    await waitFor(() => expect(createDepartment).toHaveBeenCalledTimes(1));
+    expect(createDepartment.mock.calls[0][0]).toMatchObject({
+      department_type: "lottery_sell", book_line: "new", book_line_name: "Lottery sales",
+    });
+  });
+
+  it("offers the type's own line once the store has it", async () => {
+    accounts = chart([line("line:9", { name: "Lottery", type_key: "lottery_sell" })]);
+    renderManager();
+    const dialog = await openAdd();
+    await userEvent.selectOptions(within(dialog).getByLabelText("Type"), "lottery_sell");
+    const select = within(dialog).getByLabelText(LABEL);
+    expect(select).toHaveValue("type");
+    expect(within(select).getByRole("option", { name: "Same as its type: Lottery" }))
+      .toBeInTheDocument();
+  });
+
+  it("shows a saved choice and sends it only when changed", async () => {
+    accounts = chart([line("line:9", { name: "Scratch" })]);
+    departments = [{ ...LOTTERY, book_line: "line:9", book_line_from_type: false }];
+    renderManager();
+    await userEvent.click(screen.getByRole("button", { name: "Open LOTTERY" }));
+    const dialog = await screen.findByRole("dialog");
+    const select = within(dialog).getByLabelText(LABEL);
+    expect(select).toHaveValue("line:9");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateDepartment).toHaveBeenCalledTimes(1));
+    expect(updateDepartment.mock.calls[0][1]).not.toHaveProperty("book_line");
+    await userEvent.click(screen.getByRole("button", { name: "Open LOTTERY" }));
+    const again = await screen.findByRole("dialog");
+    await userEvent.selectOptions(within(again).getByLabelText(LABEL), "none");
+    await userEvent.click(within(again).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateDepartment).toHaveBeenCalledTimes(2));
+    expect(updateDepartment.mock.calls[1][1])
+      .toMatchObject({ book_line: "none", book_line_name: null });
+  });
+
+  it("reads in Spanish", async () => {
+    setLanguage("es");
+    try {
+      accounts = chart();
+      renderManager();
+      await userEvent.click(screen.getAllByRole("button", { name: /Agregar departamento/ })[0]);
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByLabelText("¿A dónde van sus ventas en el libro diario?"))
+        .toBeInTheDocument();
+      expect(englishLeftovers(dialog, ["dept.line."])).toEqual([]);
+    } finally {
+      setLanguage("en");
+    }
   });
 });

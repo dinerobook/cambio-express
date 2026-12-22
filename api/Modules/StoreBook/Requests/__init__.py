@@ -126,7 +126,7 @@ class StoreBookRegisterDay(BaseModel):
     has_data: bool
     ready: bool
     pending: bool
-    # "" | "waiting" | "departments" | "tax_split"
+    # "" | "waiting" | "shifts" | "departments" | "tax_split"
     problem: str
     period_start: str | None
     period_end: str | None
@@ -153,6 +153,14 @@ class StoreBookRegisterDay(BaseModel):
     # The Chevron Rewards discount on the day's transactions, as a plus
     # figure: what Chevron owes back (P8). In no total.
     chevron_rewards_cents: int
+
+
+class StoreBookPreviousClosing(BaseModel):
+    """The closing cash counted on the store's previous sheet."""
+    model_config = ConfigDict(extra="forbid")
+
+    entry_date: str
+    cents: int
 
 
 class StoreBookDayResponse(BaseModel):
@@ -184,6 +192,9 @@ class StoreBookDayResponse(BaseModel):
     # over / short (owner, 2026-12-15). Null when nobody typed the
     # receipt, or the store has no Lottery module.
     lottery_over_short_cents: int | None
+    # Shown under Opening balance for the person to take; never put in
+    # the box by itself. Null when the sheet before has no closing cash.
+    previous_closing: StoreBookPreviousClosing | None
 
 
 class StoreBookUpdateRequest(BaseModel):
@@ -478,7 +489,70 @@ class StoreBookLineUpdateRequest(BaseModel):
     carry_from: LineCode | None = None
 
 
+# ── Ready-made lines (starter_lines) ───────────────────────
+
+StarterLevel = Literal["basic", "more", "advanced"]
+
+
+class StarterLineRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    level: StarterLevel
+    name: str
+    column: LineColumn
+    category: AccountCategory
+    # The department type whose sales land on it; null = typed by hand.
+    type_key: str | None
+    note: str
+
+
+class StarterLineListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rows: list[StarterLineRow]
+
+
+class StarterLineResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    row: StarterLineRow
+
+
+class StarterLineWriteRequest(BaseModel):
+    """A category left out is the type's, or the column's; a line for a
+    department type sits on the side the type says."""
+    model_config = ConfigDict(extra="forbid")
+
+    level: StarterLevel
+    name: LineName
+    column: LineColumn = "sales"
+    category: AccountCategory | None = None
+    type_key: str | None = Field(None, max_length=30)
+    note: str = Field("", max_length=160)
+
+
+class StoreBookStarterLine(StarterLineRow):
+    # The store has a line of this name, or its type's line.
+    have: bool
+
+
+class StoreBookStarterLinesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rows: list[StoreBookStarterLine]
+
+
+class StoreBookStarterTakeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ids: list[int] = Field(..., min_length=1, max_length=200)
+
+
 __all__ = [
+    "StarterLineListResponse", "StarterLineResponse", "StarterLineRow",
+    "StarterLineWriteRequest", "StoreBookStarterLine",
+    "StoreBookStarterLinesResponse", "StoreBookStarterTakeRequest",
     "StoreBookLineCreateRequest", "StoreBookLineRow",
     "StoreBookLineUpdateRequest",
     "StoreBookAccountChange", "StoreBookAccountDepartment",

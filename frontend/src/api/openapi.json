@@ -9929,6 +9929,14 @@
             "title": "Age Time Restricted",
             "type": "boolean"
           },
+          "book_line": {
+            "title": "Book Line",
+            "type": "string"
+          },
+          "book_line_from_type": {
+            "title": "Book Line From Type",
+            "type": "boolean"
+          },
           "department_type": {
             "pattern": "^[a-z0-9_]{1,30}$",
             "title": "Department Type",
@@ -10077,7 +10085,9 @@
           "max_ring_cents",
           "age_time_restricted",
           "import_to_deli",
-          "pos_icon"
+          "pos_icon",
+          "book_line",
+          "book_line_from_type"
         ],
         "title": "DepartmentRow",
         "type": "object"
@@ -10571,6 +10581,32 @@
             ],
             "title": "Age Time Restricted"
           },
+          "book_line": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "pattern": "^([a-z_]+|line:\\d+)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Book Line"
+          },
+          "book_line_name": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Book Line Name"
+          },
           "department_type": {
             "anyOf": [
               {
@@ -10798,6 +10834,32 @@
               }
             ],
             "title": "Age Time Restricted"
+          },
+          "book_line": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "pattern": "^([a-z_]+|line:\\d+)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Book Line"
+          },
+          "book_line_name": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Book Line Name"
           },
           "department_type": {
             "default": "merchandise",
@@ -25004,6 +25066,183 @@
         "title": "StarterApplyResponse",
         "type": "object"
       },
+      "StarterLineListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/StarterLineRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "StarterLineListResponse",
+        "type": "object"
+      },
+      "StarterLineResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "row": {
+            "$ref": "#/components/schemas/StarterLineRow"
+          }
+        },
+        "required": [
+          "row"
+        ],
+        "title": "StarterLineResponse",
+        "type": "object"
+      },
+      "StarterLineRow": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "revenue",
+              "liability",
+              "asset",
+              "expense",
+              "cogs",
+              "tender",
+              "equity"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "column": {
+            "enum": [
+              "sales",
+              "tenders",
+              "deposit",
+              "hidden"
+            ],
+            "title": "Column",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "level": {
+            "enum": [
+              "basic",
+              "more",
+              "advanced"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "type_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type Key"
+          }
+        },
+        "required": [
+          "id",
+          "level",
+          "name",
+          "column",
+          "category",
+          "type_key",
+          "note"
+        ],
+        "title": "StarterLineRow",
+        "type": "object"
+      },
+      "StarterLineWriteRequest": {
+        "additionalProperties": false,
+        "description": "A category left out is the type's, or the column's; a line for a\ndepartment type sits on the side the type says.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "revenue",
+                  "liability",
+                  "asset",
+                  "expense",
+                  "cogs",
+                  "tender",
+                  "equity"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "column": {
+            "default": "sales",
+            "enum": [
+              "sales",
+              "tenders",
+              "deposit",
+              "hidden"
+            ],
+            "title": "Column",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "basic",
+              "more",
+              "advanced"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 160,
+            "title": "Note",
+            "type": "string"
+          },
+          "type_key": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type Key"
+          }
+        },
+        "required": [
+          "level",
+          "name"
+        ],
+        "title": "StarterLineWriteRequest",
+        "type": "object"
+      },
       "StarterType": {
         "additionalProperties": false,
         "description": "One kind of business with a starting list.",
@@ -25602,6 +25841,16 @@
             "title": "Originals",
             "type": "object"
           },
+          "previous_closing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreBookPreviousClosing"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "register_day": {
             "anyOf": [
               {
@@ -25651,7 +25900,8 @@
           "updated_at",
           "layout",
           "register_day",
-          "lottery_over_short_cents"
+          "lottery_over_short_cents",
+          "previous_closing"
         ],
         "title": "StoreBookDayResponse",
         "type": "object"
@@ -26299,6 +26549,26 @@
         "title": "StoreBookPaymentTypeChange",
         "type": "object"
       },
+      "StoreBookPreviousClosing": {
+        "additionalProperties": false,
+        "description": "The closing cash counted on the store's previous sheet.",
+        "properties": {
+          "cents": {
+            "title": "Cents",
+            "type": "integer"
+          },
+          "entry_date": {
+            "title": "Entry Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry_date",
+          "cents"
+        ],
+        "title": "StoreBookPreviousClosing",
+        "type": "object"
+      },
       "StoreBookRegisterDay": {
         "additionalProperties": false,
         "description": "The register's day close for this day, for a store that has\nthe register feed switched on.\n\n`pending` means the register holds figures this sheet has not\ntaken yet; the page takes them (POST \u2026/register) when the person\nmay edit and the day is open. Times are naive UTC like every API\ntimestamp; `period_*` are the register's own clock read in the\nstore's zone.",
@@ -26527,6 +26797,118 @@
           "fields"
         ],
         "title": "StoreBookSectionSpec",
+        "type": "object"
+      },
+      "StoreBookStarterLine": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "revenue",
+              "liability",
+              "asset",
+              "expense",
+              "cogs",
+              "tender",
+              "equity"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "column": {
+            "enum": [
+              "sales",
+              "tenders",
+              "deposit",
+              "hidden"
+            ],
+            "title": "Column",
+            "type": "string"
+          },
+          "have": {
+            "title": "Have",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "level": {
+            "enum": [
+              "basic",
+              "more",
+              "advanced"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "type_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type Key"
+          }
+        },
+        "required": [
+          "id",
+          "level",
+          "name",
+          "column",
+          "category",
+          "type_key",
+          "note",
+          "have"
+        ],
+        "title": "StoreBookStarterLine",
+        "type": "object"
+      },
+      "StoreBookStarterLinesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/StoreBookStarterLine"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "StoreBookStarterLinesResponse",
+        "type": "object"
+      },
+      "StoreBookStarterTakeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "StoreBookStarterTakeRequest",
         "type": "object"
       },
       "StoreBookTotals": {
@@ -39990,7 +40372,7 @@
     },
     "/bank/reconcile/expected": {
       "get": {
-        "description": "What the books say should reach the bank and no bank row took\nyet: ACH pulls due, and deposits / cash drops from the daily book\n(BankSync INVARIANTS \"One engine\"). Read only.",
+        "description": "What the books say should reach the bank and no bank row took\nyet: ACH pulls due, and check deposits from the daily book\n(BankSync INVARIANTS \"One engine\"). Read only.",
         "operationId": "expected_route_bank_reconcile_expected_get",
         "parameters": [
           {
@@ -60611,6 +60993,146 @@
         ]
       }
     },
+    "/storebook/starter-lines": {
+      "get": {
+        "description": "The superadmin's ready-made lines, and which the store has.",
+        "operationId": "storebook_starter_lines_route_storebook_starter_lines_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreBookStarterLinesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Storebook Starter Lines Route",
+        "tags": [
+          "storebook"
+        ]
+      },
+      "post": {
+        "description": "Add the ticked ready-made lines to the store's Daily book. One\nit already has is left as it is.",
+        "operationId": "storebook_starter_take_route_storebook_starter_lines_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreBookStarterTakeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreBookAccountsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Storebook Starter Take Route",
+        "tags": [
+          "storebook"
+        ]
+      }
+    },
     "/storebook/{day}": {
       "get": {
         "description": "One day's sheet. Reads only (invariant 17): a day nobody wrote\non is shown empty and saved by its first write, so looking at a\nfuture day never puts a $0.00 day on the month calendar.",
@@ -63968,6 +64490,305 @@
           }
         },
         "summary": "Update Staff Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/starter-lines": {
+      "get": {
+        "description": "Every ready-made line, basic first.",
+        "operationId": "superadmin_starter_lines_route_superadmin_starter_lines_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarterLineListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Starter Lines Route",
+        "tags": [
+          "superadmin"
+        ]
+      },
+      "post": {
+        "operationId": "superadmin_create_starter_line_route_superadmin_starter_lines_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StarterLineWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarterLineResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Create Starter Line Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/starter-lines/{line_id}": {
+      "delete": {
+        "description": "Delete one from the list. No store changes.",
+        "operationId": "superadmin_delete_starter_line_route_superadmin_starter_lines__line_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Line Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Delete Starter Line Route",
+        "tags": [
+          "superadmin"
+        ]
+      },
+      "put": {
+        "description": "Change one. A store that took it already keeps its own.",
+        "operationId": "superadmin_update_starter_line_route_superadmin_starter_lines__line_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Line Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StarterLineWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarterLineResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Superadmin Update Starter Line Route",
         "tags": [
           "superadmin"
         ]
