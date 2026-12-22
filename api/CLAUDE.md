@@ -263,7 +263,7 @@ Every domain owns four layers: `Models`, `Repositories`, `Services`,
 | `Webhooks` | Stripe + Resend ingest |
 
 Retail modules (`DayClose`, `StoreBook`, `Lottery`, `PosImport`,
-`Catalog`) follow the same layout.
+`Catalog`, `Fuel`, `RetailPL`) follow the same layout.
 
 ## Cross-cutting (`api/Core/`)
 

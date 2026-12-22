@@ -5846,6 +5846,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/retail-pl": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retail Pl Route
+         * @description The store's retail profit and loss, worked out from its books
+         *     (at most a year). No dates = this month so far.
+         */
+        get: operations["retail_pl_route_retail_pl_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/retail-pl/bank-lines/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Bank Line Route
+         * @description Count one bank category on the statement, or leave it out
+         *     because the books already hold that money.
+         */
+        put: operations["bank_line_route_retail_pl_bank_lines__slug__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/retail-pl/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Entries Route
+         * @description What a person typed on these dates, newest first, and what an
+         *     amount can be for.
+         */
+        get: operations["entries_route_retail_pl_entries_get"];
+        put?: never;
+        /**
+         * Add Entry Route
+         * @description Type an amount on the statement: the rent, a fuel bill.
+         */
+        post: operations["add_entry_route_retail_pl_entries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/retail-pl/entries/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change Entry Route */
+        put: operations["change_entry_route_retail_pl_entries__entry_id__put"];
+        post?: never;
+        /** Delete Entry Route */
+        delete: operations["delete_entry_route_retail_pl_entries__entry_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/retail-pl/figures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Figure Route
+         * @description Change a figure that filled itself, for one month; the store's
+         *     own then counts. No amount goes back to the automatic one.
+         */
+        put: operations["figure_route_retail_pl_figures_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/return-checks": {
         parameters: {
             query?: never;
@@ -14544,6 +14650,8 @@ export interface components {
             notes: string;
             /** Other */
             other: number;
+            /** Paid From Register */
+            paid_from_register: boolean;
             /** Paid On */
             paid_on: string | null;
             /** Status */
@@ -14633,6 +14741,8 @@ export interface components {
             notes: string;
             /** Other */
             other: number;
+            /** Paid From Register */
+            paid_from_register: boolean;
             /** Paid On */
             paid_on: string | null;
             /** Status */
@@ -14667,6 +14777,8 @@ export interface components {
             notes?: string | null;
             /** Other */
             other?: number | null;
+            /** Paid From Register */
+            paid_from_register?: boolean | null;
             /** Paid On */
             paid_on?: string | null;
             /** Status */
@@ -14703,6 +14815,11 @@ export interface components {
              * @default 0
              */
             other: number;
+            /**
+             * Paid From Register
+             * @default false
+             */
+            paid_from_register: boolean;
             /** Paid On */
             paid_on?: string | null;
             /**
@@ -17908,6 +18025,225 @@ export interface components {
             /** Role */
             role: string;
         };
+        /** RetailPLBankLineRequest */
+        RetailPLBankLineRequest: {
+            /** Counted */
+            counted: boolean;
+        };
+        /** RetailPLChecks */
+        RetailPLChecks: {
+            /** Bank On Monthly */
+            bank_on_monthly: boolean;
+            /** Bank Rows Without Category */
+            bank_rows_without_category: number;
+            /** Days Not Closed */
+            days_not_closed: string[];
+            /** Fuel Below Empty */
+            fuel_below_empty: string[];
+            /** Fuel Big Sticks */
+            fuel_big_sticks: components["schemas"]["RetailPLDayAmount"][];
+            /** Fuel Days Differ */
+            fuel_days_differ: components["schemas"]["RetailPLDayAmount"][];
+            /** No Goods Cost */
+            no_goods_cost: boolean;
+            /** Pass Through In Sales */
+            pass_through_in_sales: string[];
+            /** Register Days Not In Book */
+            register_days_not_in_book: string[];
+        };
+        /** RetailPLDayAmount */
+        RetailPLDayAmount: {
+            /** Amount Cents */
+            amount_cents: number;
+            /** Day */
+            day: string;
+            /** Gallons */
+            gallons: number;
+            /** Name */
+            name: string;
+        };
+        /** RetailPLEntriesResponse */
+        RetailPLEntriesResponse: {
+            /** Options */
+            options: components["schemas"]["RetailPLOption"][];
+            /** Rows */
+            rows: components["schemas"]["RetailPLEntryRow"][];
+        };
+        /** RetailPLEntryRequest */
+        RetailPLEntryRequest: {
+            /** Amount Cents */
+            amount_cents: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Slug */
+            slug: string;
+        };
+        /** RetailPLEntryRow */
+        RetailPLEntryRow: {
+            /** Amount Cents */
+            amount_cents: number;
+            /** Day */
+            day: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Note */
+            note: string;
+            /** Slug */
+            slug: string;
+        };
+        /** RetailPLFigureRequest */
+        RetailPLFigureRequest: {
+            /** Amount Cents */
+            amount_cents: number | null;
+            /** Key */
+            key: string;
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+        };
+        /** RetailPLFuel */
+        RetailPLFuel: {
+            /** Auto Cost Cents */
+            auto_cost_cents: number | null;
+            /** Bought Cents */
+            bought_cents: number;
+            /** Cost Cents */
+            cost_cents: number;
+            /** Gallons */
+            gallons: number;
+            /** Grades */
+            grades: components["schemas"]["RetailPLFuelGrade"][];
+            /** No Cost Gallons */
+            no_cost_gallons: number;
+            /** No Cost Sales Cents */
+            no_cost_sales_cents: number;
+            /** Over Short Cents */
+            over_short_cents: number;
+            /** Over Short Gallons */
+            over_short_gallons: number;
+            /** Profit Cents */
+            profit_cents: number;
+            /** Sales Cents */
+            sales_cents: number;
+        };
+        /** RetailPLFuelGrade */
+        RetailPLFuelGrade: {
+            /** Cost Cents */
+            cost_cents: number;
+            /** Gallons */
+            gallons: number;
+            /** Name */
+            name: string;
+            /** No Cost Gallons */
+            no_cost_gallons: number;
+            /** Sales Cents */
+            sales_cents: number;
+        };
+        /** RetailPLLeftOut */
+        RetailPLLeftOut: {
+            /** Amount Cents */
+            amount_cents: number;
+            /** Bank */
+            bank: boolean;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "derived" | "commission" | "subtotal" | "carried" | "fuel_invoices" | "lottery_sheet" | "lottery_line" | "typed" | "choice" | "paid_from_register";
+        };
+        /** RetailPLLine */
+        RetailPLLine: {
+            /** Amount Cents */
+            amount_cents: number;
+            /** Auto Cents */
+            auto_cents: number | null;
+            /** Count */
+            count: number;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "book" | "invoices" | "bank" | "typed" | "lottery" | "fuel";
+        };
+        /** RetailPLOption */
+        RetailPLOption: {
+            /** Name */
+            name: string;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "cost" | "fuel" | "income" | "expense";
+            /** Slug */
+            slug: string;
+        };
+        /** RetailPLResponse */
+        RetailPLResponse: {
+            /** Cash Counted */
+            cash_counted: boolean;
+            /** Cash Over Short Cents */
+            cash_over_short_cents: number;
+            checks: components["schemas"]["RetailPLChecks"];
+            /** Cost */
+            cost: components["schemas"]["RetailPLLine"][];
+            /** Cost Cents */
+            cost_cents: number;
+            /** D From */
+            d_from: string;
+            /** D To */
+            d_to: string;
+            /** Days */
+            days: number;
+            /** Days In Book */
+            days_in_book: number;
+            /** Expenses */
+            expenses: components["schemas"]["RetailPLLine"][];
+            /** Expenses Cents */
+            expenses_cents: number;
+            fuel: components["schemas"]["RetailPLFuel"] | null;
+            /** Fuel Profit Cents */
+            fuel_profit_cents: number;
+            /** Gross Profit Cents */
+            gross_profit_cents: number;
+            /** Left Out */
+            left_out: components["schemas"]["RetailPLLeftOut"][];
+            /** Lottery Over Short Cents */
+            lottery_over_short_cents: number;
+            /** Net Profit Cents */
+            net_profit_cents: number;
+            /** Other Income */
+            other_income: components["schemas"]["RetailPLLine"][];
+            /** Other Income Cents */
+            other_income_cents: number;
+            /** Over Short Cents */
+            over_short_cents: number;
+            /** Sales */
+            sales: components["schemas"]["RetailPLLine"][];
+            /** Sales Cents */
+            sales_cents: number;
+            /** Store Profit Cents */
+            store_profit_cents: number;
+        };
         /**
          * ReturnCheckBatchCheckRequest
          * @description One check on the New batch form. The returned date is the
@@ -19514,6 +19850,8 @@ export interface components {
         };
         /** StoreBookMonthRow */
         StoreBookMonthRow: {
+            /** Cash Counted */
+            cash_counted: boolean;
             /** Deposit Cents */
             deposit_cents: number;
             /** Entry Date */
@@ -34087,6 +34425,265 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retail_pl_route_retail_pl_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailPLResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bank_line_route_retail_pl_bank_lines__slug__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                slug: string;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailPLBankLineRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    entries_route_retail_pl_entries_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailPLEntriesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_entry_route_retail_pl_entries_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailPLEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_entry_route_retail_pl_entries__entry_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                entry_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailPLEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_entry_route_retail_pl_entries__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                entry_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    figure_route_retail_pl_figures_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailPLFigureRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

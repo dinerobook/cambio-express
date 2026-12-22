@@ -414,10 +414,10 @@ def month_summary(
         .all()
     )
     # Imported here: ``formulas`` reads this module.
-    from api.Modules.StoreBook.Services.formulas import worked_day
+    from api.Modules.StoreBook.Services.formulas import worked_days
     out = []
-    for entry in rows:
-        totals = column_totals(entry, worked_day(db, store_id, entry).totals)
+    for entry, worked in zip(rows, worked_days(db, store_id, rows)):
+        totals = column_totals(entry, worked.totals)
         out.append({
             "entry_date": entry.entry_date.isoformat(),
             "sales_cents": totals["sales"],
@@ -425,6 +425,8 @@ def month_summary(
             "deposit_cents": totals["deposit"],
             "over_short_cents": totals["tenders"] - totals["sales"],
             "is_locked": entry.locked_at is not None,
+            # Nobody counted the cash: the day only looks short.
+            "cash_counted": bool(get_cents(entry, "closing_cash")),
         })
     return out
 

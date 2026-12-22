@@ -90,6 +90,7 @@ MODULE_PREFIX: dict[str, str] = {
     "Fuel": "retail_",
     "Lottery": "retail_",
     "PosImport": "retail_",
+    "RetailPL": "retail_",
     "Catalog": "retail_",
     "Notifications": "notify_",
 }

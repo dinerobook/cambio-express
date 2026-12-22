@@ -1,0 +1,56 @@
+/* Page-specific styles for RetailPL.tsx. */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* Side by side when there is room, stacked otherwise. */
+.parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+  line-height: 1.5;
+}
+
+/* One thing not counted: its words, then the amount and its button. */
+.leftOut {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  align-items: center;
+}
+
+.leftOut > :first-child {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.why {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--db-text-muted);
+}
+
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.25rem;
+}
+
+.grades {
+  margin-top: 0.75rem;
+}

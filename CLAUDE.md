@@ -16,6 +16,7 @@
 > | [`api/Modules/StoreBook/`](api/Modules/StoreBook/CLAUDE.md) | the store daily book: its lines, the register's day close on them (opt-in, never over a typed number), and the chart of accounts that says which line each register department goes to, every line an account with a code, and formulas worked out on read (never stored); one date for a register day (its majority date) on every page that shows register data |
 > | [`api/Modules/Fuel/`](api/Modules/Fuel/CLAUDE.md) | the fuel book (opt-in `fuel_book`): gallons sold by grade from the register, deliveries and the closing stick typed, book inventory and over / short; a blend (Plus) has no tank; a day nobody stuck never opens the next at 0 |
 > | [`api/Modules/Staff/`](api/Modules/Staff/CLAUDE.md) | platform staff: the superadmin makes staff roles from every superadmin feature (`STAFF_AREAS`) and staff logins; every `/superadmin` route asks `require_platform(area, action)`, never `role == "superadmin"`; one untouchable superadmin, a staff user gives only what they hold, delete reaches downward only; a staff role holds platform permissions only, and a staff user signed in as a store login may do what that login may; the team is the ONE superadmin Team page under System (tabs Team · Team roles), store logins are Customers → Users, and there is no support role (those logins are staff) |
+> | [`api/Modules/RetailPL/`](api/Modules/RetailPL/CLAUDE.md) | the Retail P&L: where each figure comes from, why no money counts twice, typed amounts and changed figures beside the bank |
 > | [`frontend/`](frontend/CLAUDE.md) | design system, UI standards, OpenAPI types, the SPA checks CI runs |
 > | [`alembic/`](alembic/CLAUDE.md) | migrations and table naming |
 > | [`desktop/windows/`](desktop/windows/README.md) | the Check Desk Windows app (check cashing window + Excella scanner) |
@@ -205,6 +206,12 @@ is in the file named after the arrow.
     item about the person (a store invite) is a `PERSONAL_SOURCES`
     entry: no box, shown where the store's bell is off, never dismissed.
     → `api/Modules/Notifications/CLAUDE.md`, UI-STANDARDS §11
+25. **Reconciling is optional, typing is never locked** (owner,
+    2026-12-22) — every feature works fully for a store with no bank
+    feed and no counts; an automatic figure fills its box but the box
+    stays open, a person's figure wins, and the same money typed and
+    fed counts once. What nobody counted is never shown as a loss.
+    → `api/Modules/RetailPL/CLAUDE.md`, UI-STANDARDS §1
 25. **Add opens a popup, not a page** — in every portal, Add is a
     `<Modal>` on the page that lists the thing; only forms with line
     items, running money entry, a whole permission grid or a desk-app

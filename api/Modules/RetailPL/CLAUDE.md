@@ -1,0 +1,62 @@
+# RetailPL — the Retail P&L
+
+> Loaded automatically when Claude reads a file in this folder. The
+> SPA side is `frontend/src/routes/RetailPL.tsx`,
+> `frontend/src/components/RetailPLEntryForm.tsx`,
+> `frontend/src/components/RetailPLFigureForm.tsx` and
+> `frontend/src/api/retailPl.ts`.
+
+Retail → Retail P&L (`/retail-pl`, module `module_day_close`, rights
+`monthly.read` / `monthly.update`). Phase 5 of the owner's retail
+engine (2026-12-22). Every total is worked out on each read
+(`Services/__init__.py`); nothing but a person's own words is stored.
+
+## Three rules the owner gave (2026-12-22)
+1. **Reconciling is optional.** Not every store connects a bank, counts
+   its cash, sticks its tanks or types the lottery receipt. The
+   statement is whole without any of them: everything can be typed
+   (`Services/entries.py`). What nobody counted is one calm sentence,
+   never a loss, never a list of jobs.
+2. **Typing works beside an automatic bank.** What a person typed
+   always counts. The bank row that is the same money (same category
+   and amount, at most `SAME_MONEY_DAYS` apart, nearest first) is the
+   one left out (`same_money`).
+3. **An automatic figure fills its box and the box stays open.** Any
+   line that filled itself, and the fuel's cost, can be changed for a
+   month (`Services/figures.py`, table `retail_pl_figure`). The changed
+   figure counts whatever arrives later; the automatic one shows under
+   it, with a button back. Never lock a line because something fills it.
+
+## Where each figure comes from
+| Part | From |
+|---|---|
+| Sales, cost, expenses | the Daily book's lines by their category (`BUILTIN_CATEGORY`, a store's own by the chart of accounts); sales tax and other liabilities are not sales |
+| Cost of goods | also Retail → Purchases by invoice date, paid or not; one ticked "Paid from the register's cash" is already the Daily book's Purchases (`paid_from_register`) |
+| Fuel | the Daily book's fuel sales; the cost is the tanks' weighted average (`api/Modules/Fuel/Services/cost.py`) |
+| Lottery | the commission only: the Lottery day sheet, else a Daily book commission line, else typed |
+| Expenses | typed here and the bank's P&L categories, by booking day |
+| Over / short | only days whose closing cash is typed. **A lock is not a count** |
+
+- **A worked-out line made of lines already counted is left out**
+  (`book_plan`: a total, a percent of sales in the same half).
+- **Fuel: bills or invoices, month by month.** A month with a fuel
+  invoice uses the average cost, and money paid for fuel is left out; a
+  month with only bills sets them against its sales. Fuel sold with no
+  cost known is taken off the profit and named, never called profit.
+  A tank off by 1,000 gallons or more is a typing mistake: named, not
+  counted.
+- **A store with money services keeps its bank expenses on the Monthly
+  P&L** (`with_bank`), so one rent is on one statement.
+- **The dates asked for never change a day's figure.** What needs a
+  month (bills or invoices, whose commission) looks at the whole month;
+  pairs are found over everything typed. Two halves add up to the
+  month. A changed figure is applied on its month's last day.
+- Money not counted is listed with its reason (`LeftOut`), never
+  dropped quietly. A bank category can be left out and counted again
+  (`retail_pl_bank_line`).
+
+Checked 2026-12-22 against vendor documentation (S2K, Petrosoft, SSCS:
+weighted average fuel cost, a delivery averaged in before the day's
+sales) and a copy of the two real sample stores.
+
+Tests: `tests/Modules/RetailPL/`.

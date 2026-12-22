@@ -39,7 +39,7 @@ function inv(id: number, num: string, over: Partial<InvoiceRow> = {}): InvoiceRo
   return {
     id, invoice_number: num, vendor_id: 3, vendor_name: "McLane",
     invoice_date: "2026-10-01", due_date: null, line_count: 4, notes: "",
-    other: 0, paid_on: null, status: "open", subtotal: 1200, tax: 34.5,
+    other: 0, paid_on: null, paid_from_register: false, status: "open", subtotal: 1200, tax: 34.5,
     total: 1234.5, ...over,
   };
 }

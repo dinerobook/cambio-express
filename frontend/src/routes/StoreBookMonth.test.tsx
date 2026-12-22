@@ -51,7 +51,7 @@ describe("StoreBookMonth", () => {
         total_sales_cents: 1234567, total_fuel_gallons: 4321, total_fuel_cents: 987650,
         rows: [{
           entry_date: "2026-12-03", sales_cents: 196300, over_short_cents: -2463,
-          is_locked: true, deposit_cents: 0, tenders_cents: 0,
+          is_locked: true, cash_counted: true, deposit_cents: 0, tenders_cents: 0,
         }],
         sales_checks: [
           { entry_date: "2026-12-03", transactions_cents: 1_699_000, register_cents: 1_700_000 },
@@ -107,6 +107,12 @@ describe("StoreBookMonth", () => {
 
   // The day page adds the Lottery day sheet's over / short to its own;
   // the calendar's pill says the same (2026-12-17).
+  it("shows no over / short on a day whose cash nobody counted", () => {
+    state.data!.rows[0].cash_counted = false;
+    renderPage();
+    expect(screen.queryByText("−$24.63")).not.toBeInTheDocument();
+  });
+
   it("adds the lottery over / short to the day's pill", () => {
     state = {
       ...state,

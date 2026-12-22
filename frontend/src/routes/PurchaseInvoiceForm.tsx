@@ -154,6 +154,7 @@ function InvoiceForm({
   const [other, setOther] = useState(existing?.other ?? 0);
   const [status, setStatus] = useState(existing?.status ?? "open");
   const [paidOn, setPaidOn] = useState(existing?.paid_on ?? "");
+  const [fromRegister, setFromRegister] = useState(existing?.paid_from_register ?? false);
   const [notes, setNotes] = useState(existing?.notes ?? "");
   const [lines, setLines] = useState<LineDraft[]>(
     existing != null ? existing.lines.map(lineFromDetail) : [],
@@ -177,7 +178,7 @@ function InvoiceForm({
     : Math.round(linesTotal * 100) / 100;
   const { dirty } = useDirtyBaseline({
     vendorId, number, invoiceDate, dueDate, subtotal, tax, other,
-    status, paidOn, notes, lines, updateCosts,
+    status, paidOn, fromRegister, notes, lines, updateCosts,
   });
   const guard = useUnsavedGuard(dirty && !busy, {
     message: t("invForm.unsaved"),
@@ -238,6 +239,7 @@ function InvoiceForm({
       other,
       status,
       paid_on: status === "paid" && paidOn ? paidOn : null,
+      paid_from_register: fromRegister,
       notes: notes.trim(),
       update_item_costs: updateCosts,
       lines: lines
@@ -363,6 +365,12 @@ function InvoiceForm({
                 </Field>
               )}
             </div>
+            {/* The register's payouts already hold that money (the Daily
+                book's Purchases): the Retail P&L counts it once. */}
+            <Checkbox checked={fromRegister} onChange={setFromRegister}>
+              {t("invForm.fromRegister")}
+              <InfoTip text={t("invForm.fromRegisterTip")} />
+            </Checkbox>
             <Field label={t("invForm.notes")}>
               <Textarea
                 value={notes} maxLength={500} rows={2}

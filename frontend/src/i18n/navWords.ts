@@ -59,6 +59,7 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "Price book": "Lista de precios",
   "Punch credentials": "Credenciales de marcación",
   "Purchases": "Compras",
+  "Retail P&L": "P&L de la tienda",
   "Returned checks": "Cheques devueltos",
   "Roles & access": "Roles y acceso",
 

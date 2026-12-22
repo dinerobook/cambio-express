@@ -267,6 +267,8 @@ class InvoiceWriteRequest(BaseModel):
     status:         str = Field("open", pattern="^(open|paid)$")
     paid_on:        str | None = Field(None, min_length=10, max_length=10)
     notes:          str = Field("", max_length=500)
+    # Paid from the register's cash (already in its payouts).
+    paid_from_register: bool = False
     lines:          list[InvoiceLineWrite] = Field(
         default_factory=list, max_length=200,
     )
@@ -288,6 +290,7 @@ class InvoiceUpdateRequest(BaseModel):
     status:         str | None = Field(None, pattern="^(open|paid)$")
     paid_on:        str | None = Field(None, min_length=10, max_length=10)
     notes:          str | None = Field(None, max_length=500)
+    paid_from_register: bool | None = None
     # Present = replace the full line set; absent = leave lines alone.
     lines:          list[InvoiceLineWrite] | None = Field(
         None, max_length=200,
@@ -326,6 +329,7 @@ class InvoiceRow(BaseModel):
     status: str
     paid_on: str | None
     notes: str
+    paid_from_register: bool
     line_count: int
 
 

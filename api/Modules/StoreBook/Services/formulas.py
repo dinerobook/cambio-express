@@ -43,7 +43,8 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from sqlalchemy.orm import Session
 
 from api.Modules.StoreBook.Models import (
-    BUILTIN_CODES, FIELD_COLUMN, NOT_IN_TOTAL_FIELDS, WORKED_SOURCES,
+    BUILTIN_CATEGORY, BUILTIN_CODES, FIELD_COLUMN,
+    NOT_IN_TOTAL_FIELDS, WORKED_SOURCES,
     StoreBookLine, StoreDailyEntry, line_key,
 )
 from api.Modules.StoreBook.Services import StoreBookError, get_cents
@@ -271,6 +272,8 @@ class Account:
     formula: str | None = None
     carry_from: str | None = None
     tree: Node | None = None
+    # What kind of money it holds, for the Retail P&L.
+    category: str = ""
 
 
 @dataclass
@@ -292,6 +295,7 @@ def builtin_accounts() -> list[Account]:
             key=f["key"], code=BUILTIN_CODES[f["key"]], name=f["label"],
             column=FIELD_COLUMN[f["key"]],
             in_total=f["key"] not in NOT_IN_TOTAL_FIELDS,
+            category=BUILTIN_CATEGORY.get(f["key"], ""),
         )
         for column in FIELD_GROUPS
         for section in column["sections"]
@@ -299,13 +303,17 @@ def builtin_accounts() -> list[Account]:
     ]
 
 
-def account_of(line: StoreBookLine) -> Account:
+def account_of(
+    line: StoreBookLine, by_type: dict[str, str] | None = None,
+) -> Account:
+    from api.Modules.StoreBook.Services.type_lines import line_category
     return Account(
         key=line_key(int(line.id)), code=str(line.code or ""),
         name=str(line.name or ""), column=str(line.column or ""),
         in_total=bool(line.in_total if line.in_total is not None else True),
         source=str(line.source or "entry"), formula=line.formula,
         carry_from=line.carry_from,
+        category=line_category(line, by_type or {}),
     )
 
 
@@ -319,7 +327,9 @@ def store_accounts(db: Session, store_id: int) -> list[Account]:
         .order_by(StoreBookLine.sort_order, StoreBookLine.id)
         .all()
     )
-    return [*builtin_accounts(), *(account_of(line) for line in own)]
+    from api.Modules.StoreBook.Services.type_lines import type_categories
+    by_type = type_categories(db) if own else {}
+    return [*builtin_accounts(), *(account_of(line, by_type) for line in own)]
 
 
 def build_chart(
@@ -561,29 +571,46 @@ def worked_day(
     db: Session, store_id: int, entry: StoreDailyEntry,
 ) -> WorkedDay:
     """The worked lines of one stored day. Reads only."""
-    chart = build_chart(store_accounts(db, store_id), strict=False)
-    if not chart.worked:
-        return WorkedDay()
-    figures = {
-        a.key: get_cents(entry, a.key) for a in chart.accounts
-        if a.source == "entry"
-    }
-    previous: dict[str, int] = {}
-    carried = [a for a in chart.worked if a.source == "carry"]
-    if carried:
-        before = previous_entry(db, entry)
-        if before is not None:
-            for account in carried:
-                source = chart.by_code.get(str(account.carry_from or ""))
-                if source is not None:
-                    previous[source.key] = get_cents(before, source.key)
+    return worked_days(db, store_id, [entry])[0]
+
+
+def worked_days(
+    db: Session, store_id: int, entries: list[StoreDailyEntry],
+    chart: Chart | None = None,
+) -> list[WorkedDay]:
+    """The worked lines of several stored days, in the order given (by
+    date, with no sheet of the store's left out between them): the
+    chart, the rates and the settings are read once for all of them.
+    Reads only."""
+    if chart is None:
+        chart = build_chart(store_accounts(db, store_id), strict=False)
+    if not chart.worked or not entries:
+        return [WorkedDay() for _entry in entries]
+    carried = [
+        source for account in chart.worked if account.source == "carry"
+        if (source := chart.by_code.get(str(account.carry_from or "")))
+        is not None
+    ]
+    before = previous_entry(db, entries[0]) if carried else None
     commissions = _commissions(
         db, set().union(*(types_in(a.tree) for a in chart.order if a.tree)),
     )
-    return work_out(
-        chart, figures, previous=previous, commissions=commissions,
-        tax_rate=_tax_rate(db, store_id),
-    )
+    tax_rate = _tax_rate(db, store_id)
+    out: list[WorkedDay] = []
+    for entry in entries:
+        figures = {
+            a.key: get_cents(entry, a.key) for a in chart.accounts
+            if a.source == "entry"
+        }
+        previous = {
+            source.key: get_cents(before, source.key) for source in carried
+        } if before is not None else {}
+        out.append(work_out(
+            chart, figures, previous=previous, commissions=commissions,
+            tax_rate=tax_rate,
+        ))
+        before = entry
+    return out
 
 
 def check_chart(
@@ -600,5 +627,5 @@ __all__ = [
     "Account", "Chart", "FormulaError", "RESERVED", "SECTION_COLUMNS",
     "WorkedDay", "build_chart", "builtin_accounts", "check_chart",
     "clean_code", "code_from", "free_code", "mentions", "parse",
-    "previous_entry", "store_accounts", "work_out", "worked_day",
+    "previous_entry", "store_accounts", "work_out", "worked_day", "worked_days",
 ]

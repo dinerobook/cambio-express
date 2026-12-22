@@ -1,0 +1,159 @@
+"""RetailPL — money a person types on the statement."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+
+from sqlalchemy.orm import Session
+
+from api.Modules.RetailPL.Models import RetailPLBankLine, RetailPLEntry
+from api.Modules.RetailPL.Services.money import (
+    BANK_CHARGES, FUEL, GOODS, LOTTERY, Held, categories, held_elsewhere,
+    meaning,
+)
+from api.Modules.RetailPL.Services.shapes import RetailPLError
+
+# A slip of the finger, not a bill.
+MAX_CENTS = 100_000_000_00
+REFUSED = {
+    "fuel_invoices": (
+        "This month's fuel cost fills itself from Fuel → Invoices. "
+        "To use your own figure, press Change on that line."
+    ),
+    "lottery_sheet": (
+        "This month's lottery commission fills itself from the Lottery "
+        "page. To use your own figure, press Change on that line."
+    ),
+    "lottery_line": (
+        "A Daily book line works out the lottery commission. To use your "
+        "own figure, press Change on that line."
+    ),
+}
+
+
+@dataclass
+class Option:
+    slug: str
+    # "" for the page's own three kinds: the page names them.
+    name: str
+    # cost | fuel | income | expense
+    section: str
+
+
+def entry_options(db: Session, store_id: int) -> list[Option]:
+    """What a person can type: the page's own three, then the store's
+    categories as its bank picker names them."""
+    from api.Modules.BankSync.Services.categories import _pl_options
+    out = [
+        Option(GOODS, "", "cost"), Option(FUEL, "", "fuel"),
+        Option(LOTTERY, "", "income"),
+    ]
+    known = categories(db, store_id)
+    for slug, name in [
+        *_pl_options(db, store_id),
+        (BANK_CHARGES, known[BANK_CHARGES].name),
+    ]:
+        cat = known.get(slug)
+        if cat is None or meaning(cat, slug) != slug:
+            continue
+        out.append(Option(slug, name, "income" if cat.income else "expense"))
+    return out
+
+
+def entries_between(
+    db: Session, store_id: int, start: date, end: date,
+) -> list[RetailPLEntry]:
+    return (
+        db.query(RetailPLEntry)
+        .filter(
+            RetailPLEntry.store_id == store_id,
+            RetailPLEntry.day >= start, RetailPLEntry.day <= end,
+        )
+        .order_by(RetailPLEntry.day.desc(), RetailPLEntry.id.desc())
+        .all()
+    )
+
+
+def _held(db: Session, store_id: int) -> Held:
+    from api.Modules.RetailPL.Services.book import book_plan
+    from api.Modules.StoreBook.Services.formulas import (
+        build_chart, store_accounts,
+    )
+    chart = build_chart(store_accounts(db, store_id), strict=False)
+    return held_elsewhere(
+        db, store_id, lottery_line=bool(book_plan(chart).commission),
+    )
+
+
+def _check(db: Session, store_id: int, slug: str, day: date, cents: int) -> str:
+    """The category's name (or the kind), or why it is refused."""
+    if not 0 < cents <= MAX_CENTS:
+        raise RetailPLError("Amount must be greater than zero.")
+    cats = categories(db, store_id)
+    if slug not in (GOODS, FUEL, LOTTERY) and slug not in cats:
+        raise RetailPLError("Pick what the money was for.")
+    reason = _held(db, store_id).reason(meaning(cats.get(slug), slug), day)
+    if reason is not None:
+        raise RetailPLError(REFUSED[reason])
+    return cats[slug].name if slug in cats else slug
+
+
+def save_entry(
+    db: Session, store_id: int, *, day: date, slug: str, cents: int,
+    note: str, user_id: int | None, entry_id: int | None = None,
+) -> tuple[RetailPLEntry, str]:
+    """Add an entry, or change ``entry_id``. Returns it with the name
+    for the audit log. The caller commits."""
+    name = _check(db, store_id, slug, day, cents)
+    row = (
+        _find(db, store_id, entry_id) if entry_id is not None
+        else RetailPLEntry(store_id=store_id, created_by=user_id)
+    )
+    row.day, row.slug, row.amount_cents = day, slug, cents
+    row.note = " ".join(note.split())[:200]
+    db.add(row)
+    db.flush()
+    return row, name
+
+
+def _find(db: Session, store_id: int, entry_id: int) -> RetailPLEntry:
+    row = db.query(RetailPLEntry).filter_by(
+        id=entry_id, store_id=store_id,
+    ).first()
+    if row is None:
+        raise LookupError("That entry was not found.")
+    return row
+
+
+def delete_entry(db: Session, store_id: int, entry_id: int) -> RetailPLEntry:
+    row = _find(db, store_id, entry_id)
+    db.delete(row)
+    db.flush()
+    return row
+
+
+def set_bank_line(
+    db: Session, store_id: int, slug: str, counted: bool, *,
+    user_id: int | None,
+) -> str:
+    """Count a bank category on the statement, or not (the books hold
+    that money already). Returns its name. The caller commits."""
+    cat = categories(db, store_id).get(slug)
+    # A bank category that means the lottery's commission shows as that.
+    if cat is None and slug != LOTTERY:
+        raise LookupError("That bank category was not found.")
+    row = db.query(RetailPLBankLine).filter_by(
+        store_id=store_id, slug=slug,
+    ).first()
+    if row is None:
+        row = RetailPLBankLine(store_id=store_id, slug=slug)
+        db.add(row)
+    row.counted, row.updated_by = counted, user_id
+    db.flush()
+    return cat.name if cat is not None else slug
+
+
+__all__ = [
+    "Option", "delete_entry", "entries_between", "entry_options",
+    "save_entry", "set_bank_line",
+]

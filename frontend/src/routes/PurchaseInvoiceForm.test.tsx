@@ -174,6 +174,16 @@ describe("PurchaseInvoiceForm", () => {
     expect(body.lines[0]).toMatchObject({ unit_cost: 3, line_total: 9.99 });
   });
 
+  it("says an invoice was paid from the register's cash", async () => {
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/new");
+    await fillHeader(user);
+    await user.click(screen.getByLabelText(/Paid from the register's cash/));
+    await user.click(screen.getByRole("button", { name: "Add invoice" }));
+    await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
+    expect(createInvoice.mock.calls[0][0].paid_from_register).toBe(true);
+  });
+
   it("edits an invoice and sends its lines' money back unchanged", async () => {
     useInvoice.mockReturnValue({
       data: { invoice: EXISTING }, isLoading: false, isError: false,

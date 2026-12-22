@@ -31,7 +31,9 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from api.Modules.DayClose.Models import DEFAULT_BOOK_LINES, DepartmentType
-from api.Modules.StoreBook.Models import StoreBookLine, line_key
+from api.Modules.StoreBook.Models import (
+    COLUMN_CATEGORY, StoreBookLine, line_key,
+)
 from api.Modules.StoreBook.Services import StoreBookError
 
 # The starting types whose sales already have a place on the sheet
@@ -107,6 +109,29 @@ TYPE_CATEGORY: dict[str, str] = {
     "pass_through": "liability",
     "offset_expense": "expense",
 }
+
+
+def type_categories(db: Session) -> dict[str, str]:
+    """``{type key: its lines' category}``."""
+    return {
+        str(key): TYPE_CATEGORY.get(str(mode or ""), "revenue")
+        for key, mode in db.query(
+            DepartmentType.key, DepartmentType.revenue_mode,
+        )
+    }
+
+
+def line_category(line: StoreBookLine, by_type: dict[str, str]) -> str:
+    """A store's own line's category: the one kept on it, else what its
+    department type earns (``type_categories``), else what its column
+    suggests. A type's line made before lines had a category holds
+    none, and lottery money must not read as the store's sales."""
+    if line.category:
+        return str(line.category)
+    kind = split_type_key(str(line.type_key))[0] if line.type_key else ""
+    return by_type.get(kind) or COLUMN_CATEGORY.get(
+        str(line.column or ""), "revenue",
+    )
 
 
 def store_codes(db: Session, store_id: int) -> set[str]:
@@ -189,6 +214,6 @@ def ensure_type_line(
 
 
 __all__ = [
-    "BUILTIN_TYPES", "PAYOUT_SUFFIX", "TYPE_CATEGORY", "store_codes", "ensure_type_line", "line_type_key",
+    "BUILTIN_TYPES", "PAYOUT_SUFFIX", "TYPE_CATEGORY", "line_category", "type_categories", "store_codes", "ensure_type_line", "line_type_key",
     "payout_key", "split_type_key", "type_line_targets", "type_lines",
 ]

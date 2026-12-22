@@ -606,3 +606,28 @@ def test_invoice_list_sorts_by_column(client, test_store_id):
     assert numbers("sort=total&dir=desc") == ["A-1", "B-2", "C-3"]
     assert numbers("sort=date&dir=asc&per_page=2") == ["B-2", "C-3"]
     assert client.get("/api/v2/catalog/invoices?dir=up", headers=h).status_code == 422
+
+
+def test_an_invoice_keeps_whether_the_register_paid_it(client, test_store_id):
+    """Ticked, the Retail P&L does not count it beside the Daily book's
+    Purchases; an invoice nobody ticked is not from the register."""
+    h = _admin(client, test_store_id)
+    vendor = _mk_vendor(client, h)
+    body = {"vendor_id": vendor["id"], "invoice_date": "2026-08-01", "subtotal": 5.0}
+
+    def add(number, **over):
+        resp = client.post("/api/v2/catalog/invoices", headers=h, json={
+            **body, "invoice_number": number, **over,
+        })
+        assert resp.status_code == 201, resp.text
+        return resp.json()["invoice"]
+
+    assert add("1")["paid_from_register"] is False
+    ticked = add("2", paid_from_register=True)
+    assert ticked["paid_from_register"] is True
+    url = f"/api/v2/catalog/invoices/{ticked['id']}"
+    # A save that does not mention it leaves it.
+    kept = client.put(url, headers=h, json={"notes": "x"}).json()["invoice"]
+    assert kept["paid_from_register"] is True
+    off = client.put(url, headers=h, json={"paid_from_register": False})
+    assert off.json()["invoice"]["paid_from_register"] is False

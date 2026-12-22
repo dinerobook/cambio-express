@@ -89,6 +89,10 @@ def _register_routers(app: FastAPI) -> None:
     from api.Modules.Fuel.Controllers import router as fuel_router
     app.include_router(fuel_router)
 
+    # The store's retail profit and loss, read from its books.
+    from api.Modules.RetailPL.Controllers import router as retail_pl_router
+    app.include_router(retail_pl_router)
+
     from api.Modules.Catalog.Controllers import router as catalog_router
     app.include_router(catalog_router)
 

@@ -9,6 +9,7 @@ import {
 } from "../api/monthly";
 import { Delta } from "../components/Delta";
 import { PLTransactions } from "../components/PLTransactions";
+import { StatementTable } from "../components/StatementTable";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { hasPermission } from "../lib/permissions";
@@ -16,9 +17,8 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   Alert, AppLink, ButtonLink, Card, DateRangePicker, Disclosure, Empty, EmptyState,
   ErrorState, Loading, PageHeader, KpiCard, KpiGrid, PageShell, PeriodStepper,
-  Pill, Section, Table,
+  Pill, Section,
   TabsBar, TabsButton,
-  tdStyle, tdStyleRight, thStyle, thStyleRight,
   type PillTone,
 } from "../components/ui";
 import styles from "./Monthly.module.css";
@@ -465,73 +465,43 @@ function Statement({
   );
   return (
     <Card>
-      {rows.length === 0 ? (
-        <Empty>{t("pl.nothingThisMonth")}</Empty>
-      ) : (
-        <Table>
-          <thead>
-            <tr>
-              <th style={thStyle}>{t("pl.colLine")}</th>
-              <th style={thStyle}>{t("pl.colFrom")}</th>
-              <th style={thStyleRight}>{t("pl.colAmount")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const subs = subsOf(row.key);
-              const parts: Part[] = [
-                ...subs.map((c) => ({ key: c.slug, name: c.name, amount: c.amount })),
-                ...(row.own !== 0 && subs.length > 0
-                  ? [{ key: row.key, name: t("pl.subOther", { name: row.name }), amount: row.own }]
-                  : []),
-              ];
-              // In cents, so the line reads exactly what it adds up to.
-              const amount = Math.round(
-                (row.own + subs.reduce((n, c) => n + c.amount, 0)) * 100,
-              ) / 100;
-              return (
-                <tr key={row.key}>
-                  <td style={tdStyle}>
-                    {subs.length === 0 ? (
-                      <span className={styles.lineName}>{nameLink(row.key, row.name)}</span>
-                    ) : (
-                      <Disclosure summary={row.name}>
-                        <ul className={styles.parts}>
-                          {parts.map((p) => (
-                            <li key={p.key}>
-                              <span>{nameLink(p.key, p.name)}</span>
-                              <span className={styles.amount}>{fmtMoney2(p.amount)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </Disclosure>
-                    )}
-                    {row.note && <span className={styles.lineNote}>{row.note}</span>}
-                  </td>
-                  <td style={tdStyle}>
-                    <Pill tone={SOURCE_TONES[row.source]}>
-                      {t(MONTHLY_SOURCE_LABELS[row.source])}
-                    </Pill>
-                  </td>
-                  <td style={tdStyleRight} className={styles.amount}>
-                    {fmtMoney2(amount)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td style={tdStyle} className={styles.totalCell} colSpan={2}>
-                {t(totalLabel)}
-              </td>
-              <td style={tdStyleRight} className={`${styles.amount} ${styles.totalCell}`}>
-                {fmtMoney2(total)}
-              </td>
-            </tr>
-          </tfoot>
-        </Table>
-      )}
+      <StatementTable
+        empty={t("pl.nothingThisMonth")}
+        total={total}
+        totalLabel={t(totalLabel)}
+        rows={rows.map((row) => {
+          const subs = subsOf(row.key);
+          const parts: Part[] = [
+            ...subs.map((c) => ({ key: c.slug, name: c.name, amount: c.amount })),
+            ...(row.own !== 0 && subs.length > 0
+              ? [{ key: row.key, name: t("pl.subOther", { name: row.name }), amount: row.own }]
+              : []),
+          ];
+          return {
+            key: row.key,
+            // In cents, so the line reads exactly what it adds up to.
+            amount: Math.round(
+              (row.own + subs.reduce((n, c) => n + c.amount, 0)) * 100,
+            ) / 100,
+            note: row.note,
+            source: {
+              label: t(MONTHLY_SOURCE_LABELS[row.source]), tone: SOURCE_TONES[row.source],
+            },
+            name: subs.length === 0 ? nameLink(row.key, row.name) : (
+              <Disclosure summary={row.name}>
+                <ul className={styles.parts}>
+                  {parts.map((p) => (
+                    <li key={p.key}>
+                      <span>{nameLink(p.key, p.name)}</span>
+                      <span className={styles.amount}>{fmtMoney2(p.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Disclosure>
+            ),
+          };
+        })}
+      />
       {hidden > 0 && (
         <p className={styles.footnote}>
           {tn("pl.hiddenLines", hidden, fmtNumber)}

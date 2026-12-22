@@ -385,8 +385,9 @@ export default function StoreBookDay() {
               value={(totals.overShort + (lotteryOverShort ?? 0)) / 100}
               negative={totals.overShort + (lotteryOverShort ?? 0) < 0}
               // Before the cash is counted the day always looks short:
-              // not a loss, so no red until Closing cash is typed.
-              pending={!locked && totals.overShort !== 0 && !money[CLOSING_CASH]
+              // not a loss, so no red until Closing cash is typed. A
+              // lock is not a count: a store may lock and never count.
+              pending={totals.overShort !== 0 && !money[CLOSING_CASH]
                 ? t("sbDay.overShortPending") : undefined}
             />
             {locked ? (
