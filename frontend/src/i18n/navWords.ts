@@ -50,6 +50,7 @@ export const NAV_WORDS_ES: Record<string, string> = {
   "Maintenance": "Mantenimiento",
   "Department types": "Tipos de departamento",
   "Starting categories": "Categorías iniciales",
+  "Starting lines": "Líneas iniciales",
   "My activity": "Mi actividad",
   "Notifications": "Notificaciones",
   "Monthly P&L": "P&L mensual",

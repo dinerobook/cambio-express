@@ -28,7 +28,7 @@ from api.Modules.StoreBook.Services.type_lines import (
     ensure_type_line, type_line_targets,
 )
 from api.Modules.StoreBook.Services.register_day import (
-    PROBLEM_DEPARTMENTS, PROBLEM_TAX_SPLIT, PROBLEM_WAITING,
+    PROBLEM_DEPARTMENTS, PROBLEM_SHIFTS, PROBLEM_TAX_SPLIT, PROBLEM_WAITING,
     REGISTER_DAY_FLAG, RegisterDayNotReady, is_pending,
     pull_register_day, register_day, register_day_enabled, register_lines,
 )
@@ -79,8 +79,8 @@ BUILTIN_EXPECTED = {
     "cards": 55_000,
     "gas_pos_cards": 54_000,
 }
-# The store's line for each department type (made by its first
-# department), keyed by type. The two cashed types have a line each,
+# The store's line for each department type (a person makes
+# it), keyed by type. The two cashed types have a line each,
 # in Tenders, as plus figures.
 TYPE_EXPECTED = {
     "lottery_sell": 30_000,
@@ -126,7 +126,7 @@ def _store(slug):
     return s.id
 
 
-def _header(store_id, seq, *, day=DAY, begin=time(23, 59, 45)):
+def _header(store_id, seq, *, day=DAY, begin=time(23, 59, 45), secondary=0):
     """A day report the way an 11:59 PM store sends it: BusinessDate is
     the day BEFORE (the date the period began), and the books file it
     under ``day``, the date that holds most of it."""
@@ -134,7 +134,7 @@ def _header(store_id, seq, *, day=DAY, begin=time(23, 59, 45)):
     return dict(
         store_id=store_id, source_file="report.xml",
         report_sequence_number=1, primary_report_period=2,
-        secondary_report_period=0, business_date=start,
+        secondary_report_period=secondary, business_date=start,
         begin_date=start, begin_time=begin,
         end_date=day, end_time=time(23, 59, 18), detail_seq=seq,
     )
@@ -155,7 +155,7 @@ def _setup_departments(store_id, *, skip=()):
             store_id=store_id, merchandise_code=number,
             department_id=dept.id,
         ))
-        # What saving a department does (DayClose create_department).
+        # The line a person makes for the type (department_line).
         ensure_type_line(db.session, store_id, kind)
     place_payment_types(store_id)
     db.session.commit()
@@ -366,6 +366,34 @@ def test_no_reports_means_no_register_data():
         assert figures.values == {}
 
 
+def test_only_shift_closes_leave_the_day_empty_and_say_so():
+    """Passport can send Shift Closes alone. They are never added up
+    into a day, and the day must not look like the register sent
+    nothing at all; the Store Close then fills it, once."""
+    with db_session():
+        sid = _store("rd-shifts")
+        _setup_departments(sid)
+        _seed_reports(sid, secondary=1)
+        _seed_reports(sid, secondary=2, begin=time(14, 0))
+        figures = register_day(db.session, sid, DAY)
+        assert not figures.has_data and not figures.ready
+        assert figures.problem == PROBLEM_SHIFTS
+        assert figures.values == {}
+        entry = get_or_create_entry(db.session, sid, DAY)
+        assert not is_pending(entry, figures)
+        with pytest.raises(RegisterDayNotReady):
+            pull_register_day(db.session, entry)
+        # Another store's or another day's shifts say nothing here.
+        assert register_day(
+            db.session, sid, DAY + timedelta(days=5)).problem == ""
+
+        _seed_reports(sid)
+        figures = register_day(db.session, sid, DAY)
+        assert figures.ready and figures.problem == ""
+        assert figures.values == expected(sid)
+        assert figures.period_count == 1
+
+
 def test_a_missing_report_waits_instead_of_half_filling():
     with db_session():
         sid = _store("rd-waiting")
@@ -441,6 +469,31 @@ def test_two_closes_on_one_day_are_added_and_counted():
         figures = register_day(db.session, sid, DAY)
         assert figures.period_count == 2
         assert figures.values["non_taxable_sales"] == 4_000 + 1_000
+
+
+def test_a_shift_close_is_never_added_to_the_day():
+    """A Shift Close is a part of the day (same primary period, the
+    secondary period counts the shifts). A store may have both ticked on
+    Passport: its files are kept, and read into no day."""
+    from api.Modules.PosImport.Models import (
+        PosMerchandiseCodeMovement, PosMiscSummaryMovement, PosTaxLevelMovement,
+    )
+    with db_session():
+        sid = _store("rd-shift")
+        _setup_departments(sid)
+        _seed_reports(sid, families=("TLM", "MCM", "MSM"))
+        before = register_day(db.session, sid, DAY)
+        for model in (PosTaxLevelMovement, PosMerchandiseCodeMovement, PosMiscSummaryMovement):
+            for row in db.session.query(model).filter_by(store_id=sid).all():
+                copy = {
+                    c.name: getattr(row, c.name) for c in model.__table__.columns
+                    if c.name != "id"
+                }
+                db.session.add(model(**{**copy, "secondary_report_period": 1}))
+        db.session.commit()
+        after = register_day(db.session, sid, DAY)
+        assert after.values == before.values
+        assert after.period_count == before.period_count == 1
 
 
 def test_other_days_and_other_stores_stay_out():

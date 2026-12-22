@@ -89,7 +89,14 @@ before changing it; the short version:
   payment / department bells read by `book_date`
   (`day_report_rows`, always by `book_date`). Two closes on
   one book day are added together and the day page says so
-  (`period_count`). Shift reports are not read.
+  (`period_count`). **Only day close reports are read**
+  (`movement_ingest.is_day_report`: `PrimaryReportPeriod` 2 and
+  `SecondaryReportPeriod` 0). A Shift Close repeats part of the same
+  day with a secondary period above 0; adding it would count the sales
+  twice, so it is kept as a file and never read into a day. A day with
+  Shift Closes and no Store Close stays empty with `problem="shifts"`
+  (`has_data` false), and the page says so: the day is still open, or
+  Passport's Documents tab has only the Shift Close column ticked.
 - **One date for a register day** (owner, 2026-12-16, "ek din ki ek
   date"). Every transaction takes its register day's date, its
   `reporting_date` (`PosImport/Services/reporting_date.py`): the
@@ -141,7 +148,8 @@ before changing it; the short version:
   2026-12-11: no second column): `register_day.lines`
   (`register_lines`, the same rules as `register_day`) names those
   lines, and each shows the register's figure, 0.00 when it sent
-  nothing; every other line shows nothing under its box. The fuel book
+  nothing; every other line shows nothing under its box, and a day it
+  sent but could not fill (`problem`) shows none: 0.00 would be untrue. The fuel book
   shows 0 under its sold boxes the same way.
 - **Days before the switch stay as they were** (owner, 2026-12-16,
   P16 part 2, "haan theek hai"). `retail_store_register_book_start`
@@ -229,22 +237,32 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   `TYPE_LINES` is only the starting list, migration `e8b1c4d7a2f5`).
   The table holds only what a store changed; a choice equal to the
   type is stored as no row. Never fill the table with defaults.
-- **A type's line is made by its first department** (owner,
-  2026-12-10: a store starts basic and adds a service years later,
-  without a phone call). `create_department` / `update_department`
-  call `ensure_type_line`: one line per type per store, named after the
-  type, in Sales or in Tenders by the type's `book_side` (superadmin,
-  Department types). A line in Tenders subtracts (money paid out
-  arrives as a minus amount). A line of the store's own with the
-  type's name is linked instead of a second one. A line made already
-  stays where it is when the type's side changes. Lottery and lotto
-  payouts get a line each; a store that keeps one payout line puts
-  both departments on it and switches the other off.
+- **A person makes every line** (owner, 2026-12-22: "built in jo
+  gilbarco mein ha woh dikhaye, baki jo human ko banana ha woh human
+  khud banayega gilbarco mein phir apni web app mein"; it replaces the
+  first department of a type making its line). Saving a department
+  makes nothing by itself. Three ways to a line, each asked for:
+  1. the department form's "Where do its sales go on the Daily book?"
+     (`Services/department_line.py`, `book_line` / `book_line_name` on
+     the department routes: `type`, `new`, `merchandise`, `none` or a
+     line's key; needs the register feed and `chart_of_accounts.update`,
+     asked before anything is written);
+  2. Chart of accounts → Lines → Add ready-made lines (below);
+  3. Chart of accounts → Lines → Add line.
+  A type with no line yet leaves its departments on `none`; the day,
+  the page's steps and the department form say so. One line per type
+  per store (`type_key`), in Sales or Tenders by the type's `book_side`
+  (superadmin, Department types); a line in Tenders subtracts (money
+  paid out arrives as a minus amount). A line made already stays where
+  it is when the type's side changes. A type's line that nothing uses
+  goes with its last department only when the app had made it itself
+  (`delete_unused_made_line`).
 - **A negative department** (`is_negative_sales`, the prompt: "a minus
   POS value shows plus in OUT") pays money out whatever its type: it
   lands on its type's own line when that line is in Tenders, else on the
   type's **payout line** ("<type> payout" in Tenders, `type_key`
-  `<type>:out`, made by the first such department), subtracting. The
+  `<type>:out`, made only when a person asks for
+  it, `new` on its form), subtracting. The
   tick only records what Gilbarco's department setup does; the minus
   amount comes from the register.
 - `effect` is +1 or -1. A paid-out department arrives as a minus
@@ -342,6 +360,27 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   `is_taxable`, else out of the untaxed one (`_out_of_taxed`);
   anything put on Taxable comes out of the taxed total. A wrong
   setup shows as the `tax_split` problem, never as a quiet figure.
+
+## Ready-made lines, basic to advanced
+`Services/starter_lines.py`, table `retail_starter_line` (platform-wide,
+no store), migration `a9d3f6b1e8c4` with 17 to start from. The owner
+(2026-12-22): the superadmin prepares the Retail setup for all stores,
+each store changes or adds the rest itself.
+
+- The superadmin edits ONE list: System → Starting lines
+  (`frontend/src/routes/SuperadminStarterLines.tsx`, staff area
+  `sa_starter_lines`, audited). Levels: `basic`, `more`, `advanced`.
+- A store ticks what it needs (`StarterLinesModal`, nothing ticked
+  beforehand); `take` skips a line it has by name or by type. What it
+  took is its own line. **Changing the list changes no store.**
+- A line for a department type sits on the side the type says and
+  becomes that type's line; a type with a built-in place is refused.
+
+## Opening balance and yesterday's closing cash
+The day answers `previous_closing` (`formulas.previous_entry`: the
+closing cash counted on the store's sheet before this one). The page
+shows it under Opening balance with a Use button; it is **never filled
+by itself**, because both figures are what a person counted.
 
 ## The store's own lines
 `Services/lines.py`, tables `retail_store_book_line` and

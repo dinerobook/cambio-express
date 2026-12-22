@@ -110,6 +110,7 @@ from api.Modules.PosImport.Services.ingest import IMPORT_SOURCE
 from api.Modules.PosImport.Services.movement import MOVEMENT_KIND
 from api.Modules.PosImport.Services.movement_ingest import (
     day_report_rows,
+    is_shift_report,
     msm_roles,
 )
 from api.Modules.StoreBook.Models import (
@@ -134,6 +135,7 @@ REGISTER_DAY_FLAG = "register_day_book"
 
 # Why a day that has register data cannot be filled.
 PROBLEM_WAITING = "waiting"          # a day report has not arrived yet
+PROBLEM_SHIFTS = "shifts"            # only Shift Closes, no Store Close
 PROBLEM_DEPARTMENTS = "departments"  # a department number is not set up
 PROBLEM_TAX_SPLIT = "tax_split"      # non-merchandise sales were taxed
 
@@ -364,6 +366,23 @@ def _apart_lines(
     return usable(target.discount_line), usable(target.refund_line)
 
 
+def _only_shift_closes(db: Session, store_id: int, day: date) -> bool:
+    """A day with no Store Close whose sales reports came as Shift
+    Closes: the day is still open, or Passport was set to send the
+    shifts alone (its Documents tab ticks the two separately). Shifts
+    are never added up into a day; the page says what is missing."""
+    return any(
+        db.query(model.id).filter(
+            model.store_id == store_id, model.book_date == day,
+            is_shift_report(model),
+        ).first() is not None
+        for model in (
+            PosMerchandiseCodeMovement, PosMiscSummaryMovement,
+            PosTaxLevelMovement, PosFuelGradeMovement,
+        )
+    )
+
+
 def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     """What the register's day reports say the daily book should hold
     for ``day``. A pure read."""
@@ -373,6 +392,8 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     fgm = day_report_rows(db, PosFuelGradeMovement, store_id, day)
     out = RegisterDay()
     if not (tlm or mcm or msm or fgm):
+        if _only_shift_closes(db, store_id, day):
+            out.problem = PROBLEM_SHIFTS
         return out
     out.has_data = True
     out.period_start, out.period_end = _period([*tlm, *mcm, *msm, *fgm])
@@ -624,7 +645,7 @@ def pull_register_day(db: Session, entry: StoreDailyEntry) -> RegisterDay:
 
 
 __all__ = [
-    "PROBLEM_DEPARTMENTS",
+    "PROBLEM_DEPARTMENTS", "PROBLEM_SHIFTS",
     "PROBLEM_TAX_SPLIT", "PROBLEM_WAITING", "REGISTER_DAY_FLAG",
     "REGISTER_EXTRAS",
     "RegisterDay", "RegisterDayBeforeStart", "RegisterDayNotReady",

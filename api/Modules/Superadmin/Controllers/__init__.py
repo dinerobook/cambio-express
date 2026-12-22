@@ -24,6 +24,10 @@ from api.Modules.Monthly.Requests.transactions import (
     CategoryTemplateListResponse, CategoryTemplateResponse, CategoryTemplateRow,
     CategoryTemplateWriteRequest,
 )
+from api.Modules.StoreBook.Requests import (
+    StarterLineListResponse, StarterLineResponse, StarterLineRow,
+    StarterLineWriteRequest,
+)
 from api.Core.Address import (
     AddressError, address_of, address_row, clean_address,
     format_address, set_address, update_address,
@@ -2668,6 +2672,101 @@ def superadmin_delete_category_template_route(
     delete_template(db, row)
     _audit_and_commit(
         db, sa, "delete_category_template", target_id=str(template_id), details=details,
+    )
+    return OkResponse(ok=True)
+
+
+# ── Starting lines (owner, 2026-12-22) ───────────────────────────
+#
+# The ready-made Daily book lines, basic to advanced, one list for
+# every retail store; a store ticks what it needs on Chart of accounts
+# → Lines. Changing the list changes no store.
+
+
+def _starter_or_404(db: Session, line_id: int) -> Any:
+    from api.Modules.StoreBook.Models import StarterLine
+    row = db.get(StarterLine, line_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Line not found")
+    return row
+
+
+def _starter_row(row: Any) -> StarterLineRow:
+    from api.Modules.StoreBook.Controllers import starter_fields
+    return StarterLineRow(**starter_fields(row))
+
+
+@router.get("/starter-lines", response_model=StarterLineListResponse)
+def superadmin_starter_lines_route(
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> StarterLineListResponse:
+    """Every ready-made line, basic first."""
+    from api.Modules.StoreBook.Services.starter_lines import list_starters
+    _gate(db, claims, "sa_starter_lines", "read")
+    return StarterLineListResponse(rows=[_starter_row(r) for r in list_starters(db)])
+
+
+@router.post(
+    "/starter-lines", response_model=StarterLineResponse, status_code=201,
+)
+def superadmin_create_starter_line_route(
+    body: StarterLineWriteRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> StarterLineResponse:
+    from api.Modules.StoreBook.Services import StoreBookError
+    from api.Modules.StoreBook.Services.starter_lines import create_starter
+    sa = _gate(db, claims, "sa_starter_lines", "create")
+    try:
+        row = create_starter(db, **body.model_dump())
+    except StoreBookError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    _audit_and_commit(
+        db, sa, "create_starter_line", target_id=str(row.id),
+        details=f"{row.name} ({row.level}, {row.column}, {row.category})",
+    )
+    return StarterLineResponse(row=_starter_row(row))
+
+
+@router.put("/starter-lines/{line_id}", response_model=StarterLineResponse)
+def superadmin_update_starter_line_route(
+    body: StarterLineWriteRequest,
+    line_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> StarterLineResponse:
+    """Change one. A store that took it already keeps its own."""
+    from api.Modules.StoreBook.Services import StoreBookError
+    from api.Modules.StoreBook.Services.starter_lines import update_starter
+    sa = _gate(db, claims, "sa_starter_lines", "update")
+    row = _starter_or_404(db, line_id)
+    before = f"{row.name} ({row.level}, {row.column}, {row.category})"
+    try:
+        update_starter(db, row, **body.model_dump())
+    except StoreBookError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc))
+    _audit_and_commit(
+        db, sa, "update_starter_line", target_id=str(row.id),
+        details=f"{before} -> {row.name} ({row.level}, {row.column}, {row.category})",
+    )
+    return StarterLineResponse(row=_starter_row(row))
+
+
+@router.delete("/starter-lines/{line_id}", response_model=OkResponse)
+def superadmin_delete_starter_line_route(
+    line_id: int = Path(..., ge=1),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> OkResponse:
+    """Delete one from the list. No store changes."""
+    sa = _gate(db, claims, "sa_starter_lines", "delete")
+    row = _starter_or_404(db, line_id)
+    name = str(row.name)
+    db.delete(row)
+    _audit_and_commit(
+        db, sa, "delete_starter_line", target_id=str(line_id), details=name,
     )
     return OkResponse(ok=True)
 

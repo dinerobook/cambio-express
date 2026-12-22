@@ -10,7 +10,7 @@ import styles from "./RegisterFigure.module.css";
  *  it (`className`) and formats the figure (`value`: "$12.50",
  *  "508.114 gal"). */
 export function RegisterFigure({
-  id, value, differs, onUse, className, text: ownText,
+  id, value, differs, empty = false, onUse, useTitle, className, text: ownText,
 }: {
   id?: string;
   value: string;
@@ -18,8 +18,14 @@ export function RegisterFigure({
    *  register's own (the Daily book's expected closing cash). */
   text?: string;
   differs: boolean;
+  /** Nothing typed yet: there is nothing to compare, so no mark and no
+   *  red, only the figure (and its button). */
+  empty?: boolean;
   /** Left out when the box is read only: no button. */
   onUse?: () => void;
+  /** What the button does, when the figure is not the register's; the
+   *  mark then says only same or different. */
+  useTitle?: string;
   className?: string;
 }) {
   const t = useT();
@@ -28,18 +34,20 @@ export function RegisterFigure({
     <div
       id={id}
       className={[
-        styles.reg, differs ? styles.differs : styles.match, className,
+        styles.reg,
+        empty ? "ds-muted" : differs ? styles.differs : styles.match,
+        className,
       ].filter(Boolean).join(" ")}
     >
-      {differs
-        ? <DiffersIcon label={t("sbDay.reg.differs")} />
-        : <MatchIcon label={t("sbDay.reg.matches")} />}
+      {!empty && (differs
+        ? <DiffersIcon label={t(useTitle ? "sbDay.fig.differs" : "sbDay.reg.differs")} />
+        : <MatchIcon label={t(useTitle ? "sbDay.fig.matches" : "sbDay.reg.matches")} />)}
       <span>{text}</span>
       {differs && onUse && (
         <button
           type="button"
           className={styles.use}
-          title={t("sbDay.restore")}
+          title={useTitle ?? t("sbDay.restore")}
           aria-label={`${t("sbDay.reg.use")}: ${text}`}
           onClick={onUse}
         >

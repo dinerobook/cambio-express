@@ -1,5 +1,7 @@
-import type {
-  StoreBookLineCategory, StoreBookLineColumn, StoreBookLineSource,
+import {
+  storeBookLabel, type StarterLevel, type StoreBookAccounts,
+  type StoreBookLineCategory, type StoreBookLineColumn,
+  type StoreBookLineSource,
 } from "../api/storebook";
 import type { MessageKey } from "../i18n";
 
@@ -49,3 +51,121 @@ export function codeFromName(name: string): string {
   if (!/^[A-Z]/.test(code)) code = `L_${code}`;
   return code.slice(0, CODE_MAX);
 }
+
+// ── Lines by name, for a picker ──────────────────────────────
+
+/** Not a line: the sales stay in the register's tax report split. */
+export const MERCHANDISE = "merchandise";
+/** On no line of the sheet. */
+export const NONE = "none";
+/** The department form's two other answers: what the type says, and a
+ *  line the person names now (DayClose `BookLineChoice`). */
+export const LINE_TYPE = "type";
+export const LINE_NEW = "new";
+
+/** The departments on no line because nobody chose one; "No line"
+ *  picked by a person over what the type says is an answer. */
+export function withoutLine(data: StoreBookAccounts) {
+  return data.departments.filter(
+    (d) => d.is_active && d.line === NONE && d.default_line === NONE,
+  );
+}
+
+export function isLine(line: string): boolean {
+  return line !== MERCHANDISE && line !== NONE;
+}
+
+export type LineGroup = {
+  label: string;
+  lines: { key: string; label: string; hidden: boolean }[];
+};
+
+// The section the store's own lines sit in (Services/lines.py).
+const OWN_SECTION = "store_lines";
+
+/** Every line of the sheet by key, named the way a person reads it:
+ *  a built-in line whose own name says little ("Amount", "Purchases")
+ *  carries its section's name; the store's own line is its name. */
+export function lineNaming(data: StoreBookAccounts): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const column of data.layout) {
+    for (const section of column.sections) {
+      const sectionName = storeBookLabel(section.key, section.label);
+      for (const field of section.fields) {
+        const name = storeBookLabel(field.key, field.label);
+        let label = name;
+        if (section.key === OWN_SECTION) {
+          label = name;
+        } else if (section.fields.length === 1) {
+          if (sectionName.length > name.length) label = sectionName;
+        } else if (!name.toLowerCase().startsWith(sectionName.toLowerCase())) {
+          label = `${sectionName} · ${name}`;
+        }
+        names.set(field.key, label);
+      }
+    }
+  }
+  return names;
+}
+
+/** The lines a department may be put on, grouped by column. A hidden
+ *  line is marked: a row offers it only while it is that row's choice. */
+export function lineGroups(
+  data: StoreBookAccounts, names: Map<string, string>,
+): LineGroup[] {
+  const targets = new Set(data.targets);
+  const hidden = new Set(data.lines.filter((l) => l.hidden).map((l) => l.key));
+  const groups: LineGroup[] = [];
+  for (const column of data.layout) {
+    const lines: LineGroup["lines"] = [];
+    for (const section of column.sections) {
+      for (const field of section.fields) {
+        if (!targets.has(field.key)) continue;
+        lines.push({
+          key: field.key,
+          label: names.get(field.key) ?? field.label,
+          hidden: hidden.has(field.key),
+        });
+      }
+    }
+    if (lines.length > 0) {
+      groups.push({
+        label: storeBookLabel(column.column, column.label, "column"),
+        lines,
+      });
+    }
+  }
+  return groups;
+}
+
+/** The line a department's type puts it on today, null when there is
+ *  none yet: the type's built-in place, else the store's own line for
+ *  it (a payout line first for a department that pays money out). Same
+ *  rule as the server's `accounts.default_target`. */
+export function typePlace(
+  data: StoreBookAccounts, type: string, builtIn: string | null,
+  negative: boolean,
+): string | null {
+  if (builtIn) return builtIn;
+  const own = data.lines.filter((l) => l.type_key === type);
+  const line = (negative ? own.find((l) => l.type_payout) : undefined)
+    ?? own.find((l) => !l.type_payout);
+  return line?.key ?? null;
+}
+
+/** The sign a department starts with on a line: the register reports
+ *  money paid out as a minus amount, so a line in Out subtracts it
+ *  (`department_line.place_department`). */
+export function usualEffect(data: StoreBookAccounts, line: string): 1 | -1 {
+  return data.lines.find((l) => l.key === line)?.column === "tenders" ? -1 : 1;
+}
+
+// ── Ready-made lines (owner, 2026-12-22) ─────────────────────
+
+export const STARTER_LEVELS: {
+  key: StarterLevel; label: MessageKey; hint: MessageKey;
+}[] = [
+  { key: "basic", label: "readyLines.level.basic", hint: "readyLines.levelHint.basic" },
+  { key: "more", label: "readyLines.level.more", hint: "readyLines.levelHint.more" },
+  { key: "advanced", label: "readyLines.level.advanced", hint: "readyLines.levelHint.advanced" },
+];

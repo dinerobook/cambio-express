@@ -40,7 +40,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Query, Session
 
 from api.Modules.PosImport.Models import PosMiscSummaryMovement
-from api.Modules.PosImport.Services.movement_ingest import DAY_REPORT_PERIOD
+from api.Modules.PosImport.Services.movement_ingest import is_day_report
 from api.Modules.StoreBook.Models import PAYMENT_PLACES, StorePaymentType
 from api.Modules.StoreBook.Services import StoreBookError
 
@@ -76,7 +76,7 @@ def _mop_rows(db: Session, store_id: int) -> "Query[PosMiscSummaryMovement]":
     """The register's business-day payment rows (``sales / MOP / n``)."""
     return db.query(PosMiscSummaryMovement).filter(
         PosMiscSummaryMovement.store_id == store_id,
-        PosMiscSummaryMovement.primary_report_period == DAY_REPORT_PERIOD,
+        is_day_report(PosMiscSummaryMovement),
         PosMiscSummaryMovement.summary_code == "sales",
         PosMiscSummaryMovement.summary_sub_code == "MOP",
     )
@@ -93,7 +93,7 @@ def _seen(db: Session, store_id: int) -> dict[str, tuple[date, int]]:
         )
         .filter(
             PosMiscSummaryMovement.store_id == store_id,
-            PosMiscSummaryMovement.primary_report_period == DAY_REPORT_PERIOD,
+            is_day_report(PosMiscSummaryMovement),
             PosMiscSummaryMovement.summary_code == "sales",
             PosMiscSummaryMovement.summary_sub_code == "MOP",
         )

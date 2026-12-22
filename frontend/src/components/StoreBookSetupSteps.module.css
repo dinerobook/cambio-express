@@ -1,0 +1,73 @@
+/* What is left to do on the Chart of accounts page: three numbered
+ * sentences, one button each, finger-sized. Tokens only. */
+
+.title {
+  margin: 0;
+  padding: 1rem 1rem 0.5rem;
+  font-family: var(--db-font-display);
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.title:last-child {
+  padding-bottom: 1rem;
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6rem 0.75rem;
+  padding: 0.8rem 1rem;
+  border-top: 1px solid var(--db-border-subtle);
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--db-border);
+  border-radius: 999px;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.step[data-done] .mark {
+  color: var(--db-accent);
+}
+
+.text {
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--db-text);
+}
+
+.step[data-done] .text {
+  color: var(--db-text-muted);
+}
+
+.action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  grid-column: 2;
+}
+
+@media (min-width: 40rem) {
+  .step {
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+  }
+
+  .action {
+    grid-column: auto;
+  }
+}

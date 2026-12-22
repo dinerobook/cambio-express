@@ -7,7 +7,7 @@
   flex-wrap: wrap;
   gap: 0.3rem;
   font-family: var(--db-font-mono);
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   line-height: 1.2;
 }
 
@@ -29,7 +29,7 @@
   background: transparent;
   color: var(--db-text);
   font-family: var(--db-font-body);
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
   transition: border-color 120ms ease, color 120ms ease, transform 120ms ease;

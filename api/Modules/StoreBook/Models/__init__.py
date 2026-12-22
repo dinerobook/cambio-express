@@ -31,8 +31,9 @@ from api.Core.Clock import utc_now
 # Only what the register's own day close fills, plus Opening balance
 # and Closing cash (owner, 2026-12-10: "bs wahi rehne do jo built in
 # gilbarco se ati ha"). Everything else a store needs (lottery, money
-# orders, deposits...) is a line of its own, made by hand or by its
-# first department of that type (``Services.type_lines``).
+# orders, deposits...) is a line of its own that a person makes: by
+# hand, from a department's form (``Services.department_line``), or
+# from the superadmin's ready-made list (``Services.starter_lines``).
 #
 # Per field:
 # * ``always_on``: the store cannot switch it off (Opening balance,
@@ -514,6 +515,30 @@ class StoreBookLine(Base):
     updated_by  = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
 
 
+class StarterLine(Base):
+    """One ready-made Daily book line, kept by the superadmin for every
+    store (System → Starting lines; owner, 2026-12-22). A store ticks
+    the ones it needs on Chart of accounts → Lines and gets them as its
+    own ``StoreBookLine`` rows, once: changing this list changes no
+    store (``Services.starter_lines``)."""
+
+    __tablename__ = "retail_starter_line"
+    id         = Column(Integer, primary_key=True)
+    # basic | more | advanced (starter_lines.LEVELS).
+    level      = Column(String(10), nullable=False)
+    name       = Column(String(40), nullable=False)
+    column     = Column(String(10), nullable=False)
+    category   = Column(String(12), nullable=False)
+    # The department type whose sales land on it; NULL = a line a
+    # person types.
+    type_key   = Column(String(30), nullable=True)
+    # One plain sentence saying what goes on it.
+    note       = Column(String(160), nullable=False, default="", server_default="")
+    position   = Column(Integer, nullable=False, default=0, server_default="0")
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
+
+
 class StoreDailyLineValue(Base):
     """One day's figure on one of the store's own lines (cents)."""
 
@@ -587,7 +612,7 @@ __all__ = [
     "ALWAYS_ON_FIELDS", "COUNT_FIELDS", "DEFAULT_OFF_FIELDS", "FIELD_COLUMN",
     "FIELD_COMPANION", "FIELD_GROUPS", "NOT_IN_TOTAL_FIELDS",
     "RETIRED_COUNT_FIELDS", "RETIRED_FIELDS",
-    "LINE_KEY_PREFIX", "MONEY_FIELDS", "PAYMENT_PLACES", "StoreBookAccount",
+    "LINE_KEY_PREFIX", "MONEY_FIELDS", "PAYMENT_PLACES", "StarterLine", "StoreBookAccount",
     "StoreBookLine", "StorePaymentType", "StoreRegisterBookStart",
     "StoreDailyEntry", "StoreDailyEntryOriginal", "StoreDailyLineValue",
     "line_id_of", "line_key",

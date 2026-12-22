@@ -299,6 +299,8 @@ def _is_new_day_period(db: Session, store_id: int, header) -> bool:
 
     if (
         header.primary_report_period != DAY_REPORT_PERIOD
+        # A shift close (a part of the day) dates nothing.
+        or header.secondary_report_period != 0
         or header.end_date is None or header.end_time is None
         or header.end_date.year >= 2100
     ):
@@ -314,6 +316,7 @@ def _is_new_day_period(db: Session, store_id: int, header) -> bool:
             end_date=header.end_date,
             end_time=header.end_time,
             primary_report_period=DAY_REPORT_PERIOD,
+            secondary_report_period=0,
         ).first() is not None:
             return False
     return True

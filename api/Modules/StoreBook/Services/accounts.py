@@ -48,7 +48,9 @@ from api.Modules.DayClose.Services import pos_codes_by_department
 from api.Modules.PosImport.Models import (
     PosMerchandiseCodeMovement, PosMiscSummaryMovement,
 )
-from api.Modules.PosImport.Services.movement_ingest import day_report_rows
+from api.Modules.PosImport.Services.movement_ingest import (
+    day_report_rows, is_day_report,
+)
 from api.Modules.StoreBook.Models import (
     ALWAYS_ON_FIELDS, FIELD_COLUMN, MONEY_FIELDS, NOT_IN_TOTAL_FIELDS,
     StoreBookAccount, StoreBookLine, line_key,
@@ -236,6 +238,29 @@ def targets_for(
     return out
 
 
+def department_places(
+    db: Session, store_id: int, departments: Iterable[Department],
+) -> dict[int, tuple[str, bool]]:
+    """``{department id: (where its sales go, whether its type says
+    so)}`` for the department list and form."""
+    rows = list(departments)
+    targets = targets_for(db, store_id, rows)
+    by_type = type_line_targets(db, store_id)
+    places = type_places(db)
+    out: dict[int, tuple[str, bool]] = {}
+    for d in rows:
+        default = default_target(
+            d.department_type, by_type, negative=bool(d.is_negative_sales),
+            places=places,
+        )
+        target = targets[int(d.id)]
+        out[int(d.id)] = (
+            target.line,
+            (target.line, target.effect) == (default.line, default.effect),
+        )
+    return out
+
+
 def _stored_apart(
     row: StoreBookAccount, targets: frozenset[str],
 ) -> tuple[str | None, str | None]:
@@ -391,7 +416,10 @@ def day_mcm_is_net(
 def _last_close_day(db: Session, store_id: int) -> date | None:
     day: date | None = (
         db.query(func.max(PosMerchandiseCodeMovement.book_date))
-        .filter(PosMerchandiseCodeMovement.store_id == store_id)
+        .filter(
+            PosMerchandiseCodeMovement.store_id == store_id,
+            is_day_report(PosMerchandiseCodeMovement),
+        )
         .scalar()
     )
     return day
@@ -675,6 +703,6 @@ __all__ = [
     "SUBTRACT", "TARGET_LINES", "TAXABLE_LINE", "TYPE_LINES", "Target",
     "type_places",
     "store_targets",
-    "default_target", "department_net_cents", "overview", "save_changes",
+    "default_target", "department_net_cents", "department_places", "overview", "save_changes",
     "splits_by_tax_report", "targets_for", "totalizer_sales_cents",
 ]

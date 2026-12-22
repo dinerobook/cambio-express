@@ -41,7 +41,7 @@ export function DayStepLabel({ children }: { children: ReactNode }) {
  *  types it: it is worked out from the day's entries. Green when
  *  over or zero, red when short. */
 export function OverShortReadout({
-  label, tip, value, negative,
+  label, tip, value, negative, pending,
 }: {
   label: string;
   /** What the number means, behind the (i). */
@@ -49,6 +49,9 @@ export function OverShortReadout({
   /** Dollars. */
   value: number;
   negative: boolean;
+  /** Why the number is not an answer yet (the cash is not counted):
+   *  said under it, and no colour until it is. */
+  pending?: string;
 }) {
   return (
     <div className={styles.osReadout}>
@@ -59,13 +62,14 @@ export function OverShortReadout({
       <span
         className={styles.osReadoutValue}
         style={{
-          color: negative
-            ? "var(--db-negative)"
-            : "var(--db-accent)",
+          color: pending
+            ? "var(--db-text)"
+            : negative ? "var(--db-negative)" : "var(--db-accent)",
         }}
       >
         {fmtMoney2(value)}
       </span>
+      {pending && <span className={styles.osReadoutNote}>{pending}</span>}
     </div>
   );
 }

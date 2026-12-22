@@ -13,7 +13,7 @@ import {
   COLUMN_CATEGORY, LINE_CATEGORIES, LINE_COLUMNS, LINE_SOURCES, codeFromName,
 } from "../lib/storeBookLines";
 import {
-  Alert, Button, Checkbox, Field, Input, Modal, ModalActions, Select,
+  Alert, Button, Checkbox, Disclosure, Field, Input, Modal, ModalActions, Select,
   Textarea,
 } from "./ui";
 import styles from "./StoreBookLinesSetup.module.css";
@@ -155,17 +155,6 @@ function LineForm({
             onChange={(e) => { setName(e.target.value); setError(null); }}
           />
         </Field>
-        <Field label={t("coa.form.code")} hint={t("coa.form.codeHint")}>
-          <Input
-            className="ds-mono"
-            value={code} maxLength={CODE_MAX}
-            placeholder={shownCode}
-            onChange={(e) => {
-              setCode(e.target.value.toUpperCase().replace(/\s+/g, "_"));
-              setError(null);
-            }}
-          />
-        </Field>
         <Field
           label={t("coa.lines.column")}
           hint={locked ? t("coa.form.columnLocked") : undefined}
@@ -183,6 +172,22 @@ function LineForm({
             ))}
           </Select>
         </Field>
+      </div>
+
+      {column === "hidden" && (
+        <p className={styles.hint}>{t("coa.form.hiddenHint")}</p>
+      )}
+
+      {/* A name and a column make a line. The rest is for the
+          accountant or a worked-out line, so it is folded away, open
+          on a line that uses it. */}
+      <Disclosure
+        summary={t("dept.moreSettings")}
+        defaultOpen={line != null && (line.source !== "entry"
+          || (!line.in_total && line.column !== "hidden"))}
+      >
+      <div className={styles.lineForm}>
+      <div className={styles.formGrid}>
         <Field label={t("coa.form.category")} hint={t("coa.form.categoryHint")}>
           <Select
             value={category}
@@ -196,15 +201,24 @@ function LineForm({
             ))}
           </Select>
         </Field>
+        <Field label={t("coa.form.code")} hint={t("coa.form.codeHint")}>
+          <Input
+            className="ds-mono"
+            value={code} maxLength={CODE_MAX}
+            placeholder={shownCode}
+            onChange={(e) => {
+              setCode(e.target.value.toUpperCase().replace(/\s+/g, "_"));
+              setError(null);
+            }}
+          />
+        </Field>
       </div>
 
-      {column === "hidden"
-        ? <p className={styles.hint}>{t("coa.form.hiddenHint")}</p>
-        : (
-          <Checkbox checked={inTotal} onChange={setInTotal}>
-            {t("coa.form.inTotal")}
-          </Checkbox>
-        )}
+      {column !== "hidden" && (
+        <Checkbox checked={inTotal} onChange={setInTotal}>
+          {t("coa.form.inTotal")}
+        </Checkbox>
+      )}
 
       <Field
         label={t("coa.form.source")}
@@ -293,6 +307,9 @@ function LineForm({
           </Select>
         </Field>
       )}
+
+      </div>
+      </Disclosure>
 
       {error && <Alert tone="error">{error}</Alert>}
 

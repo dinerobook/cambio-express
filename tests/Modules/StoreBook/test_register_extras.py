@@ -97,6 +97,25 @@ def test_only_the_lines_switched_on_are_filled():
         assert not ({"pay_ins", "safe_loan", "refunds"} & set(values))
 
 
+def test_a_safe_loan_moves_the_over_short_by_exactly_itself():
+    """Cash put into the drawer from the safe is money In, so a store
+    that counts the drawer alone switches the line on and one that
+    counts drawer and safe together leaves it off. The shape of one
+    real day: 200.00 apart, nothing else moved."""
+    with db_session():
+        sid = _ready("rx-loan")
+        entry = get_or_create_entry(db.session, sid, DAY)
+        pull_register_day(db.session, entry)
+        db.session.commit()
+        off = column_totals(entry)
+        _switch(sid, "safe_loan", True)
+        pull_register_day(db.session, entry)
+        db.session.commit()
+        on = column_totals(entry)
+        assert on["sales"] - off["sales"] == 20_000
+        assert on["tenders"] == off["tenders"]
+
+
 def test_refunds_discounts_and_coupons_are_shown_not_counted():
     """They are already taken off Taxable / Non tax."""
     with db_session():

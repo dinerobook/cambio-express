@@ -431,6 +431,8 @@ month" button, and the copies inside `EditDailyBook.tsx`). Owner,
   to the month) with a `<DayStepLabel>` dead centre, and on the right
   `<OverShortReadout>`, one pill (Locked · when, else Saved · when) and
   `<LockButton>`. It stays on screen while a day loads.
+  A number that is not an answer yet (the store's cash is not counted)
+  passes `pending`: the reason under it, and no red.
 - `<ColumnHeader>`: one per column, sticky under the toolbar (not on a
   phone), a 3px stripe on top and the column's total in mono. Stripe
   tones: `accent` money in, `negative` money out (the only tone that
@@ -517,6 +519,22 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   `<Checkbox>` per kind of business (several may be ticked); the lists
   are the superadmin's, System → Starting categories (one kit
   `TabsBar` tab per kind).
+- **A setup page starts with what is left to do** (Chart of accounts,
+  `components/StoreBookSetupSteps.tsx`; owner, 2026-12-22: a
+  first-time person of 70 must understand it). Numbered plain
+  sentences, one button each, a tick when done; one line "Everything is
+  set up" when nothing is left. Never a row of counters. A row or a
+  form shows only the choice nearly everybody makes; the rest sits in
+  a kit `<Disclosure>` that opens by itself while it is in use, and a
+  value kept folded is never the reason a save fails without words
+  outside the fold. Internal codes (`LOTTERY_SALES`) never show in a
+  list, only in the form that edits them. No text on these pages is
+  under 0.85rem.
+- **Ready-made rows a store picks from** (Chart of accounts → Lines,
+  Setup → Categories): the superadmin's list, a popup of kit
+  `<Checkbox>` rows with one plain sentence each, nothing ticked
+  beforehand, one it has already ticked and disabled ("Already
+  added"), and the button says how many it adds.
 - **Bank & rules: one page for every rule** (`/bank/rules`; owner,
   2026-12-18). On top, the bank's own rules: one kit `<Table>` row per
   rule with a kit `<Switch>` (on / off is the only choice a store
@@ -860,8 +878,9 @@ needed if the kit had been checked first.
     have a popup (the Daily book's lines: only the store's own open
     their form) passes `rowOpens`; the other rows are plain, never a
     row that looks clickable and does nothing. A Delete that a record
-    cannot have (a line something uses) is not just left out: the row
-    says why in a short muted note ("In use — switch it off instead").
+    cannot have (a line something uses) is not just left out: the
+    page's intro says why, once, never the same note on every row.
+    Rows that are switched off fold under the list ("Switched off (5)").
     A create form never sits open on the list page
     or drops open above it (Announcements, Feature flags and Support
     tickets had one until 2026-12-03): the Add button opens a popup.

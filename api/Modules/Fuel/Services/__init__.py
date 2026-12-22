@@ -37,7 +37,7 @@ from api.Modules.Fuel.Models import (
 )
 from api.Modules.PosImport.Models import PosFuelGradeMovement
 from api.Modules.PosImport.Services.movement_ingest import (
-    DAY_REPORT_PERIOD, summarise_fuel,
+    is_day_report, summarise_fuel,
 )
 
 FUEL_FLAG = "fuel_book"
@@ -108,7 +108,7 @@ def register_codes(db: Session, store_id: int) -> dict[str, date]:
         )
         .filter(
             PosFuelGradeMovement.store_id == store_id,
-            PosFuelGradeMovement.primary_report_period == DAY_REPORT_PERIOD,
+            is_day_report(PosFuelGradeMovement),
         )
         .group_by(PosFuelGradeMovement.fuel_grade_id)
         .all()
@@ -347,7 +347,7 @@ def register_sales(
         db.query(PosFuelGradeMovement)
         .filter(
             PosFuelGradeMovement.store_id == store_id,
-            PosFuelGradeMovement.primary_report_period == DAY_REPORT_PERIOD,
+            is_day_report(PosFuelGradeMovement),
             PosFuelGradeMovement.book_date >= start,
             PosFuelGradeMovement.book_date <= end,
         )

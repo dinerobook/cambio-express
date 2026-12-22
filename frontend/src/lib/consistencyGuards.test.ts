@@ -335,6 +335,8 @@ describe("nothing overflows its box: pills and tables", () => {
       "auth.module.css .pillDot",
       "FuelGrades.module.css .seenCode",
       "RegisterFigure.module.css .use",
+      // A step's number or tick, a circle beside its sentence.
+      "StoreBookSetupSteps.module.css .mark",
       "SettingsMoneyServices.module.css .countryChip",
       "SupportTickets.module.css .unreadBadge",
     ]);

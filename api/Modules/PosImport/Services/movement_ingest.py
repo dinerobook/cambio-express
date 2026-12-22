@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from datetime import date, time
 from typing import Any
 
+from sqlalchemy import and_
 from sqlalchemy.orm import Session
 
 from api.Modules.PosImport.Models import (
@@ -49,10 +50,33 @@ FAMILY_MODELS: dict[str, Any] = {
     "TLM": PosTaxLevelMovement,
 }
 
-# PrimaryReportPeriod of a business-day report. Every day report in
-# the sample site's export is 2; other periods are stored but left
-# out of the day summary so nothing is counted twice.
+# A business-day report (Passport's Store Close): PrimaryReportPeriod 2
+# with SecondaryReportPeriod 0, as every day report in the sample site's
+# export is. A Shift Close is a part of that same primary period (the
+# secondary period counts the shifts), and a store may have both ticked
+# on Passport, so a report with a secondary period is stored but never
+# read into a day: its sales are already in the Store Close.
 DAY_REPORT_PERIOD = 2
+
+
+def is_day_report(model: Any) -> Any:
+    """The SQL test for a business-day report's rows: the one filter
+    every reader of the movement tables uses, so no shift report is
+    ever added to a day."""
+    return and_(
+        model.primary_report_period == DAY_REPORT_PERIOD,
+        model.secondary_report_period == 0,
+    )
+
+
+def is_shift_report(model: Any) -> Any:
+    """The SQL test for a Shift Close's rows: a part of the business
+    day, never read into it. Its one reader asks whether shifts are all
+    a day has."""
+    return and_(
+        model.primary_report_period == DAY_REPORT_PERIOD,
+        model.secondary_report_period > 0,
+    )
 
 
 def ingest_movement_report(
@@ -105,9 +129,9 @@ def day_report_rows(
     read twice."""
     return list(
         db.query(model)
-        .filter_by(
-            store_id=store_id, book_date=day,
-            primary_report_period=DAY_REPORT_PERIOD,
+        .filter(
+            model.store_id == store_id, model.book_date == day,
+            is_day_report(model),
         )
         .order_by(model.begin_date, model.begin_time, model.detail_seq)
         .all()
@@ -180,6 +204,6 @@ def msm_roles(rows: list[Any]) -> list[str]:
 
 __all__ = [
     "DAY_REPORT_PERIOD", "FAMILY_MODELS", "FuelGradeDay",
-    "day_report_rows", "ingest_movement_report", "msm_roles",
+    "day_report_rows", "ingest_movement_report", "is_day_report", "msm_roles",
     "summarise_fuel",
 ]

@@ -9,6 +9,8 @@ import { ToastProvider } from "../components/ui";
 import { setLanguage } from "../i18n";
 import { ApiError } from "../lib/api";
 import { englishLeftovers } from "../test/i18n";
+import { setCurrentIdentity } from "../lib/auth";
+import { TEST_ADMIN } from "../test/setup";
 
 // The chart of accounts: which daily book line each register
 // department's sales go to, added or subtracted.
@@ -23,6 +25,14 @@ const saveStoreBookAccounts = vi.fn();
 const addStoreBookLine = vi.fn();
 const updateStoreBookLine = vi.fn();
 const deleteStoreBookLine = vi.fn();
+const takeStarterLines = vi.fn();
+let starters: unknown[] = [];
+let missingNumbers: unknown[] = [];
+
+vi.mock("../api/dayclose", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/dayclose")>()),
+  useMissingDepartmentNumbers: () => ({ data: { numbers: missingNumbers } }),
+}));
 
 // The real hook's cache key, fed by `fetchAccounts`, so what the page
 // stores after a save is what it then renders.
@@ -37,6 +47,10 @@ vi.mock("../api/storebook", async (importOriginal) => ({
   addStoreBookLine: (...a: unknown[]) => addStoreBookLine(...a),
   updateStoreBookLine: (...a: unknown[]) => updateStoreBookLine(...a),
   deleteStoreBookLine: (...a: unknown[]) => deleteStoreBookLine(...a),
+  useStarterLines: () => ({
+    data: { rows: starters }, isLoading: false, isError: false, refetch: vi.fn(),
+  }),
+  takeStarterLines: (...a: unknown[]) => takeStarterLines(...a),
 }));
 
 const LAYOUT = [
@@ -195,6 +209,9 @@ beforeEach(() => {
   addStoreBookLine.mockReset();
   updateStoreBookLine.mockReset();
   deleteStoreBookLine.mockReset();
+  takeStarterLines.mockReset();
+  starters = [];
+  missingNumbers = [];
 });
 afterEach(() => setLanguage("en"));
 
@@ -216,7 +233,7 @@ describe("Chart of accounts", () => {
 
     // Merchandise stays in the tax report split: no plus or minus.
     const grocery = await row("Grocery");
-    expect(grocery.getByText("By the tax report")).toBeInTheDocument();
+    expect(grocery.getByText("Taxable / Non tax")).toBeInTheDocument();
     expect(grocery.queryByRole("button", { name: /Subtract/ })).not.toBeInTheDocument();
 
     const phone = await row("Phone cards");
@@ -238,7 +255,7 @@ describe("Chart of accounts", () => {
       "Lottery sales", "Lottery · Lotto sales", "Fuel sales",
       "Lotto / lottery PO", "Cards", "Paid out · Expenses",
       "Paid out · Purchases",
-      "Merchandise (tax report)", "No line",
+      "Store sales (Taxable / Non tax)", "No line",
     ]);
     // Gross sales is on the sheet but never a place for a department.
     expect(options).not.toContain("Gross sales");
@@ -293,11 +310,16 @@ describe("Chart of accounts", () => {
     ] });
   });
 
-  it("a new line starts on add, and on the type's own minus when it is its line", async () => {
+  // In minus Out is the over / short, so money put in Out starts on
+  // minus and money put in In on plus (the server's `place_department`).
+  it("a new line starts on its column's usual sign", async () => {
     renderPage();
     const paidOut = await row("Lottery Paid Out");
     const select = paidOut.getByLabelText("Daily book line for Lottery Paid Out");
     await userEvent.selectOptions(select, "cards");
+    expect(paidOut.getByRole("button", { name: /Subtract/ }))
+      .toHaveAttribute("aria-pressed", "true");
+    await userEvent.selectOptions(select, "lottery_sales");
     expect(paidOut.getByRole("button", { name: /Add/ }))
       .toHaveAttribute("aria-pressed", "true");
     await userEvent.selectOptions(select, "lotto_paid_out");
@@ -386,7 +408,7 @@ describe("Chart of accounts", () => {
     renderPage();
     const fixed = within(
       (await screen.findByText("Filled by the register itself"))
-        .closest("section") as HTMLElement,
+        .closest("details") as HTMLElement,
     );
     expect(fixed.getByText("Payment types 3, 4")).toBeInTheDocument();
     expect(fixed.getByText("$550.00")).toBeInTheDocument();
@@ -417,6 +439,82 @@ describe("Chart of accounts", () => {
     expect(paidOut.queryByText(/\$/)).not.toBeInTheDocument();
     expect(paidOut.getByRole("button", { name: /Subtract/ }))
       .toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("says what is left to do, one step at a time", async () => {
+    missingNumbers = [{ code: "77" }];
+    renderPage();
+    const steps = within(
+      (await screen.findByRole("heading", { name: "What is left to do" }))
+        .closest("section") as HTMLElement,
+    );
+    expect(steps.getByText("1 department on your register is not set up here.")).toBeInTheDocument();
+    expect(steps.getByRole("link", { name: "Set up departments" }))
+      .toHaveAttribute("href", "/account/departments");
+    // Phone cards only: nobody said where it goes.
+    expect(steps.getByText("1 department has no Daily book line.")).toBeInTheDocument();
+    expect(steps.getByText(/^1 way of paying has no place yet/)).toBeInTheDocument();
+    // One bright button: the step to do now.
+    expect(steps.getByRole("link", { name: "Set up departments" }).className)
+      .toMatch(/primary/);
+    expect(steps.getByRole("button", { name: "Set up payment types" }).className)
+      .not.toMatch(/primary/);
+    await userEvent.click(steps.getByRole("button", { name: "Show them" }));
+    expect(screen.getByLabelText("Show")).toHaveValue("none");
+    expect(screen.queryByText("Grocery")).not.toBeInTheDocument();
+    await userEvent.click(steps.getByRole("button", { name: "Set up payment types" }));
+    expect(await screen.findByRole("tab", { name: "Payment types", selected: true }))
+      .toBeInTheDocument();
+  });
+
+  it("adds the line a department waits for, right from the step", async () => {
+    starters = [
+      { id: 5, level: "more", name: "Phone cards sold", column: "sales", category: "liability", type_key: PHONE.department_type, note: "", have: false },
+      { id: 6, level: "basic", name: "Bank deposit", column: "tenders", category: "asset", type_key: null, note: "", have: false },
+    ];
+    takeStarterLines.mockResolvedValue(page({ departments: [GROCERY] }));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Add ready-made lines" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    // It says which department is waiting, on that line only.
+    expect(dialog.getAllByText(/^Your register sells this:/)).toHaveLength(1);
+    const phone = dialog.getByRole("checkbox", { name: /Phone cards sold.*Your register sells this: Phone cards/ });
+    expect(phone).not.toBeChecked();
+    await userEvent.click(phone);
+    await userEvent.click(dialog.getByRole("button", { name: "Add 1 line" }));
+    await waitFor(() => expect(takeStarterLines).toHaveBeenCalledWith([5]));
+    expect(await screen.findByText("1 line added to the daily book.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText("Every department has its place.")).toBeInTheDocument();
+  });
+
+  it("says so when nothing is left; a No line somebody chose is an answer", async () => {
+    fetchAccounts.mockResolvedValue(page({
+      departments: [GROCERY, { ...LOTTO, line: "none", is_default: false }],
+      payment_types: PAYMENTS.slice(0, 3),
+    }));
+    renderPage();
+    expect(await screen.findByRole("heading", { name: /^Everything is set up/ }))
+      .toBeInTheDocument();
+    expect(screen.queryByText("What is left to do")).not.toBeInTheDocument();
+  });
+
+  it("never says all is set up when it cannot know the register's numbers", async () => {
+    // A person without Add on departments cannot ask which numbers are
+    // missing; the last close still says one is.
+    setCurrentIdentity({ ...TEST_ADMIN, permissions: ["chart_of_accounts.update"] });
+    fetchAccounts.mockResolvedValue(page({
+      departments: [GROCERY], payment_types: PAYMENTS.slice(0, 3),
+      last_close: {
+        date: "2026-11-27", ready: false, problem: "departments",
+        values: {}, counts: {},
+      },
+    }));
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "What is left to do" }))
+      .toBeInTheDocument();
+    expect(screen.queryByText(/^Everything is set up/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Every register department is set up.")).not.toBeInTheDocument();
   });
 
   it("points at Departments when none has a register number", async () => {
@@ -582,13 +680,13 @@ describe("Chart of accounts: the store's own lines", () => {
     expect(await screen.findByRole("tab", { name: "Lines", selected: true })).toBeInTheDocument();
     expect(screen.getByText("Club Citgo")).toBeInTheDocument();
     expect(screen.getAllByText("Yours")).toHaveLength(2);
-    // Cards is hidden: marked, and its switch off.
+    // Cards is off: folded under its column, its switch off.
     expect(screen.getByRole("switch", { name: "Cards on the daily book" }))
       .not.toBeChecked();
-    expect(screen.getByText("Off")).toBeInTheDocument();
-    // Tenders: four lines plus EBT, Cards hidden. Sales: seven plus Club Citgo.
-    expect(screen.getByText("4 of 5 on")).toBeInTheDocument();
-    expect(screen.getByText("8 of 8 on")).toBeInTheDocument();
+    const fold = screen.getByText("Switched off (1)").closest("details") as HTMLElement;
+    expect(fold).not.toHaveAttribute("open");
+    expect(within(fold).getByText("Cards")).toBeInTheDocument();
+    expect(within(fold).queryByText("EBT")).not.toBeInTheDocument();
   });
 
   it("marks the lines a store cannot switch off, the ones out of the total and a type's line", async () => {
@@ -609,11 +707,75 @@ describe("Chart of accounts: the store's own lines", () => {
       .not.toBeInTheDocument();
     expect(screen.getByText("Not in the total")).toBeInTheDocument();
     // Deposit & balance and Hidden have no line: they are still
-    // shown, and say so.
+    // shown, and say so. Hidden is seldom used: folded.
     expect(screen.getAllByText("No lines in this column yet.")).toHaveLength(2);
-    expect(screen.getByRole("heading", { name: "Hidden (P&L only)" })).toBeInTheDocument();
-    // Every line shows its code.
-    expect(screen.getByText("TAXABLE_SALES")).toBeInTheDocument();
+    expect(screen.getByText(/^Hidden \(P&L only\)/).closest("details"))
+      .not.toHaveAttribute("open");
+    // A line's code is a formula's word, never on the list (owner,
+    // 2026-12-22: "LOTTERY_SALES q araha ha?").
+    expect(screen.queryByText("TAXABLE_SALES")).not.toBeInTheDocument();
+  });
+
+  it("says when a type's line has no department, and when to use Safe drop", async () => {
+    const layout = [...LAYOUT, {
+      column: "tenders", label: "Out",
+      sections: [{ key: "safe", label: "Safe", fields: [{ key: "safe_drop", label: "Safe drop" }] }],
+    }] as typeof LAYOUT;
+    fetchAccounts.mockResolvedValue({
+      ...OWN, layout,
+      lines: linesOf([...OWN_LAYOUT, ...layout.slice(-1)], {
+        "line:7": { in_use: false, type_key: "lottery_sell" },
+        "line:8": { in_use: true, type_key: "lottery_cash" },
+      }),
+    });
+    renderPage("/account/chart-of-accounts?tab=lines");
+    expect(await screen.findAllByText("No department uses it yet")).toHaveLength(1);
+    expect(screen.getByText(/only if you count the drawer alone/)).toBeInTheDocument();
+  });
+
+  it("adds the ready-made lines the person ticked, never one it has", async () => {
+    const base = { category: "revenue", type_key: null, note: "" };
+    starters = [
+      { ...base, id: 1, level: "basic", name: "Lottery sales", column: "sales", note: "Scratch tickets sold.", have: true },
+      { ...base, id: 2, level: "basic", name: "Bank deposit", column: "deposit", note: "Cash taken to the bank.", have: false },
+      { ...base, id: 3, level: "advanced", name: "Gift cards sold", column: "sales", have: false },
+    ];
+    fetchAccounts.mockResolvedValue(OWN);
+    takeStarterLines.mockResolvedValue(OWN);
+    renderPage("/account/chart-of-accounts?tab=lines");
+    await userEvent.click(await screen.findByRole("button", { name: "Add ready-made lines" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    // A level with no line is left out.
+    expect(dialog.getByRole("heading", { name: "Basic" })).toBeInTheDocument();
+    expect(dialog.getByRole("heading", { name: "Advanced" })).toBeInTheDocument();
+    expect(dialog.queryByRole("heading", { name: "More services" })).not.toBeInTheDocument();
+    const have = dialog.getByRole("checkbox", { name: /Lottery sales/ });
+    expect(have).toBeChecked();
+    expect(have).toBeDisabled();
+    expect(dialog.getByText("Already added")).toBeInTheDocument();
+    // Nothing is ticked beforehand: a person asks for every line.
+    expect(dialog.getByRole("checkbox", { name: /Bank deposit/ })).not.toBeChecked();
+    expect(dialog.getByRole("button", { name: "Add lines" })).toBeDisabled();
+    await userEvent.click(dialog.getByRole("checkbox", { name: /Bank deposit/ }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add 1 line" }));
+    await waitFor(() => expect(takeStarterLines).toHaveBeenCalledWith([2]));
+    expect(await screen.findByText("1 line added to the daily book.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the ticks and says why when the lines could not be added", async () => {
+    starters = [{
+      id: 2, level: "basic", name: "Bank deposit", column: "deposit",
+      category: "asset", type_key: null, note: "", have: false,
+    }];
+    takeStarterLines.mockRejectedValue(new ApiError(422, "Pick lines from the list.", {}));
+    renderPage("/account/chart-of-accounts?tab=lines");
+    await userEvent.click(await screen.findByRole("button", { name: "Add ready-made lines" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("checkbox", { name: /Bank deposit/ }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add 1 line" }));
+    expect(await dialog.findByText("Pick lines from the list.")).toBeInTheDocument();
+    expect(dialog.getByRole("checkbox", { name: /Bank deposit/ })).toBeChecked();
   });
 
   async function openAdd() {
@@ -730,9 +892,8 @@ describe("Chart of accounts: the store's own lines", () => {
       (await screen.findByText("Club Citgo")).closest("tr") as HTMLElement,
     );
     expect(club.getByText("Formula")).toBeInTheDocument();
-    // Unused, but a formula names it: no Delete, and it says why.
+    // Unused, but a formula names it: no Delete.
     expect(club.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
-    expect(club.getByText("In use — switch it off instead")).toBeInTheDocument();
   });
 
   it("deletes only an unused line of the store's own, after asking", async () => {
@@ -740,15 +901,12 @@ describe("Chart of accounts: the store's own lines", () => {
     deleteStoreBookLine.mockResolvedValue(page());
     renderPage("/account/chart-of-accounts?tab=lines");
     // EBT holds something: no Delete, only hiding.
-    // Its name and its code are both "EBT".
     const ebt = within((await screen.findAllByText("EBT"))[0].closest("tr") as HTMLElement);
     expect(ebt.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
-    // The Delete is not just gone: the row says what to do instead.
-    expect(ebt.getByText("In use — switch it off instead")).toBeInTheDocument();
+    // The Delete is not just gone: the page says what to do instead,
+    // once, not on every row.
+    expect(screen.getByText(/cannot be deleted, only switched off/)).toBeInTheDocument();
     const club = within(screen.getByText("Club Citgo").closest("tr") as HTMLElement);
-    expect(club.queryByText("In use — switch it off instead")).not.toBeInTheDocument();
-    // Built-in lines are never deleted, so they say nothing of it.
-    expect(screen.getAllByText("In use — switch it off instead")).toHaveLength(1);
     await userEvent.click(club.getByRole("button", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/Delete Club Citgo\?/)).toBeInTheDocument();
@@ -764,6 +922,14 @@ describe("Chart of accounts: the store's own lines", () => {
     expect(await screen.findByRole("tab", { name: "Líneas", selected: true })).toBeInTheDocument();
     expect(screen.getAllByText("Tuya")).toHaveLength(2);
     expect(englishLeftovers(document.body, ["coa."])).toEqual([]);
+    starters = [{
+      id: 2, level: "basic", name: "Depósito", column: "deposit",
+      category: "asset", type_key: null, note: "", have: false,
+    }];
+    await userEvent.click(screen.getByRole("button", { name: "Agregar líneas ya hechas" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Básico" })).toBeInTheDocument();
+    expect(englishLeftovers(dialog, ["readyLines.", "coa."])).toEqual([]);
   });
   it("payment types: says where each number goes and saves the changes", async () => {
     saveStoreBookAccounts.mockResolvedValue(page());
