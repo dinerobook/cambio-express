@@ -8,10 +8,12 @@ store reconciles, and typing must work beside an automatic bank):
 * a bank row that is the same money (same category and amount, within
   ``SAME_MONEY_DAYS``) is the one left out, each typed amount covering
   one bank row;
-* fuel bills count as the cost of fuel only in a month with no fuel
-  invoice, and lottery commission only in a month with none on the
-  lottery's own page: by month, so the answer never depends on the
-  dates asked for.
+* fuel bills count as the cost of fuel only at a store with no fuel
+  invoice that month or lately, and lottery commission only in a month
+  with none on the lottery's own page or worked out by a Daily book
+  line: by month, so the answer never depends on the dates asked for;
+* a refund takes back what it refunds: money in on an expense, money out
+  on an income.
 """
 from __future__ import annotations
 
@@ -39,6 +41,9 @@ MEANS = {"fuel purchases": FUEL, "lottery commission": LOTTERY}
 # A check clears within days; three weeks never reaches next month's
 # rent, which has the same amount.
 SAME_MONEY_DAYS = 20
+# An invoice's fuel is sold, and its bill paid, in the months after it
+# too: this many keep using the invoices.
+INVOICE_MONTHS_AFTER = 2
 
 Month = tuple[int, int]
 # kind or category → day → cents
@@ -102,13 +107,13 @@ def meaning(cat: Category | None, slug: str) -> str:
 def _bank_rows(db: Session, store_id: int) -> Any:
     """The bank rows that are P&L money, by booking day: the Monthly
     P&L's own rule (INVARIANTS "Month-end"), dismissed and void rows
-    nowhere. Columns: slug, day, |cents|."""
+    nowhere. Columns: slug, day, cents (money out is a minus)."""
     from api.Modules.BankSync.Models import BankTransaction as Txn
     from api.Modules.BankSync.Services.categories import BANK_PL_CATEGORIES
     from api.Modules.BankSync.Services.charges import booking_day_expr
     day = booking_day_expr()
     return db.query(
-        Txn.category_slug, day, func.abs(Txn.amount_cents),
+        Txn.category_slug, day, Txn.amount_cents,
     ).filter(
         Txn.store_id == store_id, Txn.amount_cents != 0,
         Txn.dismissed_at.is_(None),
@@ -121,16 +126,25 @@ def _bank_rows(db: Session, store_id: int) -> Any:
     )
 
 
-def _rows(query: Any) -> list[tuple[str, date, int]]:
+def _rows(query: Any, names: dict[str, Category]) -> list[tuple[str, date, int]]:
+    """Each row's kind or category, day, and what it adds to its line."""
     from api.Modules.BankSync.Services.categories import is_bank_charge_family
-    return [
-        (
-            BANK_CHARGES if is_bank_charge_family(str(slug)) else str(slug),
-            on if isinstance(on, date) else date.fromisoformat(str(on)[:10]),
-            int(cents),
+    out = []
+    for raw, on, cents in query:
+        if on is None:
+            continue
+        slug = BANK_CHARGES if is_bank_charge_family(str(raw)) else str(raw)
+        cat = names.get(slug)
+        kind = meaning(cat, slug)
+        earned = kind == LOTTERY or (
+            kind != FUEL and cat is not None and cat.income
         )
-        for slug, on, cents in query if on is not None
-    ]
+        out.append((
+            kind,
+            on if isinstance(on, date) else date.fromisoformat(str(on)[:10]),
+            int(cents) if earned else -int(cents),
+        ))
+    return out
 
 
 def same_money(
@@ -138,33 +152,75 @@ def same_money(
 ) -> list[tuple[str, date, int]]:
     """The bank rows a person already typed: same category, same
     amount, within ``SAME_MONEY_DAYS``. One typed amount covers one bank
-    row, the nearest days first (a tie goes to the later bank day: money
-    clears after it is paid), so a payroll typed every week from
-    December on never takes November's bank rows."""
+    row. As many as can be are paired, then the nearest days win (a tie
+    goes to the later bank day: money clears after it is paid): a weekly
+    payroll that clears ten days late still pairs every week, and one
+    typed from December on never takes November's bank rows."""
     waiting: dict[tuple[str, int], list[date]] = defaultdict(list)
-    for slug, on, cents in sorted(bank, key=lambda r: r[1]):
+    for slug, on, cents in bank:
         waiting[(slug, cents)].append(on)
-    window = timedelta(days=SAME_MONEY_DAYS)
     said: dict[tuple[str, int], list[date]] = defaultdict(list)
     for slug, on, cents in typed:
-        said[(slug, cents)].append(on)
+        if (slug, cents) in waiting:
+            said[(slug, cents)].append(on)
     out: list[tuple[str, date, int]] = []
     for (slug, cents), typed_days in said.items():
-        bank_days = waiting.get((slug, cents), [])
-        pairs = sorted(
-            (abs(b - t), b < t, t, b, ti, bi)
-            for ti, t in enumerate(typed_days)
-            for bi, b in enumerate(bank_days)
-            if abs(b - t) <= window
-        )
-        used_typed: set[int] = set()
-        used_bank: set[int] = set()
-        for _gap, _before, _t, b, ti, bi in pairs:
-            if ti in used_typed or bi in used_bank:
-                continue
-            used_typed.add(ti)
-            used_bank.add(bi)
-            out.append((slug, b, cents))
+        for t_days, b_days in _runs(
+            sorted(typed_days), sorted(waiting[(slug, cents)]),
+        ):
+            out += [(slug, day, cents) for day in _paired(t_days, b_days)]
+    return out
+
+
+def _runs(
+    typed: list[date], bank: list[date],
+) -> list[tuple[list[date], list[date]]]:
+    """The typed days in groups that share no bank day, each with the
+    bank days it can reach: a short pairing instead of one of years."""
+    window = timedelta(days=SAME_MONEY_DAYS)
+    groups: list[list[date]] = []
+    for day in typed:
+        if groups and day - groups[-1][-1] <= 2 * window:
+            groups[-1].append(day)
+        else:
+            groups.append([day])
+    return [
+        (days, [b for b in bank if days[0] - window <= b <= days[-1] + window])
+        for days in groups
+    ]
+
+
+def _paired(typed: list[date], bank: list[date]) -> list[date]:
+    """The bank days covered. Amounts are equal, so days in order pair
+    in order: the best of (most pairs, fewest days apart, fewest bank
+    days before their typed one), one day more at a time."""
+    # best[j]: over the typed days so far and the first j bank days.
+    best = [(0, 0, 0)] * (len(bank) + 1)
+    # How each step was reached: "typed" or "bank" left alone, or "pair".
+    steps: list[list[str]] = []
+    for t in typed:
+        row, how = [best[0]], ["typed"]
+        for j, b in enumerate(bank, 1):
+            choices = [(best[j], "typed"), (row[j - 1], "bank")]
+            gap = abs((b - t).days)
+            if gap <= SAME_MONEY_DAYS:
+                pairs, days, early = best[j - 1]
+                choices.append(
+                    ((pairs - 1, days + gap, early + (b < t)), "pair"),
+                )
+            chosen = min(choices, key=lambda c: c[0])
+            row.append(chosen[0])
+            how.append(chosen[1])
+        best = row
+        steps.append(how)
+    out: list[date] = []
+    i, j = len(typed), len(bank)
+    while i and j:
+        step = steps[i - 1][j]
+        if step == "pair":
+            out.append(bank[j - 1])
+        i -= step != "bank"
+        j -= step != "typed"
     return out
 
 
@@ -209,14 +265,11 @@ def read_money(
         return Money(_by_day(typed), {}, {}, names, set())
     query = _bank_rows(db, store_id)
     day = query.column_descriptions[1]["expr"]
-    bank = [
-        (kind(slug), on, cents)
-        for slug, on, cents in _rows(query.filter(day >= first, day <= last))
-    ]
+    bank = _rows(query.filter(day >= first, day <= last), names)
     # Pairs are found over everything ever typed, so which bank row a
     # typed amount covers never depends on the dates asked for.
     twins = [
-        r for r in same_money(entries, _twin_candidates(query, entries, kind))
+        r for r in same_money(entries, _twin_candidates(query, entries, names))
         if first <= r[1] <= last
     ] if entries else []
     sums = _by_day(bank)
@@ -232,7 +285,8 @@ def read_money(
 
 
 def _twin_candidates(
-    query: Any, entries: list[tuple[str, date, int]], kind: Any,
+    query: Any, entries: list[tuple[str, date, int]],
+    names: dict[str, Category],
 ) -> list[tuple[str, date, int]]:
     """The bank rows with an amount somebody typed."""
     from api.Modules.BankSync.Models import BankTransaction as Txn
@@ -240,24 +294,40 @@ def _twin_candidates(
     found: list[tuple[str, date, int]] = []
     for i in range(0, len(amounts), 200):
         part = amounts[i:i + 200]
-        found += _rows(query.filter(func.abs(Txn.amount_cents).in_(part)))
-    return [(kind(slug), on, cents) for slug, on, cents in found]
+        found += _rows(query.filter(func.abs(Txn.amount_cents).in_(part)), names)
+    return found
 
 
 # ── What the store's own pages already hold ────────────────────
 
 
 def fuel_invoice_months(db: Session, store_id: int) -> set[Month]:
-    """The months with a fuel invoice: there the invoices give the cost
-    of the fuel sold, and money paid for fuel would repeat it."""
-    from api.Modules.Fuel.Models import FuelInvoice
+    """The months whose fuel is costed by the invoices: one with a fuel
+    invoice, and the two after it. A tank sells last month's delivery and
+    the bank pays for it weeks later; counting that payment as this
+    month's fuel would charge one delivery twice. An invoice with no
+    amount says nothing of the cost."""
+    from api.Modules.Fuel.Models import FuelInvoice, FuelInvoiceLine
     from api.Modules.Fuel.Services import fuel_enabled
     if not fuel_enabled(db, store_id):
         return set()
-    return {
+    with_invoice = {
         month_of(day) for (day,) in db.query(FuelInvoice.invoice_date)
-        .filter(FuelInvoice.store_id == store_id).distinct()
+        .join(FuelInvoiceLine, FuelInvoiceLine.invoice_id == FuelInvoice.id)
+        .filter(
+            FuelInvoice.store_id == store_id, FuelInvoiceLine.amount_cents > 0,
+        ).distinct()
     }
+    return {
+        _months_later(year, month, after)
+        for year, month in with_invoice
+        for after in range(INVOICE_MONTHS_AFTER + 1)
+    }
+
+
+def _months_later(year: int, month: int, after: int) -> Month:
+    years, left = divmod(month - 1 + after, 12)
+    return year + years, left + 1
 
 
 def lottery_sheet_months(db: Session, store_id: int) -> set[Month]:
@@ -274,8 +344,9 @@ def lottery_sheet_months(db: Session, store_id: int) -> set[Month]:
 class Held:
     fuel_months: set[Month]
     lottery_months: set[Month]
-    # A Daily book line works the lottery commission out by itself.
-    lottery_line: bool
+    # Months a Daily book line works out a lottery commission: one that
+    # comes to nothing holds nothing.
+    line_months: set[Month]
 
     def reason(self, kind: str, day: date) -> str | None:
         """Why money of ``kind`` paid on ``day`` is not counted again."""
@@ -283,15 +354,17 @@ class Held:
             return "fuel_invoices"
         if kind == LOTTERY and month_of(day) in self.lottery_months:
             return "lottery_sheet"
-        if kind == LOTTERY and self.lottery_line:
+        if kind == LOTTERY and month_of(day) in self.line_months:
             return "lottery_line"
         return None
 
 
-def held_elsewhere(db: Session, store_id: int, *, lottery_line: bool) -> Held:
+def held_elsewhere(
+    db: Session, store_id: int, *, line_months: set[Month],
+) -> Held:
     return Held(
         fuel_invoice_months(db, store_id),
-        lottery_sheet_months(db, store_id), lottery_line,
+        lottery_sheet_months(db, store_id), line_months,
     )
 
 

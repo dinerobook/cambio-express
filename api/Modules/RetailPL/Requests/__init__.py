@@ -10,6 +10,7 @@ LineSource = Literal["book", "invoices", "bank", "typed", "lottery", "fuel"]
 LeftOutReason = Literal[
     "derived", "commission", "subtotal", "carried", "fuel_invoices",
     "lottery_sheet", "lottery_line", "typed", "choice", "paid_from_register",
+    "changed",
 ]
 EntrySection = Literal["cost", "fuel", "income", "expense"]
 
@@ -57,6 +58,9 @@ class RetailPLFuel(_Shape):
     cost_cents: int
     # Months without fuel invoices: what was paid for fuel.
     bought_cents: int
+    # A month shown takes its cost from the fuel invoices: it takes no
+    # typed fuel bill.
+    has_invoices: bool
     # The automatic cost of the fuel, when a person changed it.
     auto_cost_cents: int | None
     over_short_gallons: float
@@ -72,13 +76,18 @@ class RetailPLDayAmount(_Shape):
     amount_cents: int
 
 
+class RetailPLNamedLine(_Shape):
+    key: str
+    name: str
+
+
 class RetailPLChecks(_Shape):
     register_days_not_in_book: list[str]
     days_not_closed: list[str]
     fuel_days_differ: list[RetailPLDayAmount]
     fuel_below_empty: list[str]
     fuel_big_sticks: list[RetailPLDayAmount]
-    pass_through_in_sales: list[str]
+    pass_through_in_sales: list[RetailPLNamedLine]
     no_goods_cost: bool
     bank_on_monthly: bool
     bank_rows_without_category: int
@@ -136,7 +145,10 @@ class RetailPLEntryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     day: dt.date
+    # A kind or category, or "new_expense" / "new_income" with the name
+    # of one the store does not have yet.
     slug: str = Field(min_length=1, max_length=60)
+    new_name: str | None = Field(default=None, max_length=60)
     amount_cents: int
     note: str = Field(default="", max_length=200)
 

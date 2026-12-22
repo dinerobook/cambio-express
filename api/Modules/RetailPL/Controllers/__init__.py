@@ -31,13 +31,14 @@ from api.Modules.RetailPL.Requests import (
     RetailPLBankLineRequest, RetailPLChecks, RetailPLDayAmount,
     RetailPLEntriesResponse, RetailPLEntryRequest, RetailPLEntryRow,
     RetailPLFigureRequest, RetailPLFuel, RetailPLFuelGrade, RetailPLLeftOut,
-    RetailPLLine, RetailPLOption, RetailPLResponse,
+    RetailPLLine, RetailPLNamedLine, RetailPLOption, RetailPLResponse,
 )
 from api.Modules.RetailPL.Services import (
     MAX_DAYS, RetailPLError, automatic_pl, retail_pl,
 )
 from api.Modules.RetailPL.Services.entries import (
-    delete_entry, entries_between, entry_options, save_entry, set_bank_line,
+    delete_entry, entries_between, entry_options, named_category,
+    save_entry, set_bank_line,
 )
 from api.Modules.RetailPL.Services.figures import set_figure
 from api.Modules.RetailPL.Services.money import categories
@@ -65,6 +66,7 @@ def _fuel(part: FuelPart | None) -> RetailPLFuel | None:
         no_cost_sales_cents=part.no_cost_sales_cents,
         no_cost_gallons=part.no_cost_gallons,
         cost_cents=part.cost_cents, bought_cents=part.bought_cents,
+        has_invoices=part.has_invoices,
         auto_cost_cents=part.auto_cost_cents,
         over_short_gallons=part.over_short_gallons,
         over_short_cents=part.over_short_cents,
@@ -148,7 +150,10 @@ def retail_pl_route(
             fuel_days_differ=_days(c.fuel_days_differ),
             fuel_below_empty=c.fuel_below_empty,
             fuel_big_sticks=_days(c.fuel_big_sticks),
-            pass_through_in_sales=c.pass_through_in_sales,
+            pass_through_in_sales=[
+                RetailPLNamedLine(key=x.key, name=x.name)
+                for x in c.pass_through_in_sales
+            ],
             no_goods_cost=c.no_goods_cost,
             bank_on_monthly=c.bank_on_monthly,
             bank_rows_without_category=c.bank_rows_without_category,
@@ -198,8 +203,9 @@ def _save(
     require_permission(claims, "monthly", "update")
     store_id = resolve_store_scope(claims)
     try:
+        slug, made = named_category(db, store_id, body.slug, body.new_name or "")
         row, name = save_entry(
-            db, store_id, day=body.day, slug=body.slug,
+            db, store_id, day=body.day, slug=slug,
             cents=body.amount_cents, note=body.note,
             user_id=int(claims["sub"]), entry_id=entry_id,
         )
@@ -207,6 +213,14 @@ def _save(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RetailPLError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if made is not None:
+        # The same line in the log as one made on Setup → Categories.
+        audit_operator(
+            db, claims, action="monthly_category_create",
+            target_type="monthly_pl_category", target_id=str(made.id),
+            target_label=str(made.name)[:160],
+            summary=f"section={made.section}",
+        )
     audit_operator(
         db, claims, action="retail_pl_entry_save",
         target_type="retail_pl_entry", target_id=str(row.id),
@@ -278,7 +292,9 @@ def figure_route(
         name = set_figure(
             db, store_id, month=body.month, key=body.key,
             cents=body.amount_cents, user_id=int(claims["sub"]),
-            work_out=lambda a, b: automatic_pl(db, store_id, a, b),
+            work_out=lambda a, b: automatic_pl(
+                db, store_id, a, b, lines_only=True,
+            ),
         )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

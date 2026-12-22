@@ -22863,7 +22863,7 @@
           },
           "pass_through_in_sales": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/RetailPLNamedLine"
             },
             "title": "Pass Through In Sales",
             "type": "array"
@@ -22955,6 +22955,18 @@
             "format": "date",
             "title": "Day",
             "type": "string"
+          },
+          "new_name": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Name"
           },
           "note": {
             "default": "",
@@ -23083,6 +23095,10 @@
             "title": "Grades",
             "type": "array"
           },
+          "has_invoices": {
+            "title": "Has Invoices",
+            "type": "boolean"
+          },
           "no_cost_gallons": {
             "title": "No Cost Gallons",
             "type": "number"
@@ -23115,6 +23131,7 @@
           "no_cost_gallons",
           "cost_cents",
           "bought_cents",
+          "has_invoices",
           "auto_cost_cents",
           "over_short_gallons",
           "over_short_cents",
@@ -23188,7 +23205,8 @@
               "lottery_line",
               "typed",
               "choice",
-              "paid_from_register"
+              "paid_from_register",
+              "changed"
             ],
             "title": "Reason",
             "type": "string"
@@ -23256,6 +23274,25 @@
           "auto_cents"
         ],
         "title": "RetailPLLine",
+        "type": "object"
+      },
+      "RetailPLNamedLine": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "RetailPLNamedLine",
         "type": "object"
       },
       "RetailPLOption": {

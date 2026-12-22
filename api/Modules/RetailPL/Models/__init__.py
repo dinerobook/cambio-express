@@ -81,12 +81,12 @@ class RetailPLFigure(Base):
     month: Mapped[dt.date] = mapped_column(Date, nullable=False)
     # The line's key on the statement, or "fuel_cost".
     key: Mapped[str] = mapped_column(String(60), nullable=False)
-    # Where the line stood when it was changed (sales | cost |
-    # other_income | expenses | fuel) and where its figure came from, so
-    # it keeps its place when the automatic figure goes.
-    section: Mapped[str] = mapped_column(String(20), nullable=False)
-    source: Mapped[str] = mapped_column(String(20), nullable=False)
     amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    # The line's money another line already counted when it was changed
+    # (a bill typed by hand): what moves after that comes off it.
+    moved_cents: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0",
+    )
     updated_at: Mapped[dt.datetime | None] = mapped_column(
         DateTime, default=utc_now, onupdate=utc_now,
     )

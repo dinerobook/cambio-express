@@ -181,7 +181,18 @@ describe("PurchaseInvoiceForm", () => {
     await user.click(screen.getByLabelText(/Paid from the register's cash/));
     await user.click(screen.getByRole("button", { name: "Add invoice" }));
     await waitFor(() => expect(createInvoice).toHaveBeenCalledTimes(1));
-    expect(createInvoice.mock.calls[0][0].paid_from_register).toBe(true);
+    // Money out of the register is money paid.
+    expect(createInvoice.mock.calls[0][0]).toMatchObject({
+      paid_from_register: true, status: "paid",
+    });
+  });
+
+  it("takes the register's tick off an invoice put back to Open", async () => {
+    const user = userEvent.setup();
+    renderAt("/purchase-invoices/new");
+    await user.click(screen.getByLabelText(/Paid from the register's cash/));
+    await user.selectOptions(screen.getByLabelText("Status"), "open");
+    expect(screen.getByLabelText(/Paid from the register's cash/)).not.toBeChecked();
   });
 
   it("edits an invoice and sends its lines' money back unchanged", async () => {

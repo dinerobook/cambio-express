@@ -6,7 +6,6 @@ cash would otherwise see each day's sales as a loss.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -14,11 +13,15 @@ from typing import Any
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
 
-from api.Modules.RetailPL.Services.shapes import LeftOut, Line, RetailPL
+from api.Modules.RetailPL.Services.shapes import (
+    LeftOut, Line, NamedLine, RetailPL,
+)
 
 # ── The Daily book's lines ─────────────────────────────────────
 
 
+# What a person counts in the drawer, not what the day did.
+CASH_COUNTS = ("closing_cash", "opening_balance")
 GROUPS = {"revenue": "sales", "cogs": "cost", "expense": "expenses"}
 
 
@@ -116,30 +119,62 @@ def _entries(db: Session, store_id: int, start: date, end: date) -> list[Any]:
     )
 
 
+def _held_by_day(
+    db: Session, store_id: int, chart: Any, entries: list[Any],
+) -> list[tuple[Any, Any, dict[str, int]]]:
+    """Each day's sheet, its worked-out part and every line's figure."""
+    from api.Modules.StoreBook.Models import WORKED_SOURCES
+    from api.Modules.StoreBook.Services import get_cents
+    from api.Modules.StoreBook.Services.formulas import worked_days
+    return [
+        (entry, worked, {
+            a.key: (
+                worked.values.get(a.key, 0) if a.source in WORKED_SOURCES
+                else get_cents(entry, a.key)
+            )
+            for a in chart.accounts
+        })
+        for entry, worked in zip(
+            entries, worked_days(db, store_id, entries, chart),
+        )
+    ]
+
+
+def commission_line_months(
+    db: Session, store_id: int, chart: Any, plan: BookPlan,
+    start: date, end: date,
+) -> set[tuple[int, int]]:
+    """The months a Daily book line works out a lottery commission. One
+    that comes to nothing (no rate set, nothing sold) says nothing, so
+    what a person typed or the bank paid counts."""
+    if not plan.commission:
+        return set()
+    sums: dict[tuple[int, int], int] = {}
+    entries = _entries(db, store_id, start, end)
+    for entry, _worked, held in _held_by_day(db, store_id, chart, entries):
+        month = (entry.entry_date.year, entry.entry_date.month)
+        sums[month] = sums.get(month, 0) + sum(
+            held[key] for key in plan.commission
+        )
+    return {month for month, cents in sums.items() if cents}
+
+
 def add_book(
     db: Session, store_id: int, out: RetailPL, plan: BookPlan, chart: Any,
+    *, counting: bool = True,
 ) -> dict[date, int]:
-    """The Daily book's lines, its over / short and the lottery's.
-    Returns day → its fuel sales."""
-    from api.Modules.StoreBook.Models import WORKED_SOURCES
-    from api.Modules.StoreBook.Services import get_cents, over_short_cents
-    from api.Modules.StoreBook.Services.formulas import worked_days
+    """The Daily book's lines, its over / short (``counting``) and the
+    lottery's. Returns day → its fuel sales."""
+    from api.Modules.StoreBook.Services import over_short_cents
 
     entries = _entries(db, store_id, out.d_from, out.d_to)
     typed = sheet_commissions(db, store_id, out.d_from, out.d_to)
     sums: dict[str, int] = {}
     left: dict[tuple[str, str], int] = {}
     fuel: dict[date, int] = {}
-    lottery_over = _lottery_over_short(db, store_id)
+    lottery_over = _lottery_over_short(db, store_id, out) if counting else {}
     not_closed: list[date] = []
-    for entry, worked in zip(entries, worked_days(db, store_id, entries, chart)):
-        held = {
-            a.key: (
-                worked.values.get(a.key, 0) if a.source in WORKED_SOURCES
-                else get_cents(entry, a.key)
-            )
-            for a in chart.accounts
-        }
+    for entry, worked, held in _held_by_day(db, store_id, chart, entries):
         if any(held.values()):
             out.days_in_book += 1
         if held["fuel_amount"]:
@@ -155,10 +190,16 @@ def add_book(
             sums[key] = sums.get(key, 0) + cents
         for key, reason in plan.left_out.items():
             left[(key, reason)] = left.get((key, reason), 0) + held[key]
-        if held["closing_cash"]:
+        if not counting:
+            continue
+        # Cash counted on a sheet with nothing else on it (the day's
+        # sales not there yet) is no gain.
+        if held["closing_cash"] and any(
+            cents for key, cents in held.items() if key not in CASH_COUNTS
+        ):
             out.cash_counted = True
             out.cash_over_short_cents += over_short_cents(entry, worked.totals)
-            out.lottery_over_short_cents += lottery_over(entry.entry_date)
+            out.lottery_over_short_cents += lottery_over.get(entry.entry_date, 0)
         elif any(
             held[k] for k in ("taxable_sales", "non_taxable_sales", "fuel_amount")
         ):
@@ -220,17 +261,14 @@ def modules_on(db: Session, store_id: int) -> set[str]:
 
 
 def _lottery_over_short(
-    db: Session, store_id: int,
-) -> Callable[[date], int]:
-    """The lottery over / short of a day, as the Daily book adds it to
+    db: Session, store_id: int, out: RetailPL,
+) -> dict[date, int]:
+    """The lottery over / short of each day, as the Daily book adds it to
     its own: only with the Lottery module and a typed receipt."""
-    from api.Modules.Lottery.Services.day_sheet import lottery_over_short
+    from api.Modules.Lottery.Services.day_sheet import lottery_over_shorts
     if "module_lottery" not in modules_on(db, store_id):
-        return lambda _day: 0
-
-    def over(day: date) -> int:
-        return int(lottery_over_short(db, store_id, day) or 0)
-    return over
+        return {}
+    return lottery_over_shorts(db, store_id, out.d_from, out.d_to)
 
 
 # ── Days nobody opened ─────────────────────────────────────────
@@ -277,7 +315,7 @@ def days_with_sales(
 
 def pass_through_in_sales(
     db: Session, store_id: int, chart: Any, plan: BookPlan,
-) -> list[str]:
+) -> list[NamedLine]:
     """Lines counted as sales that hold money the store only passes on:
     a lottery or money order department put on Taxable, or its line
     called revenue. The P&L would show it as earned; the page says so."""
@@ -306,12 +344,13 @@ def pass_through_in_sales(
         ) if split_type_key(str(kind))[0] in passing
     }
     return [
-        a.name for a in chart.accounts
+        NamedLine(a.key, a.name) for a in chart.accounts
         if a.key in held and plan.counted.get(a.key, ("",))[0] == "sales"
     ]
 
 
 __all__ = [
-    "BookPlan", "add_book", "book_plan", "days_with_sales", "modules_on",
+    "BookPlan", "add_book", "book_plan", "commission_line_months",
+    "days_with_sales", "modules_on",
     "pass_through_in_sales", "register_days", "sheet_commissions",
 ]

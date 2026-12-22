@@ -19,13 +19,17 @@ engine (2026-12-22). Every total is worked out on each read
    never a loss, never a list of jobs.
 2. **Typing works beside an automatic bank.** What a person typed
    always counts. The bank row that is the same money (same category
-   and amount, at most `SAME_MONEY_DAYS` apart, nearest first) is the
-   one left out (`same_money`).
+   and amount, at most `SAME_MONEY_DAYS` apart; as many pairs as can
+   be, then the nearest) is the one left out (`same_money`).
 3. **An automatic figure fills its box and the box stays open.** Any
    line that filled itself, and the fuel's cost, can be changed for a
    month (`Services/figures.py`, table `retail_pl_figure`). The changed
    figure counts whatever arrives later; the automatic one shows under
    it, with a button back. Never lock a line because something fills it.
+   **It never counts money twice:** what another line counts since then
+   (`MOVED`, `moved_cents`: the person typed that bill) comes off it,
+   and with no money left on its line it is named under "Not counted"
+   (`changed`).
 
 ## Where each figure comes from
 | Part | From |
@@ -39,12 +43,24 @@ engine (2026-12-22). Every total is worked out on each read
 
 - **A worked-out line made of lines already counted is left out**
   (`book_plan`: a total, a percent of sales in the same half).
-- **Fuel: bills or invoices, month by month.** A month with a fuel
-  invoice uses the average cost, and money paid for fuel is left out; a
-  month with only bills sets them against its sales. Fuel sold with no
-  cost known is taken off the profit and named, never called profit.
-  A tank off by 1,000 gallons or more is a typing mistake: named, not
-  counted.
+- **Fuel: bills or invoices, month by month.** A month with a priced
+  fuel invoice, and the two after it (`INVOICE_MONTHS_AFTER`), use the
+  tanks' average cost, and money paid for fuel is left out: it pays for
+  a delivery the tanks already hold. Any other month sets its bills
+  against its sales. An invoice with no amount says nothing of the cost.
+- **A cost nobody knows is never profit.** Fuel sold with no cost known,
+  money with no gallons, and what the Daily book has beyond the Fuel
+  book's grades are taken off the profit and named. A tank off by 1,000
+  gallons or more is a typing mistake: named, not counted.
+- **A bank refund takes back what it refunds** (signed amounts, by the
+  category's half); it is never the copy of a typed amount.
+- **A Daily book commission line holds a typed commission back only in a
+  month it comes to something** (`commission_line_months`).
+- **A day with only its closing cash typed is no profit** (`CASH_COUNTS`).
+- **A new name is made where it is typed** (`named_category`:
+  `new_expense` / `new_income` + `new_name`): a store starts with no
+  Rent. It is the store's P&L category, reused by name, audited as one
+  made on Setup → Categories.
 - **A store with money services keeps its bank expenses on the Monthly
   P&L** (`with_bank`), so one rent is on one statement.
 - **The dates asked for never change a day's figure.** What needs a

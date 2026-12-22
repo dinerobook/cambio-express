@@ -33,8 +33,11 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   "Enter a 5-digit ZIP code, or ZIP+4 (12345-6789).": "address.zipBad",
   // Retail P&L (RetailPL/Services/entries.py)
   "Pick what the money was for.": "rpl.entry.whatNeeded",
+  "Give the category a name.": "rpl.entry.newNameNeeded",
+  "The store already has a category with that name.": "rpl.entry.nameTaken",
   "That entry was not found.": "rpl.entry.notFound",
-  "This month's fuel cost fills itself from Fuel → Invoices. To use your own figure, press Change on that line.": "rpl.entry.useFuelInvoices",
+  "This month's fuel cost fills itself from Fuel → Invoices. To use your own figure, press “Change the fuel cost”.": "rpl.entry.useFuelInvoices",
+  "You already changed this month's fuel cost. To use another figure, press “Change the fuel cost”.": "rpl.entry.fuelChanged",
   "This month's lottery commission fills itself from the Lottery page. To use your own figure, press Change on that line.": "rpl.entry.useLotterySheet",
   "A Daily book line works out the lottery commission. To use your own figure, press Change on that line.": "rpl.entry.useLotteryLine",
   "Pick at most one year.": "rpl.rangeTooLong",

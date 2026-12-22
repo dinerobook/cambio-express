@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
+import { useSessionStatus } from "../api/account";
 import {
   createInvoice, lookupScanCode, updateInvoice, useInvoice,
   useVendors,
@@ -171,6 +172,17 @@ function InvoiceForm({
   // What the lookup said about each "missing" code, so the new item
   // starts from the shared catalog's name and size.
   const [scans, setScans] = useState<Record<string, ScanLookup>>({});
+
+  const features = useSessionStatus().data?.features;
+  const dailyBook = features === undefined || features.includes("module_day_close");
+  // Money out of the register is money paid.
+  function tickFromRegister(on: boolean) {
+    setFromRegister(on);
+    if (on && status !== "paid") {
+      setStatus("paid");
+      if (!paidOn) setPaidOn(invoiceDate || todayIso());
+    }
+  }
 
   const linesTotal = lines.reduce((sum, line) => sum + lineAmount(line), 0);
   const effectiveSubtotal = subtotalTyped
@@ -347,8 +359,11 @@ function InvoiceForm({
                   value={status}
                   onChange={(e) => {
                     setStatus(e.target.value);
-                    if (e.target.value === "paid" && !paidOn) {
-                      setPaidOn(todayIso());
+                    if (e.target.value === "paid") {
+                      if (!paidOn) setPaidOn(todayIso());
+                    } else {
+                      // Not paid yet: it did not come out of the register.
+                      setFromRegister(false);
                     }
                   }}
                 >
@@ -366,11 +381,14 @@ function InvoiceForm({
               )}
             </div>
             {/* The register's payouts already hold that money (the Daily
-                book's Purchases): the Retail P&L counts it once. */}
-            <Checkbox checked={fromRegister} onChange={setFromRegister}>
-              {t("invForm.fromRegister")}
-              <InfoTip text={t("invForm.fromRegisterTip")} />
-            </Checkbox>
+                book's Purchases): the Retail P&L counts it once. A store
+                without the Daily book has neither. */}
+            {dailyBook && (
+              <Checkbox checked={fromRegister} onChange={tickFromRegister}>
+                {t("invForm.fromRegister")}
+                <InfoTip text={t("invForm.fromRegisterTip")} />
+              </Checkbox>
+            )}
             <Field label={t("invForm.notes")}>
               <Textarea
                 value={notes} maxLength={500} rows={2}

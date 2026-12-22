@@ -18047,7 +18047,7 @@ export interface components {
             /** No Goods Cost */
             no_goods_cost: boolean;
             /** Pass Through In Sales */
-            pass_through_in_sales: string[];
+            pass_through_in_sales: components["schemas"]["RetailPLNamedLine"][];
             /** Register Days Not In Book */
             register_days_not_in_book: string[];
         };
@@ -18078,6 +18078,8 @@ export interface components {
              * Format: date
              */
             day: string;
+            /** New Name */
+            new_name?: string | null;
             /**
              * Note
              * @default
@@ -18125,6 +18127,8 @@ export interface components {
             gallons: number;
             /** Grades */
             grades: components["schemas"]["RetailPLFuelGrade"][];
+            /** Has Invoices */
+            has_invoices: boolean;
             /** No Cost Gallons */
             no_cost_gallons: number;
             /** No Cost Sales Cents */
@@ -18165,7 +18169,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "derived" | "commission" | "subtotal" | "carried" | "fuel_invoices" | "lottery_sheet" | "lottery_line" | "typed" | "choice" | "paid_from_register";
+            reason: "derived" | "commission" | "subtotal" | "carried" | "fuel_invoices" | "lottery_sheet" | "lottery_line" | "typed" | "choice" | "paid_from_register" | "changed";
         };
         /** RetailPLLine */
         RetailPLLine: {
@@ -18184,6 +18188,13 @@ export interface components {
              * @enum {string}
              */
             source: "book" | "invoices" | "bank" | "typed" | "lottery" | "fuel";
+        };
+        /** RetailPLNamedLine */
+        RetailPLNamedLine: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
         };
         /** RetailPLOption */
         RetailPLOption: {

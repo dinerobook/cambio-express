@@ -31,6 +31,9 @@ export function RetailPLFigureForm({ figure, month, monthLabel, onClose, onSaved
 }) {
   const t = useT();
   const toast = useToast();
+  // A cost shows with a minus on the page and is typed without one, so a
+  // minus is taken only where the figure itself is below zero.
+  const below = figure.amount < 0 || (figure.auto ?? 0) < 0;
   const [amount, setAmount] = useState(figure.amount / 100);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +76,7 @@ export function RetailPLFigureForm({ figure, month, monthLabel, onClose, onSaved
         >
           <MoneyInput
             value={amount} onChange={setAmount} disabled={busy}
-            fullWidth allowNegative placeholder="0.00"
+            fullWidth allowNegative={below} placeholder="0.00"
           />
         </Field>
         <ModalActions>

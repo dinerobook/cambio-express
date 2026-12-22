@@ -16,10 +16,11 @@ invoices delivered less what was sold.
 **A blend has no tank**: a gallon of it costs its parts at their share.
 
 **A cost nobody knows is unknown, never 0.** Before a grade's first
-invoice, or on an invoice typed with no amount, there is no cost to
-use: those gallons are reported as ``cost_cents`` None and the caller
-leaves their sale out of the profit. (The back office read costs them
-$0.00 and shows the whole sale as profit.) A tank that runs past its
+invoice, or for money typed with no gallons, there is no cost to use (an
+invoice typed with no amount says nothing about the price): that sale is
+reported with ``cost_cents`` None and the caller leaves it out of the
+profit. (The back office read costs it $0.00 and shows the whole sale as
+profit.) A tank that runs past its
 last invoice keeps the last known cost and is reported in
 ``below_empty``: an invoice is probably missing.
 
@@ -38,14 +39,15 @@ from api.Modules.Fuel.Models import BLEND, TANK, FuelGrade
 from api.Modules.Fuel.Services import (
     LOOKBACK_DAYS, _lines_between, store_grades,
 )
-from api.Modules.Fuel.Services.invoices import deliveries
+from api.Modules.Fuel.Services.invoices import deliveries, priced_gallons
 from api.Modules.PosImport.Models import PosFuelGradeMovement
 from api.Modules.PosImport.Services.movement_ingest import is_day_report
 
 # An over / short this big is a delivery nobody typed or a stick
 # misread, not fuel gained or lost (the smallest truck compartment is
-# about 1,000 gallons): it is named, never turned into money. Both ways,
-# so a misread and its correction the next day cancel out.
+# about 1,000 gallons): it is named, never turned into money. The next
+# stick that puts it right counts only what the two leave together, so a
+# misread and its correction cancel out.
 NOT_REAL_GALLONS = 1000.0
 
 _ONE = Decimal(1)
@@ -79,9 +81,21 @@ class FuelCosts:
     # Day → the grades sold.
     sales: dict[date, list[GradeSale]] = field(default_factory=dict)
     over_short: list[TankOverShort] = field(default_factory=list)
-    # Grades whose tank went below empty by the books in the period,
-    # counted from a real stick reading.
-    below_empty: list[str] = field(default_factory=list)
+    # Grades whose tank went below empty by the books, counted from a
+    # real stick reading, and the day.
+    below: list[tuple[date, str]] = field(default_factory=list)
+
+    def between(self, start: date, end: date) -> FuelCosts:
+        """The same costs, some of the days."""
+        return FuelCosts(
+            sales={d: r for d, r in self.sales.items() if start <= d <= end},
+            over_short=[s for s in self.over_short if start <= s.day <= end],
+            below=[b for b in self.below if start <= b[0] <= end],
+        )
+
+    @property
+    def below_empty(self) -> list[str]:
+        return sorted({name for _day, name in self.below})
 
 
 @dataclass
@@ -89,6 +103,8 @@ class _Tank:
     cost: Decimal | None = None       # cents a gallon
     gallons: float = 0.0
     stick_day: date | None = None
+    # The last stick's over / short when it was too big to be real.
+    misread: float = 0.0
 
 
 def _cents(gallons: float, cost: Decimal) -> int:
@@ -129,6 +145,7 @@ def fuel_costs(
     register = _register(db, store_id, end)
     typed = _lines_between(db, store_id, date.min, end)
     invoiced = deliveries(db, store_id, date.min, end)
+    priced = priced_gallons(db, store_id, end)
     days = sorted({*register, *typed, *invoiced})
     if not days:
         return out
@@ -159,7 +176,6 @@ def fuel_costs(
             total += tank.cost * Decimal(str(part.percent)) / 100
         return total if grade.blend_parts else None
 
-    below: set[str] = set()
     for day in days:
         in_period = start <= day <= end
         for grade in grades:
@@ -169,13 +185,14 @@ def fuel_costs(
             tank = tanks[gid]
             line = typed.get(day, {}).get(gid)
             inv_gallons, inv_cents = invoiced.get(day, {}).get(gid, (0.0, 0))
-            if inv_gallons > 0 and inv_cents > 0:
+            paid_gallons = priced.get(day, {}).get(gid, 0.0)
+            if paid_gallons > 0 and inv_cents > 0:
                 held = Decimal(str(round(max(tank.gallons, 0.0), 3)))
                 before = held * tank.cost if tank.cost is not None else Decimal(0)
                 # Fuel already in the tank at an unknown cost takes the
                 # first invoice's.
                 weight = held if tank.cost is not None else Decimal(0)
-                tank.cost = (before + inv_cents) / (weight + Decimal(str(inv_gallons)))
+                tank.cost = (before + inv_cents) / (weight + Decimal(str(paid_gallons)))
             delivered = (
                 float(line.delivered_gallons)
                 if line is not None and line.delivered_gallons is not None
@@ -189,12 +206,17 @@ def fuel_costs(
             tank.gallons = round(tank.gallons + delivered - out_gallons, 3)
             closing = line.closing_gallons if line is not None else None
             if closing is not None:
+                misread, tank.misread = tank.misread, 0.0
                 if (
-                    in_period and tank.stick_day is not None
+                    tank.stick_day is not None
                     and day - tank.stick_day <= timedelta(days=LOOKBACK_DAYS)
                 ):
                     gallons = round(float(closing) - tank.gallons, 3)
-                    if gallons:
+                    if misread and abs(misread + gallons) < NOT_REAL_GALLONS:
+                        gallons = round(misread + gallons, 3)
+                    elif abs(gallons) >= NOT_REAL_GALLONS:
+                        tank.misread = gallons
+                    if gallons and in_period:
                         out.over_short.append(TankOverShort(
                             day=day, name=grade.name, gallons=gallons,
                             cost_cents=(
@@ -206,7 +228,7 @@ def fuel_costs(
                 tank.stick_day = day
             elif tank.gallons < 0:
                 if in_period and tank.stick_day is not None:
-                    below.add(grade.name)
+                    out.below.append((day, grade.name))
                 if tank.stick_day is None:
                     # Nobody ever read this tank: what it held before
                     # the first invoice is unknown.
@@ -221,7 +243,11 @@ def fuel_costs(
             cost = cost_of(grade)
             rows.append(GradeSale(
                 name=grade.name, gallons=gallons, sales_cents=cents,
-                cost_cents=_cents(gallons, cost) if cost is not None else None,
+                # Money with no gallons has no cost to work out.
+                cost_cents=(
+                    _cents(gallons, cost) if cost is not None and gallons
+                    else None
+                ),
             ))
         # A grade number the register sold that is not set up.
         for code, (gallons, cents) in sorted(register.get(day, {}).items()):
@@ -232,7 +258,6 @@ def fuel_costs(
                 ))
         if rows:
             out.sales[day] = rows
-    out.below_empty = sorted(below)
     return out
 
 

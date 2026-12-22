@@ -8,8 +8,14 @@
 .note {
   display: block;
   margin-top: 0.15rem;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--db-text-muted);
+}
+
+/* Room for the pill's words on one line; a long name wraps instead.
+ * Only a table with buttons, the one that is tight. */
+.from {
+  width: 7.5rem;
 }
 
 .amount {
@@ -19,4 +25,47 @@
 
 .strong {
   font-weight: 600;
+}
+
+/* On a phone: name and amount, then the pill and the button under
+ * them. The cells' own padding and lines are inline (the kit's), so
+ * they move to the row here. */
+@media (max-width: 36rem) {
+  .stackHead {
+    display: none;
+  }
+
+  .stackRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.35rem 0.75rem;
+    align-items: center;
+    padding: 0.6rem 0.25rem;
+    border-bottom: 1px solid var(--db-border-subtle);
+  }
+
+  .stackRow > td {
+    padding: 0 !important;
+    border: 0 !important;
+  }
+
+  .stackRow > td:empty {
+    display: none;
+  }
+
+  .stackRow > td:first-child {
+    grid-area: 1 / 1;
+  }
+
+  .stackRow > .amount {
+    grid-area: 1 / 2;
+  }
+
+  .stackFrom {
+    grid-area: 2 / 1;
+  }
+
+  .stackAction {
+    grid-area: 2 / 2;
+  }
 }

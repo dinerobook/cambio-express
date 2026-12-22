@@ -71,6 +71,7 @@ export const ACCOUNTANT_PAGES: string[] = [
   "/reports",
   "/reports/*",
   "/monthly",
+  "/retail-pl",
   "/admin/data-export",
   "/settings",
   "/settings/profile",

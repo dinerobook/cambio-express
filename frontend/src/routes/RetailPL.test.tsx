@@ -28,8 +28,8 @@ const PL: RetailPLData = {
   fuel: {
     gallons: 1000, sales_cents: 300_000, no_cost_sales_cents: 0,
     no_cost_gallons: 0, cost_cents: 270_000, bought_cents: 0,
-    auto_cost_cents: null, over_short_gallons: 0, over_short_cents: 0,
-    profit_cents: 30_000,
+    auto_cost_cents: null, has_invoices: true,
+    over_short_gallons: 0, over_short_cents: 0, profit_cents: 30_000,
     grades: [{
       name: "Regular", gallons: 1000, sales_cents: 300_000,
       cost_cents: 270_000, no_cost_gallons: 0,
@@ -71,6 +71,7 @@ const ENTRIES: RetailPLEntries = {
 
 function routes(over: Record<string, unknown> = {}) {
   return {
+    "GET /api/v2/auth/session-status": { body: { features: ["module_price_book"] } },
     "GET /api/v2/retail-pl": { body: PL },
     "GET /api/v2/retail-pl/entries": { body: ENTRIES },
     "POST /api/v2/retail-pl/entries": { status: 201, body: { ok: true } },
@@ -94,7 +95,7 @@ describe("Retail P&L", () => {
     const calls = mockFetch(routes());
     show();
     expect((await screen.findAllByText("$2,050.00")).length).toBeGreaterThan(0);
-    expect(calls[0].path).toContain("from=2026-11-01&to=2026-11-30");
+    expect(callsTo(calls, "GET /api/v2/retail-pl")[0].path).toContain("from=2026-11-01&to=2026-11-30");
     expect(rowOf("Vendor invoices").getByText("-$6,000.00")).toBeInTheDocument();
     expect(rowOf("Vendor invoices").getByText("2 invoices")).toBeInTheDocument();
     expect(rowOf("Power").getByText("Bank")).toBeInTheDocument();
@@ -135,6 +136,7 @@ describe("Retail P&L", () => {
     await screen.findAllByText("$2,050.00");
     await userEvent.click(rowOf("Vendor invoices").getByRole("button", { name: "Change" }));
     const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("Change Vendor invoices, November 2026")).toBeInTheDocument();
     const box = dialog.getByLabelText(/^Amount/);
     expect(box).toHaveValue("6000");
     expect(dialog.queryByRole("button", { name: "Use the automatic figure" })).not.toBeInTheDocument();
@@ -196,6 +198,117 @@ describe("Retail P&L", () => {
     for (const name of ["Add an amount", "Change", "Leave out", "Delete", "Count Water"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
+  });
+
+  const withPl = (over: object) => routes({
+    "GET /api/v2/retail-pl": { body: { ...PL, ...over } },
+  });
+
+  it("types a name the store does not have yet, like Rent", async () => {
+    const calls = mockFetch(routes());
+    show();
+    await screen.findAllByText("$2,050.00");
+    await userEvent.click(screen.getByRole("button", { name: "Add an amount" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.selectOptions(
+      dialog.getByLabelText(/What was it for/), "Rent, payroll or something else…",
+    );
+    await userEvent.type(dialog.getByLabelText(/Amount/), "900");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    expect(dialog.getByText("Type a name.")).toBeInTheDocument();
+    await userEvent.type(dialog.getByLabelText(/Its name/), " Payroll ");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(callsTo(calls, "POST /api/v2/retail-pl/entries")).toHaveLength(1));
+    expect(callsTo(calls, "POST /api/v2/retail-pl/entries")[0].body).toEqual({
+      slug: "new_expense", new_name: "Payroll", day: "2026-11-30",
+      amount_cents: 90_000, note: "",
+    });
+  });
+
+  it("takes no minus on a cost: the page's minus is only how it counts", async () => {
+    mockFetch(withPl({
+      cost: [line("invoices", "", 610_000, "invoices", { auto_cents: 600_000 })],
+    }));
+    show();
+    await screen.findAllByText("$2,050.00");
+    // The automatic figure carries the same sign as the line above it.
+    expect(rowOf("Vendor invoices").getByText("You changed it. Automatic: -$6,000.00"))
+      .toBeInTheDocument();
+    await userEvent.click(rowOf("Vendor invoices").getByRole("button", { name: "Change" }));
+    const box = within(await screen.findByRole("dialog")).getByLabelText(/^Amount/);
+    await userEvent.clear(box);
+    await userEvent.type(box, "-6100");
+    expect(box).toHaveValue("6100");
+  });
+
+  it("says only what is possible about fuel with no cost", async () => {
+    const fuel = { ...PL.fuel, no_cost_sales_cents: 50_000 };
+    mockFetch(withPl({ fuel }));
+    const first = show();
+    expect(await screen.findByText(/press “Change the fuel cost”/)).toBeInTheDocument();
+    first.unmount();
+    mockFetch(withPl({ fuel }));
+    const second = show("/retail-pl?from=2026-10-01&to=2026-11-30");
+    expect(await screen.findByText("Not counted as profit. Add its invoice in Fuel → Invoices."))
+      .toBeInTheDocument();
+    second.unmount();
+    mockFetch(withPl({ fuel: { ...fuel, has_invoices: false } }));
+    show();
+    expect(await screen.findByText(/Type the fuel bill with “Add an amount”/)).toBeInTheDocument();
+  });
+
+  it("keeps the line of a fuel cost changed to nothing", async () => {
+    mockFetch(withPl({ fuel: { ...PL.fuel, cost_cents: 0, auto_cost_cents: 270_000 } }));
+    show();
+    await screen.findAllByText("$2,050.00");
+    const row = rowOf("Cost of the fuel sold");
+    expect(row.getByText("$0.00")).toBeInTheDocument();
+    expect(row.getByText("You changed it. Automatic: -$2,700.00")).toBeInTheDocument();
+  });
+
+  it("cannot leave out a changed line with no bank money behind it", async () => {
+    mockFetch(withPl({
+      expenses: [line("pl_power", "Power", 30_000, "bank", { auto_cents: 0 })],
+    }));
+    show();
+    await screen.findAllByText("$2,050.00");
+    expect(rowOf("Power").getByRole("button", { name: "Change" })).toBeInTheDocument();
+    expect(rowOf("Power").queryByRole("button", { name: "Leave out" })).not.toBeInTheDocument();
+  });
+
+  it("asks for a shorter period instead of failing to load", async () => {
+    const calls = mockFetch(routes());
+    show("/retail-pl?from=2025-01-01&to=2026-11-30");
+    expect(await screen.findByText("Pick at most 366 days")).toBeInTheDocument();
+    expect(callsTo(calls, "GET /api/v2/retail-pl")).toHaveLength(0);
+  });
+
+  it("gives a person who only reads whole sentences and no advice", async () => {
+    signInAs({ without: ["monthly.update", "bank_sync.read", "store_book.read"] });
+    mockFetch(routes({
+      "GET /api/v2/retail-pl": { body: {
+        ...PL, expenses: [],
+        checks: { ...PL.checks, no_goods_cost: true, bank_rows_without_category: 2 },
+      } },
+      "GET /api/v2/retail-pl/entries": { body: { ...ENTRIES, rows: [] } },
+    }));
+    show("/retail-pl?from=2026-10-01&to=2026-11-30");
+    expect(await screen.findByText("No expenses yet.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing typed for these days.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Add an amount|show one whole month/);
+    expect(screen.getByText(/Nov 29, 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/pick one in/).textContent).toMatch(/Reconcile/);
+  });
+
+  it("names the lines we ship in the person's language", async () => {
+    setLanguage("es");
+    mockFetch(withPl({
+      expenses: [line("bank_charges", "Bank charges", 1_000, "bank")],
+      checks: { ...PL.checks, pass_through_in_sales: [{ key: "taxable_sales", name: "Taxable" }] },
+    }));
+    show();
+    await screen.findAllByText("$2,050.00");
+    expect(document.body.textContent).not.toMatch(/Bank charges|Taxable/);
   });
 
   it("shows no English to a person reading Spanish", async () => {

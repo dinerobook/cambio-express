@@ -19,20 +19,24 @@ export type RetailPLEntryWrite = components["schemas"]["RetailPLEntryRequest"];
 
 const URL = "/api/v2/retail-pl";
 
-export function useRetailPL({ from, to }: IsoRange) {
+export function useRetailPL({ from, to }: IsoRange, on = true) {
   const store = getCurrentIdentity()?.store_id;
   return useQuery<RetailPL>({
-    enabled: store != null,
+    enabled: store != null && on,
+    // The books change on other pages: coming back reads them again.
+    staleTime: 0,
     queryKey: ["retail-pl", store, "statement", from, to],
     queryFn: () => api<RetailPL>(`${URL}?from=${from}&to=${to}`),
   });
 }
 
 /** What people typed on these dates, and what an amount can be for. */
-export function useRetailPLEntries({ from, to }: IsoRange) {
+export function useRetailPLEntries({ from, to }: IsoRange, on = true) {
   const store = getCurrentIdentity()?.store_id;
   return useQuery<RetailPLEntries>({
-    enabled: store != null,
+    enabled: store != null && on,
+    // The books change on other pages: coming back reads them again.
+    staleTime: 0,
     queryKey: ["retail-pl", store, "entries", from, to],
     queryFn: () => api<RetailPLEntries>(`${URL}/entries?from=${from}&to=${to}`),
   });

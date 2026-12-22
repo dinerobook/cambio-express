@@ -36,25 +36,28 @@ export function StatementTable({ rows, empty, total, totalLabel }: {
   if (rows.length === 0) return <Empty>{empty}</Empty>;
   const actions = rows.some((row) => row.action != null);
   const sources = rows.some((row) => row.source != null);
+  // Four columns do not fit a phone: there each line stacks, its pill
+  // under its name.
+  const stack = (cell: string) => (actions ? cell : "");
   return (
     <Table>
-      <thead>
+      <thead className={stack(styles.stackHead)}>
         <tr>
           <th style={thStyle}>{t("pl.colLine")}</th>
-          {sources && <th style={thStyle}>{t("pl.colFrom")}</th>}
+          {sources && <th style={thStyle} className={stack(styles.from)}>{t("pl.colFrom")}</th>}
           <th style={thStyleRight}>{t("pl.colAmount")}</th>
           {actions && <th style={thStyleRight} aria-label={t("common.actions")} />}
         </tr>
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.key}>
+          <tr key={row.key} className={stack(styles.stackRow)}>
             <td style={tdStyle} className={row.strong ? styles.strong : undefined}>
               <span className={styles.name}>{row.name}</span>
               {row.note && <span className={styles.note}>{row.note}</span>}
             </td>
             {sources && (
-              <td style={tdStyle}>
+              <td style={tdStyle} className={stack(styles.stackFrom)}>
                 {row.source && <Pill tone={row.source.tone}>{row.source.label}</Pill>}
               </td>
             )}
@@ -64,12 +67,14 @@ export function StatementTable({ rows, empty, total, totalLabel }: {
             >
               {fmtMoney2(row.amount)}
             </td>
-            {actions && <td style={tdStyleRight}>{row.action}</td>}
+            {actions && (
+              <td style={tdStyleRight} className={styles.stackAction}>{row.action}</td>
+            )}
           </tr>
         ))}
       </tbody>
       <tfoot>
-        <tr>
+        <tr className={stack(styles.stackRow)}>
           <td style={tdStyle} className={styles.strong} colSpan={sources ? 2 : 1}>{totalLabel}</td>
           <td style={tdStyleRight} className={`${styles.amount} ${styles.strong}`}>
             {fmtMoney2(total)}

@@ -192,6 +192,12 @@ def test_a_weekly_payroll_pairs_with_the_nearest_bank_day():
     ]
 
 
+def test_a_weekly_payroll_that_clears_late_still_pairs_every_week():
+    typed = [("pay", date(2026, 11, d), 100) for d in (1, 8, 15, 22)]
+    bank = [("pay", day + timedelta(days=10), 100) for _s, day, _c in typed]
+    assert sorted(same_money(typed, bank)) == bank
+
+
 def test_dismissed_and_void_bank_rows_are_nowhere():
     with db_session():
         sid = _store("pl-dismissed")
@@ -255,7 +261,8 @@ def test_a_changed_figure_is_one_month_of_a_longer_statement():
     assert october.expenses_cents == 200_000
 
 
-def test_a_changed_figure_stays_when_its_automatic_one_goes():
+def test_a_changed_figure_whose_money_moved_is_named_not_counted_twice():
+    """The bank row went to another category, which counts it now."""
     with db_session():
         sid = _store("pl-change-gone")
         row = _bank(sid, RENT, -200_000)
@@ -263,9 +270,33 @@ def test_a_changed_figure_stays_when_its_automatic_one_goes():
         row.category_slug = "pl_other_taxes"
         db.session.commit()
         pl = _pl(sid)
-    assert _amounts(pl.expenses) == {
-        ("bank", RENT): 210_000, ("bank", "pl_other_taxes"): 200_000,
-    }
+    assert _amounts(pl.expenses) == {("bank", "pl_other_taxes"): 200_000}
+    assert _why(pl) == {(RENT, "changed"): 210_000}
+
+
+def test_a_changed_figure_and_the_same_bill_typed_later_count_once():
+    """Two bank rents changed to 4,100; then a person types one of them."""
+    with db_session():
+        sid = _store("pl-change-typed")
+        _bank(sid, RENT, -200_000, D)
+        _bank(sid, RENT, -150_000, D)
+        _change(sid, RENT, 360_000)
+        _typed(sid, RENT, 200_000)
+        pl = _pl(sid)
+        assert pl.expenses_cents == 360_000
+        # Changed again after that, the figure is for what is left.
+        _change(sid, RENT, 150_000)
+        assert _pl(sid).expenses_cents == 350_000
+
+
+def test_two_people_saving_the_same_line_share_its_row():
+    from api.Modules.RetailPL.Models import RetailPLFigure
+    from api.Modules.RetailPL.Services.figures import own_row
+    with db_session():
+        sid = _store("pl-change-race")
+        which = dict(store_id=sid, month=date(2026, 11, 1), key=RENT)
+        first = own_row(db.session, RetailPLFigure, which, amount_cents=1)
+        assert own_row(db.session, RetailPLFigure, which, amount_cents=2) is first
 
 
 def test_a_line_that_is_not_there_cannot_be_changed():
@@ -275,6 +306,28 @@ def test_a_line_that_is_not_there_cannot_be_changed():
             _change(sid, RENT, 100)
         with pytest.raises(LookupError):
             _change(sid, "fuel_cost", 100)
+
+
+def test_a_refund_takes_back_what_it_refunds():
+    with db_session():
+        sid = _store("pl-refund")
+        _bank(sid, RENT, -200_000)
+        _bank(sid, RENT, 50_000)
+        # A typed 500.00 is another bill, never the refund's copy.
+        _typed(sid, RENT, 50_000)
+        pl = _pl(sid)
+    assert _amounts(pl.expenses) == {
+        ("bank", RENT): 150_000, ("typed", RENT): 50_000,
+    }
+    assert pl.left_out == []
+
+
+def test_a_day_with_only_the_closing_cash_is_no_profit():
+    with db_session():
+        sid = _store("pl-cash-only")
+        _day(sid, closing_cash=50_000)
+        pl = _pl(sid)
+    assert pl.net_profit_cents == 0 and not pl.cash_counted
 
 
 # ── Goods ────────────────────────────────────────────────────
@@ -388,8 +441,147 @@ def test_a_fuel_bill_beside_a_fuel_invoice_counts_once():
         pl = _pl(sid)
         assert pl.fuel.bought_cents == 0 and pl.fuel.cost_cents == 20_000
         assert _why(pl) == {("fuel", "fuel_invoices"): 200_000}
-        with pytest.raises(RetailPLError, match="press Change"):
+        with pytest.raises(RetailPLError, match="Change the fuel cost"):
             _typed(sid, "fuel", 100)
+
+
+def _fuel_day(sid, day, gallons, cents, **money):
+    _fgm(sid, day, {"001": [(gallons, cents)]})
+    _day(sid, day, fuel_amount=cents, **money)
+
+
+def test_paying_last_months_delivery_is_not_this_months_fuel():
+    """October's delivery, sold and paid for in November: the tank's
+    cost counts, and the payment would charge the same fuel twice."""
+    with db_session():
+        sid = _store("pl-fuel-paid-later", "fuel_book")
+        reg, _p, _s = _grades(sid)
+        _fuel_invoice(sid, reg, 1000, 200_000, date(2026, 10, 30))
+        _bank(sid, _fuel_category(sid), -200_000)
+        _fuel_day(sid, D, 1000, 300_000)
+        pl = _pl(sid)
+    assert pl.fuel.cost_cents == 200_000 and pl.fuel.has_invoices
+    assert pl.fuel_profit_cents == 100_000
+    assert _why(pl) == {("fuel", "fuel_invoices"): 200_000}
+
+
+def _fuel_category(sid):
+    from api.Modules.Monthly.Services.custom_categories import create_category
+    return create_category(db.session, sid, "Fuel purchases", "expense").slug
+
+
+def test_a_store_that_stopped_typing_invoices_goes_back_to_its_bills():
+    with db_session():
+        sid = _store("pl-fuel-stopped", "fuel_book")
+        reg, _p, _s = _grades(sid)
+        _fuel_invoice(sid, reg, 1000, 200_000, date(2026, 7, 1))
+        _typed(sid, "fuel", 260_000)
+        _fuel_day(sid, D, 1000, 300_000)
+        pl = _pl(sid)
+    assert pl.fuel.bought_cents == 260_000 and not pl.fuel.has_invoices
+    assert pl.fuel_profit_cents == 40_000
+
+
+def test_an_invoice_without_an_amount_says_nothing_of_the_cost():
+    with db_session():
+        sid = _store("pl-fuel-no-amount", "fuel_book")
+        reg, _p, _s = _grades(sid)
+        # Alone in the month: the bill a person types is taken.
+        _fuel_invoice(sid, reg, 1000, 0, D)
+        _typed(sid, "fuel", 20_000)
+        _fuel_day(sid, D, 100, 35_000)
+        assert _pl(sid).fuel_profit_cents == 15_000
+
+        # Beside one with an amount, the average is that one's.
+        other = _store("pl-fuel-half-amount", "fuel_book")
+        reg, _p, _s = _grades(other)
+        _fuel_invoice(other, reg, 1000, 0, D)
+        _fuel_invoice(other, reg, 1000, 200_000, D)
+        _fuel_day(other, D, 100, 35_000)
+        assert _pl(other).fuel.cost_cents == 20_000
+
+
+def test_fuel_the_fuel_book_does_not_have_has_no_known_cost():
+    with db_session():
+        sid = _store("pl-fuel-beyond", "fuel_book")
+        reg, _p, _s = _grades(sid)
+        _fuel_invoice(sid, reg, 1000, 200_000, D)
+        _fgm(sid, D, {"001": [(100, 35_000)]})
+        _day(sid, fuel_amount=100_000)
+        pl = _pl(sid)
+    assert pl.fuel.no_cost_sales_cents == 65_000
+    assert pl.fuel_profit_cents == 15_000
+    assert pl.checks.fuel_days_differ[0].amount_cents == 65_000
+
+
+def test_fuel_money_with_no_gallons_has_no_known_cost():
+    with db_session():
+        sid = _store("pl-fuel-no-gallons", "fuel_book")
+        reg, _p, _s = _grades(sid)
+        _fuel_invoice(sid, reg, 1000, 200_000, D)
+        _fuel_day(sid, D, 0, 35_000)
+        pl = _pl(sid)
+    assert pl.fuel.no_cost_sales_cents == 35_000 and pl.fuel_profit_cents == 0
+
+
+def test_fuel_only_in_the_fuel_book_is_named():
+    with db_session():
+        sid = _store("pl-fuel-only-book", "fuel_book")
+        _grades(sid)
+        _fgm(sid, D, {"001": [(100, 35_000)]})
+        _day(sid, taxable_sales=10_000)
+        pl = _pl(sid)
+    assert pl.fuel is None
+    assert [(x.day, x.amount_cents) for x in pl.checks.fuel_days_differ] == [
+        (D, -35_000),
+    ]
+
+
+def test_a_changed_fuel_cost_adds_up_over_parts_of_the_month():
+    """The fuel was sold in the first half; the change is applied on the
+    month's last day, in the half that has no fuel of its own."""
+    with db_session():
+        sid = _store("pl-fuel-parts", "fuel_book")
+        reg, _p, _s = _grades(sid)
+        _fuel_invoice(sid, reg, 1000, 200_000, date(2026, 11, 2))
+        _fuel_day(sid, date(2026, 11, 3), 100, 35_000)
+        _change(sid, "fuel_cost", 30_000)
+        whole = _pl(sid)
+        halves = [
+            _pl(sid, NOV[0], date(2026, 11, 15)),
+            _pl(sid, date(2026, 11, 16), NOV[1]),
+        ]
+    assert whole.fuel_profit_cents == 5_000
+    assert whole.fuel.auto_cost_cents == 20_000
+    assert sum(h.net_profit_cents for h in halves) == whole.net_profit_cents
+
+
+def test_a_changed_month_leaves_the_other_months_automatic_cost_alone():
+    with db_session():
+        sid = _store("pl-fuel-two-months")
+        for month, bill in ((10, 70_000), (11, 80_000)):
+            _day(sid, date(2026, month, 5), fuel_amount=100_000)
+            _typed(sid, "fuel", bill, date(2026, month, 6))
+        _change(sid, "fuel_cost", 75_000)
+        pl = _pl(sid, date(2026, 10, 1), NOV[1])
+    # October's bill stays a bill; only November's was changed.
+    assert pl.fuel.bought_cents == 70_000
+    assert (pl.fuel.cost_cents, pl.fuel.auto_cost_cents) == (75_000, 80_000)
+    assert pl.fuel_profit_cents == 55_000
+
+
+def test_a_misread_stick_and_its_correction_cancel_out():
+    from api.Modules.Fuel.Services.cost import fuel_costs
+    from tests.Modules.Fuel.test_fuel_book import _stick
+    with db_session():
+        sid = _store("pl-fuel-misread", "fuel_book")
+        reg, _p, _s = _grades(sid)
+        _fuel_invoice(sid, reg, 5000, 1_000_000, D)
+        for n, gallons in enumerate((5000, 6005, 5010)):
+            _stick(sid, D + timedelta(days=n), reg, gallons)
+        found = fuel_costs(db.session, sid, *NOV).over_short
+    # 1,005 up is a misread; 995 down after it leaves 10, not a loss.
+    assert [round(x.gallons) for x in found if abs(x.gallons) < 1000] == [10]
 
 
 # ── Lottery ──────────────────────────────────────────────────
@@ -415,6 +607,42 @@ def test_the_lottery_pays_a_commission_not_its_sales():
         assert _why(pl) == {("lottery", "lottery_sheet"): 4_000}
         _change(sid, "lottery_commission", 4_700)
         assert _pl(sid).other_income_cents == 4_700
+
+
+def test_a_commission_line_that_gives_nothing_holds_nothing():
+    from api.Modules.StoreBook.Services.lines import add_line
+    with db_session():
+        sid = _store("pl-lottery-empty-line")
+        _day(sid, taxable_sales=1_000)
+        add_line(
+            db.session, sid, name="Lottery commission", column="hidden",
+            category="revenue", source="formula",
+            formula="COMMISSION(lotto_sell)", user_id=None,
+        )
+        db.session.commit()
+        _typed(sid, "lottery", 5_000)
+        pl = _pl(sid)
+    assert _amounts(pl.other_income) == {("typed", "lottery"): 5_000}
+
+
+def test_many_lottery_days_read_the_same_as_one_by_one():
+    from api.Modules.Lottery.Models import LotteryDaySheet
+    from api.Modules.Lottery.Services.day_sheet import (
+        lottery_over_short, lottery_over_shorts,
+    )
+    with db_session():
+        sid = _store("pl-lottery-days")
+        for n in range(3):
+            db.session.add(LotteryDaySheet(
+                store_id=sid, day=D + timedelta(days=n),
+                online_sales_cents=1_000 * n, commissions_cents=0,
+            ))
+        db.session.commit()
+        many = lottery_over_shorts(db.session, sid, *NOV)
+        assert len(many) == 3
+        assert many == {
+            day: lottery_over_short(db.session, sid, day) for day in many
+        }
 
 
 # ── The store's own lines ────────────────────────────────────

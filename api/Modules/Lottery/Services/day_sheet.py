@@ -80,18 +80,11 @@ class DaySheet:
     updated_at: Any = None
 
 
-def register_by_type(db: Session, store_id: int, day: date) -> tuple[dict[str, int], set[str]]:
-    """({lottery type: plus cents}, {types the store has a department
-    of}) from the register's department report filed under ``day``
-    (its book date)."""
+def _lottery_types(db: Session, store_id: int) -> tuple[dict[str, str], set[str]]:
+    """({register department number: its lottery type}, {types the store
+    has a department of})."""
     from api.Modules.DayClose.Models import Department
-    from api.Modules.PosImport.Models import (
-        PosMerchandiseCodeMovement, PosMerchandiseMap,
-    )
-    from api.Modules.PosImport.Services.movement_ingest import day_report_rows
-    from api.Modules.StoreBook.Services.accounts import (
-        day_mcm_is_net, department_net_cents,
-    )
+    from api.Modules.PosImport.Models import PosMerchandiseMap
 
     types_by_code: dict[str, str] = {
         str(code): str(kind)
@@ -111,9 +104,15 @@ def register_by_type(db: Session, store_id: int, day: date) -> tuple[dict[str, i
             Department.department_type.in_(LOTTERY_TYPES),
         ).distinct()
     }
+    return types_by_code, has
+
+
+def _by_type(
+    types_by_code: dict[str, str], rows: list[Any], net_mcm: bool,
+) -> dict[str, int]:
+    """One day's department rows as plus cents by lottery type."""
+    from api.Modules.StoreBook.Services.accounts import department_net_cents
     out = {kind: 0 for kind in LOTTERY_TYPES}
-    rows = day_report_rows(db, PosMerchandiseCodeMovement, store_id, day)
-    net_mcm = day_mcm_is_net(db, store_id, day, rows)
     for row in rows:
         kind = types_by_code.get(str(row.merchandise_code))
         if kind is not None:
@@ -121,7 +120,21 @@ def register_by_type(db: Session, store_id: int, day: date) -> tuple[dict[str, i
     # Prizes come as minus sales; the sheet shows what was paid out.
     for _receipt, kind in PAYOUTS:
         out[kind] = abs(out[kind])
-    return out, has
+    return out
+
+
+def register_by_type(db: Session, store_id: int, day: date) -> tuple[dict[str, int], set[str]]:
+    """({lottery type: plus cents}, {types the store has a department
+    of}) from the register's department report filed under ``day``
+    (its book date)."""
+    from api.Modules.PosImport.Models import PosMerchandiseCodeMovement
+    from api.Modules.PosImport.Services.movement_ingest import day_report_rows
+    from api.Modules.StoreBook.Services.accounts import day_mcm_is_net
+
+    types_by_code, has = _lottery_types(db, store_id)
+    rows = day_report_rows(db, PosMerchandiseCodeMovement, store_id, day)
+    net_mcm = day_mcm_is_net(db, store_id, day, rows)
+    return _by_type(types_by_code, rows, net_mcm), has
 
 
 def _sheet_row(db: Session, store_id: int, day: date) -> LotteryDaySheet | None:
@@ -129,7 +142,14 @@ def _sheet_row(db: Session, store_id: int, day: date) -> LotteryDaySheet | None:
 
 
 def day_sheet(db: Session, store_id: int, day: date) -> DaySheet:
-    row = _sheet_row(db, store_id, day)
+    register, has = register_by_type(db, store_id, day)
+    return _sheet(day, _sheet_row(db, store_id, day), register, has)
+
+
+def _sheet(
+    day: date, row: LotteryDaySheet | None, register: dict[str, int],
+    has: set[str],
+) -> DaySheet:
     out = DaySheet(day=day, saved=row is not None)
     out.values = {
         f: int(getattr(row, f"{f}_cents") or 0) if row is not None else 0
@@ -141,7 +161,6 @@ def day_sheet(db: Session, store_id: int, day: date) -> DaySheet:
         else None
     )
     out.updated_at = row.updated_at if row is not None else None
-    register, has = register_by_type(db, store_id, day)
     out.register = register
     v = out.values
 
@@ -188,6 +207,50 @@ def lottery_over_short(db: Session, store_id: int, day: date) -> int | None:
     return day_sheet(db, store_id, day).over_short_cents
 
 
+def lottery_over_shorts(
+    db: Session, store_id: int, start: date, end: date,
+) -> dict[date, int]:
+    """``lottery_over_short`` of every day with a typed receipt, read in
+    a few queries however long the period."""
+    from api.Modules.PosImport.Models import (
+        PosMerchandiseCodeMovement as Mcm, PosMiscSummaryMovement as Msm,
+    )
+    from api.Modules.PosImport.Services.movement_ingest import is_day_report
+    from api.Modules.StoreBook.Services.accounts import mcm_reports_net
+
+    sheets = db.query(LotteryDaySheet).filter(
+        LotteryDaySheet.store_id == store_id,
+        LotteryDaySheet.day >= start, LotteryDaySheet.day <= end,
+    ).all()
+    if not sheets:
+        return {}
+
+    def by_day(model: Any, *only: Any) -> dict[date, list[Any]]:
+        days: dict[date, list[Any]] = {}
+        for row in (
+            db.query(model)
+            .filter(
+                model.store_id == store_id, is_day_report(model),
+                model.book_date >= start, model.book_date <= end, *only,
+            )
+            .order_by(model.begin_date, model.begin_time, model.detail_seq)
+        ):
+            days.setdefault(row.book_date, []).append(row)
+        return days
+
+    types_by_code, has = _lottery_types(db, store_id)
+    mcm = by_day(Mcm)
+    # The one summary figure that says how the departments were sent.
+    msm = by_day(Msm, Msm.summary_code == "totalizer")
+    return {
+        sheet.day: _sheet(sheet.day, sheet, _by_type(
+            types_by_code, mcm.get(sheet.day, []),
+            mcm_reports_net(mcm.get(sheet.day, []), msm.get(sheet.day, [])),
+        ), has).over_short_cents
+        for sheet in sheets
+    }
+
+
 def save_sheet(
     db: Session, store_id: int, day: date, values: dict[str, Any], *,
     user_id: int | None,
@@ -222,5 +285,5 @@ def save_sheet(
 
 __all__ = [
     "FIELDS", "DaySheet", "LotterySheetError", "SheetRow", "day_sheet",
-    "lottery_over_short", "register_by_type", "save_sheet",
+    "lottery_over_short", "lottery_over_shorts", "register_by_type", "save_sheet",
 ]

@@ -32,6 +32,7 @@ class LeftOut:
     # paid_from_register: a vendor invoice.
     # fuel_invoices | lottery_sheet | lottery_line | typed | choice:
     # bank rows and typed money the books already hold.
+    # changed: a figure a person changed whose automatic line is gone.
     reason: str
     # A bank category the store itself took off: it may count it again.
     bank: bool = False
@@ -59,6 +60,9 @@ class FuelPart:
     # A month without fuel invoices: what was paid for fuel instead,
     # typed here or on the bank.
     bought_cents: int = 0
+    # A month shown here takes its cost from the fuel invoices, so it
+    # takes no typed fuel bill.
+    has_invoices: bool = False
     # The automatic cost of the fuel, when a person changed it.
     auto_cost_cents: int | None = None
     over_short_gallons: float = 0.0
@@ -82,6 +86,12 @@ class DayAmount:
 
 
 @dataclass
+class NamedLine:
+    key: str
+    name: str
+
+
+@dataclass
 class Checks:
     """What may change the figure, said calmly. Nothing here is a
     task a store must do: reconciling is optional."""
@@ -97,7 +107,7 @@ class Checks:
     fuel_big_sticks: list[DayAmount] = field(default_factory=list)
     # Lines counted as sales that hold money the store only passes on
     # (lottery, money orders).
-    pass_through_in_sales: list[str] = field(default_factory=list)
+    pass_through_in_sales: list[NamedLine] = field(default_factory=list)
     # The store also runs money services: its bank expenses are on the
     # Monthly P&L.
     bank_on_monthly: bool = False
@@ -175,5 +185,5 @@ def _total(lines: list[Line]) -> int:
 
 __all__ = [
     "Checks", "DayAmount", "FuelGradeTotal", "FuelPart", "LeftOut", "Line",
-    "RetailPL", "RetailPLError",
+    "NamedLine",    "RetailPL", "RetailPLError",
 ]

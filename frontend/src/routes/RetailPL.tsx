@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
+import { useSessionStatus } from "../api/account";
 import {
   countBankLine, deleteRetailPLEntry, useRetailPL, useRetailPLEntries,
   type RetailPL as RetailPLData, type RetailPLEntry, type RetailPLFuel,
@@ -12,15 +13,16 @@ import { RetailPLFigureForm, type ChangedFigure } from "../components/RetailPLFi
 import { StatementTable, type StatementRow } from "../components/StatementTable";
 import { apiErrorMessage } from "../lib/api";
 import { entryKindName } from "../lib/retailPl";
-import { formatDate, shiftMonth, todayIso } from "../lib/datetime";
+import { formatDate, formatMonthYear, shiftMonth, todayIso } from "../lib/datetime";
 import {
-  monthRange, presetRange, rangeLabel, wholeMonth, type IsoRange,
+  monthRange, presetRange, rangeLabel, rangeProblem, wholeMonth, type IsoRange,
 } from "../lib/dateRanges";
+import { canAccess, canDo } from "../lib/access";
 import { fmtMoney2, fmtNumber, fmtQuantity } from "../lib/formatters";
 import {
-  AppLink, Button, Card, ConfirmDialog, DateRangePicker, Disclosure, Empty,
-  ErrorState, KpiCard, KpiGrid, Loading, PageHeader, PageShell, PeriodStepper,
-  RowActions, Section, Table, tdStyle, tdStyleRight, thStyle, thStyleRight,
+  Alert, AppLink, Button, Card, ConfirmDialog, DateRangePicker, Disclosure,
+  Empty, ErrorState, KpiCard, KpiGrid, PageHeader, PageShell, PageSkeleton,
+  PeriodStepper, RowActions, Section, Table, tdStyle, tdStyleRight, thStyle, thStyleRight,
   useToast,
 } from "../components/ui";
 import { PageCrumbs } from "../components/PageCrumbs";
@@ -40,6 +42,8 @@ import styles from "./RetailPL.module.css";
 // the month (owner, 2026-12-22).
 
 const isoDay = /^\d{4}-\d{2}-\d{2}$/;
+/** The longest period the server reads: a leap year. */
+const MAX_DAYS = 366;
 const cents = (n: number) => fmtMoney2(n / 100);
 
 /** A source's own line has no name of the store's. */
@@ -65,8 +69,11 @@ export default function RetailPL() {
     ? { from, to } : presetRange("this_month", todayIso());
   const month = wholeMonth(range);
 
-  const pl = useRetailPL(range);
-  const entries = useRetailPLEntries(range);
+  const problem = rangeProblem(range, MAX_DAYS);
+  const canEdit = canDo("monthly.update");
+
+  const pl = useRetailPL(range, !problem);
+  const entries = useRetailPLEntries(range, !problem);
   const qc = useQueryClient();
   const toast = useToast();
   const [editing, setEditing] = useState<RetailPLEntry | "new" | null>(null);
@@ -102,12 +109,14 @@ export default function RetailPL() {
 
   // A changed figure belongs to a month, so it is changed on one.
   const hands: Hands = {
-    busy, onChange: month ? setChanging : null,
+    busy, canEdit, onChange: month && canEdit ? setChanging : null,
     onLeaveOut: (slug) => { void count(slug, false); },
   };
 
   const picker = (
-    <DateRangePicker value={range} onChange={pick} aria-label={t("pl.period")} />
+    <DateRangePicker
+      value={range} onChange={pick} maxDays={MAX_DAYS} aria-label={t("pl.period")}
+    />
   );
   // A new amount starts today, or on the last of the days shown.
   const today = todayIso();
@@ -135,7 +144,8 @@ export default function RetailPL() {
           </div>
         )}
       />
-      {pl.isLoading && <Loading />}
+      {problem && <Alert tone="info">{problem}</Alert>}
+      {pl.isLoading && <PageSkeleton header={false} />}
       {pl.isError && (
         <ErrorState
           message={apiErrorMessage(pl.error, t("rpl.loadFailed"))}
@@ -151,7 +161,7 @@ export default function RetailPL() {
             <LinesPart
               title={t("rpl.expenses")} lines={pl.data.expenses}
               total={pl.data.expenses_cents} totalLabel={t("pl.totalExpenses")}
-              empty={t("rpl.noExpenses")} hands={hands}
+              empty={t(canEdit ? "rpl.noExpenses" : "rpl.noExpensesYet")} hands={hands}
             />
             {pl.data.other_income.length > 0 && (
               <LinesPart
@@ -162,8 +172,8 @@ export default function RetailPL() {
             )}
             <ResultPart pl={pl.data} />
           </div>
-          {!month && <p className="ds-muted">{t("rpl.fig.monthOnly")}</p>}
-          <GoodToKnow pl={pl.data} />
+          {!month && canEdit && <p className="ds-muted">{t("rpl.fig.monthOnly")}</p>}
+          <GoodToKnow pl={pl.data} canEdit={canEdit} />
           <NotCounted
             rows={pl.data.left_out} busy={busy}
             onCount={(s) => { void count(s, true); }}
@@ -177,7 +187,10 @@ export default function RetailPL() {
         />
       )}
       {entries.data && (
-        <Typed rows={entries.data.rows} onEdit={setEditing} onDelete={setDeleting} />
+        <Typed
+          rows={entries.data.rows} canEdit={canEdit}
+          onEdit={setEditing} onDelete={setDeleting}
+        />
       )}
 
       {editing != null && entries.data && (
@@ -191,7 +204,10 @@ export default function RetailPL() {
       {changing != null && month && (
         <RetailPLFigureForm
           key={changing.key} figure={changing}
-          month={range.from} monthLabel={rangeLabel(range)}
+          month={range.from}
+          monthLabel={formatMonthYear(
+            Number(range.from.slice(0, 4)), Number(range.from.slice(5, 7)),
+          )}
           onClose={() => setChanging(null)}
           onSaved={() => { setChanging(null); void refresh(); }}
         />
@@ -249,7 +265,8 @@ const SOURCES: Record<RetailPLLine["source"], MessageKey> = {
 /** What a person may do to a line that filled itself. */
 interface Hands {
   busy: boolean;
-  /** Null unless one whole month shows. */
+  canEdit: boolean;
+  /** Null unless one whole month shows, to a person who may edit. */
   onChange: ((figure: ChangedFigure) => void) | null;
   onLeaveOut: (slug: string) => void;
 }
@@ -258,10 +275,13 @@ interface Hands {
  *  and a bank one left out (the store may have that money somewhere
  *  else); a typed one is changed under "Typed by hand". */
 function rowsOf(
-  lines: RetailPLLine[], sign: 1 | -1, { busy, onChange, onLeaveOut }: Hands,
+  lines: RetailPLLine[], sign: 1 | -1, { busy, canEdit, onChange, onLeaveOut }: Hands,
 ): StatementRow[] {
   return lines.map((line) => {
     const name = lineName(line.key, line.name);
+    // Leaving out needs bank money: a changed line whose bank rows went
+    // elsewhere would vanish with no way back.
+    const leavable = line.source === "bank" && line.auto_cents !== 0;
     return {
       key: `${line.source}-${line.key}`, name,
       amount: (sign * line.amount_cents) / 100,
@@ -269,13 +289,13 @@ function rowsOf(
         label: t(SOURCES[line.source]), tone: line.source === "typed" ? "neutral" : "info",
       },
       note: line.auto_cents != null
-        ? t("rpl.fig.auto", { amount: cents(line.auto_cents) })
+        ? t("rpl.fig.auto", { amount: cents(sign * line.auto_cents) })
         : line.source === "invoices" && line.count > 0
           ? tn("rpl.invoiceCount", line.count, fmtNumber) : undefined,
-      action: line.source === "typed" ? undefined : (
+      action: line.source === "typed" || !canEdit || !(onChange || leavable) ? undefined : (
         <RowActions title={name} actions={[
           {
-            label: t("rpl.fig.change"), perm: "monthly.update", disabled: busy,
+            label: t("rpl.fig.change"), disabled: busy,
             hidden: onChange == null,
             onClick: () => onChange?.({
               key: line.key, name, amount: line.amount_cents,
@@ -283,8 +303,8 @@ function rowsOf(
             }),
           },
           {
-            label: t("rpl.bank.leaveOut"), perm: "monthly.update", disabled: busy,
-            hidden: line.source !== "bank",
+            label: t("rpl.bank.leaveOut"), disabled: busy,
+            hidden: !leavable,
             onClick: () => onLeaveOut(line.key),
           },
         ]} />
@@ -314,23 +334,39 @@ function StorePart({ pl, hands }: { pl: RetailPLData; hands: Hands }) {
   );
 }
 
+/** Fuel sold with no cost: only the way that is open to this person,
+ *  on these dates. A month with a fuel invoice takes no typed bill. */
+function noCostNote(fuel: RetailPLFuel, { canEdit, onChange }: Hands): MessageKey {
+  if (!canEdit) return "rpl.fuel.noCostYet";
+  if (!fuel.has_invoices) return "rpl.fuel.noCostNote";
+  return onChange ? "rpl.fuel.noCostInvoice" : "rpl.fuel.noCostInvoiceOnly";
+}
+
 function FuelPart({ fuel, hands }: { fuel: RetailPLFuel; hands: Hands }) {
   const rows: StatementRow[] = [{
     key: "sales", name: t("rpl.fuel.sales"), amount: fuel.sales_cents / 100,
     note: fuel.gallons > 0
       ? t("rpl.fuel.gallons", { gallons: fmtQuantity(fuel.gallons) }) : undefined,
   }];
-  const add = (key: string, amount: number, name: MessageKey, note?: string) => {
-    if (amount !== 0) rows.push({ key, name: t(name), amount: amount / 100, note });
+  const changed = fuel.auto_cost_cents != null;
+  const add = (
+    key: string, amount: number, name: MessageKey, note?: string, always = false,
+  ) => {
+    if (amount !== 0 || always) rows.push({ key, name: t(name), amount: (amount || 0) / 100, note });
   };
   add(
     "cost", -fuel.cost_cents, "rpl.fuel.cost",
     fuel.auto_cost_cents != null
-      ? t("rpl.fig.auto", { amount: cents(fuel.auto_cost_cents) })
+      ? t("rpl.fig.auto", { amount: cents(-fuel.auto_cost_cents) })
       : t("rpl.fuel.costNote"),
+    // Changed to nothing, the line stays: it says what was automatic.
+    changed,
   );
   add("bought", -fuel.bought_cents, "rpl.fuel.bought", t("rpl.fuel.boughtNote"));
-  add("noCost", -fuel.no_cost_sales_cents, "rpl.fuel.noCost", t("rpl.fuel.noCostNote"));
+  add(
+    "noCost", -fuel.no_cost_sales_cents, "rpl.fuel.noCost",
+    t(noCostNote(fuel, hands)),
+  );
   add(
     "overShort", fuel.over_short_cents, "rpl.fuel.overShort",
     t("rpl.fuel.gallons", { gallons: fmtQuantity(fuel.over_short_gallons) }),
@@ -367,7 +403,7 @@ function FuelPart({ fuel, hands }: { fuel: RetailPLFuel; hands: Hands }) {
                     <th style={thStyle}>{t("rpl.fuel.grade")}</th>
                     <th style={thStyleRight}>{t("rpl.fuel.colGallons")}</th>
                     <th style={thStyleRight}>{t("rpl.fuel.colSales")}</th>
-                    <th style={thStyleRight}>{t("rpl.fuel.colCost")}</th>
+                    {!changed && <th style={thStyleRight}>{t("rpl.fuel.colCost")}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -376,9 +412,13 @@ function FuelPart({ fuel, hands }: { fuel: RetailPLFuel; hands: Hands }) {
                       <td style={tdStyle}>{g.name}</td>
                       <td style={tdStyleRight} className="ds-mono">{fmtQuantity(g.gallons)}</td>
                       <td style={tdStyleRight} className="ds-mono">{cents(g.sales_cents)}</td>
-                      <td style={tdStyleRight} className="ds-mono">
-                        {g.cost_cents > 0 ? cents(g.cost_cents) : "—"}
-                      </td>
+                      {/* A changed cost is one figure: the grades' own
+                          no longer add up to it. */}
+                      {!changed && (
+                        <td style={tdStyleRight} className="ds-mono">
+                          {g.cost_cents > 0 ? cents(g.cost_cents) : "—"}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -444,7 +484,7 @@ function DayLinks({ days }: { days: string[] }) {
   return (
     <span className={styles.days}>
       {days.slice(0, SHOWN_DAYS).map((d) => (
-        <AppLink key={d} to={`/store-book/day?date=${d}`}>{formatDate(d)}</AppLink>
+        <AppLink key={d} fallback="text" to={`/store-book/day?date=${d}`}>{formatDate(d)}</AppLink>
       ))}
       {days.length > SHOWN_DAYS && (
         <span className="ds-muted">
@@ -457,13 +497,21 @@ function DayLinks({ days }: { days: string[] }) {
 
 /** What may change the figures, each in one sentence. Nothing here is
  *  a job the store must do. */
-function GoodToKnow({ pl }: { pl: RetailPLData }) {
+function GoodToKnow({ pl, canEdit }: { pl: RetailPLData; canEdit: boolean }) {
+  // Vendor invoices are a module of their own: name it only where it is.
+  const features = useSessionStatus().data?.features;
+  const purchases = canAccess("/purchase-invoices")
+    && !!features?.includes("module_price_book");
   const c = pl.checks;
   const notes: { key: string; body: ReactNode }[] = [];
   const say = (key: string, show: boolean, body: () => ReactNode) => {
     if (show) notes.push({ key, body: body() });
   };
-  say("goods", c.no_goods_cost, () => t("rpl.know.noGoodsCost"));
+  say("goods", c.no_goods_cost, () => t(
+    !canEdit ? "rpl.know.noGoodsCostYet"
+      : purchases
+        ? "rpl.know.noGoodsCostInvoices" : "rpl.know.noGoodsCost",
+  ));
   say("register", c.register_days_not_in_book.length > 0, () => (
     <>
       {tn("rpl.know.registerDays", c.register_days_not_in_book.length, fmtNumber)}
@@ -493,20 +541,22 @@ function GoodToKnow({ pl }: { pl: RetailPLData }) {
   }
   say("pass", c.pass_through_in_sales.length > 0, () => (
     <>
-      {t("rpl.know.passThrough", { lines: c.pass_through_in_sales.join(", ") })}{" "}
-      <AppLink to="/account/chart-of-accounts">{navWord("Chart of accounts")}</AppLink>
+      {t("rpl.know.passThrough", {
+        lines: c.pass_through_in_sales.map((l) => lineName(l.key, l.name)).join(", "),
+      })}{" "}
+      <AppLink to="/account/chart-of-accounts" fallback="text">{navWord("Chart of accounts")}</AppLink>
     </>
   ));
   say("bank", c.bank_rows_without_category > 0, () => (
     <>
       {tn("rpl.know.bankRows", c.bank_rows_without_category, fmtNumber)}{" "}
-      <AppLink to="/bank-transactions">{navWord("Reconcile")}</AppLink>
+      <AppLink to="/bank-transactions" fallback="text">{navWord("Reconcile")}</AppLink>
     </>
   ));
   say("monthly", c.bank_on_monthly, () => (
     <>
       {t("rpl.know.bankOnMonthly")}{" "}
-      <AppLink to="/monthly">{navWord("Monthly P&L")}</AppLink>
+      <AppLink to="/monthly" fallback="text">{navWord("Monthly P&L")}</AppLink>
     </>
   ));
   if (notes.length === 0) return null;
@@ -527,6 +577,7 @@ const REASONS: Record<RetailPLLeftOut["reason"], MessageKey> = {
   fuel_invoices: "rpl.why.fuelInvoices", lottery_sheet: "rpl.why.lotterySheet",
   lottery_line: "rpl.why.lotteryLine", typed: "rpl.why.typed",
   choice: "rpl.why.choice", paid_from_register: "rpl.why.paidFromRegister",
+  changed: "rpl.why.changed",
 };
 
 function NotCounted({ rows, busy, onCount }: {
@@ -564,23 +615,26 @@ function NotCounted({ rows, busy, onCount }: {
   );
 }
 
-function Typed({ rows, onEdit, onDelete }: {
+function Typed({ rows, canEdit, onEdit, onDelete }: {
   rows: RetailPLEntry[];
+  canEdit: boolean;
   onEdit: (row: RetailPLEntry) => void;
   onDelete: (row: RetailPLEntry) => void;
 }) {
   return (
     <Section title={t("rpl.typedByHand")}>
       <Card>
-        {rows.length === 0 ? <Empty>{t("rpl.nothingTyped")}</Empty> : (
+        {rows.length === 0 ? (
+          <Empty>{t(canEdit ? "rpl.nothingTyped" : "rpl.nothingTypedYet")}</Empty>
+        ) : (
           <Table>
             <thead>
               <tr>
                 <th style={thStyle}>{t("rpl.entry.date")}</th>
-                <th style={thStyle}>{t("rpl.entry.what")}</th>
-                <th style={thStyle}>{t("rpl.entry.note")}</th>
+                <th style={thStyle}>{t("rpl.hand.colFor")}</th>
+                <th style={thStyle}>{t("rpl.hand.colNote")}</th>
                 <th style={thStyleRight}>{t("rpl.entry.amount")}</th>
-                <th style={thStyleRight} aria-label={t("common.actions")} />
+                {canEdit && <th style={thStyleRight} aria-label={t("common.actions")} />}
               </tr>
             </thead>
             <tbody>
@@ -590,15 +644,17 @@ function Typed({ rows, onEdit, onDelete }: {
                   <td style={tdStyle}>{entryKindName(row.slug, row.name)}</td>
                   <td style={tdStyle}>{row.note}</td>
                   <td style={tdStyleRight} className="ds-mono">{cents(row.amount_cents)}</td>
-                  <td style={tdStyleRight}>
-                    <RowActions actions={[
-                      { label: t("common.edit"), onClick: () => onEdit(row), perm: "monthly.update" },
-                      {
-                        label: t("common.delete"), onClick: () => onDelete(row),
-                        tone: "danger", perm: "monthly.update",
-                      },
-                    ]} />
-                  </td>
+                  {canEdit && (
+                    <td style={tdStyleRight}>
+                      <RowActions actions={[
+                        { label: t("common.edit"), onClick: () => onEdit(row) },
+                        {
+                          label: t("common.delete"), onClick: () => onDelete(row),
+                          tone: "danger",
+                        },
+                      ]} />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

@@ -102,9 +102,11 @@ def upgrade() -> None:
             ),
             sa.Column("month", sa.Date(), nullable=False),
             sa.Column("key", sa.String(60), nullable=False),
-            sa.Column("section", sa.String(20), nullable=False),
-            sa.Column("source", sa.String(20), nullable=False),
             sa.Column("amount_cents", sa.BigInteger(), nullable=False),
+            sa.Column(
+                "moved_cents", sa.BigInteger(), nullable=False,
+                server_default="0",
+            ),
             sa.Column("updated_at", sa.DateTime(), nullable=True),
             sa.Column(
                 "updated_by", sa.Integer(), sa.ForeignKey("tenancy_user.id"),

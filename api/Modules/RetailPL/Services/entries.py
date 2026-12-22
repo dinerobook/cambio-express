@@ -3,22 +3,32 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
 
 from sqlalchemy.orm import Session
 
-from api.Modules.RetailPL.Models import RetailPLBankLine, RetailPLEntry
+from api.Modules.RetailPL.Models import (
+    RetailPLBankLine, RetailPLEntry, RetailPLFigure,
+)
+from api.Modules.RetailPL.Services.figures import FUEL_COST, own_row
 from api.Modules.RetailPL.Services.money import (
-    BANK_CHARGES, FUEL, GOODS, LOTTERY, Held, categories, held_elsewhere,
-    meaning,
+    BANK_CHARGES, FUEL, GOODS, LOTTERY, MEANS, Held, categories,
+    held_elsewhere, meaning, whole_months,
 )
 from api.Modules.RetailPL.Services.shapes import RetailPLError
 
+# A name the store does not have yet ("Rent"), and its half.
+NEW = {"new_expense": "expense", "new_income": "income"}
+FUEL_CHANGED = (
+    "You already changed this month's fuel cost. To use another figure, "
+    "press “Change the fuel cost”."
+)
 # A slip of the finger, not a bill.
 MAX_CENTS = 100_000_000_00
 REFUSED = {
     "fuel_invoices": (
         "This month's fuel cost fills itself from Fuel → Invoices. "
-        "To use your own figure, press Change on that line."
+        "To use your own figure, press “Change the fuel cost”."
     ),
     "lottery_sheet": (
         "This month's lottery commission fills itself from the Lottery "
@@ -74,28 +84,74 @@ def entries_between(
     )
 
 
-def _held(db: Session, store_id: int) -> Held:
-    from api.Modules.RetailPL.Services.book import book_plan
+def _held(db: Session, store_id: int, day: date) -> Held:
+    from api.Modules.RetailPL.Services.book import (
+        book_plan, commission_line_months,
+    )
     from api.Modules.StoreBook.Services.formulas import (
         build_chart, store_accounts,
     )
     chart = build_chart(store_accounts(db, store_id), strict=False)
-    return held_elsewhere(
-        db, store_id, lottery_line=bool(book_plan(chart).commission),
-    )
+    return held_elsewhere(db, store_id, line_months=commission_line_months(
+        db, store_id, chart, book_plan(chart), *whole_months(day, day),
+    ))
 
 
 def _check(db: Session, store_id: int, slug: str, day: date, cents: int) -> str:
     """The category's name (or the kind), or why it is refused."""
-    if not 0 < cents <= MAX_CENTS:
+    if cents <= 0:
         raise RetailPLError("Amount must be greater than zero.")
+    if cents > MAX_CENTS:
+        raise RetailPLError("That amount is too large.")
     cats = categories(db, store_id)
     if slug not in (GOODS, FUEL, LOTTERY) and slug not in cats:
         raise RetailPLError("Pick what the money was for.")
-    reason = _held(db, store_id).reason(meaning(cats.get(slug), slug), day)
-    if reason is not None:
-        raise RetailPLError(REFUSED[reason])
+    kind = meaning(cats.get(slug), slug)
+    if kind in (FUEL, LOTTERY):
+        reason = _held(db, store_id, day).reason(kind, day)
+        if reason is not None:
+            raise RetailPLError(REFUSED[reason])
+    if kind == FUEL and _fuel_changed(db, store_id, day):
+        raise RetailPLError(FUEL_CHANGED)
     return cats[slug].name if slug in cats else slug
+
+
+def _fuel_changed(db: Session, store_id: int, day: date) -> bool:
+    """The person's own fuel cost counts that month; a bill typed beside
+    it would change nothing, so it is not taken in silence."""
+    return db.query(RetailPLFigure.id).filter_by(
+        store_id=store_id, month=day.replace(day=1), key=FUEL_COST,
+    ).first() is not None
+
+
+def named_category(
+    db: Session, store_id: int, slug: str, name: str,
+) -> tuple[str, Any]:
+    """The category a person means, and its row when it was made now:
+    for "new_expense" / "new_income" the store's own of that name, made
+    when it has none. A store starts with no Rent and no Payroll, and
+    typing one must not send a person to another page."""
+    if slug not in NEW:
+        return slug, None
+    section = NEW[slug]
+    from api.Modules.Monthly.Services.custom_categories import (
+        CategoryError, create_category,
+    )
+    wanted = " ".join(name.split()).casefold()
+    if wanted in MEANS:
+        return MEANS[wanted], None
+    for option in entry_options(db, store_id):
+        # The page's own kinds have no name: an empty one is none of them.
+        if (
+            wanted and option.name.casefold() == wanted
+            and option.section == section
+        ):
+            return option.slug, None
+    try:
+        made = create_category(db, store_id, name, section)
+    except CategoryError as exc:
+        raise RetailPLError(str(exc)) from exc
+    return str(made.slug), made
 
 
 def save_entry(
@@ -142,12 +198,10 @@ def set_bank_line(
     # A bank category that means the lottery's commission shows as that.
     if cat is None and slug != LOTTERY:
         raise LookupError("That bank category was not found.")
-    row = db.query(RetailPLBankLine).filter_by(
-        store_id=store_id, slug=slug,
-    ).first()
-    if row is None:
-        row = RetailPLBankLine(store_id=store_id, slug=slug)
-        db.add(row)
+    row = own_row(
+        db, RetailPLBankLine, dict(store_id=store_id, slug=slug),
+        counted=counted,
+    )
     row.counted, row.updated_by = counted, user_id
     db.flush()
     return cat.name if cat is not None else slug
@@ -155,5 +209,5 @@ def set_bank_line(
 
 __all__ = [
     "Option", "delete_entry", "entries_between", "entry_options",
-    "save_entry", "set_bank_line",
+    "named_category", "save_entry", "set_bank_line",
 ]

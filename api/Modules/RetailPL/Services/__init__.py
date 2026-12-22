@@ -29,15 +29,16 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
+from api.Modules.Fuel.Services.cost import FuelCosts, fuel_costs
 from api.Modules.RetailPL.Services.book import (
-    add_book, book_plan, days_with_sales, modules_on, pass_through_in_sales,
-    register_days,
+    add_book, book_plan, commission_line_months, days_with_sales,
+    modules_on, pass_through_in_sales, register_days,
 )
 from api.Modules.RetailPL.Services.figures import apply_figures
 from api.Modules.RetailPL.Services.fuel import add_card_fees, add_fuel
 from api.Modules.RetailPL.Services.money import (
-    add_invoices, add_money, held_elsewhere, read_money,
-    rows_without_category,
+    LOTTERY, add_invoices, add_money, held_elsewhere, read_money,
+    rows_without_category, whole_months,
 )
 from api.Modules.RetailPL.Services.shapes import RetailPL, RetailPLError
 
@@ -47,35 +48,60 @@ MAX_DAYS = 366
 def retail_pl(db: Session, store_id: int, start: date, end: date) -> RetailPL:
     """The store's retail profit and loss: what the books say, with the
     figures a person changed over them. A pure read."""
-    out = automatic_pl(db, store_id, start, end)
+    # The tanks are rolled from the store's first day: once a read.
+    costs = _fuel_costs(db, store_id, *whole_months(start, end))
+    out = automatic_pl(db, store_id, start, end, costs=costs)
     apply_figures(
-        db, store_id, out, lambda a, b: automatic_pl(db, store_id, a, b),
+        db, store_id, out, lambda a, b: automatic_pl(
+            db, store_id, a, b, costs=costs, lines_only=True,
+        ),
     )
     out.checks.no_goods_cost = out.sales_cents > 0 and not out.cost
     return out
 
 
-def automatic_pl(
+def _fuel_costs(
     db: Session, store_id: int, start: date, end: date,
+) -> FuelCosts:
+    from api.Modules.Fuel.Services import fuel_enabled
+    if not fuel_enabled(db, store_id):
+        return FuelCosts()
+    return fuel_costs(db, store_id, start, end)
+
+
+def automatic_pl(
+    db: Session, store_id: int, start: date, end: date, *,
+    costs: FuelCosts | None = None, lines_only: bool = False,
 ) -> RetailPL:
-    """The statement before anybody changed a figure on it."""
+    """The statement before anybody changed a figure on it. ``costs``
+    saves working out the fuel's again; ``lines_only`` leaves out the
+    over / short and the checks."""
     from api.Modules.StoreBook.Services.formulas import (
         build_chart, store_accounts,
     )
     out = RetailPL(d_from=start, d_to=end, days=(end - start).days + 1)
     chart = build_chart(store_accounts(db, store_id), strict=False)
     plan = book_plan(chart)
-    fuel_sales = add_book(db, store_id, out, plan, chart)
+    fuel_sales = add_book(
+        db, store_id, out, plan, chart, counting=not lines_only,
+    )
     add_invoices(db, store_id, out)
     # A store that also runs money services keeps its bank expenses on
     # the Monthly P&L, so one rent is never on two statements (owner).
     with_bank = "module_money_services" not in modules_on(db, store_id)
     money = read_money(db, store_id, start, end, with_bank=with_bank)
-    bought = add_money(out, money, held_elsewhere(
-        db, store_id, lottery_line=bool(plan.commission),
+    held = held_elsewhere(db, store_id, line_months=(
+        commission_line_months(
+            db, store_id, chart, plan, *whole_months(start, end),
+        ) if LOTTERY in money.typed or LOTTERY in money.bank else set()
     ))
-    add_fuel(db, store_id, out, fuel_sales, bought)
+    bought = add_money(out, money, held)
+    if costs is None:
+        costs = _fuel_costs(db, store_id, start, end)
+    add_fuel(out, fuel_sales, bought, held.fuel_months, costs)
     add_card_fees(db, store_id, out)
+    if lines_only:
+        return out
     c = out.checks
     c.bank_on_monthly = not with_bank
     if with_bank:
@@ -87,6 +113,11 @@ def automatic_pl(
         register_days(db, store_id, start, end)
         - days_with_sales(db, store_id, start, end),
     )
+    # A day that is not on the Daily book yet is named once, above.
+    c.fuel_days_differ = [
+        d for d in c.fuel_days_differ
+        if d.day not in c.register_days_not_in_book
+    ]
     return out
 
 

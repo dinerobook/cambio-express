@@ -66,6 +66,36 @@ def test_a_typed_amount_from_adding_to_deleting(client, admin, test_store_id):
     assert _audited("retail_pl_figure") == 2
 
 
+def test_a_name_the_store_does_not_have_is_made_once(client, admin):
+    """A new store has no Rent and no Payroll: typing one makes it."""
+    from api.Modules.Monthly.Models import MonthlyPLCategory
+    for name in ("Payroll", " payroll "):
+        assert client.post(f"{URL}/entries", headers=admin, json={
+            **BODY, "slug": "new_expense", "new_name": name,
+        }).status_code == 201
+    with db_session():
+        made = db.session.query(MonthlyPLCategory).filter_by(name="Payroll").all()
+        assert [c.section for c in made] == ["expense"]
+    pl = client.get(f"{URL}?{NOV}", headers=admin).json()
+    assert [(x["name"], x["amount_cents"]) for x in pl["expenses"]] == [
+        ("Payroll", 40_000),
+    ]
+    assert _audited("monthly_category_create") == 1
+
+
+@pytest.mark.parametrize("change", [
+    {"new_name": "  "}, {"new_name": "Payroll", "amount_cents": 0},
+    {"new_name": "x" * 61},
+])
+def test_a_refused_amount_makes_no_new_name(client, admin, change):
+    from api.Modules.Monthly.Models import MonthlyPLCategory
+    assert client.post(f"{URL}/entries", headers=admin, json={
+        **BODY, "slug": "new_income", **change,
+    }).status_code == 422
+    with db_session():
+        assert db.session.query(MonthlyPLCategory).count() == 0
+
+
 def test_a_bank_category_is_left_out_and_counted_again(client, admin):
     for slug in (RENT, "lottery"):
         for counted in (False, True):
@@ -79,7 +109,7 @@ def test_a_bank_category_is_left_out_and_counted_again(client, admin):
 
 
 @pytest.mark.parametrize("change", [
-    {"amount_cents": 0}, {"amount_cents": -5}, {"slug": "nope"},
+    {"amount_cents": 0}, {"amount_cents": -5}, {"amount_cents": 10**13}, {"slug": "nope"},
     {"day": "2026-13-01"}, {"note": "x" * 201}, {"amount_cents": "NaN"},
 ])
 def test_a_bad_amount_is_refused(client, admin, change):
