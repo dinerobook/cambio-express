@@ -14,9 +14,13 @@ The rules under test:
   * owner-umbrella sharing, and isolation from unrelated stores;
   * every change writes an operator-audit row.
 """
-import pytest
-
+import base64
 from urllib.parse import urlencode
+
+import pytest
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from tests._app import db, db_session
 from tests.conftest import login_admin, login_employee, make_employee_client
@@ -100,10 +104,39 @@ def on(test_store_id):
     return test_store_id
 
 
-def _activate(client, h, name="Front counter"):
-    """Make the test client the store's check cashing computer (the
-    key rides in the client's cookie jar from then on)."""
-    resp = client.post(f"{BASE}/device/activate", headers=h, json={"name": name})
+class Computer:
+    """A store PC as the Check Desk Windows app shows it to the server:
+    a key of its own that signs what the server asks."""
+
+    def __init__(self):
+        self.key = ec.generate_private_key(ec.SECP256R1())
+
+    @property
+    def public_key(self):
+        return base64.b64encode(self.key.public_key().public_bytes(
+            Encoding.DER, PublicFormat.SubjectPublicKeyInfo)).decode()
+
+    def sign(self, challenge, purpose="dinerobook-check-desk:v1:"):
+        return {
+            "public_key": self.public_key, "challenge": challenge,
+            "signature": base64.b64encode(self.key.sign(
+                (purpose + challenge).encode(), ec.ECDSA(hashes.SHA256()))).decode(),
+        }
+
+    def proof(self, client, h):
+        resp = client.get(f"{BASE}/device/challenge", headers=h)
+        assert resp.status_code == 200, resp.text
+        return self.sign(resp.json()["challenge"])
+
+
+THIS_PC = Computer()
+
+
+def _activate(client, h, name="Front counter", pc=THIS_PC):
+    """Make ``pc`` the store's check cashing computer (its proof rides
+    in the client's cookie jar from then on)."""
+    resp = client.post(f"{BASE}/device/activate", headers=h,
+                       json={"name": name, "proof": pc.proof(client, h)})
     assert resp.status_code == 200, resp.text
     return resp.json()
 

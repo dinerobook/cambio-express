@@ -1334,9 +1334,12 @@ This is enforced by the kit, not by per-page checks:
   (`useDeskScreen`) the frame shows "works on a desktop computer"
   instead of the page. It also works only on the store's one
   activated computer (CheckCashing INVARIANTS "One computer"); on any
-  other browser the frame shows a lock screen where an Admin can
-  activate this computer or move check cashing here (confirm popup),
-  and a cashier is told to ask an Admin. `DeskPage.test.tsx` fails
+  other browser the frame shows a lock screen: in the Check Desk
+  Windows app an Admin can activate this computer or move check
+  cashing here (confirm popup; once in 30 days) and a cashier is told
+  to ask an Admin, and a plain browser gets the app to download. The
+  Windows app itself is check cashing only: no app switch, no back
+  office page, search or bell item. `DeskPage.test.tsx` fails
   when a check cashing route skips the frame or the CSS loses the
   no-scroll rules.
 - **Check cashing pictures** (check front/back, ID front/back, the

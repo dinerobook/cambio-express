@@ -7,7 +7,8 @@ and indexes, import no application code, and run up and down twice
     the settings' daily limit;
   * a3d9f2c6e8b1 (PR 3): pictures;
   * b7e4d2a9c3f1 (PR 5): bad checks and their paybacks;
-  * d4f8b2c6e1a3 (PR 6a): CTR fields on customers and settings, CTRs.
+  * d4f8b2c6e1a3 (PR 6a): CTR fields on customers and settings, CTRs;
+  * f1b7c5d2a9e4: the activated computer's own key.
 """
 import importlib.util
 from pathlib import Path
@@ -27,6 +28,7 @@ PR2 = VERSIONS / "e2a7c4f9b1d3_add_cashed_checks.py"
 PR3 = VERSIONS / "a3d9f2c6e8b1_add_check_pictures.py"
 PR5 = VERSIONS / "b7e4d2a9c3f1_add_bad_checks.py"
 PR6 = VERSIONS / "d4f8b2c6e1a3_add_check_ctr.py"
+DEVICE_KEY = VERSIONS / "f1b7c5d2a9e4_check_device_key.py"
 MIGRATIONS = (PR1, PR2, PR3, PR5, PR6)
 MODELS = (
     CheckCashingSettings, CheckCustomer, CheckCustomerId, CheckCompany,
@@ -54,7 +56,7 @@ def test_migrations_match_the_models():
         for table, cols in m.TABLES.items():
             assert table not in columns, table
             columns[table] = list(cols)
-    for m in (pr2, pr6):
+    for m in (pr2, pr6, _load(DEVICE_KEY)):
         for table, cols in m.ADDED_COLUMNS.items():
             columns[table] += list(cols)
     assert set(columns) == {model.__tablename__ for model in MODELS}
@@ -73,7 +75,7 @@ def test_migrations_match_the_models():
     assert migration_indexes == model_indexes
 
 
-@pytest.mark.parametrize("path", MIGRATIONS, ids=lambda p: p.stem)
+@pytest.mark.parametrize("path", (*MIGRATIONS, DEVICE_KEY), ids=lambda p: p.stem)
 def test_migration_does_not_import_application_code(path):
     for line in path.read_text().splitlines():
         stripped = line.strip()
@@ -148,3 +150,26 @@ def test_migrations_run_up_and_down_twice(tmp_path, monkeypatch):
         set(pr1.TABLES) | set(pr2.TABLES) | set(pr3.TABLES) | set(pr5.TABLES)
         | set(pr6.TABLES)
     ) <= tables()
+
+
+def test_the_device_key_columns_go_up_and_down_twice(tmp_path, monkeypatch):
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import create_engine, inspect, text
+
+    migration = _load(DEVICE_KEY)
+    engine = create_engine(f"sqlite:///{tmp_path / 'device.db'}")
+    added = set(migration.ADDED_COLUMNS["msb_check_device"])
+
+    def columns():
+        return {c["name"] for c in inspect(engine).get_columns("msb_check_device")}
+
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE msb_check_device (id INTEGER PRIMARY KEY, name TEXT)"))
+        conn.execute(text("INSERT INTO msb_check_device (name) VALUES ('Front')"))
+    for step in (migration.upgrade, migration.upgrade, migration.downgrade, migration.downgrade):
+        with engine.begin() as conn, Operations.context(MigrationContext.configure(conn)):
+            step()
+        assert (added <= columns()) == (step == migration.upgrade)
+    with engine.begin() as conn:
+        assert conn.execute(text("SELECT name FROM msb_check_device")).scalar() == "Front"

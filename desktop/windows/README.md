@@ -21,7 +21,7 @@ the computer's check cashing activation (its browser data).
 | Folder | What |
 |---|---|
 | `CheckDesk/` | The window (WinForms + Microsoft Edge WebView2) and the Excella through MagTek's `MTXMLMCR.dll`. 32-bit, because that library is. |
-| `CheckDesk.Core/` | What the window does, without the window: the page's scanner messages (`ScannerBridge`), which addresses the window may open (`NavigationPolicy`), `settings.json`, where MagTek's library is (`ScannerLibrary`), what the scanner's codes mean (`ExcellaCodes`), the log, a demo scanner. |
+| `CheckDesk.Core/` | What the window does, without the window: the page's scanner messages (`ScannerBridge`), the computer's signature (`DeviceBridge`), which addresses the window may open (`NavigationPolicy`), `settings.json`, where MagTek's library is (`ScannerLibrary`), what the scanner's codes mean (`ExcellaCodes`), the log, a demo scanner. |
 | `CheckDesk.Tests/` | xUnit tests for `CheckDesk.Core`. |
 
 The page side is `frontend/src/lib/scanner.ts` and
@@ -50,7 +50,12 @@ Download and run
 
 The program opens nothing by itself: the server answers only a store
 with check cashing on, a signed-in user and that store's one activated
-computer (`api/Modules/CheckCashing/INVARIANTS.md` "One computer").
+computer. The window holds that computer's key in its security chip
+(`MachineKey`), where it cannot be copied, and signs what the server
+asks (`DeviceBridge`). A store moves to another computer once in 30
+days (`api/Modules/CheckCashing/INVARIANTS.md` "One computer"). The key
+belongs to the Windows account and survives an update or a reinstall;
+resetting Windows or clearing the TPM makes it a new computer.
 
 ### The scanner
 

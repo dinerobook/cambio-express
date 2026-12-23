@@ -463,6 +463,51 @@ describe("<SuperadminStoreDrill> Modules tab", () => {
     expect(screen.queryByText("Maria Lopez")).toBeNull();
   });
 
+  describe("the check cashing computer", () => {
+    const computer = { name: "Front counter", last_seen_at: "", next_move_at: "2027-01-10T12:00:00Z" };
+    let answer: Record<string, unknown>;
+    let refuse: boolean;
+
+    beforeEach(() => {
+      featureRows = [feature("check_desk", "Check cashing desk app")];
+      answer = computer;
+      refuse = false;
+      const real = api.getMockImplementation()!;
+      api.mockImplementation((path: unknown, ...rest: unknown[]) => {
+        if (path === "/api/v2/superadmin/stores/7/check-computer") return Promise.resolve(answer);
+        if (path === "/api/v2/superadmin/stores/7/check-computer/allow-move") {
+          if (refuse) return Promise.reject(new Error("no"));
+          answer = { ...computer, next_move_at: "" };
+          return Promise.resolve(answer);
+        }
+        return real(path, ...rest);
+      });
+    });
+
+    it("shows where it is and allows one more move", async () => {
+      renderPage("/superadmin/stores/7?tab=modules");
+      expect(await screen.findByText(/Computer: Front counter/)).toBeInTheDocument();
+      expect(screen.getByText(/can move again after/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Allow a move now" }));
+      expect(await screen.findByText(/can move check cashing to another computer once/)).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Allow a move now" })).toBeNull());
+    });
+
+    it("says so when it could not be allowed", async () => {
+      refuse = true;
+      renderPage("/superadmin/stores/7?tab=modules");
+      await userEvent.click(await screen.findByRole("button", { name: "Allow a move now" }));
+      expect(await screen.findByText("Could not allow the move.")).toBeInTheDocument();
+    });
+
+    it("has nothing to allow while the store can move by itself", async () => {
+      answer = { name: "", last_seen_at: "", next_move_at: "" };
+      renderPage("/superadmin/stores/7?tab=modules");
+      expect(await screen.findByText("No computer activated yet")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Allow a move now" })).toBeNull();
+    });
+  });
+
   it("has no permission grid and never asks for the store's permissions", async () => {
     renderPage("/superadmin/stores/7?tab=modules");
     await loaded();

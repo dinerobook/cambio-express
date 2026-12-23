@@ -6744,12 +6744,67 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "proof": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckDeviceProofBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "name"
         ],
         "title": "CheckDeviceBody",
+        "type": "object"
+      },
+      "CheckDeviceChallengeResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "challenge": {
+            "title": "Challenge",
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge"
+        ],
+        "title": "CheckDeviceChallengeResponse",
+        "type": "object"
+      },
+      "CheckDeviceProofBody": {
+        "additionalProperties": false,
+        "description": "The computer's key signing a challenge from GET /device/challenge.",
+        "properties": {
+          "challenge": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Challenge",
+            "type": "string"
+          },
+          "public_key": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Public Key",
+            "type": "string"
+          },
+          "signature": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Signature",
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_key",
+          "challenge",
+          "signature"
+        ],
+        "title": "CheckDeviceProofBody",
         "type": "object"
       },
       "CheckDeviceResponse": {
@@ -6771,6 +6826,10 @@
             "title": "Name",
             "type": "string"
           },
+          "next_move_at": {
+            "title": "Next Move At",
+            "type": "string"
+          },
           "state": {
             "enum": [
               "this",
@@ -6786,7 +6845,8 @@
           "name",
           "activated_at",
           "activated_by",
-          "last_seen_at"
+          "last_seen_at",
+          "next_move_at"
         ],
         "title": "CheckDeviceResponse",
         "type": "object"
@@ -7673,6 +7733,31 @@
           "voided"
         ],
         "title": "CheckStatsOut",
+        "type": "object"
+      },
+      "CheckStoreDeviceResponse": {
+        "additionalProperties": false,
+        "description": "A store's check cashing computer as the platform sees it.",
+        "properties": {
+          "last_seen_at": {
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_move_at": {
+            "title": "Next Move At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "last_seen_at",
+          "next_move_at"
+        ],
+        "title": "CheckStoreDeviceResponse",
         "type": "object"
       },
       "CheckTinResponse": {
@@ -48234,6 +48319,147 @@
         ]
       }
     },
+    "/check-cashing/device/challenge": {
+      "get": {
+        "operationId": "challenge_route_check_cashing_device_challenge_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckDeviceChallengeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Challenge Route",
+        "tags": [
+          "check-cashing"
+        ]
+      }
+    },
+    "/check-cashing/device/prove": {
+      "post": {
+        "description": "The Windows app says which computer this is. The store's own\ngets a proof for the next few minutes; any other hears where check\ncashing is, and when it could move here.",
+        "operationId": "prove_route_check_cashing_device_prove_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckDeviceProofBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckDeviceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Prove Route",
+        "tags": [
+          "check-cashing"
+        ]
+      }
+    },
     "/check-cashing/device/switch-off": {
       "post": {
         "operationId": "switch_off_route_check_cashing_device_switch_off_post",
@@ -66776,6 +67002,156 @@
           }
         },
         "summary": "Superadmin Store Admin Role Update Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/stores/{store_id}/check-computer": {
+      "get": {
+        "operationId": "store_device_route_superadmin_stores__store_id__check_computer_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Store Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckStoreDeviceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Store Device Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/stores/{store_id}/check-computer/allow-move": {
+      "post": {
+        "operationId": "allow_move_route_superadmin_stores__store_id__check_computer_allow_move_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Store Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckStoreDeviceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Allow Move Route",
         "tags": [
           "superadmin"
         ]

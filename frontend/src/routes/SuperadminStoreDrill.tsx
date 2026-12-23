@@ -18,6 +18,7 @@ import { roleLabel } from "../api/roles";
 import { billingCycleLabel, planLabel, planTone } from "../api/billing";
 import { RolePill } from "../components/RolePill";
 import { clearStoreOverride, setStoreOverride } from "../api/featureFlags";
+import { allowCheckComputerMove, useStoreCheckComputer } from "../api/checkCashing";
 import { canDo } from "../lib/access";
 import { startImpersonation } from "../lib/impersonation";
 import { againBody, type StoreInviteRow } from "../api/invites";
@@ -34,6 +35,7 @@ import { t as translate, tn, tNodes, useT, type MessageKey } from "../i18n";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { formatDate } from "../lib/datetime";
 import styles from "./SuperadminStoreDrill.module.css";
+import { CHECK_DESK_FLAG } from "../components/navConfig";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { StoreFormModal } from "../components/StoreFormModal";
 import {
@@ -777,6 +779,56 @@ const FEATURE_KIND_LABEL: Record<StoreFeatureRow["kind"], MessageKey> = {
   email: "saDrill.kindEmail",
 };
 
+/** Which computer the store cashes checks on. A store moves it by
+ *  itself once in 30 days; sooner is the platform's to allow. */
+function CheckComputer({ storeId }: { storeId: number }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const toastApiError = useApiErrorToast();
+  const computer = useStoreCheckComputer(storeId).data;
+  const [busy, setBusy] = useState(false);
+  if (!computer) return null;
+
+  async function allow() {
+    setBusy(true);
+    try {
+      await allowCheckComputerMove(storeId);
+      toast({ message: t("saDrill.moveAllowed"), tone: "success" });
+      await qc.invalidateQueries({ queryKey: ["superadmin", "store-check-computer", storeId] });
+    } catch (e) {
+      toastApiError(e, t("saDrill.moveAllowFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={styles.teamMeta}>
+      {computer.name
+        ? t("saDrill.checkComputer", { name: computer.name })
+        : t("saDrill.noCheckComputer")}
+      {computer.next_move_at && (
+        <>
+          {" · "}
+          {t("saDrill.nextMove", { when: formatDate(computer.next_move_at) })}
+          {canDo("sa_stores.update") && (
+            <>
+              {" · "}
+              <button
+                type="button" className={styles.linkButton} disabled={busy}
+                onClick={() => { void allow(); }}
+              >
+                {t("saDrill.allowMove")}
+              </button>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 function StoreModulesSection({ storeId }: { storeId: number }) {
   const features = useStoreFeatures(storeId);
   const t = useT();
@@ -894,6 +946,9 @@ function StoreModulesSection({ storeId }: { storeId: number }) {
                       </>
                     )}
                   </div>
+                  {row.key === CHECK_DESK_FLAG && row.effective && (
+                    <CheckComputer storeId={storeId} />
+                  )}
                 </div>
               ))}
             </div>

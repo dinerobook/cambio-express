@@ -5,6 +5,7 @@ import { Command } from "cmdk";
 import { useSessionStatus } from "../api/account";
 import { getCurrentIdentity } from "../lib/auth";
 import { CHECK_HOME, filterNavForRole, workspaceForPath } from "./navConfig";
+import { inDesktopApp } from "../lib/scanner";
 import { checksAvailable } from "../lib/workspace";
 import styles from "./CommandPalette.module.css";
 import { useT } from "../i18n";
@@ -27,7 +28,8 @@ interface CommandItem {
 function buildItems(
   role: string, permissions: string[] = [], features?: string[],
 ): CommandItem[] {
-  const groups = filterNavForRole(role, permissions, features);
+  // The Check Desk Windows app is check cashing only.
+  const groups = inDesktopApp() ? [] : filterNavForRole(role, permissions, features);
   const items: CommandItem[] = [];
   // Check cashing is its own app (navConfig "Workspaces"); its pages
   // are searchable from either view, grouped under the app's name.
