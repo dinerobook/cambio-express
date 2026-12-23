@@ -24,6 +24,22 @@ class MonthlyCustomLine(BaseModel):
     parent_name: str = ""
 
 
+class MonthlyReturnedChecks(BaseModel):
+    """What the Returned checks line is made of. The line is
+    ``written_off - fees``; the rest is shown so a change on Returned
+    checks is visible even when it is not profit or loss."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    returned: float
+    returned_count: int
+    paid_back: float
+    fees: float
+    written_off: float
+    owed: float
+    owed_count: int
+
+
 class MonthlyAutoFigure(BaseModel):
     """What a line fills itself with this month. It is the line's
     figure too, unless the line is in ``own_lines``: then a person's
@@ -109,6 +125,8 @@ class MonthlyRow(BaseModel):
     # Every line whose figure comes from the daily books this month
     # (and not the bank), treated like `bank_locked`.
     daily_fed:              list[str] = []
+    # The Returned checks line, opened. None = nothing happened.
+    returned_checks:        MonthlyReturnedChecks | None = None
     # Every line that fills itself this month, with that figure, and
     # the lines where a person's own figure counts instead (Monthly
     # INVARIANTS "The person's own figure"). Both name a store category

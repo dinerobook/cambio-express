@@ -1,8 +1,8 @@
-"""What a bank row to review probably is — the Transactions tab's
-suggestions (Monthly INVARIANTS "Suggestions").
+"""What a bank row to review probably is: Reconcile's "Last time"
+(BankSync `engine.answers`; Monthly INVARIANTS "Suggestions").
 
-Read-only: nothing is tagged until a person accepts (one row, or
-"Accept all"). One source, **history**: the store tagged a row with
+Read-only: nothing is tagged until a person accepts (one row, or the
+ones shown). One source, **history**: the store tagged a row with
 the same words before (the description without its numbers, the way
 "Make a rule" reads it: "SQUARE INC 8834412" and "SQUARE INC 9921"
 are the same payee) and money going the same way: the newest such

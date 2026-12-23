@@ -24,7 +24,7 @@ from api.Core.Database import get_db
 from api.Core.Pagination import PaginationParams, pagination_dep, paginate_list
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services import resolve_store_scope
-from api.Modules.Auth.Services.principal import has_permission, require_permission
+from api.Modules.Auth.Services.principal import require_permission
 from api.Modules.Monthly.Repositories import list_logged_months
 from api.Modules.Monthly.Requests.transactions import (
     StarterApplyRequest, StarterApplyResponse, StarterType, StarterTypesResponse,
@@ -39,6 +39,7 @@ from api.Modules.Monthly.Requests import (
     MonthlyLineLabelRow,
     MonthlyRangeResponse,
     MonthlyResponse,
+    MonthlyReturnedChecks,
     MonthlyRow,
     MonthlyUpdateRequest,
     MonthsLoggedResponse,
@@ -70,13 +71,33 @@ from api.Modules.Monthly.Services import (
     update_monthly,
 )
 from api.Modules.Monthly.Services.own_figures import FigureTooLarge
+from datetime import date
 from typing import Any
 
 
 router = APIRouter()
 
 
-def _to_row(s: MonthlySummary) -> MonthlyRow:
+def _returned_checks(
+    db: Session, store_id: int, start: date, end: date,
+) -> MonthlyReturnedChecks | None:
+    """The Returned checks line, opened (Monthly INVARIANTS "Returned
+    check gain/loss")."""
+    from api.Modules.ReturnChecks.Services.rollups import story
+
+    s = story(db, store_id, start, end)
+    if not s.any:
+        return None
+    return MonthlyReturnedChecks(
+        returned=s.returned, returned_count=s.returned_count,
+        paid_back=s.paid_back, fees=s.fees, written_off=s.written_off,
+        owed=s.owed, owed_count=s.owed_count,
+    )
+
+
+def _to_row(db: Session, s: MonthlySummary) -> MonthlyRow:
+    from api.Modules.Monthly.Services.daily_feed import month_bounds
+
     r = s.row
     # Build a kwarg dict for every Pydantic field by introspecting
     # MonthlyRow's annotations — keeps the adapter from drifting
@@ -100,6 +121,8 @@ def _to_row(s: MonthlySummary) -> MonthlyRow:
         "money_order_count":   mo_count,
         "money_order_charges": mo_charges,
         "saved":          s.saved,
+        "returned_checks": _returned_checks(
+            db, int(r.store_id), *month_bounds(int(r.year), int(r.month))),
         "custom_lines":   [
             MonthlyCustomLine(
                 id=c.id, slug=c.slug, name=c.name, section=c.section,
@@ -167,6 +190,7 @@ def range_route(
         "money_order_count": s.money_order_count,
         "money_order_charges": s.money_order_charges,
         "cash_carry_forward": 0.0,
+        "returned_checks": _returned_checks(db, sid, d_from, d_to),
         "custom_lines": [MonthlyCustomLine(**c) for c in s.custom.values()],
     }
     for f in MonthlyRow.model_fields:
@@ -439,7 +463,7 @@ def monthly_route(
         )
     from api.Modules.Monthly.Services.ledger import pl_transactions_enabled
     return MonthlyResponse(
-        report=_to_row(summary),
+        report=_to_row(db, summary),
         labels=_month_labels(db, store_id),
         transactions_enabled=pl_transactions_enabled(db, store_id),
     )
@@ -532,13 +556,12 @@ def monthly_transactions_route(
 
 
 def _acceptable(r: Any) -> bool:
-    """A ledger row "Accept" acts on: a bank row to review with a
-    suggestion, or a daily entry still on its own line with one."""
-    if not r.suggested_slug:
-        return False
-    if r.txn_id is not None:
-        return bool(r.status == "to_review")
-    return r.entry_id is not None and not r.entry_category
+    """A daily entry still on its own line, with a suggestion. A bank
+    row's suggestion is answered in Reconcile, never here (owner,
+    2026-12-23)."""
+    return bool(
+        r.suggested_slug and r.txn_id is None
+        and r.entry_id is not None and not r.entry_category)
 
 
 @router.post(
@@ -552,29 +575,15 @@ def accept_suggestions_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> PLAcceptResponse:
-    """Tag the month's rows to review with their suggestion — one row
-    (`txn_ids`) or all of them ("Accept all", owner 2026-11-27: one
-    click). The same write path as picking the category by hand
-    (`categorize_transaction`), so a daily book category books its
-    line and matching links what is already there. A row whose day is
-    locked, or that the double-count guard stops, is left to review
-    and counted in the answer. One audit row for the batch."""
-    from api.Modules.BankSync.Models import BankTransaction
-    from api.Modules.BankSync.Services.categorize import (
-        DailyBookLockedError, categorize_transaction,
-    )
+    """Put daily book entries on their suggested P&L line: the ones in
+    `entry_ids`, or every one of the month ("Accept all"). The daily
+    book's money is untouched. Bank rows are answered in Reconcile
+    (`POST /bank/suggestions/accept`). One audit row for the batch."""
     from api.Modules.Monthly.Services.ledger import (
-        build_ledger, daily_twins, pl_transactions_enabled,
+        build_ledger, pl_transactions_enabled,
     )
 
-    require_permission(claims, "monthly", "read")
-    everything = not body.txn_ids and not body.entry_ids
-    can_bank = has_permission(claims, "bank_sync", "update")
-    can_entries = has_permission(claims, "monthly", "update")
-    if body.txn_ids or (everything and not can_entries):
-        require_permission(claims, "bank_sync", "update")
-    if body.entry_ids:
-        require_permission(claims, "monthly", "update")
+    require_permission(claims, "monthly", "update")
     sid = resolve_store_scope(claims)
     if not pl_transactions_enabled(db, sid):
         raise HTTPException(
@@ -585,56 +594,27 @@ def accept_suggestions_route(
             },
         )
     y, m = int(year), int(month)
-    wanted, wanted_entries = set(body.txn_ids), set(body.entry_ids)
-    ledger = [
-        r for r in build_ledger(db, sid, y, m, summarize_monthly(db, sid, y, m))
-        if _acceptable(r)
-    ]
-    picks = [
-        (int(r.txn_id), r.suggested_slug) for r in ledger
-        if r.txn_id is not None and can_bank
-        and (everything or int(r.txn_id) in wanted)
-    ]
+    wanted = set(body.entry_ids)
     moved = _put_entries(db, sid, [
-        (int(r.entry_id), r.suggested_slug) for r in ledger
-        if r.txn_id is None and r.entry_id is not None and can_entries
-        and (everything or int(r.entry_id) in wanted_entries)
+        (int(r.entry_id), r.suggested_slug)
+        for r in build_ledger(db, sid, y, m, summarize_monthly(db, sid, y, m))
+        if _acceptable(r) and r.entry_id is not None
+        and (not wanted or int(r.entry_id) in wanted)
     ])
-    accepted: list[int] = []
-    locked = twins = 0
-    for txn_id, slug in picks:
-        txn = db.get(BankTransaction, txn_id)
-        if txn is None or int(txn.store_id) != sid:
-            continue
-        if daily_twins(db, txn, slug):
-            twins += 1
-            continue
-        nested = db.begin_nested()
-        try:
-            categorize_transaction(db, txn, slug)
-            nested.commit()
-            accepted.append(txn_id)
-        except DailyBookLockedError:
-            nested.rollback()
-            locked += 1
-    if accepted or moved:
+    if moved:
         audit_operator(
             db, claims,
-            action="accept_bank_suggestions",
-            target_type="bank_transaction",
+            action="accept_entry_suggestions",
+            target_type="daily_line_item",
             target_id=f"{y}-{m:02d}",
             target_label=f"{y}-{m:02d}",
             summary=(
-                f"accepted={len(accepted) + len(moved)} ids="
-                + ",".join(str(i) for i in accepted)
-                + (" entries=" + ",".join(str(i) for i in moved) if moved else "")
+                f"accepted={len(moved)} entries="
+                + ",".join(str(i) for i in moved)
             )[:500],
         )
     db.commit()
-    return PLAcceptResponse(
-        accepted=len(accepted) + len(moved), locked=locked,
-        maybe_in_daily_book=twins,
-    )
+    return PLAcceptResponse(accepted=len(moved))
 
 
 def _put_entries(db: Session, sid: int, picks: list[tuple[int, str]]) -> list[int]:
@@ -787,7 +767,7 @@ def update_monthly_route(
             status_code=500, detail="Monthly disappeared after save",
         )
     return MonthlyResponse(
-        report=_to_row(summary),
+        report=_to_row(db, summary),
         labels=_month_labels(db, sid),
     )
 

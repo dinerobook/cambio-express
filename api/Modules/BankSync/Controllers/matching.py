@@ -29,7 +29,7 @@ from api.Core.Clock import utc_now
 from api.Core.Database import get_db
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services import resolve_store_scope
-from api.Modules.Auth.Services.principal import require_permission
+from api.Modules.Auth.Services.principal import has_permission, require_permission
 from api.Modules.BankSync.Controllers import (
     _adapt_txn, _adapt_txns, _audit_bank_action, _entry, _find_owned_txn,
 )
@@ -43,6 +43,7 @@ from api.Modules.BankSync.Requests import (
     MatchLinesRequest,
     PossibleDoubleRow,
     PossibleDoublesResponse,
+    PossibleReturnedDoubleRow,
     RejectLinesRequest,
     ReconcileRunResponse,
     UseEntryRequest,
@@ -510,7 +511,25 @@ def doubles_route(
             typed_entry=_entry(d.typed_line),
         )
         for d, row in zip(found, rows)
-    ])
+    ], returned_checks=_returned_doubles(db, sid, claims))
+
+
+def _returned_doubles(
+    db: Session, sid: int, claims: dict[str, Any],
+) -> list[PossibleReturnedDoubleRow]:
+    """Bank rows on a P&L line that may be a returned check somebody
+    typed, for a person who may see Returned checks."""
+    from api.Modules.BankSync.Controllers.returned import candidate_row
+    from api.Modules.BankSync.Services import return_checks
+
+    if not has_permission(claims, "return_checks", "read"):
+        return []
+    found = return_checks.possible_doubles(db, sid)
+    rows = _adapt_txns(db, sid, [t for t, _ in found])
+    return [
+        PossibleReturnedDoubleRow(transaction=row, candidate=candidate_row(t, c))
+        for (t, c), row in zip(found, rows)
+    ]
 
 
 @router.post("/reconcile/run", response_model=ReconcileRunResponse)
@@ -524,7 +543,8 @@ def reconcile_run_route(
     if engine.enabled(db, sid):
         # One engine (INVARIANTS "One engine"): ACH pulls, rules and
         # the match in one order, whichever button starts it.
-        n = engine.run(db, sid).matched
+        done = engine.run(db, sid)
+        n = done.matched + done.returned
     else:
         n = reconcile.reconcile_store(db, sid)
     _audit_bank_action(

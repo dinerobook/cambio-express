@@ -164,6 +164,8 @@ export function useMonthly(year: number | undefined, month: number | undefined) 
   return useQuery<MonthlyDetail>({
     enabled,
     queryKey: ["monthly", "report", identity?.store_id, year, month],
+    // Money changed on any other page shows as soon as this one opens.
+    refetchOnMount: "always",
     queryFn: async () => {
       try {
         return await api<MonthlyDetail>(
@@ -257,6 +259,7 @@ export function useMonthlyRange(range: { from: string; to: string } | null) {
   return useQuery<MonthlyRangeResponse>({
     enabled: identity?.store_id != null && range != null,
     queryKey: ["monthly", "range", identity?.store_id, range?.from, range?.to],
+    refetchOnMount: "always",
     queryFn: () => api<MonthlyRangeResponse>(
       `/api/v2/monthly/range?from=${range!.from}&to=${range!.to}`,
     ),
@@ -314,22 +317,22 @@ export function usePLTransactions(
   return useQuery<PLTransactionsResponse>({
     enabled: enabled && identity?.store_id != null && !!year && !!month,
     queryKey: ["monthly", "transactions", identity?.store_id, year, month, f],
+    refetchOnMount: "always",
     queryFn: () => fetchPLTransactions(year!, month!, f),
   });
 }
 
 export type PLAcceptResponse = components["schemas"]["PLAcceptResponse"];
 
-/** Tag rows to review with their suggestion: `txnIds` for one row,
- *  none for every suggestion of the month ("Accept all"). */
-/** "Accept": bank rows (`txnIds`) and daily entries (`entryIds`);
- *  both empty takes every suggestion of the month. */
+/** Put daily book entries on the line the last entry with the same
+ *  note was put on; none = every suggestion of the month. Bank rows
+ *  are answered in Reconcile. */
 export function acceptPLSuggestions(
-  year: number, month: number, txnIds: number[] = [], entryIds: number[] = [],
+  year: number, month: number, entryIds: number[] = [],
 ): Promise<PLAcceptResponse> {
   return api<PLAcceptResponse>(
     `/api/v2/monthly/${year}/${month}/transactions/accept`,
-    { method: "POST", json: { txn_ids: txnIds, entry_ids: entryIds } },
+    { method: "POST", json: { entry_ids: entryIds } },
   );
 }
 

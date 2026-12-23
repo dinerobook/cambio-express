@@ -63,6 +63,7 @@ function check(over: Partial<ReturnCheckRow> = {}): ReturnCheckRow {
     amount: 500, return_check_fee: 25, status: "pending",
     status_changed_on: "", notes: "", recovered_total: 100, payment_count: 1,
     batch_id: null, batch_reference: "", routing_number: "", account_number: "",
+    in_bank: false,
     ...over,
   };
 }
@@ -356,8 +357,24 @@ describe("ReturnCheckForm status transitions", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(`${label} this return check?`)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: label }));
-    await waitFor(() => expect(fn()).toHaveBeenCalledWith(5));
+    // The day the loss counts on the P&L: today unless changed.
+    await waitFor(() => expect(fn()).toHaveBeenCalledWith(5, todayIso()));
     await waitFor(() => expect(listInvalidated()).toBe(true));
+  });
+
+  it("every change is read again by the Monthly P&L, the bank and the dashboard", async () => {
+    const keys = [["monthly", "report", 1, 2026, 10], ["bank", "x"], ["dashboard", "x"]];
+    keys.forEach((k) => qc.setQueryData(k, {}));
+    setEdit();
+    markLoss.mockResolvedValue({});
+    renderForm("/return-checks/5/edit");
+    await userEvent.click(screen.getByRole("button", { name: "Mark loss" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Counts on")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Mark loss" }));
+    await waitFor(() => keys.forEach(
+      (k) => expect(qc.getQueryState(k)?.isInvalidated, k[0] as string).toBe(true),
+    ));
   });
 
   it("cancelling the confirm does nothing", async () => {
@@ -394,6 +411,18 @@ describe("ReturnCheckForm status transitions", () => {
 });
 
 describe("ReturnCheckForm recovery payments", () => {
+  it("says which payments change the daily book's cash", async () => {
+    setEdit();
+    renderForm("/return-checks/5/edit");
+    expect(screen.getByText("Adds to that day's cash in the daily book.")).toBeInTheDocument();
+    const method = screen.getByLabelText(/^Method/);
+    for (const m of ["zelle", "wire", "cashiers_check", "check"]) {
+      await userEvent.selectOptions(method, m);
+      expect(screen.getByText("Goes to the bank. The daily book's cash does not change."))
+        .toBeInTheDocument();
+    }
+  });
+
   it("lists payments and records one with a numeric amount", async () => {
     setEdit();
     createReturnCheckPayment.mockResolvedValue({});
@@ -408,7 +437,7 @@ describe("ReturnCheckForm recovery payments", () => {
     expect(record).toBeDisabled();
     const form = record.closest("form")!;
     await userEvent.type(within(form).getByLabelText(/^Amount/), "150.75");
-    await userEvent.selectOptions(within(form).getByLabelText("Method"), "zelle");
+    await userEvent.selectOptions(within(form).getByLabelText(/^Method/), "zelle");
     await userEvent.type(within(form).getByLabelText("Note (optional)"), "from Ana");
     await userEvent.click(record);
 

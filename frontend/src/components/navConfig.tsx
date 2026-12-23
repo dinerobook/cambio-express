@@ -125,11 +125,10 @@ export const NAV: NavGroup[] = [
         desc: "Money-services analytics and exports.",
       },
       {
-        // History only (owner, 2026-12-16): pulls are answered in
-        // Money → Reconcile and each company's calendar is set in
-        // Settings → Money services, so the batches sit with the
-        // MSB reports.
+        // A tab of Money → Reconcile (owner, 2026-12-23); on the menu
+        // only for someone who may read batches but not the bank.
         to: "/batches", label: "ACH batches",
+        hiddenWith: "bank_sync.read",
         flag: "module_money_services",
         roles: STORE_LOGIN_ROLES,
         icon: iconBatches(),
@@ -583,6 +582,7 @@ export function filterNavForRole(
     if (i.roles && !i.roles.includes(role)) return false;
     if (!canAccessWith(identity, i.to)) return false;
     if (i.flag && !hasModule(i.flag)) return false;
+    if (i.hiddenWith && permissions.includes(i.hiddenWith)) return false;
     return true;
   };
   // A direct-link group is a destination of its own, so it passes

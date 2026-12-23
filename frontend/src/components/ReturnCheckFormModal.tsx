@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  createReturnCheck, useReturnCheckDefaults, type ReturnCheckWriteBody,
+  createReturnCheck, useRefreshReturnChecks, useReturnCheckDefaults,
+  type ReturnCheckRow, type ReturnCheckWriteBody,
 } from "../api/returnChecks";
 import { apiErrorMessage } from "../lib/api";
 import { Alert, Button, Modal, ModalActions, useToast } from "./ui";
@@ -21,14 +21,18 @@ import { useT } from "../i18n";
 //
 // Mount it only while open: each open starts from a blank form.
 
-export function ReturnCheckFormModal({ batchId = null, onClose }: {
+export function ReturnCheckFormModal({ batchId = null, start, onClose, onCreated }: {
   batchId?: number | null;
+  /** What is already known (Reconcile: the bank row's day and amount). */
+  start?: Partial<ReturnCheckWriteBody>;
   onClose: () => void;
+  /** Called instead of `onClose` once the check is saved. */
+  onCreated?: (check: ReturnCheckRow) => void;
 }) {
   const t = useT();
-  const qc = useQueryClient();
+  const refresh = useRefreshReturnChecks();
   const toast = useToast();
-  const [form, setForm] = useState<ReturnCheckWriteBody>(() => emptyReturnCheck(batchId));
+  const [form, setForm] = useState<ReturnCheckWriteBody>(() => ({ ...emptyReturnCheck(batchId), ...start }));
   const { options, picked } = useBatchChoices(form.batch_id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,11 +57,11 @@ export function ReturnCheckFormModal({ batchId = null, onClose }: {
     setError(null); setField(null);
     setBusy(true);
     try {
-      await createReturnCheck(returnCheckBody(form, picked));
-      // The list and the batch's own list are cached.
-      void qc.invalidateQueries({ queryKey: ["return-checks"] });
+      const saved = await createReturnCheck(returnCheckBody(form, picked));
+      void refresh();
       toast({ message: t("returnCheck.recorded"), tone: "success" });
-      onClose();
+      if (onCreated) onCreated(saved.return_check);
+      else onClose();
     } catch (err) {
       setError(apiErrorMessage(err, t("returnCheck.saveFailed")));
       setField(errorField(err));

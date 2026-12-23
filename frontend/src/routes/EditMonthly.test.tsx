@@ -110,6 +110,18 @@ describe("EditMonthly", () => {
     });
   });
 
+  // Retired (owner, 2026-12-23): the fee is on the returned check.
+  it.each([
+    [{ return_check_hold_fees: 0 }, false],
+    [{ return_check_hold_fees: 12 }, true],
+    [{ return_check_hold_fees: 0, own_lines: ["return_check_hold_fees"] }, true],
+  ])("return check hold fees box with %j: shown %s", async (extra, shown) => {
+    withReport(extra);
+    renderPage();
+    expect(await screen.findByLabelText(/Boost Mobile/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Return check hold fees/) != null).toBe(shown);
+  });
+
   it("sends only the lines the person changed", async () => {
     renderPage();
     await retype("Taxable sales", "1234.50");
