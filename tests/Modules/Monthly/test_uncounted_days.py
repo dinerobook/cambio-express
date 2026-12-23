@@ -110,6 +110,20 @@ def test_an_old_copy_stays_out_when_the_days_cancel_out(client, test_store_id):
     assert _month(client, test_store_id)["over_short"] == 0.0
 
 
+def test_the_book_taken_up_again_is_no_profit(client, test_store_id):
+    """Every page: the P&L, its rows, the calendar and the day itself."""
+    sid = test_store_id
+    pin = dict(forward_balance=400.0, forward_balance_override_cents=40000)
+    _days(sid, (date(Y, M, 1), COUNTED),
+          (date(Y, M, 2), dict(forward_balance=1195.0, checks_deposit=700.0)),
+          (date(Y, M, 20), dict(pin, taxable_sales=100.0, safe_balance=501.0)))
+    assert _month(client, sid)["over_short"] == -4.0          # -5 and +1
+    rows = _get(client, sid, f"/monthly/{Y}/{M}/transactions", per_page=100)["rows"]
+    assert sorted(x["amount"] for x in rows if x["item_kind"] == "over_short") == [-5.0, 1.0]
+    day = _get(client, sid, f"/daily/{sid}/{date(Y, M, 20)}")["report"]
+    assert (day["over_short_counted"], day["counted_with"]) == (1.0, [])
+
+
 def test_a_day_not_yet_counted_says_what_waits_before_it(client, test_store_id):
     sid = test_store_id
     _days(sid, (date(Y, M, 1), COUNTED),

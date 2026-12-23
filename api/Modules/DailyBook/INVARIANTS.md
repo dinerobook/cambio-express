@@ -423,11 +423,22 @@ only once the cash was counted.** ONE rule decides,
   moved) changes nothing. A day with one figure of a person's own on it
   is taken as entered: a withdrawal with nothing against it is then
   really missing.
+- **An opening cash that is not the carry** (live, 2026-12-22: a book
+  left for weeks, taken up again with its opening cash typed, showed
+  the whole gap as profit). It may be a person's own count or a few
+  dollars put right, and the row does not say which. So that day is
+  read both ways, with the uncounted days before it and afresh from its
+  own opening cash, and the figure nearer zero is taken: it can never
+  be further from zero than the day's own. Both readings go on until a
+  count is made. A locked day nobody pinned only keeps an older carry:
+  it is read with the days before it, like any other. A row with no
+  pin and an opening of 0 (saved before the carry was stored) takes the
+  carry instead; a locked one keeps the figure it was locked with.
 - **A new start**: a store's first count after days with no count and
   no opening cash typed, or a count after more than 31 uncounted days
   (`MAX_WAITING`), is believed only while small (10% of the cash
-  counted). Beyond that it gives no figure (its own, when a person
-  typed that day's opening cash) and the next one counts from it.
+  counted). Beyond that it gives no figure and the next one counts
+  from it.
 - **Read from an anchor**: `cash_counts` starts at the last day with a
   safe balance typed before the range (`reports_since_last_safe`), or
   the store's first day. A window of "the last few days" made two pages
@@ -437,7 +448,9 @@ only once the cash was counted.** ONE rule decides,
   a big deposit, on a day that opened with nothing or was locked, can
   read as a small short and come back as an over at the next count. A
   loss next to a day with only bank cash on it is read as small as the
-  two readings allow.
+  two readings allow. Cash missing on uncounted days can show
+  smaller, not at all or as a small over when the next opening cash is
+  typed by hand: the person said what the drawer held.
 - Readers: the Monthly P&L (and everything on `summarize_monthly`: the
   dashboard, the range view, the tax pack), the calendar and the day
   page (`over_short_counted`, `counted_with`, `over_short_brought`), the daily and

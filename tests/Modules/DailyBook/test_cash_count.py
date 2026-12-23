@@ -116,9 +116,9 @@ def test_missing_cash_that_never_turns_up_is_a_loss_when_it_is_found():
     ([{"taxable_sales": 500.0}, {"taxable_sales": 300.0, "safe_balance": 1500.0}], -300.0),
     ([{"taxable_sales": 500.0}, {"taxable_sales": 300.0, "safe_balance": 1300.0}], -500.0),
     ([{"taxable_sales": 60.0}, {"taxable_sales": 500.0, "safe_balance": 1510.0}], -50.0),
-    # The same with the next opening cash typed by hand.
+    # The next opening cash typed by hand is believed.
     ([{"taxable_sales": 500.0},
-      {"forward_balance": 1200.0, "taxable_sales": 300.0, "safe_balance": 1500.0}], -300.0),
+      {"forward_balance": 1200.0, "taxable_sales": 300.0, "safe_balance": 1500.0}], 0.0),
     # The drawer really was empty after paying checks.
     ([{"from_bank": 9000.0, "checks_deposit": 10_000.0},
       {"from_bank": 5000.0, "taxable_sales": 100.0, "safe_balance": 5100.0}], 0.0),
@@ -336,6 +336,131 @@ def test_an_opening_cash_somebody_typed_after_a_forgotten_day():
     assert sum(figures.values()) == 0.0
 
 
+@pytest.mark.parametrize("before", [
+    [{"checks_deposit": 900.0}],                        # left off here
+    [{"from_bank": 5_000.0}, {"taxable_sales": 40.0}],
+    [{}, {"pinned": 0}, {"from_bank": 700.0, "checks_deposit": 700.0, "pinned": 0}],
+    [{"taxable_sales": 40.0}] * 40,
+])
+@pytest.mark.parametrize("locked", [True, False])
+def test_the_book_taken_up_again_with_its_opening_cash_typed(before, locked):
+    """Live, 2026-12-22: what the drawer held when the book was left
+    came back as a five-figure profit weeks later."""
+    again = {"pinned": 400, "taxable_sales": 100.0, "safe_balance": 501.0, "locked": locked}
+    figures, _, together = _read(OPEN, *before, again, {"taxable_sales": 10.0, "safe_balance": 508.0})
+    n = len(before) + 1
+    assert {d: c for d, c in figures.items() if c} == {n: 1.0, n + 1: -3.0}
+    assert not {n, n + 1} & set(together)
+
+
+def test_an_opening_cash_typed_on_a_day_nobody_counted():
+    """The count after it is measured from what was typed."""
+    for day in ({"pinned": 400}, {"pinned": 400, "taxable_sales": 50.0}):
+        count = {"taxable_sales": 100.0, "safe_balance": 498.0 + day.get("taxable_sales", 0)}
+        figures, _, _ = _read(OPEN, {"taxable_sales": 700.0}, day, count)
+        assert figures == {0: 0.0, 3: -2.0}
+
+
+def test_typing_the_opening_cash_the_book_already_has_changes_nothing():
+    days = [OPEN, {"taxable_sales": 500.0}]
+    count = {"taxable_sales": 100.0, "safe_balance": 1590.0}
+    assert _read(*days, count) == _read(*days, {**count, "pinned": 1000})
+
+
+@pytest.mark.parametrize("pinned", [None, 1000])
+def test_an_old_row_that_never_got_its_opening_cash(pinned):
+    """Saved before the carry was stored: 0 is not a figure anybody
+    typed, and the drawer's cash is no gain at the next count."""
+    figures, uncounted, _ = _read(
+        OPEN, {"forward_balance": 0.0, "taxable_sales": 500.0},
+        {"taxable_sales": 100.0, "safe_balance": 1595.0, "pinned": pinned})
+    assert (figures, uncounted) == ({0: 0.0, 2: -5.0}, [1])
+
+
+@pytest.mark.parametrize("locked", [True, False])
+def test_an_older_opening_cash_is_no_gain(locked):
+    """An earlier day was corrected after this one was locked; it was
+    unlocked again, or not."""
+    days = _days({"forward_balance": 1200.0, "safe_balance": 1200.0},
+                 {"taxable_sales": 500.0},
+                 {"forward_balance": 1000.0, "safe_balance": 1700.0, "locked": locked})
+    assert sum(settle(days).figures.values()) == 0
+
+
+@pytest.mark.parametrize("opened, pinned, last", [
+    (1000.0, 1005, 0.0), (1005.0, 1000, -5.0), (1005.0, 1005, -5.0),
+])
+def test_an_opening_cash_put_right_by_a_few_dollars(opened, pinned, last):
+    """The forgotten day's 500 is still in the count, not a gain."""
+    figures, _, together = _read(
+        {"forward_balance": opened, "safe_balance": opened}, {"taxable_sales": 500.0},
+        {"pinned": pinned, "taxable_sales": 100.0, "safe_balance": 1600.0})
+    assert (figures, together) == ({0: 0.0, 2: last}, {2: [1]})
+
+
+@pytest.mark.parametrize("fields, last", [
+    ({"pinned": 1005}, 0.0),
+    ({"forward_balance": 1000.0, "locked": True}, -5.0),
+])
+def test_a_few_dollars_after_many_forgotten_days(fields, last):
+    """40 days of 40 are in the count, not a gain."""
+    figures, _, _ = _read(
+        {"forward_balance": 1005.0, "safe_balance": 1005.0},
+        *[{"taxable_sales": 40.0}] * 40,
+        {"taxable_sales": 100.0, "safe_balance": 2705.0 + last, **fields})
+    assert figures == {0: 0.0, 41: last}
+
+
+@pytest.mark.parametrize("fields", [{"pinned": 1005}, {"forward_balance": 1000.0, "locked": True}])
+def test_a_figure_far_outside_both_readings_is_not_taken(fields):
+    figures, _, _ = _read(
+        OPEN, {"taxable_sales": 5000.0}, {"from_bank": 9000.0},
+        {"taxable_sales": 100.0, "safe_balance": 7600.0, **fields})
+    assert figures == {0: 0.0, 3: 0.0}
+
+
+@pytest.mark.parametrize("days, safe, last", [(1, 1200.0, -305.0), (3, 2000.0, -505.0)])
+def test_a_locked_shortage_stays_when_an_earlier_day_is_corrected(days, safe, last):
+    figures, _, _ = _read(
+        {"forward_balance": 1005.0, "safe_balance": 1005.0},
+        *[{"taxable_sales": 500.0}] * days,
+        {"forward_balance": 1000.0, "safe_balance": safe, "locked": True})
+    assert figures == {0: 0.0, days + 1: last}
+
+
+def test_a_locked_forgotten_day_that_never_got_its_opening_cash():
+    figures, _, _ = _read(
+        OPEN, {"forward_balance": 0.0, "taxable_sales": 500.0, "locked": True},
+        {"taxable_sales": 100.0, "safe_balance": 1600.0})
+    assert figures == {0: 0.0, 2: 0.0}
+
+
+@pytest.mark.parametrize("locked", [True, False])
+@pytest.mark.parametrize("bank, days, last", [
+    (900.0, [{"taxable_sales": 100.0, "safe_balance": 1100.0}], 0.0),
+    (5000.0, [{"taxable_sales": 100.0, "safe_balance": 1050.0}], -50.0),
+    (5000.0, [{"taxable_sales": 100.0},
+              {"forward_balance": 0.0, "taxable_sales": 50.0, "safe_balance": 850.0}], -300.0),
+])
+def test_a_stores_first_opening_cash_after_a_bank_only_day(bank, days, last, locked):
+    first = {"forward_balance": 1000.0, "locked": locked, **days[0]}
+    figures, _, _ = _read({"forward_balance": 0.0, "from_bank": bank}, first, *days[1:])
+    assert figures[len(days)] == last
+
+
+@pytest.mark.parametrize("empty", [[], [{}]])
+def test_an_old_counted_row_that_never_got_its_opening_cash(empty):
+    figures, _, _ = _read(
+        OPEN, *empty, {"forward_balance": 0.0, "taxable_sales": 100.0, "safe_balance": 1098.0})
+    assert figures[1 + len(empty)] == -2.0
+
+
+def test_the_opening_cash_the_book_has_typed_after_many_forgotten_days():
+    figures, _, _ = _read(OPEN, *[{"taxable_sales": 40.0}] * 40,
+                          {"pinned": 1000, "taxable_sales": 100.0, "safe_balance": 1650.0})
+    assert figures == {0: 0.0, 41: 0.0}
+
+
 def test_two_forgotten_days_and_a_withdrawal_before_one_count():
     figures, uncounted, together = _read(
         OPEN, {"from_bank": 9_000.0},
@@ -388,6 +513,29 @@ def test_random_stores_add_up_to_what_was_really_over_or_short():
         specs, real = _random_store(random.Random(seed))
         figures, _, _ = _read(*specs)
         assert round(sum(figures.values()) * 100) == real, seed
+
+
+def test_random_stores_a_typed_opening_cash_never_makes_a_figure_bigger():
+    """Whatever is typed, and however long the days before it waited."""
+    for seed in range(300):
+        rng = random.Random(seed)
+        specs, _ = _random_store(rng)
+        for n in rng.sample(range(1, len(specs)), min(3, len(specs) - 1)):
+            specs[n]["pinned"] = rng.choice([0, rng.randint(1, 60_000)])
+        days = _days(*specs)
+        whole = settle(days)
+        carry = 0
+        for n, r in enumerate(days):
+            if n and r.safe_balance_cents:
+                if r.forward_balance_cents != carry and r.forward_balance_override_cents is not None:
+                    assert abs(whole.figures[r.report_date]) <= abs(r.over_short_cents), seed
+                # Read from any day whose safe was typed, it is the same.
+                late = settle(days[n:]).between(r.report_date + timedelta(days=1), date.max)
+                assert late.figures == whole.between(
+                    r.report_date + timedelta(days=1), date.max).figures, seed
+            if r.safe_balance_cents or r.outside_cash_drops_cents or r.cash_deposit_cents:
+                carry = (r.safe_balance_cents or 0) + (r.outside_cash_drops_cents or 0)
+            assert settle(days[:n + 1]).figures == whole.between(D, r.report_date).figures, seed
 
 
 def test_random_stores_a_day_already_past_never_changes():

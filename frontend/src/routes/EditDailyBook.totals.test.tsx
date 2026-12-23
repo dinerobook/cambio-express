@@ -160,12 +160,43 @@ describe("countedOverShort: the whole drawer is not a loss", () => {
   });
 
   it("picks between two readings the way the server does", () => {
-    const report = { over_short: -2490, over_short_counted: null, over_short_brought: [0, -3000] };
+    const report = {
+      forward_balance: 2390, forward_balance_carry: 2390,
+      over_short: -2490, over_short_counted: null, over_short_brought: [0, -3000],
+    };
     const form = { forward_balance: 2390, taxable_sales: 100 };
     expect(says({ ...form, safe_balance: 5390 }, report).value).toBe(-100);
     expect(says({ ...form, safe_balance: 2480 }, report).value).toBe(-10);
     expect(says({ ...form, safe_balance: 2495 }, report).value).toBe(5);
     expect(says({ ...form, safe_balance: 3000 }, report).value).toBe(0);
+  });
+
+  it("starts afresh from an opening cash typed just now", () => {
+    const report = {
+      forward_balance: 1195, forward_balance_carry: 1195, over_short: -1195, over_short_counted: null,
+      counted_with: ["2026-10-02"], over_short_brought: [-700],
+    };
+    const typed = { forward_balance: 400, taxable_sales: 100, safe_balance: 501 };
+    expect(says(typed, report)).toMatchObject({ value: 1, countedWith: [] });
+    expect(says({ ...typed, forward_balance: 1195 }, report).countedWith).toEqual(["2026-10-02"]);
+    // Put right by a few dollars, the day before is still in it.
+    expect(says({ forward_balance: 1200, taxable_sales: 100, safe_balance: 1990 }, {
+      ...report, over_short_brought: [-695],
+    })).toMatchObject({ value: 0, countedWith: ["2026-10-02"] });
+  });
+
+  it("sees the opening cash and the safe both changed by the same amount", () => {
+    expect(says({ forward_balance: 1300, taxable_sales: 100, safe_balance: 1600 }, {
+      forward_balance: 1000, forward_balance_carry: 1000, over_short: 200, over_short_counted: -300,
+      counted_with: ["2026-10-02"], over_short_brought: [-500],
+    }).value).toBe(0);
+  });
+
+  it("covers the days before again once the opening cash is released", () => {
+    expect(says({ forward_balance: 1195, taxable_sales: 100, safe_balance: 1791 }, {
+      forward_balance: 1690, forward_balance_carry: 1195, over_short: 1, over_short_counted: 1,
+      counted_with: [], over_short_brought: [-5],
+    }).value).toBe(-4);
   });
 
   it("keeps the server's answer for a day nothing was changed on", () => {

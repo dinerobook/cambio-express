@@ -38,8 +38,9 @@ class CashCounts:
     # Those of them with no money moved (a closed day).
     idle: set[date] = field(default_factory=set)
     # A day → the uncounted days before it that its figure also covers
-    # (or will, once it is counted), and what they add to its own: one
-    # reading, or two when a day nobody filled in is among them.
+    # (or will, once it is counted), and its over / short with them in
+    # it: one reading, or two when a day nobody filled in is among them;
+    # pairs when the days can be read from more than one opening cash.
     together: dict[date, list[date]] = field(default_factory=dict)
     brought: dict[date, list[int]] = field(default_factory=dict)
     # Days whose stored over / short is not 0, counted or not.
@@ -115,24 +116,105 @@ class _Run:
     between. Kept as a running total, one step per day."""
 
     def __init__(self) -> None:
-        self.first: Any = None
+        self.start = 0
         self.last: Any = None
         self.total = 0
 
-    def closed_by(self, r: Any) -> int:
-        """One over / short for the run with ``r`` as its last day."""
-        own = _c(r.over_short_cents)
+    def closed_by(self, own: int, flow: int) -> int:
+        """One over / short for the run with this day as its last.
+        ``flow`` is the day's own without its opening cash."""
         if self.last is None:
             return own
-        return self.total + own + _c(r.forward_balance_cents) - _handed_on(self.last)
+        return self.total + flow - _handed_on(self.last)
 
-    def opening(self, r: Any) -> int:
-        """The cash the run started with, ``r`` being its last day."""
-        return _c((self.first or r).forward_balance_cents)
+    def add(self, r: Any, flow: int, opening: int) -> None:
+        if self.last is None:
+            self.start = opening
+        self.total = self.closed_by(flow - opening, flow)
+        self.last = r
 
-    def add(self, r: Any) -> None:
-        self.total = self.closed_by(r)
-        self.first, self.last = self.first or r, r
+
+@dataclass
+class _Answer:
+    """What one reading makes of a day."""
+    # The day's over / short with the waiting days in it (`nearest`).
+    spans: list[int]
+    figure: int
+    covered: list[date]
+    counted: bool
+    believed: bool
+    # Days wait in this reading; else it is the day's own figure.
+    waited: bool
+
+    @property
+    def off(self) -> int:
+        """How far from zero. A 0 between two readings is as far as the
+        nearer of them."""
+        if self.figure in self.spans:
+            return abs(self.figure)
+        return min(abs(c) for c in self.spans)
+
+
+class _Reading:
+    """The days waiting for a count, read from one starting point."""
+
+    def __init__(self, known: bool) -> None:
+        # Whether anything says what was in the drawer before them: a
+        # count, or an opening cash a person typed.
+        self.known = known
+        # All of them, and those since cash last went to the bank or a
+        # drop.
+        self.waiting, self.since = _Run(), _Run()
+        # Those with money moved, those a person filled in, and what the
+        # others moved.
+        self.moved: list[date] = []
+        self.filled: list[date] = []
+        self.unwritten = 0
+
+    def read(self, r: Any, own: int, flow: int, opening: int) -> _Answer:
+        spans = [self.waiting.closed_by(own, flow)]
+        if len(self.filled) != len(self.moved):
+            spans.insert(0, spans[0] + self.unwritten)
+        safe = _c(r.safe_balance_cents)
+        in_hand = safe + _put_away(r)
+        figure = nearest(spans, in_hand)
+        start = opening if self.waiting.last is None else self.waiting.start
+        counted = safe != 0 or _all_put_away(r, figure, start)
+        if not counted and start <= 0:
+            # Everything goes to the bank: once the days since the last
+            # time it did come out, so do the ones before them.
+            counted = _all_put_away(
+                r, self.since.closed_by(own, flow),
+                opening if self.since.last is None else self.since.start)
+        # Too little to go by: believed only while small.
+        unsure = bool(self.moved and not self.known) or len(self.moved) > MAX_WAITING
+        return _Answer(
+            spans=spans, figure=figure,
+            # On 0 between two readings, the days a person entered.
+            covered=self.moved if figure == spans[-1] else self.filled,
+            counted=counted,
+            believed=not unsure or (counted and abs(figure) <= SMALL * in_hand),
+            waited=self.waiting.last is not None,
+        )
+
+    def wait(self, r: Any, flow: int, opening: int, holds: bool) -> None:
+        """One more day nobody counted. A closed day says nothing about
+        the cash, and neither may its row, unless it ``holds`` an
+        opening cash no other day has."""
+        cash_in, cash_out = _moves(r)
+        idle = (cash_in, cash_out) == (0, 0)
+        if not idle or holds:
+            self.waiting.add(r, flow, opening)
+            self.since.add(r, flow, opening)
+        if _put_away(r):
+            self.since = _Run()
+        if idle:
+            return
+        self.moved.append(r.report_date)
+        if _filled_in(r):
+            self.filled.append(r.report_date)
+        else:
+            self.unwritten += cash_in - cash_out
 
 
 def nearest(readings: Sequence[int], in_hand: int) -> int:
@@ -155,82 +237,64 @@ def settle(days: Iterable[Any]) -> CashCounts:
 
     The money of an uncounted day is in the next count, so that count
     is read over all of them, and what it finds is dated on the day it
-    was made: a day already past never changes.
+    was made: a day already past never changes. A day whose opening cash
+    is not what the days before hand on may start afresh instead: both
+    are read, and the one nearer zero is the figure.
     """
     out = CashCounts()
-    # The days waiting for a count, and those of them since cash last
-    # went to the bank or a drop.
-    waiting, since = _Run(), _Run()
-    # Of the waiting days: those with money moved, those a person filled
-    # in, and what the others moved.
-    moved: list[date] = []
-    filled: list[date] = []
-    unwritten = 0
-    # Whether anything says what was in the drawer before the waiting
-    # days: a count, or the opening cash typed on the store's first day.
-    known = False
+    readings = [_Reading(known=False)]
+    # What the last closed day hands on; None before there is one.
+    kept: int | None = None
     for n, r in enumerate(days):
         own, day = _c(r.over_short_cents), r.report_date
-        if n == 0:
-            known = _c(r.forward_balance_cents) != 0
+        opening, carry = _c(r.forward_balance_cents), kept or 0
+        flow = own + opening
+        pinned = r.forward_balance_override_cents is not None
+        if opening == 0 and carry and not pinned:
+            # An old row that was never given its opening cash. A locked
+            # day keeps the figure it was locked with.
+            opening = carry
+            if r.locked_at is None:
+                own -= carry
+        # Its opening cash is on no other day. (A locked day nobody
+        # pinned only keeps an older carry.)
+        holds = opening != carry and (
+            pinned or kept is None or r.locked_at is None)
+        if n == 0 or (holds and readings[0].waiting.last is None):
+            readings[0].known = readings[0].known or opening != 0 or n > 0
+        elif holds:
+            readings.append(_Reading(known=True))
+            del readings[1:-MAX_WAITING]
         if own:
             out.entered.add(day)
-        spans = [waiting.closed_by(r)]
-        if len(filled) != len(moved):
-            spans.insert(0, spans[0] + unwritten)
-        safe = _c(r.safe_balance_cents)
-        in_hand = safe + _put_away(r)
-        figure = nearest(spans, in_hand)
-        # Too little to go by: believed only while small, else a start.
-        unsure = bool(moved and not known) or len(moved) > MAX_WAITING
-        # The days the figure took in: on 0 between two readings, those
-        # a person entered.
-        covered = moved if figure == spans[-1] else filled
-        opening = waiting.opening(r)
-        counted = safe != 0 or _all_put_away(r, figure, opening)
-        if not counted and opening <= 0:
-            # Everything goes to the bank: once the days since the last
-            # time it did come out, so do the ones before them.
-            counted = _all_put_away(r, since.closed_by(r), since.opening(r))
-        new_start = unsure and (not counted or abs(figure) > SMALL * in_hand)
-        if not new_start:
-            if covered:
-                out.together[day] = list(covered)
-            if spans != [own]:
-                out.brought[day] = [c - own for c in spans]
-        if not counted:
-            cash_in, cash_out = _moves(r)
-            idle = (cash_in, cash_out) == (0, 0)
-            # A closed day says nothing about the cash, and neither may
-            # its row; only the store's first one can hold an opening
-            # cash no other day has.
-            if not idle or (n == 0 and known):
-                waiting.add(r)
-                since.add(r)
-            if _put_away(r):
-                since = _Run()
-            if not idle:
-                moved.append(day)
-                if _filled_in(r):
-                    filled.append(day)
-                else:
-                    unwritten += cash_in - cash_out
-            if own:
-                out.uncounted.append(day)
-                if idle:
-                    out.idle.add(day)
-            else:
-                out.figures[day] = 0
+        answers = [x.read(r, own, flow, opening) for x in readings]
+        usable = [a for a in answers if a.believed]
+        counted = [a for a in usable if a.counted]
+        best = min(counted or usable[:1], key=lambda a: a.off, default=None)
+        if best is not None and best.covered:
+            out.together[day] = list(best.covered)
+        brought: list[list[int]] = []
+        for a in usable:
+            if a.waited and a.spans not in brought:
+                brought.append(a.spans)
+        if len(brought) > 1:
+            brought = [[b[0], b[-1]] for b in brought]
+        if brought:
+            out.brought[day] = [c for b in brought for c in b]
+        if _c(r.safe_balance_cents) or _put_away(r):
+            kept = _handed_on(r)
+        if any(a.counted for a in usable or answers):
+            out.figures[day] = best.figure if best is not None and counted else 0
+            readings = [_Reading(known=True)]
             continue
-        if new_start:
-            # Measured only against the opening cash a person typed for
-            # this very day.
-            typed = r.forward_balance_override_cents is not None
-            figure = own if typed else 0
-        out.figures[day] = figure
-        waiting, since = _Run(), _Run()
-        moved, filled, unwritten = [], [], 0
-        known = True
+        if own:
+            out.uncounted.append(day)
+            if _moves(r) == (0, 0):
+                out.idle.add(day)
+        else:
+            out.figures[day] = 0
+        for x in readings:
+            x.wait(r, flow, opening, holds and x is readings[-1])
     return out
 
 
