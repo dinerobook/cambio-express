@@ -7,6 +7,11 @@ NEXT batch, `credits_for_store`). This file covers the auto-reconcile
 added on top (owner, 2026-12-14; plan
 https://claude.ai/artifact/6LeANahYUnKZ8pA4TXec9N).
 
+Where it shows (owner, 2026-12-23): the batches are a tab of Money →
+Reconcile (`<BatchesTable>`); `/batches` opens that tab, and stays a
+page, with its menu entry, only for someone who has `batches.read`
+without `bank_sync.read`.
+
 ## ACH auto-reconcile
 
 **On for every store** since 2026-12-16 (owner): `ach_auto_reconcile`

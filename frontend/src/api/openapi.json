@@ -1,6 +1,51 @@
 {
   "components": {
     "schemas": {
+      "AcceptSuggestionsRequest": {
+        "additionalProperties": false,
+        "description": "`POST /bank/suggestions/accept`: tag these rows with what the\nstore tagged the same words with before.",
+        "properties": {
+          "txn_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Txn Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "txn_ids"
+        ],
+        "title": "AcceptSuggestionsRequest",
+        "type": "object"
+      },
+      "AcceptSuggestionsResponse": {
+        "additionalProperties": false,
+        "description": "A row left alone still needs a person: its day is locked\n(``locked``), or an entry somebody typed may be the same money\n(``maybe_in_daily_book``, decided one row at a time).",
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "integer"
+          },
+          "maybe_in_daily_book": {
+            "title": "Maybe In Daily Book",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accepted",
+          "locked",
+          "maybe_in_daily_book"
+        ],
+        "title": "AcceptSuggestionsResponse",
+        "type": "object"
+      },
       "AccessRoleDeleteResponse": {
         "additionalProperties": false,
         "properties": {
@@ -4157,6 +4202,11 @@
           "status": {
             "default": "posted",
             "title": "Status",
+            "type": "string"
+          },
+          "suggested_slug": {
+            "default": "",
+            "title": "Suggested Slug",
             "type": "string"
           },
           "suggestion_count": {
@@ -16623,6 +16673,25 @@
         "title": "LineItemUpdateRequest",
         "type": "object"
       },
+      "LinkReturnChecksRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "check_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Check Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "check_ids"
+        ],
+        "title": "LinkReturnChecksRequest",
+        "type": "object"
+      },
       "LoginCrossStoreRequest": {
         "additionalProperties": false,
         "description": "POST body for /auth/login-cross-store. The SPA's generic\nlanding page doesn't know which store a user belongs to \u2014 this\nendpoint takes username + password only and looks up the\nuser's home store across all stores (first match wins).\nEmployees get rejected here because they're expected to use\ntheir store's slug-scoped sign-in URL.",
@@ -18377,6 +18446,51 @@
         "title": "MonthlyResponse",
         "type": "object"
       },
+      "MonthlyReturnedChecks": {
+        "additionalProperties": false,
+        "description": "What the Returned checks line is made of. The line is\n``written_off - fees``; the rest is shown so a change on Returned\nchecks is visible even when it is not profit or loss.",
+        "properties": {
+          "fees": {
+            "title": "Fees",
+            "type": "number"
+          },
+          "owed": {
+            "title": "Owed",
+            "type": "number"
+          },
+          "owed_count": {
+            "title": "Owed Count",
+            "type": "integer"
+          },
+          "paid_back": {
+            "title": "Paid Back",
+            "type": "number"
+          },
+          "returned": {
+            "title": "Returned",
+            "type": "number"
+          },
+          "returned_count": {
+            "title": "Returned Count",
+            "type": "integer"
+          },
+          "written_off": {
+            "title": "Written Off",
+            "type": "number"
+          }
+        },
+        "required": [
+          "returned",
+          "returned_count",
+          "paid_back",
+          "fees",
+          "written_off",
+          "owed",
+          "owed_count"
+        ],
+        "title": "MonthlyReturnedChecks",
+        "type": "object"
+      },
       "MonthlyRow": {
         "additionalProperties": false,
         "description": "One MonthlyFinancial row \u2014 the per-store, per-month P&L\nbreakdown. Keep field names matching the model + legacy\ntemplate so the SPA's table can be a generic key\u2192value loop.",
@@ -18640,6 +18754,16 @@
             "default": 0.0,
             "title": "Return Check Hold Fees",
             "type": "number"
+          },
+          "returned_checks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonthlyReturnedChecks"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "saved": {
             "default": true,
@@ -19716,7 +19840,7 @@
       },
       "PLAcceptRequest": {
         "additionalProperties": false,
-        "description": "`POST /monthly/{year}/{month}/transactions/accept`: tag rows to\nreview with their suggestion. `txn_ids` limits it to those rows\n(one row's \u2713); empty takes every suggestion of the month (\"Accept\nall\").",
+        "description": "`POST /monthly/{year}/{month}/transactions/accept`: put daily\nentries on their suggested line. Empty = every one of the month.",
         "properties": {
           "entry_ids": {
             "items": {
@@ -19725,14 +19849,6 @@
             "maxItems": 500,
             "title": "Entry Ids",
             "type": "array"
-          },
-          "txn_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "maxItems": 500,
-            "title": "Txn Ids",
-            "type": "array"
           }
         },
         "title": "PLAcceptRequest",
@@ -19740,25 +19856,14 @@
       },
       "PLAcceptResponse": {
         "additionalProperties": false,
-        "description": "What \"Accept\" did. A row left alone stays to review: its day is\nlocked (`locked`), or a daily book check may be the same money\n(`maybe_in_daily_book`, decided one row at a time).",
         "properties": {
           "accepted": {
             "title": "Accepted",
             "type": "integer"
-          },
-          "locked": {
-            "title": "Locked",
-            "type": "integer"
-          },
-          "maybe_in_daily_book": {
-            "title": "Maybe In Daily Book",
-            "type": "integer"
           }
         },
         "required": [
-          "accepted",
-          "locked",
-          "maybe_in_daily_book"
+          "accepted"
         ],
         "title": "PLAcceptResponse",
         "type": "object"
@@ -21752,6 +21857,13 @@
       "PossibleDoublesResponse": {
         "additionalProperties": false,
         "properties": {
+          "returned_checks": {
+            "items": {
+              "$ref": "#/components/schemas/PossibleReturnedDoubleRow"
+            },
+            "title": "Returned Checks",
+            "type": "array"
+          },
           "rows": {
             "items": {
               "$ref": "#/components/schemas/PossibleDoubleRow"
@@ -21761,6 +21873,24 @@
           }
         },
         "title": "PossibleDoublesResponse",
+        "type": "object"
+      },
+      "PossibleReturnedDoubleRow": {
+        "additionalProperties": false,
+        "description": "A bank row on a P&L line that may be a returned check.",
+        "properties": {
+          "candidate": {
+            "$ref": "#/components/schemas/ReturnCheckCandidateRow"
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/BankTransactionRow"
+          }
+        },
+        "required": [
+          "transaction",
+          "candidate"
+        ],
+        "title": "PossibleReturnedDoubleRow",
         "type": "object"
       },
       "PriceBookHarvestResponse": {
@@ -23822,6 +23952,31 @@
         "title": "RetailPLResponse",
         "type": "object"
       },
+      "ReturnCheckBankResponse": {
+        "additionalProperties": false,
+        "description": "A returned check's bank row, or the rows it could be.",
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/BankTransactionRow"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "linked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BankTransactionRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ReturnCheckBankResponse",
+        "type": "object"
+      },
       "ReturnCheckBatchCheckRequest": {
         "additionalProperties": false,
         "description": "One check on the New batch form. The returned date is the\nbatch's.",
@@ -24073,6 +24228,56 @@
         "title": "ReturnCheckBatchUpdateRequest",
         "type": "object"
       },
+      "ReturnCheckCandidateRow": {
+        "additionalProperties": false,
+        "description": "What a bank row could be: one check, or a whole batch the bank\ntook out as one amount.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnCheckRef"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "returned_on": {
+            "format": "date",
+            "title": "Returned On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checks",
+          "returned_on",
+          "amount"
+        ],
+        "title": "ReturnCheckCandidateRow",
+        "type": "object"
+      },
+      "ReturnCheckCandidatesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnCheckCandidateRow"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "linked": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnCheckRef"
+            },
+            "title": "Linked",
+            "type": "array"
+          }
+        },
+        "title": "ReturnCheckCandidatesResponse",
+        "type": "object"
+      },
       "ReturnCheckDefaultsResponse": {
         "description": "What a new returned check starts with (Store settings \u2192 Money\nservices). ``return_check_fee`` 0 = no default.",
         "properties": {
@@ -24275,7 +24480,7 @@
       },
       "ReturnCheckPaymentWriteRequest": {
         "additionalProperties": false,
-        "description": "Body for ``POST /return-checks/{id}/payments``.\n\n``paid_on`` is the YYYY-MM-DD the cashier received the\ninstallment; the matching ``DailyLineItem`` auto-creates with\nthis report_date. ``method`` is free-text but the SPA's form\nconstrains it to ``cash / check / zelle / wire / money_order /\nother`` for consistency.",
+        "description": "Body for ``POST /return-checks/{id}/payments``.\n\n``paid_on`` is the YYYY-MM-DD the cashier received the\ninstallment. ``method`` is free-text but the SPA's form\nconstrains it to its own list. Cash (or blank) also puts a\n``DailyLineItem`` on that day; any other method goes to the bank\nand never touches the daily book.",
         "properties": {
           "amount": {
             "exclusiveMinimum": 0.0,
@@ -24323,6 +24528,52 @@
           "payments"
         ],
         "title": "ReturnCheckPaymentsResponse",
+        "type": "object"
+      },
+      "ReturnCheckRef": {
+        "additionalProperties": false,
+        "description": "A returned check, as the bank side names it.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "check_number": {
+            "default": "",
+            "title": "Check Number",
+            "type": "string"
+          },
+          "company_name": {
+            "default": "",
+            "title": "Company Name",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "returned_on": {
+            "format": "date",
+            "title": "Returned On",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "customer_name",
+          "returned_on",
+          "amount",
+          "status"
+        ],
+        "title": "ReturnCheckRef",
         "type": "object"
       },
       "ReturnCheckResponse": {
@@ -24389,6 +24640,11 @@
             "title": "Id",
             "type": "integer"
           },
+          "in_bank": {
+            "default": false,
+            "title": "In Bank",
+            "type": "boolean"
+          },
           "notes": {
             "default": "",
             "title": "Notes",
@@ -24437,6 +24693,26 @@
           "status"
         ],
         "title": "ReturnCheckRow",
+        "type": "object"
+      },
+      "ReturnCheckWriteOffRequest": {
+        "additionalProperties": false,
+        "description": "Mark loss / fraud. ``on`` is the day the loss counts on the\nP&L: from the day the check came back up to today. Left out =\ntoday.",
+        "properties": {
+          "on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On"
+          }
+        },
+        "title": "ReturnCheckWriteOffRequest",
         "type": "object"
       },
       "ReturnCheckWriteRequest": {
@@ -41694,6 +41970,82 @@
         ]
       }
     },
+    "/bank/return-checks/{rc_id}": {
+      "get": {
+        "description": "A returned check's bank side: the row that took it back, or the\nrows that could be it.",
+        "operationId": "check_bank_route_bank_return_checks__rc_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rc_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Rc Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnCheckBankResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Bank Route",
+        "tags": [
+          "bank"
+        ]
+      }
+    },
     "/bank/rules": {
       "get": {
         "description": "Operator-managed BankRule list. Order matches the auto-\ncategorize sync's evaluation order (priority asc, id tie-break)\nso the rules-manager UI shows what would actually fire first.",
@@ -42226,6 +42578,82 @@
           }
         },
         "summary": "Toggle Rule Route",
+        "tags": [
+          "bank"
+        ]
+      }
+    },
+    "/bank/suggestions/accept": {
+      "post": {
+        "description": "Reconcile's \"Use what you picked last time\", for one row or the\nones shown. The same write path as picking the category by hand, so\na daily book category books its line and matching links what is\nalready there. Only rows still waiting with a suggestion are\ntouched; a row whose day is locked or that may already be typed is\nleft for a person. One audit row for the batch.",
+        "operationId": "accept_suggestions_route_bank_suggestions_accept_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptSuggestionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptSuggestionsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept Suggestions Route",
         "tags": [
           "bank"
         ]
@@ -42986,6 +43414,242 @@
           }
         },
         "summary": "Restore Route",
+        "tags": [
+          "bank"
+        ]
+      }
+    },
+    "/bank/transactions/{txn_id}/return-checks": {
+      "get": {
+        "description": "The checks linked to this bank row, or the ones it could be: a\ncheck of the same amount, or a whole batch adding up to it.",
+        "operationId": "candidates_route_bank_transactions__txn_id__return_checks_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "txn_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Txn Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnCheckCandidatesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Candidates Route",
+        "tags": [
+          "bank"
+        ]
+      },
+      "post": {
+        "description": "\"Yes, this check\": the bank row and these returned checks are\nthe same money. A row on a P&L line leaves it, so the money counts\nonce, through the check. Sending the link it already has is OK.",
+        "operationId": "link_route_bank_transactions__txn_id__return_checks_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "txn_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Txn Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkReturnChecksRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategorizeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Link Route",
+        "tags": [
+          "bank"
+        ]
+      }
+    },
+    "/bank/transactions/{txn_id}/return-checks/reject": {
+      "post": {
+        "description": "\"Not a returned check\": remembered, so the row is not asked\nagain. A bank rule that waited for this answer tags it now.",
+        "operationId": "reject_route_bank_transactions__txn_id__return_checks_reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "txn_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Txn Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategorizeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Route",
         "tags": [
           "bank"
         ]
@@ -55914,7 +56578,7 @@
     },
     "/monthly/{year}/{month}/transactions/accept": {
       "post": {
-        "description": "Tag the month's rows to review with their suggestion \u2014 one row\n(`txn_ids`) or all of them (\"Accept all\", owner 2026-11-27: one\nclick). The same write path as picking the category by hand\n(`categorize_transaction`), so a daily book category books its\nline and matching links what is already there. A row whose day is\nlocked, or that the double-count guard stops, is left to review\nand counted in the answer. One audit row for the batch.",
+        "description": "Put daily book entries on their suggested P&L line: the ones in\n`entry_ids`, or every one of the month (\"Accept all\"). The daily\nbook's money is untouched. Bank rows are answered in Reconcile\n(`POST /bank/suggestions/accept`). One audit row for the batch.",
         "operationId": "accept_suggestions_route_monthly__year___month__transactions_accept_post",
         "parameters": [
           {
@@ -61901,6 +62565,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReturnCheckWriteOffRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -61976,6 +62657,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReturnCheckWriteOffRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

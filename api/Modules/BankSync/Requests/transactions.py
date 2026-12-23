@@ -75,11 +75,15 @@ class BankTransactionRow(BaseModel):
     dismissed_at: str = ""
     # The row's one answer from the reconcile engine (INVARIANTS "One
     # engine"): on_books | ach | pl_line | tag | dismissed | void |
-    # transfer | to_review; and for to_review, why: ach_amount_off |
-    # entries_fit | not_on_books | transfer_alone | no_rule.
+    # transfer | returned_check | to_review; and for to_review, why: ach_amount_off |
+    # entries_fit | not_on_books | transfer_alone | returned_check |
+    # no_rule.
     answer: str = ""
     review_reason: str = ""
     ach_pull: RowAchPull | None = None
+    # What the store tagged a row with these words before, for a row
+    # that waits on a person ("Last time: Rent"). "" = never.
+    suggested_slug: str = ""
     # answer "transfer": the account on the other side of the pair.
     transfer_account: str = ""
 
@@ -281,10 +285,89 @@ class PossibleDoubleRow(BaseModel):
     typed_entry: MatchedEntry
 
 
+class ReturnCheckRef(BaseModel):
+    """A returned check, as the bank side names it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    customer_name: str
+    company_name: str = ""
+    check_number: str = ""
+    returned_on: date
+    amount: float
+    status: str
+
+
+class ReturnCheckCandidateRow(BaseModel):
+    """What a bank row could be: one check, or a whole batch the bank
+    took out as one amount."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    checks: list[ReturnCheckRef]
+    returned_on: date
+    amount: float
+
+
+class ReturnCheckCandidatesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    linked: list[ReturnCheckRef] = Field(default_factory=list)
+    candidates: list[ReturnCheckCandidateRow] = Field(default_factory=list)
+
+
+class LinkReturnChecksRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    check_ids: list[int] = Field(..., min_length=1, max_length=50)
+
+
+class ReturnCheckBankResponse(BaseModel):
+    """A returned check's bank row, or the rows it could be."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    linked: BankTransactionRow | None = None
+    candidates: list[BankTransactionRow] = Field(default_factory=list)
+
+
+class AcceptSuggestionsRequest(BaseModel):
+    """`POST /bank/suggestions/accept`: tag these rows with what the
+    store tagged the same words with before."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    txn_ids: list[int] = Field(..., min_length=1, max_length=500)
+
+
+class AcceptSuggestionsResponse(BaseModel):
+    """A row left alone still needs a person: its day is locked
+    (``locked``), or an entry somebody typed may be the same money
+    (``maybe_in_daily_book``, decided one row at a time)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    accepted: int
+    locked: int
+    maybe_in_daily_book: int
+
+
+class PossibleReturnedDoubleRow(BaseModel):
+    """A bank row on a P&L line that may be a returned check."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    transaction: BankTransactionRow
+    candidate: ReturnCheckCandidateRow
+
+
 class PossibleDoublesResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rows: list[PossibleDoubleRow] = Field(default_factory=list)
+    # Only for someone who may see Returned checks.
+    returned_checks: list[PossibleReturnedDoubleRow] = Field(default_factory=list)
 
 
 class ExpectedRow(BaseModel):

@@ -20,6 +20,11 @@ sync, "Match now" and "Check now" all call ``run`` and it goes:
    out of one account and into another, same amount, same day, pair up
    as ``internal_transfer`` before anything else can take either one.
    A transfer row is never an ACH pull on amount alone.
+1c. **Returned checks** (``return_checks.py``, owner 2026-12-23): a row
+   that reads like a returned check is linked to the one typed on
+   Returned checks when it is surely that one. A row with those words is
+   never an ACH pull on amount alone, and a rule never puts it on a P&L
+   line while a typed check has its amount.
 2. **ACH pulls** (``ach_auto_reconcile`` on, schedules set): a money
    transfer company's pull takes its bank debit before any rule can
    tag or book it. A debit a rule would tag is never taken on amount
@@ -55,6 +60,7 @@ ACH = "ach"                # a money transfer company's ACH pull
 PL_LINE = "pl_line"        # a Monthly P&L line (or bank charges)
 TAG = "tag"                # another tag that books nothing
 TRANSFER = "transfer"      # paired with its other side in another account
+RETURNED_CHECK = "returned_check"  # linked to a check on Returned checks
 DISMISSED = "dismissed"    # an admin said it was already handled
 VOID = "void"              # the bank voided it
 TO_REVIEW = "to_review"    # still needs a person
@@ -65,6 +71,7 @@ REASON_ENTRIES_FIT = "entries_fit"  # daily book entries could be it
 REASON_NOT_ON_BOOKS = "not_on_books"  # tagged for the daily book, no entry
 REASON_NO_RULE = "no_rule"          # nothing recognised it
 REASON_TRANSFER_ALONE = "transfer_alone"  # transfer words, no other side
+REASON_RETURNED = "returned_check"  # a returned check: which one?
 
 
 def enabled(db: Session, store_id: int) -> bool:
@@ -79,6 +86,7 @@ class RunResult:
     tagged: int = 0
     matched: int = 0
     transfers: int = 0
+    returned: int = 0
 
 
 class _Rules:
@@ -126,25 +134,30 @@ def run(
     from api.Modules.BankSync.Services import reconcile
     from api.Modules.BankSync.Services.applier import apply_rules_to_uncategorized_row
 
-    from api.Modules.BankSync.Services import transfers
+    from api.Modules.BankSync.Services import return_checks, transfers
 
     out = RunResult()
     fresh = {int(i) for i in fresh_ids}
     rules = _Rules(db, store_id)
     out.transfers = transfers.pair_store(db, store_id)
+    out.returned = return_checks.link_store(db, store_id)
     words = transfers.transfer_words(rules.store)
 
     def ruled(row: Any) -> bool:
-        # A transfer between accounts is never taken as an ACH pull on
-        # amount alone, like a row a rule would tag.
-        return transfers.has_transfer_words(row.description, words) or rules.would_tag(row)
+        # A transfer between accounts and a returned check are never
+        # taken as an ACH pull on amount alone, like a row a rule
+        # would tag.
+        return (
+            transfers.has_transfer_words(row.description, words)
+            or return_checks.looks_returned(row) or rules.would_tag(row)
+        )
 
     ach_on = _ach_on(db, store_id)
     if ach_on:
         res = ach_auto.run_store(db, store_id, ruled=ruled)
         out.ach_reconciled += res.reconciled
         out.ach_review += res.review
-    ach_tagged = False
+    ach_tagged = returned_tagged = False
     rows = reconcile.untagged_rows(db, store_id)
     guard = reconcile.plan_twins(db, store_id, rows, rules.target)
     for row in rows:
@@ -154,7 +167,11 @@ def run(
         ):
             out.tagged += 1
             ach_tagged = ach_tagged or str(row.category_slug or "").startswith("mt_ach_")
+            returned_tagged = returned_tagged or str(row.category_slug or "") == return_checks.SLUG
     db.flush()
+    if returned_tagged:
+        # A store rule said "returned check": find which one.
+        out.returned += return_checks.link_store(db, store_id)
     if ach_on and ach_tagged:
         res = ach_auto.run_store(db, store_id, ruled=ruled)
         out.ach_reconciled += res.reconciled
@@ -260,6 +277,13 @@ class Answer:
     ach: AchLink | None = None
     # A paired transfer: the account on the other side.
     other_account: str = ""
+    # Waiting on a person: what the store tagged these words before
+    # (Monthly `suggestions.py`). "" = never.
+    suggested: str = ""
+
+
+# The questions "same as last time" can answer.
+_SUGGESTABLE = (REASON_NO_RULE, REASON_TRANSFER_ALONE)
 
 
 def _pulls_for(db: Session, store_id: int, ids: Sequence[int]) -> dict[int, Any]:
@@ -293,13 +317,17 @@ def answers(
         ((s.company or "").lower(), str(s.stream)): int(s.id)
         for s in db.query(ACHSchedule).filter(ACHSchedule.store_id == store_id)
     } if pulls else {}
-    from api.Modules.BankSync.Services import transfers
+    from api.Modules.BankSync.Services import return_checks, transfers
     from api.Modules.BankSync.Services.categories import counts_on_pl
+    from api.Modules.Monthly.Services.suggestions import suggestions_for
     from api.Modules.Tenancy.Models import Store
 
     review = set(reconcile._review_slugs())
     words = transfers.transfer_words(db.get(Store, store_id))
     others = transfers.account_labels(db, store_id, list(txns))
+    returned = return_checks.linked_checks(db, [int(t.id) for t in txns])
+    waiting = return_checks.CheckIndex(
+        db, store_id, [t for t in txns if not t.category_slug])
     out: dict[int, Answer] = {}
     for t in txns:
         tid = int(t.id)
@@ -330,10 +358,17 @@ def answers(
             out[tid] = Answer(ACH)
         elif slug == transfers.TRANSFER_SLUG and int(t.transfer_pair_id or 0) > 0:
             out[tid] = Answer(TRANSFER, other_account=others.get(tid, ""))
+        elif slug == return_checks.SLUG and int(t.amount_cents or 0) < 0:
+            out[tid] = (
+                Answer(RETURNED_CHECK) if tid in returned
+                else Answer(TO_REVIEW, REASON_RETURNED)
+            )
         elif counts_on_pl(slug):
             out[tid] = Answer(PL_LINE)
         elif slug and slug not in review:
             out[tid] = Answer(TAG)
+        elif not slug and not t.not_returned_check and return_checks.looks_returned(t):
+            out[tid] = Answer(TO_REVIEW, REASON_RETURNED)
         elif status == reconcile.SUGGESTED:
             out[tid] = Answer(TO_REVIEW, REASON_ENTRIES_FIT)
         elif slug:
@@ -341,8 +376,15 @@ def answers(
         elif transfers.has_transfer_words(t.description, words):
             # The other account has nothing for it: it left the business.
             out[tid] = Answer(TO_REVIEW, REASON_TRANSFER_ALONE)
+        elif waiting.fits(t):
+            # No words, but a check somebody typed has its amount.
+            out[tid] = Answer(TO_REVIEW, REASON_RETURNED)
         else:
             out[tid] = Answer(TO_REVIEW, REASON_NO_RULE)
+    found = suggestions_for(
+        db, store_id, [t for t in txns if out[int(t.id)].reason in _SUGGESTABLE])
+    for tid, (slug, _source) in found.items():
+        out[tid].suggested = slug
     return out
 
 

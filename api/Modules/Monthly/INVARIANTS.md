@@ -277,6 +277,13 @@ $0 on the P&L. The line moves only on:
 - **write-offs** — a check marked loss or fraud, for the face amount
   still unpaid, in the month it was marked (`writeoff_total`).
 
+Opened, the line shows the whole story (`MonthlyRow.returned_checks`,
+`rollups.story`): came back, paid back, still owed, written off, fees.
+Only the last two are the figure; the rest is there so a change on
+Returned checks is always seen (owner, 2026-12-23), and the line shows
+at $0 while there is anything to tell. A bank row tagged Returned check
+is never on the P&L.
+
 `net_gl = fees − write-offs`; `return_check_gl = −net_gl`. The cash
 paid back (`recoveries`) is reported on the owner dashboard and the
 Returned checks report, never counted as profit. Until 2026-10-21 the
@@ -405,24 +412,19 @@ P&L's Transactions tab lists what the statement is made of:
 
 ## Suggestions and "Accept" (`pl_transactions`)
 
-A bank row to review carries `suggested_slug` / `suggested_source`
-(`Services/suggestions.py`), worked out on read, never stored:
+Bank rows are answered in ONE place, Reconcile (owner, 2026-12-23:
+"transactions that could be reviewed" on the P&L "is wrong"). The
+Transactions tab only shows what each line is made of: a bank row links
+to Reconcile, and what still needs a person is one link there. The
+views are In P&L and Not in P&L.
 
-- `history` — the store's newest tag (last 400 days) for a row with
-  the same words (`description_words`: no dates, no numbers, the
-  SPA's "Make a rule" reading) and money going the same way. The only
-  source: platform rule templates (`template`) were removed with the
-  Rule templates page (owner, 2026-12-04); a row left in
-  `bank_rule_template` suggests nothing.
-
-Only a category the store may pick (`is_valid_bank_category`) is
-suggested. Nothing is tagged until a person accepts:
-`POST /monthly/{year}/{month}/transactions/accept` (`txn_ids` for one
-row, empty for "Accept all" — one click, owner 2026-11-27) runs each
-through `categorize_transaction`, skips a locked day and a possible
-double (the guard above; decided one row at a time) and answers the
-three counts. One audit row per batch (`accept_bank_suggestions`).
-Needs `bank_sync.update` and the switch.
+- **Bank rows**: "Last time: X · Use it" (one row, or every row shown)
+  is on Reconcile: `suggested_slug` on the bank row, worked out on read
+  by `Services/suggestions.py` from the store's newest tag for the same
+  words, and `POST /bank/suggestions/accept` (BankSync INVARIANTS).
+- **Daily entries**: `POST /monthly/{year}/{month}/transactions/accept`
+  with `entry_ids` (none = every one of the month) moves daily book
+  entries to their suggested line. Needs `monthly.update`.
 
 ## Store categories (`pl_transactions`)
 

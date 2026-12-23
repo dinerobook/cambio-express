@@ -1,9 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  createReturnCheckBatch, useReturnCheckDefaults, type ReturnCheckBatchCheckBody,
+  createReturnCheckBatch, useReturnCheckDefaults, type ReturnCheckBatchCheckBody, useRefreshReturnChecks,
 } from "../api/returnChecks";
 import { apiErrorMessage } from "../lib/api";
 import { todayIso } from "../lib/datetime";
@@ -42,7 +41,7 @@ export default function ReturnCheckBatchForm() {
   const t = useT();
   const navigate = useNavigate();
   const toast = useToast();
-  const qc = useQueryClient();
+  const refresh = useRefreshReturnChecks();
   const [returnedOn, setReturnedOn] = useState(() => todayIso());
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
@@ -93,7 +92,7 @@ export default function ReturnCheckBatchForm() {
           notes: "",
         })),
       });
-      void qc.invalidateQueries({ queryKey: ["return-checks"] });
+      void refresh();
       toast({
         message: tn("returnCheck.batchSaved", saved.checks?.length ?? checks.length, fmtNumber),
         tone: "success",

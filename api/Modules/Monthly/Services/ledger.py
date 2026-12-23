@@ -96,8 +96,8 @@ class LedgerRow:
     report_date_override: date | None = None
     bank_date: date | None = None   # the bank's own posting date
     booked_on: date | None = None   # the day the bank feed booked it
-    suggested_slug: str = ""        # Services/suggestions.py, rows to review
-    suggested_source: str = ""      # history | template | ""
+    suggested_slug: str = ""        # a daily entry's (`entry_categories`)
+    suggested_source: str = ""      # history | ""
     section: str = ""               # a store category's half: income | expense
     # A daily entry that can go on another expense line
     # (`entry_categories.py`): its id, and the line it was put on
@@ -171,10 +171,8 @@ def build_ledger(
         return []
     start, end = month_bounds(year, month)
     rows: list[LedgerRow] = []
-    review: list[Any] = []
-    consumed = _bank_rows(db, store_id, start, end, summary, rows, review)
+    consumed = _bank_rows(db, store_id, start, end, summary, rows)
     _ach_rows(db, store_id, year, month, rows)
-    _suggest(db, store_id, rows, review)
     _daily_rows(db, store_id, start, end, summary, consumed, rows)
     _other_rows(summary, rows)
     for r in rows:
@@ -191,15 +189,14 @@ def build_ledger(
 
 def _bank_rows(
     db: Session, store_id: int, start: date, end: date,
-    summary: MonthlySummary, out: list[LedgerRow], review: list[Any],
+    summary: MonthlySummary, out: list[LedgerRow],
 ) -> set[int]:
     """Append the month's bank rows; return the daily entry ids they
-    stand for (listed once, as the bank row). The rows to review go
-    in `review` too, for their suggestions."""
+    stand for (listed once, as the bank row)."""
     from api.Modules.BankSync.Models import (
         BankDailyMatch, BankTransaction, StripeBankAccount,
     )
-    from api.Modules.BankSync.Services import reconcile
+    from api.Modules.BankSync.Services import reconcile, return_checks
     from api.Modules.BankSync.Services.categories import (
         BANK_CHARGES_PL_FIELD, BANK_PL_CATEGORIES, is_bank_charge_family,
     )
@@ -254,6 +251,8 @@ def _bank_rows(
         )
     } if elsewhere else set()
     review_slugs = set(reconcile._review_slugs())
+    returned = return_checks.linked_checks(db, [
+        int(t.id) for t in txns if t.category_slug == return_checks.SLUG])
     kind_lines = _kind_lines()
     on = custom_categories.enabled(db, store_id)
     movable = movable_kinds() if on else {}
@@ -323,9 +322,10 @@ def _bank_rows(
             row.line, row.status, row.counted = slug, source, True
             row.section = custom[slug]
             row.amount = (cents if row.section == "income" else -cents) / 100.0
-        elif not slug or slug in review_slugs:
+        elif not slug or slug in review_slugs or (
+            slug == return_checks.SLUG and cents < 0 and int(t.id) not in returned
+        ):
             row.status = "to_review"
-            review.append(t)
         else:
             row.status = "not_in_pl"
         out.append(row)
@@ -351,17 +351,6 @@ def _ach_rows(
             txn_id=int(t.id), item_kind=str(d.pull.company or ""),
             bank_date=t.posted_at.date() if t.posted_at else None,
         ))
-
-
-def _suggest(
-    db: Session, store_id: int, rows: list[LedgerRow], review: list[Any],
-) -> None:
-    from api.Modules.Monthly.Services.suggestions import suggestions_for
-
-    found = suggestions_for(db, store_id, review)
-    for r in rows:
-        if r.txn_id is not None and r.txn_id in found:
-            r.suggested_slug, r.suggested_source = found[r.txn_id]
 
 
 # ── daily books ──────────────────────────────────────────────

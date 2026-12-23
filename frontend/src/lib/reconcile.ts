@@ -12,6 +12,7 @@ export const ANSWER: Record<string, { label: MessageKey; tone: PillTone }> = {
   pl_line: { label: "reconcile.answerPl", tone: "info" },
   tag: { label: "reconcile.answerTag", tone: "neutral" },
   transfer: { label: "reconcile.answerTransfer", tone: "info" },
+  returned_check: { label: "reconcile.answerReturned", tone: "info" },
   dismissed: { label: "reconcile.answerDismissed", tone: "neutral" },
   void: { label: "reconcile.answerVoid", tone: "neutral" },
   to_review: { label: "reconcile.answerToReview", tone: "warning" },
@@ -22,6 +23,7 @@ export const REASON: Record<string, MessageKey> = {
   not_on_books: "reconcile.reasonNotOnBooks",
   no_rule: "reconcile.reasonNoRule",
   transfer_alone: "reconcile.reasonTransferAlone",
+  returned_check: "reconcile.reasonReturned",
 };
 
 /** The row's reason in plain words, "" when it needs nobody. */

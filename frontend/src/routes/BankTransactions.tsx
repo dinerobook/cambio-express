@@ -20,11 +20,13 @@ import { BankCategoryCell } from "../components/BankCategoryCell";
 import { BankCategoryOptions } from "../components/BankCategoryOptions";
 import { BankRuleFromRow } from "../components/BankRuleFromRow";
 import {
-  Card, Checkbox, DataTable, DateInput, Disclosure, Empty, Field, Input,
+  ButtonLink, Card, Checkbox, DataTable, DateInput, Disclosure, Empty, Field, InfoTip, Input,
   monoStyle, PageHeader, PageShell, RowActions, Select, TabsBar, TabsButton, useToast,
   type DataColumn, type DataTableProps,
 } from "../components/ui";
+import { useSessionStatus } from "../api/account";
 import { useAchSetup } from "../api/batches";
+import { BatchesTable } from "../components/BatchesTable";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { hasPermission } from "../lib/permissions";
@@ -34,10 +36,10 @@ import { csvDate, formatDate } from "../lib/datetime";
 import { csvMoney } from "../lib/csv";
 import styles from "./BankTransactions.module.css";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { AnswerCell, ExpectedTable, NextStep, RowPanel } from "../components/ReconcileParts";
+import { AnswerCell, ExpectedTable, LastTimeForAll, NextStep, RowPanel } from "../components/ReconcileParts";
 import { answerCsv, reasonText } from "../lib/reconcile";
 import { DismissBeforeDialog, DismissTicked, PossibleDoublesDialog, PossibleDoublesNotice } from "./BankMatching";
-import { canDismissRow } from "../lib/bankMatching";
+import { canDismissRow, doublesCount } from "../lib/bankMatching";
 import { tn, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
@@ -54,13 +56,14 @@ import { navWord } from "../i18n/navWords";
 //     a rule" = always do this);
 //   * Done: everything answered, by the daily book match, an ACH pull,
 //     a rule or a person; a row opens to undo it;
-//   * Waiting for the bank: on the books, no bank row yet.
+//   * Waiting for the bank: on the books, no bank row yet;
+//   * ACH batches: the record of every batch (owner, 2026-12-23), for
+//     someone who may read them, in a store with money services.
 //
 // Search and the account stay on top; the other filters sit under
 // "More filters". Sync leads the header; the rest (Check again,
 // possibly counted twice, dismiss before a date, bank rules,
-// accounts) sits in its menu. The ACH batches page is history only:
-// pulls are answered here.
+// accounts) sits in its menu.
 
 /** The page's tabs, in order. The URL keeps "" for the default tab so
  *  a plain link (the bell's) opens Needs you; an old `?tab=all` link
@@ -69,6 +72,7 @@ const TABS = [
   { slug: "", label: "reconcile.tabNeedsYou", count: "to_reconcile_count" },
   { slug: "reconciled", label: "reconcile.tabDone", count: "reconciled_count" },
   { slug: "expected", label: "reconcile.tabWaiting", count: "expected_count" },
+  { slug: "batches", label: "reconcile.tabBatches", count: null },
 ] as const;
 
 function tabFilter(slug: string): BankTransactionFilters["tab"] {
@@ -94,12 +98,19 @@ export default function BankTransactions() {
   const url = useUrlFilterState({
     posted_from: "", posted_to: "", account_id: "", category_slug: "",
     sign: "", q: "", tab: "",
+    // Named so a tab switch can drop them: the ACH batches tab sorts
+    // by its own columns under the same URL keys.
+    sort: "", dir: "",
   }, {
     pageSizeKey: "bank-transactions",
     defaultSort: { key: "posted", direction: "desc" },
   });
-  const { params, setParam } = url;
-  const tab = TABS.some((x) => x.slug === params.tab) ? params.tab : "";
+  const { params, setParam, setParams } = url;
+  const features = useSessionStatus().data?.features;
+  const withBatches = hasPermission("batches", "read")
+    && (features == null || features.includes("module_money_services"));
+  const tabs = TABS.filter((x) => x.slug !== "batches" || withBatches);
+  const tab = tabs.some((x) => x.slug === params.tab) ? params.tab : "";
 
   const filters: BankTransactionFilters = {
     posted_from:        params.posted_from,
@@ -109,16 +120,17 @@ export default function BankTransactions() {
     sign:               params.sign as "" | "credit" | "debit",
     q:                  params.q.length >= 2 ? params.q : "",
     tab:                tabFilter(tab),
-    sort:               url.sort?.key,
-    dir:                url.sort?.direction,
-    page:               url.page,
+    // On the batches tab these belong to its own list.
+    sort:               tab === "batches" ? "posted" : url.sort?.key,
+    dir:                tab === "batches" ? "desc" : url.sort?.direction,
+    page:               tab === "batches" ? 1 : url.page,
     per_page:           url.perPage,
   };
 
   const txns = useBankTransactions(filters);
   const matching = Boolean(txns.data?.matching_enabled);
   const doubles = usePossibleDoubles(matching);
-  const doubleCount = doubles.data?.rows.length ?? 0;
+  const doubleCount = doublesCount(doubles.data);
   const ach = useAchSetup(hasPermission("batches", "read"));
   const smallCents = Math.round((ach.data?.small_difference ?? 0) * 100);
   const showExpected = tab === "expected";
@@ -209,20 +221,30 @@ export default function BankTransactions() {
 
       <Card>
         <TabsBar>
-          {TABS.map((x) => (
+          {tabs.map((x) => (
             <TabsButton
               key={x.slug}
               active={tab === x.slug}
-              onClick={() => { setTicked([]); setParam("tab", x.slug); }}
+              onClick={() => { setTicked([]); setParams({ tab: x.slug, sort: "", dir: "" }); }}
             >
               {t(x.label, {
-                count: txns.data ? fmtNumber(txns.data[x.count] ?? 0) : "—",
+                count: txns.data && x.count ? fmtNumber(txns.data[x.count] ?? 0) : "—",
               })}
             </TabsButton>
           ))}
         </TabsBar>
 
-        {showExpected ? <ExpectedTable /> : (
+        {tab === "batches" ? (
+          <>
+            <div className={styles.notice}>
+              <ButtonLink to="/batches/new" tone="secondary" size="sm">
+                {t("batch.newButton")}
+              </ButtonLink>
+              <InfoTip text={t("reconcile.batchesHelp")} />
+            </div>
+            <BatchesTable />
+          </>
+        ) : showExpected ? <ExpectedTable /> : (
         <>
         <p className="ds-muted">{t(needsYou ? "reconcile.needsYouHelp" : "reconcile.doneHelp")}</p>
         {needsYou && matching && (
@@ -248,6 +270,7 @@ export default function BankTransactions() {
               ))}
             </Select>
           </Field>
+          {needsYou && <LastTimeForAll rows={txns.data?.rows} />}
           <DismissTicked ticked={ticked} onClearTicked={() => setTicked([])} />
         </div>
         <Disclosure

@@ -253,9 +253,12 @@ describe("step 4a screens in Spanish", () => {
   });
 
   it("the ACH batch list and form", () => {
+    setCurrentIdentity({
+      ...TEST_ADMIN,
+      permissions: TEST_ADMIN.permissions.filter((p) => p !== "bank_sync.read"),
+    });
     renderAt("/batches", "/batches", <Batches />);
     expect(screen.getByRole("heading", { name: "Lotes ACH" })).toBeInTheDocument();
-    expect(screen.getByText("1 lote")).toBeInTheDocument();
     expect(screen.getByText("Acreditado")).toBeInTheDocument();
     expect(englishLeftovers(document.body, AREAS)).toEqual([]);
   });

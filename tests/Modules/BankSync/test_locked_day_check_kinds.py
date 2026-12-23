@@ -156,11 +156,11 @@ def test_a_rule_books_a_check_on_a_locked_day(test_store_id):
         assert abs(_report(sid, DAY).check_expense - 99.0) < 0.005
 
 
-def test_accept_on_the_transactions_tab_books_a_check_on_a_locked_day(
+def test_last_time_in_reconcile_books_a_check_on_a_locked_day(
     client, test_store_id,
 ):
     """The owner's case: a cleared payroll check suggested from history
-    on the Monthly P&L's Transactions tab, its day already closed."""
+    ("Last time"), its day already closed."""
     sid = test_store_id
     _flags(sid)
     _locked_day(sid)
@@ -171,7 +171,7 @@ def test_accept_on_the_transactions_tab_books_a_check_on_a_locked_day(
         tid = _seed_txn(sid, a, amount_cents=-80_000, description="CHECK PAYROLL ANA",
                         posted_at=datetime(2026, 5, 6, 10))
     resp = client.post(
-        "/api/v2/monthly/2026/5/transactions/accept",
+        "/api/v2/bank/suggestions/accept",
         json={"txn_ids": [tid]}, headers=_login(client, sid),
     )
     assert resp.status_code == 200, resp.get_json()

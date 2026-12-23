@@ -4,8 +4,10 @@ import {
   categoryLabels,
   dismissTransactions,
   keepTypedEntry,
+  linkReturnChecks,
   matchTransaction,
   rejectMatch,
+  rejectReturnCheck,
   restoreTransaction,
   unmatchTransaction,
   useBankCategories,
@@ -22,12 +24,15 @@ import {
   Loading, Modal, Pill, useToast,
   type PillTone,
 } from "../components/ui";
+import { CheckNames } from "../components/ReturnedCheckMatch";
 import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { formatDate } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { t, tn, tNodes, useT, type MessageKey } from "../i18n";
-import { BOOKS_STATUS_LABELS, canDismissRow, dayGap } from "../lib/bankMatching";
+import {
+  BOOKS_STATUS_LABELS, canDismissRow, dayGap, doublesCount,
+} from "../lib/bankMatching";
 import { hasPermission } from "../lib/permissions";
 import styles from "./BankTransactions.module.css";
 
@@ -397,7 +402,8 @@ export function PossibleDoublesList() {
   const [answering, setAnswering] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const rows = doubles.data?.rows ?? [];
-  if (rows.length === 0) return null;
+  const returned = doubles.data?.returned_checks ?? [];
+  if (rows.length === 0 && returned.length === 0) return null;
   const keyOf = (d: PossibleDouble) => `${d.transaction.id}:${d.typed_entry.id}`;
   async function answer(key: string, fn: () => Promise<unknown>, done: string) {
     setAnswering((a) => [...a, key]);
@@ -467,6 +473,42 @@ export function PossibleDoublesList() {
             )}
           </li>
         ))}
+        {returned.map((d) => {
+          const key = `rc:${d.transaction.id}`;
+          return (
+            <li key={key} className={styles.candidate}>
+              <div>
+                <strong>{t("reconcile.answerReturned")} {fmtMoney2(d.candidate.amount)}</strong>{" "}
+                <CheckNames checks={d.candidate.checks} />
+                <div className={styles.candidateMeta}>
+                  {t("retMatch.doubleOn", {
+                    day: formatDate(d.transaction.bank_date),
+                    line: labels.get(d.transaction.category_slug) ?? d.transaction.category_slug,
+                  })}
+                  {d.transaction.description && ` · ${d.transaction.description}`}
+                </div>
+              </div>
+              {canFix && (
+                <div className={styles.headerActions}>
+                  <Button size="sm" disabled={answering.includes(key)}
+                    onClick={() => {
+                      void answer(key, () => linkReturnChecks(
+                        d.transaction.id, d.candidate.checks.map((c) => c.id),
+                      ), t("match.countedOnce"));
+                    }}>
+                    {t("match.yes")}
+                  </Button>
+                  <Button size="sm" tone="secondary" disabled={answering.includes(key)}
+                    onClick={() => {
+                      void answer(key, () => rejectReturnCheck(d.transaction.id), t("match.keptBoth"));
+                    }}>
+                    {t("match.no")}
+                  </Button>
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
       <ConfirmDialog
         open={keep != null}
@@ -501,7 +543,7 @@ export function PossibleDoublesDialog({ open, onClose }: { open: boolean; onClos
   return (
     <Modal open={open} size="lg" onClose={onClose} title={t("match.doublesTitle")}
       actions={<Button tone="secondary" onClick={onClose}>{t("match.close")}</Button>}>
-      {doubles.data && doubles.data.rows.length === 0
+      {doubles.data && doublesCount(doubles.data) === 0
         ? <Empty>{t("match.doublesNone")}</Empty>
         : <PossibleDoublesList />}
     </Modal>
@@ -516,10 +558,7 @@ export function PossibleDoublesNotice({ month }: { month?: string }) {
   const doubles = usePossibleDoubles(allowed);
   const [open, setOpen] = useState(false);
   useT();
-  const count = (doubles.data?.rows ?? []).filter((d) => !month || (
-    d.bank_entry == null && [d.transaction.bank_date, d.typed_entry.report_date]
-      .some((day) => day.startsWith(month))
-  )).length;
+  const count = doublesCount(doubles.data, month);
   if (!allowed || (count === 0 && !open)) return null;
   return (
     <>

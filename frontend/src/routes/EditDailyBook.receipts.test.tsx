@@ -174,6 +174,26 @@ describe("EditDailyBook — In column layout", () => {
     }
   });
 
+  it("has no return check hold fee on a day without one: it goes on the returned check", async () => {
+    useDailyReport.mockReturnValue(savedDay({ check_cashing_fees: 10 }));
+    renderPage();
+    const fees = screen.getByRole("button", { name: /^Fees/ });
+    expect(fees).not.toHaveTextContent("Return check hold");
+    await userEvent.click(fees);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByLabelText(/^Check cashing fees/)).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/^Return check hold/)).not.toBeInTheDocument();
+  });
+
+  it("clearing an old hold fee keeps its box open while typing", async () => {
+    useDailyReport.mockReturnValue(savedDay({ return_check_hold_fees: 2 }));
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: /^Fees/ }));
+    const box = within(screen.getByRole("dialog")).getByLabelText(/^Return check hold fees/);
+    await userEvent.clear(box);
+    expect(box).toBeInTheDocument();
+  });
+
   it("still counts money order fees in In", () => {
     useDailyReport.mockReturnValue(savedDay({ money_order_fees: 4, taxable_sales: 1000 }));
     renderPage();

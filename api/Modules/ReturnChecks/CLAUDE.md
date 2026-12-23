@@ -10,10 +10,25 @@
   `recovered`) or a person marks it `loss` / `fraud`. Only the status
   date (`status_changed_on`) moves money into a month's P&L; the
   returned date (`bounced_on`) never does.
-- Every payback is a `ReturnCheckPayment` mirrored by a
-  `DailyLineItem(kind='return_payback')` on its day; a locked day
-  refuses it (`_refuse_locked_day`). Paybacks go through "Record
-  return" only.
+- Every payback is a `ReturnCheckPayment`. **Only cash moves the
+  drawer** (owner, 2026-12-23): a cash (or blank) one is mirrored by a
+  `DailyLineItem(kind='return_payback')` on its day, and a locked day
+  refuses it (`_refuse_locked_day`). A wire, Zelle, cashier's check or
+  any other method goes to the bank: `on_daily_book = False`, no daily
+  book line, no lock. NULL = recorded before the rule, its line stays.
+  When that money reaches the bank its row is tagged "Returned check
+  paid back" (`returned_check_paid`, never income). Paybacks go
+  through "Record return" only.
+- Mark loss / fraud takes the day it counts (`on`, default today;
+  never the future nor before the check came back).
+- The fee lives on the check only. The daily book's "Return check hold
+  fees" box is retired: it shows only on a day (or a P&L month) that
+  already has an amount.
+- **The bank row that took a check back is the same money**
+  (`bank_transaction_id`): BankSync INVARIANTS "Returned checks". Add,
+  edit, delete keep the link right (`_bank_side_changed`).
+- Every SPA save calls `useRefreshReturnChecks()`: the lists, the
+  Monthly P&L, the bank and the dashboard are read again.
 
 ## Default fee
 - A new returned check (Add popup, each check of a new batch) starts

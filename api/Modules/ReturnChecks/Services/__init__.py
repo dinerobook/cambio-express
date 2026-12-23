@@ -32,6 +32,10 @@ class ReturnCheckStateError(ValueError):
     row as loss without first reopening it)."""
 
 
+class ReturnCheckDateError(ValueError):
+    """The loss / fraud date can't be this day."""
+
+
 class ReturnCheckBatchNotFoundError(LookupError):
     pass
 
@@ -137,8 +141,19 @@ def update_return_check(
     _apply_optional_fields(db, row, store_id, payload)
     db.flush()
     _maybe_auto_recover(db, row)
+    _bank_side_changed(db, row.bank_transaction_id)
     db.flush()
     return row
+
+
+def _bank_side_changed(db: Session, bank_transaction_id: int | None) -> None:
+    """A check linked to a bank row changed or went: a row whose checks
+    no longer add up to it is asked again (BankSync INVARIANTS
+    "Returned checks")."""
+    if bank_transaction_id is None:
+        return
+    from api.Modules.BankSync.Services.return_checks import unlink_if_changed
+    unlink_if_changed(db, int(bank_transaction_id))
 
 
 def delete_return_check(
@@ -159,7 +174,10 @@ def delete_return_check(
         raise ReturnCheckStateError(
             "Remove this check's paybacks before deleting it.",
         )
+    bank_row = row.bank_transaction_id
     db.delete(row)
+    db.flush()
+    _bank_side_changed(db, bank_row)
     db.flush()
     return row
 
@@ -167,6 +185,7 @@ def delete_return_check(
 def _set_status(
     db: Session, store_id: int, rc_id: int,
     *, target_status: str, allowed_from: tuple[str, ...],
+    on: date | None = None,
 ) -> ReturnCheck:
     row = find_return_check(db, store_id, rc_id)
     if row is None:
@@ -175,29 +194,39 @@ def _set_status(
         raise ReturnCheckStateError(
             f"Cannot move from {row.status} to {target_status}.",
         )
+    today = store_local_today(db, store_id)
+    if on is not None and on > today:
+        raise ReturnCheckDateError("The date can't be in the future.")
+    if on is not None and row.bounced_on and on < row.bounced_on:
+        raise ReturnCheckDateError("The date can't be before the check came back.")
     row.status = target_status
-    row.status_changed_on = store_local_today(db, store_id)
+    row.status_changed_on = on or today
     row.updated_at = utc_now()
     db.flush()
     return row
 
 
-def mark_loss(db: Session, store_id: int, rc_id: int) -> ReturnCheck:
-    """Move pending → loss. The full `amount` becomes the loss in
-    the month identified by `status_changed_on`."""
+def mark_loss(
+    db: Session, store_id: int, rc_id: int, *, on: date | None = None,
+) -> ReturnCheck:
+    """Move pending → loss. What is still unpaid of `amount` becomes
+    the loss in the month of `on` (default today), which is the check's
+    `status_changed_on`."""
     return _set_status(
         db, store_id, rc_id,
-        target_status="loss",
+        target_status="loss", on=on,
         allowed_from=("pending",),
     )
 
 
-def mark_fraud(db: Session, store_id: int, rc_id: int) -> ReturnCheck:
+def mark_fraud(
+    db: Session, store_id: int, rc_id: int, *, on: date | None = None,
+) -> ReturnCheck:
     """Move pending → fraud. Same accounting as loss; tracked
     distinctly for fraud reporting."""
     return _set_status(
         db, store_id, rc_id,
-        target_status="fraud",
+        target_status="fraud", on=on,
         allowed_from=("pending",),
     )
 
@@ -287,6 +316,7 @@ def _resync_paybacks_for_day(
     payments = (
         db.query(ReturnCheckPayment)
           .filter_by(return_check_id=rc.id, paid_on=report_date)
+          .filter(ReturnCheckPayment.on_daily_book.isnot(False))
           .all()
     )
     note = f"Payback on {rc.customer_name}'s returned check"[:120]
@@ -363,7 +393,12 @@ def record_payment(
     amount = float(payload.amount or 0.0)
     if amount <= 0:
         raise ReturnCheckStateError("Payment amount must be > 0.")
-    _refuse_locked_day(db, rc, payload.paid_on)
+    method = (payload.method or "").strip()[:20]
+    # Only cash moves the drawer: money paid any other way goes to the
+    # bank, so it never touches the daily book (or its lock).
+    cash = method.lower() in ("", "cash")
+    if cash:
+        _refuse_locked_day(db, rc, payload.paid_on)
     # Direct query so the cap accounts for payments added in the
     # same session that haven't yet been reloaded into the
     # ``rc.payments`` relationship.
@@ -382,13 +417,15 @@ def record_payment(
         return_check_id=rc.id,
         amount=amount,
         paid_on=payload.paid_on,
-        payment_method=(payload.method or "").strip()[:20],
+        payment_method=method,
+        on_daily_book=cash,
         note=(payload.note or "").strip()[:200],
         created_by=created_by,
     )
     db.add(row)
     db.flush()
-    _resync_paybacks_for_day(db, rc, payload.paid_on)
+    if cash:
+        _resync_paybacks_for_day(db, rc, payload.paid_on)
     _maybe_auto_recover(db, rc)
     db.flush()
     return row
@@ -410,10 +447,13 @@ def delete_payment(
     if payment is None:
         raise ReturnCheckPaymentNotFoundError(f"id={payment_id}")
     paid_on = payment.paid_on
-    _refuse_locked_day(db, rc, paid_on)
+    on_book = payment.on_daily_book is not False
+    if on_book:
+        _refuse_locked_day(db, rc, paid_on)
     db.delete(payment)
     db.flush()
-    _resync_paybacks_for_day(db, rc, paid_on)
+    if on_book:
+        _resync_paybacks_for_day(db, rc, paid_on)
     _maybe_auto_recover(db, rc)
     db.flush()
     return rc
@@ -423,6 +463,7 @@ __all__ = [
     "UNSET",
     "RecordPaymentInput",
     "ReturnCheckBatchNotFoundError",
+    "ReturnCheckDateError",
     "ReturnCheckNotFoundError",
     "ReturnCheckPaymentNotFoundError",
     "ReturnCheckStateError",

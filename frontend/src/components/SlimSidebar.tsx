@@ -29,6 +29,9 @@ export interface NavItem {
    *  them and the sidebar marks it open there (its page's other
    *  tabs, e.g. Store settings → Billing). */
   also?: string[];
+  /** Hidden from someone who holds this permission: they reach the
+   *  page another way (ACH batches is a tab of Reconcile). */
+  hiddenWith?: string;
 }
 
 export interface NavGroup {

@@ -329,6 +329,14 @@ describe("filterNavForRole → section-hub resolution", () => {
     expect(priceBookOnly).not.toContain("Purchases");
   });
 
+  it("ACH batches is a tab of Reconcile: on the menu only without the bank", () => {
+    const links = (perms: string[]) => filterNavForRole("admin", perms)
+      .flatMap((g) => g.items.map((i) => i.to));
+    expect(links(["batches.read"])).toContain("/batches");
+    expect(links(["batches.read", "bank_sync.read"])).not.toContain("/batches");
+    expect(links(["batches.read", "bank_sync.read"])).toContain("/bank-transactions");
+  });
+
   it("every store page in the sidebar follows its box, never the role's name", () => {
     // An Employee given a box sees the page; an Admin without it
     // does not.

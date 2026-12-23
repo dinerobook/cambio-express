@@ -145,11 +145,11 @@ export default function Monthly() {
     params.set("year", String(year));
     params.set("month", String(month));
     if (next) params.set("tab", next);
-    if (line) { params.set("line", line); params.set("view", "all"); }
+    if (line) { params.set("line", line); }
     setSP(params);
   }
   const lineHref = withTransactions && year && month
-    ? (key: string) => `/monthly?year=${year}&month=${month}&tab=transactions&view=all&line=${key}`
+    ? (key: string) => `/monthly?year=${year}&month=${month}&tab=transactions&line=${key}`
     : undefined;
 
   if (identity?.store_id == null) {
@@ -411,6 +411,39 @@ function ReportContent({
  *  line opened with the kit caret. */
 interface Part { key: string; name: string; amount: number }
 
+/** The Returned checks line, opened: what came back, what was paid
+ *  back, what is still owed, and the two that make the figure
+ *  (written off less fees). Monthly INVARIANTS "Returned check
+ *  gain/loss". */
+function ReturnedChecksLine({ name, c }: {
+  name: string; c: NonNullable<MonthlyRow["returned_checks"]>;
+}) {
+  const t = useT();
+  const parts: [string, number][] = [
+    [tn("pl.rcReturned", c.returned_count, fmtNumber), c.returned],
+    [t("pl.rcPaidBack"), c.paid_back],
+    [tn("pl.rcOwed", c.owed_count, fmtNumber), c.owed],
+    [t("pl.rcWrittenOff"), c.written_off],
+    [t("pl.rcFees"), -c.fees],
+  ];
+  return (
+    <Disclosure summary={name}>
+      <ul className={styles.parts}>
+        {parts.map(([label, amount]) => (
+          <li key={label}>
+            <span>{label}</span>
+            <span className={styles.amount}>{fmtMoney2(amount)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className={styles.footnote}>
+        {t("pl.rcExplain")}{" "}
+        <AppLink to="/return-checks">{t("pl.rcOpen")}</AppLink>
+      </p>
+    </Disclosure>
+  );
+}
+
 /** One half of the P&L as a statement: every line with a figure, a
  *  pill saying where it comes from, and the half's total. Lines at
  *  $0 are left out (a line that does not apply disappears rather
@@ -456,7 +489,10 @@ function Statement({
     // A bank line that came to nothing (a charge the bank gave back)
     // still shows: its rows are behind it.
     (l) => Number(r[l.key]) !== 0 || subsOf(l.key as string).length > 0
-      || monthlyLineSource(r, l.key) === "bank" || isOwn(l.key),
+      || monthlyLineSource(r, l.key) === "bank" || isOwn(l.key)
+      // A check that came back or was paid back shows even at $0, so
+      // what was changed on Returned checks is seen here.
+      || (l.key === "return_check_gl" && r.returned_checks != null),
   );
   const hidden = lines.length - shown.length;
   const rows = [
@@ -511,7 +547,10 @@ function Statement({
             source: {
               label: t(MONTHLY_SOURCE_LABELS[row.source]), tone: SOURCE_TONES[row.source],
             },
-            name: subs.length === 0 ? nameLink(row.key, row.name) : (
+            name: row.key === "return_check_gl" && r.returned_checks
+              && subs.length === 0 && !isOwn(row.key) ? (
+              <ReturnedChecksLine name={row.name} c={r.returned_checks} />
+            ) : subs.length === 0 ? nameLink(row.key, row.name) : (
               <Disclosure summary={row.name}>
                 <ul className={styles.parts}>
                   {parts.map((p) => (

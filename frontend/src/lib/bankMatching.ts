@@ -2,7 +2,7 @@
 // shared by the Bank page (BankMatching.tsx, BankTransactions.tsx)
 // and their tests. BankSync INVARIANTS.md "Matching".
 
-import type { BankTransactionRow } from "../api/bankSync";
+import type { BankTransactionRow, PossibleDoubles } from "../api/bankSync";
 import { t, tn, type MessageKey } from "../i18n";
 
 /** The Daily book column's word for each books status — the pill on
@@ -38,4 +38,15 @@ export function canDismissRow(r: BankTransactionRow): boolean {
 export function dayGap(days: number): string {
   if (days === 0) return t("books.sameDay");
   return tn(days > 0 ? "books.daysBefore" : "books.daysAfter", Math.abs(days));
+}
+
+/** How much money may count twice. `month` ("2026-11") keeps to money
+ *  that month's P&L may count twice. */
+export function doublesCount(data: PossibleDoubles | undefined, month?: string): number {
+  const inMonth = (...days: string[]) => !month || days.some((d) => d.startsWith(month));
+  return (data?.rows ?? []).filter((d) => !month || (
+    d.bank_entry == null && inMonth(d.transaction.bank_date, d.typed_entry.report_date)
+  )).length + (data?.returned_checks ?? []).filter(
+    (d) => inMonth(d.transaction.bank_date),
+  ).length;
 }
