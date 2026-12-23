@@ -9,7 +9,7 @@ another computer once more within 30 days (owner, 2026-12-23).
 Additive only. No application import.
 
 Revision ID: f1b7c5d2a9e4
-Revises: b5d8e1a3f7c2
+Revises: c8f2a6d4b9e1
 Create Date: 2026-12-23 20:30:00.000000
 
 """
@@ -22,7 +22,7 @@ from sqlalchemy import inspect
 
 # revision identifiers, used by Alembic.
 revision: str = 'f1b7c5d2a9e4'
-down_revision: Union[str, None] = 'b5d8e1a3f7c2'
+down_revision: Union[str, None] = 'c8f2a6d4b9e1'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
