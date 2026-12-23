@@ -46,6 +46,8 @@ from api.Core.Clock import utc_now
 STORE_OWNED_MODELS: list[str] = [
     # Bank ↔ daily book matches FK bank_transaction — purge first.
     "BankDailyMatch",
+    # Daily balances FK the bank account — before it.
+    "BankDailyBalance",
     "TransferAudit", "OperatorAuditLog",
     "Transfer", "ACHPull", "ACHSchedule", "ACHBatch", "DailyReport", "DailyDrop", "CheckDeposit",
     "DailyLineItem", "MoneyTransferSummary", "MoneyServiceSummary",
@@ -139,7 +141,8 @@ def _store_owned_models() -> list[tuple[type, str]]:
     """
     from api.Modules.Audit.Models import OperatorAuditLog, TransferAudit
     from api.Modules.BankSync.Models import (
-        BankDailyMatch, BankRule, BankTransaction, StripeBankAccount,
+        BankDailyBalance, BankDailyMatch, BankRule, BankTransaction,
+        StripeBankAccount,
     )
     from api.Modules.Batches.Models import ACHBatch, ACHPull, ACHSchedule
     from api.Modules.Billing.Models import (
@@ -204,6 +207,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
     return [
         # Matches FK bank_transaction — before anything else.
         (BankDailyMatch, "store_id"),
+        (BankDailyBalance, "store_id"),
         # TransferAudit must purge before Transfer (FK to transfer.id),
         # and StoreEmployee before any row that FKs to it.
         (TransferAudit, "store_id"),

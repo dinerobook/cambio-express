@@ -366,6 +366,8 @@ def sync_bank_transactions(
             )
     if total:
         db.commit()
+    from api.Modules.BankSync.Services.balances import update_daily_balances
+    update_daily_balances(db, store, accounts)
     if one_engine:
         migrated = migrate_generic_bank_charge_per_account(db, store.id)
         if migrated:

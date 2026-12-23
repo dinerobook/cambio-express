@@ -23,12 +23,14 @@ from api.Modules.Auth.Services.principal import require_permission, resolve_stor
 from api.Modules.Batches.Models import ACHSchedule
 from api.Modules.Batches.Requests.ach import (
     AchAcceptRequest, AchBankRow, AchDay, AchDayState, AchDayStatesResponse,
+    AchOwedResponse, AchOwedRow,
     AchPart, AchPlLine, AchPullDetailResponse, AchPullKey, AchPullResponse, AchPullRow,
     AchPullsResponse, AchRunResponse, AchSchedule, AchScheduleRequest,
     AchScheduleResponse, AchSetupResponse,
 )
 from api.Modules.Batches.Services import ach_auto, ach_calendar
 from api.Modules.Batches.Services.ach_auto import AchError, PullView
+from api.Modules.Batches.Services.owed import owed_on
 
 router = APIRouter()
 
@@ -381,4 +383,37 @@ def day_route(
             )
             for v in ach_auto.day_states(db, sid, d)
         ],
+    )
+
+
+@router.get("/ach/owed", response_model=AchOwedResponse)
+def owed_route(
+    day: str = Query(..., min_length=10, max_length=10),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> AchOwedResponse:
+    """What the store owed each company at the end of a day (Batches
+    CLAUDE.md "Owed to each company"). Reading only."""
+    sid = _read_scope(claims)
+    d = parse_iso_day(day, field="day")
+    rows = owed_on(db, sid, d)
+
+    def dollars(cents: int | None) -> float | None:
+        return None if cents is None else to_dollars(cents)
+
+    return AchOwedResponse(
+        day=d.isoformat(),
+        companies=[
+            AchOwedRow(
+                company=r.company, stream=r.stream,  # type: ignore[arg-type]
+                owed=dollars(r.owed_cents), late=to_dollars(r.late_cents),
+                difference=dollars(r.difference_cents),
+                oldest_day=r.oldest_day.isoformat() if r.oldest_day else None,
+                known_from=r.known_from.isoformat() if r.known_from else None,
+                reason=r.reason,  # type: ignore[arg-type]
+            )
+            for r in rows
+        ],
+        total=to_dollars(sum(r.owed_cents or 0 for r in rows)),
+        complete=all(r.owed_cents is not None for r in rows),
     )

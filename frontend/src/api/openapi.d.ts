@@ -1951,6 +1951,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bank/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Balances Route
+         * @description What each bank account held on a day (INVARIANTS.md "Daily
+         *     balances"). Reading only.
+         */
+        get: operations["balances_route_bank_balances_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bank/builtin-rules": {
         parameters: {
             query?: never;
@@ -2577,6 +2598,27 @@ export interface paths {
          *     that takes this day and where it stands. Reading only.
          */
         get: operations["day_route_batches_ach_day_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/batches/ach/owed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owed Route
+         * @description What the store owed each company at the end of a day (Batches
+         *     CLAUDE.md "Owed to each company"). Reading only.
+         */
+        get: operations["owed_route_batches_ach_owed_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8667,6 +8709,48 @@ export interface components {
             /** States */
             states: components["schemas"]["AchDayState"][];
         };
+        /**
+         * AchOwedResponse
+         * @description `GET /api/v2/batches/ach/owed?day=`
+         */
+        AchOwedResponse: {
+            /** Companies */
+            companies: components["schemas"]["AchOwedRow"][];
+            /** Complete */
+            complete: boolean;
+            /** Day */
+            day: string;
+            /** Total */
+            total: number;
+        };
+        /**
+         * AchOwedRow
+         * @description What the store owes one company on the day, one stream.
+         */
+        AchOwedRow: {
+            /** Company */
+            company: string;
+            /** Difference */
+            difference: number | null;
+            /** Known From */
+            known_from: string | null;
+            /** Late */
+            late: number;
+            /** Oldest Day */
+            oldest_day: string | null;
+            /** Owed */
+            owed: number | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "" | "no_calendar" | "before_calendar";
+            /**
+             * Stream
+             * @enum {string}
+             */
+            stream: "transfers" | "money_orders";
+        };
         /** AchPart */
         AchPart: {
             /** Key */
@@ -9776,6 +9860,36 @@ export interface components {
              * @default
              */
             subcategory: string;
+        };
+        /**
+         * BankBalanceOnDay
+         * @description One account's balance on the asked day.
+         */
+        BankBalanceOnDay: {
+            /** Account Id */
+            account_id: number;
+            /** As Of */
+            as_of: string | null;
+            /** Balance */
+            balance: number | null;
+            /** Balance Date */
+            balance_date: string | null;
+            /** Label */
+            label: string;
+        };
+        /**
+         * BankBalancesOnDayResponse
+         * @description `GET /api/v2/bank/balances?day=`
+         */
+        BankBalancesOnDayResponse: {
+            /** Accounts */
+            accounts: components["schemas"]["BankBalanceOnDay"][];
+            /** Complete */
+            complete: boolean;
+            /** Day */
+            day: string;
+            /** Total */
+            total: number;
         };
         /** BankCatalogListResponse */
         BankCatalogListResponse: {
@@ -26303,6 +26417,41 @@ export interface operations {
             };
         };
     };
+    balances_route_bank_balances_get: {
+        parameters: {
+            query: {
+                day: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankBalancesOnDayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     builtin_rules_route_bank_builtin_rules_get: {
         parameters: {
             query?: never;
@@ -27411,6 +27560,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AchDayStatesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    owed_route_batches_ach_owed_get: {
+        parameters: {
+            query: {
+                day: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchOwedResponse"];
                 };
             };
             /** @description Validation Error */
