@@ -24,6 +24,17 @@
   scrollbar-color: var(--db-border-strong) transparent;
 }
 
+.tipRow {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.tipRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
 .barWrap {
   flex-wrap: wrap;
   overflow-x: visible;

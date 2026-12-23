@@ -180,7 +180,7 @@ export default function ReturnCheckBatch() {
               <DateInput required value={form.returned_on}
                 onChange={(e) => setForm((f) => ({ ...f, returned_on: e.target.value }))} />
             </Field>
-            <Field label={t("returnCheck.referenceOptional")} hint={t("returnCheck.referenceHint")}>
+            <Field label={t("returnCheck.referenceOptional")} tip={t("returnCheck.referenceHint")}>
               <Input type="text" maxLength={80} value={form.reference ?? ""}
                 onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))} />
             </Field>

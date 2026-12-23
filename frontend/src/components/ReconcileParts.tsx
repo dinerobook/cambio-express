@@ -368,7 +368,6 @@ export function ExpectedTable() {
   ];
   return (
     <>
-      <p className="ds-muted">{t("reconcile.expectedHelp")}</p>
       <DataTable
         columns={columns}
         rows={expected.data?.rows}
