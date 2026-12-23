@@ -179,8 +179,8 @@ tolerance a picked line books nothing). It is stored on the pull
 non-posting `mt_ach_*` tag) and never on the daily book. It counts
 on that line in the month of the bank row (`pl_differences`, the
 same `month_clauses` as every bank row) through
-`bank_pl_sums_for_month`, and the Transactions tab lists it as its
-own counted row (`source="ach"`, under the Bank filter). Unmatch
+`bank_pl_sums_for_month`, and the line, opened on the P&L, lists it as its
+own counted row (`source="ach"`). Unmatch
 takes it off.
 
 **Reconcile's answers** (owner, 2026-12-16). A pull off the daily

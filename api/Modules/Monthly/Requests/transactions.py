@@ -12,7 +12,7 @@ PLTransactionSource = Literal[
 ]
 PLTransactionStatus = Literal[
     "rule", "person", "added", "matched", "to_review", "not_in_pl",
-    "daily", "returned_checks", "typed", "bank_wins", "typed_wins", "ach",
+    "daily", "returned_checks", "typed", "bank_wins", "typed_wins", "in_commission", "ach",
 ]
 
 

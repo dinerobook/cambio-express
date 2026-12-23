@@ -1,5 +1,5 @@
 /* The shared bank category cell (BankCategoryCell.tsx): the Bank
- * transactions page and the Monthly P&L's Transactions tab. */
+ * transactions page. */
 .categoryCell {
   display: flex;
   align-items: center;

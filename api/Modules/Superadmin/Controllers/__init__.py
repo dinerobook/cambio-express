@@ -1167,6 +1167,8 @@ def create_store_route(
     # Every store starts with its Employee and Accountant roles.
     from api.Modules.Admin.Services.starter_roles import seed_starter_roles
     seed_starter_roles(db, int(s.id))
+    from api.Modules.Monthly.Services.starter_categories import give_starting_lists
+    give_starting_lists(db, int(s.id), body.business_type)
     _audit_and_commit(
         db, user, "create_store",
         target_id=str(s.id),

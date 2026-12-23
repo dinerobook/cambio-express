@@ -41,9 +41,11 @@ from api.Modules.Monthly.Services.daily_feed import (
     DAILY_DERIVED_FIELDS,
     DAILY_EXTRA_INCOME,
     DAILY_FED_FIELDS,
+    IN_COMMISSION_FIELDS,
     month_bounds,
 )
 from api.Modules.Monthly.Services.monthly import (
+    BELOW_NET_FIELDS,
     EXPENSE_FIELDS,
     INCOME_FIELDS,
     MonthlySummary,
@@ -58,7 +60,8 @@ VIEWS = ("review", "in_pl", "not_pl", "all")
 # matched (on the daily book), to_review, not_in_pl. Others: daily,
 # returned_checks, typed. A daily figure on a line something else
 # speaks for: bank_wins / typed_wins (listed, not counted).
-COUNTED_ELSEWHERE = ("bank_wins", "typed_wins")
+# in_commission: a fee the bank's commission deposit already holds.
+COUNTED_ELSEWHERE = ("bank_wins", "typed_wins", "in_commission")
 
 
 def pl_transactions_enabled(db: Session, store_id: int) -> bool:
@@ -142,7 +145,10 @@ def _kind_lines() -> dict[str, str]:
 def _book_lines(book: str) -> dict[str, str]:
     """book attr (or service) → P&L line, for one source family."""
     out: dict[str, str] = {}
-    for family in (DAILY_DERIVED_FIELDS, DAILY_FED_FIELDS, DAILY_EXTRA_INCOME):
+    for family in (
+        DAILY_DERIVED_FIELDS, DAILY_FED_FIELDS, DAILY_EXTRA_INCOME,
+        IN_COMMISSION_FIELDS,
+    ):
         for col, sources in family.items():
             for b, attr in sources:
                 if b == book:
@@ -158,6 +164,8 @@ def _daily_status(summary: MonthlySummary, line: str) -> tuple[str, bool]:
     d = summary.daily
     if line in d.derived or line in d.extra or line in d.fed:
         return "daily", True
+    if line in IN_COMMISSION_FIELDS:
+        return "in_commission", False
     return "typed_wins", False
 
 
@@ -506,7 +514,9 @@ def _other_rows(summary: MonthlySummary, out: list[LedgerRow]) -> None:
         # A 0 a person saved is listed too: it is why nothing counts.
         if line == "cash_carry_forward":
             continue
-        if line not in sections and line not in INCOME_FIELDS and line not in EXPENSE_FIELDS:
+        if line not in sections and line not in (
+            *INCOME_FIELDS, *EXPENSE_FIELDS, *BELOW_NET_FIELDS,
+        ):
             continue
         out.append(LedgerRow(
             key=f"typed:{line}", source="typed", day=None,
@@ -518,10 +528,10 @@ def _other_rows(summary: MonthlySummary, out: list[LedgerRow]) -> None:
         set(summary.bank_fed) | set(d.fed) | set(d.derived) | set(d.extra)
         | {"return_check_gl"} | set(summary.own)
     )
-    for line in (*INCOME_FIELDS, *EXPENSE_FIELDS):
+    for line in (*INCOME_FIELDS, *EXPENSE_FIELDS, *BELOW_NET_FIELDS):
         if line in fed_elsewhere or line in DAILY_EXTRA_INCOME:
             continue
-        value = float(getattr(summary.row, line, 0) or 0)
+        value = summary.value(line)
         if value:
             out.append(LedgerRow(
                 key=f"typed:{line}", source="typed", day=None,

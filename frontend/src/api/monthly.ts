@@ -20,9 +20,9 @@ export type MonthlyCustomLine = components["schemas"]["MonthlyCustomLine"];
 // the server sends its names with the month. Every line can be typed on
 // the edit form; `editable` ones are those the daily books never fill
 // out of their own entries (the superadmin's starter list offers them).
-// "Cash flow" lines are adjustments: the first three count in total
-// expenses (legacy P&L convention), cash carry forward counts in
-// neither total.
+// "Cash flow" lines are in neither total: what was taken out
+// (profit distributed, loans paid back) reads below net profit, and
+// cash carry forward is a note (owner, 2026-12-23).
 
 export type MonthlySection = "Income" | "Expenses" | "Cash flow";
 
@@ -32,13 +32,51 @@ export interface MonthlyLine {
   label: MessageKey;
   section: MonthlySection;
   editable: boolean;
+  /** Lines of one group read as one row on the P&L, opened with the
+   *  kit caret. Only how they read: each counts once in the total. */
+  group?: MonthlyGroup;
+  /** A line of the old spreadsheet, not offered any more: it shows
+   *  only where a store has money on it or named it (the server's
+   *  `OFFERED_ONLY_IN_USE`, `is_slot`). */
+  onlyInUse?: boolean;
 }
+
+export type MonthlyGroup =
+  "sales" | "purchases" | "payroll" | "services" | "otherExpenses";
+
+export const MONTHLY_GROUP_LABELS: Record<MonthlyGroup, MessageKey> = {
+  sales: "pl.group.sales",
+  purchases: "pl.group.purchases",
+  payroll: "pl.group.payroll",
+  services: "pl.group.services",
+  otherExpenses: "pl.group.otherExpenses",
+};
+
+const GROUPS: Record<MonthlyGroup, string[]> = {
+  sales: ["taxable_sales", "non_taxable"],
+  purchases: ["cash_purchases", "check_purchases"],
+  payroll: ["cash_payroll", "check_payroll", "irs_payroll_tax", "texas_workforce"],
+  services: ["money_order_rent", "emaginenet_tech"],
+  otherExpenses: [
+    "cash_expenses", "check_expenses", "other_expense_1", "other_expense_2",
+    "other_expense_3", "other_expense_4", "other_expense_5",
+  ],
+};
+
+const ONLY_IN_USE = new Set([
+  "bill_payment_charge", "phone_recargas", "boost_mobile", "return_check_hold_fees",
+  "other_income_1", "other_income_2", "other_income_3",
+  "other_expense_1", "other_expense_2", "other_expense_3", "other_expense_4",
+  "other_expense_5",
+]);
 
 function line(
   key: MonthlyLine["key"], label: MessageKey, section: MonthlySection,
   editable = true,
 ): MonthlyLine {
-  return { key, label, section, editable };
+  const group = (Object.keys(GROUPS) as MonthlyGroup[])
+    .find((g) => GROUPS[g].includes(key));
+  return { key, label, section, editable, group, onlyInUse: ONLY_IN_USE.has(key) };
 }
 
 export const MONTHLY_LINES: MonthlyLine[] = [
@@ -63,8 +101,6 @@ export const MONTHLY_LINES: MonthlyLine[] = [
 
   line("cash_purchases",      "pl.line.cash_purchases",   "Expenses", false),
   line("check_purchases",     "pl.line.check_purchases",  "Expenses", false),
-  line("cash_expenses",       "pl.line.cash_expenses",    "Expenses", false),
-  line("check_expenses",      "pl.line.check_expenses",   "Expenses", false),
   line("cash_payroll",        "pl.line.cash_payroll",     "Expenses", false),
   line("check_payroll",       "pl.line.check_payroll",    "Expenses", false),
   line("bank_charges_total",  "pl.line.bank_charges_total",     "Expenses"),
@@ -76,6 +112,8 @@ export const MONTHLY_LINES: MonthlyLine[] = [
   line("other_taxes",         "pl.line.other_taxes",      "Expenses"),
   line("accounting_charges",  "pl.line.accounting_charges", "Expenses"),
   line("return_check_gl",     "pl.line.return_check_gl", "Expenses", false),
+  line("cash_expenses",       "pl.line.cash_expenses",    "Expenses", false),
+  line("check_expenses",      "pl.line.check_expenses",   "Expenses", false),
   line("other_expense_1",     "pl.line.other_expense_1",  "Expenses"),
   line("other_expense_2",     "pl.line.other_expense_2",  "Expenses"),
   line("other_expense_3",     "pl.line.other_expense_3",  "Expenses"),
@@ -151,7 +189,7 @@ export function monthlyLineName(field: string, serverLabel?: string): string {
 export interface MonthlyDetail {
   report: MonthlyRow | null;
   labels: Record<string, string>;
-  /** The store has the Transactions tab (`pl_transactions`). */
+  /** A line opens to its rows (`pl_transactions`). */
   transactions_enabled?: boolean;
 }
 
@@ -276,7 +314,7 @@ export function useLoggedMonths() {
   });
 }
 
-// ── Transactions tab ───────────────────────────────────────
+// ── One line's rows ────────────────────────────────────────
 //
 // Every dollar of the month, one row each (Monthly INVARIANTS
 // "Transactions"). Counted rows add up to the statement.
@@ -288,7 +326,6 @@ export type PLTransactionView = "review" | "in_pl" | "not_pl" | "all";
 export interface PLTransactionFilters {
   view: PLTransactionView;
   line: string;
-  source: "" | "bank" | "daily" | "other";
   q: string;
   page: number;
   per_page: number;
@@ -300,7 +337,6 @@ export function fetchPLTransactions(
   const p = new URLSearchParams();
   p.set("view", f.view);
   if (f.line) p.set("line", f.line);
-  if (f.source) p.set("source", f.source);
   if (f.q.length >= 2) p.set("q", f.q);
   p.set("page", String(f.page));
   p.set("per_page", String(f.per_page));

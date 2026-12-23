@@ -256,7 +256,7 @@ describe("EditMonthly", () => {
     renderPage();
     expect(box("Security")).toHaveValue("80.00");
     expect(screen.getByText("From the bank: $80.00")).toBeInTheDocument();
-    expect(screen.getByText("Part of Other taxes")).toBeInTheDocument();
+    expect(screen.getByText("Part of Taxes and licenses")).toBeInTheDocument();
     // An archived category shows only while the month has a figure on it.
     expect(box("Old one")).toHaveValue("3.00");
     expect(screen.queryByLabelText(/Gone/)).not.toBeInTheDocument();
@@ -270,7 +270,23 @@ describe("EditMonthly", () => {
     expect(screen.getByLabelText(/^\$?\s*Bank Fee/)).toHaveValue("7.00");
     expect(screen.queryByLabelText(/Other expense 1/)).not.toBeInTheDocument();
     // An unrenamed line keeps the shipped name.
-    expect(screen.getByLabelText(/^\$?\s*Other expense 2/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^\$?\s*Money order rent/)).toBeInTheDocument();
+  });
+
+  it("offers a retired line only where there is money on it or a name", () => {
+    useMonthly.mockReturnValue({
+      data: {
+        report: { ...detail.report, boost_mobile: 12, bill_payment_charge: 0 },
+        labels: { other_income_2: "ATM" },
+      },
+      isLoading: false, isFetching: false, isError: false,
+    });
+    renderPage();
+    expect(screen.getByLabelText(/^\$?\s*Boost Mobile/)).toHaveValue("12.00");
+    expect(screen.getByLabelText(/^\$?\s*ATM/)).toBeInTheDocument();
+    for (const gone of [/Bill payments/, /Phone top-ups/, /Other income 1/, /Other expense 2/]) {
+      expect(screen.queryByLabelText(gone)).not.toBeInTheDocument();
+    }
   });
 
   it("starts a month with no row empty", async () => {
@@ -339,7 +355,7 @@ describe("EditMonthly in Spanish", () => {
     expect(screen.getByLabelText(/^\$?\s*Ventas gravables/)).toHaveValue("1,000.00");
     expect(screen.getByLabelText(/^\$?\s*Cargo del banco/)).toHaveValue("7.00");
     expect(screen.getByText("Del banco: $18.50")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Flujo de efectivo" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Retirado" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Cámbieles el nombre" }))
       .toHaveAttribute("href", "/account/categories");
     expect(englishLeftovers(document.body, ["pl."])).toEqual([]);

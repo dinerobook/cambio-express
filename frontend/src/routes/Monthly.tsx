@@ -2,16 +2,16 @@ import { useEffect, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import {
-  MONTHLY_LINES, MONTHLY_SECTION_LABELS, MONTHLY_SOURCE_LABELS,
+  MONTHLY_GROUP_LABELS, MONTHLY_LINES, MONTHLY_SECTION_LABELS, MONTHLY_SOURCE_LABELS,
   autoFigureText, monthlyLineName, monthlyLineSource,
   useLoggedMonths, useMonthly, useMonthlyRange, type MonthlyCustomLine,
-  type MonthlyLeftOut, type MonthlyLine, type MonthlyRow,
+  type MonthlyGroup, type MonthlyLeftOut, type MonthlyLine, type MonthlyRow,
 } from "../api/monthly";
 import { DayLinks } from "../components/DayLinks";
 import { Delta } from "../components/Delta";
 import { PLTransactions } from "../components/PLTransactions";
 import { PossibleDoublesNotice } from "./BankMatching";
-import { StatementTable } from "../components/StatementTable";
+import { StatementTable, type StatementRow } from "../components/StatementTable";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { hasPermission } from "../lib/permissions";
@@ -20,7 +20,6 @@ import {
   Alert, AppLink, ButtonLink, Card, DateRangePicker, Disclosure, Empty, EmptyState,
   ErrorState, InfoTip, Loading, PageHeader, KpiCard, KpiGrid, PageShell, PeriodStepper,
   Pill, Section,
-  TabsBar, TabsButton,
   type PillTone,
 } from "../components/ui";
 import styles from "./Monthly.module.css";
@@ -35,7 +34,7 @@ import { navWord } from "../i18n/navWords";
 // Monthly P&L at /app/monthly?year=Y&month=M, or any days at
 // /app/monthly?from=YYYY-MM-DD&to=YYYY-MM-DD (the Period P&L, merged
 // in on 2026-11-27 — Monthly INVARIANTS "Any date range"). One month
-// is the full page (Edit, Transactions); any other range is the same
+// is the full page (Edit, each line's rows); any other range is the same
 // statement, read-only, from GET /monthly/range.
 //
 // Every figure is live: the server works the month out from both
@@ -48,14 +47,13 @@ import { navWord } from "../i18n/navWords";
 
 interface YearMonth { year: number; month: number; }
 
-// Borrowed money and profit distributed count in total expenses
-// (legacy P&L convention), so the Expenses statement lists them last.
-// Over/short is income (an over is the store's money). Cash carry
-// forward is in neither total: it is a KPI.
+// Over/short is income (an over is the store's money). Money taken out
+// (profit distributed, loans paid back) is not an expense: it reads
+// below net profit. Cash carry forward is in neither total: a KPI.
 const INCOME_LINES = MONTHLY_LINES.filter((l) => l.section === "Income");
-const EXPENSE_LINES = MONTHLY_LINES.filter(
-  (l) => l.section === "Expenses"
-    || (l.section === "Cash flow" && l.key !== "cash_carry_forward"),
+const EXPENSE_LINES = MONTHLY_LINES.filter((l) => l.section === "Expenses");
+const TAKEN_OUT_LINES = MONTHLY_LINES.filter(
+  (l) => l.section === "Cash flow" && l.key !== "cash_carry_forward",
 );
 
 const SOURCE_TONES: Record<ReturnType<typeof monthlyLineSource>, PillTone> = {
@@ -88,7 +86,7 @@ export default function Monthly() {
 
   // Default on first paint: the most recent month with anything in
   // it, else the current month — never a blank page. A range that is
-  // one whole month opens as that month (Edit, Transactions).
+  // one whole month opens as that month (Edit, each line's rows).
   useEffect(() => {
     if (range) return;
     const asMonth = fromParam && toParam
@@ -130,26 +128,20 @@ export default function Monthly() {
     params.set("year", String(ym.year));
     params.set("month", String(ym.month));
     params.delete("page");
+    params.delete("tab");
     setSP(params, { replace: true });
   }
 
-  // The Transactions tab (Monthly INVARIANTS "Transactions"), for a
-  // store with `pl_transactions` on. "" is the statement.
-  // It lists bank rows, so it needs `bank_sync.read` too (the server
-  // refuses it without; an accountant never has it).
-  const withTransactions = Boolean(detail.data?.transactions_enabled)
+  // A line opened to its rows (Monthly INVARIANTS "Transactions"), for
+  // a store with `pl_transactions` on. It lists bank rows, so it needs
+  // `bank_sync.read` too (the server refuses it without; an accountant
+  // never has it).
+  const canOpenLines = Boolean(detail.data?.transactions_enabled)
     && hasPermission("bank_sync", "read");
-  const tab = withTransactions && sp.get("tab") === "transactions" ? "transactions" : "";
-  function openTab(next: "" | "transactions", line?: string) {
-    const params = new URLSearchParams();
-    params.set("year", String(year));
-    params.set("month", String(month));
-    if (next) params.set("tab", next);
-    if (line) { params.set("line", line); }
-    setSP(params);
-  }
-  const lineHref = withTransactions && year && month
-    ? (key: string) => `/monthly?year=${year}&month=${month}&tab=transactions&line=${key}`
+  const line = canOpenLines && detail.data?.report ? sp.get("line") ?? "" : "";
+  const statementHref = `/monthly?year=${year}&month=${month}`;
+  const lineHref = canOpenLines && year && month
+    ? (key: string) => `${statementHref}&line=${key}`
     : undefined;
 
   if (identity?.store_id == null) {
@@ -209,7 +201,7 @@ export default function Monthly() {
           query={ranged}
         />
       )}
-      {withTransactions && year && month && (
+      {canOpenLines && year && month && (
         <PossibleDoublesNotice month={`${year}-${String(month).padStart(2, "0")}`} />
       )}
       {detail.isLoading && <Loading />}
@@ -233,17 +225,7 @@ export default function Monthly() {
           />
         </Card>
       )}
-      {detail.data?.report && withTransactions && (
-        <TabsBar>
-          <TabsButton active={tab === ""} onClick={() => openTab("")}>
-            {t("plTx.tabStatement")}
-          </TabsButton>
-          <TabsButton active={tab === "transactions"} onClick={() => openTab("transactions")}>
-            {t("plTx.tabTransactions")}
-          </TabsButton>
-        </TabsBar>
-      )}
-      {detail.data?.report && tab === "" && (
+      {detail.data?.report && !line && (
         <ReportContent
           r={detail.data.report}
           labels={detail.data.labels}
@@ -252,8 +234,15 @@ export default function Monthly() {
           lineHref={lineHref}
         />
       )}
-      {detail.data?.report && tab === "transactions" && year && month && (
-        <PLTransactions year={year} month={month} labels={detail.data.labels} />
+      {line && detail.data && year && month && (
+        <Section title={monthlyLineName(line, detail.data.labels[line])}>
+          <p className={styles.status}>
+            <AppLink to={statementHref}>{t("plTx.back")}</AppLink>
+          </p>
+          <PLTransactions
+            key={line} year={year} month={month} line={line} labels={detail.data.labels}
+          />
+        </Section>
       )}
     </PageShell>
   );
@@ -316,7 +305,7 @@ function ReportContent({
   labels: Record<string, string>;
   previous: MonthlyRow | null;
   previousLabel: string;
-  /** With the Transactions tab: where a line's rows are listed. */
+  /** Where a line's rows are listed, for who may see them. */
   lineHref?: (key: string) => string;
   /** A date range: nothing here is edited, so no "add under Edit". */
   readOnly?: boolean;
@@ -396,6 +385,8 @@ function ReportContent({
         </Section>
       </div>
 
+      <TakenOut r={r} labels={labels} />
+
       {r.notes && (
         <Section title={t("pl.notes")}>
           <Card>
@@ -404,6 +395,33 @@ function ReportContent({
         </Section>
       )}
     </>
+  );
+}
+
+/** Net profit, less what the owners took out and the loans paid back:
+ *  not an expense, so it never lowers what the store made. */
+function TakenOut({ r, labels }: { r: MonthlyRow; labels: Record<string, string> }) {
+  const t = useT();
+  const shown = TAKEN_OUT_LINES.filter((l) => Number(r[l.key]) !== 0);
+  if (shown.length === 0) return null;
+  return (
+    <Section title={t(MONTHLY_SECTION_LABELS["Cash flow"])} tip={t("pl.takenOutTip")}>
+      <Card>
+        <StatementTable
+          empty=""
+          rows={[
+            { key: "net_profit", name: t("pl.netProfit"), amount: r.net_profit, strong: true },
+            ...shown.map((l) => ({
+              key: l.key as string,
+              name: monthlyLineName(l.key, labels[l.key]),
+              amount: -Number(r[l.key]),
+            })),
+          ]}
+          total={Math.round((r.net_profit - (r.taken_out ?? 0)) * 100) / 100}
+          totalLabel={t("pl.leftInBusiness")}
+        />
+      </Card>
+    </Section>
   );
 }
 
@@ -444,6 +462,47 @@ function ReturnedChecksLine({ name, c }: {
   );
 }
 
+/** The lines of a group as one row, in the place of its first line,
+ *  opened with the kit caret. A group with one line this month is just
+ *  that line. */
+function grouped(
+  rows: StatementRow[], groupOf: Map<string, MonthlyGroup | undefined>,
+): StatementRow[] {
+  const members = new Map<MonthlyGroup, StatementRow[]>();
+  for (const row of rows) {
+    const g = groupOf.get(row.key);
+    if (g) members.set(g, [...(members.get(g) ?? []), row]);
+  }
+  return rows.flatMap((row) => {
+    const g = groupOf.get(row.key);
+    const parts = g ? members.get(g) ?? [] : [];
+    if (!g || parts.length < 2) return [row];
+    if (parts[0] !== row) return [];
+    const labels = new Set(parts.map((p) => p.source?.label));
+    return [{
+      key: `group_${g}`,
+      amount: Math.round(parts.reduce((n, p) => n + p.amount, 0) * 100) / 100,
+      // One pill only when every line comes from the same place.
+      source: labels.size === 1 ? parts[0].source : undefined,
+      name: (
+        <Disclosure summary={t(MONTHLY_GROUP_LABELS[g])}>
+          <ul className={styles.parts}>
+            {parts.map((p) => (
+              <li key={p.key}>
+                <span>
+                  {p.name}
+                  {p.note && <span className="ds-muted"> · {p.note}</span>}
+                </span>
+                <span className={styles.amount}>{fmtMoney2(p.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
+      ),
+    }];
+  });
+}
+
 /** One half of the P&L as a statement: every line with a figure, a
  *  pill saying where it comes from, and the half's total. Lines at
  *  $0 are left out (a line that does not apply disappears rather
@@ -451,8 +510,10 @@ function ReturnedChecksLine({ name, c }: {
  *
  *  A line with sub-categories (Setup → Categories) shows them added
  *  up, and opens with the kit caret to each one and the line's own
- *  "other". Each still counts once in the total: the server's totals
- *  are the sum of the lines, and grouping only changes how they read. */
+ *  "other". Built-in lines of one group ("Payroll") read as one row
+ *  the same way, once two of them have a figure. Each still counts once
+ *  in the total: the server's totals are the sum of the lines, and
+ *  grouping only changes how they read. */
 function Statement({
   r, labels, lines, custom = [], total, totalLabel, lineHref,
 }: {
@@ -494,7 +555,7 @@ function Statement({
       // what was changed on Returned checks is seen here.
       || (l.key === "return_check_gl" && r.returned_checks != null),
   );
-  const hidden = lines.length - shown.length;
+  const hidden = lines.filter((l) => !l.onlyInUse && !shown.includes(l)).length;
   const rows = [
     ...shown.map((l) => ({
       key: l.key as string,
@@ -523,52 +584,54 @@ function Statement({
       </AppLink>
     ) : name
   );
+  const groupOf = new Map(lines.map((l) => [l.key as string, l.group]));
+  const statementRows: StatementRow[] = rows.map((row) => {
+    const subs = subsOf(row.key);
+    const parts: Part[] = [
+      ...subs.map((c) => ({ key: c.slug, name: c.name, amount: c.amount })),
+      ...(row.own !== 0 && subs.length > 0
+        ? [{ key: row.key, name: t("pl.subOther", { name: row.name }), amount: row.own }]
+        : []),
+    ];
+    return {
+      key: row.key,
+      // In cents, so the line reads exactly what it adds up to.
+      amount: Math.round(
+        (row.own + subs.reduce((n, c) => n + c.amount, 0)) * 100,
+      ) / 100,
+      note: row.note,
+      source: {
+        label: t(MONTHLY_SOURCE_LABELS[row.source]), tone: SOURCE_TONES[row.source],
+      },
+      name: row.key === "return_check_gl" && r.returned_checks
+        && subs.length === 0 && !isOwn(row.key) ? (
+        <ReturnedChecksLine name={row.name} c={r.returned_checks} />
+      ) : subs.length === 0 ? nameLink(row.key, row.name) : (
+        <Disclosure summary={row.name}>
+          <ul className={styles.parts}>
+            {parts.map((p) => (
+              <li key={p.key}>
+                <span>
+                  {nameLink(p.key, p.name)}
+                  {p.key !== row.key && besides(p.key) && (
+                    <span className="ds-muted"> · {besides(p.key)}</span>
+                  )}
+                </span>
+                <span className={styles.amount}>{fmtMoney2(p.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
+      ),
+    };
+  });
   return (
     <Card>
       <StatementTable
         empty={t("pl.nothingThisMonth")}
         total={total}
         totalLabel={t(totalLabel)}
-        rows={rows.map((row) => {
-          const subs = subsOf(row.key);
-          const parts: Part[] = [
-            ...subs.map((c) => ({ key: c.slug, name: c.name, amount: c.amount })),
-            ...(row.own !== 0 && subs.length > 0
-              ? [{ key: row.key, name: t("pl.subOther", { name: row.name }), amount: row.own }]
-              : []),
-          ];
-          return {
-            key: row.key,
-            // In cents, so the line reads exactly what it adds up to.
-            amount: Math.round(
-              (row.own + subs.reduce((n, c) => n + c.amount, 0)) * 100,
-            ) / 100,
-            note: row.note,
-            source: {
-              label: t(MONTHLY_SOURCE_LABELS[row.source]), tone: SOURCE_TONES[row.source],
-            },
-            name: row.key === "return_check_gl" && r.returned_checks
-              && subs.length === 0 && !isOwn(row.key) ? (
-              <ReturnedChecksLine name={row.name} c={r.returned_checks} />
-            ) : subs.length === 0 ? nameLink(row.key, row.name) : (
-              <Disclosure summary={row.name}>
-                <ul className={styles.parts}>
-                  {parts.map((p) => (
-                    <li key={p.key}>
-                      <span>
-                        {nameLink(p.key, p.name)}
-                        {p.key !== row.key && besides(p.key) && (
-                          <span className="ds-muted"> · {besides(p.key)}</span>
-                        )}
-                      </span>
-                      <span className={styles.amount}>{fmtMoney2(p.amount)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </Disclosure>
-            ),
-          };
-        })}
+        rows={grouped(statementRows, groupOf)}
       />
       {hidden > 0 && (
         <p className={styles.footnote}>

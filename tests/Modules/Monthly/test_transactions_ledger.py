@@ -144,6 +144,7 @@ def test_counted_rows_add_up_to_every_statement_line(client, test_store_id):
         ))
         db.session.add(MonthlyFinancial(
             store_id=sid, year=Y, month=M, money_order_rent=150.0,
+            profit_distributed=500.0,
         ))
         db.session.commit()
     # Bank: P&L tags, a charge, one booked onto the daily book, one
@@ -165,7 +166,12 @@ def test_counted_rows_add_up_to_every_statement_line(client, test_store_id):
         if r["counted"]:
             by_line[r["line"]] = round(by_line.get(r["line"], 0) + r["amount"], 2)
     from api.Modules.Monthly.Services import EXPENSE_FIELDS, INCOME_FIELDS
-    for line in (*INCOME_FIELDS, *EXPENSE_FIELDS):
+    from api.Modules.Monthly.Services import BELOW_NET_FIELDS
+    assert by_line["profit_distributed"] == report["taken_out"] == 500.0
+    # The day's bill pay fee is listed, and counts in no total.
+    (fee,) = [r for r in rows if r["status"] == "in_commission"]
+    assert (fee["line"], fee["amount"], fee["counted"]) == ("bill_payment_charge", 3.0, False)
+    for line in (*INCOME_FIELDS, *EXPENSE_FIELDS, *BELOW_NET_FIELDS):
         assert by_line.get(line, 0) == report[line], line
     assert body["total_income"] == report["total_income"]
     assert body["total_expenses"] == report["total_expenses"]
