@@ -1,14 +1,17 @@
-"""Suggestions on the Monthly P&L's Transactions tab and "Accept"
-(owner 2026-11-27: one click) — Services/suggestions.py, Monthly
-INVARIANTS "Suggestions".
+"""Reconcile's "Last time: X" and "Use it" (owner 2026-11-27: one
+click; moved from the Monthly P&L to Reconcile 2026-12-23, the one
+place a bank row is answered) — Monthly `suggestions.py`, INVARIANTS
+"Suggestions".
 
-* history: the store's newest tag for the same words, same direction;
+* the store's newest tag for the same words, same direction;
 * a platform rule template no longer suggests anything (removed,
   owner 2026-12-04), even a row left in its table;
-* nothing suggested for a category the store cannot pick;
-* Accept (one row / all) tags through the normal write path, leaves
-  locked days and possible doubles to review, writes one audit row;
-* the switch and `bank_sync.update` gate it; store scope.
+* nothing suggested for a category the store cannot pick, nor on a row
+  already answered;
+* Use it (one row / the ones shown) tags through the normal write path,
+  leaves locked days and possible doubles to a person, writes one
+  audit row;
+* `bank_sync.update` gates it; store scope.
 """
 from datetime import date, datetime
 
@@ -18,8 +21,8 @@ from tests.Modules.Monthly.test_transactions_ledger import (
     M, Y, _account, _bank, _entry, _flags, _h, _msb_day,
 )
 
-URL = f"/api/v2/monthly/{Y}/{M}/transactions"
-ACCEPT = f"{URL}/accept"
+URL = "/api/v2/bank/transactions"
+ACCEPT = "/api/v2/bank/suggestions/accept"
 
 
 def _admin(client, sid):
@@ -65,11 +68,9 @@ def test_history_suggests_the_stores_newest_tag_for_the_same_words(
     # Same words, money the other way: no suggestion.
     _bank(sid, acct, 900, datetime(Y, M, 8), desc="SQUARE INC 444")
     _msb_day(sid, date(Y, M, 1), taxable_sales=1.0)
-    body, rows = _rows(client, sid)
+    _, rows = _rows(client, sid)
     assert rows["SQUARE INC 333"]["suggested_slug"] == "pl_credit_card_fees"
-    assert rows["SQUARE INC 333"]["suggested_source"] == "history"
     assert rows["SQUARE INC 444"]["suggested_slug"] == ""
-    assert body["suggested"] == 1
 
 
 def test_a_left_over_platform_template_suggests_nothing(client, test_store_id):
@@ -86,10 +87,9 @@ def test_a_left_over_platform_template_suggests_nothing(client, test_store_id):
         db.session.commit()
     _bank(sid, acct, -3000, datetime(Y, M, 7), desc="INTUIT QUICKBOOKS 99")
     _msb_day(sid, date(Y, M, 1), taxable_sales=1.0)
-    body, rows = _rows(client, sid)
+    _, rows = _rows(client, sid)
     r = rows["INTUIT QUICKBOOKS 99"]
-    assert (r["suggested_slug"], r["suggested_source"]) == ("", "")
-    assert body["suggested"] == 0
+    assert r["suggested_slug"] == ""
 
 
 def test_no_suggestion_for_a_category_the_store_cannot_pick(client, test_store_id):
@@ -131,7 +131,7 @@ def test_accept_all_tags_every_suggestion(client, test_store_id):
     c = _bank(sid, acct, -999, datetime(Y, M, 9), desc="ZELLE")
     _msb_day(sid, date(Y, M, 1), taxable_sales=1.0)
 
-    resp = client.post(ACCEPT, json={}, headers=_admin(client, sid))
+    resp = client.post(ACCEPT, json={"txn_ids": [a, b, c]}, headers=_admin(client, sid))
     assert resp.status_code == 200, resp.text
     assert resp.get_json() == {"accepted": 2, "locked": 0, "maybe_in_daily_book": 0}
     assert (_slug(a), _slug(b), _slug(c)) == (
@@ -179,24 +179,35 @@ def test_accept_leaves_possible_doubles_and_locked_days_to_review(
             store_id=sid, report_date=date(Y, M, 21), locked_at=datetime(Y, M, 22),
         ))
         db.session.commit()
-    resp = client.post(ACCEPT, json={}, headers=_admin(client, sid))
-    assert resp.get_json() == {"accepted": 0, "locked": 1, "maybe_in_daily_book": 1}
+    resp = client.post(ACCEPT, json={"txn_ids": [twin, shut]}, headers=_admin(client, sid))
+    assert resp.get_json() == {"accepted": 0, "locked": 1, "maybe_in_daily_book": 0}
+    # The twin has its own question (which entry is it?), no "last time".
+    _, rows = _rows(client, sid)
+    assert rows["CHECK 2001"]["review_reason"] == "entries_fit"
+    assert rows["CHECK 2001"]["suggested_slug"] == ""
     assert (_slug(twin), _slug(shut)) == ("", "")
 
 
-def test_accept_needs_bank_update_and_no_switch(client, test_store_id):
+def test_accept_needs_bank_update(client, test_store_id):
     sid = test_store_id
-    # P&L transactions is permanent: an admin accepts with no switch set.
-    assert client.post(ACCEPT, json={}, headers=_admin(client, sid)).status_code == 200
-    _flags(sid)
+    acct = _account(sid)
+    _tagged_before(sid, acct, "QUICKBOOKS", "pl_accounting_charges")
+    a = _bank(sid, acct, -3000, datetime(Y, M, 7), desc="QUICKBOOKS 1")
+    assert client.post(ACCEPT, json={"txn_ids": [a]}).status_code == 401
+    # No ids is not "every row": the page says which ones it showed.
+    assert client.post(
+        ACCEPT, json={"txn_ids": []}, headers=_admin(client, sid)).status_code == 422
     c, jwt = make_employee_client(sid, username_suffix="viewer", permissions={
-        "monthly": {"read": True}, "bank_sync": {"read": True, "update": False},
+        "monthly": {"read": True, "update": True},
+        "bank_sync": {"read": True, "update": False},
     })
-    assert c.post(ACCEPT, json={}, headers=_h(jwt)).status_code == 403
+    assert c.post(ACCEPT, json={"txn_ids": [a]}, headers=_h(jwt)).status_code == 403
+    assert _slug(a) == ""
     c, jwt = make_employee_client(sid, username_suffix="tagger", permissions={
-        "monthly": {"read": True}, "bank_sync": {"read": True, "update": True},
+        "bank_sync": {"read": True, "update": True},
     })
-    assert c.post(ACCEPT, json={}, headers=_h(jwt)).status_code == 200
+    assert c.post(ACCEPT, json={"txn_ids": [a]}, headers=_h(jwt)).get_json()["accepted"] == 1
+    assert _slug(a) == "pl_accounting_charges"
 
 
 def test_accept_touches_only_this_stores_rows(client, test_store_id):

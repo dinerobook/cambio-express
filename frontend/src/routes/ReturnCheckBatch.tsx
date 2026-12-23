@@ -1,10 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
 
 import {
   batchName, deleteReturnCheckBatch, updateReturnCheckBatch, useReturnCheckBatch,
-  type ReturnCheckBatchUpdateBody, type ReturnCheckRow,
+  type ReturnCheckBatchUpdateBody, type ReturnCheckRow, useRefreshReturnChecks,
 } from "../api/returnChecks";
 import { apiErrorMessage } from "../lib/api";
 import { formatDate } from "../lib/datetime";
@@ -56,7 +55,7 @@ export default function ReturnCheckBatch() {
   const batchId = Number(id);
   const navigate = useNavigate();
   const toast = useToast();
-  const qc = useQueryClient();
+  const refresh = useRefreshReturnChecks();
   const detail = useReturnCheckBatch(batchId);
   // Add a check to this batch: a popup with the batch preset (owner,
   // 2026-12-04); an old /return-checks/new?batch= link lands here with
@@ -108,7 +107,7 @@ export default function ReturnCheckBatch() {
     setError(null); setBusy(true);
     try {
       await updateReturnCheckBatch(batchId, form);
-      await qc.invalidateQueries({ queryKey: ["return-checks"] });
+      await refresh();
       toast({ message: t("returnCheck.batchUpdated"), tone: "success" });
       setBaseline(form);
     } catch (err) {
@@ -122,7 +121,7 @@ export default function ReturnCheckBatch() {
     setDeleteError(null); setBusy(true);
     try {
       await deleteReturnCheckBatch(batchId);
-      void qc.invalidateQueries({ queryKey: ["return-checks"] });
+      void refresh();
       toast({ message: t("returnCheck.batchDeleted"), tone: "success" });
       guard.proceed(() => navigate("/return-checks/batches", { replace: true }));
     } catch (err) {

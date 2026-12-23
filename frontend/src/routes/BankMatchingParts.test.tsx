@@ -22,7 +22,9 @@ import type { BankTransactionRow, MatchCandidate } from "../api/bankSync";
 const api = {
   dismissTransactions: vi.fn(),
   keepTypedEntry: vi.fn(),
+  linkReturnChecks: vi.fn(),
   matchTransaction: vi.fn(),
+  rejectReturnCheck: vi.fn(),
   rejectMatch: vi.fn(),
   restoreTransaction: vi.fn(),
   runMatching: vi.fn(),
@@ -37,6 +39,8 @@ vi.mock("../api/bankSync", async (importOriginal) => {
     ...real,
     dismissTransactions: (...a: unknown[]) => api.dismissTransactions(...a),
     keepTypedEntry: (...a: unknown[]) => api.keepTypedEntry(...a),
+    linkReturnChecks: (...a: unknown[]) => api.linkReturnChecks(...a),
+    rejectReturnCheck: (...a: unknown[]) => api.rejectReturnCheck(...a),
     matchTransaction: (...a: unknown[]) => api.matchTransaction(...a),
     rejectMatch: (...a: unknown[]) => api.rejectMatch(...a),
     restoreTransaction: (...a: unknown[]) => api.restoreTransaction(...a),
@@ -365,6 +369,43 @@ describe("PossibleDoublesList", () => {
     expect(screen.queryByRole("button", { name: "Keep typed entry" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Not the same" })).toBeInTheDocument();
     expect(screen.getByText(/Someone who can delete Daily book entries/)).toBeInTheDocument();
+  });
+
+  const RETURNED = {
+    transaction: row({
+      id: 12, description: "RETURNED ITEM", amount: -120, amount_cents: -12000,
+      category_slug: "pl_money_order_rent",
+    }),
+    candidate: {
+      checks: [{
+        id: 31, customer_name: "Ana Ruiz", company_name: "Ruiz Foods", check_number: "1042",
+        amount: 120, bounced_on: "2026-10-19", status: "pending",
+      }],
+      returned_on: "2026-10-19", amount: 120,
+    },
+  };
+
+  it.each([
+    ["Yes, same money", () => api.linkReturnChecks, [12, [31]], "Done. It counts once now."],
+    ["No, different", () => api.rejectReturnCheck, [12], "Kept apart. Both count."],
+  ] as const)("a bank row on a P&L line that may be a returned check: %s", async (label, fn, args, said) => {
+    doubles.mockReturnValue({ data: { rows: [], returned_checks: [RETURNED] } });
+    fn().mockResolvedValue({});
+    wrap(<PossibleDoublesDialog open onClose={vi.fn()} />);
+    expect(screen.getByRole("link", { name: "Ana Ruiz" })).toHaveAttribute("href", "/return-checks/31/edit");
+    expect(screen.getByText(/on Rent/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: label }));
+    await waitFor(() => expect(fn()).toHaveBeenCalledWith(...args));
+    expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+
+  it("the month notice counts a possible returned check on its bank day", () => {
+    doubles.mockReturnValue({ data: { rows: [], returned_checks: [RETURNED] } });
+    const { unmount } = wrap(<PossibleDoublesNotice month="2026-10" />);
+    expect(screen.getByText(/1 bank transaction may be counted twice/)).toBeInTheDocument();
+    unmount();
+    wrap(<PossibleDoublesNotice month="2026-11" />);
+    expect(screen.queryByText(/counted twice/)).not.toBeInTheDocument();
   });
 
   it("the popup says so when nothing is left, never an empty box", async () => {

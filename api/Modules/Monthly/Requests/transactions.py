@@ -69,29 +69,18 @@ class PLTransactionCounts(BaseModel):
 
 
 class PLAcceptRequest(BaseModel):
-    """`POST /monthly/{year}/{month}/transactions/accept`: tag rows to
-    review with their suggestion. `txn_ids` limits it to those rows
-    (one row's ✓); empty takes every suggestion of the month ("Accept
-    all")."""
+    """`POST /monthly/{year}/{month}/transactions/accept`: put daily
+    entries on their suggested line. Empty = every one of the month."""
 
     model_config = ConfigDict(extra="forbid")
 
-    txn_ids: list[int] = Field(default_factory=list, max_length=500)
-    # Daily entries to put on their suggested line (needs
-    # `monthly.update`). Both lists empty = every suggestion.
     entry_ids: list[int] = Field(default_factory=list, max_length=500)
 
 
 class PLAcceptResponse(BaseModel):
-    """What "Accept" did. A row left alone stays to review: its day is
-    locked (`locked`), or a daily book check may be the same money
-    (`maybe_in_daily_book`, decided one row at a time)."""
-
     model_config = ConfigDict(extra="forbid")
 
     accepted: int
-    locked: int
-    maybe_in_daily_book: int
 
 
 class PLEntryTarget(BaseModel):
@@ -118,8 +107,8 @@ class PLTransactionsResponse(BaseModel):
     net_profit: float
     days_entered: int
     days_in_month: int
-    # Rows to review this month with a suggestion, plus daily entries
-    # with one (the "Accept all" button's count).
+    # Daily entries with a suggested line (the "Accept all" button's
+    # count). Bank rows are answered in Reconcile.
     suggested: int
     # Where a daily entry can go (the entry row's picker): the
     # store's expense lines and expense categories, its own names.

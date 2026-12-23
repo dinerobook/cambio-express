@@ -23,7 +23,7 @@ from __future__ import annotations
 from datetime import date
 
 from sqlalchemy import (
-    BigInteger, Column, Date, DateTime, ForeignKey, Integer, String, Text,
+    BigInteger, Boolean, Column, Date, DateTime, ForeignKey, Integer, String, Text,
 )
 from sqlalchemy.orm import relationship
 
@@ -146,6 +146,11 @@ class ReturnCheck(Base):
     # companies by, so a later link can carry them across unchanged.
     routing_number  = Column(String(9),   nullable=True)
     account_number  = Column(String(20),  nullable=True)
+    # The bank row that took this check back (BankSync
+    # `return_checks.py`): the same money, counted once. Several checks
+    # may share a row. No foreign key: deleting either side never fails
+    # on the other. NULL = not linked.
+    bank_transaction_id = Column(Integer, nullable=True, index=True)
     status          = Column(String(16),  default="pending", nullable=False)
     status_changed_on = Column(Date,      nullable=True)
     notes           = Column(Text,        default="")
@@ -237,7 +242,7 @@ class ReturnCheckPayment(Base):
     independently rolls up into the parent ``ReturnCheck``'s
     ``recovered_total``.
 
-    Auto-creates a matching ``DailyLineItem(kind='return_payback')``
+    A cash payment has a matching ``DailyLineItem(kind='return_payback')``
     on ``paid_on`` when inserted via the route handler — that's how
     the daily-book "Return Check Paid Back" line stays in sync
     without double-entry.
@@ -255,6 +260,10 @@ class ReturnCheckPayment(Base):
     # so a future method can be added by widening the form's
     # ``<select>`` without a migration.
     payment_method     = Column(String(20), default="")
+    # Only cash moves the drawer (owner, 2026-12-23). False = paid
+    # another way, no daily book line. NULL = recorded before the rule:
+    # its line stays on the daily book, so no past day moves.
+    on_daily_book      = Column(Boolean, nullable=True)
     note               = Column(String(200), default="")
 
     @property

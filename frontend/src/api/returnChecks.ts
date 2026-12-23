@@ -1,6 +1,7 @@
 // Return-checks API hooks. Backed by /api/v2/return-checks.
 
-import { useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "../lib/api";
 import { canDo } from "../lib/access";
@@ -35,12 +36,13 @@ export function returnCheckStatusLabel(value: string | null | undefined): string
 
 /** How a customer paid back a returned check. Values are stored. */
 export const RETURN_CHECK_PAYMENT_METHODS = [
-  "cash", "check", "zelle", "wire", "money_order", "other",
+  "cash", "check", "cashiers_check", "zelle", "wire", "money_order", "other",
 ] as const;
 
 const PAYMENT_METHOD_KEYS: Record<string, MessageKey> = {
   cash: "returnCheck.methodCash",
   check: "returnCheck.methodCheck",
+  cashiers_check: "returnCheck.methodCashiersCheck",
   zelle: "returnCheck.methodZelle",
   wire: "returnCheck.methodWire",
   money_order: "returnCheck.methodMoneyOrder",
@@ -51,6 +53,18 @@ const PAYMENT_METHOD_KEYS: Record<string, MessageKey> = {
 export function paymentMethodLabel(value: string | null | undefined): string {
   if (!value) return "—";
   return Object.hasOwn(PAYMENT_METHOD_KEYS, value) ? t(PAYMENT_METHOD_KEYS[value]) : value;
+}
+
+/** After any change to a returned check: every figure it feeds is
+ *  read again. The Monthly P&L's Returned checks line, the bank row it
+ *  may be linked to and the dashboard tiles, not only the lists. */
+export function useRefreshReturnChecks(): () => Promise<void> {
+  const qc = useQueryClient();
+  return useCallback(async () => {
+    await Promise.all(["return-checks", "monthly", "bank", "dashboard"].map(
+      (key) => qc.invalidateQueries({ queryKey: [key] }),
+    ));
+  }, [qc]);
 }
 
 export type ReturnCheckRow = components["schemas"]["ReturnCheckRow"];
@@ -283,21 +297,22 @@ export async function updateReturnCheck(
   );
 }
 
+/** `on`: the day the loss counts on the P&L. */
 export async function markLoss(
-  rcId: number,
+  rcId: number, on: string,
 ): Promise<{ return_check: ReturnCheckRow }> {
   return api<{ return_check: ReturnCheckRow }>(
     `/api/v2/return-checks/${rcId}/mark-loss`,
-    { method: "POST", json: {} },
+    { method: "POST", json: { on } },
   );
 }
 
 export async function markFraud(
-  rcId: number,
+  rcId: number, on: string,
 ): Promise<{ return_check: ReturnCheckRow }> {
   return api<{ return_check: ReturnCheckRow }>(
     `/api/v2/return-checks/${rcId}/mark-fraud`,
-    { method: "POST", json: {} },
+    { method: "POST", json: { on } },
   );
 }
 

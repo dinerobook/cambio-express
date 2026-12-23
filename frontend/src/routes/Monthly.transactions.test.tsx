@@ -18,17 +18,13 @@ import { englishLeftovers } from "../test/i18n";
 //     who may read bank rows;
 //   - a statement line opens its rows;
 //   - views with counts, the completeness line, filters in the URL;
-//   - a bank row is categorized in place; the double-count guard
-//     offers to link the daily book entry or to say it is different
-//     money; "Make a rule" opens the rule popup.
+//   - bank rows are only shown: they are answered in Reconcile, and
+//     each links there (owner, 2026-12-23).
 
 const useMonthly = vi.fn();
 const useLoggedMonths = vi.fn();
 const usePLTransactions = vi.fn();
-const categorizeTransaction = vi.fn();
 const acceptPLSuggestions = vi.fn();
-const matchTransaction = vi.fn();
-const useMatchCandidates = vi.fn();
 const setEntryCategory = vi.fn();
 
 vi.mock("../api/monthly", async (importOriginal) => {
@@ -47,22 +43,6 @@ vi.mock("../api/bankSync", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/bankSync")>();
   return {
     ...real,
-    useBankAccounts: () => ({ data: { rows: [] }, isLoading: false, isError: false }),
-    useBankCategories: () => ({
-      data: {
-        groups: [{
-          label: "Monthly P&L",
-          options: [
-            { slug: "pl_accounting_charges", label: "Accounting charges" },
-            { slug: "pl_credit_card_fees", label: "Credit card fees" },
-          ],
-        }],
-      },
-      isLoading: false, isError: false,
-    }),
-    categorizeTransaction: (...a: unknown[]) => categorizeTransaction(...a),
-    matchTransaction: (...a: unknown[]) => matchTransaction(...a),
-    useMatchCandidates: () => useMatchCandidates(),
     usePossibleDoubles: () => ({ data: { rows: [] } }),
   };
 });
@@ -156,8 +136,7 @@ const where = () => screen.getByTestId("where").textContent ?? "";
 
 beforeEach(() => {
   for (const fn of [
-    useMonthly, useLoggedMonths, usePLTransactions, categorizeTransaction,
-    matchTransaction, acceptPLSuggestions, setEntryCategory,
+    useMonthly, useLoggedMonths, usePLTransactions, acceptPLSuggestions, setEntryCategory,
   ]) fn.mockReset();
   setCurrentIdentity(TEST_ADMIN);
   useMonthly.mockReturnValue(ok({ report, labels: {}, transactions_enabled: true }));
@@ -184,8 +163,11 @@ describe("Monthly P&L transactions tab", () => {
   it("lists the month with views, counts and the completeness line", () => {
     renderPage();
     expect(screen.getByRole("tab", { name: "Transactions" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "To review (1)" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "In P&L (2)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "In P&L (2)" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Not in P&L (0)" })).toBeInTheDocument();
+    expect(usePLTransactions).toHaveBeenLastCalledWith(
+      2026, 11, expect.objectContaining({ view: "in_pl" }), true,
+    );
     expect(screen.getByTestId("pl-completeness")).toHaveTextContent(
       "1 bank transaction to review →",
     );
@@ -196,7 +178,28 @@ describe("Monthly P&L transactions tab", () => {
     expect(sales).toHaveTextContent("Taxable sales");
     expect(sales).toHaveTextContent("$900.00");
     expect(within(sales).getByText("Daily book")).toBeInTheDocument();
-    expect(screen.getByText("Checking ••0230")).toBeInTheDocument();
+    expect(screen.getByText(/Checking ••0230/)).toBeInTheDocument();
+  });
+
+  it("answers no bank row here: what needs a person is one link to Reconcile", () => {
+    renderPage();
+    expect(screen.queryByRole("tab", { name: /To review/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "1 bank transaction to review →" }))
+      .toHaveAttribute("href", "/bank-transactions");
+    const zelle = screen.getByText("ZELLE PAYMENT").closest("tr")!;
+    expect(within(zelle).queryByRole("combobox")).not.toBeInTheDocument();
+    expect(within(zelle).queryByRole("button")).not.toBeInTheDocument();
+    const href = within(zelle).getByRole("link", { name: "See it in Reconcile" }).getAttribute("href")!;
+    const [path, query] = href.split("?");
+    expect(path).toBe("/bank-transactions");
+    expect(Object.fromEntries(new URLSearchParams(query))).toEqual({
+      tab: "reconciled", posted_from: "2026-11-10", posted_to: "2026-11-10", q: "ZELLE PAYMENT",
+    });
+  });
+
+  it("an old link to the review view opens In P&L", () => {
+    renderPage("/monthly?year=2026&month=11&tab=transactions&view=review");
+    expect(screen.getByRole("tab", { name: "In P&L (2)" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("lists an accepted ACH difference as its own counted row", () => {
@@ -282,138 +285,17 @@ describe("Monthly P&L transactions tab", () => {
     expect(where()).toContain("line=plc_6");
   });
 
-  it("switching view keeps the month and asks for that view", async () => {
-    renderPage();
-    await userEvent.click(screen.getByRole("button", { name: /1 bank transaction to review/ }));
-    expect(where()).toContain("view=review");
-    expect(where()).toContain("year=2026");
-    expect(usePLTransactions).toHaveBeenLastCalledWith(
-      2026, 11, expect.objectContaining({ view: "review" }), true,
-    );
-  });
-
-  it("categorizes a bank row in place", async () => {
-    categorizeTransaction.mockResolvedValue({ transaction: { booked_on: "" } });
-    renderPage();
-    const zelle = screen.getByText("ZELLE PAYMENT").closest("tr")!;
-    await userEvent.selectOptions(
-      within(zelle).getByRole("combobox", { name: "Category" }),
-      "pl_accounting_charges",
-    );
-    expect(categorizeTransaction).toHaveBeenCalledWith(7, {
-      target_kind: "pl_accounting_charges", post_to_daily: true,
-    });
-  });
-
-  it("asks before counting a daily book check twice, and links it", async () => {
-    categorizeTransaction.mockRejectedValueOnce(new ApiError(409, "conflict", {
-      detail: {
-        code: "maybe_in_daily_book", message: "x",
-        candidates: [{
-          id: 55, report_date: "2026-11-03", kind: "check_expense",
-          kind_label: "Check expense", amount: 9.99, note: "",
-        }],
-      },
-    }));
-    matchTransaction.mockResolvedValue({ transaction: {} });
-    renderPage();
-    const zelle = screen.getByText("ZELLE PAYMENT").closest("tr")!;
-    await userEvent.selectOptions(
-      within(zelle).getByRole("combobox", { name: "Category" }),
-      "pl_accounting_charges",
-    );
-    const alert = await within(zelle).findByRole("alert");
-    expect(alert).toHaveTextContent("This may already be on the daily book");
-    await userEvent.click(within(alert).getByRole("button", { name: /Check expense \$9\.99/ }));
-    expect(matchTransaction).toHaveBeenCalledWith(7, [55]);
-  });
-
-  it("different money sends it again with force", async () => {
-    categorizeTransaction
-      .mockRejectedValueOnce(new ApiError(409, "conflict", {
-        detail: {
-          code: "maybe_in_daily_book", message: "x",
-          candidates: [{
-            id: 55, report_date: "2026-11-03", kind: "check_expense",
-            kind_label: "Check expense", amount: 9.99, note: "",
-          }],
-        },
-      }))
-      .mockResolvedValueOnce({ transaction: { booked_on: "" } });
-    renderPage();
-    const zelle = screen.getByText("ZELLE PAYMENT").closest("tr")!;
-    await userEvent.selectOptions(
-      within(zelle).getByRole("combobox", { name: "Category" }),
-      "pl_accounting_charges",
-    );
-    await userEvent.click(await within(zelle).findByRole("button", { name: "No, different money" }));
-    expect(categorizeTransaction).toHaveBeenLastCalledWith(7, {
-      target_kind: "pl_accounting_charges", post_to_daily: true, force: true,
-    });
-  });
-
-  it("shows the category as text to someone who cannot categorize", () => {
-    withPermissions(["bank_sync.update"]);
-    renderPage();
-    const fees = screen.getByText("SQUARE FEES").closest("tr")!;
-    expect(within(fees).queryByRole("combobox")).not.toBeInTheDocument();
-    expect(fees).toHaveTextContent("Credit card fees");
-  });
-
-  it("makes a rule from a row", async () => {
-    renderPage();
-    const zelle = screen.getByText("ZELLE PAYMENT").closest("tr")!;
-    await userEvent.click(within(zelle).getByRole("button", { name: "Make a rule" }));
-    expect(await screen.findByRole("dialog")).toHaveTextContent("Make a rule from this transaction");
-  });
-
-  it("Accept on money the daily book may have asks, instead of doing nothing", async () => {
-    usePLTransactions.mockReturnValue(listOf([
-      { ...ROWS[0], suggested_slug: "pl_accounting_charges", suggested_source: "history" },
-    ], undefined, 1));
-    useMatchCandidates.mockReturnValue({
-      data: { candidates: [{
-        line_ids: [55], kind: "check_expense", kind_label: "Check expense",
-        report_date: "2026-11-03", days_from_bank: 2, by_check_number: false,
-        entries: [{ id: 55, amount: 9.99, note: "" }],
-      }] },
-      isLoading: false, isError: false, refetch: vi.fn(),
-    });
-    acceptPLSuggestions.mockResolvedValue({ accepted: 0, locked: 0, maybe_in_daily_book: 1 });
-    matchTransaction.mockResolvedValue({ transaction: {} });
-    renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "Accept" }));
-    const ask = await screen.findByRole("dialog");
-    expect(ask).toHaveTextContent("Check expense");
-    await userEvent.click(within(ask).getByRole("button", { name: "Yes, same money" }));
-    expect(matchTransaction).toHaveBeenCalledWith(7, [55]);
-  });
-
-  it("offers a suggestion on a row to review and accepts it", async () => {
-    usePLTransactions.mockReturnValue(listOf([
-      { ...ROWS[0], suggested_slug: "pl_accounting_charges", suggested_source: "history" },
-      ...ROWS.slice(1),
-    ], undefined, 1));
-    acceptPLSuggestions.mockResolvedValue({ accepted: 1, locked: 0, maybe_in_daily_book: 0 });
-    renderPage();
-    const zelle = screen.getByText("ZELLE PAYMENT").closest("tr")!;
-    expect(zelle).toHaveTextContent("Suggested: Accounting charges");
-    await userEvent.click(within(zelle).getByRole("button", { name: "Accept" }));
-    expect(acceptPLSuggestions).toHaveBeenCalledWith(2026, 11, [7], []);
-    expect(await screen.findByText("1 transaction categorized.")).toBeInTheDocument();
-  });
-
-  it("accepts every suggestion in one click and says what it left", async () => {
+  it("accepts every entry suggestion in one click", async () => {
     usePLTransactions.mockReturnValue(listOf(ROWS, undefined, 3));
-    acceptPLSuggestions.mockResolvedValue({ accepted: 2, locked: 1, maybe_in_daily_book: 0 });
+    acceptPLSuggestions.mockResolvedValue({ accepted: 3 });
     renderPage();
     await userEvent.click(screen.getByRole("button", { name: "Accept all 3 suggestions" }));
-    expect(acceptPLSuggestions).toHaveBeenCalledWith(2026, 11, [], []);
-    expect(await screen.findByText(/2 transactions categorized\. 1 left to review/)).toBeInTheDocument();
+    expect(acceptPLSuggestions).toHaveBeenCalledWith(2026, 11, []);
+    expect(await screen.findByText("3 transactions categorized.")).toBeInTheDocument();
   });
 
-  it("offers no Accept to someone who cannot categorize", () => {
-    withPermissions(["bank_sync.update", "monthly.update"]);
+  it("offers no Accept to someone who cannot edit the P&L", () => {
+    withPermissions(["monthly.update"]);
     usePLTransactions.mockReturnValue(listOf([
       { ...ROWS[0], suggested_slug: "pl_accounting_charges", suggested_source: "history" },
     ], undefined, 1));
@@ -457,12 +339,12 @@ describe("Monthly P&L transactions tab", () => {
       item_kind: "cash_expense", entry_id: 41, entry_category: "",
       suggested_slug: "pl_accounting_charges", suggested_source: "history",
     })], undefined, 1));
-    acceptPLSuggestions.mockResolvedValue({ accepted: 1, locked: 0, maybe_in_daily_book: 0 });
+    acceptPLSuggestions.mockResolvedValue({ accepted: 1 });
     renderPage();
     const tr = screen.getByRole("combobox", { name: /P&L line for/ }).closest("tr")!;
     expect(tr).toHaveTextContent("Suggested: Accounting charges");
     await userEvent.click(within(tr).getByRole("button", { name: "Accept" }));
-    expect(acceptPLSuggestions).toHaveBeenCalledWith(2026, 11, [], [41]);
+    expect(acceptPLSuggestions).toHaveBeenCalledWith(2026, 11, [41]);
   });
 
   it("shows an entry's line as text to someone who cannot edit the P&L", () => {
@@ -501,7 +383,6 @@ describe("Monthly P&L transactions tab", () => {
       renderPage();
       expect(screen.getByRole("combobox", { name: /^Línea del P&L para/ })).toBeInTheDocument();
       expect(screen.getByRole("tab", { name: "Transacciones" })).toBeInTheDocument();
-      expect(screen.getByRole("tab", { name: "Por revisar (1)" })).toBeInTheDocument();
       expect(screen.getByTestId("pl-completeness")).toHaveTextContent(
         "Libro diario: 12 de 30 días ingresados",
       );

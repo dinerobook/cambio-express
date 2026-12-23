@@ -28,12 +28,19 @@ const EMPTY = {
 };
 
 const useAchSetup = vi.fn();
+const useBatches = vi.fn();
+const features = vi.fn<() => string[] | undefined>(() => undefined);
+vi.mock("../api/account", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/account")>()),
+  useSessionStatus: () => ({ data: { features: features() } }),
+}));
 const acceptAchPull = vi.fn();
 const unmatchAchPull = vi.fn();
 vi.mock("../api/batches", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/batches")>();
   return {
     ...real,
+    useBatches: (...a: unknown[]) => useBatches(...a),
     useAchSetup: () => useAchSetup() ?? { data: { small_difference: 5 } },
     acceptAchPull: (...a: unknown[]) => acceptAchPull(...a),
     unmatchAchPull: (...a: unknown[]) => unmatchAchPull(...a),
@@ -157,6 +164,50 @@ describe("BankTransactions list", () => {
     await waitFor(() => expect(last()).toMatchObject({ sort: "amount", dir: "desc" }));
     await user.selectOptions(screen.getByLabelText("Rows per page"), "100");
     await waitFor(() => expect(last().per_page).toBe(100));
+  });
+});
+
+describe("Reconcile's ACH batches tab", () => {
+  const BATCH = {
+    id: 3, company: "Intermex", ach_date: "2026-12-14", batch_ref: "ACH-INTERMEX-1",
+    ach_amount: 1000, transfers_total: 1000, variance: 0, transfer_count: 2,
+    status: "Cleared", card_credit: 0, payout_credit: 0,
+  };
+  beforeEach(() => {
+    setCurrentIdentity(TEST_ADMIN);
+    useBankTransactions.mockReset();
+    useBatches.mockReturnValue({
+      data: { rows: [BATCH], total: 1, page: 1, total_pages: 1 },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+  });
+
+  it("lists every batch and drops the bank list's own sorting", async () => {
+    renderPage("/?sort=amount&dir=asc&page=3");
+    await userEvent.click(screen.getByRole("tab", { name: "ACH batches" }));
+    expect(screen.getByLabelText("Open batch ACH-INTERMEX-1")).toHaveTextContent("$1,000.00");
+    expect(useBatches.mock.lastCall![0]).toMatchObject({ sort: "ach_date", direction: "desc", page: 1 });
+    expect(screen.getByRole("link", { name: "+ New batch" })).toHaveAttribute("href", "/batches/new");
+    // Sorting the batches never asks the bank for a column it lacks.
+    await userEvent.click(screen.getByRole("button", { name: /Company/ }));
+    expect(useBankTransactions.mock.lastCall![0]).toMatchObject({ sort: "posted", page: 1 });
+  });
+
+  it("is not offered without batches.read, and its link opens Needs you", () => {
+    setCurrentIdentity({
+      ...TEST_ADMIN,
+      permissions: TEST_ADMIN.permissions.filter((p) => p !== "batches.read"),
+    });
+    renderPage("/?tab=batches");
+    expect(screen.queryByRole("tab", { name: "ACH batches" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("is not offered to a store without money services", () => {
+    features.mockReturnValue(["bank_sync"]);
+    renderPage();
+    expect(screen.queryByRole("tab", { name: "ACH batches" })).not.toBeInTheDocument();
+    features.mockReturnValue(undefined);
   });
 });
 
@@ -306,14 +357,15 @@ describe("BankTransactions as Reconcile", () => {
     serve([row]);
   });
 
-  it("is called Reconcile, with the three tabs and their counts", () => {
+  it("is called Reconcile, with its tabs and their counts", () => {
     renderPage();
     expect(screen.getByRole("heading", { name: "Reconcile" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Needs you (1)" }))
       .toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "Done (7)" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Waiting for the bank (2)" })).toBeInTheDocument();
-    expect(screen.getAllByRole("tab")).toHaveLength(3);
+    expect(screen.getByRole("tab", { name: "ACH batches" })).toBeInTheDocument();
+    expect(screen.getAllByRole("tab")).toHaveLength(4);
   });
 
   it("asks the row's question with its answer on the row", () => {

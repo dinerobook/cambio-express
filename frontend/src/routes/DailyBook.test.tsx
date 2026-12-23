@@ -30,13 +30,13 @@ vi.mock("../api/dailybook", async (importOriginal) => {
 const period = {
   rows: [
     {
-      id: 1, store_id: 1, report_date: "2026-10-07",
+      id: 1, store_id: 1, report_date: "2026-10-07", forward_balance: 400,
       total_receipts: 1500, total_disbursements: 500, over_short: -2.5,
       over_short_counted: -2.5,
       locked: true,
     },
     {
-      id: 2, store_id: 1, report_date: "2026-10-08",
+      id: 2, store_id: 1, report_date: "2026-10-08", forward_balance: 100,
       total_receipts: 300, total_disbursements: 100, over_short: 0,
       locked: false,
     },
@@ -81,9 +81,12 @@ describe("DailyBook landing", () => {
   it("shows the month's summary strip", () => {
     renderPage();
     expect(screen.getByText("Days logged").parentElement).toHaveTextContent("2 / 31");
-    expect(screen.getByText("Total in").parentElement).toHaveTextContent("$1,800");
+    // $1,800 less each day's opening cash ($400 + $100): that is the
+    // night before's money, not money that came in.
+    expect(screen.getByText("Total in").parentElement).toHaveTextContent("$1,300");
     expect(screen.getByText("Total out").parentElement).toHaveTextContent("$600");
-    expect(screen.getByText("Net").parentElement).toHaveTextContent("$1,200");
+    // Cashiers see this page; profit is on the Monthly P&L.
+    expect(screen.queryByText("Net")).not.toBeInTheDocument();
   });
 
   it("links each day to its editor and shows the day's net", () => {

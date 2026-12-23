@@ -290,7 +290,7 @@ def test_history_suggests_where_the_last_one_went_and_accept_moves_it(
     assert next(x for x in rows if x["entry_id"] == other)["suggested_slug"] == ""
     assert body["suggested"] == 1
     resp = client.post(ACCEPT, json={"entry_ids": [new]}, headers=_admin(client, sid))
-    assert resp.get_json() == {"accepted": 1, "locked": 0, "maybe_in_daily_book": 0}
+    assert resp.get_json() == {"accepted": 1}
     assert _stored(new) == "pl_accounting_charges"
     assert _report(client, sid)["accounting_charges"] == 150.0
 
@@ -305,7 +305,7 @@ def test_accept_all_moves_entries_only_for_someone_who_may(client, test_store_id
         "monthly": {"read": True, "update": False},
         "bank_sync": {"read": True, "update": True},
     })
-    assert c.post(ACCEPT, json={}, headers=_h(jwt)).get_json()["accepted"] == 0
+    assert c.post(ACCEPT, json={}, headers=_h(jwt)).status_code == 403
     assert c.post(ACCEPT, json={"entry_ids": [new]}, headers=_h(jwt)).status_code == 403
     assert _stored(new) is None
     c, jwt = make_employee_client(sid, username_suffix="pleditor", permissions={
@@ -314,3 +314,24 @@ def test_accept_all_moves_entries_only_for_someone_who_may(client, test_store_id
     })
     assert c.post(ACCEPT, json={}, headers=_h(jwt)).get_json()["accepted"] == 1
     assert _stored(new) == "pl_accounting_charges"
+
+
+def test_accept_never_touches_a_bank_row(client, test_store_id):
+    """Bank rows are answered in Reconcile only (owner, 2026-12-23)."""
+    from datetime import datetime
+
+    from api.Modules.BankSync.Models import BankTransaction
+    sid = test_store_id
+    _flags(sid)
+    acct = _account(sid)
+    _bank(sid, acct, -1000, datetime(Y, 9, 7), "pl_accounting_charges", desc="QUICKBOOKS")
+    tid = _bank(sid, acct, -1000, datetime(Y, M, 7), desc="QUICKBOOKS")
+    _msb_day(sid, date(Y, M, 1), taxable_sales=1.0)
+    body, rows = _all_rows(client, sid)
+    assert body["suggested"] == 0 and body["counts"]["review"] == 1
+    assert client.post(
+        ACCEPT, json={}, headers=_admin(client, sid)).get_json() == {"accepted": 0}
+    assert client.post(
+        ACCEPT, json={"txn_ids": [tid]}, headers=_admin(client, sid)).status_code == 422
+    with db_session():
+        assert not db.session.get(BankTransaction, tid).category_slug

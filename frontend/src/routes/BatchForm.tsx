@@ -14,6 +14,7 @@ import {
 } from "../api/batches";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
+import { hasPermission } from "../lib/permissions";
 import {
   Alert, Button, Card, Checkbox, DateInput, ErrorState,
   Field, FormActions, Input, KpiCard, KpiGrid, Loading, MoneyInput,
@@ -27,6 +28,7 @@ import styles from "./BatchForm.module.css";
 import { formatDate, todayIso } from "../lib/datetime";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { tn, useT } from "../i18n";
+import { navWord } from "../i18n/navWords";
 
 // Combined New/Edit form for ACH batches at /app/batches/new
 // and /app/batches/:id/edit. Mirrors the legacy batch_form.html
@@ -179,7 +181,14 @@ export default function BatchForm() {
   return (
     <PageShell maxWidth="62rem">
 
-      <PageCrumbs current={isEdit ? t("batch.editTitle") : t("batch.newCrumb")} />
+      {/* The batches are a tab of Reconcile, for whoever has it. */}
+      <PageCrumbs
+        {...(hasPermission("bank_sync", "read") && {
+          under: "/bank-transactions",
+          via: [{ label: navWord("ACH batches"), to: "/bank-transactions?tab=batches" }],
+        })}
+        current={isEdit ? t("batch.editTitle") : t("batch.newCrumb")}
+      />
 
       <PageHeader
         title={isEdit ? t("batch.editNumber", { id: batchId }) : t("batch.newTitle")}

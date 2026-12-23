@@ -46,6 +46,12 @@ from api.Modules.DailyBook.Services import BOOK_ONLY_KINDS, LINE_ITEM_KINDS
 # dynamically by `bank_category_groups` via the connected accounts.
 BANK_CATEGORIES_NON_POSTING: dict[str, str] = {
     "internal_transfer":  "Internal transfer",
+    # A customer's check that came back. The money reaches the P&L only
+    # through the check itself on Returned checks (`return_checks.py`).
+    "returned_check":     "Returned check",
+    # A customer paying a returned check back by Zelle, wire or check.
+    # Recorded on the check itself: the money coming home is not income.
+    "returned_check_paid": "Returned check paid back",
     "mt_ach_intermex":    "MT ACH — Intermex",
     "mt_ach_maxi":        "MT ACH — Maxi",
     "mt_ach_barri":       "MT ACH — Barri",
