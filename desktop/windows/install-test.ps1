@@ -20,6 +20,7 @@ function Wait-For([string] $what, [scriptblock] $test, [int] $seconds = 90) {
   while (-not (& $test)) {
     if ((Get-Date) -gt $until) {
       if (Test-Path $log) { Get-Content $log | Write-Host }
+      Save-Picture 'timed-out'
       throw "Timed out: $what"
     }
     Start-Sleep -Milliseconds 500

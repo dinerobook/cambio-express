@@ -6,14 +6,18 @@ namespace DineroBook.CheckDesk;
 public static class NavigationPolicy
 {
     /// <summary>True when <paramref name="address"/> is on the same site
-    /// (scheme, host and port) as <paramref name="home"/>.</summary>
+    /// (scheme, host and port) as <paramref name="home"/>, with or
+    /// without "www." (the site may send one to the other).</summary>
     public static bool IsOwnPage(string? address, Uri home)
     {
         if (!Uri.TryCreate(address, UriKind.Absolute, out var uri)) return false;
         return string.Equals(uri.Scheme, home.Scheme, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(uri.Host, home.Host, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Bare(uri.Host), Bare(home.Host), StringComparison.OrdinalIgnoreCase)
             && uri.Port == home.Port;
     }
+
+    private static string Bare(string host) =>
+        host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..] : host;
 
     /// <summary>True for an address worth handing to the normal browser
     /// (a web or mail link), never a file or a program.</summary>

@@ -128,6 +128,7 @@ internal sealed class MainForm : Form
     {
         if (NavigationPolicy.IsOwnPage(e.Uri, _settings.HomeUri)) return;
         e.Cancel = true;
+        _log.Write($"page: another site, not opened here ({SiteOf(e.Uri)})");
         OpenOutside(e.Uri);
     }
 
@@ -156,6 +157,10 @@ internal sealed class MainForm : Form
         var reply = await _bridge.HandleAsync(message) ?? await _device.HandleAsync(message);
         if (reply is not null && !IsDisposed) _web.CoreWebView2?.PostWebMessageAsJson(reply);
     }
+
+    /// <summary>Only the site goes in the log, never the whole address.</summary>
+    private static string SiteOf(string address) =>
+        Uri.TryCreate(address, UriKind.Absolute, out var uri) ? $"{uri.Scheme}://{uri.Host}" : "unreadable";
 
     private static void OpenOutside(string address)
     {
