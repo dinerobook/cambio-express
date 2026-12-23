@@ -45,7 +45,7 @@ export default function NewTransfer() {
       <PageCrumbs current={t("transfer.newTitle")} />
       <PageHeader
         title={t("transfer.newTitle")}
-        subtitle={t("transfer.newSubtitle")}
+        tip={t("transfer.newSubtitle")}
       />
 
       <OutOfHoursNotice

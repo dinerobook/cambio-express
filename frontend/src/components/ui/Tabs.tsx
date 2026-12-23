@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 
 import { canAccess } from "../../lib/access";
+import { InfoTip } from "./InfoTip";
 import styles from "./Tabs.module.css";
 
 /** Horizontal tab bar for splitting long pages into logical areas.
@@ -32,9 +33,12 @@ import styles from "./Tabs.module.css";
  *  on overflow so 6+ tabs on a narrow phone don't wrap.
  */
 export function TabsBar({
-  children, wrap = false,
+  children, wrap = false, tip, tipLabel,
 }: {
   children: ReactNode;
+  /** Explains the OPEN tab, behind an (i) beside the strip. */
+  tip?: string;
+  tipLabel?: string;
   /** Let the tabs wrap onto a second line instead of scrolling
    *  sideways — for a strip inside a popup or box, where a hidden
    *  last tab ("Money orders") was reachable only by a 4px scrollbar. */
@@ -65,11 +69,17 @@ export function TabsBar({
     });
     return () => watch.disconnect();
   }, [wrap]);
-  return (
+  const bar = (
     <nav ref={ref} className={wrap ? `${styles.bar} ${styles.barWrap}` : styles.bar} role="tablist">
       {children}
     </nav>
   );
+  return tip ? (
+    <div className={styles.tipRow}>
+      {bar}
+      <InfoTip text={tip} label={tipLabel} />
+    </div>
+  ) : bar;
 }
 
 

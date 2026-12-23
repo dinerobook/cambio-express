@@ -18,7 +18,7 @@ import { hasPermission } from "../lib/permissions";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   Alert, AppLink, ButtonLink, Card, DateRangePicker, Disclosure, Empty, EmptyState,
-  ErrorState, Loading, PageHeader, KpiCard, KpiGrid, PageShell, PeriodStepper,
+  ErrorState, InfoTip, Loading, PageHeader, KpiCard, KpiGrid, PageShell, PeriodStepper,
   Pill, Section,
   TabsBar, TabsButton,
   type PillTone,
@@ -337,7 +337,7 @@ function ReportContent({
           {r.days_entered > 0
             ? tn("pl.builtFrom", r.days_entered, fmtNumber)
             : t("pl.noDays")}
-          {!readOnly && !r.saved && r.days_entered > 0 && t("pl.addUnderEdit")}
+          {!readOnly && !r.saved && r.days_entered > 0 && <InfoTip text={t("pl.addUnderEdit")} />}
         </span>
       </p>
       {(r.uncounted_days ?? []).length > 0 && (
@@ -437,8 +437,8 @@ function ReturnedChecksLine({ name, c }: {
         ))}
       </ul>
       <p className={styles.footnote}>
-        {t("pl.rcExplain")}{" "}
         <AppLink to="/return-checks">{t("pl.rcOpen")}</AppLink>
+        <InfoTip text={t("pl.rcExplain")} />
       </p>
     </Disclosure>
   );

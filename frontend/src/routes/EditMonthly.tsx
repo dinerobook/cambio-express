@@ -225,11 +225,10 @@ export default function EditMonthly() {
           current={t("common.edit")}
         />
 
-        <PageHeader title={t("pl.editTitle")} />
+        <PageHeader title={t("pl.editTitle")} tip={t("pl.editNote")} />
         <p className={styles.headerMono}>
           {monthName(month, "short")} {year}
         </p>
-        <p className={styles.headerNote}>{t("pl.editNote")}</p>
         <p className={styles.headerNote}>
           {tNodes("pl.renameNote", {
             link: (

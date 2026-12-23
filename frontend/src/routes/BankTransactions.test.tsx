@@ -415,7 +415,11 @@ describe("BankTransactions as Reconcile", () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(screen.getByRole("tab", { name: "Waiting for the bank (2)" }));
-    expect(await screen.findByText(/should reach the bank/)).toBeInTheDocument();
+    // What the tab holds is behind the (i) beside the tabs.
+    expect(screen.queryByText(/should reach the bank/)).not.toBeInTheDocument();
+    const strip = screen.getByRole("tablist").parentElement!;
+    await user.click(within(strip).getByRole("button", { name: "More info" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/should reach the bank/);
     expect(screen.queryByLabelText("Search")).not.toBeInTheDocument();
     expect(screen.queryByText("AMAZON MKTPLACE")).not.toBeInTheDocument();
   });

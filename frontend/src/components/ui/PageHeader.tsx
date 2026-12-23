@@ -1,13 +1,18 @@
 import type { ReactNode } from "react";
 
+import { InfoTip } from "./InfoTip";
 import { fontSize, tokens } from "./tokens";
 
 /** Top-of-page header — h1 title + optional subtitle + slot for
  *  right-aligned actions. Use as the first child of ``<PageShell>``. */
 export function PageHeader({
-  title, subtitle, actions,
+  title, tip, subtitle, actions,
 }: {
   title: ReactNode;
+  /** How the page works, behind the (i) after the title. `subtitle`
+   *  is for facts about THIS record or period, never an explanation
+   *  (UI-STANDARDS §1 "Explanations go behind the (i)"). */
+  tip?: string;
   subtitle?: ReactNode;
   actions?: ReactNode;
 }) {
@@ -40,6 +45,7 @@ export function PageHeader({
           }}
         >
           {title}
+          {tip && <InfoTip text={tip} />}
         </h1>
         {subtitle && (
           <p
