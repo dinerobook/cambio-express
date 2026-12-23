@@ -15,20 +15,77 @@ namespace DineroBook.CheckDesk;
 internal sealed class MainForm : Form
 {
     private readonly AppSettings _settings;
+    private readonly IScanner _scanner;
     private readonly ScannerBridge _bridge;
+    private readonly Updater _updater;
+    private readonly AppLog _log;
     private readonly string _dataFolder;
+    private readonly CancellationTokenSource _closing = new();
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
 
-    public MainForm(AppSettings settings, IScanner scanner, string dataFolder)
+    public MainForm(
+        AppSettings settings, IScanner scanner, Updater updater, AppLog log, string dataFolder)
     {
         _settings = settings;
+        _scanner = scanner;
+        _updater = updater;
+        _log = log;
         _bridge = new ScannerBridge(scanner);
         _dataFolder = dataFolder;
         Text = "DineroBook Check Desk";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         MinimumSize = new Size(1024, 700);
         WindowState = FormWindowState.Maximized;
         Controls.Add(_web);
-        Load += async (_, _) => await StartAsync();
+        Load += async (_, _) =>
+        {
+            await StartAsync();
+            await _updater.RunAsync(_closing.Token);
+        };
+        FormClosed += (_, _) => _closing.Cancel();
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        WindowMenu.Add(Handle);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (WindowMenu.IsScannerCheck(m))
+        {
+            _ = ShowScannerCheckAsync();
+            return;
+        }
+        base.WndProc(ref m);
+    }
+
+    /// <summary>What a person setting the PC up needs to see or send us:
+    /// the version, and how far the scanner gets.</summary>
+    private async Task ShowScannerCheckAsync()
+    {
+        string scanner;
+        try
+        {
+            scanner = await _scanner.DescribeAsync();
+        }
+        catch (Exception e)
+        {
+            scanner = $"The scanner check stopped: {e.Message}";
+        }
+        var text = $"DineroBook Check Desk {_updater.Version}\n\n{scanner}";
+        _log.Write($"scanner check: {text}");
+        if (IsDisposed) return;
+        var copy = new TaskDialogButton("Copy");
+        var page = new TaskDialogPage
+        {
+            Caption = "Scanner check",
+            Text = text,
+            Buttons = { copy, TaskDialogButton.Close },
+            AllowCancel = true,
+        };
+        if (TaskDialog.ShowDialog(this, page) == copy) Clipboard.SetText(text);
     }
 
     private async Task StartAsync()
@@ -58,6 +115,8 @@ internal sealed class MainForm : Form
         core.PermissionRequested += OnPermissionRequested;
         core.WebMessageReceived += OnWebMessageReceived;
         core.DocumentTitleChanged += (_, _) => Text = $"{core.DocumentTitle} · DineroBook Check Desk";
+        core.NavigationCompleted += (_, e) => _log.Write(
+            e.IsSuccess ? "page: opened" : $"page: did not open ({e.WebErrorStatus})");
         core.Navigate(_settings.Home);
     }
 

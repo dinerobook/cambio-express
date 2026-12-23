@@ -20,6 +20,10 @@ public sealed class AppSettings
     /// the window on a computer without one.</summary>
     public bool DemoScanner { get; init; }
 
+    /// <summary>The full path of MagTek's MTXMLMCR.dll, only when it is
+    /// somewhere ScannerLibrary does not look by itself.</summary>
+    public string? ScannerLibrary { get; init; }
+
     public Uri HomeUri => new(Home);
 
     public static AppSettings Load(string? json)
@@ -47,10 +51,16 @@ public sealed class AppSettings
             || !(home.Scheme == Uri.UriSchemeHttps
                  || (home.Scheme == Uri.UriSchemeHttp && home.IsLoopback)))
         {
-            s = new AppSettings { DocFeed = s.DocFeed, DemoScanner = s.DemoScanner };
+            s = new AppSettings
+            {
+                DocFeed = s.DocFeed, DemoScanner = s.DemoScanner, ScannerLibrary = s.ScannerLibrary,
+            };
         }
         var feed = s.DocFeed.ToUpperInvariant();
         if (feed != "MANUAL" && feed != "AUTOFEED") feed = "MANUAL";
-        return new AppSettings { Home = s.Home, DocFeed = feed, DemoScanner = s.DemoScanner };
+        return new AppSettings
+        {
+            Home = s.Home, DocFeed = feed, DemoScanner = s.DemoScanner, ScannerLibrary = s.ScannerLibrary,
+        };
     }
 }
