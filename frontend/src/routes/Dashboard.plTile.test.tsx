@@ -66,6 +66,31 @@ function renderPage() {
   );
 }
 
+describe("Dashboard — bank accounts and ACH batches", () => {
+  beforeEach(() => {
+    setCurrentIdentity(TEST_ADMIN);
+  });
+
+  const account = (id: number, asOf: string | null) => ({
+    id, display_name: `Checking ${id}`, institution_name: "Bank", last4: "0210",
+    last_balance: 100, last_balance_as_of: asOf,
+  });
+
+  it("says how old each balance is, and the oldest on the tile", () => {
+    const d = admin(PL);
+    d.stripe_accounts = [
+      account(1, "2026-11-20T15:00:00"), account(2, "2026-09-17T18:04:00"), account(3, null),
+    ] as AdminDashboard["stripe_accounts"];
+    useDashboardSummary.mockReturnValue(ok(d));
+    renderPage();
+    expect(screen.getByText(/^Balance as of Sep 17/)).toBeInTheDocument();
+    expect(screen.getByText(/^As of Nov 20/)).toBeInTheDocument();
+    expect(screen.getByText(/^As of Sep 17/)).toBeInTheDocument();
+    expect(screen.getByText("Balance not yet refreshed.")).toBeInTheDocument();
+    expect(screen.queryByText(/Last sync/)).not.toBeInTheDocument();
+  });
+});
+
 describe("Dashboard — Monthly P&L tile", () => {
   beforeEach(() => {
     setCurrentIdentity(TEST_ADMIN);

@@ -686,7 +686,7 @@ export const en = {
   "dash.openTimeClock": "Open time clock →",
   "dash.bankAccounts": "Bank accounts",
   "dash.notConnected": "Not connected",
-  "dash.lastSync": "Last sync: {time}",
+  "dash.balanceAsOf": "Balance as of {time}",
   "dash.connectStripe": "Connect via Stripe →",
   "dash.plTile.label": "Monthly P&L · {month}",
   "dash.plTile.nothingYet": "Nothing entered yet",

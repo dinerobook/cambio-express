@@ -127,6 +127,14 @@ def list_store_batches(
     return _summaries(db, store_id, rows)
 
 
+def recent_store_batches(
+    db: Session, store_id: int, limit: int,
+) -> list[BatchSummary]:
+    """The newest batches with the figures the ACH batches page shows
+    (the Dashboard's card)."""
+    return _summaries(db, store_id, batches_query(db, store_id).limit(limit).all())
+
+
 def page_store_batches(
     db: Session, store_id: int, pagination: PaginationParams,
     *, sort: str = "", direction: str = "desc",
