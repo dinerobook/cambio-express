@@ -15,6 +15,7 @@ import CheckCustomerForm from "../routes/CheckCustomerForm";
 import CheckCustomers from "../routes/CheckCustomers";
 import { setLanguage } from "../i18n";
 import { ApiError } from "../lib/api";
+import { fakeDeskApp, leaveDeskApp } from "../test/deskApp";
 import { englishLeftovers } from "../test/i18n";
 import { renderRoute, signInAs } from "../test/renderRoute";
 import { TEST_ADMIN } from "../test/setup";
@@ -56,7 +57,7 @@ const ok = <T,>(data: T) => ({
 const device = (state: "this" | "other" | "none") => ({
   state, name: state === "none" ? "" : "Front counter",
   activated_at: "2026-11-09T10:00:00Z", activated_by: "Maria",
-  last_seen_at: "2026-11-09T12:00:00Z",
+  last_seen_at: "2026-11-09T12:00:00Z", next_move_at: "",
 });
 
 function Page() {
@@ -65,6 +66,7 @@ function Page() {
 
 beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset();
+  fakeDeskApp();
   signInAs({ permissions: [...TEST_ADMIN.permissions, ...MANAGER] });
   api.useCheckDevice.mockReturnValue(ok(device("this")));
   api.useCheckSettings.mockReturnValue(ok({
@@ -76,6 +78,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  leaveDeskApp();
   // @ts-expect-error -- jsdom has no matchMedia; a test may add one
   delete window.matchMedia;
 });
@@ -130,6 +133,31 @@ describe("the activated computer", () => {
     api.useCheckDevice.mockReturnValue(ok(device("other")));
     renderRoute(<Page />);
     expect(screen.getByText(/Ask an Admin to activate this computer/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Move check cashing/ })).not.toBeInTheDocument();
+  });
+
+  it("gives a plain browser the Windows app to download, and nothing to activate", () => {
+    leaveDeskApp();
+    api.useCheckDevice.mockReturnValue(ok(device("none")));
+    renderRoute(<Page />);
+    expect(screen.getByText(/works only in the DineroBook Check Desk app/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download for Windows" })).toHaveAttribute(
+      "href", expect.stringMatching(/releases\/download\/check-desk\/DineroBookCheckDesk-Setup\.exe$/));
+    expect(screen.queryByRole("button", { name: /Activate/ })).not.toBeInTheDocument();
+  });
+
+  it("still opens in a browser that was activated before the app", () => {
+    leaveDeskApp();
+    renderRoute(<Page />);
+    expect(screen.getByText("The page itself")).toBeInTheDocument();
+  });
+
+  it("says when check cashing can move again, with no button until then", () => {
+    api.useCheckDevice.mockReturnValue(ok({
+      ...device("other"), next_move_at: "2026-12-30T12:00:00Z",
+    }));
+    renderRoute(<Page />);
+    expect(screen.getByText(/It can move again after .*Dec 30.*DineroBook support/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Move check cashing/ })).not.toBeInTheDocument();
   });
 

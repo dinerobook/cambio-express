@@ -213,12 +213,32 @@ Check cashing works on ONE activated computer per store (owner,
 2026-11-09: "if anyone can login anywhere then check cashing will be
 misused"). A password alone never opens it.
 
-- **The key** is a random token in an httpOnly, `SameSite=Strict`
-  cookie `db_check_device_<store_id>`, path `/api/v2/check-cashing`
-  (5 years; `Secure` in production). Only its sha256 is stored, in
-  `msb_check_device` (`Services/device.py` is the only writer). One
-  cookie per store, so one computer can serve several owner stores,
-  each activated on its own.
+- **The key** (owner, 2026-12-23: "it cannot be installed in more than
+  1 place") lives in the DineroBook Check Desk Windows app
+  (`desktop/windows`, `MachineKey`): made in the computer's security
+  chip (TPM; Windows' key store on a PC without one), never exportable.
+  `msb_check_device.public_key` holds its public half.
+- **The proof**: the page asks `GET /device/challenge` (a signed token,
+  this store, 2 minutes), the app signs `dinerobook-check-desk:v1:` +
+  the challenge, `POST /device/prove` checks it and sets an httpOnly,
+  `SameSite=Strict` cookie `db_check_device_<store_id>`, path
+  `/api/v2/check-cashing`, good for 15 minutes (`PROOF_TTL`; `Secure` in
+  production). Every SPA call proves again when the last one is over 5
+  minutes old (`frontend/src/api/checkCashing.ts` `proveDevice`), so a
+  copied browser or cookie opens nothing after that. One key can serve
+  several stores of an owner, each activated on its own.
+- **Only the app is activated**: `POST /device/activate` without a good
+  signature is 409, and the SPA gives a plain browser the installer. A
+  computer activated in a browser before the app (`public_key` NULL:
+  the cookie is a random key, its sha256 in `token_hash`) keeps working
+  until another takes over. `Services/device.py` is the only writer.
+- **Moving**: to a computer with another key, once in 30 days
+  (`MOVE_EVERY`; owner, 2026-12-23), then 409. Not a move: the first
+  computer, the same computer again, a browser's computer going over to
+  the app. Switching off does not get around it. The platform allows one
+  more (`POST /superadmin/stores/{id}/check-computer/allow-move`,
+  `sa_stores.update`, audited; the store's Modules tab), used up by the
+  next move.
 - **The gate** is `require_check_device` on every check cashing router
   except the device routes and the view-only report (below): without the store's live key, 403 "This
   computer is not activated for check cashing." or "Check cashing is
@@ -226,8 +246,9 @@ misused"). A password alone never opens it.
   after the module switch (module off keeps its own 403) and refreshes
   `last_seen_at` every 10 minutes. The superadmin is exempt (support).
   The back office never checks the key.
-- **Device routes**: `GET /device` (any check cashing right: is this
-  the computer?), `POST /device/activate` and
+- **Device routes**: `GET /device`, `GET /device/challenge` and
+  `POST /device/prove` (any check cashing right: is this the
+  computer?), `POST /device/activate` and
   `POST /device/switch-off` (`check_cashing_manage.update` only).
   Activating revokes the old computer at once (its key opens nothing
   any more); the SPA asks in a popup before moving. Switching off
@@ -291,6 +312,10 @@ or typed, the pictures go through `POST /pictures`).
   base64 JPEGs, or `error` `not_connected`/`no_check`/`jam`/`busy`/
   `failed`. One scan at a time; cancel ends the waiting one with
   `no_check`.
+- **The app is check cashing only** (owner, 2026-12-23): inside it
+  (`inDesktopApp()`) there is no "Back office" switch, a back office
+  address goes to Cash a check, and the search and the bell list only
+  check cashing (`AppShell`, `CheckAppOnly`).
 - **The window opens only this site**: any other address goes to the
   normal browser, only this site's pages may send scanner messages, the
   webcam is allowed for this site alone, and `home` must be https.
@@ -304,9 +329,11 @@ or typed, the pictures go through `POST /pictures`).
   number failing its check digit is filled but flagged). After a check
   is saved or cleared the focus goes back, so the next check is one
   Enter away. The cashier always sees the numbers and can correct them.
-- The app is built and tested by `.github/workflows/check-desk.yml`;
-  the `.exe` is that run's download. Signing and the Microsoft Store
-  come later.
+- The app is built, tested and released by
+  `.github/workflows/check-desk.yml` as an installer at one fixed
+  address (`CHECK_DESK_INSTALLER`) that keeps itself current
+  (`desktop/windows/README.md`). Signing and the Microsoft Store come
+  later.
 
 ## Audit
 
@@ -321,7 +348,8 @@ Every change writes an operator-audit row: `create_check_customer`,
 `write_off_bad_check`, `add_check_customer_picture`,
 `update_check_customer_ctr` (summary: type and masked number when a
 new one was typed), `reveal_check_customer_tin`, `file_check_ctr`, `activate_check_device` (summary names the computer it
-replaces), `switch_off_check_device`. ID numbers in summaries are masked. Check pictures show as "N pictures" in the
+replaces), `switch_off_check_device`; the platform's
+`allow_check_device_move` is in the superadmin log. ID numbers in summaries are masked. Check pictures show as "N pictures" in the
 `cash_check` / `decline_check` summary.
 
 Tests: `tests/Modules/CheckCashing/`.

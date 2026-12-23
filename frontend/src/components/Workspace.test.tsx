@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import AppShell from "./AppShell";
 import { PageCrumbs } from "./PageCrumbs";
@@ -12,6 +12,7 @@ import {
   checksAvailable, hasBackOffice, rememberWorkspace, rememberedWorkspace,
   resetFirstLanding, workspaceFor,
 } from "../lib/workspace";
+import { fakeDeskApp, leaveDeskApp } from "../test/deskApp";
 import { mockFetch } from "../test/fetchMock";
 import { renderRoute, signInAs } from "../test/renderRoute";
 import { TEST_ADMIN } from "../test/setup";
@@ -166,6 +167,45 @@ describe("the app switch", () => {
     const sw = screen.getAllByRole("group", { name: /Cambiar entre/ })[0];
     expect(within(sw).getByRole("button", { name: "Oficina" })).toBeInTheDocument();
     expect(within(sw).getByRole("button", { name: "Cambio de cheques" })).toBeInTheDocument();
+  });
+});
+
+describe("inside the Check Desk Windows app", () => {
+  beforeEach(() => {
+    fakeDeskApp();
+    Element.prototype.scrollIntoView = vi.fn(); // the search list; jsdom has none
+  });
+  afterEach(leaveDeskApp);
+
+  it("is check cashing only: no switch, and a back office address goes there", async () => {
+    for (const at of ["/dashboard", "/daily", "/settings/billing"]) {
+      const shell = renderShell(at);
+      await waitFor(() => expect(where()).toBe("/check-cashing"));
+      expect(screen.queryByRole("group", { name: /Switch between/ })).not.toBeInTheDocument();
+      expect(within(rail()).getAllByText("Companies").length).toBeGreaterThan(0);
+      expect(within(rail()).queryAllByText("Reports")).toEqual([]);
+      shell.unmount();
+    }
+  });
+
+  it("keeps the person's own pages", () => {
+    renderShell("/settings/profile");
+    expect(where()).toBe("/settings/profile");
+  });
+
+  it("finds only check cashing pages in the search", async () => {
+    renderShell("/check-cashing");
+    await userEvent.keyboard("{Control>}k{/Control}");
+    expect(await screen.findByText("Check cashing: Companies")).toBeInTheDocument();
+    expect(screen.queryByText("Dashboard")).not.toBeInTheDocument();
+  });
+
+  it("tells someone without check cashing why, and lets them sign out", () => {
+    session.features = ["module_money_services"];
+    renderShell("/dashboard");
+    expect(screen.queryByTestId("where")).not.toBeInTheDocument();
+    expect(screen.getByText("This app is for check cashing")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
   });
 });
 
