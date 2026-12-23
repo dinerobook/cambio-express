@@ -76,12 +76,15 @@ every-deploy work, jump to §2.
 7. **Stripe webhook endpoint.** Stripe → Webhooks → Add endpoint
    → `https://www.dinerobook.com/webhooks/stripe`. Keep the `www`: the
    address without it answers 301, and Stripe counts a redirect as a
-   failed delivery. Subscribe to the four events the app handles:
+   failed delivery. Subscribe to the five events the app handles:
      - `checkout.session.completed`
      - `customer.subscription.updated`
      - `customer.subscription.deleted`
      - `financial_connections.account.refreshed_transactions`
        (new bank rows arrive without pressing Sync)
+     - `financial_connections.account.refreshed_balance`
+       (each account's daily balance is saved the same minute; without
+       it, the next bank sync saves it)
    Copy the signing secret into `STRIPE_WEBHOOK_SECRET` (step 4)
    and re-deploy if it changed.
 8. **Resend webhook endpoint (optional).** Resend → Webhooks →

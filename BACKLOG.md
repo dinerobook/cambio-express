@@ -415,6 +415,10 @@ impact ÷ effort. Numbers are an estimate.
       `financial_connections.account.refreshed_transactions` (bank
       rows arrive without the Sync button). It now listens to all
       four events the app handles.
+- [ ] **Stripe balance event** (ops, optional) — add
+      `financial_connections.account.refreshed_balance` to the live
+      endpoint: the daily bank balance is then saved the same minute.
+      Without it the next bank sync saves it, on its own day.
 - [ ] **First Stripe webhook delivery** (ops) — nothing had been
       delivered in the week before 2026-12-21, so the signing secret on
       Render is unproven. Open the endpoint's Event deliveries after the

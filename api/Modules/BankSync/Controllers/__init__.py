@@ -90,7 +90,12 @@ from api.Modules.BankSync.Controllers.rule_validation import (
 from api.Modules.DailyBook.Models import DailyLineItem
 from typing import Any
 import logging
-from api.Core.Clock import utc_now
+from api.Core.Clock import parse_iso_day, utc_now
+from api.Core.Money import to_dollars
+from api.Modules.BankSync.Requests.accounts import (
+    BankBalanceOnDay, BankBalancesOnDayResponse,
+)
+from api.Modules.BankSync.Services.balances import balances_on
 
 
 _log = logging.getLogger(__name__)
@@ -450,6 +455,34 @@ def list_accounts_route(
     sid = resolve_store_scope(claims)
     rows = [_adapt_account_row(a) for a in list_accounts(db, [sid])]
     return BankAccountListResponse(rows=rows, total=len(rows))
+
+
+@router.get("/balances", response_model=BankBalancesOnDayResponse)
+def balances_route(
+    day: str = Query(..., min_length=10, max_length=10),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> BankBalancesOnDayResponse:
+    """What each bank account held on a day (INVARIANTS.md "Daily
+    balances"). Reading only."""
+    require_permission(claims, "bank_sync", "read")
+    sid = resolve_store_scope(claims)
+    d = parse_iso_day(day, field="day")
+    found = balances_on(db, sid, d)
+    return BankBalancesOnDayResponse(
+        day=d.isoformat(),
+        accounts=[
+            BankBalanceOnDay(
+                account_id=b.account.id, label=b.account.label,
+                balance=to_dollars(b.saved.balance_cents) if b.saved else None,
+                balance_date=b.saved.balance_date.isoformat() if b.saved else None,
+                as_of=b.saved.as_of.isoformat() if b.saved else None,
+            )
+            for b in found
+        ],
+        total=to_dollars(sum(b.saved.balance_cents for b in found if b.saved)),
+        complete=all(b.saved is not None and b.saved.balance_date == d for b in found),
+    )
 
 
 def _adapt_txn(db: Session, txn: BankTransaction) -> BankTransactionRow:

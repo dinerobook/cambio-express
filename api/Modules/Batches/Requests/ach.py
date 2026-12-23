@@ -181,6 +181,35 @@ class AchRunResponse(BaseModel):
     review: int
 
 
+class AchOwedRow(BaseModel):
+    """What the store owes one company on the day, one stream."""
+    model_config = ConfigDict(extra="forbid")
+
+    company: str
+    stream: AchStream
+    # Sales days no pull has taken yet. None = not known, never $0.
+    owed: float | None
+    # The part of it whose pull should have reached the bank by now.
+    late: float
+    # On pulls already taken: the daily book less the bank less what
+    # was put on the P&L. + = the bank took less than the book says.
+    difference: float | None
+    oldest_day: str | None
+    known_from: str | None
+    reason: Literal["", "no_calendar", "before_calendar"]
+
+
+class AchOwedResponse(BaseModel):
+    """`GET /api/v2/batches/ach/owed?day=`"""
+    model_config = ConfigDict(extra="forbid")
+
+    day: str
+    companies: list[AchOwedRow]
+    total: float
+    # False = at least one company's amount is not known.
+    complete: bool
+
+
 class AchDayState(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

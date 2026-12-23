@@ -206,6 +206,27 @@ The ACH batches page is the batches' history (MSB group, beside MSB
 reports); its pulls cards are gone: pulls are answered in Reconcile,
 calendars are set in the company popup of Settings → Money services.
 
+**Owed to each company** (`Services/owed.py`,
+`GET /batches/ach/owed?day=`; owner, 2026-12-23, month-end tally). What
+the store owed at the end of any day, one row per company and stream,
+worked out on read and never stored; the daily book is only read.
+- `owed` = the sales days since the calendar's Start from that no pull
+  had taken by that day, in the calendar's own `parts`. A day is taken
+  on its pull's bank row day (reconciled or accepted; a pull in review
+  took nothing yet), or on the date of the batch a person typed for it
+  (its amount must be the pull's: exact, close, or no book to compare).
+  `late` = the part whose bank window has passed with nothing found.
+- `difference` = on what was taken: the daily book, less the bank, less
+  the part put on the P&L. Kept apart from `owed` and never dropped: owed
+  + difference = the book - what left the bank - the P&L's part. A
+  second debit (a lone typed batch, a row tagged `mt_ach_*` by hand) is
+  in it; a tagged row and a typed batch for the same money count once.
+- **Unknown is null, never $0**: `no_calendar` (the daily book has the
+  company, no ACH schedule says when it is pulled), `before_calendar`
+  (before `known_from`: days older than Start from may still be owed).
+- A book edited today changes the amount of a past day: closing a month
+  is a later step of the plan.
+
 The Dashboard's "Recent ACH batches" reads the same figures as the page
 (`recent_store_batches`), never `ACHBatch.variance`, which knows only
 the linked sends.
@@ -233,5 +254,7 @@ the small difference),
 `tests/Modules/Batches/test_ach_typed_batch.py` (typed beside the
 calendar, random stores: one batch a pull, whatever came first),
 `tests/Modules/Batches/test_ach_replan.py` (editing a schedule),
+`tests/Modules/Batches/test_owed.py` (owed to each company, random
+stores counted by hand),
 `frontend/src/components/AchAutoReconcile.test.tsx`,
 `frontend/src/routes/EditDailyBook.achPill.test.tsx`.

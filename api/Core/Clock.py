@@ -167,6 +167,13 @@ def store_local_today(db: Any, store_id: int | None) -> date:
     return local_today(timezone)
 
 
+def local_day_of(value: datetime, timezone: str | None) -> date:
+    """The calendar day of a stored naive-UTC moment in ``timezone``:
+    a balance the bank gave at 11 PM in Texas is that day's, not the
+    next one's. Blank or unknown zones read UTC."""
+    return value.replace(tzinfo=ZoneInfo("UTC")).astimezone(_zone(timezone)).date()
+
+
 def local_day_start_utc(day: date, timezone: str | None) -> datetime:
     """Naive-UTC instant at which ``day`` begins in ``timezone``.
 

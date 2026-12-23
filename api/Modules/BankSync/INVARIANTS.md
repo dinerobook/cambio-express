@@ -529,6 +529,34 @@ dropped in the office, and it tallies the daily book against the
 companies' reports, not the bank.
 
 
+## Daily balances (owner, 2026-12-23, month-end tally)
+
+`Services/balances.py`, table `bank_daily_balance`: one row per account
+and day, for the month-end tally (step 2 of the plan
+https://claude.ai/artifact/Nt8K43Hm5hgB8M5W4zHmp7).
+
+- **The day is the bank's, in the store's time**: the store day of
+  Stripe's `as_of`, never the day it was read. Later that day replaces
+  earlier; an older balance never replaces a newer one.
+- **Unknown is never $0.** No balance, no currency match or no `as_of`
+  = no row. The read (`balances_on`, `GET /bank/balances?day=`,
+  `bank_sync.read`) gives the day's balance, else the last one before it
+  with its own date, else null; `complete` is true only when every
+  account has that very day.
+- **One place saves it**: `upsert_fc_account` (connect, Refresh, sync,
+  webhook) calls `save_daily_balance`.
+- **The sync's step** (`update_daily_balances`, after the rows are
+  committed): save the balance Stripe has ready, then ask for the next
+  one, at most once a store day per account
+  (`balance_refresh.last_attempted_at`), because Stripe may charge for
+  each. A refresh is asynchronous: the `refreshed_balance` webhook
+  saves it at once; without that event the next sync saves it, still on
+  its own day. A fault is logged and never fails or delays the rows.
+- A balance is the bank's posted money at `as_of`, not at midnight: a
+  reader that needs the close of a day moves it by the bank rows
+  between, it does not assume.
+
+
 ## Audit
 
 Every mutating endpoint writes an operator-audit row through
