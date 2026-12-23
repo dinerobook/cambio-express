@@ -302,10 +302,18 @@ class _Fits:
     amount beats its nearer day. A batch does not say its
     stream, so it is a money order pull only when the amount says so.
     Pulls from before the calendar's first day are among them: a batch
-    typed for one is no pull of the calendar's."""
+    typed for one is no pull of the calendar's.
 
-    def __init__(self, db: Session, store_id: int, book: Book | None = None) -> None:
+    ``guesses``: the pulls whose bank row is only the matcher's guess
+    (``_guesses``). Their batch is no figure to go by, and a typed batch
+    that is exactly that pull takes it."""
+
+    def __init__(
+        self, db: Session, store_id: int, book: Book | None = None,
+        guesses: Iterable[PullKey] = (),
+    ) -> None:
         self.db, self.store_id = db, store_id
+        self.guesses = frozenset(guesses)
         self.book = book or Book(db, store_id)
         self.scheds: dict[str, list[ACHSchedule]] = {}
         for s in _schedules(db, store_id):
@@ -318,14 +326,16 @@ class _Fits:
               .filter(ACHBatch.store_id == store_id, ACHBatch.id.in_(self.held))
         } if self.held else {}
 
-    def has_own(self, key: PullKey) -> bool:
+    def has_own(self, key: PullKey, score: Score | None = None) -> bool:
+        if score is not None and key in self.guesses and score[0] == EXACT:
+            return False
         pull = self.pulls.get(key)
         return pull is not None and bool(pull.batch_id or pull.bank_transaction_id)
 
     def _expects(self, s: ACHSchedule, key: PullKey, starts_on: date) -> int:
         """The batch the pull already has, else what the book says."""
         pull = self.pulls.get(key)
-        if pull is not None and pull.batch_id:
+        if pull is not None and pull.batch_id and key not in self.guesses:
             return self._amounts.get(int(pull.batch_id), int(pull.expected_cents or 0))
         days = cal.covered_days(s.pull_days, key[2], starts_on)
         return expected_cents(self.book.figures(s.company, days), parse_parts(s.parts))
@@ -399,10 +409,10 @@ def typed_for(
     pairs = []
     for b in rows:
         best = fits.best(b.company, b.ach_date, int(b.ach_amount_cents or 0))
-        if best and not fits.has_own(best[0][1]):
+        if best and not fits.has_own(best[0][1], best[0][0]):
             pairs += [(score, b.ach_date, int(b.id), key, b)
                       for n, (score, key) in enumerate(best)
-                      if not fits.has_own(key)
+                      if not fits.has_own(key, score)
                       and (n == 0 or says_so(score) or _as_good(score, best[0][0]))]
     used: set[int] = set()
     for _score, _day, bid, key, b in sorted(pairs, key=lambda p: p[:4]):
@@ -691,6 +701,10 @@ class _Todo:
     typed: ACHBatch | None = None
 
     @property
+    def key(self) -> PullKey:
+        return (self.sched.company or "").lower(), self.sched.stream, self.scheduled_on
+
+    @property
     def typed_cents(self) -> int:
         return 0 if self.typed is None else int(self.typed.ach_amount_cents or 0)
 
@@ -741,6 +755,48 @@ def _pulls_by_key(db: Session, store_id: int) -> dict[PullKey, ACHPull]:
     }
 
 
+def _guesses(db: Session, pulls: dict[PullKey, ACHPull]) -> dict[PullKey, ACHPull]:
+    """The pulls that are only the matcher's guess: it put the nearest
+    bank row it saw on them, or found several, and nobody has answered.
+    A person's pick, their "no" with no row since, and a batch they
+    typed, changed, gave a status or put sends on are answers."""
+    from api.Modules.Transfers.Models import Transfer
+
+    found = {
+        key: p for key, p in pulls.items()
+        if p.state == REVIEW and not p.batch_origin and p.method != "confirmed"
+    }
+    ids = {int(p.batch_id) for p in found.values() if p.batch_id}
+    if not ids:
+        return found
+    batches = {int(b.id): b for b in db.query(ACHBatch).filter(ACHBatch.id.in_(ids))}
+    with_sends = {
+        (int(s), ref) for s, ref in
+        db.query(Transfer.store_id, Transfer.batch_id)
+          .filter(Transfer.store_id.in_({int(b.store_id) for b in batches.values()}),
+                  Transfer.batch_id.in_({b.batch_ref for b in batches.values()}))
+          .distinct()
+    }
+
+    def answered(p: ACHPull) -> bool:
+        b = batches.get(int(p.batch_id)) if p.batch_id else None
+        return b is not None and (
+            bool(b.reconciled) or (b.status or "Pending") != "Pending"
+            or (int(b.store_id), b.batch_ref) in with_sends)
+
+    return {key: p for key, p in found.items() if not answered(p)}
+
+
+def _let_go(db: Session, pull: ACHPull) -> None:
+    """A guess no longer stands: its row and batch come off. A pull a
+    person said "not this row" on keeps that answer."""
+    _release(db, pull)
+    if _rejected(pull):
+        pull.method = "confirmed"
+    else:
+        db.delete(pull)
+
+
 def run_store(
     db: Session, store_id: int, today: date | None = None,
     *, ruled: Callable[[Any], bool] | None = None,
@@ -748,7 +804,11 @@ def run_store(
     """Match every due pull of the store against the bank feed.
     Exact matches first, across every company and stream, so a row
     that is exactly one pull is never offered as another's near miss.
-    Idempotent; a linked pull is never touched again. Caller commits.
+    Idempotent; a reconciled or accepted pull is never touched again.
+    A guess (``_guesses``) is worked out afresh every time, so the bank
+    row that is exactly the pull wins also when it comes days after a
+    wrong one. It keeps its batch while it has a bank row.
+    Caller commits.
 
     ``ruled`` (the one reconcile engine, BankSync ``engine.py``, which
     runs this before the bank rules) says a store or built-in rule
@@ -757,7 +817,38 @@ def run_store(
     result = RunResult()
     if not enabled(db, store_id):
         return result
+
+    def in_review() -> dict[PullKey, int | None]:
+        # Not a person's "no" with no row since: nothing new to ask.
+        return {key: p.bank_transaction_id
+                for key, p in _pulls_by_key(db, store_id).items()
+                if p.state == REVIEW and (p.bank_transaction_id or p.method != "confirmed")}
+
+    before = in_review()
     today = today or store_local_today(db, store_id)
+    # A guess let go frees its pull for a batch a person typed, so the
+    # rest is looked at once more: one run settles everything.
+    for _ in range(5):
+        reconciled, let_go = _one_pass(db, store_id, today, ruled)
+        result.reconciled += reconciled
+        if not let_go:
+            break
+    result.review = sum(
+        1 for key, row in in_review().items() if key not in before or before[key] != row)
+    return result
+
+
+def _one_pass(
+    db: Session, store_id: int, today: date, ruled: Callable[[Any], bool] | None,
+) -> tuple[int, int]:
+    """How many pulls found their bank row, and how many guesses were
+    let go."""
+    reconciled = 0
+
+    def ours(c: Any) -> bool:
+        """No bank rule would tag the row as something else."""
+        return ruled is None or bool(c.category_slug) or not ruled(c)
+
     book = Book(db, store_id)
     book.load(today - timedelta(days=LOOKBACK_DAYS + 10), today + timedelta(days=1))
     # Dynamic (owner, 2026-12-15): an automatic match the daily book
@@ -765,10 +856,8 @@ def run_store(
     for s in _schedules(db, store_id):
         replan(db, s, ((s.company or "").lower(), s.stream), today=today, book=book)
     existing = _pulls_by_key(db, store_id)
-    taken = _taken_bank_ids(db, store_id)
-    typed = typed_for(db, store_id, today - timedelta(days=LOOKBACK_DAYS), today,
-                      fits=_Fits(db, store_id, book))
-    todo: list[_Todo] = []
+    due: list[_Todo] = []
+    guesses = _guesses(db, existing)
     for s in _schedules(db, store_id):
         parts = parse_parts(s.parts)
         lo = max(s.starts_on, today - timedelta(days=LOOKBACK_DAYS))
@@ -778,27 +867,52 @@ def run_store(
                 continue
             key = ((s.company or "").lower(), s.stream, p)
             pull = existing.get(key)
-            if pull is not None and pull.bank_transaction_id is not None:
+            if pull is not None and pull.bank_transaction_id is not None and key not in guesses:
                 continue
             days = cal.covered_days(s.pull_days, p, s.starts_on)
             expected = expected_cents(book.figures(s.company, days), parts)
-            t = _Todo(s, p, days, expected, first, last, pull, typed.covers.get(key))
-            if t.wanted > 0:
-                todo.append(t)
+            due.append(_Todo(s, p, days, expected, first, last, pull))
+    in_reach = {t.key for t in due}
+    guesses = {key: g for key, g in guesses.items() if key in in_reach}
+    own_row = {key: g.bank_transaction_id for key, g in guesses.items()}
+    taken = _taken_bank_ids(db, store_id) - {int(i) for i in own_row.values() if i}
+    typed = typed_for(db, store_id, today - timedelta(days=LOOKBACK_DAYS), today,
+                      fits=_Fits(db, store_id, book, guesses))
+    for t in due:
+        t.typed = typed.covers.get(t.key)
+    todo = [t for t in due if t.wanted > 0]
 
-    left: list[tuple[_Todo, list]] = []
-    for t in todo:
-        exact = t.exact(candidates(db, t.sched, t.first, t.last,
-                                   exclude=taken | _rejected(t.existing)))
-        if len(exact) == 1:
-            _link(db, t.sched, t.scheduled_on, t.days, t.expected, exact[0],
-                  existing=t.existing, state=RECONCILED, method="auto", typed=t.batch)
-            taken.add(int(exact[0].id))
-            result.reconciled += 1
-        else:
-            left.append((t, exact))
+    def link(t: _Todo, txn: Any, state: str, method: str = "auto") -> None:
+        """The same guess again is left as it is."""
+        taken.add(int(txn.id))
+        batch = t.batch if state == RECONCILED else None
+        guess = guesses.pop(t.key, None)
+        if state == REVIEW and own_row.get(t.key) == int(txn.id):
+            return
+        if guess is not None and batch is not None:
+            _release(db, guess)     # ours goes, theirs is the batch
+        _link(db, t.sched, t.scheduled_on, t.days, t.expected, txn,
+              existing=t.existing, state=state, method=method, typed=batch)
 
-    typed_left = [t for t, _e in left if t.typed is not None]
+    left = [(t, candidates(db, t.sched, t.first, t.last,
+                           exclude=taken | _rejected(t.existing))) for t in todo]
+    found = True
+    while found:        # a row one pull takes can leave another with one
+        found, still = False, []
+        for t, rows in left:
+            rows = [c for c in rows if int(c.id) not in taken]
+            exact = t.exact(rows)
+            if len(exact) > 1:      # a rule's row is not the one of several
+                exact = [c for c in exact if ours(c)]
+            if len(exact) == 1:
+                link(t, exact[0], RECONCILED)
+                reconciled += 1
+                found = True
+            else:
+                still.append((t, rows))
+        left = still
+
+    typed_left = [t for t, _rows in left if t.typed is not None]
 
     def anothers(c: Any, t: _Todo) -> bool:
         """The row is nearer to a typed pull still without its row, or
@@ -817,29 +931,43 @@ def run_store(
             for b in typed.alone
         )
 
-    unseen: list[_Todo] = []
-    for t, exact in left:
-        cands = [c for c in candidates(db, t.sched, t.first, t.last,
-                                       exclude=taken | _rejected(t.existing))
-                 if t.typed is not None or not anothers(c, t)]
-        if not cands:
-            unseen.append(t)
-            continue
-        if t.typed is not None:
-            continue    # the typed batch stands; its row is a person's to pick
-        if len(exact) > 1:
-            # Several rows are exactly this pull: a person picks.
+    near: list[tuple[_Todo, list[Any]]] = []
+    for t, rows in left:
+        exact = [c for c in t.exact(rows) if ours(c)]
+        if t.typed is None and len(exact) > 1:
+            # Several rows are exactly this pull: a person picks, and
+            # they are no near miss of another pull.
+            taken |= {int(c.id) for c in exact}
+            guess = guesses.pop(t.key, None)
+            if guess is not None and guess.bank_transaction_id is None:
+                continue        # already said
+            if guess is not None:
+                _release(db, guess)
             pull = _pull_row(db, t.sched, t.scheduled_on, t.existing)
             pull.covered_days = _iso_days(t.days)
             pull.expected_cents = t.expected
             pull.state = REVIEW
-            result.review += 1
             continue
-        best = min(cands, key=lambda c: abs(abs(int(c.amount_cents)) - t.expected))
-        _link(db, t.sched, t.scheduled_on, t.days, t.expected, best,
-              existing=t.existing, state=REVIEW, method="auto")
-        taken.add(int(best.id))
-        result.review += 1
+        near.append((t, [
+            c for c in rows
+            # The nearest row is a guess: one a rule would tag is the rule's.
+            if t.typed is not None or (ours(c) and not anothers(c, t))]))
+
+    # The nearest pair first, across every pull, so a row stays with the
+    # pull it is nearest to. Equally near: the row the pull has already.
+    pairs = sorted(
+        ((abs(abs(int(c.amount_cents)) - t.expected), own_row.get(t.key) != int(c.id), n, m)
+         for n, (t, cands) in enumerate(near) if t.typed is None
+         for m, c in enumerate(cands)))
+    done: set[int] = set()
+    for _off, _other, n, m in pairs:
+        t, cands = near[n]
+        if n not in done and int(cands[m].id) not in taken:
+            done.add(n)
+            link(t, cands[m], REVIEW)
+    # A typed batch stands; its row is a person's to pick.
+    unseen = [t for n, (t, cands) in enumerate(near)
+              if n not in done and all(int(c.id) in taken for c in cands)]
 
     # No row carries the company's words (the bank calls it something
     # else, "ACH/Viamericas - ePay" for "ViaAmerica"): one untagged
@@ -855,12 +983,12 @@ def run_store(
                         if not _names_another(c.description, others, mine)
                         and not (ruled is not None and ruled(c))], tolerance=0)
         if len(same) == 1:
-            _link(db, t.sched, t.scheduled_on, t.days, t.expected, same[0],
-                  existing=t.existing, state=RECONCILED, method="amount", typed=t.batch)
-            taken.add(int(same[0].id))
-            result.reconciled += 1
+            link(t, same[0], RECONCILED, "amount")
+            reconciled += 1
+    for guess in guesses.values():
+        _let_go(db, guess)
     db.flush()
-    return result
+    return reconciled, len(guesses)
 
 
 def _other_names(db: Session, store_id: int) -> dict[str, set[str]]:

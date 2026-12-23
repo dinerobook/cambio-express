@@ -597,10 +597,9 @@ def _admin_summary(
             db.query(Transfer).filter_by(store_id=store_id)
             .order_by(Transfer.created_at.desc()).limit(8).all()
         )
-        recent_batches = (
-            db.query(ACHBatch).filter_by(store_id=store_id)
-            .order_by(ACHBatch.ach_date.desc()).limit(5).all()
-        ) if _can("batches") else []
+        if _can("batches"):
+            from api.Modules.Batches.Services import recent_store_batches
+            recent_batches = recent_store_batches(db, store_id, 5)
 
         from sqlalchemy import func
         co_q = (db.query(
@@ -726,11 +725,11 @@ def _admin_summary(
         ],
         "recent_batches": [
             {
-                "id": b.id, "ach_date": b.ach_date.isoformat(),
-                "company": b.company,
-                "ach_amount": float(b.ach_amount or 0),
-                "variance": float(b.variance or 0),
-                "status": b.status,
+                "id": b.batch.id, "ach_date": b.batch.ach_date.isoformat(),
+                "company": b.batch.company,
+                "ach_amount": float(b.batch.ach_amount or 0),
+                "variance": b.variance,
+                "status": b.batch.status,
             }
             for b in recent_batches
         ],

@@ -689,7 +689,7 @@ export const es: Record<MessageKey, string> = {
   "dash.openTimeClock": "Abrir el reloj checador →",
   "dash.bankAccounts": "Cuentas bancarias",
   "dash.notConnected": "Sin conectar",
-  "dash.lastSync": "Última sincronización: {time}",
+  "dash.balanceAsOf": "Saldo al {time}",
   "dash.connectStripe": "Conectar con Stripe →",
   "dash.plTile.label": "P&L mensual · {month}",
   "dash.plTile.nothingYet": "Aún no hay nada ingresado",
