@@ -2,12 +2,12 @@ import { useCallback, useMemo, useState } from "react";
 
 import { useRefreshBank } from "../api/bankSync";
 import {
-  acceptPLSuggestions, fetchPLTransactions, MONTHLY_LINES, monthlyLineName,
+  acceptPLSuggestions, fetchPLTransactions, monthlyLineName,
   setEntryCategory, usePLTransactions, type PLEntryTarget,
-  type PLTransactionFilters, type PLTransactionRow, type PLTransactionView,
+  type PLTransactionFilters, type PLTransactionRow,
 } from "../api/monthly";
 import {
-  AppLink, Button, DataTable, Input, Pill, Select, TabsBar, TabsButton, useToast,
+  AppLink, Button, DataTable, Input, Pill, Select, useToast,
   type DataColumn, type PillTone,
 } from "./ui";
 import { apiErrorMessage } from "../lib/api";
@@ -20,20 +20,12 @@ import { dayListText } from "../lib/dayList";
 import { t, tn, useT, type MessageKey } from "../i18n";
 import styles from "./PLTransactions.module.css";
 
-// The Monthly P&L's Transactions tab (Monthly INVARIANTS
-// "Transactions"): every dollar of the month, one row each — bank
-// rows, daily book entries and day figures, the return-check line,
-// typed lines. Counted rows add up to the statement. It only shows
-// what each line is made of (owner, 2026-12-23): bank rows are
-// answered in one place, Reconcile, and each links there; only a
-// daily book entry moves to another line here. Filters live in the URL
-// (view, line, source, search) like every list, so a statement line
-// links straight to its rows (`?tab=transactions&line=…`).
-
-const VIEWS: ReadonlyArray<{ view: PLTransactionView; label: MessageKey }> = [
-  { view: "in_pl", label: "plTx.viewInPl" },
-  { view: "not_pl", label: "plTx.viewNotPl" },
-];
+// One P&L line, opened: every row it is made of (Monthly INVARIANTS
+// "Transactions") — bank rows, daily book entries and day figures, the
+// return-check line, a typed figure. There is no list of the whole
+// month here (owner, 2026-12-23): bank rows are answered in one place,
+// Reconcile, and each links there; only a daily book entry moves to
+// another line from here. `?line=…` on the P&L opens it.
 
 const STATUS: Record<PLTransactionRow["status"], { label: MessageKey; tone: PillTone }> = {
   rule: { label: "plTx.status.rule", tone: "accent" },
@@ -48,6 +40,7 @@ const STATUS: Record<PLTransactionRow["status"], { label: MessageKey; tone: Pill
   bank_wins: { label: "plTx.status.bank_wins", tone: "neutral" },
   typed_wins: { label: "plTx.status.typed_wins", tone: "neutral" },
   ach: { label: "plTx.status.ach", tone: "accent" },
+  in_commission: { label: "plTx.status.in_commission", tone: "neutral" },
 };
 
 /** A bank row where it is answered: Reconcile, on its day. */
@@ -97,26 +90,26 @@ function plSourceText(r: PLTransactionRow): string {
 }
 
 export function PLTransactions({
-  year, month, labels,
+  year, month, line, labels,
 }: {
   year: number;
   month: number;
+  /** The line opened: a P&L column or a store category (`plc_<id>`). */
+  line: string;
   /** The store's own name per P&L line. */
   labels: Record<string, string>;
 }) {
   const tr = useT();
   const url = useUrlFilterState(
-    { view: "", line: "", source: "", q: "" },
+    { q: "" },
     { pageSizeKey: "pl-transactions" },
   );
-  const { params, setParam } = url;
-  // One line's rows are listed whole, counted or not (its links).
-  const picked = VIEWS.some((v) => v.view === params.view) ? params.view : "";
-  const view = (picked || (params.line ? "all" : "in_pl")) as PLTransactionView;
+  const { params } = url;
+  // The line's rows whole, counted or not: one the bank or a person's
+  // figure replaced is why the line reads what it reads.
   const filters: PLTransactionFilters = {
-    view,
-    line: params.line,
-    source: params.source as PLTransactionFilters["source"],
+    view: "all",
+    line,
     q: params.q.length >= 2 ? params.q : "",
     page: url.page,
     per_page: url.perPage,
@@ -133,8 +126,9 @@ export function PLTransactions({
     () => new Map(targets.map((x) => [x.slug, x.label])), [targets],
   );
 
-  /** "Accept" one entry's suggestion, or every one ("Accept all"). */
-  const accept = useCallback(async (entryIds: number[] = []) => {
+  /** "Accept" one entry's suggestion, or every one listed ("Accept
+   *  all"). Never an empty list: the server reads that as the month. */
+  const accept = useCallback(async (entryIds: number[]) => {
     setAccepting(true);
     try {
       const res = await acceptPLSuggestions(year, month, entryIds);
@@ -243,47 +237,23 @@ export function PLTransactions({
     tr, refresh, canMove, labels, accept, accepting, targets, targetLabels, toast,
   ]);
 
-  const toReview = data?.counts.review ?? 0;
+  const suggested = (data?.rows ?? []).flatMap((r) => (
+    r.entry_id != null && r.txn_id == null && !r.entry_category && r.suggested_slug
+      ? [r.entry_id] : []
+  ));
 
   return (
     <div className={styles.wrap}>
-      {data && (
-        <p className={styles.banner} data-testid="pl-completeness">
-          {toReview > 0 ? (
-            <AppLink to="/bank-transactions">
-              {tn("plTx.toReview", toReview, fmtNumber)}
-            </AppLink>
-          ) : (
-            <Pill tone="accent" dot>{tr("plTx.allReviewed")}</Pill>
-          )}
-          {canMove && data.suggested > 0 && (
-            <Button
-              size="sm" busy={accepting} disabled={accepting}
-              onClick={() => { void accept(); }}
-            >
-              {tn("plTx.acceptAll", data.suggested, fmtNumber)}
-            </Button>
-          )}
-          <span>
-            {tr("plTx.daysEntered", {
-              days: fmtNumber(data.days_entered),
-              of: fmtNumber(data.days_in_month),
-            })}
-          </span>
+      {canMove && suggested.length > 1 && (
+        <p className={styles.banner}>
+          <Button
+            size="sm" busy={accepting} disabled={accepting}
+            onClick={() => { void accept(suggested); }}
+          >
+            {tn("plTx.acceptAll", suggested.length, fmtNumber)}
+          </Button>
         </p>
       )}
-
-      <TabsBar>
-        {VIEWS.map((v) => (
-          <TabsButton
-            key={v.view}
-            active={view === v.view}
-            onClick={() => setParam("view", v.view)}
-          >
-            {tr(v.label, { count: data ? fmtNumber(data.counts[v.view]) : "—" })}
-          </TabsButton>
-        ))}
-      </TabsBar>
 
       <DataTable
         toolbar={(
@@ -295,28 +265,6 @@ export function PLTransactions({
               value={url.draft.q ?? params.q}
               onChange={(e) => url.debounced("q", e.target.value)}
             />
-            <Select
-              aria-label={tr("plTx.line")}
-              value={params.line}
-              onChange={(e) => setParam("line", e.target.value)}
-            >
-              <option value="">{tr("plTx.anyLine")}</option>
-              {MONTHLY_LINES.filter((l) => l.key !== "cash_carry_forward").map((l) => (
-                <option key={l.key} value={l.key}>
-                  {monthlyLineName(l.key, labels[l.key])}
-                </option>
-              ))}
-            </Select>
-            <Select
-              aria-label={tr("plTx.source")}
-              value={params.source}
-              onChange={(e) => setParam("source", e.target.value)}
-            >
-              <option value="">{tr("plTx.anySource")}</option>
-              <option value="bank">{tr("plTx.sourceBank")}</option>
-              <option value="daily">{tr("plTx.sourceDaily")}</option>
-              <option value="other">{tr("plTx.sourceOther")}</option>
-            </Select>
           </div>
         )}
         columns={columns}
@@ -337,7 +285,7 @@ export function PLTransactions({
           onPerPage: url.setPerPage,
         }}
         exportCsv={{
-          filename: `pl-transactions-${year}-${String(month).padStart(2, "0")}`,
+          filename: `pl-${line}-${year}-${String(month).padStart(2, "0")}`,
           fetchPage: (page, perPage) => fetchPLTransactions(year, month, {
             ...filters, page, per_page: perPage,
           }),

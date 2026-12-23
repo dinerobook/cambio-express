@@ -12,14 +12,14 @@ import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
-// The Monthly P&L's Transactions tab (Monthly INVARIANTS
+// A Monthly P&L line opened to its rows (Monthly INVARIANTS
 // "Transactions"):
-//   - shown only for a store with `pl_transactions` on, to someone
-//     who may read bank rows;
-//   - a statement line opens its rows;
-//   - views with counts, the completeness line, filters in the URL;
+//   - the P&L is the statement alone, never a list of the month
+//     (owner, 2026-12-23);
+//   - a line opens only for a store with `pl_transactions` on, to
+//     someone who may read bank rows, and shows that line's rows;
 //   - bank rows are only shown: they are answered in Reconcile, and
-//     each links there (owner, 2026-12-23).
+//     each links there.
 
 const useMonthly = vi.fn();
 const useLoggedMonths = vi.fn();
@@ -94,7 +94,7 @@ function listOf(
       total_income: 900, total_expenses: 45, net_profit: 855,
       days_entered: 12, days_in_month: 30, suggested,
       entry_targets: [
-        { slug: "pl_accounting_charges", label: "Accounting charges" },
+        { slug: "pl_accounting_charges", label: "Professional fees" },
         { slug: "plc_3", label: "Ice" },
       ],
     },
@@ -111,7 +111,9 @@ function Where() {
   return <div data-testid="where">{loc.pathname + loc.search}</div>;
 }
 
-function renderPage(url = "/monthly?year=2026&month=11&tab=transactions") {
+const STATEMENT = "/monthly?year=2026&month=11";
+
+function renderPage(url = `${STATEMENT}&line=taxable_sales`) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -144,48 +146,64 @@ beforeEach(() => {
   usePLTransactions.mockReturnValue(listOf());
 });
 
-describe("Monthly P&L transactions tab", () => {
-  it("is not offered when the store does not have it", () => {
+describe("Monthly P&L line, opened", () => {
+  it("the P&L is the statement alone, with no list of transactions", () => {
+    renderPage(STATEMENT);
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.queryByText("Transactions")).not.toBeInTheDocument();
+    expect(usePLTransactions).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Taxable sales" })).toBeInTheDocument();
+  });
+
+  it("an old link to the Transactions tab opens the statement", () => {
+    renderPage(`${STATEMENT}&tab=transactions&view=review`);
+    expect(usePLTransactions).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Taxable sales" })).toBeInTheDocument();
+  });
+
+  it("does not open when the store does not have it", () => {
     useMonthly.mockReturnValue(ok({ report, labels: {}, transactions_enabled: false }));
     renderPage();
-    expect(screen.queryByRole("tab", { name: "Transactions" })).not.toBeInTheDocument();
-    expect(screen.queryByTestId("pl-completeness")).not.toBeInTheDocument();
+    expect(usePLTransactions).not.toHaveBeenCalled();
     // The statement shows instead, and its lines are plain text.
     expect(screen.getByText("Taxable sales").closest("a")).toBeNull();
   });
 
-  it("is not offered to someone who cannot read bank rows", () => {
+  it("does not open for someone who cannot read bank rows", () => {
     withPermissions(["bank_sync.read"]);
     renderPage();
-    expect(screen.queryByRole("tab", { name: "Transactions" })).not.toBeInTheDocument();
+    expect(usePLTransactions).not.toHaveBeenCalled();
+    expect(screen.getByText("Taxable sales").closest("a")).toBeNull();
   });
 
-  it("lists the month with views, counts and the completeness line", () => {
+  it("shows the line's rows under its name, with the way back", async () => {
     renderPage();
-    expect(screen.getByRole("tab", { name: "Transactions" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "In P&L (2)" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Not in P&L (0)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Taxable sales" })).toBeInTheDocument();
     expect(usePLTransactions).toHaveBeenLastCalledWith(
-      2026, 11, expect.objectContaining({ view: "in_pl" }), true,
-    );
-    expect(screen.getByTestId("pl-completeness")).toHaveTextContent(
-      "1 bank transaction to review →",
-    );
-    expect(screen.getByTestId("pl-completeness")).toHaveTextContent(
-      "Daily book: 12 of 30 days entered",
+      2026, 11, expect.objectContaining({ line: "taxable_sales", view: "all" }), true,
     );
     const sales = screen.getByText("MSB daily book, day total").closest("tr")!;
-    expect(sales).toHaveTextContent("Taxable sales");
     expect(sales).toHaveTextContent("$900.00");
     expect(within(sales).getByText("Daily book")).toBeInTheDocument();
     expect(screen.getByText(/Checking ••0230/)).toBeInTheDocument();
+    // No views, no pickers for another line or source.
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "P&L line" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "← Back to the P&L" }));
+    expect(where()).toBe(STATEMENT);
+    expect(screen.getByRole("link", { name: "Taxable sales" })).toBeInTheDocument();
   });
 
-  it("answers no bank row here: what needs a person is one link to Reconcile", () => {
+  it("names a store's own category", () => {
+    useMonthly.mockReturnValue(ok({
+      report, labels: { plc_1: "Ice" }, transactions_enabled: true,
+    }));
+    renderPage(`${STATEMENT}&line=plc_1`);
+    expect(screen.getByRole("heading", { name: "Ice" })).toBeInTheDocument();
+  });
+
+  it("answers no bank row here: each links to Reconcile", () => {
     renderPage();
-    expect(screen.queryByRole("tab", { name: /To review/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "1 bank transaction to review →" }))
-      .toHaveAttribute("href", "/bank-transactions");
     const zelle = screen.getByText("ZELLE PAYMENT").closest("tr")!;
     expect(within(zelle).queryByRole("combobox")).not.toBeInTheDocument();
     expect(within(zelle).queryByRole("button")).not.toBeInTheDocument();
@@ -195,11 +213,6 @@ describe("Monthly P&L transactions tab", () => {
     expect(Object.fromEntries(new URLSearchParams(query))).toEqual({
       tab: "reconciled", posted_from: "2026-11-10", posted_to: "2026-11-10", q: "ZELLE PAYMENT",
     });
-  });
-
-  it("an old link to the review view opens In P&L", () => {
-    renderPage("/monthly?year=2026&month=11&tab=transactions&view=review");
-    expect(screen.getByRole("tab", { name: "In P&L (2)" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("lists an accepted ACH difference as its own counted row", () => {
@@ -220,9 +233,8 @@ describe("Monthly P&L transactions tab", () => {
   });
 
   it("a statement line opens its rows", async () => {
-    renderPage("/monthly?year=2026&month=11");
+    renderPage(STATEMENT);
     await userEvent.click(screen.getByRole("link", { name: "Taxable sales" }));
-    expect(where()).toContain("tab=transactions");
     expect(where()).toContain("line=taxable_sales");
     await waitFor(() => expect(usePLTransactions).toHaveBeenLastCalledWith(
       2026, 11, expect.objectContaining({ line: "taxable_sales", view: "all" }), true,
@@ -240,7 +252,7 @@ describe("Monthly P&L transactions tab", () => {
       },
       labels: {}, transactions_enabled: true,
     }));
-    renderPage("/monthly?year=2026&month=11");
+    renderPage(STATEMENT);
     const ice = screen.getByRole("link", { name: "Ice" }).closest("tr")!;
     expect(ice).toHaveTextContent("$30.00");
     // Each sits in its own half's statement.
@@ -269,7 +281,7 @@ describe("Monthly P&L transactions tab", () => {
       },
       labels: {}, transactions_enabled: true,
     }));
-    renderPage("/monthly?year=2026&month=11");
+    renderPage(STATEMENT);
     const [, expenses] = screen.getAllByRole("table");
     const card = within(expenses).getByText("Credit card fees").closest("tr")!;
     expect(card).toHaveTextContent("$55.01");
@@ -285,20 +297,30 @@ describe("Monthly P&L transactions tab", () => {
     expect(where()).toContain("line=plc_6");
   });
 
-  it("accepts every entry suggestion in one click", async () => {
-    usePLTransactions.mockReturnValue(listOf(ROWS, undefined, 3));
-    acceptPLSuggestions.mockResolvedValue({ accepted: 3 });
-    renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "Accept all 3 suggestions" }));
-    expect(acceptPLSuggestions).toHaveBeenCalledWith(2026, 11, []);
-    expect(await screen.findByText("3 transactions categorized.")).toBeInTheDocument();
+  it("accepts every suggestion of the line in one click, and only those", async () => {
+    const entry = (id: number, over = {}) => row({
+      key: `entry:${id}`, source: "entry", description: `Entry ${id}`, amount: 10,
+      line: "cash_expenses", status: "daily", counted: true,
+      item_kind: "cash_expense", entry_id: id, entry_category: "",
+      suggested_slug: "pl_accounting_charges", suggested_source: "history", ...over,
+    });
+    usePLTransactions.mockReturnValue(listOf([
+      entry(41), entry(42), entry(43, { suggested_slug: "" }),
+    ], undefined, 9));
+    acceptPLSuggestions.mockResolvedValue({ accepted: 2 });
+    renderPage(`${STATEMENT}&line=cash_expenses`);
+    await userEvent.click(screen.getByRole("button", { name: "Accept all 2 suggestions" }));
+    expect(acceptPLSuggestions).toHaveBeenCalledWith(2026, 11, [41, 42]);
+    expect(await screen.findByText("2 transactions categorized.")).toBeInTheDocument();
   });
 
   it("offers no Accept to someone who cannot edit the P&L", () => {
     withPermissions(["monthly.update"]);
-    usePLTransactions.mockReturnValue(listOf([
-      { ...ROWS[0], suggested_slug: "pl_accounting_charges", suggested_source: "history" },
-    ], undefined, 1));
+    usePLTransactions.mockReturnValue(listOf([41, 42].map((id) => row({
+      key: `entry:${id}`, source: "entry", amount: 10, line: "cash_expenses",
+      status: "daily", counted: true, item_kind: "cash_expense",
+      entry_id: id, entry_category: "", suggested_slug: "pl_accounting_charges",
+    })), undefined, 2));
     renderPage();
     expect(screen.queryByRole("button", { name: /Accept/ })).not.toBeInTheDocument();
   });
@@ -342,7 +364,7 @@ describe("Monthly P&L transactions tab", () => {
     acceptPLSuggestions.mockResolvedValue({ accepted: 1 });
     renderPage();
     const tr = screen.getByRole("combobox", { name: /P&L line for/ }).closest("tr")!;
-    expect(tr).toHaveTextContent("Suggested: Accounting charges");
+    expect(tr).toHaveTextContent("Suggested: Professional fees");
     await userEvent.click(within(tr).getByRole("button", { name: "Accept" }));
     expect(acceptPLSuggestions).toHaveBeenCalledWith(2026, 11, [41]);
   });
@@ -357,7 +379,7 @@ describe("Monthly P&L transactions tab", () => {
     renderPage();
     expect(screen.queryByRole("combobox", { name: /P&L line for/ })).not.toBeInTheDocument();
     const tr = screen.getByText(/CPA/).closest("tr")!;
-    expect(tr).toHaveTextContent("Accounting charges");
+    expect(tr).toHaveTextContent("Professional fees");
   });
 
   it("shows a retry when the list fails", async () => {
@@ -382,10 +404,7 @@ describe("Monthly P&L transactions tab", () => {
     try {
       renderPage();
       expect(screen.getByRole("combobox", { name: /^Línea del P&L para/ })).toBeInTheDocument();
-      expect(screen.getByRole("tab", { name: "Transacciones" })).toBeInTheDocument();
-      expect(screen.getByTestId("pl-completeness")).toHaveTextContent(
-        "Libro diario: 12 de 30 días ingresados",
-      );
+      expect(screen.getByRole("link", { name: "← Volver al P&L" })).toBeInTheDocument();
       expect(englishLeftovers(document.body, ["plTx.", "bankCat.", "bankTxn."])).toEqual([]);
     } finally {
       setLanguage("en");

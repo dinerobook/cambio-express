@@ -86,8 +86,8 @@ def test_admin_gets_the_tile_with_the_monthly_pl_figures(client, test_store_id):
     tile = client.get(SUMMARY, headers=h).get_json()["pl_month"]
     assert tile["year"] == today.year and tile["month"] == today.month
     assert tile["total_income"] == report["total_income"] == 1050.0
-    assert tile["total_expenses"] == report["total_expenses"] == 300.0
-    assert tile["net_profit"] == report["net_profit"] == 750.0
+    assert tile["total_expenses"] == report["total_expenses"] == 100.0
+    assert tile["net_profit"] == report["net_profit"] == 950.0
     assert tile["days_entered"] == report["days_entered"]
 
 

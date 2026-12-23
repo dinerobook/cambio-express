@@ -56,6 +56,12 @@ class RangeSummary:
     def net_profit(self) -> float:
         return round(self.total_income - self.total_expenses, 2)
 
+    @property
+    def taken_out(self) -> float:
+        from api.Modules.Monthly.Services.monthly import BELOW_NET_FIELDS
+
+        return round(sum(self.lines.get(f, 0.0) for f in BELOW_NET_FIELDS), 2)
+
     def add(self, line: str, amount: float) -> None:
         self.lines[line] = round(self.lines.get(line, 0.0) + amount, 2)
 
@@ -76,7 +82,7 @@ def range_summary(
         _entered_days, _money_order_charges, month_bounds,
     )
     from api.Modules.Monthly.Services.monthly import (
-        EXPENSE_FIELDS, INCOME_FIELDS, summarize_monthly,
+        BELOW_NET_FIELDS, EXPENSE_FIELDS, INCOME_FIELDS, summarize_monthly,
     )
 
     out = RangeSummary(d_from=d_from, d_to=d_to)
@@ -88,7 +94,7 @@ def range_summary(
             continue
         if d_from <= start and end <= d_to:
             out.whole_months += 1
-            for f in (*INCOME_FIELDS, *EXPENSE_FIELDS):
+            for f in (*INCOME_FIELDS, *EXPENSE_FIELDS, *BELOW_NET_FIELDS):
                 v = s.value(f)
                 if v:
                     out.add(f, v)

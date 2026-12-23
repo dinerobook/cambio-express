@@ -163,10 +163,10 @@ def test_hide_and_show_a_built_in_line(client, test_store_id):
     assert _lines(client, sid)["emaginenet_tech"]["hidden"] is True
     assert "pl_emaginenet_tech" not in _picker(client, sid)
     # A rename and a reset keep it hidden.
-    client.put(LABELS, json={"labels": {"emaginenet_tech": "Software"}}, headers=h)
+    client.put(LABELS, json={"labels": {"emaginenet_tech": "Programs"}}, headers=h)
     client.put(LABELS, json={"labels": {"emaginenet_tech": ""}}, headers=h)
     line = _lines(client, sid)["emaginenet_tech"]
-    assert (line["hidden"], line["label"]) == (True, "EmagineNet / tech")
+    assert (line["hidden"], line["label"]) == (True, "Software")
     client.put(LABELS, json={"hidden": {"emaginenet_tech": False}}, headers=h)
     assert _lines(client, sid)["emaginenet_tech"]["hidden"] is False
     assert "pl_emaginenet_tech" in _picker(client, sid)
@@ -184,6 +184,26 @@ def test_a_hidden_line_with_rows_on_it_stays_in_the_picker_and_counts(client, te
     client.put(LABELS, json={"hidden": {"emaginenet_tech": True}}, headers=_admin(client, sid))
     assert "pl_emaginenet_tech" in _picker(client, sid)
     assert _month(client, sid)["report"]["emaginenet_tech"] == 99.99
+
+
+def test_retired_lines_leave_the_picker_until_named(client, test_store_id):
+    sid = test_store_id
+    h = _admin(client, sid)
+    retired = {"bill_payment_charge", "phone_recargas", "boost_mobile",
+               "return_check_hold_fees", "other_income_1", "other_expense_5"}
+    lines = _lines(client, sid)
+    assert all(lines[f]["is_slot"] for f in retired)
+    assert not lines["mt_commission_in_bank"]["is_slot"]
+    assert not {f"pl_{f}" for f in retired} & set(_picker(client, sid))
+    client.put(LABELS, json={"labels": {"boost_mobile": "Boost store"}}, headers=h)
+    assert "pl_boost_mobile" in _picker(client, sid)
+
+
+def test_money_taken_out_has_no_sub_categories(client, test_store_id):
+    resp = client.post(
+        "/api/v2/monthly/categories/custom", headers=_admin(client, test_store_id),
+        json={"name": "Ana", "section": "expense", "parent": "profit_distributed"})
+    assert resp.status_code == 422, resp.text
 
 
 def test_hiding_an_unknown_line_is_refused(client, test_store_id):

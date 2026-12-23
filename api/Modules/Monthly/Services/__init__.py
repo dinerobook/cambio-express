@@ -20,6 +20,7 @@ from api.Modules.Monthly.Services.daily_feed import (
     months_with_daily_entries,
 )
 from api.Modules.Monthly.Services.monthly import (
+    BELOW_NET_FIELDS,
     EXPENSE_FIELDS,
     INCOME_FIELDS,
     MonthlySummary,
@@ -50,6 +51,7 @@ __all__ = [
     "resolved_line_labels",
     "set_line_labels",
     "summarize_monthly",
+    "BELOW_NET_FIELDS",
     "INCOME_FIELDS",
     "EXPENSE_FIELDS",
     "update_monthly",

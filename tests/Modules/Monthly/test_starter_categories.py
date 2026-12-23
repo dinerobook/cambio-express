@@ -166,3 +166,27 @@ def test_taking_a_list_needs_monthly_update_and_a_kind(client, sa, test_store_id
     h = _h(login_admin(client, test_store_id))
     assert client.post(STARTER, headers=h, json={"business_types": ["bakery"]}).status_code == 422
     assert client.post(STARTER, headers=h, json={"business_types": []}).status_code == 422
+
+
+# ── New stores ─────────────────────────────────────────────
+
+
+def test_a_new_store_starts_with_its_lists(client, sa):
+    """Made by the superadmin or by sign-up, a store has the money
+    services list and its own kind's (owner, 2026-12-23)."""
+    from api.Modules.Auth.Services.signup import create_store_and_admin
+    from api.Modules.Monthly.Models import MonthlyPLCategory
+    _seed(client, sa)
+    with db_session():
+        made = {}
+        for kind in ("cstore", "msb_hybrid"):
+            res = create_store_and_admin(
+                db.session, store_name=f"New {kind}", email=f"{kind}@new.test",
+                password="Passw0rd!long", business_type=kind)
+            db.session.commit()
+            made[kind] = {
+                c.name for c in db.session.query(MonthlyPLCategory)
+                .filter_by(store_id=res.store.id)
+            }
+    assert {"Rent", "Office supplies", "Lottery commission", "Electricity"} <= made["cstore"]
+    assert made["msb_hybrid"] == {"Rent", "Office supplies"}

@@ -1,4 +1,4 @@
-/* The Monthly P&L's Transactions tab (PLTransactions.tsx). */
+/* One Monthly P&L line, opened (PLTransactions.tsx). */
 .wrap {
   display: flex;
   flex-direction: column;
