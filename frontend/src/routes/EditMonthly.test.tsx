@@ -13,17 +13,17 @@ import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 
 // Monthly P&L editor. Pinned here (api/Modules/Monthly/INVARIANTS.md):
-//   - Only operator-editable columns go to the server. Derived ones
-//     (cash_purchases, cash_expenses, check_cashing_fees, payroll,
-//     return_check_gl, totals) are the 422 trap: they must NEVER be
-//     in the PUT body.
-//   - A bank-fed column is read-only and is not sent either; so is a
-//     line the daily books fill this month (`daily_fed`).
+//   - Every line is an open box, whatever fills it, the store's own
+//     categories too; what fills it is said under the box.
+//   - Only the lines the person changed are sent (`figures`), so a
+//     save never freezes a figure that filled itself.
+//   - A box back on its automatic figure is sent as null.
 //   - The store's own line names are what the operator reads.
 //   - A refused save shows the server's reason and stays on the page.
 
 const updateMonthly = vi.fn();
 const useMonthly = vi.fn();
+const usePLCategories = vi.fn();
 
 vi.mock("../api/monthly", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/monthly")>();
@@ -31,6 +31,7 @@ vi.mock("../api/monthly", async (importOriginal) => {
     ...real,
     updateMonthly: (...a: unknown[]) => updateMonthly(...a),
     useMonthly: (...a: unknown[]) => useMonthly(...a),
+    usePLCategories: () => usePLCategories(),
   };
 });
 
@@ -46,7 +47,14 @@ const detail = {
     cash_payroll: 500, return_check_gl: -5,
     total_income: 1085, total_expenses: 950, net_profit: 135,
     notes: "Sept notes",
-    bank_locked: ["bank_charges_total"],
+    bank_locked: ["bank_charges_total"], daily_fed: ["cash_expenses"],
+    auto_figures: [
+      { line: "bank_charges_total", amount: 18.5, source: "bank" },
+      { line: "cash_expenses", amount: 120, source: "daily" },
+      { line: "return_check_gl", amount: -5, source: "returns" },
+    ],
+    own_lines: [] as string[],
+    custom_lines: [] as unknown[],
   },
   labels: { other_expense_1: "Bank Fee" },
 };
@@ -71,48 +79,54 @@ function renderPage(url = "/monthly/edit?year=2026&month=9") {
   );
 }
 
-const DERIVED = [
-  "cash_purchases", "check_purchases", "cash_expenses", "check_expenses",
-  "cash_payroll", "check_payroll", "check_cashing_fees", "return_check_gl",
-  "total_income", "total_expenses", "net_profit", "bank_locked",
-  "id", "store_id", "year", "month",
-  // The daily feed's own lines and flags.
-  "money_order_fees", "money_order_count", "money_order_charges",
-  "daily_fed", "days_entered", "saved",
-];
+const box = (name: string) => screen.getByLabelText(new RegExp(`^\\$?\\s*${name}`));
+const retype = async (name: string, value: string) => {
+  await userEvent.clear(box(name));
+  if (value) await userEvent.type(box(name), value);
+};
+const save = async () => {
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(updateMonthly).toHaveBeenCalledTimes(1));
+  return updateMonthly.mock.calls[0][2];
+};
+const cat = (id: number, name: string, extra = {}) => ({
+  id, slug: `plc_${id}`, name, section: "expense", archived: false,
+  in_use: 0, parent: "", ...extra,
+});
+const withReport = (extra: object) => useMonthly.mockReturnValue({
+  data: { ...detail, report: { ...detail.report, ...extra } },
+  isLoading: false, isFetching: false, isError: false,
+});
 
 describe("EditMonthly", () => {
   beforeEach(() => {
     qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     updateMonthly.mockReset();
     updateMonthly.mockResolvedValue(detail);
+    usePLCategories.mockReturnValue({ data: { enabled: true, rows: [] }, isLoading: false });
     useMonthly.mockReset();
     useMonthly.mockReturnValue({
       data: detail, isLoading: false, isFetching: false, isError: false,
     });
   });
 
-  it("saves edited fields as numbers and never sends derived columns", async () => {
+  it("sends only the lines the person changed", async () => {
     renderPage();
-    const sales = screen.getByLabelText(/^\$?\s*Taxable sales/);
-    await userEvent.clear(sales);
-    await userEvent.type(sales, "1234.50");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
-
-    await waitFor(() => expect(updateMonthly).toHaveBeenCalledTimes(1));
-    const [year, month, body] = updateMonthly.mock.calls[0];
-    expect([year, month]).toEqual([2026, 9]);
-    expect(body.taxable_sales).toBe(1234.5);
-    expect(body.boost_mobile).toBe(25);
-    expect(body.other_expense_1).toBe(7);
-    expect(body.notes).toBe("Sept notes");
-    for (const key of DERIVED) expect(body).not.toHaveProperty(key);
-    for (const v of Object.values(body)) {
-      expect(["number", "string"]).toContain(typeof v);
-    }
+    await retype("Taxable sales", "1234.50");
+    expect(await save()).toEqual({
+      notes: "Sept notes", figures: { taxable_sales: 1234.5 },
+    });
+    expect(updateMonthly.mock.calls[0].slice(0, 2)).toEqual([2026, 9]);
     // Saved -> toast, then back to the report.
     expect(await screen.findByText("Monthly P&L saved.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/monthly?year=2026&month=9"));
+  });
+
+  it("sends nothing when a line was typed and put back", async () => {
+    renderPage();
+    await retype("Taxable sales", "5");
+    await retype("Taxable sales", "1000");
+    expect((await save()).figures).toEqual({});
   });
 
   it("invalidates the cached month so the P&L page shows the new numbers", async () => {
@@ -164,56 +178,79 @@ describe("EditMonthly", () => {
     expect(updateMonthly.mock.calls[0][2].notes).toBe("Reconciled");
   });
 
-  it("shows a bank-fed column read-only and does not send it", async () => {
+  it("keeps a line the bank fills open, and the typed figure is sent", async () => {
     renderPage();
-    const bank = screen.getByLabelText(/^\$?\s*Bank charges/);
-    expect(bank).toHaveValue("18.50");
-    expect(bank).toHaveAttribute("readonly");
-    expect(bank).toBeDisabled();
-    expect(screen.getByText(/From bank: summed/)).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(updateMonthly).toHaveBeenCalled());
-    expect(updateMonthly.mock.calls[0][2]).not.toHaveProperty("bank_charges_total");
+    expect(box("Bank charges")).toHaveValue("18.50");
+    expect(box("Bank charges")).toBeEnabled();
+    expect(screen.getByText("From the bank: $18.50")).toBeInTheDocument();
+    await retype("Bank charges", "20");
+    expect((await save()).figures).toEqual({ bank_charges_total: 20 });
   });
 
-  it("shows a daily-book line read-only with its live figure and does not send it", async () => {
-    useMonthly.mockReturnValue({
+  it("opens the daily books' own lines and the returned checks too", async () => {
+    renderPage();
+    expect(screen.getByText("From the daily book: $120.00")).toBeInTheDocument();
+    expect(screen.getByText("From returned checks: -$5.00")).toBeInTheDocument();
+    await retype("Cash expenses", "150.25");
+    await retype("Returned check", "-9");
+    await retype("Over / short", "-12.5");
+    expect((await save()).figures).toEqual({
+      cash_expenses: 150.25, return_check_gl: -9, over_short: -12.5,
+    });
+  });
+
+  it("sends 0 for a line cleared over an automatic figure", async () => {
+    renderPage();
+    await retype("Bank charges", "");
+    expect((await save()).figures).toEqual({ bank_charges_total: 0 });
+  });
+
+  it("sends a cleared line as 0: the server knows it says nothing", async () => {
+    renderPage();
+    await retype("Boost Mobile", "");
+    expect((await save()).figures).toEqual({ boost_mobile: 0 });
+  });
+
+  it("goes back to the automatic figure with Use", async () => {
+    withReport({
+      bank_charges_total: 25, bank_locked: [], own_lines: ["bank_charges_total"],
+    });
+    renderPage();
+    expect(box("Bank charges")).toHaveValue("25.00");
+    await userEvent.click(screen.getByRole("button", { name: /^Use: From the bank/ }));
+    expect(box("Bank charges")).toHaveValue("18.50");
+    expect((await save()).figures).toEqual({ bank_charges_total: null });
+  });
+
+  it("lists the store's own categories, with or without a figure", async () => {
+    withReport({
+      custom_lines: [
+        { id: 4, slug: "plc_4", name: "Security", section: "expense", amount: 80, parent: "", parent_name: "" },
+        { id: 9, slug: "plc_9", name: "Old one", section: "expense", amount: 3, parent: "", parent_name: "" },
+      ],
+      auto_figures: [{ line: "plc_4", amount: 80, source: "bank" }],
+    });
+    usePLCategories.mockReturnValue({
       data: {
-        ...detail,
-        report: { ...detail.report, money_order_fees: 9, daily_fed: ["taxable_sales", "money_order_fees"] },
+        enabled: true,
+        rows: [
+          cat(4, "Security"), cat(5, "Water", { parent: "other_taxes" }),
+          cat(6, "ATM income", { section: "income" }),
+          cat(7, "Gone", { archived: true }), cat(9, "Old one", { archived: true }),
+        ],
       },
-      isLoading: false, isFetching: false, isError: false,
+      isLoading: false,
     });
     renderPage();
-    const sales = screen.getByLabelText(/^\$?\s*Taxable sales/);
-    expect(sales).toHaveValue("1,000.00");
-    expect(sales).toBeDisabled();
-    expect(screen.getByText(/From daily book: change it/)).toBeInTheDocument();
-    // A line the daily book does not fill stays typed.
-    expect(screen.getByLabelText(/^\$?\s*Non-taxable/)).not.toBeDisabled();
-    // Money order fees are never a form field.
-    expect(screen.queryByLabelText(/Money order fees/)).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(updateMonthly).toHaveBeenCalled());
-    expect(updateMonthly.mock.calls[0][2]).not.toHaveProperty("taxable_sales");
-    expect(updateMonthly.mock.calls[0][2]).toHaveProperty("non_taxable", 0);
-  });
-
-  it("leaves a bank-charges column editable when the bank does not feed it", async () => {
-    useMonthly.mockReturnValue({
-      data: { ...detail, report: { ...detail.report, bank_locked: [] } },
-      isLoading: false, isFetching: false, isError: false,
-    });
-    renderPage();
-    const bank = screen.getByLabelText(/^\$?\s*Bank charges/);
-    expect(bank).not.toBeDisabled();
-    await userEvent.clear(bank);
-    await userEvent.type(bank, "20");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(updateMonthly).toHaveBeenCalled());
-    expect(updateMonthly.mock.calls[0][2].bank_charges_total).toBe(20);
+    expect(box("Security")).toHaveValue("80.00");
+    expect(screen.getByText("From the bank: $80.00")).toBeInTheDocument();
+    expect(screen.getByText("Part of Other taxes")).toBeInTheDocument();
+    // An archived category shows only while the month has a figure on it.
+    expect(box("Old one")).toHaveValue("3.00");
+    expect(screen.queryByLabelText(/Gone/)).not.toBeInTheDocument();
+    await retype("Water", "45");
+    await retype("ATM income", "60");
+    expect((await save()).figures).toEqual({ plc_5: 45, plc_6: 60 });
   });
 
   it("labels lines with the store's own names", () => {
@@ -231,9 +268,7 @@ describe("EditMonthly", () => {
     });
     renderPage();
     expect(screen.getByLabelText(/^\$?\s*Taxable sales/)).toHaveValue("");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(updateMonthly).toHaveBeenCalled());
-    expect(updateMonthly.mock.calls[0][2].taxable_sales).toBe(0);
+    expect((await save()).figures).toEqual({});
   });
 
   it("shows the server's reason when a save is refused", async () => {
@@ -273,6 +308,7 @@ describe("EditMonthly in Spanish", () => {
     qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     updateMonthly.mockReset();
     updateMonthly.mockResolvedValue(detail);
+    usePLCategories.mockReturnValue({ data: { enabled: true, rows: [] }, isLoading: false });
     useMonthly.mockReset();
     useMonthly.mockReturnValue({
       data: detail, isLoading: false, isFetching: false, isError: false,
@@ -290,7 +326,7 @@ describe("EditMonthly in Spanish", () => {
     expect(screen.getByRole("heading", { name: "Editar P&L mensual" })).toBeInTheDocument();
     expect(screen.getByLabelText(/^\$?\s*Ventas gravables/)).toHaveValue("1,000.00");
     expect(screen.getByLabelText(/^\$?\s*Cargo del banco/)).toHaveValue("7.00");
-    expect(screen.getByText(/Del banco: suma/)).toBeInTheDocument();
+    expect(screen.getByText("Del banco: $18.50")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Flujo de efectivo" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Cámbieles el nombre" }))
       .toHaveAttribute("href", "/account/categories");

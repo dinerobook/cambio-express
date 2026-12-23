@@ -16,7 +16,9 @@ one row**:
   (MSB cash / check purchases, expenses, payroll), else the day's
   figure for the line (sales, fees, the Store daily book);
 * the return-check workflow and any value typed on the P&L are one
-  row each;
+  row each. Where a person's own figure counts (`own_figures.py`), it
+  is the line's one counted row; the bank's and the daily books' rows
+  are listed beside it, not counted;
 * a bank row that needs a person is "to review"; one that is not
   P&L money (a deposit, a transfer between accounts) is "not in
   P&L". Neither counts.
@@ -175,6 +177,9 @@ def build_ledger(
     _suggest(db, store_id, rows, review)
     _daily_rows(db, store_id, start, end, summary, consumed, rows)
     _other_rows(summary, rows)
+    for r in rows:
+        if r.line in summary.own and r.source != "typed":
+            r.status, r.counted = "typed_wins", False
     rows.sort(key=lambda r: (
         r.day is None, -(r.day.toordinal() if r.day else 0), r.key,
     ))
@@ -507,10 +512,22 @@ def _other_rows(summary: MonthlySummary, out: list[LedgerRow]) -> None:
             description="", amount=float(rc), line="return_check_gl",
             status="returned_checks", counted=True,
         ))
+    sections = {c.slug: str(c.section) for c in summary.custom}
+    for line, value in summary.own.items():
+        # A 0 a person saved is listed too: it is why nothing counts.
+        if line == "cash_carry_forward":
+            continue
+        if line not in sections and line not in INCOME_FIELDS and line not in EXPENSE_FIELDS:
+            continue
+        out.append(LedgerRow(
+            key=f"typed:{line}", source="typed", day=None,
+            description="", amount=value, line=line,
+            status="typed", counted=True, section=sections.get(line, ""),
+        ))
     d = summary.daily
     fed_elsewhere = (
         set(summary.bank_fed) | set(d.fed) | set(d.derived) | set(d.extra)
-        | {"return_check_gl"}
+        | {"return_check_gl"} | set(summary.own)
     )
     for line in (*INCOME_FIELDS, *EXPENSE_FIELDS):
         if line in fed_elsewhere or line in DAILY_EXTRA_INCOME:

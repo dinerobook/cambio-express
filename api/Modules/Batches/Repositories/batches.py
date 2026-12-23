@@ -6,7 +6,7 @@ in two bulk queries so we don't N+1 across rows.
 """
 from typing import Any
 
-from sqlalchemy import case, func
+from sqlalchemy import ColumnElement, case, func, or_
 from sqlalchemy.orm import Query, Session
 
 from api.Core.Sorting import order_by_slug
@@ -146,6 +146,12 @@ def credit_totals_for_batch_refs(
     return {ref: (int(c or 0), int(p or 0)) for ref, c, p in rows}
 
 
+def not_typed() -> ColumnElement[bool]:
+    """The pulls whose batch DineroBook made, not a person."""
+    from api.Modules.Batches.Models import ACHPull
+    return or_(ACHPull.batch_origin.is_(None), ACHPull.batch_origin == "edited")
+
+
 def company_batch_sequence(
     db: Session, store_id: int,
 ) -> list[tuple[int, str, str]]:
@@ -157,12 +163,14 @@ def company_batch_sequence(
     A batch the ACH auto-reconcile made (``msb_ach_pull.batch_id``)
     is out of the chain: its expected pull comes from the daily book
     and already carries that day's debit card and payouts, so it
-    neither passes on nor takes a next-invoice credit."""
+    neither passes on nor takes a next-invoice credit. One a person
+    typed stays in it, also once its bank row is found."""
     from api.Modules.Batches.Models import ACHPull
 
     auto = (
         db.query(ACHPull.batch_id)
-        .filter(ACHPull.store_id == store_id, ACHPull.batch_id.isnot(None))
+        .filter(ACHPull.store_id == store_id, ACHPull.batch_id.isnot(None),
+                not_typed())
     )
     rows = (
         db.query(ACHBatch.id, ACHBatch.company, ACHBatch.batch_ref)

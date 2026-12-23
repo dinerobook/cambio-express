@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 
 import {
   MONTHLY_LINES, MONTHLY_SECTION_LABELS, MONTHLY_SOURCE_LABELS,
-  monthlyLineName, monthlyLineSource,
+  autoFigureText, monthlyLineName, monthlyLineSource,
   useLoggedMonths, useMonthly, useMonthlyRange, type MonthlyCustomLine,
   type MonthlyLeftOut, type MonthlyLine, type MonthlyRow,
 } from "../api/monthly";
@@ -434,6 +434,14 @@ function Statement({
   lineHref?: (key: string) => string;
 }) {
   const t = useT();
+  // A person's own figure: what the line would read by itself is said
+  // under it (Monthly INVARIANTS "The person's own figure").
+  const isOwn = (key: string) => (r.own_lines ?? []).includes(key);
+  const besides = (key: string) => {
+    const auto = isOwn(key)
+      ? (r.auto_figures ?? []).find((a) => a.line === key) : undefined;
+    return auto ? autoFigureText(auto) : null;
+  };
   const subsOf = (key: string) => custom.filter((c) => c.parent === key);
   const lineKeys = new Set(lines.map((l) => l.key as string));
   const topSlugs = new Set(custom.filter((c) => !c.parent).map((c) => c.slug));
@@ -448,7 +456,7 @@ function Statement({
     // A bank line that came to nothing (a charge the bank gave back)
     // still shows: its rows are behind it.
     (l) => Number(r[l.key]) !== 0 || subsOf(l.key as string).length > 0
-      || monthlyLineSource(r, l.key) === "bank",
+      || monthlyLineSource(r, l.key) === "bank" || isOwn(l.key),
   );
   const hidden = lines.length - shown.length;
   const rows = [
@@ -461,10 +469,12 @@ function Statement({
         ? tn("pl.moCharges", r.money_order_count, fmtNumber, {
           amount: fmtMoney2(r.money_order_charges),
         })
-        : null,
+        : besides(l.key),
     })),
     ...custom.filter((c) => !c.parent).map((c) => ({
-      key: c.slug, name: c.name, own: c.amount, source: "bank" as const, note: null,
+      key: c.slug, name: c.name, own: c.amount,
+      source: isOwn(c.slug) ? "typed" as const : "bank" as const,
+      note: besides(c.slug),
     })),
     ...orphanParents.map(([key, name]) => ({
       key, name, own: 0, source: "bank" as const, note: null,
@@ -506,7 +516,12 @@ function Statement({
                 <ul className={styles.parts}>
                   {parts.map((p) => (
                     <li key={p.key}>
-                      <span>{nameLink(p.key, p.name)}</span>
+                      <span>
+                        {nameLink(p.key, p.name)}
+                        {p.key !== row.key && besides(p.key) && (
+                          <span className="ds-muted"> · {besides(p.key)}</span>
+                        )}
+                      </span>
                       <span className={styles.amount}>{fmtMoney2(p.amount)}</span>
                     </li>
                   ))}

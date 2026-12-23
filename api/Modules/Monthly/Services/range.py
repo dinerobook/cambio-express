@@ -95,26 +95,33 @@ def range_summary(
             for c in s.custom:
                 _add_custom(out, c.slug, c.id, c.name, c.section, c.amount,
                             c.parent, c.parent_name)
-            out.bank_locked |= set(s.bank_fed)
+            out.bank_locked |= set(s.bank_lines)
             out.daily_fed |= set(s.daily_fed)
             out.days_entered += s.daily.days
             out.uncounted_days += s.uncounted_days
-            out.money_order_count += s.daily.money_order_count
-            out.money_order_charges = round(
-                out.money_order_charges + s.daily.money_order_charges, 2,
-            )
+            count, charges = s.money_orders
+            out.money_order_count += count
+            out.money_order_charges = round(out.money_order_charges + charges, 2)
             continue
         a, b = max(start, d_from), min(end, d_to)
         _cut_month(db, store_id, y, m, a, b, s, out, custom_names)
         out.days_entered += _entered_days(db, store_id, a, b)
         out.uncounted_days += [d for d in s.uncounted_days if a <= d <= b]
-        count, charges = _money_order_charges(db, store_id, a, b)
+        # A person's own figure for a line has no day: it is left out
+        # whole, never mixed with the days' own figures.
+        count, charges = (
+            (0, 0.0) if "money_order_fees" in s.own
+            else _money_order_charges(db, store_id, a, b)
+        )
         if charges:
             out.add("money_order_fees", -charges)
             out.daily_fed.add("money_order_fees")
         out.money_order_count += count
         out.money_order_charges = round(out.money_order_charges + charges, 2)
-        rc = _return_check_gl(db, store_id, a, b)
+        rc = (
+            0.0 if "return_check_gl" in s.own
+            else _return_check_gl(db, store_id, a, b)
+        )
         if rc:
             out.add("return_check_gl", rc)
     out.total_income = round(

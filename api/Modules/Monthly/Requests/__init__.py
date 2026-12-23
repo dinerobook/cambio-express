@@ -1,5 +1,6 @@
 """Monthly — Pydantic schemas."""
 from api.Modules.Monthly.Requests.monthly import (
+    MonthlyAutoFigure,
     MonthlyCustomLine,
     MonthLogged,
     MonthlyLabelsResponse,
@@ -34,6 +35,7 @@ __all__ = [
     "PLCategoryRenameRequest",
     "PLCategoryResponse",
     "PLCategoryRow",
+    "MonthlyAutoFigure",
     "MonthlyCustomLine",
     "PLAcceptRequest",
     "PLEntryCategoryRequest",

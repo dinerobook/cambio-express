@@ -48,8 +48,9 @@ gives is filled in for the person, and can be changed:
   with one button back ("Use the automatic figure").
 - A store with no bank feed and no counts gets the same whole page:
   what nobody counted is one calm sentence, never red, never a loss.
-- The Retail P&L (`RetailPLFigureForm`) and the Daily book's register
-  figures (§3) are the examples.
+- The Monthly P&L (`EditMonthly`), the Retail P&L
+  (`RetailPLFigureForm`) and the Daily book's register figures (§3)
+  are the examples.
 
 ### Fields — one anatomy, every state
 

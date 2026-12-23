@@ -4316,6 +4316,11 @@
             "title": "Ach Date",
             "type": "string"
           },
+          "another_pull": {
+            "default": false,
+            "title": "Another Pull",
+            "type": "boolean"
+          },
           "batch_ref": {
             "maxLength": 60,
             "minLength": 1,
@@ -17894,6 +17899,36 @@
         "title": "MonthLogged",
         "type": "object"
       },
+      "MonthlyAutoFigure": {
+        "additionalProperties": false,
+        "description": "What a line fills itself with this month. It is the line's\nfigure too, unless the line is in ``own_lines``: then a person's\nown figure counts and this one is shown beside it.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "line": {
+            "title": "Line",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "bank",
+              "daily",
+              "returns"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "amount",
+          "source"
+        ],
+        "title": "MonthlyAutoFigure",
+        "type": "object"
+      },
       "MonthlyCustomLine": {
         "additionalProperties": false,
         "description": "A store's own P&L category with a figure this month (Monthly\nINVARIANTS \"Store categories\"), counted in its half of the P&L.",
@@ -18147,6 +18182,14 @@
             "title": "Ach Differences",
             "type": "number"
           },
+          "auto_figures": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MonthlyAutoFigure"
+            },
+            "title": "Auto Figures",
+            "type": "array"
+          },
           "bank_charges_total": {
             "default": 0.0,
             "title": "Bank Charges Total",
@@ -18356,6 +18399,14 @@
             "title": "Over Short",
             "type": "number"
           },
+          "own_lines": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Own Lines",
+            "type": "array"
+          },
           "phone_recargas": {
             "default": 0.0,
             "title": "Phone Recargas",
@@ -18434,7 +18485,7 @@
       },
       "MonthlyUpdateRequest": {
         "additionalProperties": false,
-        "description": "PUT body for /monthly/{year}/{month}.\n\nAll numeric fields optional \u2014 the SPA can submit only what\nthe operator edited. Auto-derived fields (cash_purchases,\ncash_expenses, return_check_gl, bank_charges_total when\nbank-sync data exists, etc.) are NOT in this schema; the\nserver overwrites them from the daily ledger / bank\ntransactions / return-check workflow regardless of what the\nclient sends.",
+        "description": "PUT body for /monthly/{year}/{month}.\n\n``figures`` is what the page sends: the lines the person\nchanged, any line of the P&L or one of the store's own categories\n(``plc_<id>``). The figure counts whatever fills the line by\nitself; null goes back to the automatic one.\n\nThe plain fields are the older way: a value sent for a line the\nbank or the daily books speak for is left out. The daily books'\nown lines (cash_purchases, cash_expenses, return_check_gl, etc.)\nare not among them.",
         "properties": {
           "accounting_charges": {
             "anyOf": [
@@ -18523,6 +18574,21 @@
               }
             ],
             "title": "Emaginenet Tech"
+          },
+          "figures": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "maxProperties": 1000,
+            "title": "Figures",
+            "type": "object"
           },
           "irs_payroll_tax": {
             "anyOf": [
@@ -55228,7 +55294,7 @@
         ]
       },
       "put": {
-        "description": "Save the typed monthly P&L fields. A value sent for a line the\nbank or the daily books speak for this month is left out, so\nwhat was typed on it stays; the daily books' own lines and the\nreturned-check line are stored from their source.\n\nJWT-required. Principal's store_id MUST match the URL scope\n(cross-store / superadmin \u2192 403). Admin role required (the\nlegacy admin-side route is gated by admin_required).\n\nAuto-creates the row when missing.",
+        "description": "Save the month. `figures` holds the lines the person changed:\neach counts instead of what fills the line by itself, and null\ngoes back to that (Monthly INVARIANTS \"The person's own figure\").\nA plain value sent for a line the bank or the daily books speak\nfor this month is left out, so what was typed on it stays.\n\nJWT-required. Principal's store_id MUST match the URL scope\n(cross-store / superadmin \u2192 403). Admin role required (the\nlegacy admin-side route is gated by admin_required).\n\nAuto-creates the row when missing.",
         "operationId": "update_monthly_route_monthly__year___month__put",
         "parameters": [
           {

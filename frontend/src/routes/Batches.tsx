@@ -27,8 +27,8 @@ import { tn, useT, type Translate } from "../i18n";
 // Reconcile, each company's calendar is in Settings → Money services;
 // this page is the record). Sort by clicking column headers
 // (URL-driven). Variance cell colored red when the batch under-paid
-// the transfer ledger, green when matched/over-paid. A company with
-// an ACH calendar takes no typed batch (the server says so).
+// the transfer ledger, green when matched/over-paid. A batch can be
+// typed for any company, one with an ACH calendar too.
 
 // Built during render so the headings follow the language.
 function batchColumns(t: Translate): DataColumn<BatchRow>[] {

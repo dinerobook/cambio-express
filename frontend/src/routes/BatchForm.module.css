@@ -12,3 +12,16 @@
   font-size: 0.85rem;
   color: var(--db-text-muted);
 }
+
+/* The pull already has a batch: which one, then the two answers. */
+.there {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.thereActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}

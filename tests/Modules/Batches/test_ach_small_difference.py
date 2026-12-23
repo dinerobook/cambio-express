@@ -12,8 +12,6 @@ own P&L line, "ACH differences", up to the store's small difference
   * a picked line needs no note (it says why); no line still does;
   * the small difference is a Money services setting: grant, deny,
     revoke, $0 = always ask;
-  * a company with an ACH calendar takes no typed batch (Q8); an
-    older typed batch stays, and other companies are untouched;
   * the daily book is never written.
 """
 from tests._app import db, db_session
@@ -178,19 +176,7 @@ def _typed(client, headers, company, ref):
         "ach_amount": 100.0, "status": "Pending"})
 
 
-def test_a_company_with_a_calendar_takes_no_typed_batch(client, test_store_id, admin):
-    _switch(test_store_id)
-    assert _typed(client, admin, "Intermex", "B-OLD").status_code == 201
-    _schedule(client, admin)
-    r = _typed(client, admin, "intermex", "B-NEW")
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "has_calendar"
-    # Another company still types its batches; the old one stays.
-    assert _typed(client, admin, "Maxi", "B-MAXI").status_code == 201
-    refs = {b["batch_ref"] for b in client.get("/api/v2/batches", headers=admin).json()["rows"]}
-    assert {"B-OLD", "B-MAXI"} <= refs and "B-NEW" not in refs
-
-
-def test_a_calendar_switched_off_lets_typing_back(client, test_store_id, admin):
+def test_typing_goes_on_with_a_calendar_switched_off(client, test_store_id, admin):
     _switch(test_store_id)
     sched = _schedule(client, admin)["schedule"]
     body = {k: sched[k] for k in ("company", "stream", "pull_days", "bank_words",

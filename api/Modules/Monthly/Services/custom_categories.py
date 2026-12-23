@@ -161,6 +161,10 @@ class CustomLine:
     # its own.
     parent: str = ""
     parent_name: str = ""
+    # What its rows come to, when it has any, and whether a person's
+    # own figure counts instead (`own_figures.py`).
+    auto: float | None = None
+    own: bool = False
 
 
 def custom_lines_for_month(

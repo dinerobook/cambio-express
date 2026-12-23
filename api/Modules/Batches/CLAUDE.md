@@ -79,11 +79,47 @@ bell, `batches.ach_review`). A person may Accept another bank row
 untagged unless a person tagged it, and remembered as a "no" for the matcher; the person can still pick it).
 Auto batches stay out of the debit card / payout credit chain.
 
-**A typed batch wins.** A batch a person typed on the ACH batches
-page for the company, dated in a transfers pull's bank window, covers
-that pull (`hand_batch`): the matcher skips it and it shows
-`by_hand`, so moving Start from back never makes a second batch. The
-setup popup's Start from defaults to 4 weeks back for that reason.
+**A typed batch wins** (owner, 2026-12-22: the bank never stops
+typing, the same money counts once, what a person saved stands). A
+store types its batches with or without a calendar, and with or
+without a bank.
+- **One batch covers one pull** (`typed_for`, `_Fits`): of the pulls
+  whose bank window holds its date, the one its AMOUNT says (`fit`:
+  exact, or within a tenth), else the nearest day. While the nearest
+  pull's daily book is not entered, only an exact amount beats its
+  nearer day. A money order pull
+  only when the amount says so (a batch does not say which of the two
+  it is). Pulls from before Start from are in the choice too, so a
+  batch typed for one never lands on the calendar's first pull. When its
+  own pull is taken it covers another only when the amount says so;
+  otherwise it stands alone (`alone`). A covered pull shows `by_hand`.
+- **The bank row goes on it** when the typed amount is the pull's money
+  (exact, close, or no daily book to compare with): the row of the
+  TYPED amount, to the cent, is put on that batch (Cleared, reconciled)
+  and no second one is made. The amount, date, reference and notes are
+  never touched. **A batch far from the daily book's figure is never
+  matched by itself**: the row the book gives is the pull, with its own
+  batch, and the typed one stands alone. A row of the typed amount AND
+  one the book gives, or a row for another amount, is left to the
+  person. One matched before its daily book was entered is let go
+  when the book then says it was another pull. Accepting a row by hand
+  puts it on the typed batch by the same amounts, else it gets its own.
+  No pull takes, as a near miss, a row that is nearer to a
+  typed pull still waiting or is a lone typed batch's.
+- **Whose batch it is** is `ACHPull.batch_origin`: NULL = DineroBook's,
+  the only kind ever rewritten or deleted; `typed`, or `typed_cleared`
+  when the bank row cleared it (Unmatch makes it Pending again);
+  `edited` = ours, but a person changed a figure or a word on it (PUT,
+  `batch_was_edited`; a status alone is not one). An edited one keeps
+  its bank row when the calendar's days change, and a review finishes
+  by itself once the daily book gives its bank row.
+- A typed batch stays in the debit card / payout credit chain, before
+  and after its bank row; ours and edited ones stay out.
+- **The pull already has a batch**, typed or ours → `POST /batches`,
+  and a `PUT` that moves a batch onto it, answer 409 `pull_has_batch`
+  naming it. The form offers "Open that batch" or "Save it as another
+  pull" (`another_pull: true`): two pulls in one day
+  are the person's to say, and the second covers no other pull.
 
 **The store fixes it itself.** The pull popup says why a pull is not
 reconciled (`explain`: not_due, no_book, no_words, amount_off,
@@ -141,10 +177,6 @@ never by itself:
 - always "Not this pull" (unmatch). A picked line says why on its own
   (no note needed); with no line the note is still required.
 
-**No typed batch for a company with a calendar** (owner Q8,
-2026-12-16): `POST /batches` answers 409 `has_calendar` while the
-company has an active ACH schedule (its pulls would count twice).
-Older typed batches stay; a schedule switched off lets typing back.
 The ACH batches page is the batches' history (MSB group, beside MSB
 reports); its pulls cards are gone: pulls are answered in Reconcile,
 calendars are set in the company popup of Settings → Money services.
@@ -168,7 +200,9 @@ row of the daily book Services box: reading only).
 Tests: `tests/Modules/Batches/test_ach_auto.py`,
 `tests/Modules/Batches/test_ach_pl.py` (the P&L difference),
 `tests/Modules/Batches/test_ach_small_difference.py` (ACH differences,
-the small difference, no typed batch with a calendar),
+the small difference),
+`tests/Modules/Batches/test_ach_typed_batch.py` (typed beside the
+calendar, random stores: one batch a pull, whatever came first),
 `tests/Modules/Batches/test_ach_replan.py` (editing a schedule),
 `frontend/src/components/AchAutoReconcile.test.tsx`,
 `frontend/src/routes/EditDailyBook.achPill.test.tsx`.

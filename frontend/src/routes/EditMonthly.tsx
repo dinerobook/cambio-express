@@ -1,19 +1,19 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
   MONTHLY_LINES,
   MONTHLY_SECTION_LABELS,
+  autoFigureText,
   monthlyLineName,
-  monthlyLineSource,
   updateMonthly,
   useMonthly,
-  type MonthlyLine,
-  type MonthlyLineSource,
+  usePLCategories,
+  type MonthlyAutoFigure,
   type MonthlyRow,
   type MonthlySection,
-  type MonthlyUpdateBody,
+  type PLCategoryRow,
 } from "../api/monthly";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
@@ -21,32 +21,42 @@ import {
   Alert, AppLink, Button, Card, ErrorState, FormActions,
   Loading, MoneyInput, PageHeader, PageShell, Textarea, useToast, SectionTitle,
 } from "../components/ui";
+import { RegisterFigure } from "../components/RegisterFigure";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./EditMonthly.module.css";
 import { monthName } from "../lib/datetime";
+import { fmtMoney2 } from "../lib/formatters";
 import { PageCrumbs } from "../components/PageCrumbs";
-import { t, tNodes, useT, type MessageKey } from "../i18n";
+import { t, tNodes, useT } from "../i18n";
 import { navWord } from "../i18n/navWords";
 
 // Edit page for the monthly P&L at /app/monthly/edit?year=Y&month=M.
 //
-// Only the lines the operator types are fields here (MONTHLY_LINES
-// `editable`); the daily-derived lines, money order fees and the
-// returned-check line are the server's and never in the PUT. Of the
-// typed lines, those the bank feed (`bank_locked`) or the daily books
-// (`daily_fed`) fill this month render read-only with the live
-// figure and are left out of the PUT: what was typed under it stays.
-
-const FIELDS = MONTHLY_LINES.filter((l) => l.editable) as Array<
-  MonthlyLine & { key: keyof MonthlyUpdateBody & keyof MonthlyRow }
->;
+// Every line is an open box, the store's own categories included
+// (owner, 2026-12-22; Monthly INVARIANTS "The person's own figure"). A
+// line the bank, the daily books or the returned checks fill holds that
+// figure and says where it is from under the box; what the person
+// changes counts instead, and "Use" goes back. Only the lines the
+// person changed are sent, so a figure that filled itself since the
+// page was opened is never frozen by a save.
 
 const SECTIONS: MonthlySection[] = ["Income", "Expenses", "Cash flow"];
 
-const LOCKED_HINTS: Partial<Record<MonthlyLineSource, MessageKey>> = {
-  bank: "pl.lockedBank",
-  daily: "pl.lockedDaily",
-};
+/** One box: a line of the P&L or one of the store's categories. */
+interface Box { key: string; name: string; hint?: string }
+
+type Figures = Record<string, number>;
+
+function figuresOf(r: MonthlyRow | null): Figures {
+  const out: Figures = {};
+  for (const l of MONTHLY_LINES) {
+    out[l.key] = r ? Number(r[l.key]) || 0 : 0;
+  }
+  for (const c of r?.custom_lines ?? []) out[c.slug] = c.amount;
+  return out;
+}
+
+const cents = (n: number | undefined) => Math.round((n ?? 0) * 100);
 
 export default function EditMonthly() {
   useT(); // re-render on a language switch
@@ -66,72 +76,63 @@ export default function EditMonthly() {
     Number.isFinite(month) ? month : undefined,
   );
 
-  const [form, setForm] = useState<MonthlyUpdateBody | null>(null);
-  // Baseline = last server-synced form; drives the unsaved-changes guard.
-  const [baseline, setBaseline] = useState<MonthlyUpdateBody | null>(null);
+  const cats = usePLCategories();
+
+  // What the person changed; a line not here shows the server's figure.
+  const [typed, setTyped] = useState<Figures>({});
+  const [notes, setNotes] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err,  setErr]  = useState<string | null>(null);
 
-  // Only a successful load builds the form: a failed one renders
-  // <ErrorState> below, never a zero form whose Save would PUT zeros
-  // over the real month.
+  // A successful load starts the form over from what the server holds.
   useEffect(() => {
-    if (detail.isLoading || detail.isFetching || detail.isError) return;
-    if (detail.data === undefined) return;
-    const r = detail.data.report ?? null;
-    const init: MonthlyUpdateBody = { notes: r?.notes ?? "" };
-    for (const f of FIELDS) {
-      const v = r ? (r as unknown as Record<string, number>)[f.key] : 0;
-      (init as Record<string, number>)[f.key] = (v ?? 0) as number;
-    }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate local editable form + dirty baseline from server-fetched monthly P&L row once the GET resolves
-    setForm(init);
-    setBaseline(init);
-  }, [detail.data, detail.isLoading, detail.isFetching, detail.isError]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a month loaded again is the new starting point of the form
+    setTyped({});
+    setNotes(null);
+  }, [detail.data]);
 
   const report = detail.data?.report ?? null;
-  // A line the bank or the daily books fill this month is theirs.
-  const lockedSource = (key: string): MonthlyLineSource | null => {
-    if (!report) return null;
-    const source = monthlyLineSource(report, key);
-    return source === "bank" || source === "daily" ? source : null;
-  };
-  // The store's own name per line; absent keys fall back to FIELDS.
+  // The store's own name per line; absent keys fall back to ours.
   const labels = detail.data?.labels ?? {};
+  const saved = figuresOf(report);
+  const autos = new Map<string, MonthlyAutoFigure>(
+    (report?.auto_figures ?? []).map((a) => [a.line, a]),
+  );
+  const own = new Set(report?.own_lines ?? []);
+  const figure = (key: string) => typed[key] ?? saved[key] ?? 0;
+  const changed = Object.keys(typed).filter(
+    (key) => cents(typed[key]) !== cents(saved[key]),
+  );
+  const savedNotes = report?.notes ?? "";
 
-  const isDirty =
-    form != null && baseline != null &&
-    JSON.stringify(form) !== JSON.stringify(baseline);
+  const isDirty = changed.length > 0
+    || (notes != null && notes !== savedNotes);
   const guard = useUnsavedGuard(isDirty && !busy, {
     message: t("pl.unsaved"),
   });
 
-  function set<K extends keyof MonthlyUpdateBody>(
-    key: K, value: MonthlyUpdateBody[K],
-  ) {
-    setForm((f) => (f ? { ...f, [key]: value } : f));
+  /** What a changed line is sent as: back on the automatic figure
+   *  (null) when the box holds it again, else the amount. */
+  function sent(key: string): number | null {
+    const auto = autos.get(key);
+    const value = typed[key];
+    // A 0 on a line nothing fills is a cleared box: the server knows.
+    return auto && cents(auto.amount) === cents(value) ? null : value;
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!form || !Number.isFinite(year) || !Number.isFinite(month) ||
+    if (!Number.isFinite(year) || !Number.isFinite(month) ||
         identity?.store_id == null) {
       return;
     }
     setErr(null);
     setBusy(true);
     try {
-      const body: MonthlyUpdateBody = { notes: form.notes ?? "" };
-      for (const f of FIELDS) {
-        // A bank- or daily-fed line shows the live figure, not a typed
-        // one: it is not sent (the server would leave it out too).
-        if (lockedSource(f.key)) continue;
-        const v = form[f.key];
-        if (typeof v === "number" || typeof v === "string") {
-          (body as Record<string, number>)[f.key] = Number(v) || 0;
-        }
-      }
-      await updateMonthly(year, month, body);
+      await updateMonthly(year, month, {
+        notes: notes ?? savedNotes,
+        figures: Object.fromEntries(changed.map((key) => [key, sent(key)])),
+      });
       // The P&L page, the month list and the dashboards read cached
       // copies of this month; without this they show the old numbers
       // until the cache goes stale.
@@ -176,12 +177,37 @@ export default function EditMonthly() {
     );
   }
 
-  if (detail.isLoading || form == null) {
+  if (detail.isLoading || detail.data === undefined || cats.isLoading) {
     return (
       <PageShell>
         <Loading />
       </PageShell>
     );
+  }
+
+  // The store's categories: the ones in use, and any other the month
+  // has a figure on (an archived one keeps its line).
+  const lines = new Map((report?.custom_lines ?? []).map((c) => [c.slug, c]));
+  const listed: (Pick<PLCategoryRow, "slug" | "name" | "parent"> & { section: string })[] = [
+    ...(cats.data?.rows ?? []).filter((c) => !c.archived || lines.has(c.slug)),
+  ];
+  const known = new Set(listed.map((c) => c.slug));
+  listed.push(...[...lines.values()].filter((c) => !known.has(c.slug)));
+  const nameOf = (key: string) => (
+    listed.find((c) => c.slug === key)?.name ?? monthlyLineName(key, labels[key])
+  );
+
+  function boxesOf(sec: MonthlySection): Box[] {
+    const half = sec === "Income" ? "income" : sec === "Expenses" ? "expense" : "";
+    return [
+      ...MONTHLY_LINES.filter((l) => l.section === sec).map((l) => ({
+        key: l.key as string, name: monthlyLineName(l.key, labels[l.key]),
+      })),
+      ...listed.filter((c) => c.section === half).map((c) => ({
+        key: c.slug, name: c.name,
+        hint: c.parent ? t("pl.partOf", { name: nameOf(c.parent) }) : undefined,
+      })),
+    ];
   }
 
   return (
@@ -216,25 +242,17 @@ export default function EditMonthly() {
           <Card key={sec}>
             <SectionTitle>{t(MONTHLY_SECTION_LABELS[sec])}</SectionTitle>
             <div className={styles.fieldGrid}>
-              {FIELDS.filter((f) => f.section === sec).map((f) => {
-                const locked = lockedSource(f.key);
-                return (
-                  <MoneyInput
-                    key={f.key}
-                    label={monthlyLineName(f.key, labels[f.key])}
-                    value={
-                      typeof form[f.key] === "number"
-                        ? (form[f.key] as number)
-                        : 0
-                    }
-                    onChange={(v) => set(f.key, v as never)}
-                    placeholder={locked ? "0.00" : undefined}
-                    readOnly={locked != null}
-                    disabled={locked != null}
-                    hint={locked && LOCKED_HINTS[locked] ? t(LOCKED_HINTS[locked]) : undefined}
-                  />
-                );
-              })}
+              {boxesOf(sec).map(({ key, name, hint }) => (
+                <FigureBox
+                  key={key}
+                  name={name}
+                  hint={hint}
+                  value={figure(key)}
+                  auto={autos.get(key)}
+                  own={own.has(key)}
+                  onChange={(v) => setTyped((f) => ({ ...f, [key]: v }))}
+                />
+              ))}
             </div>
           </Card>
         ))}
@@ -242,8 +260,8 @@ export default function EditMonthly() {
         <Card>
           <SectionTitle>{t("pl.notes")}</SectionTitle>
           <Textarea
-            value={form.notes ?? ""}
-            onChange={(e) => set("notes", e.target.value)}
+            value={notes ?? savedNotes}
+            onChange={(e) => setNotes(e.target.value)}
             rows={4}
           />
         </Card>
@@ -267,5 +285,44 @@ export default function EditMonthly() {
         </FormActions>
       </form>
     </PageShell>
+  );
+}
+
+/** One line's box, always open. Under it: what fills the line by
+ *  itself this month, a green tick while the box holds that, a red
+ *  mark and "Use" once the person's own figure counts instead. */
+function FigureBox({
+  name, hint, value, auto, own, onChange,
+}: {
+  name: string;
+  hint?: string;
+  value: number;
+  auto?: MonthlyAutoFigure;
+  /** The saved figure is the person's own. */
+  own: boolean;
+  onChange: (next: number) => void;
+}) {
+  const id = useId();
+  return (
+    <div className={styles.box}>
+      <MoneyInput
+        label={name}
+        hint={hint}
+        value={value}
+        onChange={onChange}
+        allowNegative
+        aria-describedby={auto ? id : undefined}
+      />
+      {auto && (
+        <RegisterFigure
+          id={id}
+          value={fmtMoney2(auto.amount)}
+          text={autoFigureText(auto)}
+          differs={cents(auto.amount) !== cents(value)}
+          onUse={() => onChange(auto.amount)}
+          useTitle={t(own ? "pl.auto.back" : "pl.auto.use")}
+        />
+      )}
+    </div>
   );
 }

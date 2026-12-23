@@ -65,6 +65,8 @@ export interface BatchWriteBody {
   status?: string;
   reconciled?: boolean;
   notes?: string;
+  /** The person says it is a second pull (see ``PullHasBatch``). */
+  another_pull?: boolean;
 }
 
 export function useBatch(batchId: number | undefined) {
@@ -76,6 +78,21 @@ export function useBatch(batchId: number | undefined) {
     queryKey: ["batches", "detail", identity?.store_id, batchId],
     queryFn: () => api<{ batch: BatchRow }>(`/api/v2/batches/${batchId}`),
   });
+}
+
+/** The 409 a new or changed batch gets when the company's pull of those days
+ *  already has one: the person says whether it is another pull. */
+export interface PullHasBatch {
+  code: "pull_has_batch";
+  batch_id: number;
+  batch_ref: string;
+  ach_date: string;
+  ach_amount: number;
+}
+
+export function pullHasBatch(body: unknown): PullHasBatch | null {
+  const detail = (body as { detail?: { code?: unknown } } | null)?.detail;
+  return detail?.code === "pull_has_batch" ? (detail as PullHasBatch) : null;
 }
 
 export async function createBatch(

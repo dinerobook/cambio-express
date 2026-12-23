@@ -77,6 +77,9 @@ class BatchWriteRequest(BaseModel):
     status:          str = Field("Pending", max_length=30)
     reconciled:      bool = False
     notes:           str = Field("", max_length=255)
+    # The person was told the pull already has a batch, and says this
+    # one is another pull.
+    another_pull:    bool = False
 
 
 class BatchTransfersResponse(BaseModel):

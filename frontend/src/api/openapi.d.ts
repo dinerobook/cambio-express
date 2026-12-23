@@ -4974,10 +4974,11 @@ export interface paths {
         get: operations["monthly_route_monthly__year___month__get"];
         /**
          * Update Monthly Route
-         * @description Save the typed monthly P&L fields. A value sent for a line the
-         *     bank or the daily books speak for this month is left out, so
-         *     what was typed on it stays; the daily books' own lines and the
-         *     returned-check line are stored from their source.
+         * @description Save the month. `figures` holds the lines the person changed:
+         *     each counts instead of what fills the line by itself, and null
+         *     goes back to that (Monthly INVARIANTS "The person's own figure").
+         *     A plain value sent for a line the bank or the daily books speak
+         *     for this month is left out, so what was typed on it stays.
          *
          *     JWT-required. Principal's store_id MUST match the URL scope
          *     (cross-store / superadmin → 403). Admin role required (the
@@ -10591,6 +10592,11 @@ export interface components {
             ach_amount: number;
             /** Ach Date */
             ach_date: string;
+            /**
+             * Another Pull
+             * @default false
+             */
+            another_pull: boolean;
             /** Batch Ref */
             batch_ref: string;
             /** Company */
@@ -15888,6 +15894,23 @@ export interface components {
             year: number;
         };
         /**
+         * MonthlyAutoFigure
+         * @description What a line fills itself with this month. It is the line's
+         *     figure too, unless the line is in ``own_lines``: then a person's
+         *     own figure counts and this one is shown beside it.
+         */
+        MonthlyAutoFigure: {
+            /** Amount */
+            amount: number;
+            /** Line */
+            line: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "bank" | "daily" | "returns";
+        };
+        /**
          * MonthlyCustomLine
          * @description A store's own P&L category with a figure this month (Monthly
          *     INVARIANTS "Store categories"), counted in its half of the P&L.
@@ -16056,6 +16079,11 @@ export interface components {
              * @default 0
              */
             ach_differences: number;
+            /**
+             * Auto Figures
+             * @default []
+             */
+            auto_figures: components["schemas"]["MonthlyAutoFigure"][];
             /**
              * Bank Charges Total
              * @default 0
@@ -16246,6 +16274,11 @@ export interface components {
              */
             over_short: number;
             /**
+             * Own Lines
+             * @default []
+             */
+            own_lines: string[];
+            /**
              * Phone Recargas
              * @default 0
              */
@@ -16309,13 +16342,15 @@ export interface components {
          * MonthlyUpdateRequest
          * @description PUT body for /monthly/{year}/{month}.
          *
-         *     All numeric fields optional — the SPA can submit only what
-         *     the operator edited. Auto-derived fields (cash_purchases,
-         *     cash_expenses, return_check_gl, bank_charges_total when
-         *     bank-sync data exists, etc.) are NOT in this schema; the
-         *     server overwrites them from the daily ledger / bank
-         *     transactions / return-check workflow regardless of what the
-         *     client sends.
+         *     ``figures`` is what the page sends: the lines the person
+         *     changed, any line of the P&L or one of the store's own categories
+         *     (``plc_<id>``). The figure counts whatever fills the line by
+         *     itself; null goes back to the automatic one.
+         *
+         *     The plain fields are the older way: a value sent for a line the
+         *     bank or the daily books speak for is left out. The daily books'
+         *     own lines (cash_purchases, cash_expenses, return_check_gl, etc.)
+         *     are not among them.
          */
         MonthlyUpdateRequest: {
             /** Accounting Charges */
@@ -16334,6 +16369,10 @@ export interface components {
             credit_card_fees?: number | null;
             /** Emaginenet Tech */
             emaginenet_tech?: number | null;
+            /** Figures */
+            figures?: {
+                [key: string]: number | null;
+            };
             /** Irs Payroll Tax */
             irs_payroll_tax?: number | null;
             /** Money Order Rent */

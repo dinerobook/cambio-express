@@ -126,6 +126,53 @@ describe("BatchForm", () => {
     expect(screen.getByRole("button", { name: "Create batch" })).toBeEnabled();
   });
 
+  const taken = () => new ApiError(409, "taken", {
+    detail: {
+      code: "pull_has_batch", message: "This pull already has a batch.",
+      batch_id: 31, batch_ref: "ACH-MAXI-20261109",
+      ach_date: "2026-11-09", ach_amount: 1450,
+    },
+  });
+
+  it("names the batch the pull already has and adds another pull when told to", async () => {
+    createBatch.mockRejectedValueOnce(taken()).mockResolvedValueOnce({ batch: existing });
+    renderForm("/batches/new");
+    await userEvent.type(screen.getByLabelText("Batch reference"), "MINE");
+    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
+    expect(await screen.findByText("This pull already has a batch.")).toBeInTheDocument();
+    expect(screen.getByText(/ACH-MAXI-20261109: \$1,450\.00/)).toBeInTheDocument();
+    expect(createBatch.mock.calls[0][0]).not.toHaveProperty("another_pull");
+    await userEvent.click(screen.getByRole("button", { name: "Save it as another pull" }));
+    await waitFor(() => expect(createBatch).toHaveBeenCalledTimes(2));
+    expect(createBatch.mock.calls[1][0]).toMatchObject({ batch_ref: "MINE", another_pull: true });
+    expect(await screen.findByText("batches list")).toBeInTheDocument();
+  });
+
+  it("asks the same when an edit moves a batch onto a pull that has one", async () => {
+    useBatch.mockReturnValue({ data: { batch: existing }, isLoading: false });
+    updateBatch.mockRejectedValueOnce(taken()).mockResolvedValueOnce({ batch: existing });
+    renderForm("/batches/7/edit");
+    await userEvent.type(screen.getByLabelText("Batch reference"), "b");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save it as another pull" }));
+    await waitFor(() => expect(updateBatch).toHaveBeenCalledTimes(2));
+    expect(updateBatch.mock.calls[1][1]).toMatchObject({ batch_ref: "ACH-77b", another_pull: true });
+  });
+
+  it("opens the batch the pull already has; a change takes the question away", async () => {
+    createBatch.mockRejectedValue(taken());
+    renderForm("/batches/new");
+    await userEvent.type(screen.getByLabelText("Batch reference"), "MINE");
+    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
+    await screen.findByText("This pull already has a batch.");
+    await userEvent.type(screen.getByLabelText("Batch reference"), "2");
+    expect(screen.queryByText("This pull already has a batch.")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Create batch" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open that batch" }));
+    // What was typed is not thrown away without asking.
+    expect(screen.getByText(/unsaved edits on this batch/)).toBeInTheDocument();
+  });
+
   it("falls back to a generic message for a non-API failure", async () => {
     createBatch.mockRejectedValue(new Error("network down"));
     renderForm("/batches/new");
