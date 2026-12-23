@@ -88,12 +88,6 @@
   color: var(--db-text);
 }
 
-.rowBody {
-  font-size: 0.84rem;
-  line-height: 1.45;
-  color: var(--db-text-muted);
-}
-
 .rowSwitches {
   display: flex;
   align-items: center;

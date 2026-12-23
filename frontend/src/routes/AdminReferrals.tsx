@@ -9,6 +9,7 @@ import { fmtMoney, fmtMoney2, fmtNumber } from "../lib/formatters";
 import { tn, tNodes, useT, type Translate } from "../i18n";
 import { formatDate } from "../lib/datetime";
 import {
+  InfoTip,
   ButtonLink, Card, CopyButton, CopyField, Empty, ErrorState, KpiCard, KpiGrid, Loading,
   Pill, space, DataTable, type DataColumn, SectionTitle,
 } from "../components/ui";
@@ -90,14 +91,6 @@ export default function AdminReferrals() {
             />
           </KpiGrid>
 
-          <section className={styles.howBox}>
-            <strong>{t("referral.howTitle")}</strong>{" "}
-            {t("referral.howBody", {
-              theirs: fmtMoney(data.reward_referee_cents / 100),
-              yours: fmtMoney(data.reward_self_cents / 100),
-            })}
-          </section>
-
           <Card>
             <div className={styles.cardHeader}>
               <span>{t("referral.history")}</span>
@@ -125,7 +118,16 @@ function Hero({
   const t = useT();
   return (
     <section className={styles.hero}>
-      <div className={styles.heroLabel}>{t("referral.yourCode")}</div>
+      <div className={styles.heroLabel}>
+        {t("referral.yourCode")}
+        <InfoTip
+          label={t("referral.howTitle")}
+          text={t("referral.howBody", {
+            theirs: fmtMoney(rewardRefereeCents / 100),
+            yours: fmtMoney(rewardSelfCents / 100),
+          })}
+        />
+      </div>
       <div className={styles.heroCode}>{code}</div>
       <p className={styles.heroMeta}>
         {tNodes("referral.heroBody", {

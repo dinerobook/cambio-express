@@ -9,6 +9,7 @@ import RoleEdit from "./RoleEdit";
 import { ToastProvider } from "../components/ui";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { tipText } from "../test/tips";
 
 // Team → Roles & access. Two things are worth pinning:
 //   1. The roles list counts people correctly across built-in
@@ -171,6 +172,8 @@ describe("Roles & access list", () => {
     expect(within(section).getByText("No role")).toBeInTheDocument();
     expect(within(section).queryByText("Ben")).not.toBeInTheDocument();
     expect(within(section).getAllByText("Save as role")).toHaveLength(2);
+    expect(within(section).queryByText(/access set just for them/)).not.toBeInTheDocument();
+    expect(tipText(section as HTMLElement)).toMatch(/access set just for them/);
   });
 
   it("opens every role from its row; a built-in role has no Delete", () => {

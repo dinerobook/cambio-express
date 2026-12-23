@@ -47,7 +47,6 @@ export default function AdminAuditLog() {
             <InfoTip text={t("audit.logTip")} />
           </>
         }
-        subtitle={t("audit.logSubtitle")}
       />
 
       <Card style={{ marginBottom: space.lg }}>

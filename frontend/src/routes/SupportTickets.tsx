@@ -107,7 +107,7 @@ function SupportTicketsInner() {
       <PageCrumbs />
       <PageHeader
         title={t("ticket.support")}
-        subtitle={t("support.subtitle")}
+        tip={t("support.subtitle")}
         actions={
           <Button
             size="sm" perm="support_tickets.create"

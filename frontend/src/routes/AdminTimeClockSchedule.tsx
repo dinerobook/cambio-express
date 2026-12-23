@@ -87,7 +87,7 @@ export default function AdminTimeClockSchedule() {
 
       <PageHeader
         title={navWord("Schedule")}
-        subtitle={t("schedule.subtitle")}
+        tip={t("schedule.subtitle")}
       />
 
       <Card>

@@ -10,6 +10,7 @@ import type { MTCompanyEntry } from "../api/account";
 import type { MoneyServicesSettings } from "../api/moneyServices";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { tipText } from "../test/tips";
 
 // Store settings → Money services (owner, 2026-12-14: all MSB setup in
 // one spot). Companies open in a popup (what each handles, its money
@@ -331,6 +332,9 @@ describe("Money services → transfers", () => {
     serve(settings([{ name: "Intermex" }]));
     renderTab();
     const box = screen.getByLabelText(/Small ACH difference/);
+    // How it is used waits behind the (i).
+    expect(screen.queryByText(/always ask/)).not.toBeInTheDocument();
+    expect(tipText(screen.getByText("Small ACH difference"))).toMatch(/always ask/);
     expect(box).toHaveValue("5.00");
     await userEvent.clear(box);
     await userEvent.type(box, "2.5");

@@ -209,7 +209,7 @@ export default function BankRules() {
 
       <PageHeader
         title={navWord("Bank & rules")}
-        subtitle={t("rules.subtitle")}
+        tip={t("rules.subtitle")}
         actions={
           <div className={styles.headerActions}>
             <ButtonLink to="/bank-transactions" tone="secondary">

@@ -8,6 +8,7 @@ import { ToastProvider } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { setCurrentIdentity } from "../lib/auth";
 import { TEST_ADMIN } from "../test/setup";
+import { tipText } from "../test/tips";
 
 // Settings → Referrals: the store's code, its credits, and the
 // redemption history on the kit <DataTable>. A trial store sees the
@@ -71,6 +72,13 @@ describe("AdminReferrals", () => {
     expect(within(row).getByText("Credited")).toBeInTheDocument();
     expect(within(row).getByText("cbtxn_123")).toBeInTheDocument();
     expect(within(row).getByText("Pending")).toBeInTheDocument();
+  });
+
+  it("shows the offer in one sentence and how it works behind the (i)", () => {
+    renderPage();
+    expect(screen.getByText(/When a friend signs up and subscribes/)).toBeInTheDocument();
+    expect(screen.queryByText(/customer-balance/)).not.toBeInTheDocument();
+    expect(tipText(screen.getByText("Your referral code"), "How it works")).toMatch(/customer-balance/);
   });
 
   it("says so when nobody has redeemed yet", () => {

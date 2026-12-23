@@ -167,16 +167,10 @@ export default function AdminDataExport() {
 
       <PageCrumbs under="/reports" current={navWord("Data export")} />
 
-      <PageHeader
-        title={navWord("Data export")}
-        subtitle={t("export.subtitle")}
-      />
+      <PageHeader title={navWord("Data export")} />
 
       <Card>
-        <Section title={t("export.taxTitle")}>
-          <p className={styles.intro}>
-            {t("export.taxIntro")}
-          </p>
+        <Section title={t("export.taxTitle")} tip={t("export.taxIntro")}>
           {taxErr && (
             <Alert tone="error">{taxErr}</Alert>
           )}
@@ -213,10 +207,7 @@ export default function AdminDataExport() {
 
       {canDo("customers.update") && (
         <Card>
-          <Section title={t("export.custTitle")}>
-            <p className={styles.intro}>
-              {t("export.custIntro")}
-            </p>
+          <Section title={t("export.custTitle")} tip={t("export.custIntro")}>
             {customersErr && (
               <Alert tone="error">{customersErr}</Alert>
           )}
@@ -242,10 +233,7 @@ export default function AdminDataExport() {
       )}
 
       <Card>
-        <Section title={t("export.transTitle")}>
-          <p className={styles.intro}>
-            {t("export.transIntro")}
-          </p>
+        <Section title={t("export.transTitle")} tip={t("export.transIntro")}>
           {transErr && (
             <Alert tone="error">{transErr}</Alert>
           )}
@@ -282,10 +270,7 @@ export default function AdminDataExport() {
       </Card>
 
       <Card>
-        <Section title={t("export.journalTitle")}>
-          <p className={styles.intro}>
-            {t("export.journalIntro")}
-          </p>
+        <Section title={t("export.journalTitle")} tip={t("export.journalIntro")}>
           {journalErr && (
             <Alert tone="error">{journalErr}</Alert>
           )}
@@ -323,10 +308,7 @@ export default function AdminDataExport() {
 
       {canAccess("/admin/timeclock") && (
         <Card>
-          <Section title={t("export.tcTitle")}>
-            <p className={styles.intro}>
-              {t("export.tcIntro")}
-            </p>
+          <Section title={t("export.tcTitle")} tip={t("export.tcIntro")}>
             {tcErr && (
               <Alert tone="error">{tcErr}</Alert>
           )}
@@ -365,10 +347,7 @@ export default function AdminDataExport() {
 
       {canAccess("/admin/audit-log") && (
         <Card>
-          <Section title={t("export.auditTitle")}>
-            <p className={styles.intro}>
-              {t("export.auditIntro")}
-            </p>
+          <Section title={t("export.auditTitle")} tip={t("export.auditIntro")}>
             {auditErr && (
               <Alert tone="error">{auditErr}</Alert>
           )}
