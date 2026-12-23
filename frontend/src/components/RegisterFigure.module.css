@@ -11,6 +11,11 @@
   line-height: 1.2;
 }
 
+/* A long line wraps beside its mark, never under it. */
+.reg > span {
+  max-width: calc(100% - 12px - 0.3rem);
+}
+
 .match {
   color: var(--db-accent);
 }
