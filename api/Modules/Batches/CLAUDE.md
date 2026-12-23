@@ -93,14 +93,16 @@ row that is exactly another pull goes to that pull. The rest go nearest
 pair first across every pull and stream, so a good guess is never
 handed to a pull further off; equally near, it stays where it is. A row
 a rule would tag, or a person tagged as something else, is no guess.
-The end is the same whatever came first
+When a guess is let go the run looks once more, so one run settles
+everything and the next writes nothing. Among rows that carry the
+company's words the end is the same whatever came first
 (`tests/Modules/Batches/test_ach_guess.py`, random stores). The pull
-keeps its batch id while it has a bank row, and the same guess again
-writes nothing. A batch typed as "another pull" that is exactly the
+keeps its batch id while it has a bank row. A batch typed as "another pull" that is exactly the
 pull takes it, and the guess's own batch goes; any other stands beside
-it. Never touched: a reconciled or accepted pull, one a person
+it. Left alone by this: a reconciled or accepted pull, one a person
 unmatched (their "no" stays), and a batch they typed, changed, gave a
-status or put sends on.
+status or put sends on (a daily book change still works out a pull
+afresh, `replan`).
 
 **A typed batch wins** (owner, 2026-12-22: the bank never stops
 typing, the same money counts once, what a person saved stands). A

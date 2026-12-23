@@ -200,6 +200,41 @@ def test_a_row_a_rule_tags_is_no_guess(client, admin, guessed):  # noqa: F811
     assert _rows(client, admin) == {} and _tag_of(wrong) == "pl_rent"
 
 
+def test_two_exact_rows_a_rule_tags_leave_nothing(client, admin, guessed):  # noqa: F811
+    from api.Modules.BankSync.Models import BankRule
+    from api.Modules.BankSync.Services import engine
+    from api.Modules.Batches.Models import ACHPull
+    sid, acct, *_ = guessed
+    _txn(sid, acct, -145_000, MON)
+    _txn(sid, acct, -145_000, TUE)
+    with db_session():
+        db.session.add(BankRule(store_id=sid, desc_match_type="contains",
+                                desc_match_value="INTERMEX", target_kind="pl_rent"))
+        db.session.commit()
+        for tagged in (3, 0):
+            out = engine.run(db.session, sid)
+            db.session.commit()
+            assert (out.tagged, out.ach_reconciled, out.ach_review) == (tagged, 0, 0)
+            assert db.session.query(ACHPull).filter_by(store_id=sid).count() == 0
+
+
+def test_a_batch_typed_for_the_guessed_row_settles_in_one_run(
+    client, test_store_id, admin,  # noqa: F811
+):
+    """Two batches on one bank row become theirs alone, at once."""
+    sid = test_store_id
+    _two_days(sid)
+    _schedule(client, admin)
+    row = _txn(sid, _account(sid), -144_000, MON)
+    assert _run(client, admin) == {"reconciled": 0, "review": 1}
+    assert _type(client, admin, 1440, another_pull=True).status_code == 201
+    assert _run(client, admin) == {"reconciled": 1, "review": 0}
+    rows = _rows(client, admin)
+    assert list(rows) == ["HAND"] and rows["HAND"]["status"] == "Cleared"
+    assert _pull(_pulls(client, admin))["bank_transaction_id"] == row
+    assert _run(client, admin) == NOTHING
+
+
 # ── What a person said stays ───────────────────────────────
 
 

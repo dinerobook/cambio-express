@@ -817,7 +817,38 @@ def run_store(
     result = RunResult()
     if not enabled(db, store_id):
         return result
+
+    def in_review() -> dict[PullKey, int | None]:
+        # Not a person's "no" with no row since: nothing new to ask.
+        return {key: p.bank_transaction_id
+                for key, p in _pulls_by_key(db, store_id).items()
+                if p.state == REVIEW and (p.bank_transaction_id or p.method != "confirmed")}
+
+    before = in_review()
     today = today or store_local_today(db, store_id)
+    # A guess let go frees its pull for a batch a person typed, so the
+    # rest is looked at once more: one run settles everything.
+    for _ in range(5):
+        reconciled, let_go = _one_pass(db, store_id, today, ruled)
+        result.reconciled += reconciled
+        if not let_go:
+            break
+    result.review = sum(
+        1 for key, row in in_review().items() if key not in before or before[key] != row)
+    return result
+
+
+def _one_pass(
+    db: Session, store_id: int, today: date, ruled: Callable[[Any], bool] | None,
+) -> tuple[int, int]:
+    """How many pulls found their bank row, and how many guesses were
+    let go."""
+    reconciled = 0
+
+    def ours(c: Any) -> bool:
+        """No bank rule would tag the row as something else."""
+        return ruled is None or bool(c.category_slug) or not ruled(c)
+
     book = Book(db, store_id)
     book.load(today - timedelta(days=LOOKBACK_DAYS + 10), today + timedelta(days=1))
     # Dynamic (owner, 2026-12-15): an automatic match the daily book
@@ -851,18 +882,17 @@ def run_store(
         t.typed = typed.covers.get(t.key)
     todo = [t for t in due if t.wanted > 0]
 
-    def link(t: _Todo, txn: Any, state: str, method: str = "auto") -> bool:
-        """Whether anything changed: the same guess again is left as it is."""
+    def link(t: _Todo, txn: Any, state: str, method: str = "auto") -> None:
+        """The same guess again is left as it is."""
         taken.add(int(txn.id))
         batch = t.batch if state == RECONCILED else None
         guess = guesses.pop(t.key, None)
         if state == REVIEW and own_row.get(t.key) == int(txn.id):
-            return False
+            return
         if guess is not None and batch is not None:
             _release(db, guess)     # ours goes, theirs is the batch
         _link(db, t.sched, t.scheduled_on, t.days, t.expected, txn,
               existing=t.existing, state=state, method=method, typed=batch)
-        return True
 
     left = [(t, candidates(db, t.sched, t.first, t.last,
                            exclude=taken | _rejected(t.existing))) for t in todo]
@@ -872,9 +902,11 @@ def run_store(
         for t, rows in left:
             rows = [c for c in rows if int(c.id) not in taken]
             exact = t.exact(rows)
+            if len(exact) > 1:      # a rule's row is not the one of several
+                exact = [c for c in exact if ours(c)]
             if len(exact) == 1:
                 link(t, exact[0], RECONCILED)
-                result.reconciled += 1
+                reconciled += 1
                 found = True
             else:
                 still.append((t, rows))
@@ -901,7 +933,7 @@ def run_store(
 
     near: list[tuple[_Todo, list[Any]]] = []
     for t, rows in left:
-        exact = t.exact(rows)
+        exact = [c for c in t.exact(rows) if ours(c)]
         if t.typed is None and len(exact) > 1:
             # Several rows are exactly this pull: a person picks, and
             # they are no near miss of another pull.
@@ -915,13 +947,11 @@ def run_store(
             pull.covered_days = _iso_days(t.days)
             pull.expected_cents = t.expected
             pull.state = REVIEW
-            result.review += 1
             continue
         near.append((t, [
             c for c in rows
             # The nearest row is a guess: one a rule would tag is the rule's.
-            if t.typed is not None or not (
-                anothers(c, t) or (ruled is not None and not c.category_slug and ruled(c)))]))
+            if t.typed is not None or (ours(c) and not anothers(c, t))]))
 
     # The nearest pair first, across every pull, so a row stays with the
     # pull it is nearest to. Equally near: the row the pull has already.
@@ -934,8 +964,7 @@ def run_store(
         t, cands = near[n]
         if n not in done and int(cands[m].id) not in taken:
             done.add(n)
-            if link(t, cands[m], REVIEW):
-                result.review += 1
+            link(t, cands[m], REVIEW)
     # A typed batch stands; its row is a person's to pick.
     unseen = [t for n, (t, cands) in enumerate(near)
               if n not in done and all(int(c.id) in taken for c in cands)]
@@ -955,11 +984,11 @@ def run_store(
                         and not (ruled is not None and ruled(c))], tolerance=0)
         if len(same) == 1:
             link(t, same[0], RECONCILED, "amount")
-            result.reconciled += 1
+            reconciled += 1
     for guess in guesses.values():
         _let_go(db, guess)
     db.flush()
-    return result
+    return reconciled, len(guesses)
 
 
 def _other_names(db: Session, store_id: int) -> dict[str, set[str]]:
