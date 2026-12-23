@@ -1,0 +1,140 @@
+/* The example day on the public pages (DayExample.tsx): one In | Out
+   sheet, like the daily book. Tokens only, so it follows the theme.
+   The two columns sit side by side when the panel itself is wide
+   enough (a container query: the same panel is half of the home page
+   and half of /features), and stack when it is not. */
+
+.example {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.sheet {
+  background: var(--db-bg-elevated);
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius-card);
+  padding: 18px 20px 16px;
+}
+
+.note {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--db-text);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  animation: day-in 240ms ease-out;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.columnTitle {
+  margin: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--db-border-strong);
+  font-family: var(--db-font-display);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.lines {
+  flex: 1;
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+}
+
+.line,
+.total {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.line {
+  padding: 4px 0;
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: var(--db-text);
+}
+
+.lineName { min-width: 0; }
+
+.from {
+  display: block;
+  font-size: 12px;
+  color: var(--db-text-muted);
+}
+
+.amount {
+  flex-shrink: 0;
+  font-family: var(--db-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+
+.total {
+  padding-top: 8px;
+  border-top: 1px solid var(--db-border);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.result {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--db-border-strong);
+  font-family: var(--db-font-display);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.resultFigure {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+  color: var(--db-positive);
+}
+
+.short { color: var(--db-negative); }
+
+.caption {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--db-text-muted);
+}
+
+@container (min-width: 460px) {
+  .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
+  /* Five lines (and a two-line note) tall whichever store is showing, so the page under the
+     sheet does not move when the store changes. */
+  .lines { min-height: 226px; }
+  .note { min-height: 3em; }
+}
+
+@keyframes day-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .columns { animation: none; }
+}
