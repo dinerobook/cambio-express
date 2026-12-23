@@ -147,56 +147,53 @@ def quiet_store_anomalies(db: Session, today: date | None = None) -> list[dict]:
 
 def big_over_short_anomalies(db: Session, today: date | None = None) -> list[dict]:
     """Daily reports in the last week (of the store's own days) with
-    |over_short| over the threshold. Big variance = either a counting
+    |over / short| over the threshold. Big variance = either a counting
     mistake or something worse; either way superadmin should know.
+    The figure is the counted one (DailyBook `cash_counts`): a day
+    still open reads as the whole drawer missing.
     """
     from api.Core.Money import to_cents
     from api.Modules.DailyBook.Models import DailyReport
+    from api.Modules.DailyBook.Services import cash_counts
 
-    rows = (
-        db.query(DailyReport)
-          .filter(DailyReport.report_date >= _query_from(
-              today, ANOMALY_OVERSHORT_LOOKBACK_DAYS,
-          ))
+    since = _query_from(today, ANOMALY_OVERSHORT_LOOKBACK_DAYS)
+    threshold = to_cents(ANOMALY_OVERSHORT_MEDIUM_THRESHOLD)
+    stores = (
+        db.query(Store)
           .filter(
-              func.abs(DailyReport.over_short_cents)
-              >= to_cents(ANOMALY_OVERSHORT_MEDIUM_THRESHOLD)
+              Store.is_active.is_(True),
+              Store.id.in_(
+                  db.query(DailyReport.store_id)
+                    .filter(DailyReport.report_date >= since)
+              ),
           )
-          .order_by(func.abs(DailyReport.over_short_cents).desc())
-          .limit(20)
           .all()
     )
-    if not rows:
-        return []
-    store_ids = list({r.store_id for r in rows})
-    stores = {
-        s.id: s for s in
-        db.query(Store).filter(Store.id.in_(store_ids)).all()
-    }
+    found: list[tuple[int, date, Store]] = []
+    for store in stores:
+        last = _store_today(store, today)
+        cutoff = last - timedelta(days=ANOMALY_OVERSHORT_LOOKBACK_DAYS)
+        # A day ahead of the store's own today is still listed.
+        counts = cash_counts(db, store.id, cutoff, last + timedelta(days=2))
+        found += [
+            (cents, day, store) for day, cents in counts.figures.items()
+            if abs(cents) >= threshold
+        ]
+    found.sort(key=lambda f: (-abs(f[0]), f[1], f[2].id))
     out: list[dict] = []
-    for r in rows:
-        store = stores.get(r.store_id)
-        if not store or not store.is_active:
-            continue
-        cutoff = _store_today(store, today) - timedelta(
-            days=ANOMALY_OVERSHORT_LOOKBACK_DAYS,
-        )
-        if r.report_date < cutoff:
-            continue
-        magnitude = abs(r.over_short)
-        severity = (
-            "high"
-            if magnitude >= ANOMALY_OVERSHORT_HIGH_THRESHOLD
-            else "medium"
-        )
-        direction = "over" if r.over_short > 0 else "short"
+    for cents, day, store in found[:20]:
+        magnitude = abs(cents) / 100.0
         out.append({
             "kind":        "big_over_short",
-            "severity":    severity,
+            "severity":    (
+                "high"
+                if magnitude >= ANOMALY_OVERSHORT_HIGH_THRESHOLD
+                else "medium"
+            ),
             "store":       store,
             "description": (
-                f"Daily book on {r.report_date.strftime('%b %d')}"
-                f" closed ${magnitude:,.2f} {direction}."
+                f"Daily book on {day.strftime('%b %d')}"
+                f" closed ${magnitude:,.2f} {'over' if cents > 0 else 'short'}."
             ),
             "href":        _store_href(store),
         })

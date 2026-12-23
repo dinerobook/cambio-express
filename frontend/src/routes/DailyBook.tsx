@@ -159,13 +159,17 @@ function Calendar({
         if (!report) return undefined;
         const total =
           (report.total_receipts ?? 0) - (report.total_disbursements ?? 0);
-        const over = report.over_short ?? 0;
+        // Nobody counted the cash: the figure would call the whole
+        // drawer missing.
+        const counted = report.over_short_counted !== null;
+        const over = report.over_short_counted ?? 0;
         return {
           hasData: true,
           locked: Boolean(report.locked),
           primary: fmtMoney(total),
           variance: over,
           varianceTitle: t("daily.overShortTitle", { amount: fmtMoney2(over) }),
+          note: counted ? undefined : t("daily.notCounted"),
         };
       }}
     />

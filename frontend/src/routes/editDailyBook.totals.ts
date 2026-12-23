@@ -100,3 +100,48 @@ export function computeTotals(
 
   return { receipts, disbursements, net, overShort };
 }
+
+/** The server's `cash_count.nearest`, for a day not saved yet: no
+ *  reading, one, or two (the days nobody filled in left out, or taken
+ *  as they stand). */
+function nearest(readings: number[], inHand: number): number | undefined {
+  if (readings.length < 2) return readings[0];
+  // Whole cents, as the server compares them.
+  const [leftOut, asIs] = readings.map((v) => Math.round(v * 100) / 100);
+  if (Math.abs(asIs) <= Math.abs(leftOut)) return asIs;
+  return leftOut * asIs < 0 && Math.abs(leftOut) > inHand * 0.01 ? 0 : leftOut;
+}
+
+/** The over / short to show, or that the cash is not counted yet.
+ *  The server's rule (DailyBook Services/cash_count.py) worked out as
+ *  the person types; its own answer stands for a day nothing was
+ *  changed on. `countedWith` are earlier days nobody counted, whose
+ *  cash is in this count: they move the figure by a fixed amount. */
+export function countedOverShort(
+  totals: { overShort: number },
+  form: FormState | null,
+  report: DailyReportRow | null | undefined,
+): { value: number; counted: boolean; countedWith: string[] } {
+  const own = totals.overShort;
+  const saved = report?.over_short_counted;
+  const unchanged = report != null
+    && Math.abs((report.over_short ?? 0) - own) < 0.005;
+  // A new start gives no figure of its own.
+  if (unchanged && saved === 0) return { value: 0, counted: true, countedWith: [] };
+  const putAway = (form?.cash_deposit ?? 0) + (report?.outside_cash_drops ?? 0);
+  const counted = unchanged && saved !== undefined
+    ? saved !== null
+    : form == null || form.safe_balance !== 0 || Math.abs(own) < 0.005
+      || (putAway > 0 && Math.abs(own) <= putAway * 0.1
+        // Else the drawer's own cash is still in it, not typed.
+        && (form.forward_balance <= 0 || Math.abs(own) <= form.forward_balance * 0.1));
+  if (!counted) return { value: own, counted, countedWith: [] };
+  return {
+    value: nearest(
+      (report?.over_short_brought ?? []).map((b) => own + b),
+      (form?.safe_balance ?? 0) + putAway,
+    ) ?? own,
+    counted,
+    countedWith: report?.counted_with ?? [],
+  };
+}

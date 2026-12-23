@@ -32,6 +32,7 @@ const period = {
     {
       id: 1, store_id: 1, report_date: "2026-10-07",
       total_receipts: 1500, total_disbursements: 500, over_short: -2.5,
+      over_short_counted: -2.5,
       locked: true,
     },
     {
@@ -136,5 +137,20 @@ describe("DailyBook landing", () => {
     renderPage();
     expect(screen.queryByRole("link", { name: /Open daily book for/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Today" })).not.toBeInTheDocument();
+  });
+});
+
+describe("A day nobody counted", () => {
+  it("says Not counted instead of a big short", () => {
+    useDailyPeriod.mockReturnValue({
+      data: {
+        ...period,
+        rows: [{ ...period.rows[1], over_short: -60000, over_short_counted: null }],
+      },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    renderPage();
+    expect(screen.getByText("Not counted")).toBeInTheDocument();
+    expect(screen.queryByText(/60,000/)).not.toBeInTheDocument();
   });
 });

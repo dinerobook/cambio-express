@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { computeTotals, type FormState } from "./editDailyBook.totals";
+import { computeTotals, countedOverShort, type FormState } from "./editDailyBook.totals";
 import type { DailyReportRow } from "../api/dailybook";
 
 // Regression test for the daily-book totals: `safe_balance` must NOT be
@@ -131,5 +131,61 @@ describe("held checks", () => {
       form, makeReport({ held_checks_deposited: 4000 }),
     );
     expect(depositDay).toEqual(plain);
+  });
+});
+
+describe("countedOverShort: the whole drawer is not a loss", () => {
+  const says = (form: Partial<FormState>, report: Partial<DailyReportRow> = {}) => {
+    const f = makeForm(form);
+    const r = makeReport(report);
+    return countedOverShort(computeTotals(f, r), f, r);
+  };
+
+  it("says not counted while the safe is empty and money is missing", () => {
+    expect(says({ forward_balance: 1000, taxable_sales: 500 }).counted).toBe(false);
+  });
+
+  it("is a figure as soon as the safe balance is typed", () => {
+    expect(says({ forward_balance: 1000, taxable_sales: 500, safe_balance: 100 }))
+      .toEqual({ value: -1400, counted: true, countedWith: [] });
+  });
+
+  it("is a figure when everything went to the bank", () => {
+    expect(says({ taxable_sales: 900, cash_deposit: 895 }).counted).toBe(true);
+  });
+
+  it("is no figure while the opening cash was left out beside a deposit", () => {
+    expect(says({ forward_balance: 1000, taxable_sales: 20000, cash_deposit: 20000 }).counted)
+      .toBe(false);
+  });
+
+  it("picks between two readings the way the server does", () => {
+    const report = { over_short: -2490, over_short_counted: null, over_short_brought: [0, -3000] };
+    const form = { forward_balance: 2390, taxable_sales: 100 };
+    expect(says({ ...form, safe_balance: 5390 }, report).value).toBe(-100);
+    expect(says({ ...form, safe_balance: 2480 }, report).value).toBe(-10);
+    expect(says({ ...form, safe_balance: 2495 }, report).value).toBe(5);
+    expect(says({ ...form, safe_balance: 3000 }, report).value).toBe(0);
+  });
+
+  it("keeps the server's answer for a day nothing was changed on", () => {
+    const form = { forward_balance: 1000, cash_deposit: 800 };
+    expect(says(form, { over_short: -200, over_short_counted: -200 }).counted).toBe(true);
+    expect(says(form, { over_short: -200, over_short_counted: null }).counted).toBe(false);
+  });
+
+  it("covers the earlier days nobody counted, also while typing", () => {
+    const report = {
+      over_short: 4998, over_short_counted: -2, counted_with: ["2026-10-02"],
+      over_short_brought: [-5000],
+    };
+    const form = { forward_balance: 1000, taxable_sales: 300 };
+    expect(says({ ...form, safe_balance: 6298 }, report))
+      .toEqual({ value: -2, counted: true, countedWith: ["2026-10-02"] });
+    expect(says({ ...form, safe_balance: 6300 }, report).value).toBe(0);
+    // Before the first save of the count too.
+    expect(says({ ...form, safe_balance: 6298 }, {
+      ...report, over_short: -1300, over_short_counted: null,
+    }).value).toBe(-2);
   });
 });

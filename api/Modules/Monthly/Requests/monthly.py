@@ -97,6 +97,9 @@ class MonthlyRow(BaseModel):
     daily_fed:              list[str] = []
     # Distinct days entered in either daily book this month.
     days_entered:           int = 0
+    # Days left out of `over_short`: nobody counted the cash (DailyBook
+    # Services/cash_count.py).
+    uncounted_days:         list[date] = []
     # Money orders counted this month and what the companies charge
     # for them — already taken off `money_order_fees`; for display.
     money_order_count:      int = 0

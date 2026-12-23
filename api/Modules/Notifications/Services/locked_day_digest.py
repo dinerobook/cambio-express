@@ -32,7 +32,7 @@ from api.Modules.Notifications.Services.recipients import store_email_recipients
 from api.Modules.Notifications.Services.format import fmt_money_2 as _fmt_money_2
 from api.Modules.Notifications.Services.smtp import send_email
 from api.Modules.Notifications.Services.email_text import (
-    EN, email_date, email_language, email_t,
+    EN, email_date, email_language, email_t, over_short_text,
 )
 from api.Modules.Notifications.Services.templates import render_email_template
 from typing import Any
@@ -96,7 +96,8 @@ def run(session: Session, report: Any, base_url: str | None = None) -> int:
 
     receipts = float(report.total_receipts or 0)
     disbursements = float(report.total_disbursements or 0)
-    over_short = float(report.over_short or 0)
+    from api.Modules.DailyBook.Services import day_over_short
+    over_short = day_over_short(session, report.store_id, report.report_date)
     # Net = the day's cash position (receipts − disbursements), same as
     # the calendar/period views. Over/Short is a separate derived
     # reconciliation line; adding it to net would double-count it.
@@ -123,7 +124,7 @@ def run(session: Session, report: Any, base_url: str | None = None) -> int:
             locked_by=locked_by,
             receipts=_fmt_money_2(receipts),
             disbursements=_fmt_money_2(disbursements),
-            over_short=_fmt_money_2(over_short),
+            over_short=over_short_text(lang, over_short),
             net=_fmt_money_2(net),
             view_url=view_url,
             notifications_url=notifications_url,
@@ -142,7 +143,7 @@ def run(session: Session, report: Any, base_url: str | None = None) -> int:
                 locked_by=locked_by,
                 receipts=_fmt_money_2(receipts),
                 disbursements=_fmt_money_2(disbursements),
-                over_short=_fmt_money_2(over_short),
+                over_short=over_short_text(lang, over_short),
                 net=_fmt_money_2(net),
                 net_negative=(net < 0),
                 view_url=view_url,

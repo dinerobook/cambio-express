@@ -69,6 +69,15 @@ class DailyReportRow(BaseModel):
     held_checks_deposited: float = 0.0
     # Other
     over_short: float = 0.0
+    # The over / short that counts (Services/cash_count.py): null while
+    # nobody has counted the day's cash. `over_short` is the day's own
+    # formula, which then calls the whole drawer missing. `counted_with`
+    # are earlier uncounted days this count also covers, or will once
+    # the day is counted, and `over_short_brought` what they add
+    # (two readings when a day nobody filled in is among them).
+    over_short_counted: float | None = 0.0
+    counted_with: list[date] = []
+    over_short_brought: list[float] = []
     locked: bool = False
     notes: str = ""
     # ISO datetime, or "" when unlocked

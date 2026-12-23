@@ -11,7 +11,7 @@ Write-side (lock / unlock / ensure):
   lock_report — set locked_at/locked_by; idempotent if already locked.
   unlock_report — clear locked_at/locked_by; no-op if no row exists.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Iterable
 
@@ -26,6 +26,9 @@ from api.Modules.DailyBook.Repositories import (
     list_reports_in_period,
 )
 from api.Core.Clock import utc_now
+from api.Modules.DailyBook.Services.cash_count import (
+    CashCounts, cash_counts, counts_for_new_day,
+)
 
 
 @dataclass
@@ -101,6 +104,14 @@ class DailyReportSummary:
     total_receipts: float
     total_disbursements: float
     net: float
+    # Services/cash_count.py: the over / short that counts (None while
+    # nobody counted the cash) and the earlier days it also covers.
+    # `over_short` is the day's own formula alone.
+    over_short_counted: float | None = 0.0
+    counted_with: list[date] = field(default_factory=list)
+    # What those days add to `over_short`, counted already or not: one
+    # reading, or two (`cash_count.nearest` picks).
+    over_short_brought: list[float] = field(default_factory=list)
 
 
 @dataclass
@@ -337,11 +348,22 @@ def summarize_report(
     if r is None:
         if prior is None:
             return None
-        return _carry_only_summary(
-            store_id, report_date, carry_forward_from(prior),
-        )
+        forward = carry_forward_from(prior)
+        fresh = _carry_only_summary(store_id, report_date, forward)
+        _say_counted(fresh, counts_for_new_day(
+            db, store_id, report_date, to_cents(forward)))
+        return fresh
     forward_auto = carry_forward_from(prior) if prior is not None else None
-    return _summarize(r, forward_auto=forward_auto)
+    summary = _summarize(r, forward_auto=forward_auto)
+    _say_counted(summary, cash_counts(db, store_id, report_date, report_date))
+    return summary
+
+
+def _say_counted(s: DailyReportSummary, counts: CashCounts) -> None:
+    day = date.fromisoformat(s.report_date)
+    s.over_short_counted = counts.dollars(day)
+    s.counted_with = counts.together.get(day, [])
+    s.over_short_brought = [c / 100.0 for c in counts.brought.get(day, [])]
 
 
 def summarize_period(
@@ -369,6 +391,9 @@ def summarize_period(
             prior is None and int(r.forward_balance_cents or 0) != 0
         ):
             kept_before[sid] = r
+    counts = {sid: cash_counts(db, sid, d_from, d_to) for sid in kept_before}
+    for s in summaries:
+        _say_counted(s, counts[s.store_id])
     total_receipts = sum(s.total_receipts for s in summaries)
     total_disbursements = sum(s.total_disbursements for s in summaries)
     return PeriodSummary(

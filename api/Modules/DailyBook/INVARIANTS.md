@@ -380,15 +380,74 @@ over_short = total_disbursements
   `+ over_short`.** The daily-summary email and locked-day digest show
   Over/Short as its own line; adding it into `net` would double-count
   (over_short already folds in safe balance + payouts vs receipts).
-- Downstream consumers that read the stored column (owner over/short
-  charts + `period_over_short` sum, superadmin big-over-short
-  anomalies, the tax-pack export) keep working unchanged — the column
-  is still there, just always the correct reconciliation now.
+- Nothing downstream reads the stored column alone: see "A day nobody
+  counted" below.
 
 **If you change this formula** (e.g. the app grows the field set to
 match more of the spreadsheet), update `computed_over_short`, the
 `_summarize` mirror, the `test_over_short_*` cases, and this section
 together.
+
+
+## A day nobody counted
+
+Owner, 2026-12-22. While the safe balance is empty the formula above
+calls every dollar of the drawer missing. That is not a loss, but it
+was taken off the month's profit as one. **An over / short is a figure
+only once the cash was counted.** ONE rule decides,
+`Services/cash_count.py` (`settle`, read through `cash_counts` /
+`day_over_short`); nothing sums or shows the bare `over_short` column.
+
+- **Counted** = a safe balance is typed; or the safe is empty because
+  the cash was put away (a deposit or a drop) and what is off is small:
+  within 10% (`SMALL`) of what was put away, or less than all of it on
+  a locked day, and never over 10% of the drawer's opening cash. So a
+  small drop during the day is not a count, and neither is a float left
+  in the drawer and not typed. A store that puts everything in the bank
+  every few days is judged on the days since it last did.
+- **Not counted** adds nothing anywhere, no loss and no gain, and waits
+  for the next count.
+- **The next count covers the waiting days.** Their cash is in it, so
+  the figure is the cash at that count, less the opening cash of the
+  first waiting day and everything in and out between. It is dated on
+  the day of the count: **what is entered later never changes a day
+  already past**, so no finished month moves by itself. Cash that never
+  turns up is a loss on the day the count finds it.
+- **A day nobody filled in** (all it holds is cash from the bank and
+  checks deposited, which the bank feed books) is the one guess: what
+  that cash was used for may never have been written down, so the truth
+  lies between two readings, that day left out and that day as it
+  stands (`nearest`). The one nearer zero is taken; when leaving it out
+  turns a loss into a gain, or the other way round, by more than a slip
+  (1% of the cash counted), the figure is 0. A closed day (nothing
+  moved) changes nothing. A day with one figure of a person's own on it
+  is taken as entered: a withdrawal with nothing against it is then
+  really missing.
+- **A new start**: a store's first count after days with no count and
+  no opening cash typed, or a count after more than 31 uncounted days
+  (`MAX_WAITING`), is believed only while small (10% of the cash
+  counted). Beyond that it gives no figure (its own, when a person
+  typed that day's opening cash) and the next one counts from it.
+- **Read from an anchor**: `cash_counts` starts at the last day with a
+  safe balance typed before the range (`reports_since_last_safe`), or
+  the store's first day. A window of "the last few days" made two pages
+  disagree.
+- **Known limits.** A store that never types a safe, never locks, and is
+  always more than 10% off stays "not counted". A safe forgotten beside
+  a big deposit, on a day that opened with nothing or was locked, can
+  read as a small short and come back as an over at the next count. A
+  loss next to a day with only bank cash on it is read as small as the
+  two readings allow.
+- Readers: the Monthly P&L (and everything on `summarize_monthly`: the
+  dashboard, the range view, the tax pack), the calendar and the day
+  page (`over_short_counted`, `counted_with`, `over_short_brought`), the daily and
+  locked-day emails, the platform's big over / short alert, the tax
+  pack's day file (empty cell).
+- Nothing is stored and no day is changed: the column, the carry and a
+  locked day stay as they were.
+
+`tests/Modules/DailyBook/test_cash_count.py` (random stores checked
+against what was really over or short, and that no past day moves).
 
 
 ## Forward-balance carry

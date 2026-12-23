@@ -44,6 +44,7 @@ class RangeSummary:
     bank_locked: set[str] = field(default_factory=set)
     daily_fed: set[str] = field(default_factory=set)
     days_entered: int = 0
+    uncounted_days: list[date] = field(default_factory=list)
     money_order_count: int = 0
     money_order_charges: float = 0.0
     whole_months: int = 0
@@ -97,6 +98,7 @@ def range_summary(
             out.bank_locked |= set(s.bank_fed)
             out.daily_fed |= set(s.daily_fed)
             out.days_entered += s.daily.days
+            out.uncounted_days += s.uncounted_days
             out.money_order_count += s.daily.money_order_count
             out.money_order_charges = round(
                 out.money_order_charges + s.daily.money_order_charges, 2,
@@ -105,6 +107,7 @@ def range_summary(
         a, b = max(start, d_from), min(end, d_to)
         _cut_month(db, store_id, y, m, a, b, s, out, custom_names)
         out.days_entered += _entered_days(db, store_id, a, b)
+        out.uncounted_days += [d for d in s.uncounted_days if a <= d <= b]
         count, charges = _money_order_charges(db, store_id, a, b)
         if charges:
             out.add("money_order_fees", -charges)

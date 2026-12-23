@@ -28,7 +28,7 @@ every source). Pure read.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
@@ -102,6 +102,8 @@ class LedgerRow:
     # ("" = its kind's own line).
     entry_id: int | None = None
     entry_category: str = ""
+    # An over / short that also covers earlier days nobody counted.
+    counted_with: list[date] = field(default_factory=list)
 
     @property
     def bucket(self) -> str | None:
@@ -449,12 +451,19 @@ def _daily_rows(
     ):
         for attr, line in msb_lines.items():
             cents = int(getattr(r, f"{attr}_cents", 0) or 0)
+            counted_with: list[date] = []
+            if attr == "over_short":
+                # A day nobody counted has no row; a count that covers
+                # such days says so.
+                cents = summary.daily.cash.figures.get(r.report_date, 0)
+                if cents:
+                    counted_with = summary.daily.cash.together.get(r.report_date, [])
             kind = line_kind.get(line) if line in DAILY_DERIVED_FIELDS else None
             if kind is not None:
                 cents -= items_by_day.get((r.report_date, kind), 0)
             add(key=f"day:msb:{r.report_date.isoformat()}:{attr}", source="day",
                 day=r.report_date, amount=cents / 100.0, line=line,
-                item_kind=attr, book="msb")
+                item_kind=attr, book="msb", counted_with=counted_with)
     store_lines = _book_lines("store")
     for e in db.query(StoreDailyEntry).filter(
         StoreDailyEntry.store_id == store_id,

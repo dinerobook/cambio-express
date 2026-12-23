@@ -40,7 +40,7 @@ from api.Modules.Notifications.Services.smtp import send_email
 from api.Modules.Notifications.Services.templates import render_email_template
 from api.Core.Clock import local_today, utc_now
 from api.Modules.Notifications.Services.email_text import (
-    EN, email_date, email_language, email_t,
+    EN, email_date, email_language, email_t, over_short_text,
 )
 
 
@@ -64,7 +64,8 @@ class DailyTotals:
     send_volume:     float
     receipts:        float
     disbursements:   float
-    over_short:      float
+    # None = nobody has counted the day's cash yet.
+    over_short:      float | None
     has_activity:    bool
 
 
@@ -79,6 +80,7 @@ def compute_daily_totals(
     ``api.Modules.Transfers.Models.EXCLUDED_TRANSFER_STATUSES``).
     """
     from api.Modules.DailyBook.Models import DailyReport
+    from api.Modules.DailyBook.Services import day_over_short
     from api.Modules.Transfers.Models import EXCLUDED_TRANSFER_STATUSES
     from api.Modules.Transfers.Models import Transfer
 
@@ -103,7 +105,7 @@ def compute_daily_totals(
     if report is not None:
         receipts      = float(report.total_receipts or 0)
         disbursements = float(report.total_disbursements or 0)
-        over_short    = float(report.over_short or 0)
+        over_short = day_over_short(db, store_id, on_date)
     else:
         receipts = disbursements = over_short = 0.0
 
@@ -283,6 +285,7 @@ def _send_store_summary(
             transfer_count=totals.transfer_count,
             send_volume=_fmt_money_2(totals.send_volume),
         )
+        over_short = over_short_text(lang, totals.over_short)
         body = email_t(
             lang, "daily.body",
             name=user.full_name or user.username,
@@ -292,7 +295,7 @@ def _send_store_summary(
             send_volume=_fmt_money_2(totals.send_volume),
             receipts=_fmt_money_2(totals.receipts),
             disbursements=_fmt_money_2(totals.disbursements),
-            over_short=_fmt_money_2(totals.over_short),
+            over_short=over_short,
             net=_fmt_money_2(net),
             view_url=view_url,
             notifications_url=notifications_url,
@@ -309,7 +312,7 @@ def _send_store_summary(
                 send_volume=_fmt_money_2(totals.send_volume),
                 receipts=_fmt_money_2(totals.receipts),
                 disbursements=_fmt_money_2(totals.disbursements),
-                over_short=_fmt_money_2(totals.over_short),
+                over_short=over_short,
                 net=_fmt_money_2(net),
                 net_negative=net < 0,
                 view_url=view_url,

@@ -36,6 +36,9 @@ export interface MonthCalendarDay {
   hasData?: boolean;
   /** Tooltip for the variance pill. */
   varianceTitle?: string;
+  /** Said in the pill's place when there is no variance to show yet
+   *  ("Not counted"). No colour: it is not a figure. */
+  note?: string;
   /** A separate check mark beside the day number (the Daily book's
    *  "do the transactions add up to the register's sales?"): ✓ with
    *  `okWord` when `ok`, ✗ with `badWord` when not. `detail` is said
@@ -201,6 +204,9 @@ export function MonthCalendar({
                         style: "currency", currency: "USD",
                       })}
                     </span>
+                  )}
+                  {!hasVariance && info.note && (
+                    <span className={`${styles.pill} ${styles.pillNote}`}>{info.note}</span>
                   )}
                 </div>
               )}

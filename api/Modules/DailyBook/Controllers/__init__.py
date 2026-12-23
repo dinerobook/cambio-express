@@ -103,6 +103,8 @@ def _to_row(s: DailyReportSummary) -> DailyReportRow:
         checks_held=s.checks_held,
         held_checks_deposited=s.held_checks_deposited,
         over_short=s.over_short,
+        over_short_counted=s.over_short_counted, counted_with=s.counted_with,
+        over_short_brought=s.over_short_brought,
         locked=s.locked, notes=s.notes, locked_at=s.locked_at,
         total_receipts=s.total_receipts,
         total_disbursements=s.total_disbursements, net=s.net,
