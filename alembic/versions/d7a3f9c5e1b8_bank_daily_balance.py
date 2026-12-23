@@ -8,7 +8,7 @@ reads it to decide anything a store has today.
 Additive only: one new empty table. No application import.
 
 Revision ID: d7a3f9c5e1b8
-Revises: e6a9d4f1c8b2
+Revises: b5d8e1a3f7c2
 Create Date: 2026-12-23 20:30:00.000000
 
 """
@@ -21,7 +21,7 @@ from sqlalchemy import inspect
 
 # revision identifiers, used by Alembic.
 revision: str = 'd7a3f9c5e1b8'
-down_revision: Union[str, None] = 'e6a9d4f1c8b2'
+down_revision: Union[str, None] = 'b5d8e1a3f7c2'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
