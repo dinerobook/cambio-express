@@ -27,10 +27,16 @@
   font-weight: 600;
 }
 
-/* On a phone: name and amount, then the pill and the button under
- * them. The cells' own padding and lines are inline (the kit's), so
+/* The card's own width decides, not the screen's: two cards side by
+ * side on a laptop are as narrow as a phone. */
+.fit {
+  container-type: inline-size;
+}
+
+/* In a narrow card: name and amount, then the pill and the button
+ * under them. The cells' own padding and lines are inline (the kit's), so
  * they move to the row here. */
-@media (max-width: 36rem) {
+@container (max-width: 30rem) {
   .stackHead {
     display: none;
   }

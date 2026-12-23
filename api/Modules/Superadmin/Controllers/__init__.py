@@ -2924,7 +2924,7 @@ def superadmin_create_department_type_group_route(
                     "field_errors": {"name": "Give the group a name."}},
         )
     try:
-        group = create_group(db, body.name)
+        group = create_group(db, body.name, body.example or "")
     except DepartmentTypeError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.message)
     _audit_and_commit(
@@ -2968,7 +2968,7 @@ def superadmin_rename_department_type_group_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> DepartmentTypeGroupResponse:
-    """Rename a group. Its key, and every type in it, stay."""
+    """Change a group's words. Its key, and every type in it, stay."""
     from api.Modules.DayClose.Models import DepartmentTypeGroup
     from api.Modules.DayClose.Services.department_types import (
         DepartmentTypeError, rename_group,
@@ -2977,7 +2977,7 @@ def superadmin_rename_department_type_group_route(
     before = db.get(DepartmentTypeGroup, group_id)
     old_name = str(before.name) if before is not None else ""
     try:
-        group = rename_group(db, group_id, body.name)
+        group = rename_group(db, group_id, body.name, body.example)
     except DepartmentTypeError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.message)
     _audit_and_commit(

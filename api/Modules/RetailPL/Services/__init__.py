@@ -32,12 +32,15 @@ from sqlalchemy.orm import Session
 from api.Modules.Fuel.Services.cost import FuelCosts, fuel_costs
 from api.Modules.RetailPL.Services.book import (
     add_book, book_plan, commission_line_months, days_with_sales,
-    modules_on, pass_through_in_sales, register_days,
+    modules_on, pass_through_in_sales, register_days, sheet_commissions,
+)
+from api.Modules.RetailPL.Services.commission import (
+    Real, add_estimates, commission_lines,
 )
 from api.Modules.RetailPL.Services.figures import apply_figures
 from api.Modules.RetailPL.Services.fuel import add_card_fees, add_fuel
 from api.Modules.RetailPL.Services.money import (
-    LOTTERY, add_invoices, add_money, held_elsewhere, read_money,
+    LOTTERY, add_invoices, add_money, held_elsewhere, paid_months, read_money,
     rows_without_category, whole_months,
 )
 from api.Modules.RetailPL.Services.shapes import RetailPL, RetailPLError
@@ -82,7 +85,10 @@ def automatic_pl(
     out = RetailPL(d_from=start, d_to=end, days=(end - start).days + 1)
     chart = build_chart(store_accounts(db, store_id), strict=False)
     plan = book_plan(chart)
-    fuel_sales = add_book(
+    sold_for_commission = commission_lines(db, store_id, {
+        key for key, (group, _sign) in plan.counted.items() if group == "sales"
+    })
+    fuel_sales, held_by_day = add_book(
         db, store_id, out, plan, chart, counting=not lines_only,
     )
     add_invoices(db, store_id, out)
@@ -93,9 +99,16 @@ def automatic_pl(
     held = held_elsewhere(db, store_id, line_months=(
         commission_line_months(
             db, store_id, chart, plan, *whole_months(start, end),
-        ) if LOTTERY in money.typed or LOTTERY in money.bank else set()
+        ) if sold_for_commission or LOTTERY in money.typed
+        or LOTTERY in money.bank else set()
     ))
     bought = add_money(out, money, held)
+    add_estimates(
+        db, store_id, out, sold_for_commission, held_by_day, Real(
+            days=set(sheet_commissions(db, store_id, start, end)),
+            months=held.line_months | paid_months(money, held, LOTTERY),
+        ),
+    )
     if costs is None:
         costs = _fuel_costs(db, store_id, start, end)
     add_fuel(out, fuel_sales, bought, held.fuel_months, costs)

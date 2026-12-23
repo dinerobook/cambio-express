@@ -368,6 +368,16 @@ def held_elsewhere(
     )
 
 
+def paid_months(money: Money, held: Held, kind: str) -> set[Month]:
+    """The months money of ``kind`` counts in, typed or on the bank."""
+    return {
+        month_of(day)
+        for sums in (money.typed, {} if kind in money.off else money.bank)
+        for day, cents in sums.get(kind, {}).items()
+        if cents and held.reason(kind, day) is None
+    }
+
+
 # ── Onto the statement ─────────────────────────────────────────
 
 

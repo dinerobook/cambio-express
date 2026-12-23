@@ -29,12 +29,12 @@ const TYPES = SEED_TYPES.map((x) => (
 // An empty group the superadmin added (it can be deleted).
 const GROUPS = [
   ...SEED_GROUPS,
-  { id: 6, key: "car_care", name: "Car care", sort_order: 60, type_count: 0 },
+  { id: 7, key: "car_care", name: "Car care", example: "", sort_order: 70, type_count: 0 },
 ];
 
-/** A group's heading row (its name and its actions). */
+/** An answer's heading row (its name, example and actions). */
 function groupHead(name: string) {
-  return screen.getByRole("heading", { level: 3, name }).parentElement!;
+  return screen.getByRole("heading", { level: 3, name }).parentElement!.parentElement!;
 }
 
 beforeEach(() => {
@@ -77,7 +77,7 @@ describe("SuperadminDepartmentTypes", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Add type" }));
     const dialog = await screen.findByRole("dialog", { name: "Add type" });
     await userEvent.type(within(dialog).getByLabelText(/^Name/), "Car wash");
-    await userEvent.selectOptions(within(dialog).getByLabelText(/^Group/), "services");
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^Answer/), "services");
     await userEvent.selectOptions(within(dialog).getByLabelText(/^How sales count/), "commission_only");
     await userEvent.type(within(dialog).getByLabelText(/^Commission/), "6");
     await userEvent.selectOptions(within(dialog).getByLabelText(/^Daily book column/), "out");
@@ -113,53 +113,59 @@ describe("SuperadminDepartmentTypes", () => {
     });
   });
 
-  it("adds a group", async () => {
+  it("adds an answer, with an example", async () => {
     const calls = mockFetch({
       ...routes(),
       "POST /api/v2/superadmin/department-type-groups": {
-        status: 201, body: { group: GROUPS[5] },
+        status: 201, body: { group: GROUPS[6] },
       },
     });
     renderRoute(<SuperadminDepartmentTypes />, { path: "/superadmin/department-types" });
-    await userEvent.click(await screen.findByRole("button", { name: "Add group" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add group" });
+    await userEvent.click(await screen.findByRole("button", { name: "Add answer" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add answer" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(within(dialog).getByText("Give the group a name.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Give the answer a name.")).toBeInTheDocument();
     await userEvent.type(within(dialog).getByLabelText(/^Name/), "Car care");
+    await userEvent.type(within(dialog).getByLabelText(/^Example/), "Air, vacuum");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(callsTo(calls, "POST /api/v2/superadmin/department-type-groups")).toHaveLength(1));
-    expect(callsTo(calls, "POST /api/v2/superadmin/department-type-groups")[0].body).toEqual({ name: "Car care" });
+    expect(callsTo(calls, "POST /api/v2/superadmin/department-type-groups")[0].body).toEqual({
+      name: "Car care", example: "Air, vacuum",
+    });
   });
 
-  it("shows every group, empty ones too, and offers them in the type's Group box", async () => {
+  it("shows every answer, empty ones too, and offers them in the type's Answer box", async () => {
     mockFetch(routes());
     renderRoute(<SuperadminDepartmentTypes />, { path: "/superadmin/department-types" });
     expect(await screen.findByRole("heading", { level: 3, name: "Car care" })).toBeInTheDocument();
-    expect(screen.getByText("No types in this group.")).toBeInTheDocument();
+    expect(screen.getByText("No types under this answer.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Add type" }));
     const dialog = await screen.findByRole("dialog", { name: "Add type" });
-    const options = within(within(dialog).getByLabelText(/^Group/)).getAllByRole("option");
+    const options = within(within(dialog).getByLabelText(/^Answer/)).getAllByRole("option");
     expect(options.map((o) => o.textContent)).toEqual(
-      ["Merchandise", "Fuel", "Lottery", "Services", "Misc", "Car care"],
+      ["Store sales", "Gas", "Lottery or Lotto sold", "Lottery or Lotto prizes paid",
+        "Money for others", "Fees we keep", "Car care"],
     );
   });
 
-  it("renames a group, keeping its types", async () => {
+  it("changes an answer's words, keeping its types", async () => {
     const calls = mockFetch({
       ...routes(),
       "PUT /api/v2/superadmin/department-type-groups/*": { body: { group: GROUPS[2] } },
     });
     renderRoute(<SuperadminDepartmentTypes />, { path: "/superadmin/department-types" });
-    await screen.findByRole("heading", { level: 3, name: "Lottery" });
-    await userEvent.click(within(groupHead("Lottery")).getByRole("button", { name: "Rename group" }));
-    const dialog = await screen.findByRole("dialog", { name: "Rename group" });
+    await screen.findByRole("heading", { level: 3, name: "Lottery or Lotto sold" });
+    await userEvent.click(within(groupHead("Lottery or Lotto sold")).getByRole("button", { name: "Change its words" }));
+    const dialog = await screen.findByRole("dialog", { name: "Change its words" });
     const name = within(dialog).getByLabelText(/^Name/);
-    expect(name).toHaveValue("Lottery");
+    expect(name).toHaveValue("Lottery or Lotto sold");
     await userEvent.clear(name);
     await userEvent.type(name, "Lottery & lotto");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(callsTo(calls, "PUT /api/v2/superadmin/department-type-groups/3")).toHaveLength(1));
-    expect(callsTo(calls, "PUT /api/v2/superadmin/department-type-groups/3")[0].body).toEqual({ name: "Lottery & lotto" });
+    expect(callsTo(calls, "PUT /api/v2/superadmin/department-type-groups/3")[0].body).toEqual({
+      name: "Lottery & lotto", example: "Scratch and Lotto tickets",
+    });
   });
 
   it("moves a group up with every group's id in the new order", async () => {
@@ -168,11 +174,11 @@ describe("SuperadminDepartmentTypes", () => {
       "PUT /api/v2/superadmin/department-type-groups": { body: { types: TYPES, groups: GROUPS } },
     });
     renderRoute(<SuperadminDepartmentTypes />, { path: "/superadmin/department-types" });
-    await screen.findByRole("heading", { level: 3, name: "Lottery" });
-    await userEvent.click(within(groupHead("Lottery")).getByRole("button", { name: "More actions" }));
+    await screen.findByRole("heading", { level: 3, name: "Lottery or Lotto sold" });
+    await userEvent.click(within(groupHead("Lottery or Lotto sold")).getByRole("button", { name: "More actions" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Move up" }));
     await waitFor(() => expect(callsTo(calls, "PUT /api/v2/superadmin/department-type-groups")).toHaveLength(1));
-    expect(callsTo(calls, "PUT /api/v2/superadmin/department-type-groups")[0].body).toEqual({ ids: [1, 3, 2, 4, 5, 6] });
+    expect(callsTo(calls, "PUT /api/v2/superadmin/department-type-groups")[0].body).toEqual({ ids: [1, 3, 2, 4, 5, 6, 7] });
   });
 
   it("deletes only an empty group", async () => {
@@ -181,15 +187,15 @@ describe("SuperadminDepartmentTypes", () => {
       "DELETE /api/v2/superadmin/department-type-groups/*": { body: { ok: true } },
     });
     renderRoute(<SuperadminDepartmentTypes />, { path: "/superadmin/department-types" });
-    await screen.findByRole("heading", { level: 3, name: "Lottery" });
-    await userEvent.click(within(groupHead("Lottery")).getByRole("button", { name: "More actions" }));
+    await screen.findByRole("heading", { level: 3, name: "Lottery or Lotto sold" });
+    await userEvent.click(within(groupHead("Lottery or Lotto sold")).getByRole("button", { name: "More actions" }));
     expect(await screen.findByRole("menuitem", { name: "Delete" })).toHaveAttribute("aria-disabled", "true");
     await userEvent.keyboard("{Escape}");
     await userEvent.click(within(groupHead("Car care")).getByRole("button", { name: "More actions" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
-    const confirm = await screen.findByRole("dialog", { name: "Delete the group Car care?" });
+    const confirm = await screen.findByRole("dialog", { name: "Delete the answer Car care?" });
     await userEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(callsTo(calls, "DELETE /api/v2/superadmin/department-type-groups/6")).toHaveLength(1));
+    await waitFor(() => expect(callsTo(calls, "DELETE /api/v2/superadmin/department-type-groups/7")).toHaveLength(1));
   });
 
   it("opens a type's Edit from its row, with each rule in plain words", async () => {
@@ -257,9 +263,10 @@ describe("SuperadminDepartmentTypes", () => {
     expect(callsTo(calls, "PUT /api/v2/superadmin/department-types/1")[0].body)
       .toMatchObject({ name: "Merchandise" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await userEvent.click(within(groupHead("Lotería")).getByRole("button", { name: "Cambiar nombre del grupo" }));
+    await userEvent.click(within(groupHead("Lotería o Lotto vendido")).getByRole("button", { name: "Cambiar sus palabras" }));
     const groupDialog = await screen.findByRole("dialog");
-    expect(within(groupDialog).getByLabelText(/^Nombre/)).toHaveValue("Lottery");
+    expect(within(groupDialog).getByLabelText(/^Nombre/)).toHaveValue("Lottery or Lotto sold");
+    expect(within(groupDialog).getByLabelText(/^Ejemplo/)).toHaveValue("Scratch and Lotto tickets");
   });
 
   it("moves one group at a time, from the order as it stands", async () => {
@@ -277,11 +284,11 @@ describe("SuperadminDepartmentTypes", () => {
       return real(input, init);
     });
     renderRoute(<SuperadminDepartmentTypes />, { path: "/superadmin/department-types" });
-    await screen.findByRole("heading", { level: 3, name: "Lottery" });
-    await userEvent.click(within(groupHead("Lottery")).getByRole("button", { name: "More actions" }));
+    await screen.findByRole("heading", { level: 3, name: "Lottery or Lotto sold" });
+    await userEvent.click(within(groupHead("Lottery or Lotto sold")).getByRole("button", { name: "More actions" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Move up" }));
     // While the first move is on its way, Move is off.
-    await userEvent.click(within(groupHead("Services")).getByRole("button", { name: "More actions" }));
+    await userEvent.click(within(groupHead("Money for others")).getByRole("button", { name: "More actions" }));
     expect(await screen.findByRole("menuitem", { name: "Move up" })).toHaveAttribute("aria-disabled", "true");
     await userEvent.keyboard("{Escape}");
     expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);

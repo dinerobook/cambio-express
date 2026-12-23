@@ -336,9 +336,8 @@ def test_the_routes_add_a_formula_line_and_the_day_shows_it(
                      json={"values": {lottery: 100_000}})
     assert r.status_code == 200, r.text
     body = r.json()
-    # 1,000.00 × the type's commission (the seeded types have none
-    # set: 0).
-    assert body["values"][commission["key"]] == 0
+    # 1,000.00 × the type's starting commission, 5 %.
+    assert body["values"][commission["key"]] == 5_000
     hidden = next(c for c in body["layout"] if c["column"] == "hidden")
     field = hidden["sections"][0]["fields"][0]
     assert field["worked"] is True

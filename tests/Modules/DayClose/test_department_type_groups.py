@@ -3,9 +3,9 @@ superadmin's list too (owner, 2026-12-14: "superadmin khud group bana
 aur badal sake").
 
 Pinned:
-* every database starts with Modisoft's five groups, under the keys the
-  types already name; the migration spells the same rows out and
-  imports no application code;
+* every database starts with the six answers to "What is this
+  department?" (owner, 2026-12-23); the migration spells the same rows
+  out and imports no application code;
 * the superadmin adds, renames, orders and deletes groups (audited);
   a rename keeps the key, so no type moves; a group with a type in it
   cannot be deleted; a type can only be put in a group that exists;
@@ -27,7 +27,7 @@ STORE_TYPES = "/api/v2/dayclose/department-types"
 
 _MIGRATION = (
     pathlib.Path(__file__).resolve().parents[3] / "alembic" / "versions"
-    / "b7e3d9a1c4f6_department_type_groups.py"
+    / "e4b9c7a1d3f6_department_one_question.py"
 )
 
 
@@ -43,15 +43,21 @@ def _groups(client, headers, url=TYPES):
     return client.get(url, headers=headers).json()["groups"]
 
 
-def test_the_list_starts_with_modisofts_five_groups(client, test_store_id):
+def test_the_list_starts_with_the_six_answers(client, test_store_id):
     h = _h(login_admin(client, test_store_id))
     groups = _groups(client, h, STORE_TYPES)
     assert [(g["key"], g["name"]) for g in groups] == [
-        ("merchandise", "Merchandise"), ("fuel", "Fuel"), ("lottery", "Lottery"),
-        ("services", "Services"), ("misc", "Misc"),
+        ("merchandise", "Store sales"), ("fuel", "Gas"),
+        ("lottery", "Lottery or Lotto sold"),
+        ("lottery_paid", "Lottery or Lotto prizes paid"),
+        ("services", "Money for others"), ("fees", "Fees we keep"),
     ]
+    assert groups[3]["example"] == "You paid a winner"
     counts = {g["key"]: g["type_count"] for g in groups}
-    assert counts == {"merchandise": 1, "fuel": 1, "lottery": 4, "services": 6, "misc": 1}
+    assert counts == {
+        "merchandise": 3, "fuel": 1, "lottery": 2, "lottery_paid": 2,
+        "services": 3, "fees": 4,
+    }
 
 
 def test_the_migration_seeds_the_groups_the_code_lists():
@@ -65,7 +71,10 @@ def test_the_migration_seeds_the_groups_the_code_lists():
     spec = importlib.util.spec_from_file_location("dtgroups_migration", _MIGRATION)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    assert module._SEED == DEFAULT_TYPE_GROUPS
+    assert tuple(
+        (key, name, example, order)
+        for key, _before, name, example, order in module._ANSWERS
+    ) == DEFAULT_TYPE_GROUPS
 
 
 def test_the_superadmin_adds_renames_and_deletes_a_group(client, test_store_id):

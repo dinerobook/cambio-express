@@ -246,11 +246,13 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   khud banayega gilbarco mein phir apni web app mein"; it replaces the
   first department of a type making its line). Saving a department
   makes nothing by itself. Three ways to a line, each asked for:
-  1. the department form's "Where do its sales go on the Daily book?"
-     (`Services/department_line.py`, `book_line` / `book_line_name` on
-     the department routes: `type`, `new`, `merchandise`, `none` or a
-     line's key; needs the register feed and `chart_of_accounts.update`,
-     asked before anything is written);
+  1. the department form (`Services/department_line.py`, `book_line` /
+     `book_line_name` on the department routes: `type`, `new`,
+     `merchandise`, `none` or a line's key; needs the register feed and
+     `chart_of_accounts.update`, asked before anything is written). It
+     says "Goes to: <line>, money in / out" from the answer; a line
+     the store does not have is shown as new and made by that Save, and
+     the full list is behind "Change";
   2. Chart of accounts → Lines → Add ready-made lines (below);
   3. Chart of accounts → Lines → Add line.
   A type with no line yet leaves its departments on `none`; the day,
@@ -261,6 +263,26 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   it is when the type's side changes. A type's line that nothing uses
   goes with its last department only when the app had made it itself
   (`delete_unused_made_line`).
+- **One question on a department** (owner, 2026-12-23): "What is this
+  department?", six answers (Store sales, Gas, Lottery or Lotto sold,
+  Lottery or Lotto prizes paid, Money for others, Fees we keep). They
+  are the superadmin's type groups (`name`, `example`); the types are
+  the rules under them. Nobody picks In or Out.
+  - The name says the answer and the type (`DayClose/Services/
+    department_guess.py`, `GET /dayclose/departments/suggest`); a name
+    that leaves a doubt (Check Cash, phone card, gift card, deposit,
+    ATM, MO, WU) says nothing and the person picks.
+  - `needs` (`department_status.py`): `kind` (never answered and the
+    name doubts it), `line` (on no line, nobody chose that) or
+    `commission` (nobody said the percent). The Departments page asks
+    only those. An answer given is never asked again.
+  - The answer is kept: a new name never changes it, and a minus amount
+    never moves money between In and Out. `wrong_way` flags one the
+    register keeps sending the other way.
+  - `commission_rate` is the department's own. The type's rate is only
+    what a NEW department starts with; a saved one never follows a
+    change. The whole sale goes on the Daily book, the commission only
+    on the Retail P&L.
 - **A negative department** (`is_negative_sales`, the prompt: "a minus
   POS value shows plus in OUT") pays money out whatever its type: it
   lands on its type's own line when that line is in Tenders, else on the
@@ -438,8 +460,9 @@ owner's retail engine, 2026-12-10). The Lines tab's one form
   only a typed / register line can be carried).
 - **A formula** is `+ - * / ( )` over codes, `SUM_SECTION(IN|OUT|
   DEPOSIT)` (the column's in-total lines, never itself),
-  `SALES_TAX_RATE` (Store info) and `COMMISSION(<type>)` (Department
-  types). Rates come from settings, never typed (owner); a plain number
+  `SALES_TAX_RATE` (Store info) and `COMMISSION(<type>)` (the percent
+  on the store's own departments of that type, the lowest when they
+  differ, else the type's). Rates come from settings, never typed (owner); a plain number
   is allowed for what no setting holds (`* 100`). Figures read as
   dollars, the result is rounded half up to the cent; a division by
   zero is 0.

@@ -46,6 +46,8 @@ class DepartmentTypeRow(BaseModel):
     # line for the type, "merchandise" = the tax report's Taxable / Non
     # tax, else a built-in line's key ("fuel_amount").
     book_line: str | None
+    # Whether a department of the type may keep a commission.
+    takes_commission: bool
     sort_order: int
     # How many of the stores' departments have it, deleted ones too:
     # the count Delete is refused on (superadmin list only; 0 on the
@@ -57,12 +59,15 @@ class DepartmentTypeRow(BaseModel):
 
 
 class DepartmentTypeGroupRow(BaseModel):
-    """A heading the types sit under, in the superadmin's order."""
+    """An answer to "What is this department?" and the heading its types
+    sit under, in the superadmin's order."""
     model_config = ConfigDict(extra="forbid")
 
     id: int
     key: str
     name: str
+    # What belongs under it, in a few words ("" = none).
+    example: str
     sort_order: int
     # How many types sit in it (a group with any cannot be deleted).
     type_count: int
@@ -86,10 +91,12 @@ class DepartmentTypeGroupResponse(BaseModel):
 
 
 class DepartmentTypeGroupWriteRequest(BaseModel):
-    """A group's name (superadmin): a new group goes last."""
+    """A group's words (superadmin): a new group goes last. No example
+    = it stays as it is."""
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(..., min_length=1, max_length=60)
+    example: str | None = Field(None, max_length=120)
 
 
 class DepartmentTypeGroupOrderRequest(BaseModel):
@@ -149,6 +156,9 @@ class _DepartmentExtras(BaseModel):
     is_ebt: bool | None = None
     # A fraction (0.30 = 30 %).
     retail_margin: float | None = Field(None, ge=0, le=1)
+    # The share of its sales the store keeps, a fraction (0.05 = 5 %).
+    # 0 clears it; a type that keeps no commission never has one.
+    commission_rate: float | None = Field(None, ge=0, le=1)
     min_ring_cents: int | None = Field(None, ge=0, le=100_000_000)
     max_ring_cents: int | None = Field(None, ge=0, le=100_000_000)
     age_time_restricted: bool | None = None
@@ -241,6 +251,7 @@ class DepartmentRow(BaseModel):
     is_negative_sales: bool
     is_ebt: bool
     retail_margin: float | None
+    commission_rate: float | None
     min_ring_cents: int | None
     max_ring_cents: int | None
     age_time_restricted: bool
@@ -251,12 +262,30 @@ class DepartmentRow(BaseModel):
     # type says rather than the store's own choice.
     book_line: str
     book_line_from_type: bool
+    # Why the Departments page asks what this one is, None = settled:
+    # "kind" (its name leaves a doubt or says something else), "line"
+    # (no Daily book line yet), "commission" (nobody said what the
+    # store keeps).
+    needs: Literal["kind", "line", "commission"] | None
+    # In the last 30 days it came in the other way round on most of its
+    # days: sales as a minus, or payouts as a plus.
+    wrong_way: bool
 
 
 class DepartmentListResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     departments: list[DepartmentRow]
+
+
+class DepartmentSuggestionResponse(BaseModel):
+    """What a department's name says. `department_type` is null when a
+    person has to say it; `by_group` is the type it gets when a person
+    picks a group."""
+    model_config = ConfigDict(extra="forbid")
+
+    department_type: DepartmentType | None
+    by_group: dict[str, DepartmentType]
 
 
 class MissingDepartmentNumber(BaseModel):
@@ -314,10 +343,13 @@ class DepartmentImportCheckRow(BaseModel):
     pos_code: str | None
     modisoft_type: str
     type_group: TypeGroup
-    # DineroBook's type: exact for Fuel / Merchandise / Misc, a guess
-    # from the name for Lottery / Services (type_sure false).
+    # DineroBook's type: from Modisoft's for Fuel / Merchandise / Misc,
+    # from the name for Lottery / Services (type_sure false when the
+    # name leaves a doubt).
     department_type: DepartmentType
     type_sure: bool
+    # The type the row gets when the person picks a group.
+    by_group: dict[str, DepartmentType]
     is_taxable: bool | None
     tax_rate: float | None
     # 0 = no age limit, None = the cell was blank.

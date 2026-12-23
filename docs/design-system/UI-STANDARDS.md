@@ -25,6 +25,7 @@ the kit first, then use it — never hand-roll one in a route.
 | Enum (3+ meaningful values) | `<Select>` | radios for >2 options unless all options must be visible at once |
 | Two-to-four **modes that change what's below** (not a boolean) | radio group or `<TabsButton>` segmented control | — |
 | One of two-to-four **values of a field** that is not a boolean, where seeing every option is the point ("Add" / "Subtract" on the Chart of accounts) | `<SegmentedControl>` (real buttons with `aria-pressed`, a named group) | a two-option `<Select>`; a page's own button pair |
+| The **one question that decides the rest of a form**, up to about six answers in plain words ("What is this department?", owner 2026-12-23) | `<ChoiceCards>` (big radio cards, each with an example; draws its own label, hint and error). What follows from the answer is said in words under it, and a value the app can guess comes picked with "Change it if it is wrong", never silently | a long `<Select>` of technical types; a second question for what the first already says |
 | Free text | `<Field>` + `<Input>` / `<Textarea>` | raw inputs |
 | Money | `<MoneyInput>` — reads as money ("1,250.50") when not being typed in, the plain number while typing (owner, 2026-12-17) | raw number inputs |
 | Date | `<DateInput>` | raw `type="date"` |
@@ -911,7 +912,9 @@ needed if the kit had been checked first.
     when the row is clicked (`onRowClick`, `rowLabel` "Open {name}"):
     a store, an employee, a returned check, a batch, an invoice. Never
     also a "View" / "Edit" link column or an "Edit" item in the row's
-    menu for the same thing. `<RowActions>` holds only the OTHER jobs
+    menu for the same thing (the one exception: Departments shows a
+    **Change** button too, asked for by the owner, 2026-12-23, so a
+    first-time user sees a finished answer is not final). `<RowActions>` holds only the OTHER jobs
     on that row (Deactivate, Manage access, Enable / Disable, Delete),
     and its column header is blank, never "Actions". Add sits in the
     page header as one primary button and opens the popup or page;
@@ -1013,8 +1016,8 @@ needed if the kit had been checked first.
     **Import**. The server reads an .xlsx through `api/Core/Xlsx.py`
     and finds columns by name, never by position, so a store's
     re-ordered export still works; a re-import never doubles a row.
-    A value that needs a person's decision (a Modisoft Lottery or
-    Services department's exact type, owner 2026-11-19) is marked in
+    A value that needs a person's decision (a department whose name
+    does not say what it is) is marked in
     the check's review table and decided there, before anything is
     saved — never stored as a guess to fix afterwards. Examples:
     `routes/ModisoftImportModal.tsx`,
@@ -1197,7 +1200,7 @@ This is enforced by the kit, not by per-page checks:
   own box").
 - **Departments: Add, Edit, Delete; never Active / Inactive**
   (owner, 2026-12-10). The Departments page shows Add (and Import)
-  for `departments.create`, a row's Edit for `departments.update`
+  for `departments.create`, a row's Change for `departments.update`
   and Delete (asked first, `confirmTone="danger"`) for
   `departments.delete`. A store's Admin holds Delete only once the
   platform turns it on from the store page's Admin role. A deleted

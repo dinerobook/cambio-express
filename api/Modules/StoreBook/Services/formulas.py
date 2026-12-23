@@ -448,15 +448,29 @@ _CENT = Decimal("0.01")
 _HUNDRED = Decimal(100)
 
 
-def _commissions(db: Session, codes: set[str]) -> dict[str, Decimal]:
+def _commissions(
+    db: Session, store_id: int, codes: set[str],
+) -> dict[str, Decimal]:
+    """What ``COMMISSION(<type>)`` stands for: the percent on the
+    store's own departments of the type (the lowest when they differ),
+    else the type's starting one."""
     if not codes:
         return {}
-    from api.Modules.DayClose.Models import DepartmentType
+    from sqlalchemy import func
+
+    from api.Modules.DayClose.Models import Department, DepartmentType
+    rates = db.query(
+        DepartmentType.key, DepartmentType.commission_rate,
+    ).filter(DepartmentType.key.in_(codes)).all()
+    own = db.query(
+        Department.department_type, func.min(Department.commission_rate),
+    ).filter(
+        Department.store_id == store_id, Department.is_active.is_(True),
+        Department.department_type.in_(codes),
+        Department.commission_rate.isnot(None),
+    ).group_by(Department.department_type).all()
     return {
-        str(k): Decimal(str(rate or 0))
-        for k, rate in db.query(
-            DepartmentType.key, DepartmentType.commission_rate,
-        ).filter(DepartmentType.key.in_(codes))
+        str(k): Decimal(str(rate or 0)) for k, rate in [*rates, *own]
     }
 
 
@@ -593,7 +607,8 @@ def worked_days(
     ]
     before = previous_entry(db, entries[0]) if carried else None
     commissions = _commissions(
-        db, set().union(*(types_in(a.tree) for a in chart.order if a.tree)),
+        db, store_id,
+        set().union(*(types_in(a.tree) for a in chart.order if a.tree)),
     )
     tax_rate = _tax_rate(db, store_id)
     out: list[WorkedDay] = []

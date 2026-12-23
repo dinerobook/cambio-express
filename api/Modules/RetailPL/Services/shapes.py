@@ -16,7 +16,8 @@ class Line:
     key: str
     name: str               # the store's word; "" for a source's own
     amount_cents: int
-    source: str             # book | invoices | bank | typed | lottery | fuel
+    # book | invoices | bank | typed | lottery | fuel | estimate
+    source: str
     count: int = 0
     # The automatic figure, when a person changed it (figures.py).
     auto_cents: int | None = None
@@ -32,6 +33,7 @@ class LeftOut:
     # paid_from_register: a vendor invoice.
     # fuel_invoices | lottery_sheet | lottery_line | typed | choice:
     # bank rows and typed money the books already hold.
+    # real_commission: an estimate the real figure replaced.
     # changed: a figure a person changed whose automatic line is gone.
     reason: str
     # A bank category the store itself took off: it may count it again.
@@ -185,5 +187,5 @@ def _total(lines: list[Line]) -> int:
 
 __all__ = [
     "Checks", "DayAmount", "FuelGradeTotal", "FuelPart", "LeftOut", "Line",
-    "NamedLine",    "RetailPL", "RetailPLError",
+    "NamedLine", "RetailPL", "RetailPLError",
 ]

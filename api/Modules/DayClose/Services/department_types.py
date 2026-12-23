@@ -27,7 +27,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from api.Modules.DayClose.Models import (
-    BOOK_SIDES, DEFAULT_BOOK_LINES, DEFAULT_DEPARTMENT_TYPES, DEFAULT_TYPE_GROUPS,
+    BOOK_SIDES, DEFAULT_BOOK_LINES, DEFAULT_COMMISSIONS,
+    DEFAULT_DEPARTMENT_TYPES, DEFAULT_TYPE_GROUPS,
     OUT_SIDE_TYPES, TAX_SPLIT_LINE,
     REVENUE_MODES, Department, DepartmentType, DepartmentTypeGroup,
 )
@@ -60,14 +61,6 @@ def require_type(db: Session, key: str) -> DepartmentType:
     if typ is None:
         raise DepartmentTypeError(f"Unknown department type {key!r}.", 422)
     return typ
-
-
-def keys_by_group(db: Session) -> dict[str, tuple[str, ...]]:
-    """{group: (type keys in it)} — the Modisoft import's groups."""
-    out: dict[str, list[str]] = {str(g.key): [] for g in list_groups(db)}
-    for t in list_types(db):
-        out.setdefault(str(t.group_key), []).append(str(t.key))
-    return {g: tuple(keys) for g, keys in out.items()}
 
 
 def _key_from_name(
@@ -274,7 +267,9 @@ def types_in_group(db: Session, key: str) -> int:
     )
 
 
-def create_group(db: Session, name: str) -> DepartmentTypeGroup:
+def create_group(
+    db: Session, name: str, example: str = "",
+) -> DepartmentTypeGroup:
     """A new group, last in the list. Its key comes from the name and
     never changes, so a rename never moves a type."""
     name = name.strip()
@@ -285,14 +280,17 @@ def create_group(db: Session, name: str) -> DepartmentTypeGroup:
         key=_key_from_name(
             db, name, model=DepartmentTypeGroup, size=20, fallback="group",
         ),
-        name=name, sort_order=int(last) + 10,
+        name=name, example=example.strip(), sort_order=int(last) + 10,
     )
     db.add(group)
     db.flush()
     return group
 
 
-def rename_group(db: Session, group_id: int, name: str) -> DepartmentTypeGroup:
+def rename_group(
+    db: Session, group_id: int, name: str, example: str | None = None,
+) -> DepartmentTypeGroup:
+    """Change a group's words; its key, and so its types, stay."""
     group = db.get(DepartmentTypeGroup, group_id)
     if group is None:
         raise DepartmentTypeError("Group not found", 404)
@@ -300,6 +298,8 @@ def rename_group(db: Session, group_id: int, name: str) -> DepartmentTypeGroup:
     if _group_name_taken(db, name, exclude_id=group.id):
         raise DepartmentTypeError(f"A group named {name!r} already exists.")
     group.name = name
+    if example is not None:
+        group.example = example.strip()
     db.flush()
     return group
 
@@ -344,15 +344,27 @@ def apply_type_rules(dept: Department, typ: DepartmentType) -> None:
         dept.retail_margin = None
 
 
+def takes_commission(typ: DepartmentType) -> bool:
+    """Whether a department of the type may keep a commission: money
+    that is not the store's own sale, coming in. A full sale is income
+    already, and prizes paid earn nothing."""
+    return (
+        typ.revenue_mode in ("commission_only", "pass_through")
+        and typ.book_side != "out"
+    )
+
+
 def seed_default_types(db: Session) -> int:
     """Add the starting groups and types a database lacks. A live
     database got them from its migrations (and one the superadmin
     deleted stays deleted); this is for a database built without
     migrations (the tests)."""
     groups = {str(k) for (k,) in db.query(DepartmentTypeGroup.key).all()}
-    for gkey, gname, gorder in DEFAULT_TYPE_GROUPS:
+    for gkey, gname, example, gorder in DEFAULT_TYPE_GROUPS:
         if gkey not in groups:
-            db.add(DepartmentTypeGroup(key=gkey, name=gname, sort_order=gorder))
+            db.add(DepartmentTypeGroup(
+                key=gkey, name=gname, example=example, sort_order=gorder,
+            ))
     have = {str(k) for (k,) in db.query(DepartmentType.key).all()}
     added = 0
     for key, name, group, mode, tax, inv, neg, margin, order in DEFAULT_DEPARTMENT_TYPES:
@@ -364,6 +376,7 @@ def seed_default_types(db: Session) -> int:
             allow_negative_sales=neg, enable_margin=margin, sort_order=order,
             book_side="out" if key in OUT_SIDE_TYPES else "in",
             book_line=DEFAULT_BOOK_LINES.get(key),
+            commission_rate=DEFAULT_COMMISSIONS.get(key),
         ))
         added += 1
     db.flush()
@@ -374,7 +387,7 @@ __all__ = [
     "DepartmentTypeError", "TYPE_FIELDS", "apply_type_rules", "create_group",
     "create_type", "delete_group", "delete_type", "department_counts",
     "departments_using", "group_by_key", "rule_changes", "type_values",
-    "keys_by_group", "list_groups", "list_types", "order_groups",
+    "list_groups", "takes_commission", "list_types", "order_groups",
     "book_lines", "rename_group", "require_type", "seed_default_types", "type_by_key",
     "types_in_group", "update_type",
 ]

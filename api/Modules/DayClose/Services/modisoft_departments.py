@@ -18,12 +18,12 @@ Two steps:
 **Types.** Modisoft has five department types (Fuel, Merchandise,
 Lottery, Misc, Services). DineroBook's types also say which daily book
 line a department's sales land on, so Lottery and Services split into
-four and six. Fuel, Merchandise and Misc map one to one. A Lottery or
-Services row gets a guess from its name ("LOTTO PAID OUT" → lotto paid
-out, "MONEY ORDERS FEE" → money order fee) and is marked for the
-person to confirm before anything is saved (owner, 2026-11-19: "Import
-mein hi"). A department the store already set up within the same
-group keeps its own type.
+several. Fuel, Merchandise and Misc map one to one. A Lottery or
+Services row gets its type from its name ("LOTTO PAID OUT" → lotto paid
+out, "MONEY ORDERS FEE" → money order fee: ``department_guess``); one
+whose name leaves a doubt is marked for the person to confirm before
+anything is saved (owner, 2026-11-19: "Import mein hi"). A department
+the store already set up under a matching answer keeps its own type.
 
 **Matching.** A row is matched to a department by its register number
 first, then by name (ignoring case), so a re-import never doubles a
@@ -49,6 +49,9 @@ from sqlalchemy.orm import Session
 
 from api.Core.Xlsx import Cell, XlsxError, iter_first_sheet
 from api.Modules.DayClose.Models import Department
+from api.Modules.DayClose.Services.department_guess import (
+    guess_kind, types_by_group,
+)
 from api.Modules.DayClose.Services import (
     DayCloseStateError,
     create_department,
@@ -75,18 +78,23 @@ HEADERS: dict[str, str] = {
     "items": "items", "itemcount": "items", "noofitems": "items",
 }
 
-# Modisoft's type → DineroBook's type group (the starting groups' keys,
-# ``DEFAULT_TYPE_GROUPS``; the superadmin may rename a group, never its
-# key) and the starting types each group holds, for the first guess.
+# Modisoft's five types → the starting types each may be.
 GROUP_TYPES: dict[str, tuple[str, ...]] = {
     "merchandise": ("merchandise",),
     "fuel": ("fuel",),
     "lottery": ("lottery_sell", "lottery_cash", "lotto_sell", "lotto_cash"),
     "services": (
         "money_order", "money_order_fee", "money_transfer",
-        "money_transfer_fee", "check_cash_fee", "service",
+        "money_transfer_fee", "check_cash_fee", "service", "other_money",
     ),
     "misc": ("misc",),
+}
+# … and the answers to "What is this department?" (type groups) it
+# covers: a type the store already chose under one of them stays.
+_ANSWERS: dict[str, tuple[str, ...]] = {
+    "merchandise": ("merchandise",), "fuel": ("fuel",),
+    "lottery": ("lottery", "lottery_paid"), "services": ("services", "fees"),
+    "misc": ("merchandise",),
 }
 _MODISOFT_GROUP = {
     "merchandise": "merchandise", "fuel": "fuel", "lottery": "lottery",
@@ -120,44 +128,17 @@ def _number_text(text: str) -> str:
     return t[:-2] if t.endswith(".0") and t[:-2].lstrip("-").isdigit() else t
 
 
-def guess_type(group: str, name: str) -> str:
-    """DineroBook's type for a Modisoft group, using the department's
-    name to pick within Lottery and Services."""
-    words = " " + re.sub(r"[^A-Z0-9]+", " ", name.upper()) + " "
-    if group == "lottery":
-        paid = any(w in words for w in (
-            " PAID", " PAYOUT", " PAY OUT", " CASHED", " CASH ", " WIN",
-            " REDEEM",
-        ))
-        if "LOTTO" in words:
-            return "lotto_cash" if paid else "lotto_sell"
-        return "lottery_cash" if paid else "lottery_sell"
-    if group == "services":
-        fee = " FEE" in words
-        if " ORDER" in words or " MO " in words:
-            return "money_order_fee" if fee else "money_order"
-        if any(w in words for w in (
-            " TRANSFER", " WIRE", " REMIT", " INTERMEX", " MAXI ", " BARRI",
-            " WESTERN UNION", " MONEYGRAM", " RIA ",
-        )):
-            return "money_transfer_fee" if fee else "money_transfer"
-        if " CHECK" in words or " CHEQUE" in words:
-            return "check_cash_fee"
-        return "service"
-    return GROUP_TYPES.get(group, ("merchandise",))[0]
-
-
-def group_of(
-    department_type: str,
-    groups: dict[str, tuple[str, ...]] | None = None,
-) -> str:
-    """The picker group of a type: from the superadmin's list when
-    given (``department_types.keys_by_group``), else the starting
-    types' groups."""
-    for group, types in (groups or GROUP_TYPES).items():
-        if department_type in types:
-            return group
-    return ""
+def guess_type(group: str, name: str) -> tuple[str, bool]:
+    """DineroBook's type for a Modisoft type, and whether it is sure:
+    the department's name says which one inside Lottery and Services."""
+    fits = GROUP_TYPES.get(group, ("merchandise",))
+    if len(fits) == 1:
+        return fits[0], group in _EXACT_GROUPS
+    # "Paid out" says nothing by itself; Modisoft says it is lottery.
+    said = guess_kind(f"lottery {name}" if group == "lottery" else name)
+    if said in fits:
+        return str(said), guess_kind(name) == said
+    return ("service" if group == "services" else fits[0]), False
 
 
 @dataclass
@@ -200,6 +181,7 @@ class PlannedRow:
     problem_name: str = ""
     unused: bool = False
     include: bool = True
+    by_group: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -415,15 +397,15 @@ def _changes(store: _Store, dept: Department, want: _Wanted) -> list[str]:
 
 def check_file(db: Session, store_id: int, data: bytes) -> CheckReport:
     """Read the export and plan each row. Writes nothing."""
-    from api.Modules.DayClose.Services.department_types import keys_by_group
+    from api.Modules.DayClose.Services.department_types import list_types
     rows, report = read_file(data)
     store = _load_store(db, store_id)
-    groups = keys_by_group(db)
+    types = list_types(db)
+    group_of = {str(t.key): str(t.group_key) for t in types}
     seen_names: set[str] = set()
     seen_codes: set[str] = set()
     for row in rows:
-        guess = guess_type(row.group, row.name)
-        sure = row.group in _EXACT_GROUPS
+        guess, sure = guess_type(row.group, row.name)
         want = _Wanted(
             name=row.name, pos_code=row.pos_code, department_type=guess,
             is_taxable=row.is_taxable, tax_rate=row.tax_rate,
@@ -432,6 +414,9 @@ def check_file(db: Session, store_id: int, data: bytes) -> CheckReport:
         planned = PlannedRow(row=row, department_type=guess, type_sure=sure, status="new")
         planned.unused = row.pos_code is None and not row.items
         planned.include = not planned.unused
+        planned.by_group = {
+            **types_by_group(row.name, types), group_of.get(guess, ""): guess,
+        }
         report.rows.append(planned)
 
         key = row.name.lower()
@@ -455,10 +440,12 @@ def check_file(db: Session, store_id: int, data: bytes) -> CheckReport:
         planned.existing_id = target.id
         planned.existing_name = target.name or ""
         planned.existing_type = target.department_type or "merchandise"
-        # A type the store already chose within the same group stays.
-        if row.group and group_of(planned.existing_type, groups) == row.group:
+        # A type the store already chose that Modisoft's covers stays.
+        kept = group_of.get(planned.existing_type, "")
+        if kept in _ANSWERS.get(row.group, ()):
             planned.department_type = want.department_type = planned.existing_type
             planned.type_sure = True
+            planned.by_group[kept] = planned.existing_type
         planned.changes = _changes(store, target, want)
         planned.status = "update" if planned.changes else "same"
     return report
@@ -514,6 +501,7 @@ def apply_rows(db: Session, store_id: int, rows: list[dict[str, Any]]) -> ApplyR
                 min_age=want.min_age or None,
                 nacs_code=want.nacs_code or "",
                 pos_codes=[want.pos_code] if want.pos_code else None,
+                answered=True,
             )
             store.by_name[dept.name.lower()] = dept
             if want.pos_code:
@@ -540,6 +528,7 @@ def apply_rows(db: Session, store_id: int, rows: list[dict[str, Any]]) -> ApplyR
             min_age=want.min_age,
             nacs_code=want.nacs_code,
             pos_codes=new_codes,
+            answered=True,
         )
         if "name" in changes:
             store.by_name.pop(old_key, None)

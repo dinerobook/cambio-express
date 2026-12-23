@@ -162,9 +162,10 @@ def commission_line_months(
 def add_book(
     db: Session, store_id: int, out: RetailPL, plan: BookPlan, chart: Any,
     *, counting: bool = True,
-) -> dict[date, int]:
+) -> tuple[dict[date, int], list[tuple[date, dict[str, int]]]]:
     """The Daily book's lines, its over / short (``counting``) and the
-    lottery's. Returns day → its fuel sales."""
+    lottery's. Returns day → its fuel sales, and each day with every
+    line's figure."""
     from api.Modules.StoreBook.Services import over_short_cents
 
     entries = _entries(db, store_id, out.d_from, out.d_to)
@@ -174,7 +175,8 @@ def add_book(
     fuel: dict[date, int] = {}
     lottery_over = _lottery_over_short(db, store_id, out) if counting else {}
     not_closed: list[date] = []
-    for entry, worked, held in _held_by_day(db, store_id, chart, entries):
+    days = _held_by_day(db, store_id, chart, entries)
+    for entry, worked, held in days:
         if any(held.values()):
             out.days_in_book += 1
         if held["fuel_amount"]:
@@ -230,7 +232,7 @@ def add_book(
             key="lottery_commission", name="", amount_cents=commission,
             source="lottery", count=sum(1 for c in typed.values() if c),
         ))
-    return fuel
+    return fuel, [(entry.entry_date, held) for entry, _worked, held in days]
 
 
 # ── The lottery ────────────────────────────────────────────────

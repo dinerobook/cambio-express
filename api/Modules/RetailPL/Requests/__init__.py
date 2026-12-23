@@ -6,11 +6,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-LineSource = Literal["book", "invoices", "bank", "typed", "lottery", "fuel"]
+LineSource = Literal["book", "invoices", "bank", "typed", "lottery", "fuel", "estimate"]
 LeftOutReason = Literal[
     "derived", "commission", "subtotal", "carried", "fuel_invoices",
     "lottery_sheet", "lottery_line", "typed", "choice", "paid_from_register",
-    "changed",
+    "changed", "real_commission",
 ]
 EntrySection = Literal["cost", "fuel", "income", "expense"]
 

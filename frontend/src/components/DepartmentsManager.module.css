@@ -51,13 +51,6 @@
   grid-column: 1 / -1;
 }
 
-/* Where its sales go: the whole width, so the line's name is readable. */
-.bookLine {
-  display: grid;
-  gap: 0.75rem;
-  grid-column: 1 / -1;
-}
-
 /* "Taxable" beside its "Tax rate (%)" box: the tick sits on the box's
  * line (under the box's label), so the two read as one row and the
  * fields below never move when the box appears. */

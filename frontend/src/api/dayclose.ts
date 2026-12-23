@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { api } from "../lib/api";
 import { fileToBase64 } from "../lib/files";
@@ -32,6 +32,27 @@ export function useDepartmentTypes() {
     queryKey: ["dayclose", "department-types"],
     queryFn: () =>
       api<DepartmentTypeListResponse>("/api/v2/dayclose/department-types"),
+    staleTime: 5 * 60_000,
+  });
+}
+
+// What a department's name says it is, and the type each of the
+// superadmin's answers gives it (owner, 2026-12-23). `department_type`
+// null = the name leaves a doubt, so a person says it.
+export type DepartmentSuggestion =
+  components["schemas"]["DepartmentSuggestionResponse"];
+
+export function useDepartmentSuggestion(name: string) {
+  return useQuery<DepartmentSuggestion>({
+    enabled: name !== "",
+    queryKey: ["dayclose", "departments", "suggest", name],
+    queryFn: () => api<DepartmentSuggestion>(
+      `/api/v2/dayclose/departments/suggest?${new URLSearchParams({ name })}`,
+    ),
+    // The answer stays on screen while the next letter is looked up.
+    placeholderData: keepPreviousData,
+    // No answer is an answer: the person picks, nobody waits.
+    retry: false,
     staleTime: 5 * 60_000,
   });
 }

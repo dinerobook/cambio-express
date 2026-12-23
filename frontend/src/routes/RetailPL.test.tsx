@@ -103,6 +103,42 @@ describe("Retail P&L", () => {
     expect(screen.getAllByText("$4,350.00").length).toBeGreaterThan(0);
   });
 
+  it("says a commission worked out from the percent is an estimate", async () => {
+    // Owner, 2026-12-23: the percent on the department, until the
+    // statement's figure is typed.
+    const estimated: RetailPLData = {
+      ...PL,
+      other_income: [
+        line("lottery_estimate", "", 5_000, "estimate"),
+        line("commission_estimate", "", 700, "estimate"),
+      ],
+    };
+    mockFetch(routes({ "GET /api/v2/retail-pl": { body: estimated } }));
+    const { unmount } = show();
+    await screen.findAllByText("$2,050.00");
+    expect(rowOf("Lottery commission").getByText("Estimate")).toBeInTheDocument();
+    expect(rowOf("Lottery commission").getByRole("button", { name: "Change" })).toBeInTheDocument();
+    expect(rowOf("Commission on other sales").getByText("$7.00")).toBeInTheDocument();
+    expect(screen.getByText(/an estimate from the percent on your Departments page/))
+      .toBeInTheDocument();
+    unmount();
+    // Replaced by the real figure: listed, with the reason.
+    mockFetch(routes({
+      "GET /api/v2/retail-pl": {
+        body: {
+          ...PL, left_out: [{
+            key: "lottery_estimate", name: "", amount_cents: 5_000,
+            reason: "real_commission", bank: false,
+          }],
+        },
+      },
+    }));
+    setLanguage("es");
+    show();
+    expect(await screen.findByText(/Ya está la comisión real/)).toBeInTheDocument();
+    expect(screen.queryByText(/estimado con el porcentaje/)).toBeNull();
+  });
+
   it("tells a store that does not count its cash one calm sentence", async () => {
     mockFetch(routes());
     show();

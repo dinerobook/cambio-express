@@ -4246,6 +4246,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dayclose/departments/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest Department Route
+         * @description What a department called this is (null = a person has to say),
+         *     and the type it gets under each answer.
+         */
+        get: operations["suggest_department_route_dayclose_departments_suggest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dayclose/departments/{department_id}": {
         parameters: {
             query?: never;
@@ -6734,7 +6755,7 @@ export interface paths {
         get?: never;
         /**
          * Superadmin Rename Department Type Group Route
-         * @description Rename a group. Its key, and every type in it, stay.
+         * @description Change a group's words. Its key, and every type in it, stay.
          */
         put: operations["superadmin_rename_department_type_group_route_superadmin_department_type_groups__group_id__put"];
         post?: never;
@@ -13029,6 +13050,10 @@ export interface components {
          * @description One department of the file, planned against the store.
          */
         DepartmentImportCheckRow: {
+            /** By Group */
+            by_group: {
+                [key: string]: string;
+            };
             /** Changes */
             changes: ("name" | "type" | "tax" | "age" | "nacs" | "pos")[];
             /** Department Type */
@@ -13142,6 +13167,8 @@ export interface components {
             book_line: string;
             /** Book Line From Type */
             book_line_from_type: boolean;
+            /** Commission Rate */
+            commission_rate: number | null;
             /** Department Type */
             department_type: string;
             /** Id */
@@ -13166,6 +13193,8 @@ export interface components {
             nacs_code: string;
             /** Name */
             name: string;
+            /** Needs */
+            needs: ("kind" | "line" | "commission") | null;
             /** Parent Id */
             parent_id: number | null;
             /** Parent Name */
@@ -13182,6 +13211,8 @@ export interface components {
             tax_rate: number | null;
             /** Track Inventory */
             track_inventory: boolean;
+            /** Wrong Way */
+            wrong_way: boolean;
         };
         /** DepartmentSaleLine */
         DepartmentSaleLine: {
@@ -13198,6 +13229,20 @@ export interface components {
             department_id: number;
             /** Department Name */
             department_name: string;
+        };
+        /**
+         * DepartmentSuggestionResponse
+         * @description What a department's name says. `department_type` is null when a
+         *     person has to say it; `by_group` is the type it gets when a person
+         *     picks a group.
+         */
+        DepartmentSuggestionResponse: {
+            /** By Group */
+            by_group: {
+                [key: string]: string;
+            };
+            /** Department Type */
+            department_type: string | null;
         };
         /** DepartmentTotalRow */
         DepartmentTotalRow: {
@@ -13235,9 +13280,12 @@ export interface components {
         };
         /**
          * DepartmentTypeGroupRow
-         * @description A heading the types sit under, in the superadmin's order.
+         * @description An answer to "What is this department?" and the heading its types
+         *     sit under, in the superadmin's order.
          */
         DepartmentTypeGroupRow: {
+            /** Example */
+            example: string;
             /** Id */
             id: number;
             /** Key */
@@ -13251,9 +13299,12 @@ export interface components {
         };
         /**
          * DepartmentTypeGroupWriteRequest
-         * @description A group's name (superadmin): a new group goes last.
+         * @description A group's words (superadmin): a new group goes last. No example
+         *     = it stays as it is.
          */
         DepartmentTypeGroupWriteRequest: {
+            /** Example */
+            example?: string | null;
             /** Name */
             name: string;
         };
@@ -13311,6 +13362,8 @@ export interface components {
             revenue_mode: "full_sale" | "commission_only" | "pass_through" | "offset_expense";
             /** Sort Order */
             sort_order: number;
+            /** Takes Commission */
+            takes_commission: boolean;
         };
         /**
          * DepartmentTypeWriteRequest
@@ -13349,6 +13402,8 @@ export interface components {
             book_line?: string | null;
             /** Book Line Name */
             book_line_name?: string | null;
+            /** Commission Rate */
+            commission_rate?: number | null;
             /** Department Type */
             department_type?: string | null;
             /** Import To Deli */
@@ -13392,6 +13447,8 @@ export interface components {
             book_line?: string | null;
             /** Book Line Name */
             book_line_name?: string | null;
+            /** Commission Rate */
+            commission_rate?: number | null;
             /**
              * Department Type
              * @default merchandise
@@ -18395,7 +18452,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "derived" | "commission" | "subtotal" | "carried" | "fuel_invoices" | "lottery_sheet" | "lottery_line" | "typed" | "choice" | "paid_from_register" | "changed";
+            reason: "derived" | "commission" | "subtotal" | "carried" | "fuel_invoices" | "lottery_sheet" | "lottery_line" | "typed" | "choice" | "paid_from_register" | "changed" | "real_commission";
         };
         /** RetailPLLine */
         RetailPLLine: {
@@ -18413,7 +18470,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "book" | "invoices" | "bank" | "typed" | "lottery" | "fuel";
+            source: "book" | "invoices" | "bank" | "typed" | "lottery" | "fuel" | "estimate";
         };
         /** RetailPLNamedLine */
         RetailPLNamedLine: {
@@ -31280,6 +31337,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MissingDepartmentNumbersResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_department_route_dayclose_departments_suggest_get: {
+        parameters: {
+            query: {
+                name: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentSuggestionResponse"];
                 };
             };
             /** @description Validation Error */

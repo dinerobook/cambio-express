@@ -6,7 +6,7 @@ import { canDo } from "../lib/access";
 import { fmtNumber } from "../lib/formatters";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import {
-  groupName, groupedTypes, ratePercentText, typeName,
+  groupExample, groupName, groupedTypes, ratePercentText, typeName,
 } from "../lib/departmentTypes";
 import type { components } from "../api/openapi";
 import {
@@ -25,7 +25,8 @@ import styles from "./SuperadminDepartmentTypes.module.css";
 // hardcoded enums"; "Sirf superadmin, sab stores ke liye"). The groups
 // the types sit under are the superadmin's too (owner, 2026-12-14:
 // "superadmin khud group bana aur badal sake"): add, rename, order, and
-// delete one no type sits in.
+// delete one no type sits in. A group is an answer to the department
+// form's one question (owner, 2026-12-23), so it has an example too.
 
 type TypeRow = components["schemas"]["DepartmentTypeRow"];
 type GroupRow = components["schemas"]["DepartmentTypeGroupRow"];
@@ -218,7 +219,12 @@ export default function SuperadminDepartmentTypes() {
         {list.data && groupedTypes(types, groups, { keepEmpty: true }).map((g, i, all) => (
           <div key={g.group.key} className={styles.group}>
             <div className={styles.groupHead}>
-              <h3 className={styles.groupTitle}>{groupName(g.group)}</h3>
+              <div>
+                <h3 className={styles.groupTitle}>{groupName(g.group)}</h3>
+                {g.group.example && (
+                  <p className={styles.example}>{groupExample(g.group)}</p>
+                )}
+              </div>
               <RowActions
                 title={groupName(g.group)}
                 actions={[
@@ -302,6 +308,7 @@ function GroupModal({ row, onClose, onSaved }: {
   // what every store reads (a Spanish label saved back would rename
   // the group for everyone).
   const [name, setName] = useState(row ? row.name : "");
+  const [example, setExample] = useState(row ? row.example : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
@@ -315,11 +322,11 @@ function GroupModal({ row, onClose, onSaved }: {
     try {
       if (row) {
         await api(`/api/v2/superadmin/department-type-groups/${row.id}`, {
-          method: "PUT", json: { name: name.trim() },
+          method: "PUT", json: { name: name.trim(), example: example.trim() },
         });
       } else {
         await api("/api/v2/superadmin/department-type-groups", {
-          method: "POST", json: { name: name.trim() },
+          method: "POST", json: { name: name.trim(), example: example.trim() },
         });
       }
       toast({ message: t("dtype.groupSaved", { name: name.trim() }), tone: "success" });
@@ -342,6 +349,10 @@ function GroupModal({ row, onClose, onSaved }: {
         >
           <Input value={name} maxLength={60} autoFocus disabled={busy}
             onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label={t("dtype.example")} hint={t("dtype.exampleHint")}>
+          <Input value={example} maxLength={120} disabled={busy}
+            onChange={(e) => setExample(e.target.value)} />
         </Field>
         <ModalActions>
           <Button type="button" tone="secondary" onClick={onClose} disabled={busy}>

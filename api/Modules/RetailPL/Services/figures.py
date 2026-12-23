@@ -27,6 +27,9 @@ from sqlalchemy.orm import Session
 
 from api.Core.Database import one_row
 from api.Modules.RetailPL.Models import RetailPLBankLine, RetailPLFigure
+from api.Modules.RetailPL.Services.commission import (
+    LOTTERY_ESTIMATE, OTHER_ESTIMATE, REAL_FIGURE,
+)
 from api.Modules.RetailPL.Services.money import categories
 from api.Modules.RetailPL.Services.shapes import (
     FuelPart, LeftOut, Line, RetailPL, RetailPLError,
@@ -39,9 +42,13 @@ MAX_CENTS = 100_000_000_00
 # Reasons money of a line is left out because another line counts it.
 MOVED = frozenset({
     "typed", "commission", "lottery_sheet", "lottery_line", "fuel_invoices",
+    REAL_FIGURE,
 })
 # The lines that are a source's own: the page names them.
-OWN_KEYS = (FUEL_COST, "invoices", "lottery", "lottery_commission", "fuel_card_fees")
+OWN_KEYS = (
+    FUEL_COST, "invoices", "lottery", "lottery_commission", "fuel_card_fees",
+    LOTTERY_ESTIMATE, OTHER_ESTIMATE,
+)
 
 WorkOut = Callable[[date, date], RetailPL]
 

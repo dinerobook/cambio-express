@@ -148,6 +148,18 @@ def _set_extras(dept: Department, extras: dict[str, object]) -> None:
         )
 
 
+def _set_commission(
+    dept: Department, typ: DepartmentType, rate: float | None,
+) -> None:
+    """The share of its sales the store keeps (a fraction). None leaves
+    it, 0 clears it; a type that keeps none has none."""
+    from api.Modules.DayClose.Services.department_types import takes_commission
+    if rate is not None:
+        dept.commission_rate = float(rate) or None
+    if not takes_commission(typ):
+        dept.commission_rate = None
+
+
 def pos_codes_by_department(db: Session, store_id: int) -> dict[int, list[str]]:
     """``{department_id: [register numbers]}`` for the store, from the
     register-import mapping (``retail_pos_merchandise_map``) — the one
@@ -240,8 +252,12 @@ def create_department(
     min_age: int | None = None,
     nacs_code: str = "",
     pos_codes: list[str] | None = None,
+    commission_rate: float | None = None,
+    answered: bool = False,
     **extras: object,
 ) -> Department:
+    """Add a department. ``answered``: a person said what it is. With
+    no ``commission_rate`` it starts with its type's."""
     from api.Modules.DayClose.Services.department_types import apply_type_rules
     same = _department_named(db, store_id, name)
     if same is not None and same.is_active:
@@ -261,6 +277,7 @@ def create_department(
         tax_rate=float(tax_rate) if is_taxable and tax_rate else None,
         min_age=min_age or None,
         nacs_code=(nacs_code or "").strip(),
+        kind_answered=bool(answered),
     )
     if same is not None:
         # A deleted department of this name comes back as this one:
@@ -277,6 +294,10 @@ def create_department(
         dept.track_inventory = bool(typ.default_track_inventory)
     _set_extras(dept, extras)
     apply_type_rules(dept, typ)
+    _set_commission(
+        dept, typ,
+        typ.commission_rate or 0 if commission_rate is None else commission_rate,
+    )
     db.flush()
     if pos_codes:
         _set_pos_codes(db, store_id, dept, pos_codes)
@@ -294,6 +315,8 @@ def update_department(
     nacs_code: str | None = None,
     pos_codes: list[str] | None = None,
     book_line: str | None = None,
+    commission_rate: float | None = None,
+    answered: bool = False,
     **extras: object,
 ) -> Department:
     """Change a department. ``book_line`` is the Daily book line the
@@ -323,7 +346,12 @@ def update_department(
     typ = _check_department_type(
         db, department_type if department_type is not None else dept.department_type,
     )
+    if commission_rate is None and typ.key != was[0]:
+        # Another kind now: it starts with that kind's percent.
+        commission_rate = typ.commission_rate or 0
     dept.department_type = typ.key
+    if answered:
+        dept.kind_answered = True
     if is_taxable is not None:
         dept.is_taxable = bool(is_taxable)
     # tax_rate: None = leave unchanged, 0 = clear. A department that is
@@ -339,6 +367,7 @@ def update_department(
         dept.nacs_code = nacs_code.strip()
     _set_extras(dept, extras)
     apply_type_rules(dept, typ)
+    _set_commission(dept, typ, commission_rate)
     if pos_codes is not None:
         _set_pos_codes(db, store_id, dept, pos_codes)
     db.flush()

@@ -4,6 +4,7 @@ Mounts at `/api/v2/dayclose/*`:
 
   GET    /departments              list departments (?include_inactive=1)
   GET    /departments/missing      register numbers no department holds
+  GET    /departments/suggest      what a department's name says it is
   POST   /departments              create department
   PUT    /departments/{id}         rename / reorder, and the setup
                                    fields (type, taxable, min age,
@@ -62,6 +63,7 @@ from api.Modules.DayClose.Requests import (
     DepartmentResponse,
     DepartmentRow,
     DepartmentSaleRow,
+    DepartmentSuggestionResponse,
     DepartmentTotalRow,
     DepartmentTypeGroupRow,
     DepartmentTypeListResponse,
@@ -92,6 +94,11 @@ from api.Modules.DayClose.Services.department_types import (
     DepartmentTypeError,
     list_groups,
     list_types,
+    takes_commission,
+)
+from api.Modules.DayClose.Services.department_guess import suggest
+from api.Modules.DayClose.Services.department_status import (
+    Status, department_status,
 )
 from api.Modules.DayClose.Services.modisoft_departments import (
     ImportFileError,
@@ -105,6 +112,7 @@ router = APIRouter(prefix="/dayclose", tags=["dayclose"])
 
 def _department_row(
     d: Department, pos_codes: list[str], place: tuple[str, bool],
+    status: Status,
 ) -> DepartmentRow:
     return DepartmentRow(
         id=d.id, name=d.name or "",
@@ -122,12 +130,14 @@ def _department_row(
         is_negative_sales=bool(d.is_negative_sales),
         is_ebt=bool(d.is_ebt),
         retail_margin=float(d.retail_margin) if d.retail_margin else None,
+        commission_rate=float(d.commission_rate) if d.commission_rate else None,
         min_ring_cents=int(d.min_ring_cents) if d.min_ring_cents is not None else None,
         max_ring_cents=int(d.max_ring_cents) if d.max_ring_cents is not None else None,
         age_time_restricted=bool(d.age_time_restricted),
         import_to_deli=bool(d.import_to_deli),
         pos_icon=d.pos_icon or "",
         book_line=place[0], book_line_from_type=place[1],
+        needs=status.needs, wrong_way=status.wrong_way,
     )
 
 
@@ -187,6 +197,7 @@ def type_row(
         enable_margin=bool(t.enable_margin),
         book_side="out" if t.book_side == "out" else "in",
         book_line=str(t.book_line) if t.book_line else None,
+        takes_commission=takes_commission(t),
         sort_order=int(t.sort_order or 0),
         department_count=int(department_count),
         active_department_count=int(active_department_count),
@@ -202,6 +213,7 @@ def group_rows(db: Session, types: list[Any]) -> list[DepartmentTypeGroupRow]:
     return [
         DepartmentTypeGroupRow(
             id=int(g.id), key=str(g.key), name=str(g.name or ""),
+            example=str(g.example or ""),
             sort_order=int(g.sort_order or 0),
             type_count=counts.get(str(g.key), 0),
         )
@@ -209,12 +221,22 @@ def group_rows(db: Session, types: list[Any]) -> list[DepartmentTypeGroupRow]:
     ]
 
 
-def _one_department_row(db: Session, sid: int, d: Department) -> DepartmentRow:
+def _department_rows(
+    db: Session, sid: int, rows: list[Department],
+) -> list[DepartmentRow]:
     from api.Modules.StoreBook.Services.accounts import department_places
-    return _department_row(
-        d, pos_codes_by_department(db, sid).get(d.id, []),
-        department_places(db, sid, [d])[int(d.id)],
+    codes = pos_codes_by_department(db, sid)
+    places = department_places(db, sid, rows)
+    status = department_status(
+        db, sid, rows, places=places, codes=codes,
+        today=store_local_today(db, sid),
     )
+    return [
+        _department_row(
+            d, codes.get(d.id, []), places[int(d.id)], status[int(d.id)],
+        )
+        for d in rows
+    ]
 
 
 def _close_row(c: RegisterClose) -> RegisterCloseRow:
@@ -279,14 +301,25 @@ def list_departments_route(
 ) -> DepartmentListResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "day_close", "read")
-    from api.Modules.StoreBook.Services.accounts import department_places
-    codes = pos_codes_by_department(db, sid)
-    rows = list_departments(db, sid, include_inactive=include_inactive)
-    places = department_places(db, sid, rows)
-    return DepartmentListResponse(departments=[
-        _department_row(d, codes.get(d.id, []), places[int(d.id)])
-        for d in rows
-    ])
+    return DepartmentListResponse(departments=_department_rows(
+        db, sid, list_departments(db, sid, include_inactive=include_inactive),
+    ))
+
+
+@router.get(
+    "/departments/suggest", response_model=DepartmentSuggestionResponse,
+)
+def suggest_department_route(
+    name: str = Query(..., min_length=1, max_length=80),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> DepartmentSuggestionResponse:
+    """What a department called this is (null = a person has to say),
+    and the type it gets under each answer."""
+    resolve_store_scope(claims)
+    require_permission(claims, "day_close", "read")
+    kind, by_group = suggest(name, list_types(db))
+    return DepartmentSuggestionResponse(department_type=kind, by_group=by_group)
 
 
 @router.get(
@@ -334,6 +367,8 @@ def create_department_route(
             min_age=body.min_age,
             nacs_code=body.nacs_code,
             pos_codes=body.pos_codes,
+            commission_rate=body.commission_rate,
+            answered="department_type" in body.model_fields_set,
             **_extras(body),
         )
     except DepartmentTypeError as exc:
@@ -345,7 +380,7 @@ def create_department_route(
     except DayCloseStateError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     placed = _place(db, sid, dept, body, claims)
-    row = _one_department_row(db, sid, dept)
+    row = _department_rows(db, sid, [dept])[0]
     audit_operator(
         db, claims, action="create_department",
         target_type="department", target_id=str(dept.id),
@@ -382,6 +417,8 @@ def update_department_route(
             nacs_code=body.nacs_code,
             pos_codes=body.pos_codes,
             book_line=body.book_line,
+            commission_rate=body.commission_rate,
+            answered="department_type" in body.model_fields_set,
             **_extras(body),
         )
     except DepartmentTypeError as exc:
@@ -391,7 +428,7 @@ def update_department_route(
     except DayCloseStateError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     placed = _place(db, sid, dept, body, claims)
-    row = _one_department_row(db, sid, dept)
+    row = _department_rows(db, sid, [dept])[0]
     audit_operator(
         db, claims, action="update_department",
         target_type="department", target_id=str(dept.id),
@@ -434,7 +471,7 @@ def _check_row(p: PlannedRow) -> DepartmentImportCheckRow:
         modisoft_type=r.modisoft_type,
         type_group=r.group,
         department_type=p.department_type,
-        type_sure=p.type_sure,
+        type_sure=p.type_sure, by_group=p.by_group,
         is_taxable=r.is_taxable, tax_rate=r.tax_rate, min_age=r.min_age,
         nacs_code=r.nacs_code, items=r.items,
         status=p.status,

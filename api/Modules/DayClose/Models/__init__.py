@@ -52,24 +52,37 @@ from api.Core.Clock import utc_now
 # (``StoreBook/Services/accounts.TYPE_LINES``) until the chart of
 # accounts takes that over.
 # key, name, group, revenue mode, allow tax, track inventory by
-# default, negative sales, margin, sort order. The migration
-# ``d5f1b8c3a7e9`` spells the same rows out (a test keeps the two equal).
+# default, negative sales, margin, sort order. The migrations
+# ``d5f1b8c3a7e9`` and ``e4b9c7a1d3f6`` spell the same rows out (a test
+# keeps them equal).
 DEFAULT_DEPARTMENT_TYPES: tuple[tuple[str, str, str, str, bool, bool, bool, bool, int], ...] = (
     ("merchandise", "Merchandise", "merchandise", "full_sale", True, True, False, True, 10),
     ("fuel", "Fuel", "fuel", "full_sale", True, True, False, False, 20),
     ("lottery_sell", "Lottery sales", "lottery", "commission_only", False, False, False, False, 30),
-    ("lottery_cash", "Lottery cashed", "lottery", "commission_only", False, False, True, False, 40),
+    ("lottery_cash", "Lottery cashed", "lottery_paid", "commission_only", False, False, True, False, 40),
     ("lotto_sell", "Lotto sales", "lottery", "commission_only", False, False, False, False, 50),
-    ("lotto_cash", "Lotto cashed", "lottery", "commission_only", False, False, True, False, 60),
+    ("lotto_cash", "Lotto cashed", "lottery_paid", "commission_only", False, False, True, False, 60),
     ("money_order", "Money order", "services", "pass_through", False, False, False, False, 70),
-    ("money_order_fee", "Money order fee", "services", "full_sale", False, False, False, False, 80),
+    ("money_order_fee", "Money order fee", "fees", "full_sale", False, False, False, False, 80),
     ("money_transfer", "Money transfer", "services", "pass_through", False, False, False, False, 90),
-    ("money_transfer_fee", "Money transfer fee", "services", "full_sale", False, False, False, False, 100),
-    ("check_cash_fee", "Check cashing fee", "services", "full_sale", False, False, False, False, 110),
-    ("service", "Other service", "services", "full_sale", True, False, False, False, 120),
-    ("misc", "Misc", "misc", "full_sale", True, False, True, False, 130),
+    ("money_transfer_fee", "Money transfer fee", "fees", "full_sale", False, False, False, False, 100),
+    ("check_cash_fee", "Check cashing fee", "fees", "full_sale", False, False, False, False, 110),
+    ("service", "Other service", "fees", "full_sale", True, False, False, False, 120),
+    ("misc", "Misc", "merchandise", "full_sale", True, False, True, False, 130),
+    # The two the one question needs (owner, 2026-12-23): money kept for
+    # others that is no money order or transfer (bills, deposits), and
+    # goods sold for a commission (phone cards, gift cards).
+    ("other_money", "Bills and other money", "services", "pass_through", False, False, False, False, 140),
+    ("commission_sale", "Commission sales", "merchandise", "commission_only", True, False, False, False, 150),
 )
 DEPARTMENT_TYPES: tuple[str, ...] = tuple(row[0] for row in DEFAULT_DEPARTMENT_TYPES)
+# The type a store-sales department gets while "We keep a commission" is
+# ticked on it: its sales leave the store's own sales for a line of
+# their own, and only the commission is income.
+COMMISSION_TYPE = "commission_sale"
+# What a new department of these types starts with in its commission
+# box (owner, 2026-12-23: "phele se hi 5 likha aye"), a fraction.
+DEFAULT_COMMISSIONS: dict[str, float] = {"lottery_sell": 0.05, "lotto_sell": 0.05}
 
 
 # How a type's sales count (owner, 2026-12-10). The Retail P&L reads it.
@@ -99,32 +112,34 @@ DEFAULT_BOOK_LINES: dict[str, str] = {
     "fuel": "fuel_amount",
 }
 
-# The groups every database starts with (seeded by the migration that
-# made ``retail_department_type_group``): Modisoft's own five "Depart
-# Type" values, which the Modisoft import still reads by key. The list
-# itself is that table, which the superadmin edits (owner, 2026-12-14:
-# "superadmin khud group bana aur badal sake"). key, name, sort order.
-# The migration ``b7e3d9a1c4f6`` spells the same rows out (a test keeps
-# the two equal).
-DEFAULT_TYPE_GROUPS: tuple[tuple[str, str, int], ...] = (
-    ("merchandise", "Merchandise", 10),
-    ("fuel", "Fuel", 20),
-    ("lottery", "Lottery", 30),
-    ("services", "Services", 40),
-    ("misc", "Misc", 50),
+# The groups every database starts with: the six answers to "What is
+# this department?" (owner, 2026-12-23; until then Modisoft's five
+# "Depart Type" values). A store picks a group; the type inside it comes
+# from the department's name (``Services/department_guess``). The list
+# itself is the table, which the superadmin edits. key, name, example,
+# sort order. The migration ``e4b9c7a1d3f6`` spells the same rows out (a
+# test keeps the two equal).
+DEFAULT_TYPE_GROUPS: tuple[tuple[str, str, str, int], ...] = (
+    ("merchandise", "Store sales", "Food, drinks, tobacco, car wash", 10),
+    ("fuel", "Gas", "Gas and diesel", 20),
+    ("lottery", "Lottery or Lotto sold", "Scratch and Lotto tickets", 30),
+    ("lottery_paid", "Lottery or Lotto prizes paid", "You paid a winner", 40),
+    ("services", "Money for others", "Money orders, money transfers, bills", 50),
+    ("fees", "Fees we keep", "Money order fee, check fee, ATM", 60),
 )
 
 
 class DepartmentTypeGroup(Base):
-    """A heading the department types sit under (the type picker, the
-    superadmin's list, the Modisoft import's narrowing), one list for
-    every retail store, edited by the superadmin. A type names its
-    group by ``key``, which never changes once made."""
+    """One answer to "What is this department?" and the types under it,
+    one list for every retail store, edited by the superadmin. A type
+    names its group by ``key``, which never changes once made."""
 
     __tablename__ = "retail_department_type_group"
     id          = Column(Integer, primary_key=True)
     key         = Column(String(20), nullable=False, unique=True)
     name        = Column(String(60), nullable=False)
+    # What belongs under it, in a few words, shown on its button.
+    example     = Column(String(120), nullable=False, default="", server_default="")
     sort_order  = Column(Integer, nullable=False, default=0, server_default="0")
     created_at  = Column(DateTime, default=utc_now)
     updated_at  = Column(DateTime, default=utc_now, onupdate=utc_now)
@@ -142,7 +157,9 @@ class DepartmentType(Base):
     group_key   = Column(String(20), nullable=False, default="misc")
     revenue_mode = Column(String(20), nullable=False, default="full_sale")
     # The commission a COMMISSION_ONLY type earns, as a fraction
-    # (0.06 = 6 %); NULL = not set.
+    # (0.06 = 6 %); NULL = not set. What a NEW department of the type
+    # starts with (``Department.commission_rate`` is the store's own and
+    # never follows it), and what a COMMISSION(<type>) formula uses.
     commission_rate = Column(Float, nullable=True)
     allow_tax   = Column(Boolean, nullable=False, default=True, server_default=true())
     default_track_inventory = Column(
@@ -186,6 +203,13 @@ class Department(Base):
     # fraction (0.0825 = 8.25 %), like ``Store.sales_tax_rate``. NULL =
     # no rate set; always NULL for a non-taxable department.
     tax_rate   = Column(Float, nullable=True)
+    # The share of its sales the store keeps, as a fraction (0.05 = 5 %):
+    # the Retail P&L's estimate. NULL = no commission. The store's own
+    # number: a change of the type's default never reaches it.
+    commission_rate = Column(Float, nullable=True)
+    # A person answered "What is this department?" for it. False = the
+    # Departments page asks when the name leaves a doubt.
+    kind_answered = Column(Boolean, nullable=False, default=False, server_default=false())
     # Minimum buyer age (18 lottery, 21 beer / tobacco). NULL = none.
     min_age    = Column(Integer, nullable=True)
     # NACS product category code (400 general, 411 cigarettes…).
@@ -353,7 +377,7 @@ class HourlySale(Base):
 
 
 __all__ = [
-    "BOOK_SIDES", "DEFAULT_DEPARTMENT_TYPES", "DEFAULT_TYPE_GROUPS", "DEPARTMENT_TYPES",
+    "BOOK_SIDES", "COMMISSION_TYPE", "DEFAULT_COMMISSIONS", "DEFAULT_DEPARTMENT_TYPES", "DEFAULT_TYPE_GROUPS", "DEPARTMENT_TYPES",
     "DEFAULT_BOOK_LINES", "OUT_SIDE_TYPES", "TAX_SPLIT_LINE", "Department", "DepartmentSale", "DepartmentType", "DepartmentTypeGroup",
     "HourlySale", "REVENUE_MODES", "RegisterClose",
 ]

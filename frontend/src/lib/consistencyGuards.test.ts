@@ -539,7 +539,6 @@ describe("explanations go behind the (i)", () => {
     "clock.subtitle",
     "coa.form.carryHint",
     "coa.form.formulaHint",
-    "dept.pageSubtitle",
     "dev.subtitle",
     "dtype.lineHint",
     "dtype.sideHint",

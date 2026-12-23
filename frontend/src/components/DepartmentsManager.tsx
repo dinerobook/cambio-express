@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   createDepartment, deleteDepartment, updateDepartment, useDepartments,
   useDepartmentTypes, useMissingDepartmentNumbers, type Department,
-  type DepartmentType, type DepartmentTypeInfo, type MissingDepartmentNumber,
+  type MissingDepartmentNumber,
 } from "../api/dayclose";
 import { useSessionStatus } from "../api/account";
 import { BELL_QUERY_KEY } from "../api/bell";
@@ -16,27 +16,30 @@ import { formatDate } from "../lib/datetime";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import {
   Alert, Button, Checkbox, ConfirmDialog, DataTable, Disclosure, EmptyState,
-  ErrorState, Field, InfoTip, Input, Loading, Modal, ModalActions, RowActions, Section,
-  Select, useToast,
+  ErrorState, Field, InfoTip, Input, Loading, Modal, ModalActions, Pill, RowActions,
+  Section, Select, useToast,
   type DataColumn,
 } from "./ui";
 import styles from "./DepartmentsManager.module.css";
 import { DepartmentImportModal } from "./DepartmentImportModal";
-import DepartmentBookLine, { type BookLineChoice } from "./DepartmentBookLine";
+import DepartmentAnswerFields from "./DepartmentAnswerFields";
+import { DepartmentsToAnswer } from "./DepartmentsToAnswer";
 import { REGISTER_DAY_FLAG } from "./navConfig";
-import { DepartmentTypeOptions } from "./DepartmentTypeOptions";
-import { LINE_NEW, LINE_TYPE, typePlace } from "../lib/storeBookLines";
-import { ratePercentText, typeHint, typeName } from "../lib/departmentTypes";
+import { MERCHANDISE, NONE, lineNaming, wayOfLine } from "../lib/storeBookLines";
+import {
+  groupName, groupOfType, parseRatePercent, ratePercentText, typeName,
+} from "../lib/departmentTypes";
+import { useDepartmentAnswer } from "../lib/useDepartmentAnswer";
 import { t, tn, useT } from "../i18n";
 
 // The store's department setup (Account → Departments, the one place
 // departments are set up; owner, 2026-11-19). Modelled on
 // Modisoft's Setup → Departments: each department has the register's
-// department number ("POS no"), a type (what kind of sales it holds —
-// the daily paperwork reads it), taxable, a minimum buyer age and a
-// NACS product code. The register number is the register-import
-// mapping itself, so setting it here is what tells the import which
-// department a sale belongs to.
+// department number ("POS no"), taxable, a minimum buyer age and a
+// NACS product code, and ONE question says the rest: "What is this
+// department?" (owner, 2026-12-23; `useDepartmentAnswer`). The
+// register number is the register-import mapping itself, so setting it
+// here is what tells the import which department a sale belongs to.
 
 // Add (and import), Edit and Delete are three boxes (owner,
 // 2026-12-10). A store's Admin has Add and Edit; Delete only once the
@@ -44,7 +47,7 @@ import { t, tn, useT } from "../i18n";
 const ADD_PERM = "departments.create";
 const EDIT_PERM = "departments.update";
 const DELETE_PERM = "departments.delete";
-// Saying where its sales go is a change of the Chart of accounts.
+// Where its sales go is the Chart of accounts'.
 const LINE_PERM = "chart_of_accounts.update";
 
 const POS_CODE = /^[0-9A-Za-z]{1,20}$/;
@@ -65,12 +68,14 @@ function posSortValue(d: Department): number {
   return first == null ? Number.POSITIVE_INFINITY : Number(first);
 }
 
-type SortKey = "pos" | "name" | "type";
+type SortKey = "pos" | "name" | "kind";
 
 export default function DepartmentsManager() {
   useT(); // re-render on a language switch
   const departments = useDepartments();
-  const types = useDepartmentTypes().data?.types;
+  const typeList = useDepartmentTypes().data;
+  const types = typeList?.types;
+  const groups = typeList?.groups;
   const qc = useQueryClient();
   const toast = useToast();
   const toastApiError = useApiErrorToast();
@@ -83,7 +88,7 @@ export default function DepartmentsManager() {
   const [deleting, setDeleting] = useState<Department | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [query, setQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState<"" | DepartmentType>("");
+  const [kindFilter, setKindFilter] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; direction: "asc" | "desc" }>(
     { key: "name", direction: "asc" },
   );
@@ -91,17 +96,30 @@ export default function DepartmentsManager() {
   const canAdd = canDo(ADD_PERM);
   const missing = useMissingDepartmentNumbers(canAdd).data?.numbers ?? [];
   const all = departments.data?.departments;
+  // Where the sales go, in a store with the register feed.
+  const feedOn = useSessionStatus().data?.features?.includes(REGISTER_DAY_FLAG) ?? false;
+  const accounts = useStoreBookAccounts(feedOn && canDo(LINE_PERM)).data;
+  const lineNames = useMemo(
+    () => (accounts ? lineNaming(accounts) : null), [accounts],
+  );
 
   const rows = useMemo(() => {
     if (!all) return undefined;
+    const kindName = (d: Department) => {
+      const group = groupOfType(d.department_type, types, groups);
+      return group ? groupName(group) : "";
+    };
     const q = query.trim().toLowerCase();
     const filtered = all.filter((d) => {
-      if (typeFilter && d.department_type !== typeFilter) return false;
+      if (kindFilter && groupOfType(d.department_type, types, groups)?.key !== kindFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         d.name.toLowerCase().includes(q)
         || d.parent_name.toLowerCase().includes(q)
         || d.pos_codes.some((c) => c.toLowerCase().includes(q))
+        || kindName(d).toLowerCase().includes(q)
         || typeName(d.department_type, types).toLowerCase().includes(q)
       );
     });
@@ -109,13 +127,11 @@ export default function DepartmentsManager() {
     return [...filtered].sort((a, b) => {
       let cmp = 0;
       if (sort.key === "pos") cmp = posSortValue(a) - posSortValue(b);
-      else if (sort.key === "type") {
-        cmp = typeName(a.department_type, types).localeCompare(typeName(b.department_type, types));
-      }
+      else if (sort.key === "kind") cmp = kindName(a).localeCompare(kindName(b));
       if (cmp === 0 || Number.isNaN(cmp)) cmp = a.name.localeCompare(b.name);
       return cmp * dir;
     });
-  }, [all, query, typeFilter, sort, types]);
+  }, [all, query, kindFilter, sort, types, groups]);
 
   /** A department's number, type or tax moves money on the Daily book
    *  and its Chart of accounts, and settles (or raises) the bell's
@@ -157,13 +173,46 @@ export default function DepartmentsManager() {
           {d.parent_name && (
             <span className={styles.sub}>{t("dept.underParent", { name: d.parent_name })}</span>
           )}
+          {d.wrong_way && <span><Pill tone="warning">{t("dept.wrongWay.pill")}</Pill></span>}
         </span>
       ),
     },
     {
-      key: "type", header: t("dept.colType"), label: t("dept.colType"), sortKey: "type",
-      render: (d) => typeName(d.department_type, types),
+      key: "kind", header: t("dept.colKind"), label: t("dept.colKind"), sortKey: "kind",
+      render: (d) => {
+        const group = groupOfType(d.department_type, types, groups);
+        return (
+          <span className={styles.nameCell}>
+            <span>{group ? groupName(group) : <span className="ds-muted">—</span>}</span>
+            {d.commission_rate != null && (
+              <span className={styles.sub}>
+                {t("dept.commission.kept", { rate: ratePercentText(d.commission_rate) })}
+              </span>
+            )}
+          </span>
+        );
+      },
     },
+    ...(accounts && lineNames ? [{
+      key: "goes", header: t("dept.colGoes"), label: t("dept.colGoes"),
+      render: (d: Department) => {
+        const way = wayOfLine(accounts, d.book_line);
+        return (
+          <span className={styles.nameCell}>
+            <span>
+              {d.book_line === MERCHANDISE ? t("dept.line.merchandise")
+                : d.book_line === NONE ? t("dept.line.none")
+                  : lineNames.get(d.book_line) ?? d.book_line}
+            </span>
+            {way && (
+              <span className={styles.sub}>
+                {way === "in" ? t("dept.goes.in") : t("dept.goes.out")}
+              </span>
+            )}
+          </span>
+        );
+      },
+    }] : []),
     {
       key: "tax", header: t("dept.colTax"), label: t("dept.colTax"),
       render: (d) => (d.is_taxable
@@ -186,12 +235,15 @@ export default function DepartmentsManager() {
     },
     {
       key: "actions", header: "", label: "", align: "right",
-      // The row opens the department (UI-STANDARDS §7: one way to
-      // open a row); the menu holds only the other jobs.
+      // The row opens the department like every row; "Change" says so
+      // in a word on this list (owner, 2026-12-23; UI-STANDARDS §7).
       render: (d) => (
         <RowActions
           title={d.name}
           actions={[
+            {
+              label: t("dept.change"), perm: EDIT_PERM, onClick: () => setEditing(d),
+            },
             {
               label: t("common.delete"),
               perm: DELETE_PERM,
@@ -227,6 +279,9 @@ export default function DepartmentsManager() {
           numbers={missing}
           onSetUp={(m) => { setPrefill(m); setAdding(true); }}
         />
+      )}
+      {all != null && canEdit && (
+        <DepartmentsToAnswer departments={all} onSaved={refresh} />
       )}
       {departments.isLoading && <Loading />}
       {departments.isError && (
@@ -267,12 +322,14 @@ export default function DepartmentsManager() {
               onChange={(e) => setQuery(e.target.value)}
             />
             <Select
-              aria-label={t("dept.typeFilter")}
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as "" | DepartmentType)}
+              aria-label={t("dept.kindFilter")}
+              value={kindFilter}
+              onChange={(e) => setKindFilter(e.target.value)}
             >
-              <option value="">{t("dept.allTypes")}</option>
-              <DepartmentTypeOptions />
+              <option value="">{t("dept.allKinds")}</option>
+              {(groups ?? []).map((g) => (
+                <option key={g.key} value={g.key}>{groupName(g)}</option>
+              ))}
             </Select>
             <span className={`ds-filter-bar__end ${styles.count}`}>
               {tn("dept.count", rows?.length ?? 0, fmtNumber)}
@@ -398,17 +455,6 @@ function DepartmentModal({
 
 const AGE_CHOICES = ["", "18", "21"];
 
-/** The typed percent as a stored fraction; null when the box is empty,
- *  NaN when it isn't a rate from 0 to 100. */
-function parseRatePercent(text: string): number | null {
-  const s = text.trim().replace(/%$/, "").trim();
-  if (s === "") return null;
-  if (!/^\d{1,3}(\.\d{1,4})?$|^\.\d{1,4}$/.test(s)) return Number.NaN;
-  const pct = Number(s);
-  if (!(pct >= 0 && pct <= 100)) return Number.NaN;
-  return Number((pct / 100).toFixed(6));
-}
-
 /** Dollars a person typed ("12.50") as cents; "" is none, NaN is bad. */
 function parseMoneyCents(text: string): number | null {
   const v = text.trim().replace(/[$,]/g, "");
@@ -431,21 +477,20 @@ function DepartmentForm({
   const [posText, setPosText] = useState(
     existing?.pos_codes.join(", ") ?? prefill?.code ?? "",
   );
-  // A number the register sold asks for its type: starting on
-  // Merchandise put "Money Transfer" into store sales on a quick Save.
-  const [type, setType] = useState<DepartmentType | "">(
-    existing?.department_type ?? (prefill ? "" : "merchandise"),
-  );
-  const [typeError, setTypeError] = useState<string | null>(null);
+  const [negative, setNegative] = useState(existing?.is_negative_sales ?? false);
+  // The one question, and what follows from it.
+  const answer = useDepartmentAnswer({ name, existing, negative });
   // The type's rules (owner, 2026-12-10): what the form offers follows
-  // the superadmin's list. Until it loads, everything is offered.
-  const typeList = useDepartmentTypes().data?.types;
-  const rules: DepartmentTypeInfo | undefined = typeList?.find((x) => x.key === type);
+  // the superadmin's list. Until it is known, everything is offered.
+  const rules = answer.rules;
   const allowTax = rules?.allow_tax ?? true;
   const allowNegative = rules?.allow_negative_sales ?? false;
   const allowMargin = rules?.enable_margin ?? false;
-  const [trackInventory, setTrackInventory] = useState(existing?.track_inventory ?? true);
-  const [negative, setNegative] = useState(existing?.is_negative_sales ?? false);
+  // null = nobody ticked it: a new department follows its type, a
+  // saved one keeps what it has.
+  const [inventoryPicked, setTrackInventory] = useState<boolean | null>(null);
+  const trackInventory = inventoryPicked ?? existing?.track_inventory
+    ?? rules?.default_track_inventory ?? true;
   const [ebt, setEbt] = useState(existing?.is_ebt ?? false);
   const [deli, setDeli] = useState(existing?.import_to_deli ?? false);
   const [ageTimed, setAgeTimed] = useState(existing?.age_time_restricted ?? false);
@@ -460,10 +505,10 @@ function DepartmentForm({
   );
   const [posIcon, setPosIcon] = useState(existing?.pos_icon ?? "");
   const [extraError, setExtraError] = useState<string | null>(null);
-  const [taxable, setTaxable] = useState(existing?.is_taxable ?? true);
-  // A new department follows its type's usual tax setting until the
-  // person ticks the box themselves; a saved one keeps what it has.
-  const [taxTouched, setTaxTouched] = useState(existing != null);
+  // Store sales are usually taxed, the rest are not.
+  const [taxPicked, setTaxable] = useState<boolean | null>(null);
+  const taxable = taxPicked ?? existing?.is_taxable
+    ?? (rules == null || rules.group_key === "merchandise");
   // The department's own rate, typed as a percent. Empty by default
   // (owner, 2026-11-20): only a department with its own rate fills it.
   const [rateText, setRateText] = useState(
@@ -481,28 +526,6 @@ function DepartmentForm({
   const [posError, setPosError] = useState<string | null>(null);
   const [nacsError, setNacsError] = useState<string | null>(null);
 
-  // Where its sales go on the Daily book (DepartmentBookLine). Sent
-  // only for a new department or when somebody changed it; a store
-  // without the register feed, or a person without the Chart of
-  // accounts box, is not asked.
-  const feedOn = useSessionStatus().data?.features?.includes(REGISTER_DAY_FLAG) ?? false;
-  const accounts = useStoreBookAccounts(feedOn && canDo(LINE_PERM)).data;
-  const [linePicked, setLinePicked] = useState<BookLineChoice | null>(null);
-  const [lineError, setLineError] = useState<string | null>(null);
-  const follows = accounts && type !== ""
-    ? typePlace(accounts, type, rules?.book_line ?? null, allowNegative && negative)
-    : null;
-  // Nobody picked: as it is saved, else what its type says; a type
-  // with no line yet asks.
-  const keepsLine = existing != null && (
-    !existing.book_line_from_type || existing.department_type === type);
-  const lineChoice: BookLineChoice = linePicked ?? {
-    line: keepsLine && !existing.book_line_from_type
-      ? existing.book_line
-      : keepsLine || follows != null ? LINE_TYPE : "",
-    name: "",
-  };
-
   // Valid parents: top-level departments other than this one
   // (sub-departments go one level deep — the server enforces it,
   // the picker just doesn't offer invalid choices).
@@ -511,15 +534,6 @@ function DepartmentForm({
   );
   const ageChoices = minAge && !AGE_CHOICES.includes(minAge)
     ? [...AGE_CHOICES, minAge] : AGE_CHOICES;
-
-  function onTypeChange(next: DepartmentType) {
-    setType(next);
-    setTypeError(null);
-    const nextRules = typeList?.find((x) => x.key === next);
-    if (!taxTouched) setTaxable((nextRules?.allow_tax ?? true) && next === "merchandise");
-    // A new department starts with the type's inventory setting.
-    if (!existing && nextRules) setTrackInventory(nextRules.default_track_inventory);
-  }
 
   function checkPos(text: string): string | null {
     const codes = parsePosCodes(text);
@@ -553,20 +567,14 @@ function DepartmentForm({
     setNacsError(nErr);
     setRateError(rErr);
     setExtraError(xErr);
-    const tErr = type === "" ? t("dept.typeNeeded") : null;
-    setTypeError(tErr);
-    const lErr = accounts == null || type === "" ? null
-      : lineChoice.line === "" ? t("dept.line.needed")
-        : lineChoice.line === LINE_NEW && !lineChoice.name.trim()
-          ? t("dept.line.needName") : null;
-    setLineError(lErr);
-    if (pErr || nErr || rErr || xErr || lErr || type === "") return;
+    const said = answer.check();
+    if (pErr || nErr || rErr || xErr || said == null) return;
     setBusy(true);
     setError(null);
     const common = {
       name: name.trim(),
       sort_order: Number.parseInt(sortOrder, 10) || 0,
-      department_type: type,
+      ...said,
       is_taxable: isTaxable,
       nacs_code: nacs.trim(),
       pos_codes: parsePosCodes(posText),
@@ -576,11 +584,6 @@ function DepartmentForm({
       import_to_deli: deli,
       age_time_restricted: ageTimed,
       pos_icon: posIcon.trim(),
-      ...(accounts != null && linePicked != null && {
-        book_line: linePicked.line,
-        book_line_name: linePicked.line === LINE_NEW
-          ? linePicked.name.trim() : null,
-      }),
     };
     try {
       if (existing) {
@@ -651,33 +654,14 @@ function DepartmentForm({
             onBlur={() => setPosError(checkPos(posText))}
           />
         </Field>
-        <Field
-          label={t("dept.typeLabel")}
-          hint={type === "" ? undefined : typeHint(type)} error={typeError}
-        >
-          <Select
-            value={type}
-            onChange={(e) => onTypeChange(e.target.value as DepartmentType)}
-          >
-            {type === "" && (
-              <option value="" disabled>{t("dept.typeChoose")}</option>
-            )}
-            <DepartmentTypeOptions />
-          </Select>
-        </Field>
-
-        {accounts != null && type !== "" && (
-          <div className={styles.bookLine}>
-            <DepartmentBookLine
-              data={accounts}
-              value={lineChoice}
-              onChange={(next) => { setLinePicked(next); setLineError(null); }}
-              follows={follows}
-              departmentName={name}
-              error={lineError}
-            />
-          </div>
-        )}
+        <div className={styles.full}>
+          {existing?.wrong_way && (
+            <Alert tone="warning">
+              {answer.takesOut ? t("dept.wrongWay.out") : t("dept.wrongWay.in")}
+            </Alert>
+          )}
+          <DepartmentAnswerFields answer={answer} name={name} />
+        </div>
 
         <p className={styles.groupTitle}>{t("dept.salesRules")}</p>
         {/* Taxable and its rate share one row, so ticking the box shows
@@ -688,7 +672,6 @@ function DepartmentForm({
             checked={taxable}
             onChange={(next) => {
               setTaxable(next);
-              setTaxTouched(true);
               if (!next) setRateError(null);
             }}
           >
@@ -840,7 +823,7 @@ function DepartmentForm({
         <Button tone="secondary" type="button" onClick={onClose}>
           {t("common.cancel")}
         </Button>
-        <Button type="submit" busy={busy} disabled={busy || !name.trim()}>
+        <Button type="submit" busy={busy} disabled={busy || !name.trim() || !answer.settled}>
           {existing ? t("common.saveChanges") : t("dept.addButton")}
         </Button>
       </ModalActions>

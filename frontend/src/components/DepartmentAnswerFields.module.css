@@ -1,0 +1,53 @@
+/* The department's one question and what follows from its answer. */
+
+.answer {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.goesTo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius-md);
+  background: var(--db-surface-2);
+}
+
+.goesText {
+  flex: 1 1 14rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.way {
+  display: block;
+  color: var(--db-text-muted);
+  font-size: 0.9rem;
+}
+
+.lineForm {
+  display: grid;
+  gap: 0.75rem;
+}
+
+/* The tick and its percent on one row, wrapping on a phone. */
+.commission {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.5rem;
+}
+
+.percent {
+  max-width: 8rem;
+  font-family: var(--db-font-mono);
+  font-variant-numeric: tabular-nums;
+}

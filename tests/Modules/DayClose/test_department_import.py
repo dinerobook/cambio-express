@@ -117,7 +117,9 @@ def test_check_plans_every_row_and_writes_nothing(client, test_store_id):
     }
     for name, expected in guesses.items():
         assert rows[name]["department_type"] == expected, name
-        assert rows[name]["type_sure"] is False, name
+        # A name that says it needs no confirming; "Donations" does not.
+        assert rows[name]["type_sure"] is (name != "Donations"), name
+        assert expected in rows[name]["by_group"].values(), name
     assert rows["LOTTERY"]["type_group"] == "lottery"
     assert rows["DEBIT FEES"]["type_group"] == "services"
 

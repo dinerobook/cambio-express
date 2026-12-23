@@ -610,8 +610,12 @@ def test_the_lottery_pays_a_commission_not_its_sales():
 
 
 def test_a_commission_line_that_gives_nothing_holds_nothing():
+    from api.Modules.DayClose.Models import DepartmentType
     from api.Modules.StoreBook.Services.lines import add_line
     with db_session():
+        db.session.query(DepartmentType).filter_by(
+            key="lotto_sell",
+        ).update({"commission_rate": None})
         sid = _store("pl-lottery-empty-line")
         _day(sid, taxable_sales=1_000)
         add_line(

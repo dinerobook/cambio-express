@@ -9614,6 +9614,14 @@
         "additionalProperties": false,
         "description": "One department of the file, planned against the store.",
         "properties": {
+          "by_group": {
+            "additionalProperties": {
+              "pattern": "^[a-z0-9_]{1,30}$",
+              "type": "string"
+            },
+            "title": "By Group",
+            "type": "object"
+          },
           "changes": {
             "items": {
               "enum": [
@@ -9803,6 +9811,7 @@
           "type_group",
           "department_type",
           "type_sure",
+          "by_group",
           "is_taxable",
           "tax_rate",
           "min_age",
@@ -10026,6 +10035,17 @@
             "title": "Book Line From Type",
             "type": "boolean"
           },
+          "commission_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Rate"
+          },
           "department_type": {
             "pattern": "^[a-z0-9_]{1,30}$",
             "title": "Department Type",
@@ -10096,6 +10116,22 @@
             "title": "Name",
             "type": "string"
           },
+          "needs": {
+            "anyOf": [
+              {
+                "enum": [
+                  "kind",
+                  "line",
+                  "commission"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needs"
+          },
           "parent_id": {
             "anyOf": [
               {
@@ -10151,6 +10187,10 @@
           "track_inventory": {
             "title": "Track Inventory",
             "type": "boolean"
+          },
+          "wrong_way": {
+            "title": "Wrong Way",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10170,13 +10210,16 @@
           "is_negative_sales",
           "is_ebt",
           "retail_margin",
+          "commission_rate",
           "min_ring_cents",
           "max_ring_cents",
           "age_time_restricted",
           "import_to_deli",
           "pos_icon",
           "book_line",
-          "book_line_from_type"
+          "book_line_from_type",
+          "needs",
+          "wrong_way"
         ],
         "title": "DepartmentRow",
         "type": "object"
@@ -10223,6 +10266,38 @@
           "amount"
         ],
         "title": "DepartmentSaleRow",
+        "type": "object"
+      },
+      "DepartmentSuggestionResponse": {
+        "additionalProperties": false,
+        "description": "What a department's name says. `department_type` is null when a\nperson has to say it; `by_group` is the type it gets when a person\npicks a group.",
+        "properties": {
+          "by_group": {
+            "additionalProperties": {
+              "pattern": "^[a-z0-9_]{1,30}$",
+              "type": "string"
+            },
+            "title": "By Group",
+            "type": "object"
+          },
+          "department_type": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9_]{1,30}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Type"
+          }
+        },
+        "required": [
+          "department_type",
+          "by_group"
+        ],
+        "title": "DepartmentSuggestionResponse",
         "type": "object"
       },
       "DepartmentTotalRow": {
@@ -10304,8 +10379,12 @@
       },
       "DepartmentTypeGroupRow": {
         "additionalProperties": false,
-        "description": "A heading the types sit under, in the superadmin's order.",
+        "description": "An answer to \"What is this department?\" and the heading its types\nsit under, in the superadmin's order.",
         "properties": {
+          "example": {
+            "title": "Example",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -10331,6 +10410,7 @@
           "id",
           "key",
           "name",
+          "example",
           "sort_order",
           "type_count"
         ],
@@ -10339,8 +10419,20 @@
       },
       "DepartmentTypeGroupWriteRequest": {
         "additionalProperties": false,
-        "description": "A group's name (superadmin): a new group goes last.",
+        "description": "A group's words (superadmin): a new group goes last. No example\n= it stays as it is.",
         "properties": {
+          "example": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Example"
+          },
           "name": {
             "maxLength": 60,
             "minLength": 1,
@@ -10488,6 +10580,10 @@
           "sort_order": {
             "title": "Sort Order",
             "type": "integer"
+          },
+          "takes_commission": {
+            "title": "Takes Commission",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10503,6 +10599,7 @@
           "enable_margin",
           "book_side",
           "book_line",
+          "takes_commission",
           "sort_order",
           "department_count"
         ],
@@ -10695,6 +10792,19 @@
               }
             ],
             "title": "Book Line Name"
+          },
+          "commission_rate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Rate"
           },
           "department_type": {
             "anyOf": [
@@ -10949,6 +11059,19 @@
               }
             ],
             "title": "Book Line Name"
+          },
+          "commission_rate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Rate"
           },
           "department_type": {
             "default": "merchandise",
@@ -23480,7 +23603,8 @@
               "typed",
               "choice",
               "paid_from_register",
-              "changed"
+              "changed",
+              "real_commission"
             ],
             "title": "Reason",
             "type": "string"
@@ -23533,7 +23657,8 @@
               "bank",
               "typed",
               "lottery",
-              "fuel"
+              "fuel",
+              "estimate"
             ],
             "title": "Source",
             "type": "string"
@@ -51750,6 +51875,83 @@
         ]
       }
     },
+    "/dayclose/departments/suggest": {
+      "get": {
+        "description": "What a department called this is (null = a person has to say),\nand the type it gets under each answer.",
+        "operationId": "suggest_department_route_dayclose_departments_suggest_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 80,
+              "minLength": 1,
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentSuggestionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Suggest Department Route",
+        "tags": [
+          "dayclose"
+        ]
+      }
+    },
     "/dayclose/departments/{department_id}": {
       "delete": {
         "description": "Delete a department: gone from every list, picker and new day;\nthe days it sold on keep their numbers (``delete_department``).",
@@ -64899,7 +65101,7 @@
         ]
       },
       "put": {
-        "description": "Rename a group. Its key, and every type in it, stay.",
+        "description": "Change a group's words. Its key, and every type in it, stay.",
         "operationId": "superadmin_rename_department_type_group_route_superadmin_department_type_groups__group_id__put",
         "parameters": [
           {

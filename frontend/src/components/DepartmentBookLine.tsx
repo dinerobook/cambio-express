@@ -3,20 +3,19 @@ import {
   LINE_NEW, LINE_TYPE, MERCHANDISE, NONE, isLine, lineGroups, lineNaming,
 } from "../lib/storeBookLines";
 import { Field, Input, Select } from "./ui";
+import type { BookLineChoice } from "../lib/useDepartmentAnswer";
 import { useT } from "../i18n";
 
 // "Where do its sales go?" on the department form (owner, 2026-12-22:
 // what a person has to make, a person makes, in Gilbarco and then
-// here). Saving a department makes no line by itself any more, so its
-// form asks: what its type says, a line the person names now, one that
-// exists, or none. The Chart of accounts page can change it later. Only
-// for a store with the register feed and a person who may edit that
-// page; the server asks both again (DayClose `_may_place`).
+// here). The form shows where the answer puts them (owner, 2026-12-23:
+// one question) and opens this full list behind "Change": what its type
+// says, a line the person names now, one that exists, or none. The
+// Chart of accounts page can change it later. Only for a store with the
+// register feed and a person who may edit that page; the server asks
+// both again (DayClose `_may_place`).
 
 const NAME_MAX = 40;
-
-/** "" = nothing picked yet. */
-export type BookLineChoice = { line: string; name: string };
 
 export default function DepartmentBookLine({
   data, value, onChange, follows, departmentName, error,

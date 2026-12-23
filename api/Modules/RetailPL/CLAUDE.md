@@ -37,7 +37,8 @@ engine (2026-12-22). Every total is worked out on each read
 | Sales, cost, expenses | the Daily book's lines by their category (`BUILTIN_CATEGORY`, a store's own by the chart of accounts); sales tax and other liabilities are not sales |
 | Cost of goods | also Retail → Purchases by invoice date, paid or not; one ticked "Paid from the register's cash" is already the Daily book's Purchases (`paid_from_register`) |
 | Fuel | the Daily book's fuel sales; the cost is the tanks' weighted average (`api/Modules/Fuel/Services/cost.py`) |
-| Lottery | the commission only: the Lottery day sheet, else a Daily book commission line, else typed |
+| Lottery | the commission only: the Lottery day sheet, else a Daily book commission line, else typed, else the estimate |
+| Other commissions | the estimate, on their own line |
 | Expenses | typed here and the bank's P&L categories, by booking day |
 | Over / short | only days whose closing cash is typed. **A lock is not a count** |
 
@@ -56,6 +57,15 @@ engine (2026-12-22). Every total is worked out on each read
   category's half); it is never the copy of a typed amount.
 - **A Daily book commission line holds a typed commission back only in a
   month it comes to something** (`commission_line_months`).
+- **The estimate** (`Services/commission.py`, owner 2026-12-23):
+  each day's money on the department's Daily book line x its own
+  `commission_rate` (DayClose); a line that is store sales earns none
+  on top. It is the last resort: a Lottery day
+  sheet with a commission replaces that day, a Daily book commission
+  line that comes to something, or a typed / bank lottery commission
+  that counts, replaces the whole month (`real_commission`). Never
+  added to them. The box stays open like every automatic one. It is
+  worked out on every read, so a new percent moves past months too.
 - **A day with only its closing cash typed is no profit** (`CASH_COUNTS`).
 - **A new name is made where it is typed** (`named_category`:
   `new_expense` / `new_income` + `new_name`): a store starts with no

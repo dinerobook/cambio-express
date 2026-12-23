@@ -3,29 +3,28 @@ import { useMemo, useRef, useState } from "react";
 import {
   checkModisoftDepartments,
   importDepartments,
+  useDepartmentTypes,
   type DepartmentImportCheck,
   type DepartmentImportCheckRow,
   type DepartmentType,
 } from "../api/dayclose";
 import { apiErrorMessage } from "../lib/api";
-import { ratePercentText } from "../lib/departmentTypes";
+import { groupName, groupOfType, ratePercentText } from "../lib/departmentTypes";
 import { fmtNumber } from "../lib/formatters";
 import {
   Alert, Button, Checkbox, KpiCard, KpiGrid, Modal, ModalActions, Pill,
   Select, Table, useToast,
 } from "./ui";
-import { DepartmentTypeOptions } from "./DepartmentTypeOptions";
 import styles from "./DepartmentImportModal.module.css";
 import { t, tn, useT, type MessageKey, type PluralBase } from "../i18n";
 
 // Account → Departments → "Import from Modisoft" (owner, 2026-11-19).
 // The person picks Modisoft's departments export; the server CHECKS it
-// (nothing written) and plans each row. Modisoft has five types and
-// DineroBook splits Lottery and Services by the daily book line their
-// sales land on, so those rows come with a guess from the name and are
-// marked: the person confirms the type here, inside the import, and
-// only then does anything save. Rules: api/Modules/DayClose/Services/
-// modisoft_departments.py.
+// (nothing written) and plans each row: what it is comes from its name
+// and Modisoft's type. A row whose name leaves a doubt is marked, and
+// the person picks one of the six answers here ("What is this
+// department?", owner 2026-12-23) before anything saves. Rules:
+// api/Modules/DayClose/Services/modisoft_departments.py.
 
 const EDIT_PERM = "day_close.update";
 
@@ -44,9 +43,6 @@ const CHANGE_TEXT: Record<string, MessageKey> = {
   nacs: "deptImport.change.nacs",
   pos: "deptImport.change.pos",
 };
-
-// Rows whose Modisoft type covers several DineroBook types.
-const NARROWED = new Set(["lottery", "services"]);
 
 interface Choice {
   include: boolean;
@@ -185,7 +181,7 @@ export function DepartmentImportModal({
                 <th>{t("dept.colPos")}</th>
                 <th>{t("dept.colDepartment")}</th>
                 <th>{t("deptImport.colModisoftType")}</th>
-                <th>{t("dept.colType")}</th>
+                <th>{t("dept.colKind")}</th>
                 <th>{t("dept.colTax")}</th>
                 <th>{t("dept.colAge")}</th>
                 <th>{t("common.status")}</th>
@@ -297,7 +293,8 @@ function ReviewRow({
   const skip = row.status === "skip";
   const needsLook = !row.type_sure && choice.include;
   const { status, changes } = rowStatus(row, choice.type);
-  const group = NARROWED.has(row.type_group) ? row.type_group : undefined;
+  const list = useDepartmentTypes().data;
+  const group = groupOfType(choice.type, list?.types, list?.groups)?.key ?? "";
   return (
     <tr className={needsLook ? styles.needsLook : skip ? styles.skipped : undefined}>
       <td className={styles.tick}>
@@ -320,11 +317,14 @@ function ReviewRow({
         <Select
           className={styles.typePick}
           aria-label={t("deptImport.typeAria", { name: row.name })}
-          value={choice.type}
+          value={group}
           disabled={disabled || skip}
-          onChange={(e) => onChange({ type: e.target.value as DepartmentType })}
+          // The type under the answer is what this row's name says.
+          onChange={(e) => onChange({ type: row.by_group[e.target.value] })}
         >
-          <DepartmentTypeOptions group={group} />
+          {(list?.groups ?? []).filter((g) => row.by_group[g.key]).map((g) => (
+            <option key={g.key} value={g.key}>{groupName(g)}</option>
+          ))}
         </Select>
         {needsLook && <span className={styles.lookHint}>{t("deptImport.checkThis")}</span>}
       </td>

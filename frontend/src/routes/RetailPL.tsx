@@ -51,6 +51,8 @@ const cents = (n: number) => fmtMoney2(n / 100);
 const OWN_LINES: Record<string, MessageKey> = {
   invoices: "rpl.line.invoices",
   lottery_commission: "rpl.kind.lottery",
+  lottery_estimate: "rpl.kind.lottery",
+  commission_estimate: "rpl.line.commission",
   fuel_card_fees: "rpl.line.fuelCardFees",
 };
 
@@ -260,7 +262,7 @@ function Totals({ pl }: { pl: RetailPLData }) {
 const SOURCES: Record<RetailPLLine["source"], MessageKey> = {
   book: "pl.source.daily", bank: "pl.source.bank", typed: "rpl.source.typed",
   invoices: "rpl.source.invoices", lottery: "rpl.source.lottery",
-  fuel: "rpl.source.fuel",
+  fuel: "rpl.source.fuel", estimate: "rpl.source.estimate",
 };
 
 /** What a person may do to a line that filled itself. */
@@ -501,6 +503,9 @@ function GoodToKnow({ pl, canEdit }: { pl: RetailPLData; canEdit: boolean }) {
       <DayLinks days={c.register_days_not_in_book} to="/store-book/day" />
     </>
   ));
+  say("estimate", canEdit && pl.other_income.some(
+    (l) => l.key === "lottery_estimate" && l.auto_cents == null,
+  ), () => t("rpl.know.estimate"));
   say("cash", !pl.cash_counted && pl.days_in_book > 0, () => t("rpl.know.cashNotCounted"));
   say("closed", c.days_not_closed.length > 0, () => (
     <>
@@ -560,7 +565,7 @@ const REASONS: Record<RetailPLLeftOut["reason"], MessageKey> = {
   fuel_invoices: "rpl.why.fuelInvoices", lottery_sheet: "rpl.why.lotterySheet",
   lottery_line: "rpl.why.lotteryLine", typed: "rpl.why.typed",
   choice: "rpl.why.choice", paid_from_register: "rpl.why.paidFromRegister",
-  changed: "rpl.why.changed",
+  changed: "rpl.why.changed", real_commission: "rpl.why.realCommission",
 };
 
 function NotCounted({ rows, busy, onCount }: {

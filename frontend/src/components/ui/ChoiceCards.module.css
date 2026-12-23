@@ -1,0 +1,72 @@
+/* <ChoiceCards> — a question with a handful of big answers. Tokens
+ * only, so it flips with the theme. The chosen card is told by its
+ * dot, its edge and its weight, never by colour alone.
+ */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: 0.5rem;
+}
+
+.card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius-md);
+  background: var(--db-bg-input);
+  cursor: pointer;
+  transition:
+    background-color var(--ds-dur-fast, 100ms) ease,
+    border-color var(--ds-dur-fast, 100ms) ease;
+}
+
+.card:hover {
+  background: var(--db-fill-subtle);
+}
+
+.on {
+  border-color: var(--db-accent);
+  box-shadow: inset 0 0 0 1px var(--db-accent);
+}
+
+.card:focus-within:has(:focus-visible) {
+  outline: 2px solid var(--db-accent);
+  outline-offset: 2px;
+}
+
+.dot {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0.1rem 0 0;
+  accent-color: var(--db-accent);
+  cursor: inherit;
+}
+
+.dot:focus-visible {
+  outline: none;
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.label {
+  color: var(--db-text);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.example {
+  color: var(--db-text-muted);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
