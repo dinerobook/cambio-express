@@ -58,7 +58,7 @@ const BASE = {
   nacs_code: "", pos_codes: [] as string[],
   book_line: "merchandise", book_line_from_type: true,
   commission_rate: null as number | null,
-  needs: null as string | null, wrong_way: false,
+  answered: true, needs: null as string | null, wrong_way: false,
 };
 const TOBACCO = { ...BASE, id: 4, name: "Tobacco", min_age: 21, nacs_code: "400", pos_codes: ["9"] };
 const LOTTERY = {
@@ -275,6 +275,21 @@ describe("<DepartmentsManager>", () => {
     })));
   });
 
+  it("takes a store sales department whose money goes out", async () => {
+    renderManager();
+    const dialog = await openAdd();
+    await userEvent.type(within(dialog).getByLabelText("Name"), "COUPONS");
+    await waitFor(() => expect(answer(dialog, "Store sales")).toBeChecked());
+    await userEvent.click(within(dialog).getByText("More settings"));
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: /^Negative sales/ }));
+    expect(answer(dialog, "Store sales")).toBeChecked();
+    await press(dialog, "Add department");
+    // The type of the same answer that may pay money out.
+    await waitFor(() => expect(createDepartment).toHaveBeenCalledWith(expect.objectContaining({
+      name: "COUPONS", department_type: "misc", is_negative_sales: true, commission_rate: 0,
+    })));
+  });
+
   it("offers a commission, off, on store sales, and saves the percent typed", async () => {
     renderManager();
     const dialog = await openAdd();
@@ -284,7 +299,7 @@ describe("<DepartmentsManager>", () => {
     expect(keep).not.toBeChecked();
     await userEvent.click(keep);
     await press(dialog, "Add department");
-    expect(within(dialog).getByText("Enter a percent from 0 to 100, like 5.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Enter your percent, like 5, or untick the box.")).toBeInTheDocument();
     await userEvent.type(within(dialog).getByRole("textbox", { name: /^Commission/ }), "3.5");
     await press(dialog, "Add department");
     await waitFor(() => expect(createDepartment).toHaveBeenCalledWith(expect.objectContaining({
@@ -672,10 +687,10 @@ describe("where its sales go on the Daily book", () => {
 // asked, one at a time.
 describe("the departments that need an answer", () => {
   const CHECKS = {
-    ...BASE, id: 21, name: "Check Cash", pos_codes: ["31"], needs: "kind",
+    ...BASE, id: 21, name: "Check Cash", pos_codes: ["31"], answered: false, needs: "kind",
   };
   const PRIZES = {
-    ...BASE, id: 22, name: "Lottery Paid Out", pos_codes: ["32"], needs: "kind",
+    ...BASE, id: 22, name: "Lottery Paid Out", pos_codes: ["32"], answered: false, needs: "kind",
   };
   const ask = () => screen.getByRole("region", { name: "Departments that need you" });
 
@@ -758,7 +773,7 @@ describe("the departments that need an answer", () => {
   });
 
   it("starts an unsaid commission from the usual percent", async () => {
-    departments = [{ ...LOTTERY, needs: "commission" }];
+    departments = [{ ...LOTTERY, answered: false, needs: "commission" }];
     renderManager();
     expect(within(ask()).getByText("Tell us what you keep from its sales.")).toBeInTheDocument();
     expect(within(ask()).getByRole("textbox", { name: /^Commission/ })).toHaveValue("5");

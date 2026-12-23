@@ -247,6 +247,12 @@ def department_places(
     targets = targets_for(db, store_id, rows)
     by_type = type_line_targets(db, store_id)
     places = type_places(db)
+    # "No line" a person chose is theirs even where the type has none.
+    chose_none = {
+        int(i) for (i,) in db.query(StoreBookAccount.department_id).filter_by(
+            store_id=store_id, line=NONE,
+        )
+    }
     out: dict[int, tuple[str, bool]] = {}
     for d in rows:
         default = default_target(
@@ -256,7 +262,8 @@ def department_places(
         target = targets[int(d.id)]
         out[int(d.id)] = (
             target.line,
-            (target.line, target.effect) == (default.line, default.effect),
+            (target.line, target.effect) == (default.line, default.effect)
+            and int(d.id) not in chose_none,
         )
     return out
 
@@ -575,7 +582,8 @@ def save_changes(
     stored). A ``line`` of None puts the department back on what its
     type says. A choice that equals the default (its type's line,
     nothing taken apart) is stored as no row, so the department keeps
-    following its type afterwards; with only discounts or refunds
+    following its type afterwards (but for ``none``, which a person
+    said: kept, so nobody asks again); with only discounts or refunds
     taken apart the row's ``line`` is ``FOLLOW_TYPE``.
 
     Returns one short line per department that actually changed, for
@@ -640,12 +648,14 @@ def save_changes(
             discount_line=_apart_line(change, "discount_line", stored_apart[0], targets),
             refund_line=_apart_line(change, "refund_line", stored_apart[1], targets),
         )
-        if wanted == default:
+        if wanted == default and line != NONE:
             if row is not None:
                 db.delete(row)
                 stored.pop(dept_id, None)
         else:
-            line_value = FOLLOW_TYPE if main == default else wanted.line
+            line_value = (
+                FOLLOW_TYPE if main == default and line != NONE else wanted.line
+            )
             if row is None:
                 row = StoreBookAccount(
                     store_id=store_id, department_id=dept_id,

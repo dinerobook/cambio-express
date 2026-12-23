@@ -19,7 +19,7 @@ three places (``StoreBookLine.source``):
   balance), the line itself never included;
 * settings, never typed rates (owner, 2026-12-10): ``SALES_TAX_RATE``
   (the store's sales tax rate, Store info) and ``COMMISSION(<type>)``
-  (a department type's commission, System → Department types). Both
+  (the percent on the store's own departments of the type). Both
   are fractions: ``TAXABLE_SALES * SALES_TAX_RATE``;
 * plain numbers, for what no setting holds (``* 100`` for a percent).
 
@@ -40,6 +40,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from api.Modules.StoreBook.Models import (
@@ -452,26 +453,27 @@ def _commissions(
     db: Session, store_id: int, codes: set[str],
 ) -> dict[str, Decimal]:
     """What ``COMMISSION(<type>)`` stands for: the percent on the
-    store's own departments of the type (the lowest when they differ),
-    else the type's starting one."""
+    store's own departments of the type (the lowest when they differ; 0
+    where a person said none is kept). Never the type's: that is only
+    what a new department starts with, and the superadmin changing it
+    must not move a store's figures."""
     if not codes:
         return {}
     from sqlalchemy import func
 
-    from api.Modules.DayClose.Models import Department, DepartmentType
-    rates = db.query(
-        DepartmentType.key, DepartmentType.commission_rate,
-    ).filter(DepartmentType.key.in_(codes)).all()
+    from api.Modules.DayClose.Models import Department
     own = db.query(
-        Department.department_type, func.min(Department.commission_rate),
+        Department.department_type,
+        func.min(func.coalesce(Department.commission_rate, 0)),
     ).filter(
         Department.store_id == store_id, Department.is_active.is_(True),
         Department.department_type.in_(codes),
-        Department.commission_rate.isnot(None),
+        or_(
+            Department.commission_rate.isnot(None),
+            Department.kind_answered.is_(True),
+        ),
     ).group_by(Department.department_type).all()
-    return {
-        str(k): Decimal(str(rate or 0)) for k, rate in [*rates, *own]
-    }
+    return {str(k): Decimal(str(rate or 0)) for k, rate in own}
 
 
 def _tax_rate(db: Session, store_id: int) -> Decimal:

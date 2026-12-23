@@ -119,8 +119,8 @@ describe("Retail P&L", () => {
     expect(rowOf("Lottery commission").getByText("Estimate")).toBeInTheDocument();
     expect(rowOf("Lottery commission").getByRole("button", { name: "Change" })).toBeInTheDocument();
     expect(rowOf("Commission on other sales").getByText("$7.00")).toBeInTheDocument();
-    expect(screen.getByText(/an estimate from the percent on your Departments page/))
-      .toBeInTheDocument();
+    expect(screen.getByText(/^The lottery commission is an estimate/)).toBeInTheDocument();
+    expect(screen.getByText(/^The commission on other sales is an estimate/)).toBeInTheDocument();
     unmount();
     // Replaced by the real figure: listed, with the reason.
     mockFetch(routes({

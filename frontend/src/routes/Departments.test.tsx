@@ -22,7 +22,7 @@ vi.mock("../api/dayclose", async (importOriginal) => ({
         id: 1, name: "BEER", parent_id: null, parent_name: "", sort_order: 0,
         is_active: true, department_type: "merchandise", is_taxable: true, tax_rate: null,
         min_age: 21, nacs_code: "481", pos_codes: ["4"],
-        needs: null, wrong_way: false, commission_rate: null,
+        answered: true, needs: null, wrong_way: false, commission_rate: null,
       }],
     },
     isLoading: false, isError: false, refetch: vi.fn(),

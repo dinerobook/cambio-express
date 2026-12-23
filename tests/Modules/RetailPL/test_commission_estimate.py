@@ -10,12 +10,17 @@ from decimal import Decimal
 import pytest
 
 from api.Modules.DayClose.Models import Department
-from api.Modules.DayClose.Services import create_department, delete_department
-from api.Modules.RetailPL.Services.commission import Seller, day_commissions
-from api.Modules.StoreBook.Models import StoreDailyEntry
+from api.Modules.DayClose.Services import (
+    create_department, delete_department, update_department,
+)
+from api.Modules.RetailPL.Services.commission import (
+    Sale, Seller, SoldLine, day_commissions,
+)
+from api.Modules.StoreBook.Models import StoreDailyEntry, line_key
 from api.Modules.StoreBook.Services import set_cents
-from api.Modules.StoreBook.Services.accounts import targets_for
+from api.Modules.StoreBook.Services.accounts import save_changes, targets_for
 from api.Modules.StoreBook.Services.department_line import place_department
+from api.Modules.StoreBook.Services.lines import add_line
 from tests._app import db, db_session
 from tests.Modules.RetailPL.test_retail_pl import (
     D, _amounts, _bank, _change, _day, _pl, _store, _typed, _why,
@@ -121,7 +126,6 @@ def test_the_lottery_receipt_replaces_its_own_day():
 
 
 def test_a_daily_book_commission_line_replaces_it():
-    from api.Modules.StoreBook.Services.lines import add_line
     with db_session():
         sid = _store("est-line")
         d = _dept(sid, "Scratch", "lottery_sell", 0.06)
@@ -193,22 +197,199 @@ def test_another_store_is_not_read():
         assert _pl(b).other_income == []
 
 
-def _seller(code, rate, key="lottery_estimate"):
-    return Seller((code,), Decimal(str(rate)), key)
+def _seller(code, rate, key="lottery_estimate", **kw):
+    return Seller((code,), Decimal(str(rate)), key, **kw)
 
 
-@pytest.mark.parametrize("sellers, sold, expected", [
+@pytest.mark.parametrize("sellers, sold, cents, expected", [
     # One percent for the line: the register is not asked.
-    ([_seller("3", 0.05), _seller("36", 0.05)], {}, {"lottery_estimate": 500}),
+    ([_seller("3", 0.05), _seller("36", 0.05)], {}, 10_000, 500),
     # Two: the register's day report splits it.
-    ([_seller("3", 0.05), _seller("36", 0.06)], {"3": 6_000, "36": 4_000},
-     {"lottery_estimate": 540}),
+    ([_seller("3", 0.05), _seller("36", 0.06)], {"3": 6_000, "36": 4_000}, 10_000, 540),
     # Typed by hand, nothing to split it by: the lowest.
-    ([_seller("3", 0.05), _seller("36", 0.06)], {}, {"lottery_estimate": 500}),
-    ([_seller("3", 0.05), _seller("9", 0)], {}, {}),
-    ([_seller("3", 0.05), _seller("9", 0.1, "commission_estimate")],
-     {"3": 5_000, "9": 5_000},
-     {"lottery_estimate": 250, "commission_estimate": 500}),
+    ([_seller("3", 0.05), _seller("36", 0.06)], {}, 10_000, 500),
+    ([_seller("3", 0.05), _seller("9", 0)], {}, 10_000, 0),
+    # A person corrected the line: the same share of their figure.
+    ([_seller("3", 0.05), _seller("36", 0.06)], {"3": 6_000, "36": 4_000}, 20_000, 1_080),
+    # Tickets less prizes on one line, whichever sign prizes come with.
+    ([_seller("3", 0.05), _seller("4", 0)], {"3": 100_000, "4": -40_000}, 60_000, 5_000),
+    ([_seller("3", 0.05), _seller("4", 0, effect=-1)],
+     {"3": 100_000, "4": 40_000}, 60_000, 5_000),
+    # As much paid as sold: the line is 0, the commission is not.
+    ([_seller("3", 0.05), _seller("4", 0)], {"3": 5_000, "4": -5_000}, 0, 250),
 ])
-def test_a_line_with_several_departments(sellers, sold, expected):
-    assert day_commissions(10_000, sellers, sold) == expected
+def test_a_line_with_several_departments(sellers, sold, cents, expected):
+    got = day_commissions(
+        SoldLine(sellers), cents, {k: Sale(v) for k, v in sold.items()},
+    )
+    assert sum(got.values()) == expected
+
+
+def test_two_kinds_on_one_line_keep_their_own_estimate():
+    line = SoldLine([_seller("3", 0.05), _seller("9", 0.1, "commission_estimate")])
+    assert day_commissions(line, 10_000, {"3": Sale(5_000), "9": Sale(5_000)}) == {
+        "lottery_estimate": 250, "commission_estimate": 500,
+    }
+
+
+# ── A commission the Daily book already holds ──────────────────
+
+
+def _line(sid, name, **kw):
+    line = add_line(
+        db.session, sid, name=name, user_id=None,
+        **{"column": "sales", "category": "revenue", **kw},
+    )
+    db.session.commit()
+    return line_key(line.id)
+
+
+@pytest.mark.parametrize("name, kind, rate, formula, kept", [
+    ("Phone", "commission_sale", 0.1, "PHONE * COMMISSION(commission_sale)", 10_000),
+    ("Scratch", "lottery_sell", 0.05, "SCRATCH * 5 / 100", 5_000),
+])
+def test_a_line_worked_out_from_the_sales_is_the_commission(
+    name, kind, rate, formula, kept,
+):
+    with db_session():
+        sid = _store(f"own-{kind}")
+        _sell(sid, _dept(sid, name, kind, rate), 100_000)
+        _line(sid, "Kept", column="hidden", source="formula", formula=formula)
+        pl = _pl(sid)
+    assert pl.net_profit_cents == kept
+    assert "real_commission" in {why for _key, why in _why(pl)}
+
+
+@pytest.mark.parametrize("dept, kind, line", [
+    ("Scratch", "lottery_sell", "Lottery commission"),
+    ("Tarjetas", "commission_sale", "Comisión tarjetas"),
+])
+def test_a_commission_line_a_person_types_is_the_commission(dept, kind, line):
+    with db_session():
+        sid = _store(f"typed-{kind}")
+        _sell(sid, _dept(sid, dept, kind, 0.05), 100_000)
+        key = _line(sid, line)
+        assert _pl(sid).net_profit_cents == 5_000       # nothing typed yet
+        entry = db.session.query(StoreDailyEntry).filter_by(store_id=sid).one()
+        set_cents(entry, key, 4_700)
+        db.session.commit()
+        pl = _pl(sid)
+    assert pl.net_profit_cents == 4_700 and pl.other_income == []
+
+
+def test_another_commission_line_replaces_nothing():
+    with db_session():
+        sid = _store("own-atm")
+        _sell(sid, _dept(sid, "Phone cards", "commission_sale", 0.1), 20_000)
+        key = _line(sid, "ATM commission")
+        entry = db.session.query(StoreDailyEntry).filter_by(store_id=sid).one()
+        set_cents(entry, key, 1_500)
+        db.session.commit()
+        pl = _pl(sid)
+    assert pl.net_profit_cents == 3_500
+
+
+def test_a_types_percent_never_moves_a_stores_formula():
+    from api.Modules.DayClose.Models import DepartmentType
+    with db_session():
+        sid = _store("own-type")
+        d = _dept(sid, "Scratch", "lottery_sell", 0)
+        _sell(sid, d, 100_000)
+        _line(sid, "Kept", source="formula", formula="SCRATCH * COMMISSION(lottery_sell)")
+        typ = db.session.query(DepartmentType).filter_by(key="lottery_sell").one()
+        assert typ.commission_rate == 0.05
+        assert _pl(sid).net_profit_cents == 0
+        update_department(db.session, sid, d.id, commission_rate=0.06)
+        db.session.commit()
+        assert _pl(sid).net_profit_cents == 6_000
+
+
+# ── Where the sales are ────────────────────────────────────────
+
+
+def _put(sid, dept, line, effect=1, **apart):
+    save_changes(db.session, sid, [
+        {"department_id": dept.id, "line": line, "effect": effect, **apart},
+    ], user_id=None)
+    db.session.commit()
+
+
+def test_a_department_put_on_with_a_minus_still_earns():
+    # Its register sends sales as a minus; the line holds a plus.
+    with db_session():
+        sid = _store("way-minus")
+        d = _dept(sid, "Lottery", "lottery_sell")
+        _put(sid, d, targets_for(db.session, sid, [d])[d.id].line, -1)
+        _sell(sid, d, 100_000)
+        assert _pl(sid).other_income_cents == 5_000
+
+
+def test_refunds_on_their_own_line_come_off():
+    with db_session():
+        sid = _store("way-refunds")
+        d = _dept(sid, "Lottery", "lottery_sell")
+        back = _line(sid, "Lottery refunds", column="tenders", category="liability")
+        _put(sid, d, None, refund_line=back)
+        _sell(sid, d, 100_000)
+        entry = db.session.query(StoreDailyEntry).filter_by(store_id=sid).one()
+        set_cents(entry, back, 10_000)
+        db.session.commit()
+        assert _pl(sid).other_income_cents == 4_500
+
+
+def test_moving_a_department_leaves_past_months():
+    october = (date(2026, 10, 1), date(2026, 10, 31))
+    with db_session():
+        sid = _store("way-moved")
+        d = _dept(sid, "Lottery", "lottery_sell")
+        _sell(sid, d, 100_000, date(2026, 10, 10))
+        place_department(db.session, sid, d, "new", name="Tickets", user_id=None)
+        db.session.commit()
+        _sell(sid, d, 40_000)
+        pl = _pl(sid)
+        assert _pl(sid, *october).other_income_cents == 5_000
+    # A second line of the type holds no store sales either.
+    assert (pl.sales_cents, pl.other_income_cents) == (0, 2_000)
+
+
+def test_a_persons_line_takes_the_kind_of_what_goes_on_it():
+    with db_session():
+        sid = _store("way-own")
+        new, used = _line(sid, "Lottery sales"), _line(sid, "Old tickets")
+        entry = _day(sid)
+        set_cents(entry, used, 7_000)
+        db.session.commit()
+        _sell(sid, _dept(sid, "Scratch", "lottery_sell", line=new), 100_000)
+        _dept(sid, "Lotto", "lotto_sell", line=used)
+        pl = _pl(sid)
+    # A line that already held money keeps what it was, and is named.
+    assert (pl.sales_cents, pl.other_income_cents) == (7_000, 5_000)
+    assert [x.name for x in pl.checks.pass_through_in_sales] == ["Old tickets"]
+
+
+def test_a_changed_estimate_moves_only_with_a_receipt():
+    from api.Modules.Lottery.Models import LotteryDaySheet
+
+    def receipt(day):
+        db.session.add(LotteryDaySheet(store_id=sid, day=day, commissions_cents=2_000))
+        db.session.commit()
+
+    def shown():
+        return _amounts(_pl(sid).other_income)[EST]
+
+    with db_session():
+        sid = _store("est-moves")
+        d = _dept(sid, "Lottery", "lottery_sell")
+        days = [D + timedelta(days=n) for n in range(4)]
+        for day in days[:3]:
+            _sell(sid, d, 100_000, day)
+        receipt(days[0])
+        _change(sid, "lottery_estimate", 9_000)         # for days 2 and 3
+        update_department(db.session, sid, d.id, commission_rate=0.08)
+        _sell(sid, d, 150_000, days[0])                 # a receipt day corrected
+        assert shown() == 9_000
+        _sell(sid, d, 100_000, days[3])                 # a day after it was said
+        receipt(days[3])
+        assert shown() == 9_000
+        receipt(days[1])                                # half of what it covers
+        assert shown() == 4_500

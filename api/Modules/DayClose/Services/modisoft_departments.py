@@ -440,9 +440,10 @@ def check_file(db: Session, store_id: int, data: bytes) -> CheckReport:
         planned.existing_id = target.id
         planned.existing_name = target.name or ""
         planned.existing_type = target.department_type or "merchandise"
-        # A type the store already chose that Modisoft's covers stays.
+        # What a person said it is stays, and so does a type the store
+        # already has that Modisoft's covers.
         kept = group_of.get(planned.existing_type, "")
-        if kept in _ANSWERS.get(row.group, ()):
+        if (target.kind_answered and kept) or kept in _ANSWERS.get(row.group, ()):
             planned.department_type = want.department_type = planned.existing_type
             planned.type_sure = True
             planned.by_group[kept] = planned.existing_type
@@ -460,6 +461,17 @@ class ApplyResult:
     updated: int = 0
     unchanged: int = 0
     names: list[str] = field(default_factory=list)
+
+
+def _commission_open(db: Session, dept: Department) -> bool:
+    from api.Modules.DayClose.Services.department_types import (
+        takes_commission, type_by_key,
+    )
+    typ = type_by_key(db, str(dept.department_type))
+    return typ is not None and bool(
+        takes_commission(typ) and typ.commission_rate
+        and dept.commission_rate is None
+    )
 
 
 def apply_rows(db: Session, store_id: int, rows: list[dict[str, Any]]) -> ApplyResult:
@@ -528,7 +540,9 @@ def apply_rows(db: Session, store_id: int, rows: list[dict[str, Any]]) -> ApplyR
             min_age=want.min_age,
             nacs_code=want.nacs_code,
             pos_codes=new_codes,
-            answered=True,
+            # The import never asked what the store keeps of its sales:
+            # the Departments page still does.
+            answered="type" in changes or not _commission_open(db, target),
         )
         if "name" in changes:
             store.by_name.pop(old_key, None)

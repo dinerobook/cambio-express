@@ -87,6 +87,9 @@ class RetailPLFigure(Base):
     moved_cents: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default="0",
     )
+    # The lottery's estimate alone: the days it was said for ("1,2,9"),
+    # those with no receipt then. One typed since takes its share off.
+    for_days: Mapped[str | None] = mapped_column(String(100), nullable=True)
     updated_at: Mapped[dt.datetime | None] = mapped_column(
         DateTime, default=utc_now, onupdate=utc_now,
     )

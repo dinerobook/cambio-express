@@ -21,13 +21,13 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from api.Modules.DayClose.Models import Department, DepartmentType
-from api.Modules.StoreBook.Models import line_key
+from api.Modules.StoreBook.Models import StoreBookLine, line_id_of, line_key
 from api.Modules.StoreBook.Services.accounts import (
     ADD, SUBTRACT, save_changes, target_columns,
 )
 from api.Modules.StoreBook.Services.lines import add_line, delete_unused_made_line
 from api.Modules.StoreBook.Services.type_lines import (
-    ensure_type_line, line_type_key, type_lines,
+    TYPE_CATEGORY, ensure_type_line, fit_category, line_type_key, type_lines,
 )
 
 FOLLOW = "type"
@@ -54,6 +54,9 @@ def place_department(
     dept_id = int(dept.id)
     negative = bool(dept.is_negative_sales)
     made: list[str] = []
+    dtype = db.query(DepartmentType).filter_by(
+        key=str(dept.department_type),
+    ).first()
     line: str | None = None if choice == FOLLOW else choice
     if choice == NEW:
         key = _type_line_key(db, str(dept.department_type), negative)
@@ -64,17 +67,23 @@ def place_department(
             )
             line = None  # it is the type's line: the department follows it
         else:
-            dtype = db.query(DepartmentType).filter_by(
-                key=str(dept.department_type),
-            ).first()
             out = negative or (dtype is not None and dtype.book_side == "out")
             new = add_line(
                 db, store_id, name=name or str(dept.name),
                 column="tenders" if out else "sales", user_id=user_id,
+                # As on the type's own line: tickets are not sales.
+                category=TYPE_CATEGORY.get(
+                    str(dtype.revenue_mode or ""),
+                ) if dtype is not None else None,
             )
             line = line_key(int(new.id))
         if new is not None:
             made.append(f"new daily book line {new.name!r} ({new.column})")
+    elif dtype is not None and (own := db.query(StoreBookLine).filter(
+        StoreBookLine.store_id == store_id,
+        StoreBookLine.id == line_id_of(choice),
+    ).first()) is not None:
+        fit_category(db, own, dtype)
     effect = ADD
     if line is not None and target_columns(db, store_id).get(line) == "tenders":
         effect = SUBTRACT

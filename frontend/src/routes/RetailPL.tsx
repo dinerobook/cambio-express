@@ -503,9 +503,11 @@ function GoodToKnow({ pl, canEdit }: { pl: RetailPLData; canEdit: boolean }) {
       <DayLinks days={c.register_days_not_in_book} to="/store-book/day" />
     </>
   ));
-  say("estimate", canEdit && pl.other_income.some(
-    (l) => l.key === "lottery_estimate" && l.auto_cents == null,
-  ), () => t("rpl.know.estimate"));
+  const estimated = (key: string) => canEdit && pl.other_income.some(
+    (l) => l.key === key && l.auto_cents == null,
+  );
+  say("estimate", estimated("lottery_estimate"), () => t("rpl.know.estimate"));
+  say("estimateOther", estimated("commission_estimate"), () => t("rpl.know.estimateOther"));
   say("cash", !pl.cash_counted && pl.days_in_book > 0, () => t("rpl.know.cashNotCounted"));
   say("closed", c.days_not_closed.length > 0, () => (
     <>

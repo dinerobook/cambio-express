@@ -13163,6 +13163,8 @@ export interface components {
         DepartmentRow: {
             /** Age Time Restricted */
             age_time_restricted: boolean;
+            /** Answered */
+            answered: boolean;
             /** Book Line */
             book_line: string;
             /** Book Line From Type */

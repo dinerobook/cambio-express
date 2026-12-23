@@ -134,6 +134,24 @@ def line_category(line: StoreBookLine, by_type: dict[str, str]) -> str:
     )
 
 
+def fit_category(db: Session, line: StoreBookLine, dtype: DepartmentType) -> None:
+    """A line of the store's own takes the category of the type whose
+    departments go on it, so lottery money never reads as the store's
+    sales. Only while it never held a figure: a day already past does
+    not change. (The P&L names the ones left, ``pass_through_in_sales``.)"""
+    category = TYPE_CATEGORY.get(str(dtype.revenue_mode or ""), "revenue")
+    if category == "revenue" or line.source != "entry" or (
+        str(line.category or "") != COLUMN_CATEGORY.get(str(line.column or ""))
+    ):
+        return                          # fits, or a person picked it
+    from api.Modules.StoreBook.Models import StoreDailyLineValue
+    if db.query(StoreDailyLineValue.id).filter_by(
+        line_id=int(line.id),
+    ).first() is None:
+        line.category = category
+        db.flush()
+
+
 def store_codes(db: Session, store_id: int) -> set[str]:
     """The codes the store's own lines have."""
     return {
@@ -189,6 +207,7 @@ def ensure_type_line(
         and same_name.source == "entry" and same_name.column == column
     ):
         same_name.type_key = key
+        fit_category(db, same_name, dtype)
         db.flush()
         return same_name
     if same_name is not None and given:
@@ -214,6 +233,6 @@ def ensure_type_line(
 
 
 __all__ = [
-    "BUILTIN_TYPES", "PAYOUT_SUFFIX", "TYPE_CATEGORY", "line_category", "type_categories", "store_codes", "ensure_type_line", "line_type_key",
+    "BUILTIN_TYPES", "PAYOUT_SUFFIX", "TYPE_CATEGORY", "fit_category", "line_category", "type_categories", "store_codes", "ensure_type_line", "line_type_key",
     "payout_key", "split_type_key", "type_line_targets", "type_lines",
 ]

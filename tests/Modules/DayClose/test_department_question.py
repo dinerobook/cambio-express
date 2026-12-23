@@ -218,6 +218,55 @@ def test_a_department_with_no_daily_book_line_is_asked(client, test_store_id):
     }).json()["department"]["needs"] is None
 
 
+def test_no_line_is_an_answer(client, test_store_id):
+    with db_session():
+        _feed_on(test_store_id)
+        _old(test_store_id, "Money Order", "money_order")
+    h = _h(login_admin(client, test_store_id))
+    row = _rows(client, h)["Money Order"]
+    assert (row["needs"], row["answered"]) == ("line", False)
+    client.put(f"{URL}/{row['id']}", headers=h, json={
+        "department_type": "money_order", "book_line": "none",
+    })
+    row = _rows(client, h)["Money Order"]
+    assert (row["needs"], row["answered"]) == (None, True)
+    assert (row["book_line"], row["book_line_from_type"]) == ("none", False)
+
+
+def test_a_line_is_asked_only_of_who_may_pick_one(client, test_store_id):
+    from api.Modules.DayClose.Services import list_departments
+    from api.Modules.DayClose.Services.department_status import department_status
+    with db_session():
+        _feed_on(test_store_id)
+        did = _old(test_store_id, "Money Order", "money_order")
+        said = {
+            may: department_status(
+                db.session, test_store_id,
+                list_departments(db.session, test_store_id),
+                places={did: ("none", True)}, codes={}, today=date(2026, 12, 23),
+                may_place=may,
+            )[did].needs for may in (True, False)
+        }
+    assert said == {True: "line", False: None}
+
+
+def test_an_import_keeps_what_a_person_said(client, test_store_id):
+    from api.Modules.DayClose.Services.modisoft_departments import apply_rows
+    with db_session():
+        did = _old(test_store_id, "Lottery", "lottery_sell", "3")
+        apply_rows(db.session, test_store_id, [dict(
+            name="Lottery", pos_code="3", department_type="lottery_sell",
+            is_taxable=False, tax_rate=None, min_age=18, nacs_code="",
+        )])
+        db.session.commit()
+        from api.Modules.DayClose.Models import Department
+        dept = db.session.get(Department, did)
+        assert (dept.min_age, dept.commission_rate) == (18, None)
+    h = _h(login_admin(client, test_store_id))
+    # The import never asked what the store keeps.
+    assert _rows(client, h)["Lottery"]["needs"] == "commission"
+
+
 def _sold(sid, code, day, cents):
     from api.Modules.PosImport.Models import PosMerchandiseCodeMovement
     db.session.add(PosMerchandiseCodeMovement(
@@ -289,7 +338,7 @@ def _before(tmp_path):
     with engine.begin() as c:
         c.exec_driver_sql(
             "CREATE TABLE retail_department (id INTEGER PRIMARY KEY, name TEXT,"
-            " department_type TEXT)")
+            " department_type TEXT, store_id INTEGER)")
         c.exec_driver_sql(
             "CREATE TABLE retail_department_type_group (id INTEGER PRIMARY KEY,"
             " key TEXT UNIQUE, name TEXT, sort_order INTEGER)")
@@ -299,6 +348,14 @@ def _before(tmp_path):
             " commission_rate FLOAT, allow_tax BOOLEAN,"
             " default_track_inventory BOOLEAN, allow_negative_sales BOOLEAN,"
             " enable_margin BOOLEAN, book_side TEXT, sort_order INTEGER)")
+        c.exec_driver_sql("CREATE TABLE retail_pl_figure (id INTEGER PRIMARY KEY)")
+        c.exec_driver_sql(
+            "CREATE TABLE retail_store_book_line (id INTEGER PRIMARY KEY,"
+            " store_id INTEGER, formula TEXT)")
+        c.exec_driver_sql(
+            "INSERT INTO retail_store_book_line (store_id, formula) VALUES"
+            " (1, 'LOTTO * commission( lotto_sell )'),"
+            " (1, 'SCRATCH * COMMISSION(lottery_sell)'), (2, 'A + B')")
         for i, (k, n) in enumerate((
             ("merchandise", "Merchandise"), ("fuel", "Petrol"),
             ("lottery", "Lottery"), ("services", "Services"), ("misc", "Misc"),
@@ -319,8 +376,9 @@ def _before(tmp_path):
                 " revenue_mode, commission_rate) VALUES (?, ?, ?, ?, ?)",
                 (k, k, g, mode, rate))
         c.exec_driver_sql(
-            "INSERT INTO retail_department (name, department_type)"
-            " VALUES ('Coupons', 'misc')")
+            "INSERT INTO retail_department (name, department_type, store_id)"
+            " VALUES ('Coupons', 'misc', 1), ('Lotto', 'lotto_sell', 1),"
+            " ('Scratch', 'lottery_sell', 1), ('Lotto', 'lotto_sell', 2)")
     return engine
 
 
@@ -349,7 +407,12 @@ def test_the_migration_changes_only_what_nobody_touched(tmp_path):
     assert types["misc"] == ("merchandise", None)
     assert types["commission_sale"][0] == "merchandise"
     assert types["other_money"][0] == "services"
-    assert [tuple(d) for d in depts] == [("Coupons", "misc", None, 0)]
+    # Store 1's formula read the superadmin's 6%: it keeps its figure.
+    # The 5% new here moves no line, and store 2 has no formula.
+    assert [tuple(d) for d in depts] == [
+        ("Coupons", "misc", None, 0), ("Lotto", "lotto_sell", 0.06, 0),
+        ("Scratch", "lottery_sell", None, 0), ("Lotto", "lotto_sell", None, 0),
+    ]
     _run(engine, "downgrade")
     with engine.connect() as c:
         assert "commission_rate" not in {

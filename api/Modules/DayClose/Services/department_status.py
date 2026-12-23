@@ -6,7 +6,8 @@ The Departments page says "22 are done. 3 need you." (owner,
 * ``kind``: nobody answered "What is this department?" for it and its
   name leaves a doubt, or says something else than what it is set to;
 * ``line``: its sales have no line on the Daily book (a store with the
-  register feed on; a no-line a person chose over its type is a choice);
+  register feed on; a no-line a person chose is a choice, and nobody
+  without the Chart of accounts box is asked);
 * ``commission``: it is sold for a commission, and nobody said what
   the store keeps.
 
@@ -68,7 +69,7 @@ def _wrong_way(
 def department_status(
     db: Session, store_id: int, departments: Iterable[Any], *,
     places: dict[int, tuple[str, bool]], codes: dict[int, list[str]],
-    today: date,
+    today: date, may_place: bool = True,
 ) -> dict[int, Status]:
     """``{department id: Status}``. ``places`` and ``codes`` are the
     list's own (``department_places``, ``pos_codes_by_department``)."""
@@ -77,7 +78,7 @@ def department_status(
     rows = list(departments)
     types = list_types(db)
     by_key = {str(t.key): t for t in types}
-    feed_on = register_day_enabled(db, store_id)
+    asks_line = may_place and register_day_enabled(db, store_id)
 
     outs: dict[str, bool] = {}
     for d in rows:
@@ -97,7 +98,7 @@ def department_status(
             said, _by_group = suggest(str(d.name or ""), types)
             if said is None or by_key[said].group_key != typ.group_key:
                 needs = "kind"
-        if needs is None and feed_on and places[int(d.id)] == (NONE, True):
+        if needs is None and asks_line and places[int(d.id)] == (NONE, True):
             needs = "line"
         if needs is None and typ is not None and not d.kind_answered and (
             takes_commission(typ) and typ.commission_rate

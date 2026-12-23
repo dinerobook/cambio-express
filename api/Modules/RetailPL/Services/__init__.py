@@ -31,11 +31,12 @@ from sqlalchemy.orm import Session
 
 from api.Modules.Fuel.Services.cost import FuelCosts, fuel_costs
 from api.Modules.RetailPL.Services.book import (
-    add_book, book_plan, commission_line_months, days_with_sales,
-    modules_on, pass_through_in_sales, register_days, sheet_commissions,
+    add_book, book_plan, days_with_sales, line_months, modules_on,
+    pass_through_in_sales, register_days, sheet_commissions,
 )
 from api.Modules.RetailPL.Services.commission import (
-    Real, add_estimates, commission_lines,
+    LOTTERY_ESTIMATE, OTHER_ESTIMATE, Real, add_estimates, commission_lines,
+    own_lines,
 )
 from api.Modules.RetailPL.Services.figures import apply_figures
 from api.Modules.RetailPL.Services.fuel import add_card_fees, add_fuel
@@ -96,17 +97,33 @@ def automatic_pl(
     # the Monthly P&L, so one rent is never on two statements (owner).
     with_bank = "module_money_services" not in modules_on(db, store_id)
     money = read_money(db, store_id, start, end, with_bank=with_bank)
-    held = held_elsewhere(db, store_id, line_months=(
-        commission_line_months(
-            db, store_id, chart, plan, *whole_months(start, end),
-        ) if sold_for_commission or LOTTERY in money.typed
-        or LOTTERY in money.bank else set()
-    ))
+    # The months a Daily book line of the store's own holds the
+    # commission: the lottery's worked-out one (``book_plan``) stands
+    # over typed and bank money too.
+    own = own_lines(chart, {
+        key for key, (group, _sign) in plan.counted.items() if group == "sales"
+    }, sold_for_commission)
+    asked = {"lottery": plan.commission, **{
+        key: {line for line, keys in own.items() if key in keys}
+        for key in (LOTTERY_ESTIMATE, OTHER_ESTIMATE)
+    }}
+    if not (
+        sold_for_commission or LOTTERY in money.typed or LOTTERY in money.bank
+    ):
+        asked = {key: set() for key in asked}
+    months = line_months(
+        db, store_id, chart, asked, *whole_months(start, end),
+    )
+    held = held_elsewhere(db, store_id, line_months=months["lottery"])
     bought = add_money(out, money, held)
     add_estimates(
         db, store_id, out, sold_for_commission, held_by_day, Real(
             days=set(sheet_commissions(db, store_id, start, end)),
-            months=held.line_months | paid_months(money, held, LOTTERY),
+            months={
+                LOTTERY_ESTIMATE: held.line_months | months[LOTTERY_ESTIMATE]
+                | paid_months(money, held, LOTTERY),
+                OTHER_ESTIMATE: months[OTHER_ESTIMATE],
+            },
         ),
     )
     if costs is None:

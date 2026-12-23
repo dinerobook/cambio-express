@@ -101,7 +101,7 @@ export function useDepartmentAnswer({ name, existing, negative = false }: {
 
   // ── The commission ──
   const startRate = base !== "" && base === saved && (
-    existing?.commission_rate != null || existing?.needs == null)
+    existing?.commission_rate != null || existing?.answered)
     ? existing?.commission_rate ?? null
     : row(base)?.commission_rate ?? null;
   const hasCommission = Boolean(row(base)?.takes_commission) || maySwitch;
@@ -111,7 +111,14 @@ export function useDepartmentAnswer({ name, existing, negative = false }: {
     ? types.find((x) => (
       x.group_key === saleType?.group_key && x.key !== COMMISSION_TYPE))?.key ?? base
     : base;
-  const type = !maySwitch ? base : keeps ? COMMISSION_TYPE : plain;
+  // "Negative sales" (a coupon, a bottle refund): the type of the same
+  // answer that may pay money out, when the plain one may not.
+  const payoutType = row(plain)?.allow_negative_sales ? plain
+    : types.find((x) => (
+      x.group_key === row(plain)?.group_key && x.allow_negative_sales))?.key;
+  const mayPayOut = payoutType != null && !keeps;
+  const type = maySwitch && keeps ? COMMISSION_TYPE
+    : negative && mayPayOut ? payoutType : plain;
   const rules = row(type);
   const group = groupOfType(type, types, groups);
 
@@ -132,7 +139,8 @@ export function useDepartmentAnswer({ name, existing, negative = false }: {
   let line: BookLineChoice = { line: "", name: "" };
   if (linePicked) line = linePicked;
   else if (accounts && type !== "") {
-    const own = typeName(type, types).slice(0, LINE_NAME_MAX);
+    const own = (takesOut && rules?.book_side !== "out"
+      ? t("dept.line.payouts") : typeName(type, types)).slice(0, LINE_NAME_MAX);
     const named = lineNamed(accounts, own, out);
     if (sameType && !existing.book_line_from_type) line = { line: existing.book_line, name: "" };
     else if (follows != null) line = { line: LINE_TYPE, name: "" };
@@ -147,7 +155,9 @@ export function useDepartmentAnswer({ name, existing, negative = false }: {
   const rate = keeps ? parseRatePercent(percentText) : 0;
   const errors = {
     kind: type === "" ? t("dept.kind.needed") : null,
-    commission: rate == null || Number.isNaN(rate) ? t("dept.commission.invalid") : null,
+    // Ticked with 0 would take the sales off the store's and keep
+    // nothing of them.
+    commission: keeps && !rate ? t("dept.commission.invalid") : null,
     line: line.line === LINE_NEW && !line.name.trim() ? t("dept.line.needName") : null,
   };
 
@@ -160,6 +170,8 @@ export function useDepartmentAnswer({ name, existing, negative = false }: {
       setPicked(key); setCommissionOn(null); setPercent(null); setLinePicked(null);
     },
     hasCommission, keeps, percentText,
+    /** "Negative sales" may be ticked on it. */
+    mayPayOut,
     setKeeps(next: boolean) { setCommissionOn(next); setLinePicked(null); },
     setPercent,
     line, follows, setLine: setLinePicked, takesOut: out,

@@ -45,6 +45,7 @@ from api.Core.Uploads import decode_base64
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import (
     has_permission,
+    has_permission,
     require_permission,
     resolve_store_scope,
 )
@@ -137,18 +138,21 @@ def _department_row(
         import_to_deli=bool(d.import_to_deli),
         pos_icon=d.pos_icon or "",
         book_line=place[0], book_line_from_type=place[1],
+        answered=bool(d.kind_answered),
         needs=status.needs, wrong_way=status.wrong_way,
     )
 
 
 def _may_place(
     db: Session, sid: int, body: Any, claims: dict[str, Any],
-) -> None:
-    """A department sent with a Daily book line needs the store switch
-    and the box the Chart of accounts page needs. Asked before anything
-    of the form is written."""
+) -> bool:
+    """Whether this person may pick a Daily book line. A department sent
+    with one needs the store switch and the box the Chart of accounts
+    page needs, else it is refused. Asked before anything of the form is
+    written."""
+    may = has_permission(claims, "chart_of_accounts", "update")
     if body.book_line is None:
-        return
+        return may
     from api.Modules.StoreBook.Services.register_day import register_day_enabled
     if not register_day_enabled(db, sid):
         raise HTTPException(
@@ -156,6 +160,7 @@ def _may_place(
             detail="The register feed is not switched on for this store.",
         )
     require_permission(claims, "chart_of_accounts", "update")
+    return may
 
 
 def _place(
@@ -222,7 +227,7 @@ def group_rows(db: Session, types: list[Any]) -> list[DepartmentTypeGroupRow]:
 
 
 def _department_rows(
-    db: Session, sid: int, rows: list[Department],
+    db: Session, sid: int, rows: list[Department], *, may_place: bool,
 ) -> list[DepartmentRow]:
     from api.Modules.StoreBook.Services.accounts import department_places
     codes = pos_codes_by_department(db, sid)
@@ -230,6 +235,7 @@ def _department_rows(
     status = department_status(
         db, sid, rows, places=places, codes=codes,
         today=store_local_today(db, sid),
+        may_place=may_place,
     )
     return [
         _department_row(
@@ -303,6 +309,7 @@ def list_departments_route(
     require_permission(claims, "day_close", "read")
     return DepartmentListResponse(departments=_department_rows(
         db, sid, list_departments(db, sid, include_inactive=include_inactive),
+        may_place=has_permission(claims, "chart_of_accounts", "update"),
     ))
 
 
@@ -356,7 +363,7 @@ def create_department_route(
 ) -> DepartmentResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "departments", "create")
-    _may_place(db, sid, body, claims)
+    may_place = _may_place(db, sid, body, claims)
     try:
         dept = create_department(
             db, sid, name=body.name.strip(), sort_order=body.sort_order,
@@ -380,7 +387,7 @@ def create_department_route(
     except DayCloseStateError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     placed = _place(db, sid, dept, body, claims)
-    row = _department_rows(db, sid, [dept])[0]
+    row = _department_rows(db, sid, [dept], may_place=may_place)[0]
     audit_operator(
         db, claims, action="create_department",
         target_type="department", target_id=str(dept.id),
@@ -403,7 +410,7 @@ def update_department_route(
 ) -> DepartmentResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "departments", "update")
-    _may_place(db, sid, body, claims)
+    may_place = _may_place(db, sid, body, claims)
     try:
         dept = update_department(
             db, sid, department_id,
@@ -428,7 +435,7 @@ def update_department_route(
     except DayCloseStateError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     placed = _place(db, sid, dept, body, claims)
-    row = _department_rows(db, sid, [dept])[0]
+    row = _department_rows(db, sid, [dept], may_place=may_place)[0]
     audit_operator(
         db, claims, action="update_department",
         target_type="department", target_id=str(dept.id),

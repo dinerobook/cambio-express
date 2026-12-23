@@ -87,15 +87,17 @@ def entries_between(
 
 def _held(db: Session, store_id: int, day: date) -> Held:
     from api.Modules.RetailPL.Services.book import (
-        book_plan, commission_line_months,
+        book_plan, line_months,
     )
     from api.Modules.StoreBook.Services.formulas import (
         build_chart, store_accounts,
     )
     chart = build_chart(store_accounts(db, store_id), strict=False)
-    return held_elsewhere(db, store_id, line_months=commission_line_months(
-        db, store_id, chart, book_plan(chart), *whole_months(day, day),
-    ))
+    months = line_months(
+        db, store_id, chart, {LOTTERY: book_plan(chart).commission},
+        *whole_months(day, day),
+    )
+    return held_elsewhere(db, store_id, line_months=months[LOTTERY])
 
 
 def _check(db: Session, store_id: int, slug: str, day: date, cents: int) -> str:

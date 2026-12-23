@@ -56,16 +56,26 @@ engine (2026-12-22). Every total is worked out on each read
 - **A bank refund takes back what it refunds** (signed amounts, by the
   category's half); it is never the copy of a typed amount.
 - **A Daily book commission line holds a typed commission back only in a
-  month it comes to something** (`commission_line_months`).
+  month it comes to something** (`line_months`).
 - **The estimate** (`Services/commission.py`, owner 2026-12-23):
   each day's money on the department's Daily book line x its own
   `commission_rate` (DayClose); a line that is store sales earns none
-  on top. It is the last resort: a Lottery day
-  sheet with a commission replaces that day, a Daily book commission
-  line that comes to something, or a typed / bank lottery commission
-  that counts, replaces the whole month (`real_commission`). Never
-  added to them. The box stays open like every automatic one. It is
-  worked out on every read, so a new percent moves past months too.
+  on top. Departments with different percents (or prizes) on one line,
+  and refunds taken apart, are split by the register's day report: each
+  one's own net sale; the lowest percent where nothing splits it.
+  - It is the last resort: a Lottery day sheet with a commission
+    replaces that day; a typed / bank lottery commission that counts, or
+    a Daily book line of the store's own that already holds the
+    commission (`own_lines`: a formula on the sales, or a line a person
+    calls "... commission") and comes to something, replaces the whole
+    month (`real_commission`). Never added to them.
+  - The box stays open like every automatic one. A figure a person said
+    is for the days with no receipt then (`for_days`): only a receipt
+    typed for one of those days takes its share off, never a new percent.
+  - The estimate itself is worked out on every read, so a new percent
+    moves past months nobody changed. Moving a department to another
+    line leaves the days before it (the type's own line keeps the
+    percent).
 - **A day with only its closing cash typed is no profit** (`CASH_COUNTS`).
 - **A new name is made where it is typed** (`named_category`:
   `new_expense` / `new_income` + `new_name`): a store starts with no

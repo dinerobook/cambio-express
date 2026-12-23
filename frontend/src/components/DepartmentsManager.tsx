@@ -484,7 +484,7 @@ function DepartmentForm({
   // the superadmin's list. Until it is known, everything is offered.
   const rules = answer.rules;
   const allowTax = rules?.allow_tax ?? true;
-  const allowNegative = rules?.allow_negative_sales ?? false;
+  const allowNegative = answer.mayPayOut;
   const allowMargin = rules?.enable_margin ?? false;
   // null = nobody ticked it: a new department follows its type, a
   // saved one keeps what it has.

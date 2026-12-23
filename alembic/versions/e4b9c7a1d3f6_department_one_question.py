@@ -12,7 +12,14 @@ department asks what commission the store keeps.
   where it was put, and Misc goes only when nothing is left in it;
 * two types: "Bills and other money" and "Commission sales";
 * the percent a NEW lottery department starts with, 5, where none was
-  set. No department's own percent is written here.
+  set.
+
+* ``retail_pl_figure.for_days``: the days a changed lottery estimate
+  was said for;
+* where a store's own line already uses ``COMMISSION(<type>)`` and the
+  superadmin had set that type's percent, the store's departments of the
+  type get it as their own: the formula reads only those from now on,
+  so the line keeps its figure.
 
 No department changes its type, its line or any figure. Additive;
 idempotent. A migration never imports application code: the rows are
@@ -23,6 +30,7 @@ Revises: c8f2a6d4b9e1
 Create Date: 2026-12-23 23:00:00.000000
 
 """
+import re
 from typing import Sequence, Union
 
 from alembic import op
@@ -40,6 +48,8 @@ depends_on: Union[str, Sequence[str], None] = None
 _DEPT = "retail_department"
 _TYPES = "retail_department_type"
 _GROUPS = "retail_department_type_group"
+_FIGURE = "retail_pl_figure"
+_LINES = "retail_store_book_line"
 
 # key, name before (None = a new group), name, example, sort order
 _ANSWERS = (
@@ -85,6 +95,11 @@ def upgrade() -> None:
     if first_run:
         op.add_column(_GROUPS, sa.Column(
             "example", sa.String(length=120), nullable=False, server_default="",
+        ))
+
+    if "for_days" not in _columns(bind, _FIGURE):
+        op.add_column(_FIGURE, sa.Column(
+            "for_days", sa.String(length=100), nullable=True,
         ))
 
     groups = sa.table(
@@ -137,6 +152,7 @@ def upgrade() -> None:
                 default_track_inventory=False, allow_negative_sales=False,
                 enable_margin=False, book_side="in", sort_order=order,
             ))
+    _keep_formula_rates(bind, types)
     for key, rate in _COMMISSIONS.items():
         bind.execute(
             types.update().where(
@@ -146,12 +162,41 @@ def upgrade() -> None:
         )
 
 
+def _keep_formula_rates(bind: sa.engine.Connection, types: sa.TableClause) -> None:
+    lines = sa.table(
+        _LINES, sa.column("store_id", sa.Integer), sa.column("formula", sa.Text),
+    )
+    depts = sa.table(
+        _DEPT, sa.column("store_id", sa.Integer),
+        sa.column("department_type", sa.String),
+        sa.column("commission_rate", sa.Float),
+    )
+    rates = {
+        str(key): rate for key, rate in bind.execute(
+            sa.select(types.c.key, types.c.commission_rate)
+            .where(types.c.commission_rate.isnot(None))
+        )
+    }
+    for store_id, formula in bind.execute(
+        sa.select(lines.c.store_id, lines.c.formula)
+        .where(lines.c.formula.isnot(None))
+    ).all():
+        for kind in re.findall(r"COMMISSION\s*\(\s*(\w+)\s*\)", formula, re.I):
+            if kind.lower() in rates:
+                bind.execute(depts.update().where(
+                    depts.c.store_id == store_id,
+                    depts.c.department_type == kind.lower(),
+                    depts.c.commission_rate.is_(None),
+                ).values(commission_rate=rates[kind.lower()]))
+
+
 def downgrade() -> None:
     # The words and the groups stay: the code before this one reads
     # any group. Only the new columns go.
     bind = op.get_bind()
     for table, names in (
         (_DEPT, ("commission_rate", "kind_answered")), (_GROUPS, ("example",)),
+        (_FIGURE, ("for_days",)),
     ):
         have = _columns(bind, table)
         with op.batch_alter_table(table) as batch:

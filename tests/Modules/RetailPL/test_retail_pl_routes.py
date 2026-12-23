@@ -196,6 +196,7 @@ def test_the_migration_makes_the_models_tables():
             }
             assert made == {
                 c.name: c.nullable for c in model.__table__.columns
+                if c.name != "for_days"     # a later revision, e4b9c7a1d3f6
             }
         assert "paid_from_register" in {
             c["name"] for c in seen.get_columns("retail_purchase_invoice")

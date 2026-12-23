@@ -10027,6 +10027,10 @@
             "title": "Age Time Restricted",
             "type": "boolean"
           },
+          "answered": {
+            "title": "Answered",
+            "type": "boolean"
+          },
           "book_line": {
             "title": "Book Line",
             "type": "string"
@@ -10218,6 +10222,7 @@
           "pos_icon",
           "book_line",
           "book_line_from_type",
+          "answered",
           "needs",
           "wrong_way"
         ],

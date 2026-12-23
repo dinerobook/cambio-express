@@ -275,7 +275,9 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   - `needs` (`department_status.py`): `kind` (never answered and the
     name doubts it), `line` (on no line, nobody chose that) or
     `commission` (nobody said the percent). The Departments page asks
-    only those. An answer given is never asked again.
+    only those, `line` only of a person with the Chart of accounts
+    box. An answer given is never asked again, "no line" and "no
+    commission" included (`answered`).
   - The answer is kept: a new name never changes it, and a minus amount
     never moves money between In and Out. `wrong_way` flags one the
     register keeps sending the other way.
@@ -283,6 +285,11 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
     what a NEW department starts with; a saved one never follows a
     change. The whole sale goes on the Daily book, the commission only
     on the Retail P&L.
+  - "Negative sales" on a store sales department (a coupon, a bottle
+    refund) picks the type of the same answer that may pay money out.
+  - A line of the store's own that never held money takes the category
+    of the type put on it (`fit_category`), so tickets never read as
+    store sales; one that did is named on the P&L instead.
 - **A negative department** (`is_negative_sales`, the prompt: "a minus
   POS value shows plus in OUT") pays money out whatever its type: it
   lands on its type's own line when that line is in Tenders, else on the
@@ -462,7 +469,8 @@ owner's retail engine, 2026-12-10). The Lines tab's one form
   DEPOSIT)` (the column's in-total lines, never itself),
   `SALES_TAX_RATE` (Store info) and `COMMISSION(<type>)` (the percent
   on the store's own departments of that type, the lowest when they
-  differ, else the type's). Rates come from settings, never typed (owner); a plain number
+  differ; never the type's, so the superadmin changing that moves no
+  store's figures). Rates come from settings, never typed (owner); a plain number
   is allowed for what no setting holds (`* 100`). Figures read as
   dollars, the result is rounded half up to the cent; a division by
   zero is 0.

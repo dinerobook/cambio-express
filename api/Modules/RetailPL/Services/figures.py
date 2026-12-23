@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 from api.Core.Database import one_row
 from api.Modules.RetailPL.Models import RetailPLBankLine, RetailPLFigure
 from api.Modules.RetailPL.Services.commission import (
-    LOTTERY_ESTIMATE, OTHER_ESTIMATE, REAL_FIGURE,
+    LOTTERY_ESTIMATE, OTHER_ESTIMATE,
 )
 from api.Modules.RetailPL.Services.money import categories
 from api.Modules.RetailPL.Services.shapes import (
@@ -42,7 +42,6 @@ MAX_CENTS = 100_000_000_00
 # Reasons money of a line is left out because another line counts it.
 MOVED = frozenset({
     "typed", "commission", "lottery_sheet", "lottery_line", "fuel_invoices",
-    REAL_FIGURE,
 })
 # The lines that are a source's own: the page names them.
 OWN_KEYS = (
@@ -149,10 +148,27 @@ def _counting(row: RetailPLFigure, month: RetailPL) -> int:
     """What of a changed figure still counts. A person said what the
     line's money comes to; the part another line counts since then (they
     typed one of its bills) is off it, so no bill counts twice."""
+    if row.key == LOTTERY_ESTIMATE:
+        return _estimate_counting(row, month)
     since = _moved(month, row.key) - row.moved_cents
     if since <= 0 or row.amount_cents <= 0:
         return row.amount_cents
     return max(row.amount_cents - since, 0)
+
+
+def _estimate_counting(row: RetailPLFigure, month: RetailPL) -> int:
+    """The same for the lottery's estimate, by its days: a day the
+    figure was said for whose receipt is typed since takes its share of
+    the estimate off. A new percent or a corrected sale moves nothing."""
+    said_for = {int(day) for day in (row.for_days or "").split(",") if day}
+    days = [
+        x for day, x in month.lottery_days.items() if day.day in said_for
+    ]
+    whole = sum(cents for cents, _real in days)
+    replaced = sum(cents for cents, real in days if real)
+    if row.amount_cents <= 0 or whole <= 0 or not 0 < replaced <= whole:
+        return row.amount_cents
+    return (row.amount_cents * (whole - replaced) * 2 + whole) // (whole * 2)
 
 
 def _change_fuel(
@@ -233,6 +249,10 @@ def set_figure(
         ), amount_cents=cents)
     row.amount_cents, row.updated_by = cents, user_id
     row.moved_cents = _moved(auto, key)
+    row.for_days = ",".join(
+        str(day.day) for day, (_cents, real) in sorted(auto.lottery_days.items())
+        if not real
+    ) if key == LOTTERY_ESTIMATE else None
     db.flush()
     return name
 

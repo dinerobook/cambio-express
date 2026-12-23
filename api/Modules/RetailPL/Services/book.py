@@ -140,23 +140,30 @@ def _held_by_day(
     ]
 
 
-def commission_line_months(
-    db: Session, store_id: int, chart: Any, plan: BookPlan,
+Months = set[tuple[int, int]]
+
+
+def line_months(
+    db: Session, store_id: int, chart: Any, sets: dict[str, set[str]],
     start: date, end: date,
-) -> set[tuple[int, int]]:
-    """The months a Daily book line works out a lottery commission. One
-    that comes to nothing (no rate set, nothing sold) says nothing, so
-    what a person typed or the bank paid counts."""
-    if not plan.commission:
-        return set()
-    sums: dict[tuple[int, int], int] = {}
+) -> dict[str, Months]:
+    """The months each set of Daily book lines comes to something. A
+    line that comes to nothing (no percent, nothing sold) says nothing,
+    so what a person typed or the bank paid counts."""
+    if not any(sets.values()):
+        return {name: set() for name in sets}
+    sums: dict[str, dict[tuple[int, int], int]] = {name: {} for name in sets}
     entries = _entries(db, store_id, start, end)
     for entry, _worked, held in _held_by_day(db, store_id, chart, entries):
         month = (entry.entry_date.year, entry.entry_date.month)
-        sums[month] = sums.get(month, 0) + sum(
-            held[key] for key in plan.commission
-        )
-    return {month for month, cents in sums.items() if cents}
+        for name, keys in sets.items():
+            sums[name][month] = sums[name].get(month, 0) + sum(
+                held[key] for key in keys
+            )
+    return {
+        name: {month for month, cents in by_month.items() if cents}
+        for name, by_month in sums.items()
+    }
 
 
 def add_book(
@@ -352,7 +359,7 @@ def pass_through_in_sales(
 
 
 __all__ = [
-    "BookPlan", "add_book", "book_plan", "commission_line_months",
-    "days_with_sales", "modules_on",
+    "BookPlan", "add_book", "book_plan", "days_with_sales", "line_months",
+    "modules_on",
     "pass_through_in_sales", "register_days", "sheet_commissions",
 ]

@@ -262,6 +262,8 @@ class DepartmentRow(BaseModel):
     # type says rather than the store's own choice.
     book_line: str
     book_line_from_type: bool
+    # A person said what it is (and what is kept of its sales).
+    answered: bool
     # Why the Departments page asks what this one is, None = settled:
     # "kind" (its name leaves a doubt or says something else), "line"
     # (no Daily book line yet), "commission" (nobody said what the

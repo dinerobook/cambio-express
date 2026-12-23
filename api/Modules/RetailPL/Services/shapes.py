@@ -137,6 +137,9 @@ class RetailPL:
     lottery_over_short_cents: int = 0
     left_out: list[LeftOut] = field(default_factory=list)
     checks: Checks = field(default_factory=Checks)
+    # Never shown: day → (the lottery's estimate, whether the real
+    # commission replaced it), for a figure a person changed.
+    lottery_days: dict[date, tuple[int, bool]] = field(default_factory=dict)
 
     @property
     def sales_cents(self) -> int:
