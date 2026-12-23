@@ -33,8 +33,20 @@ internal sealed class MainForm : Form
         _log = log;
         _bridge = new ScannerBridge(scanner);
         var key = new Lazy<IMachineKey>(
-            () => MachineKey.OpenOrCreate(log), LazyThreadSafetyMode.PublicationOnly);
+            () => MachineKey.OpenOrCreate(log), LazyThreadSafetyMode.ExecutionAndPublication);
         _device = new DeviceBridge(() => key.Value);
+        // Made or opened now, so the first sign-in does not wait for it.
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                _ = key.Value;
+            }
+            catch (Exception e)
+            {
+                log.Write($"key: none ({e.Message})");
+            }
+        });
         _dataFolder = dataFolder;
         Text = "DineroBook Check Desk";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);

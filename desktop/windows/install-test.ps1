@@ -46,6 +46,7 @@ Wait-For 'on the desktop' { Test-Path (Join-Path ([Environment]::GetFolderPath('
 Open-App
 Wait-Log 'page: opened'
 Wait-Log 'update: 99.0.0 downloaded'
+Wait-Log ' key: '
 Start-Sleep 3
 Save-Picture 'first-start'
 
@@ -62,6 +63,11 @@ Open-App
 Wait-Log 'start: version 99.0.0'
 Start-Sleep 3
 Save-Picture 'after-update'
+
+# The computer's own key is the same one after an update.
+$keys = @(Select-String -Path $log -Pattern ' key: ([0-9A-F]{12}) ' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+if ($keys.Count -ne 2 -or $keys[0] -ne $keys[1]) { throw "The computer's key did not stay: $keys" }
+Write-Host 'OK: same key after the update'
 
 Get-Process DineroBookCheckDesk | Stop-Process
 Start-Process (Join-Path $app 'Update.exe') -ArgumentList 'uninstall', '--silent' -Wait
