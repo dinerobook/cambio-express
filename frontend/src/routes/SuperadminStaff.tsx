@@ -65,7 +65,7 @@ export default function SuperadminStaff() {
       <PageCrumbs />
       <PageHeader
         title={navWord("Team")}
-        subtitle={t("staff.subtitle")}
+        tip={t("staff.subtitle")}
         actions={addButton}
       />
       <TeamTabs />

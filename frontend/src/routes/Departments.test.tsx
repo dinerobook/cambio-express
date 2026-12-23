@@ -8,6 +8,7 @@ import { setCurrentIdentity } from "../lib/auth";
 import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { tipText } from "../test/tips";
 
 // Account → Departments: the department setup on its own page, titled
 // like its sidebar link, with the trail from the sidebar. The table
@@ -36,7 +37,7 @@ describe("Departments page", () => {
   it("is titled like its sidebar link and lists the setup", () => {
     renderRoute(<Departments />, { path: "/account/departments" });
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Departments/);
-    expect(screen.getByText(/the way your register has them/)).toBeInTheDocument();
+    expect(tipText(screen.getByRole("heading", { level: 1 }))).toMatch(/How sales are grouped/);
     expect(screen.getByText("BEER")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "+ Add department" })).toBeInTheDocument();
   });

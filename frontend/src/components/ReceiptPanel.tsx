@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { type PosTransactionDetail, useTransaction } from "../api/posimport";
 import {
+  InfoTip,
   Alert, AppLink, Button, EmptyState, ErrorState, IconButton, Loading,
 } from "./ui";
 import { Receipt } from "./Receipt";
@@ -117,6 +118,7 @@ export function TicketNotes({ tx }: { tx: PosTransactionDetail }) {
       {tx.superseded && !tx.prepay_voided && (
         <Alert tone="info">
           {t("posTx.supersededNote")}
+          <InfoTip text={t("posTx.supersededTip")} />
           {tx.superseded_by_id !== null && (
             <>
               {" "}

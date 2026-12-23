@@ -119,6 +119,7 @@ export default function LotteryDaySheet() {
   return (
     <Section
       title={t("lot.tabSheet")}
+      tip={t("lot.sheet.intro")}
       actions={
         <DateInput
           aria-label={t("lot.sheet.date")}
@@ -129,7 +130,6 @@ export default function LotteryDaySheet() {
         />
       }
     >
-      <p className={styles.intro}>{t("lot.sheet.intro")}</p>
       {query.isLoading && <Loading />}
       {query.isError && (
         <ErrorState

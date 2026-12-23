@@ -94,7 +94,7 @@ export default function SuperadminDiscounts() {
       <PageCrumbs under="/superadmin/billing" current={t("saTabs.discounts")} />
       <PageHeader
         title={navWord("Billing")}
-        subtitle={t("saDisc.subtitle")}
+        tip={t("saDisc.subtitle")}
       />
       <BillingTabs />
 

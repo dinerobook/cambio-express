@@ -2,6 +2,7 @@ import { useSearchParams } from "react-router-dom";
 
 import { useStoreBookMonth } from "../api/storebook";
 import {
+  InfoTip,
   Card, ErrorState, KpiCard, KpiGrid,
   MonthCalendar, PageHeader, PageShell, PageSkeleton, PeriodStepper, Select,
 } from "../components/ui";
@@ -168,7 +169,10 @@ export default function StoreBookMonth() {
             }}
           />
           {checks.size > 0 && (
-            <p className={styles.checkNote}>{t("sbMonth.check.note")}</p>
+            <p className={styles.checkNote}>
+              {t("sbMonth.check.note")}
+              <InfoTip text={t("sbMonth.check.tip")} />
+            </p>
           )}
         </Card>
       )}

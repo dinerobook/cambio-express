@@ -10,6 +10,7 @@ import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 import { actionLabel, resourceLabel } from "../components/PermissionMatrixTable";
 import { clickRowAction } from "../test/rowActions";
+import { tipText } from "../test/tips";
 
 // The superadmin store page (roles plan part 7): the header acts on
 // the whole store (email, edit, freeze, disable); five tabs below it.
@@ -286,6 +287,9 @@ describe("<SuperadminStoreDrill> comp plan", () => {
     expect(screen.queryByRole("button", { name: "End comp" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Comp plan" }));
     const dialog = await screen.findByRole("dialog");
+    // One sentence on the popup; what happens in Stripe opens from its (i).
+    expect(within(dialog).queryByText(/collection is paused/)).not.toBeInTheDocument();
+    expect(tipText(within(dialog).getByText("Gives the store a paid plan for free."))).toMatch(/collection is paused/);
     await userEvent.selectOptions(within(dialog).getByLabelText("Plan"), "basic");
     await userEvent.type(within(dialog).getByLabelText(/reason/i), "Design partner");
     await userEvent.click(within(dialog).getByRole("button", { name: /comp this store/i }));

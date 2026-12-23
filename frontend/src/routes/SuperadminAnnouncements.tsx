@@ -105,10 +105,7 @@ export default function SuperadminAnnouncements() {
       )}
 
       <Card>
-        <SectionTitle>{t("saAnn.history")}</SectionTitle>
-        <p className={styles.helpText}>
-          {t("saAnn.help")}
-        </p>
+        <SectionTitle tip={t("saAnn.help")}>{t("saAnn.history")}</SectionTitle>
         <DataTable
           columns={announcementColumns(refresh)}
           rows={data?.rows}

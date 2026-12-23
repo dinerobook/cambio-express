@@ -41,7 +41,7 @@ export default function SuperadminStaffRoles() {
   const head = (
     <>
       <PageCrumbs />
-      <PageHeader title={navWord("Team")} subtitle={t("staffRoles.subtitle")} actions={newButton} />
+      <PageHeader title={navWord("Team")} tip={t("staffRoles.subtitle")} actions={newButton} />
       <TeamTabs />
     </>
   );

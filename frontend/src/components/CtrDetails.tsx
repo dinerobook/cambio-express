@@ -13,6 +13,7 @@ import {
   type CheckCustomerDetail, type CtrDetailsBody,
 } from "../api/checkCashing";
 import {
+  InfoTip,
   Alert, Button, Card, DateInput, Field, Input, Modal, ModalActions,
   SectionTitle, Select, useToast,
 } from "./ui";
@@ -104,7 +105,10 @@ export function CtrDetailsDialog({
         </ModalActions>
       )}
     >
-      <p className={styles.note}>{t("checkCashing.ctrDetailsHint")}</p>
+      <p className={styles.note}>
+        {t("checkCashing.ctrDetailsHint")}
+        <InfoTip text={t("checkCashing.ctrDetailsTip")} />
+      </p>
       {form && (
         <div className={styles.fieldGrid}>
           <Field label={t("checkCashing.tinType")}>

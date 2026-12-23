@@ -24,6 +24,7 @@ import { againBody, type StoreInviteRow } from "../api/invites";
 import { InviteModal } from "../components/InviteModal";
 import { InviteTable } from "../components/StoreInvites";
 import {
+  InfoTip,
   Accordion, Alert, Button, Card, ConfirmDialog, DataTable, EmptyState,
   ErrorState, Field, Input, KpiCard, KpiGrid, Loading, Modal, MoneyInput,
   PageHeader, PageShell, Pill, RowActions, Section, Select,
@@ -473,6 +474,7 @@ export default function SuperadminStoreDrill() {
         >
           <p style={{ fontSize: "0.85rem", color: "var(--db-text-muted)", margin: 0 }}>
             {t("saDrill.compLead")}
+            <InfoTip text={t("saDrill.compTip")} />
           </p>
           <Field label={t("saStores.colPlan")}>
             <Select
@@ -601,6 +603,7 @@ export default function SuperadminStoreDrill() {
         >
           <p style={{ fontSize: "0.85rem", color: "var(--db-text-muted)", margin: 0 }}>
             {t("saDrill.freezeLead")}
+            <InfoTip text={t("saDrill.freezeTip")} />
           </p>
           <Field label={t("saDrill.reasonOptional")}>
             <Input
@@ -671,6 +674,7 @@ export default function SuperadminStoreDrill() {
         >
           <p style={{ fontSize: "0.85rem", color: "var(--db-text-muted)", margin: 0 }}>
             {t("saDrill.creditLead")}
+            <InfoTip text={t("saDrill.creditTip")} />
           </p>
           <MoneyInput
             label={t("saDrill.amountUsd")}
@@ -979,11 +983,11 @@ function StoreRolesTab({ storeId, team }: { storeId: number; team: TeamRow[] }) 
     <div className={styles.tabBody}>
       <Section
         title={t("saDrill.rolesTitle")}
+        tip={t("saDrill.rolesIntro")}
         actions={canEdit ? (
           <Button size="sm" onClick={() => setEditing("new")}>{t("saDrill.newRole")}</Button>
         ) : undefined}
       >
-        <p className={styles.permIntro}>{t("saDrill.rolesIntro")}</p>
         <StoreAdminRoleCard storeId={storeId} onSaved={refresh} />
         {roles.isLoading && <Loading />}
         {roles.isError && (
@@ -1126,7 +1130,10 @@ function StoreAdminRoleCard({ storeId, onSaved }: {
         ) : undefined}
       >
         <div className={styles.roleBody}>
-          <p className={styles.permIntro}>{t("saDrill.adminRoleIntro")}</p>
+          <p className={styles.permIntro}>
+            {t("saDrill.adminRoleIntro")}
+            <InfoTip text={t("saDrill.adminRoleTip")} />
+          </p>
           {canEdit && (
             <div className={styles.roleActions}>
               <Button size="sm" tone="secondary" onClick={() => setEditing(true)}>
@@ -1204,7 +1211,10 @@ function StoreAdminRoleModal({ storeId, role, onClose, onSaved }: {
     <Modal open onClose={onClose} title={title} size="lg">
       <div className={styles.roleForm}>
         {error && <Alert tone="error">{error}</Alert>}
-        <p className={styles.permIntro}>{t("saDrill.adminRoleNote")}</p>
+        <p className={styles.permIntro}>
+          {t("saDrill.adminRoleNote")}
+          <InfoTip text={t("saDrill.adminRoleNoteTip")} />
+        </p>
         <PermissionMatrixTable
           resources={shown}
           actions={actions}

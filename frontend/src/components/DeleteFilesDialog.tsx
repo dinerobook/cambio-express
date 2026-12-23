@@ -5,6 +5,7 @@ import {
   deleteDevFiles, useDevDeletePreview, type DevDeletePreview,
 } from "../api/developer";
 import {
+  InfoTip,
   Alert, Button, DateInput, ErrorState, Field, InfoList, InfoRow, Loading,
   Modal, ModalActions, useToast,
 } from "./ui";
@@ -102,7 +103,10 @@ export function DeleteFilesDialog({
         </ModalActions>
       )}
     >
-      <p className={styles.intro}>{t("dev.del.intro")}</p>
+      <p className={styles.intro}>
+        {t("dev.del.intro")}
+        <InfoTip text={t("dev.del.introTip")} />
+      </p>
       <div className={styles.range}>
         <Field label={t("dev.del.from")} error={fromError}>
           <DateInput

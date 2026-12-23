@@ -165,8 +165,7 @@ export default function StoreBookPaymentTypes({
 
   return (
     <form onSubmit={onSubmit} className={styles.form}>
-      <Section title={t("coa.tab.payments")}>
-        <p className={styles.intro}>{t("pay.intro")}</p>
+      <Section title={t("coa.tab.payments")} tip={t("pay.intro")}>
         {rows.length === 0 ? (
           <Card>
             <EmptyState title={t("pay.empty.title")} body={t("pay.empty.body")} />
