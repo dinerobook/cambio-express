@@ -783,7 +783,7 @@ function BankCard({
             who may see the store's bank, and only once one is
             connected. */}
         {picked && settings.bank_accounts_visible && settings.bank_accounts.length > 0 && (
-          <Field label={t("money.msbAccount")} hint={t("money.msbAccountHint")}>
+          <Field label={t("money.msbAccount")} tip={t("money.msbAccountHint")}>
             <Select
               value={String(msbAccountId)}
               disabled={!canEdit}
@@ -798,7 +798,7 @@ function BankCard({
             </Select>
           </Field>
         )}
-        <Field label={t("money.achSmallLabel")} hint={t("money.achSmallHint")}>
+        <Field label={t("money.achSmallLabel")} tip={t("money.achSmallHint")}>
           <MoneyInput
             value={achSmall}
             onChange={onAchSmall}

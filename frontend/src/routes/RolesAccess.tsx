@@ -144,7 +144,7 @@ export default function RolesAccess({
       <PageCrumbs />
       <PageHeader
         title={navWord("Roles & access")}
-        subtitle={t("roles.subtitle")}
+        tip={t("roles.subtitle")}
         actions={
           <ButtonLink tone="primary" to="/team/roles/new" perm="roles.create">
             {t("roles.add")}
@@ -234,11 +234,8 @@ export default function RolesAccess({
           </Card>
 
           {custom.length > 0 && (
-            <Section title={t("roles.customTitle")}>
+            <Section title={t("roles.customTitle")} tip={t("roles.customBody")}>
               <Card>
-                <p className={styles.lede}>
-                  {t("roles.customBody")}
-                </p>
                 <Table>
                   <tbody>
                     {custom.map((u) => (

@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import type { BankTransactionRow } from "../api/bankSync";
 import { BankRuleForm } from "./BankRuleForm";
-import { Modal, useToast } from "./ui";
+import { InfoTip, Modal, useToast } from "./ui";
 import { describeAppliedRule } from "../lib/bankRules";
 import { suggestRuleFor } from "../lib/bankRuleSuggest";
 import { tNodes, useT } from "../i18n";
@@ -39,6 +39,7 @@ export function BankRuleFromRow({
             {tNodes("bankTxn.ruleLead", {
               desc: <strong>{row.description || t("bankTxn.this")}</strong>,
             })}
+            <InfoTip text={t("bankTxn.ruleTip")} />
           </p>
           <BankRuleForm
             key={row.id}

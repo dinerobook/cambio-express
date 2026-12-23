@@ -15,8 +15,8 @@ namespace DineroBook.CheckDesk;
 /// </summary>
 internal sealed class ExcellaScanner : IScanner, IDisposable
 {
-    private const string Dll = "MTXMLMCR.dll";
-    private const uint Ok = 0; // MICR_ST_OK
+    private const string Dll = ScannerLibrary.FileName;
+    private const uint Ok = ExcellaCodes.Ok;
 
     [DllImport(Dll, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)]
     private static extern uint MTMICRGetDevice(uint context, StringBuilder name);
@@ -55,27 +55,84 @@ internal sealed class ExcellaScanner : IScanner, IDisposable
 
     private readonly string _docFeed;
     private readonly object _lock = new();
+    private readonly AppLog _log;
     private string? _device;
+    private string _said = "";
 
-    public ExcellaScanner(string docFeed)
+    // Only one ExcellaScanner is made (Program), so the library is
+    // looked up once for the whole program.
+    private static string _library = "found by Windows";
+
+    public ExcellaScanner(string docFeed, string? library, AppLog log)
     {
         _docFeed = docFeed;
+        _log = log;
+        NativeLibrary.SetDllImportResolver(typeof(ExcellaScanner).Assembly, (name, _, _) =>
+        {
+            if (name != Dll) return IntPtr.Zero;
+            foreach (var file in ScannerLibrary.Candidates(library,
+            [
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                Environment.GetEnvironmentVariable("ProgramW6432") ?? "",
+            ]))
+            {
+                // A 64-bit copy does not load here; the next one may.
+                if (!NativeLibrary.TryLoad(file, out var handle)) continue;
+                _library = file;
+                return handle;
+            }
+            return IntPtr.Zero; // Windows' own search
+        });
     }
 
     public Task<bool> IsReadyAsync() => Task.Run(() =>
     {
         lock (_lock)
         {
-            try
-            {
-                return Open() is not null;
-            }
-            catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
-            {
-                return false;
-            }
+            var (ready, text) = Look();
+            // The page asks often; only a change is worth a line.
+            if (text != _said) _log.Write($"scanner: {text}");
+            _said = text;
+            return ready;
         }
     });
+
+    public Task<string> DescribeAsync() => Task.Run(() =>
+    {
+        // A scan waiting for a check holds the scanner.
+        if (!Monitor.TryEnter(_lock, TimeSpan.FromSeconds(3)))
+        {
+            return "The scanner is waiting for a check. Stop the scan and look again.";
+        }
+        try
+        {
+            return Look().Text;
+        }
+        finally
+        {
+            Monitor.Exit(_lock);
+        }
+    });
+
+    private (bool Ready, string Text) Look()
+    {
+        try
+        {
+            return Open() is { } device
+                ? (true, $"Scanner ready: {device}. MagTek library: {_library}.")
+                : (false, $"MagTek library: {_library}. No scanner answered (status {_status}). "
+                    + "Check the USB cable and power, and close any other check program.");
+        }
+        catch (DllNotFoundException)
+        {
+            return (false, $"MagTek's library ({Dll}) is not on this computer. "
+                + "Install MagTek's Excella driver and API.");
+        }
+        catch (Exception e) when (e is EntryPointNotFoundException or BadImageFormatException)
+        {
+            return (false, $"MagTek's library ({_library}) cannot be used: {e.Message}");
+        }
+    }
 
     public Task<ScanResult> ScanAsync(CancellationToken cancel) => Task.Run(() =>
     {
@@ -112,18 +169,28 @@ internal sealed class ExcellaScanner : IScanner, IDisposable
             {
                 // A lost connection needs the device opened again.
                 Close();
-                throw new ScannerException(ScanErrors.Failed, $"MTMICRProcessCheck returned {status}");
+                _log.Write($"scan: MTMICRProcessCheck returned {status}");
+                throw new ScannerException(ExcellaCodes.FromCall(status), $"MTMICRProcessCheck returned {status}");
             }
             var info = doc.ToString();
+
+            // The call can succeed while the document did not.
+            var code = Get(info, "CommandStatus", "ReturnCode");
+            if (ExcellaCodes.FromDocument(code) is { } problem)
+            {
+                _log.Write($"scan: scanner code {code} {Get(info, "CommandStatus", "ReturnMsg")}");
+                throw new ScannerException(problem, $"Scanner code {code}");
+            }
 
             var raw = Get(info, "DocInfo", "MICRRaw");
             var decode = Get(info, "DocInfo", "MICRDecode");
             if (raw.Trim() == "" && decode.Equals("NONE", StringComparison.OrdinalIgnoreCase))
             {
+                _log.Write("scan: no MICR line read");
                 throw new ScannerException(ScanErrors.Failed, "No MICR line on the check (upside down?)");
             }
             var amount = Digits(Get(info, "DocInfo", "MICRAmt"));
-            return new ScanResult(
+            var result = new ScanResult(
                 raw.Trim(),
                 Digits(Get(info, "DocInfo", "MICRTransit")),
                 Digits(Get(info, "DocInfo", "MICRAcct")),
@@ -131,15 +198,25 @@ internal sealed class ExcellaScanner : IScanner, IDisposable
                 amount == "" ? null : long.Parse(amount),
                 Image(device, info, 1),
                 Image(device, info, 2));
+            _log.Write("scan: read"
+                + $", routing {Got(result.Routing)}, account {Got(result.Account)}, number {Got(result.Number)}"
+                + $", front {result.Front?.Length ?? 0} bytes, back {result.Back?.Length ?? 0} bytes");
+            return result;
         }
     });
+
+    private static string Got(string value) => value == "" ? "no" : "yes";
+
+    private uint _status;
 
     private string? Open()
     {
         if (_device is not null) return _device;
         var name = new StringBuilder(128);
-        if (MTMICRGetDevice(1, name) != Ok || name.Length == 0) return null;
-        if (MTMICROpenDevice(name.ToString()) != Ok) return null;
+        _status = MTMICRGetDevice(1, name);
+        if (_status != Ok || name.Length == 0) return null;
+        _status = MTMICROpenDevice(name.ToString());
+        if (_status != Ok) return null;
         _device = name.ToString();
         return _device;
     }

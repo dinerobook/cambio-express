@@ -20,6 +20,7 @@ import { apiErrorMessage } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { accountTypeLabel } from "../lib/permissions";
 import {
+  InfoTip,
   Alert, Button, Card, ConfirmDialog, ErrorState, Field,
   FormActions, Modal, PageHeader, PageShell, PageSkeleton, PasswordInput,
   Pill, Section, Select, TabsBar, TabsButton, useToast,
@@ -417,6 +418,7 @@ export default function EmployeeForm() {
                 <div className={styles.stack}>
                   <p className={styles.note}>
                     {t("employee.noLoginNote")}
+                    <InfoTip text={t("employee.noLoginTip")} />
                   </p>
                   {waiting.length > 0 ? (
                     <div className={styles.stack}>

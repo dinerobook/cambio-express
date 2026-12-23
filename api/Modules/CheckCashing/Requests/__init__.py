@@ -658,6 +658,35 @@ class CheckDeviceBody(BaseModel):
 
     # The Admin's name for this computer ("Front counter").
     name: str = Field(..., min_length=1, max_length=60)
+    # The Check Desk Windows app's signature. Missing from a plain
+    # browser, which cannot be activated (409).
+    proof: "CheckDeviceProofBody | None" = None
+
+
+class CheckDeviceProofBody(BaseModel):
+    """The computer's key signing a challenge from GET /device/challenge."""
+    model_config = ConfigDict(extra="forbid")
+
+    public_key: str = Field(..., min_length=1, max_length=255)
+    challenge: str = Field(..., min_length=1, max_length=2000)
+    signature: str = Field(..., min_length=1, max_length=255)
+
+
+class CheckDeviceChallengeResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    challenge: str
+
+
+class CheckStoreDeviceResponse(BaseModel):
+    """A store's check cashing computer as the platform sees it."""
+    model_config = ConfigDict(extra="forbid")
+
+    # Empty when no computer is activated.
+    name: str
+    last_seen_at: str
+    # When the store may move it itself; empty = now.
+    next_move_at: str
 
 
 class CheckDeviceResponse(BaseModel):
@@ -670,6 +699,8 @@ class CheckDeviceResponse(BaseModel):
     activated_at: str
     activated_by: str
     last_seen_at: str
+    # When another computer may take over; empty = now.
+    next_move_at: str
 
 
 # ── Pictures ──────────────────────────────────────────────

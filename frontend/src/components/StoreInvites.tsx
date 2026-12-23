@@ -166,9 +166,8 @@ export function StoreInvites() {
         </Section>
       )}
       {memberRows.length > 0 && (
-        <Section title={t("invite.membersTitle")}>
+        <Section title={t("invite.membersTitle")} tip={t("invite.membersBody")}>
           <Card>
-            <p style={{ marginTop: 0 }}>{t("invite.membersBody")}</p>
             <DataTable
               columns={memberColumns}
               rows={memberRows}

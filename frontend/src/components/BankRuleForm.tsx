@@ -179,7 +179,7 @@ export function BankRuleForm({
             {form.auto_post && (
               <Field
                 label={t("ruleForm.bookOn")}
-                hint={t("ruleForm.bookOnHint")}
+                tip={t("ruleForm.bookOnHint")}
               >
                 <Select
                   value={String(form.post_date_offset_days)}

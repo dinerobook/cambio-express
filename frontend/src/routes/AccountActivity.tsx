@@ -42,7 +42,6 @@ export default function AccountActivity() {
             <InfoTip text={t("audit.myTip")} />
           </>
         }
-        subtitle={t("audit.mySubtitle")}
       />
 
       <Card style={{ marginBottom: space.lg }}>
