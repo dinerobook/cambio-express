@@ -17,7 +17,8 @@ Mounts at `/api/v2/return-checks/*`. Endpoints:
   DELETE /{id}                   delete a check entered by mistake
                                  (return_checks.delete; refused while
                                  it has paybacks)
-  POST   /{id}/mark-loss         pending → loss
+  POST   /{id}/mark-loss         pending → loss (optional {on}: the
+                                 day it counts on the P&L)
   POST   /{id}/mark-fraud        pending → fraud
   POST   /{id}/reopen            loss/fraud/recovered → pending
   GET    /{id}/payments          list payments
@@ -30,6 +31,7 @@ Mounts at `/api/v2/return-checks/*`. Endpoints:
                                  'recovered' → 'pending' if the
                                  total drops below the full amount
 """
+from functools import partial
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
@@ -65,12 +67,14 @@ from api.Modules.ReturnChecks.Requests import (
     ReturnCheckPaymentsResponse,
     ReturnCheckResponse,
     ReturnCheckRow,
+    ReturnCheckWriteOffRequest,
     ReturnCheckWriteRequest,
 )
 from api.Modules.ReturnChecks.Services import (
     UNSET,
     RecordPaymentInput,
     ReturnCheckBatchNotFoundError,
+    ReturnCheckDateError,
     ReturnCheckNotFoundError,
     ReturnCheckPaymentNotFoundError,
     ReturnCheckStateError,
@@ -153,7 +157,16 @@ def _row(rc) -> ReturnCheckRow:
         batch_reference=(rc.batch.reference or "") if rc.batch is not None else "",
         routing_number=rc.routing_number or "",
         account_number=rc.account_number or "",
+        in_bank=rc.bank_transaction_id is not None,
     )
+
+
+def _link_bank_rows(db: Session, store_id: int) -> None:
+    """A check was typed or changed: a bank row that is surely it is
+    linked now, not at the next sync (BankSync INVARIANTS "Returned
+    checks")."""
+    from api.Modules.BankSync.Services.return_checks import link_store
+    link_store(db, int(store_id))
 
 
 def _batch_row(batch) -> ReturnCheckBatchRow:
@@ -349,6 +362,7 @@ def create_batch_route(
     )
     user_id = int(claims["sub"])
     batch, checks = create_batch(db, store_id=sid, created_by=user_id, payload=payload)
+    _link_bank_rows(db, sid)
     total = sum(float(c.amount or 0) for c in checks)
     _audit_return_check_action(
         db, claims=claims, action="create_return_check_batch",
@@ -471,6 +485,7 @@ def create_route(
         )
     except ReturnCheckBatchNotFoundError:
         raise HTTPException(status_code=404, detail=_BATCH_NOT_FOUND)
+    _link_bank_rows(db, sid)
     _audit_return_check_action(
         db, claims=claims, action="create_return_check",
         target_id=str(row.id),
@@ -502,6 +517,7 @@ def update_route(
         raise HTTPException(status_code=404, detail="Return check not found")
     except ReturnCheckBatchNotFoundError:
         raise HTTPException(status_code=404, detail=_BATCH_NOT_FOUND)
+    _link_bank_rows(db, sid)
     _audit_return_check_action(
         db, claims=claims, action="update_return_check",
         target_id=str(row.id),
@@ -559,13 +575,16 @@ def _transition(
         row = transition_fn(db, store_id, rc_id)
     except ReturnCheckNotFoundError:
         raise HTTPException(status_code=404, detail="Return check not found")
+    except ReturnCheckDateError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except ReturnCheckStateError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     _audit_return_check_action(
         db, claims=claims, action=action,
         target_id=str(row.id),
         target_label=(row.customer_name or "")[:160],
-        summary=f"status=>{row.status or ''}",
+        summary=f"status=>{row.status or ''}" + (
+            f" on={row.status_changed_on.isoformat()}" if row.status_changed_on else ""),
     )
     db.commit()
     return ReturnCheckResponse(return_check=_row(row))
@@ -577,13 +596,14 @@ def _transition(
 )
 def mark_loss_route(
     rc_id: int = Path(..., ge=1),
+    body: ReturnCheckWriteOffRequest | None = None,
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> ReturnCheckResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "return_checks", "update")
     return _transition(
-        db, sid, rc_id, mark_loss, claims=claims, action="mark_loss",
+        db, sid, rc_id, partial(mark_loss, on=body.on if body else None), claims=claims, action="mark_loss",
     )
 
 
@@ -593,13 +613,14 @@ def mark_loss_route(
 )
 def mark_fraud_route(
     rc_id: int = Path(..., ge=1),
+    body: ReturnCheckWriteOffRequest | None = None,
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> ReturnCheckResponse:
     sid = resolve_store_scope(claims)
     require_permission(claims, "return_checks", "update")
     return _transition(
-        db, sid, rc_id, mark_fraud, claims=claims, action="mark_fraud",
+        db, sid, rc_id, partial(mark_fraud, on=body.on if body else None), claims=claims, action="mark_fraud",
     )
 
 

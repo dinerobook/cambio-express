@@ -1,4 +1,6 @@
 """HTTP integration tests for the ReturnChecks Controllers."""
+import pytest
+
 from datetime import date
 from tests._app import db, db_session
 
@@ -773,3 +775,74 @@ def test_list_rejects_bad_paging_and_direction(client, test_store_id):
     assert client.get("/api/v2/return-checks?page=0", headers=h).status_code == 422
     assert client.get("/api/v2/return-checks?page=1&per_page=500", headers=h).status_code == 422
     assert client.get("/api/v2/return-checks?dir=up", headers=h).status_code == 422
+
+
+# ── Only cash moves the drawer (owner, 2026-12-23) ──────────
+
+
+def _on_the_book(store_id, day):
+    from api.Modules.DailyBook.Models import DailyLineItem, DailyReport
+    with db_session():
+        lines = db.session.query(DailyLineItem).filter_by(
+            store_id=store_id, report_date=day, kind="return_payback",
+        ).all()
+        report = db.session.query(DailyReport).filter_by(
+            store_id=store_id, report_date=day,
+        ).first()
+        return ([x.amount for x in lines],
+                float(report.return_check_paid_back) if report else 0.0)
+
+
+def _pay_by(client, token, rid, amount, method):
+    return client.post(
+        f"/api/v2/return-checks/{rid}/payments",
+        json={"paid_on": "2026-04-15", "amount": amount, "method": method},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+
+@pytest.mark.parametrize("method", [
+    "wire", "zelle", "cashiers_check", "check", "money_order", "other",
+])
+def test_a_payback_not_in_cash_never_touches_the_daily_book(client, test_store_id, method):
+    day = date(2026, 4, 15)
+    with db_session():
+        rid = _seed_rc(test_store_id, amount=500.0)
+    token = _login(client, test_store_id)
+    assert _pay_by(client, token, rid, 50.0, "cash").status_code == 201
+    resp = _pay_by(client, token, rid, 200.0, method)
+    assert resp.status_code == 201
+    assert resp.get_json()["return_check"]["recovered_total"] == 250.0
+    # Another cash payback re-derives the day: still only the cash.
+    assert _pay_by(client, token, rid, 25.0, "cash").status_code == 201
+    lines, total = _on_the_book(test_store_id, day)
+    assert (sorted(lines), total) == ([25.0, 50.0], 75.0)
+    pid = resp.get_json()["payment"]["id"]
+    gone = client.delete(f"/api/v2/return-checks/{rid}/payments/{pid}",
+                         headers={"Authorization": f"Bearer {token}"})
+    assert gone.status_code == 200
+    assert _on_the_book(test_store_id, day)[1] == 75.0
+
+
+def test_a_locked_day_takes_a_payback_that_is_not_cash(client, test_store_id):
+    with db_session():
+        rid = _seed_rc(test_store_id, amount=500.0)
+    token = _login(client, test_store_id)
+    _lock_day(test_store_id, date(2026, 4, 15))
+    assert _pay_by(client, token, rid, 50.0, "cash").status_code == 409
+    assert _pay_by(client, token, rid, 50.0, "zelle").status_code == 201
+
+
+def test_a_zelle_payback_recorded_before_the_rule_stays_on_its_day(client, test_store_id):
+    """No past day moves: its line is kept when the day is re-derived."""
+    from api.Modules.ReturnChecks.Models import ReturnCheckPayment
+    day = date(2026, 4, 15)
+    with db_session():
+        rid = _seed_rc(test_store_id, amount=500.0)
+        db.session.add(ReturnCheckPayment(
+            return_check_id=rid, amount=100.0, paid_on=day, payment_method="zelle",
+        ))
+        db.session.commit()
+    token = _login(client, test_store_id)
+    assert _pay_by(client, token, rid, 50.0, "cash").status_code == 201
+    assert _on_the_book(test_store_id, day)[1] == 150.0

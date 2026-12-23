@@ -1044,6 +1044,8 @@ def _clauses(kind: str) -> list[Any]:
     with something that belongs on the daily book."""
     from sqlalchemy import exists
 
+    from api.Modules.BankSync.Services import return_checks
+
     live_booked = exists().where(
         DailyLineItem.id == BankTransaction.daily_line_item_id,
     )
@@ -1065,7 +1067,8 @@ def _clauses(kind: str) -> list[Any]:
             ~has_match,
             or_(BankTransaction.category_slug.is_(None),
                 BankTransaction.category_slug == "",
-                BankTransaction.category_slug.in_(_review_slugs())),
+                BankTransaction.category_slug.in_(_review_slugs()),
+                return_checks.unlinked_clause()),
         ]
     return []
 

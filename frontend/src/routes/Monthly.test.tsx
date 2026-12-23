@@ -179,6 +179,56 @@ describe("Monthly P&L", () => {
     expect(within(expenses).queryByText("Over / short")).not.toBeInTheDocument();
   });
 
+  const checks = {
+    returned: 700, returned_count: 3, paid_back: 250, fees: 25,
+    written_off: 0, owed: 450, owed_count: 2,
+  };
+
+  it("opens the Returned checks line to what came back, was paid and is owed", async () => {
+    useMonthly.mockReturnValue(ok({
+      report: { ...report, return_check_gl: 75, returned_checks: { ...checks, written_off: 100 } },
+      labels: {},
+    }));
+    renderPage();
+    const line = lineRow("Returned check gain/loss");
+    expect(line).toHaveTextContent("$75.00");
+    await userEvent.click(within(line).getByText("Returned check gain/loss"));
+    for (const [label, amount] of [
+      ["Came back (3 checks)", "$700.00"], ["Paid back by customers", "$250.00"],
+      ["Still owed (2 checks)", "$450.00"], ["Written off (loss or fraud)", "$100.00"],
+      ["Fees collected", "-$25.00"],
+    ]) {
+      expect(within(line).getByText(label).closest("li")).toHaveTextContent(amount);
+    }
+    expect(within(line).getByRole("link", { name: "Open returned checks" }))
+      .toHaveAttribute("href", "/return-checks");
+  });
+
+  it("a person's own figure on the line is shown as theirs, not opened", () => {
+    useMonthly.mockReturnValue(ok({
+      report: {
+        ...report, return_check_gl: 40, returned_checks: { ...checks, written_off: 100 },
+        own_lines: ["return_check_gl"],
+        auto_figures: [{ line: "return_check_gl", amount: 75, source: "returns" }],
+      },
+      labels: {},
+    }));
+    renderPage();
+    const line = lineRow("Returned check gain/loss");
+    expect(line).toHaveTextContent("$40.00");
+    expect(line).toHaveTextContent("$75.00");
+    expect(within(line).queryByText("Paid back by customers")).not.toBeInTheDocument();
+  });
+
+  it("shows the Returned checks line at $0 while a check is out", () => {
+    useMonthly.mockReturnValue(ok({
+      report: { ...report, return_check_gl: 0, returned_checks: { ...checks, fees: 0 } },
+      labels: {},
+    }));
+    renderPage();
+    expect(lineRow("Returned check gain/loss")).toHaveTextContent("$0.00");
+  });
+
   it("shows the store's own names for its lines", () => {
     useMonthly.mockReturnValue(ok({
       report, labels: { other_expense_1: "Bank Fee", boost_mobile: "Top-ups" },

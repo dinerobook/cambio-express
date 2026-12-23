@@ -105,6 +105,11 @@ export default function EditMonthly() {
   );
   const savedNotes = report?.notes ?? "";
 
+  // The hold fee now lives on the returned check (owner, 2026-12-23):
+  // its box shows only in a month that already has one.
+  const retired = (key: string) => key === "return_check_hold_fees"
+    && !saved[key] && !own.has(key) && !autos.has(key);
+
   const isDirty = changed.length > 0
     || (notes != null && notes !== savedNotes);
   const guard = useUnsavedGuard(isDirty && !busy, {
@@ -242,7 +247,7 @@ export default function EditMonthly() {
           <Card key={sec}>
             <SectionTitle>{t(MONTHLY_SECTION_LABELS[sec])}</SectionTitle>
             <div className={styles.fieldGrid}>
-              {boxesOf(sec).map(({ key, name, hint }) => (
+              {boxesOf(sec).filter((b) => !retired(b.key)).map(({ key, name, hint }) => (
                 <FigureBox
                   key={key}
                   name={name}

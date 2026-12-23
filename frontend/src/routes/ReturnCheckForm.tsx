@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
 
 import {
   createReturnCheckPayment,
@@ -17,7 +16,7 @@ import {
   useReturnCheck,
   useReturnCheckPayments,
   type ReturnCheckPaymentRow,
-  type ReturnCheckWriteBody,
+  type ReturnCheckWriteBody, useRefreshReturnChecks,
 } from "../api/returnChecks";
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
@@ -31,6 +30,7 @@ import {
   SectionTitle, Select, Table, tdStyle, thStyle,
   useToast,
 } from "../components/ui";
+import { ReturnedCheckBank } from "../components/ReturnedCheckMatch";
 import { ReturnCheckFields } from "../components/ReturnCheckFields";
 import {
   canSaveReturnCheck, emptyReturnCheck, errorField, returnCheckBody,
@@ -44,7 +44,7 @@ import { tNodes, useT, type MessageKey } from "../i18n";
 /** A status change: what it does and the words its button and
  *  confirm popup use. */
 interface Transition {
-  fn: (id: number) => Promise<unknown>;
+  fn: (id: number, on: string) => Promise<unknown>;
   label: MessageKey;
   title: MessageKey;
   failed: MessageKey;
@@ -59,7 +59,7 @@ const MARK_FRAUD = {
   failed: "returnCheck.markFraudFailed", reopen: false,
 } as const satisfies Transition;
 const REOPEN = {
-  fn: reopenReturnCheck, label: "returnCheck.reopen", title: "returnCheck.reopenTitle",
+  fn: (id) => reopenReturnCheck(id), label: "returnCheck.reopen", title: "returnCheck.reopenTitle",
   failed: "returnCheck.reopenFailed", reopen: true,
 } as const satisfies Transition;
 
@@ -80,7 +80,7 @@ export default function ReturnCheckForm() {
   const navigate = useNavigate();
   const toast = useToast();
   const identity = getCurrentIdentity();
-  const queryClient = useQueryClient();
+  const refresh = useRefreshReturnChecks();
 
   const detail = useReturnCheck(rcId);
   const payments = useReturnCheckPayments(rcId);
@@ -144,7 +144,7 @@ export default function ReturnCheckForm() {
       await updateReturnCheck(rcId, returnCheckBody(form, picked));
       // The list (and this check's detail) are cached; without this
       // the list shows the old row until the cache goes stale.
-      void queryClient.invalidateQueries({ queryKey: ["return-checks"] });
+      void refresh();
       toast({ message: t("returnCheck.updated"), tone: "success" });
       guard.proceed(() => navigate(backTo, { replace: true }));
     } catch (err) {
@@ -164,6 +164,8 @@ export default function ReturnCheckForm() {
   // dialog body can render the right wording.
   const [pendingTransition, setPendingTransition] =
     useState<Transition | null>(null);
+  // The day a loss counts on the P&L (Mark loss / Mark fraud).
+  const [lostOn, setLostOn] = useState(() => todayIso());
   const [transitionError, setTransitionError] = useState<string | null>(null);
 
   // Delete (a check typed by mistake). Only offered while the check
@@ -176,7 +178,7 @@ export default function ReturnCheckForm() {
     setDeleteError(null); setBusy(true);
     try {
       await deleteReturnCheck(rcId);
-      void queryClient.invalidateQueries({ queryKey: ["return-checks"] });
+      void refresh();
       toast({ message: t("returnCheck.deleted"), tone: "success" });
       // A batched check goes back to its batch (now one check lighter).
       const batchId = detail.data?.return_check.batch_id;
@@ -194,9 +196,9 @@ export default function ReturnCheckForm() {
     const { fn, failed } = pendingTransition;
     setTransitionError(null); setBusy(true);
     try {
-      await fn(rcId);
+      await fn(rcId, lostOn);
       // The status moved: refresh this check AND the list behind it.
-      await queryClient.invalidateQueries({ queryKey: ["return-checks"] });
+      await refresh();
       setPendingTransition(null);
     } catch (err) {
       setTransitionError(
@@ -233,6 +235,7 @@ export default function ReturnCheckForm() {
     return <PageShell maxWidth="62rem"><Loading /></PageShell>;
   }
 
+  const bouncedOn = detail.data.return_check.bounced_on;
   const status = detail.data?.return_check.status ?? "pending";
   const recovered = detail.data?.return_check.recovered_total ?? 0;
   // Total the customer owes = face amount + any returned-check fee.
@@ -326,6 +329,8 @@ export default function ReturnCheckForm() {
         )}
       </Card>
 
+      <ReturnedCheckBank checkId={rcId} />
+
       <form
         onSubmit={onSubmit}
         className="ds-form"
@@ -366,7 +371,18 @@ export default function ReturnCheckForm() {
         message={
           pendingTransition?.reopen
             ? t("returnCheck.reopenMessage")
-            : t("returnCheck.finalMessage")
+            : (
+              <>
+                <p>{t("returnCheck.finalMessage")}</p>
+                <Field label={t("returnCheck.lostOn")} hint={t("returnCheck.lostOnHint")}>
+                  <DateInput
+                    value={lostOn}
+                    isDayDisabled={(iso) => iso > todayIso() || iso < bouncedOn}
+                    onChange={(e) => setLostOn(e.target.value)}
+                  />
+                </Field>
+              </>
+            )
         }
         confirmLabel={pendingTransition ? t(pendingTransition.label) : t("common.confirm")}
         confirmTone={pendingTransition?.reopen ? "primary" : "danger"}
@@ -400,7 +416,7 @@ function RecordPaymentForm({
   disabled: boolean;
 }) {
   const t = useT();
-  const qc = useQueryClient();
+  const refresh = useRefreshReturnChecks();
   const [paidOn,  setPaidOn]  = useState(() => todayIso());
   const [amount,  setAmount]  = useState(0);
   const [method,  setMethod]  = useState<string>(RETURN_CHECK_PAYMENT_METHODS[0]);
@@ -435,7 +451,7 @@ function RecordPaymentForm({
       // Refetch parent + payments so the totals strip + table flip.
       // Detail, payments AND the list: a payment moves the check's
       // recovered total and can flip it to recovered.
-      void qc.invalidateQueries({ queryKey: ["return-checks"] });
+      void refresh();
       setAmount(0); setNote("");
     } catch (err) {
       setError(
@@ -464,7 +480,10 @@ function RecordPaymentForm({
           onChange={setAmount}
           disabled={busy || disabled || cap <= 0}
         />
-        <Field label={t("returnCheck.method")}>
+        <Field
+          label={t("returnCheck.method")}
+          hint={t(method === "cash" ? "returnCheck.cashHint" : "returnCheck.bankHint")}
+        >
           <Select
             value={method}
             onChange={(e) => setMethod(e.target.value)}
@@ -507,7 +526,7 @@ function PaymentsTable({
   canDelete: boolean;
 }) {
   const t = useT();
-  const qc = useQueryClient();
+  const refresh = useRefreshReturnChecks();
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] =
@@ -522,7 +541,7 @@ function PaymentsTable({
       await deleteReturnCheckPayment(rcId, p.id);
       // Detail, payments AND the list: a payment moves the check's
       // recovered total and can flip it to recovered.
-      void qc.invalidateQueries({ queryKey: ["return-checks"] });
+      void refresh();
       setPendingRemove(null);
     } catch (err) {
       setError(

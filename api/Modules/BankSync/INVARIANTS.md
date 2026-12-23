@@ -406,6 +406,31 @@ for "switch off" below are no longer reached.
   is off, and writes an audit row.
 
 
+## Returned checks — the bank row and the typed check count once (`return_checks.py`)
+
+Owner, 2026-12-23: a returned check shows in the bank and is often
+typed by hand too. The two are one event.
+
+- The row's answer is `returned_check` (tag, never posts, never on the
+  P&L); `ReturnCheck.bank_transaction_id` points at the row. The money
+  reaches the P&L only through the check (Monthly INVARIANTS "Returned
+  check gain/loss").
+- **By itself** on every sync and every check saved: only when exactly
+  one check, or one batch as a lump sum, fits the amount and the days,
+  and the bank's words say a check came back. Otherwise the row asks
+  (`review_reason = returned_check`): one of these, add it as a new
+  check, or not a returned check (`not_returned_check`, never asked
+  again).
+- **A rule waits** while a typed check may be the row (`holds`).
+- A row already on a P&L line that may be a returned check is listed
+  under "Possibly counted twice" (`possible_doubles`).
+- The link lets go when the check's amount changes or it is deleted;
+  untagging the row lets go of its checks.
+- Reading or changing it needs the bank box AND `return_checks.read`
+  (the checks carry customers' names); audited.
+- A customer paying back by Zelle, wire or check is another row:
+  `returned_check_paid`, not income.
+
 ## One engine — every bank row, one order (`engine.py`)
 
 Owner, 2026-12-16 ("one place to reconcile", plan
@@ -423,6 +448,8 @@ in ONE order over the whole store:
    dismissed row is never touched (each step already skips them).
 1b. **Transfers between the store's own accounts** (`transfers.py`,
    see "Transfers" below) pair before anything else can take a side.
+1c. **Returned checks** (`return_checks.link_store`) link next, and
+   again after the rules when a rule tagged one.
 2. **ACH pulls** (`ach_auto.run_store`, when `ach_auto_reconcile` is on
    and a schedule exists) before any rule, so a store rule's auto post
    can never book a money transfer pull onto the daily book. A debit a

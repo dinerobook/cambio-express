@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
+  acceptBankSuggestions,
   useReconcileExpected,
   useRefreshBank,
   type BankTransactionRow,
@@ -13,6 +14,7 @@ import {
   type AchPullRow, type AchStatus,
 } from "../api/batches";
 import { AchPullModal } from "./AchAutoReconcile";
+import { LinkedReturnedCheck, ReturnedCheckModal } from "./ReturnedCheckMatch";
 import { BankCategoryCell } from "./BankCategoryCell";
 import {
   AppLink, Button, ConfirmDialog, DataTable, Pill, useToast, type DataColumn,
@@ -20,10 +22,10 @@ import {
 import { BooksCell, MatchReviewModal } from "../routes/BankMatching";
 import { apiErrorMessage } from "../lib/api";
 import { hasPermission } from "../lib/permissions";
-import { fmtMoney2 } from "../lib/formatters";
+import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { csvDate, formatDate, formatDayLabel } from "../lib/datetime";
 import { csvMoney } from "../lib/csv";
-import { t, useT } from "../i18n";
+import { t, tn, useT } from "../i18n";
 import styles from "./ReconcileParts.module.css";
 import { ANSWER, achOff, achOffAmount, reasonText } from "../lib/reconcile";
 
@@ -78,8 +80,12 @@ export function NextStep({
 }) {
   useT();
   const [picking, setPicking] = useState(false);
+  const [pickingCheck, setPickingCheck] = useState(false);
   const reason = reasonText(row);
   const canEdit = hasPermission("bank_sync", "update");
+  // The checks carry customers' names: without that box the row keeps
+  // the plain category picker.
+  const canPickCheck = canEdit && hasPermission("return_checks", "read");
   const category = (
     <BankCategoryCell
       row={row} groups={groups} labels={labels} bookable={bookable}
@@ -108,10 +114,85 @@ export function NextStep({
         </div>
       )}
       {(row.review_reason === "no_rule" || row.review_reason === "transfer_alone"
-        || !row.review_reason) && category}
+        || !row.review_reason) && (
+        <>
+          {canEdit && <LastTime row={row} labels={labels} onAsk={() => setPicking(true)} />}
+          {category}
+        </>
+      )}
+      {row.review_reason === "returned_check" && (canPickCheck ? (
+        <div className={styles.actions}>
+          <Button size="sm" onClick={() => setPickingCheck(true)}>{t("retMatch.which")}</Button>
+        </div>
+      ) : category)}
+      {pickingCheck && <ReturnedCheckModal row={row} onClose={() => setPickingCheck(false)} />}
       {picking && <MatchReviewModal row={row} onClose={() => setPicking(false)} />}
     </div>
   );
+}
+
+/** "Last time: Rent  [Use it]": what the store picked for the same
+ *  words before. `onAsk`: somebody may have typed this money already,
+ *  so ask which entry it is instead of tagging it. */
+function LastTime({ row, labels, onAsk }: {
+  row: BankTransactionRow; labels: Map<string, string>; onAsk: () => void;
+}) {
+  useT();
+  const { busy, accept } = useAcceptLastTime();
+  const slug = row.suggested_slug;
+  if (!slug) return null;
+  return (
+    <div className={styles.actions}>
+      <span>{t("reconcile.lastTime", { category: labels.get(slug) ?? slug })}</span>
+      <Button size="sm" busy={busy} disabled={busy}
+        onClick={() => { void accept([row.id], onAsk); }}>
+        {t("reconcile.useIt")}
+      </Button>
+    </div>
+  );
+}
+
+/** Above the list: use last time's category on every row shown that
+ *  has one. Rows it had to leave stay, each with its question. */
+export function LastTimeForAll({ rows }: { rows: BankTransactionRow[] | undefined }) {
+  useT();
+  const { busy, accept } = useAcceptLastTime();
+  const ids = (rows ?? []).filter((r) => r.suggested_slug).map((r) => r.id);
+  if (ids.length < 2 || !hasPermission("bank_sync", "update")) return null;
+  return (
+    <Button size="sm" tone="secondary" busy={busy} disabled={busy}
+      onClick={() => { void accept(ids); }}>
+      {tn("reconcile.lastTimeAll", ids.length, fmtNumber)}
+    </Button>
+  );
+}
+
+function useAcceptLastTime() {
+  const toast = useToast();
+  const refresh = useRefreshBank();
+  const [busy, setBusy] = useState(false);
+  async function accept(ids: number[], onAsk?: () => void) {
+    setBusy(true);
+    try {
+      const res = await acceptBankSuggestions(ids);
+      if (onAsk && res.maybe_in_daily_book) {
+        onAsk();
+        return;
+      }
+      const left = res.locked + res.maybe_in_daily_book;
+      toast({
+        message: tn("plTx.accepted", res.accepted, fmtNumber)
+          + (left ? ` ${tn("plTx.acceptLeft", left, fmtNumber)}` : ""),
+        tone: res.accepted ? "success" : "info",
+      });
+      refresh();
+    } catch (e) {
+      toast({ message: apiErrorMessage(e, t("plTx.acceptFailed")), tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { busy, accept };
 }
 
 /** The answers to an ACH pull that is off the daily book: small →
@@ -213,7 +294,9 @@ export function RowPanel({ row, matching }: { row: BankTransactionRow; matching:
     <div className={styles.panel}>
       <AnswerCell row={row} />
       {reason && <p className="ds-muted">{reason}</p>}
-      {matching && <BooksCell row={row} />}
+      {row.answer === "returned_check" && hasPermission("return_checks", "read")
+        && <LinkedReturnedCheck row={row} />}
+      {matching && row.answer !== "returned_check" && <BooksCell row={row} />}
       {pull && pull.schedule_id != null && hasPermission("batches", "read") && (
         <div>
           <Button size="sm" tone="secondary" onClick={() => setPullOpen(true)}>

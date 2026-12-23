@@ -12,6 +12,8 @@ Read-side aggregates the monthly P&L and reports share:
                               date) + fee income + losses + fraud
                               + still-pending balance for a
                               window. Used by KPI cards.
+  - `story(...)`            : the P&L line opened — came back, paid
+                              back, fees, written off, still owed.
   - `aging_buckets(db, store_ids)`: pending balance sliced into
                               0–30 / 31–60 / 61–90 / 90+ buckets.
   - `monthly_series(db, store_ids)`: 12-month recoveries vs
@@ -39,6 +41,7 @@ Cash recovered (`recoveries`) is still reported, as a cash figure,
 never as profit.
 """
 from calendar import monthrange
+from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import func, select
@@ -241,6 +244,63 @@ def period_aggregates(
         "pending":      pending,
         "pending_count": pending_count,
     }
+
+
+@dataclass(frozen=True)
+class Story:
+    """What happened to returned checks in some days: everything a
+    person did, whether or not it reaches the P&L. The P&L line is
+    ``written_off - fees`` (`monthly_pl`)."""
+    returned: float = 0.0
+    returned_count: int = 0
+    paid_back: float = 0.0      # face amount only; the fee is below
+    fees: float = 0.0
+    written_off: float = 0.0
+    owed: float = 0.0           # face amount still open now
+    owed_count: int = 0
+
+    @property
+    def any(self) -> bool:
+        return bool(
+            self.returned_count or self.paid_back or self.fees
+            or self.written_off or self.owed_count)
+
+
+def story(db: Session, store_id: int, start: date, end: date) -> Story:
+    """The Returned checks line of the Monthly P&L, opened: checks that
+    came back in these days, what customers paid back, what was written
+    off, and what is still owed today on every check back by ``end``."""
+    ReturnCheck, ReturnCheckPayment = _models()
+    agg = period_aggregates(db, [store_id], start, end)
+    returned, count = db.query(
+        func.coalesce(func.sum(ReturnCheck.amount_cents), 0),
+        func.count(ReturnCheck.id),
+    ).filter(
+        ReturnCheck.store_id == store_id,
+        ReturnCheck.bounced_on >= start, ReturnCheck.bounced_on <= end,
+    ).one()
+    paid = (
+        db.query(
+            ReturnCheckPayment.return_check_id.label("rc_id"),
+            func.sum(ReturnCheckPayment.amount_cents).label("cents"),
+        ).group_by(ReturnCheckPayment.return_check_id).subquery()
+    )
+    open_rows = (
+        db.query(ReturnCheck.amount_cents, func.coalesce(paid.c.cents, 0))
+          .outerjoin(paid, paid.c.rc_id == ReturnCheck.id)
+          .filter(ReturnCheck.store_id == store_id,
+                  ReturnCheck.status == "pending", ReturnCheck.bounced_on <= end)
+          .all()
+    )
+    owed = [int(face or 0) - int(got or 0) for face, got in open_rows]
+    owed = [c for c in owed if c > 0]
+    return Story(
+        returned=int(returned or 0) / 100.0, returned_count=int(count or 0),
+        paid_back=round(agg["recoveries"] - agg["fee_income"], 2),
+        fees=round(agg["fee_income"], 2),
+        written_off=round(agg["losses"] + agg["fraud"], 2),
+        owed=sum(owed) / 100.0, owed_count=len(owed),
+    )
 
 
 def aging_buckets(

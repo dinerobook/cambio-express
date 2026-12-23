@@ -1069,6 +1069,10 @@ function FeesWidget({
     session?.features == null
     || session.features.includes(RETURNED_CHECKS_MODULE);
 
+  // Retired (owner, 2026-12-23): the fee is typed on the returned
+  // check, so it counts once. A day that already has one keeps the box
+  // (decided on open, so clearing it does not pull it away mid-typing).
+  const [showHoldFee, setShowHoldFee] = useState(false);
   // Money order fees live with the money orders in the Services box.
   const total =
     (form.check_cashing_fees || 0) +
@@ -1097,11 +1101,16 @@ function FeesWidget({
         parts={[
           ...(checkCashing ? [
             { label: t("daily.checkCashing"), amount: form.check_cashing_fees || 0 },
-            { label: t("daily.returnCheckHold"), amount: form.return_check_hold_fees || 0 },
+            ...(form.return_check_hold_fees
+              ? [{ label: t("daily.returnCheckHold"), amount: form.return_check_hold_fees }]
+              : []),
           ] : []),
           { label: t("daily.rebates"), amount: form.rebates_commissions || 0 },
         ]}
-        onOpen={() => { setOpen(true); setErr(null); }}
+        onOpen={() => {
+          setShowHoldFee(Boolean(form.return_check_hold_fees));
+          setOpen(true); setErr(null);
+        }}
       />
 
       <Modal
@@ -1121,14 +1130,16 @@ function FeesWidget({
                     disabled={locked}
                   />
                 </div>
-                <div className={styles.addRowAmount}>
-                  <MoneyInput
-                    label={t("daily.returnCheckHoldFees")}
-                    value={form.return_check_hold_fees}
-                    onChange={(v) => set("return_check_hold_fees", v)}
-                    disabled={locked}
-                  />
-                </div>
+                {showHoldFee && (
+                  <div className={styles.addRowAmount}>
+                    <MoneyInput
+                      label={t("daily.returnCheckHoldFees")}
+                      value={form.return_check_hold_fees}
+                      onChange={(v) => set("return_check_hold_fees", v)}
+                      disabled={locked}
+                    />
+                  </div>
+                )}
               </>
             )}
             <div className={styles.addRowAmount}>

@@ -127,6 +127,9 @@ class BankTransaction(Base):
     # paired; 0 = a person said "not a pair", so the sync leaves it.
     # No foreign key: deleting a row never fails on its twin.
     transfer_pair_id         = Column(Integer, nullable=True)
+    # A person said this row is not a returned check (`return_checks.py`):
+    # not linked by the sync, not asked again. NULL = never asked.
+    not_returned_check       = Column(Boolean, nullable=True)
     created_at               = Column(DateTime, default=utc_now)
     __table_args__ = (
         Index("ix_bank_transaction_store_posted",

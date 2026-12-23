@@ -253,7 +253,7 @@ def categorize_transaction(
     whether to retry without booking (the rule engine does) or to
     surface the lock (the manual endpoint does).
     """
-    from api.Modules.BankSync.Services import reconcile
+    from api.Modules.BankSync.Services import reconcile, return_checks
     from api.Modules.BankSync.Services.categories import counts_on_pl
 
     if txn.dismissed_at is not None:
@@ -305,8 +305,12 @@ def categorize_transaction(
         # A paired transfer a person re-tags lets its pair go.
         from api.Modules.BankSync.Services.transfers import release
         release(db, txn)
+        # So does a returned check's bank row.
+        return_checks.release(db, txn)
     txn.daily_line_item_id = None
     txn.category_slug = target_kind or ""
+    if target_kind == return_checks.SLUG:
+        txn.not_returned_check = None
     txn.matched_rule_id = rule.id if rule else None
     if report_date_explicit:
         txn.report_date_override = report_date
@@ -347,8 +351,10 @@ def uncategorize_transaction(
     reconcile.drop_matches_for_txn(db, txn)
     reconcile.forget_forced(db, txn)
     # A transfer pair goes with it (the other row back to Needs you).
+    from api.Modules.BankSync.Services import return_checks
     from api.Modules.BankSync.Services.transfers import release
     release(db, txn)
+    return_checks.release(db, txn)
     txn.category_slug = ""
     txn.matched_rule_id = None
     txn.report_date_override = None
