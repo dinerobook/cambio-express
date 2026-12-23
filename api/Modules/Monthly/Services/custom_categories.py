@@ -72,6 +72,10 @@ def parent_section(db: Session, store_id: int, parent: str) -> str:
     from api.Modules.Monthly.Services.labels import (
         MONTHLY_LINE_DEFAULTS, MONTHLY_LINE_SECTIONS,
     )
+    from api.Modules.Monthly.Services.monthly import BELOW_NET_FIELDS
+
+    if parent in BELOW_NET_FIELDS:
+        raise CategoryError("Money taken out has no sub-categories.")
     if parent in MONTHLY_LINE_DEFAULTS:
         return "income" if MONTHLY_LINE_SECTIONS[parent] == "Income" else "expense"
     cid = category_id(parent)

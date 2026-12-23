@@ -72,16 +72,6 @@ DAILY_DERIVED_FIELDS: dict[str, tuple[Source, ...]] = {
 DAILY_FED_FIELDS: dict[str, tuple[Source, ...]] = {
     "taxable_sales": (("msb", "taxable_sales"), ("store", "taxable_sales")),
     "non_taxable":   (("msb", "non_taxable"), ("store", "non_taxable_sales")),
-    # The Services box's fee per service, plus the retired typed boxes
-    # that older days still carry.
-    "bill_payment_charge": (
-        ("msb", "bill_payment_charge"), ("service", "bill_payment"),
-    ),
-    "phone_recargas": (
-        ("msb", "phone_recargas"),
-        ("service", "top_up"), ("service", "recharge"),
-    ),
-    "boost_mobile":           (("msb", "boost_mobile"),),
     "return_check_hold_fees": (("msb", "return_check_hold_fees"),),
     "rebates_commissions":    (("msb", "rebates_commissions"),),
     # The day's cash-drawer reconciliation (DailyReport.over_short,
@@ -103,6 +93,23 @@ DAILY_EXTRA_INCOME: dict[str, tuple[Source, ...]] = {
 }
 
 
+# Nor are bill payment and top-up fees (owner, 2026-12-23): the store's
+# share comes inside that same commission deposit, so the fees of the
+# Services box (and the retired typed boxes of older days) counted it
+# twice. They are read only to say so: a line here counts when the bank
+# feeds it or a person types a figure for it, never from the books.
+IN_COMMISSION_FIELDS: dict[str, tuple[Source, ...]] = {
+    "bill_payment_charge": (
+        ("msb", "bill_payment_charge"), ("service", "bill_payment"),
+    ),
+    "phone_recargas": (
+        ("msb", "phone_recargas"),
+        ("service", "top_up"), ("service", "recharge"),
+    ),
+    "boost_mobile": (("msb", "boost_mobile"),),
+}
+
+
 @dataclass
 class DailyFeed:
     """The daily books' figures for one month.
@@ -116,6 +123,8 @@ class DailyFeed:
     derived: dict[str, float] = field(default_factory=dict)
     fed: dict[str, float] = field(default_factory=dict)
     extra: dict[str, float] = field(default_factory=dict)
+    # Fees that are part of the commission: shown, never counted.
+    in_commission: dict[str, float] = field(default_factory=dict)
     # Money orders counted on the Services box this month, and what
     # the companies charge for them (count × each company's
     # per-order charge from Settings). Already taken off
@@ -186,7 +195,10 @@ def daily_feed_for_month(
     if days == 0:
         return DailyFeed()
 
-    families = (DAILY_DERIVED_FIELDS, DAILY_FED_FIELDS, DAILY_EXTRA_INCOME)
+    families = (
+        DAILY_DERIVED_FIELDS, DAILY_FED_FIELDS, DAILY_EXTRA_INCOME,
+        IN_COMMISSION_FIELDS,
+    )
     wanted: dict[str, set[str]] = {"msb": set(), "store": set()}
     for family in families:
         for sources in family.values():
@@ -234,6 +246,10 @@ def daily_feed_for_month(
             if v != 0 or (col == "over_short" and cash.entered)
         },
         extra=extra,
+        in_commission={
+            col: v for col, src in IN_COMMISSION_FIELDS.items()
+            if (v := total(src)) != 0
+        },
         money_order_count=count,
         money_order_charges=charges,
         cash=cash,

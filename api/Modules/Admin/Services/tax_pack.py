@@ -99,7 +99,7 @@ def _monthly_pl_csv(db: Session, store_id: int, year: int) -> str:
     nobody saved still exports its figures; a month with nothing in
     it exports zeros. Columns carry the store's own line names."""
     from api.Modules.Monthly.Services import (
-        EXPENSE_FIELDS, INCOME_FIELDS, summarize_monthly,
+        BELOW_NET_FIELDS, EXPENSE_FIELDS, INCOME_FIELDS, summarize_monthly,
     )
     from api.Modules.Monthly.Services.labels import (
         line_label, resolved_line_labels,
@@ -120,8 +120,8 @@ def _monthly_pl_csv(db: Session, store_id: int, year: int) -> str:
         + ["Total Income"]
         + [line_label(labels, f) for f in EXPENSE_FIELDS]
         + [str(c.name) for c in exp]
-        + ["Total Expenses", "Net Profit",
-           line_label(labels, "cash_carry_forward")]
+        + ["Total Expenses", "Net Profit"]
+        + [line_label(labels, f) for f in (*BELOW_NET_FIELDS, "cash_carry_forward")]
     )
 
     def _row(m: int) -> list[object]:
@@ -136,8 +136,8 @@ def _monthly_pl_csv(db: Session, store_id: int, year: int) -> str:
                 + [s.total_income]
                 + [s.value(f) for f in EXPENSE_FIELDS]
                 + [custom.get(int(c.id), 0.0) for c in exp]
-                + [s.total_expenses, s.net_profit,
-                   s.value("cash_carry_forward")]
+                + [s.total_expenses, s.net_profit]
+                + [s.value(f) for f in (*BELOW_NET_FIELDS, "cash_carry_forward")]
             )
         return [f"{year}-{m:02d}"] + [f"{v:.2f}" for v in values]
 

@@ -114,4 +114,6 @@ def create_store_and_admin(
     # (Admin Services/starter_roles.py).
     from api.Modules.Admin.Services.starter_roles import seed_starter_roles
     seed_starter_roles(db, int(store.id))
+    from api.Modules.Monthly.Services.starter_categories import give_starting_lists
+    give_starting_lists(db, int(store.id), business_type)
     return SignupResult(store=store, admin=admin)

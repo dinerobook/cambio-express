@@ -28,7 +28,7 @@ def test_dashboard_month_net_matches_monthly_pl(client, test_store_id):
     assert monthly.status_code == 200, monthly.get_data(as_text=True)
     pl_net = monthly.get_json()["report"]["net_profit"]
     # 1000 income + 50 over − (100 bank + 200 distributed)
-    assert pl_net == 750.0
+    assert pl_net == 950.0
     summary = client.get("/api/v2/dashboard/summary", headers=h).get_json()
     assert summary["kpis"]["net_income_month"] == pl_net
 

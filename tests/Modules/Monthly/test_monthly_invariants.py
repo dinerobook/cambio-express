@@ -167,9 +167,10 @@ def test_total_income_pinned_to_documented_formula(client, test_store_id):
 
 def test_total_expenses_pinned_to_documented_formula(client, test_store_id):
     """total_expenses sums the documented expense + adjustment
-    fields. borrowed_money_return and profit_distributed are in the
-    expense bucket (legacy P&L convention); over_short is NOT — an
-    over is the store's money, so it is income."""
+    fields. borrowed_money_return and profit_distributed are not
+    expenses: money taken out, below net profit (owner, 2026-12-23).
+    over_short is NOT either: an over is the store's money, so it is
+    income."""
     expenses = {
         # Operator-editable expenses
         "credit_card_fees":         1.0,
@@ -184,18 +185,19 @@ def test_total_expenses_pinned_to_documented_formula(client, test_store_id):
         "other_expense_3":        512.0,
         "other_expense_4":       1024.0,
         "other_expense_5":       2048.0,
-        # End-of-month adjustments (bucketed as expenses)
-        "borrowed_money_return": 8192.0,
-        "profit_distributed":   16384.0,
         # bank_charges_total is in the schema; honored because no
         # bank-sync data exists for this month
         "bank_charges_total":      32.0,
     }
-    resp = _put_monthly(client, test_store_id, 2026, 11, expenses)
+    resp = _put_monthly(client, test_store_id, 2026, 11, {
+        **expenses, "borrowed_money_return": 8192.0, "profit_distributed": 16384.0,
+    })
     assert resp.status_code == 200, resp.get_data(as_text=True)
     body = resp.get_json()["report"]
     expected = sum(expenses.values())
     assert body["total_expenses"] == float(expected)
+    assert body["net_profit"] == -float(expected)
+    assert body["taken_out"] == 8192.0 + 16384.0
 
 
 def test_net_profit_is_income_minus_expenses(client, test_store_id):

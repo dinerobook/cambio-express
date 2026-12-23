@@ -60,7 +60,6 @@ from api.Modules.Monthly.Requests import (
 from api.Modules.Monthly.Services import (
     MONTHLY_LINE_DEFAULTS,
     MONTHLY_LINE_SECTIONS,
-    NAMEABLE_SLOT_FIELDS,
     MonthlySummary,
     UnknownMonthlyLineError,
     custom_line_labels,
@@ -110,6 +109,7 @@ def _to_row(db: Session, s: MonthlySummary) -> MonthlyRow:
         "total_income":   s.total_income,
         "total_expenses": s.total_expenses,
         "net_profit":     s.net_profit,
+        "taken_out":      s.taken_out,
         "bank_locked":    s.bank_lines,
         "daily_fed":      s.daily_fed,
         "auto_figures":   [
@@ -182,7 +182,7 @@ def range_route(
         "id": None, "store_id": sid, "year": d_to.year, "month": d_to.month,
         "notes": "", "saved": False,
         "total_income": s.total_income, "total_expenses": s.total_expenses,
-        "net_profit": s.net_profit,
+        "net_profit": s.net_profit, "taken_out": s.taken_out,
         "bank_locked": sorted(s.bank_locked),
         "daily_fed": sorted(s.daily_fed - s.bank_locked),
         "days_entered": s.days_entered,
@@ -786,7 +786,9 @@ def update_monthly_route(
 def _labels_payload(db: Session, store_id: int) -> MonthlyLabelsResponse:
     from api.Modules.BankSync.Services import BANK_PL_CATEGORIES
 
-    from api.Modules.Monthly.Services.labels import hidden_lines
+    from api.Modules.Monthly.Services.labels import (
+        OFFERED_ONLY_IN_USE, hidden_lines,
+    )
 
     custom = custom_line_labels(db, store_id)
     hidden = hidden_lines(db, store_id)
@@ -798,7 +800,7 @@ def _labels_payload(db: Session, store_id: int) -> MonthlyLabelsResponse:
             default_label=default,
             is_custom=field in custom,
             section=MONTHLY_LINE_SECTIONS[field],
-            is_slot=field in NAMEABLE_SLOT_FIELDS,
+            is_slot=field in OFFERED_ONLY_IN_USE,
             bank_taggable=field in taggable,
             hidden=field in hidden,
         )
