@@ -66,7 +66,7 @@ vi.mock("../api/bankSync", async (importOriginal) => {
           },
           {
             label: "Monthly P&L", posts_to_daily: false,
-            options: [{ slug: "pl_mt_commission_in_bank", label: "Money transfer commission in bank" }],
+            options: [{ slug: "pl_mt_commission_in_bank", label: "Commissions" }],
           },
           {
             label: "Other", posts_to_daily: false,

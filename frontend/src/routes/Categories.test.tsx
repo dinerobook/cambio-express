@@ -42,12 +42,12 @@ const cat = (over: Record<string, unknown>) => ({
 
 const LABELS = {
   lines: [
-    line({ field: "rebates_commissions", default_label: "Rebates / commissions",
-      label: "Rebates / commissions", section: "Income" }),
+    line({ field: "rebates_commissions", default_label: "Rebates and bonuses",
+      label: "Rebates and bonuses", section: "Income" }),
     line({ field: "money_order_rent", default_label: "Money order rent",
       label: "Money order rent" }),
-    line({ field: "emaginenet_tech", default_label: "EmagineNet / tech",
-      label: "EmagineNet / tech", hidden: true }),
+    line({ field: "emaginenet_tech", default_label: "Software",
+      label: "Software", hidden: true }),
     line({ field: "other_expense_1", default_label: "Other expense 1",
       label: "Other expense 1", is_slot: true }),
   ],
@@ -117,12 +117,12 @@ describe("Categories", () => {
   it("lists built-in lines and the store's own in their half, subs under their parent", () => {
     renderPage();
     const [income, expenses] = screen.getAllByRole("table");
-    expect(income).toHaveTextContent("Rebates / commissions");
-    expect(expenses).not.toHaveTextContent("Rebates / commissions");
+    expect(income).toHaveTextContent("Rebates and bonuses");
+    expect(expenses).not.toHaveTextContent("Rebates and bonuses");
     const names = within(expenses).getAllByRole("row").slice(1)
       .map((r) => r.querySelector("td")?.textContent);
     expect(names).toEqual([
-      "Money order rent", "Back room", "EmagineNet / techHidden",
+      "Money order rent", "Back room", "SoftwareHidden",
       "Utilities", "Electricity", "Old iceArchived",
     ]);
     // An unnamed blank slot is a placeholder, not a category.
@@ -150,10 +150,10 @@ describe("Categories", () => {
     renderPage();
     await action("Money order rent", "Hide");
     expect(updateMonthlyLabels).toHaveBeenCalledWith({}, { money_order_rent: true });
-    await action("EmagineNet / tech", "Show");
+    await action("Software", "Show");
     expect(updateMonthlyLabels).toHaveBeenLastCalledWith({}, { emaginenet_tech: false });
     // A hidden line takes no new sub-category.
-    const row = rowOf("EmagineNet / tech");
+    const row = rowOf("Software");
     expect(within(row).queryByRole("button", { name: /more actions/i })).toBeNull();
     expect(within(row).queryByRole("button", { name: "Add sub-category" })).toBeNull();
   });

@@ -546,7 +546,9 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
   Every action saves at once in a popup or a click, so no page Save.
   On the Monthly P&L a line with sub-categories reads added up and
   opens with the kit `<Disclosure>` to each part and the line's own
-  "other". Never a second categories page (Monthly P&L › Categories
+  "other"; built-in lines of one group (Payroll) read the same way.
+  What owners took out reads below net profit, never as an expense.
+  Never a second categories page (Monthly P&L › Categories
   redirects here). "Add starting categories" is a popup of one kit
   `<Checkbox>` per kind of business (several may be ticked); the lists
   are the superadmin's, System → Starting categories (one kit

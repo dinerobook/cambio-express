@@ -18565,6 +18565,11 @@
             "title": "Store Id",
             "type": "integer"
           },
+          "taken_out": {
+            "default": 0.0,
+            "title": "Taken Out",
+            "type": "number"
+          },
           "taxable_sales": {
             "default": 0.0,
             "title": "Taxable Sales",
@@ -20064,6 +20069,7 @@
               "typed",
               "bank_wins",
               "typed_wins",
+              "in_commission",
               "ach"
             ],
             "title": "Status",

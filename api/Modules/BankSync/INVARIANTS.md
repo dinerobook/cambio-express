@@ -600,7 +600,7 @@ clear, the untouched row after a locked-day refusal, and the rule's
 day shift including the locked case. If one of those fails you have
 changed a contract above — update the test AND this file.
 
-## The Monthly P&L's Transactions tab
+## Bank rows on the Monthly P&L
 
 With `pl_transactions` on (Monthly INVARIANTS "Transactions"), the
 monthly P&L sums `pl_*` / bank-charge rows by their booking day
@@ -608,8 +608,7 @@ monthly P&L sums `pl_*` / bank-charge rows by their booking day
 categorize endpoint refuses (409 `maybe_in_daily_book`) to put a row
 on a P&L line when a same-amount daily book entry may be the same
 money, until `force: true`. The bell and the dashboard tile share
-`to_reconcile_count`; the tab's "To review" view is the same
-`review` status for the month.
+`to_reconcile_count`.
 
 ### Store categories (`plc_<id>`)
 

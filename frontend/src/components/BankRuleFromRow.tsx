@@ -15,8 +15,7 @@ export type RuleSourceRow = Pick<
 
 /** "Make a rule" / "Do this every time" from one bank row: the shared
  *  rule form in a popup, prefilled from the row (its description and
- *  its category). One copy for the Bank transactions page and the
- *  Monthly P&L's Transactions tab. Saving applies the rule to the
+ *  its category), on the Bank transactions page. Saving applies the rule to the
  *  rows already there; every bank query refreshes. */
 export function BankRuleFromRow({
   row, onClose,

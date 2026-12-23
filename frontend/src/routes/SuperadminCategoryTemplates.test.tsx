@@ -52,7 +52,7 @@ describe("SuperadminCategoryTemplates", () => {
     const names = screen.getAllByRole("row").slice(1).map((r) => r.querySelector("td")?.textContent);
     expect(names).toEqual(["Utilities", "Electricity", "Tobacco rebates"]);
     // Under a built-in line, by its name.
-    expect(screen.getByText("Tobacco rebates").closest("tr")).toHaveTextContent("Rebates / commissions");
+    expect(screen.getByText("Tobacco rebates").closest("tr")).toHaveTextContent("Rebates and bonuses");
   });
 
   it("adds one under another of the list, in that kind", async () => {

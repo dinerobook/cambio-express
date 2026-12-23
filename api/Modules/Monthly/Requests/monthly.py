@@ -117,6 +117,8 @@ class MonthlyRow(BaseModel):
     total_income:           float = 0.0
     total_expenses:         float = 0.0
     net_profit:             float = 0.0
+    # Profit distributed and loans paid back: below net profit.
+    taken_out:              float = 0.0
     # Lines whose figure is the bank feed's this month (the value above
     # is its live sum). A plain value sent for one is left out on PUT;
     # a person's own figure goes in `figures`. Empty for stores without
