@@ -250,7 +250,6 @@ export default function ReturnCheckForm() {
 
       <PageHeader
         title={t("returnCheck.number", { id: rcId })}
-        subtitle={t("returnCheck.subtitle")}
       />
 
       <div className={styles.statusBar}>
@@ -374,7 +373,7 @@ export default function ReturnCheckForm() {
             : (
               <>
                 <p>{t("returnCheck.finalMessage")}</p>
-                <Field label={t("returnCheck.lostOn")} hint={t("returnCheck.lostOnHint")}>
+                <Field label={t("returnCheck.lostOn")} tip={t("returnCheck.lostOnHint")}>
                   <DateInput
                     value={lostOn}
                     isDayDisabled={(iso) => iso > todayIso() || iso < bouncedOn}

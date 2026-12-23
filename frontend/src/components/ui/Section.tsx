@@ -1,10 +1,15 @@
 import type { ReactNode } from "react";
 
+import { InfoTip } from "./InfoTip";
 import { fontSize, space, tokens } from "./tokens";
 
 /** Section header — h2 in the display font. Used standalone or
  *  inside ``<Section>``. */
-export function SectionTitle({ children }: { children: ReactNode }) {
+export function SectionTitle({ children, tip }: {
+  children: ReactNode;
+  /** The explanation, behind the (i) after the title. */
+  tip?: string;
+}) {
   return (
     // `ds-section-title` spaces a title that opens a <Card> from
     // what follows it (ui.css). Cards have no gap of their own, so a
@@ -20,6 +25,7 @@ export function SectionTitle({ children }: { children: ReactNode }) {
       }}
     >
       {children}
+      {tip && <InfoTip text={tip} />}
     </h2>
   );
 }
@@ -28,9 +34,10 @@ export function SectionTitle({ children }: { children: ReactNode }) {
 /** Wrapper for a labelled section: optional title + right-aligned
  *  actions slot + a body. Children stack with ``space.md`` gap. */
 export function Section({
-  title, actions, children,
+  title, tip, actions, children,
 }: {
   title?: ReactNode;
+  tip?: string;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -52,7 +59,7 @@ export function Section({
             flexWrap: "wrap",
           }}
         >
-          {title ? <SectionTitle>{title}</SectionTitle> : <span />}
+          {title ? <SectionTitle tip={tip}>{title}</SectionTitle> : <span />}
           {actions}
         </header>
       )}

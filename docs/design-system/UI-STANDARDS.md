@@ -52,6 +52,22 @@ gives is filled in for the person, and can be changed:
   (`RetailPLFigureForm`) and the Daily book's register figures (§3)
   are the examples.
 
+### Explanations go behind the (i)
+
+Owner, 2026-12-23: long explaining texts made every screen heavy.
+
+| Text | Where |
+|---|---|
+| How a page, box or tab works, where a number comes from, why a box is there | behind the (i): `tip=` on `<PageHeader>`, `<Section>` / `<SectionTitle>`, `<Field>`, `<TabsBar>` (the open tab), or `<InfoTip>` beside the words it explains |
+| Error, warning before something is deleted or money moves, empty state's next step, legal text, a format needed while typing (`hint`) | on the page, one short sentence |
+| Text that repeats the title or the button | nowhere |
+
+A page's `subtitle` is a fact about this record or period, never an
+explanation. The (i) opens on hover, focus and tap (`openOnTap`), so a
+phone reads it too. `consistencyGuards.test.ts` fails on a new `hint`,
+`subtitle` or muted paragraph over 90 characters; its `LATER` list holds
+the screens not swept yet and only gets shorter.
+
 ### Fields — one anatomy, every state
 
 Every form control sits in a `<Field label hint error required>`
