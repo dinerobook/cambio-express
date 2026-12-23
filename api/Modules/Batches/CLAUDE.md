@@ -84,6 +84,26 @@ bell, `batches.ach_review`). A person may Accept another bank row
 untagged unless a person tagged it, and remembered as a "no" for the matcher; the person can still pick it).
 Auto batches stay out of the debit card / payout credit chain.
 
+**A guess is looked at again** (live, 2026-12-23: a pull held Monday's
+wrong debit while the exact one had come on Tuesday). A pull in
+`review` holds the nearest row seen so far, a guess of ours until a
+person answers (`_guesses`). Every run works the guesses out afresh:
+their rows count as free, so the exact row wins whenever it comes and a
+row that is exactly another pull goes to that pull. The rest go nearest
+pair first across every pull and stream, so a good guess is never
+handed to a pull further off; equally near, it stays where it is. A row
+a rule would tag, or a person tagged as something else, is no guess.
+When a guess is let go the run looks once more, so one run settles
+everything and the next writes nothing. Among rows that carry the
+company's words the end is the same whatever came first
+(`tests/Modules/Batches/test_ach_guess.py`, random stores). The pull
+keeps its batch id while it has a bank row. A batch typed as "another pull" that is exactly the
+pull takes it, and the guess's own batch goes; any other stands beside
+it. Left alone by this: a reconciled or accepted pull, one a person
+unmatched (their "no" stays), and a batch they typed, changed, gave a
+status or put sends on (a daily book change still works out a pull
+afresh, `replan`).
+
 **A typed batch wins** (owner, 2026-12-22: the bank never stops
 typing, the same money counts once, what a person saved stands). A
 store types its batches with or without a calendar, and with or
@@ -159,8 +179,8 @@ tolerance a picked line books nothing). It is stored on the pull
 non-posting `mt_ach_*` tag) and never on the daily book. It counts
 on that line in the month of the bank row (`pl_differences`, the
 same `month_clauses` as every bank row) through
-`bank_pl_sums_for_month`, and the Transactions tab lists it as its
-own counted row (`source="ach"`, under the Bank filter). Unmatch
+`bank_pl_sums_for_month`, and the line, opened on the P&L, lists it as its
+own counted row (`source="ach"`). Unmatch
 takes it off.
 
 **Reconcile's answers** (owner, 2026-12-16). A pull off the daily
@@ -185,6 +205,10 @@ never by itself:
 The ACH batches page is the batches' history (MSB group, beside MSB
 reports); its pulls cards are gone: pulls are answered in Reconcile,
 calendars are set in the company popup of Settings → Money services.
+
+The Dashboard's "Recent ACH batches" reads the same figures as the page
+(`recent_store_batches`), never `ACHBatch.variance`, which knows only
+the linked sends.
 
 **Permissions.** Reads `batches.read`; every write `batches.update`.
 Every write route is audited (`audit_operator`, target type

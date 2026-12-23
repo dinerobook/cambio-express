@@ -71,7 +71,7 @@ export default function EditTransfer() {
       />
       <PageHeader
         title={t("transfer.editNumber", { id: transferId })}
-        subtitle={t("transfer.editSubtitle")}
+        tip={t("transfer.editSubtitle")}
       />
 
       <TransferForm

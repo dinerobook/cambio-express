@@ -196,15 +196,46 @@ def test_services_box_fees_feed_their_lines(client, test_store_id):
 
     r = _get(client, test_store_id).get_json()["report"]
 
-    assert r["bill_payment_charge"] == 3.0
-    assert r["phone_recargas"] == 2.5
+    # Bill pay and top-ups are paid inside the commission the bank
+    # receives, so the daily book's fees never count as well (owner,
+    # 2026-12-23).
+    assert r["bill_payment_charge"] == r["phone_recargas"] == 0.0
     assert r["money_order_fees"] == 6.0
     # Amounts and federal tax pass through, and money transfer fees
     # come back as next month's commission deposit — not income here.
     assert "money_transfer_fees" not in r
-    assert r["total_income"] == 3.0 + 2.5 + 6.0
-    assert {"bill_payment_charge", "phone_recargas", "money_order_fees",
-            "cash_purchases"} <= set(r["daily_fed"])
+    assert r["total_income"] == 6.0
+    assert {"money_order_fees", "cash_purchases"} <= set(r["daily_fed"])
+    assert not {"bill_payment_charge", "phone_recargas"} & set(r["daily_fed"])
+
+
+def test_commission_lines_count_only_what_a_person_types(client, test_store_id):
+    """The daily book's bill pay / top-up / Boost fees are never income
+    on their own, saved copy included; a person's figure still wins."""
+    from api.Modules.Monthly.Models import MonthlyFinancial
+    d = date(Y, M, 6)
+    _msb_day(test_store_id, d, boost_mobile=9.0)
+    _service(test_store_id, d, "bill_payment", 3.0)
+    with db_session():
+        # What a save copied before the rule.
+        db.session.add(MonthlyFinancial(
+            store_id=test_store_id, year=Y, month=M,
+            boost_mobile=9.0, bill_payment_charge=3.0))
+        db.session.commit()
+    r = _get(client, test_store_id).get_json()["report"]
+    assert r["boost_mobile"] == r["bill_payment_charge"] == r["total_income"] == 0.0
+
+    resp = _put(client, test_store_id, {"figures": {"bill_payment_charge": 40.0}})
+    assert resp.status_code == 200, resp.text
+    r = resp.get_json()["report"]
+    assert r["bill_payment_charge"] == r["total_income"] == 40.0
+    assert "bill_payment_charge" in r["own_lines"]
+
+
+def test_a_month_with_no_daily_book_keeps_its_typed_bill_pay(client, test_store_id):
+    resp = _put(client, test_store_id, {"bill_payment_charge": 25.0})
+    assert resp.status_code == 200, resp.text
+    assert resp.get_json()["report"]["total_income"] == 25.0
 
 
 def test_other_months_and_other_stores_do_not_leak_in(client, test_store_id):

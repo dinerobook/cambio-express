@@ -48,6 +48,10 @@ EXPENSE_FIELDS: tuple[str, ...] = (
     "accounting_charges", "return_check_gl",
     "other_expense_1", "other_expense_2", "other_expense_3",
     "other_expense_4", "other_expense_5",
+)
+# Money taken out of the profit, not spent to make it: below net profit
+# (owner, 2026-12-23), so taking the profit out never lowers it.
+BELOW_NET_FIELDS: tuple[str, ...] = (
     "borrowed_money_return", "profit_distributed",
 )
 
@@ -168,6 +172,11 @@ class MonthlySummary:
         ]
         return [f for f in out if f.amount]
 
+    @property
+    def taken_out(self) -> float:
+        """What was taken out of the profit (``BELOW_NET_FIELDS``)."""
+        return _sum_fields(self, BELOW_NET_FIELDS)
+
     def value(self, name: str) -> float:
         """The live value of a line (precedence in the class doc)."""
         if name in self.own:
@@ -179,6 +188,10 @@ class MonthlySummary:
                 return float(source[name])
         if name == "return_check_gl" and self.return_check_gl is not None:
             return float(self.return_check_gl)
+        # The saved column is a copy of the daily book's fees, which the
+        # commission already holds (daily_feed `IN_COMMISSION_FIELDS`).
+        if name in self.daily.in_commission:
+            return 0.0
         return float(getattr(self.row, name, 0) or 0)
 
 

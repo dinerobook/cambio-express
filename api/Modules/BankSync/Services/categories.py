@@ -247,7 +247,7 @@ def _pl_options(
     an empty store's.
     """
     from api.Modules.Monthly.Services.labels import (
-        MONTHLY_LINE_DEFAULTS, NAMEABLE_SLOT_FIELDS, custom_line_labels,
+        MONTHLY_LINE_DEFAULTS, OFFERED_ONLY_IN_USE, custom_line_labels,
         hidden_lines, line_label,
     )
 
@@ -260,7 +260,7 @@ def _pl_options(
         # Lines the store hid (Setup → Categories) leave the picker
         # too, unless rows are already on them.
         hidden = hidden_lines(db, store_id)
-        if hidden or any(f in NAMEABLE_SLOT_FIELDS and f not in named
+        if hidden or any(f in OFFERED_ONLY_IN_USE and f not in named
                          for f in BANK_PL_CATEGORIES.values()):
             in_use = _slugs_in_use(db, store_id)
 
@@ -277,7 +277,7 @@ def _pl_options(
         if (
             hide_unclaimed
             and (field in hidden
-                 or (field in NAMEABLE_SLOT_FIELDS and field not in named))
+                 or (field in OFFERED_ONLY_IN_USE and field not in named))
             and slug not in in_use
         ):
             continue

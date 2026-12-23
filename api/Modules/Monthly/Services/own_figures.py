@@ -87,9 +87,13 @@ def _check(db: Session, store_id: int, line: str) -> None:
     from api.Modules.Monthly.Services.custom_categories import (
         category_id, enabled, find_category,
     )
-    from api.Modules.Monthly.Services.monthly import EXPENSE_FIELDS, INCOME_FIELDS
+    from api.Modules.Monthly.Services.monthly import (
+        BELOW_NET_FIELDS, EXPENSE_FIELDS, INCOME_FIELDS,
+    )
 
-    if line in INCOME_FIELDS or line in EXPENSE_FIELDS or line == "cash_carry_forward":
+    if line in (
+        *INCOME_FIELDS, *EXPENSE_FIELDS, *BELOW_NET_FIELDS, "cash_carry_forward",
+    ):
         return
     cat = category_id(line)
     if (

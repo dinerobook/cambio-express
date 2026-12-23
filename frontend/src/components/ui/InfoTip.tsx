@@ -28,7 +28,7 @@ export function InfoTip({
 }) {
   const t = useT();
   return (
-    <Tooltip label={text} multiline placement="top" delayMs={150}>
+    <Tooltip label={text} multiline openOnTap placement="top" delayMs={150}>
       {/* A focusable span with role="button", NOT a <button>.
           InfoTips sit inside <Field> labels, and a <label> labels its
           FIRST labelable descendant: a real <button> there steals the
@@ -36,7 +36,8 @@ export function InfoTip({
           input with no name and a click on the label text lands on the
           icon. A span is not labelable, so the input keeps its label.
           It is still tabbable and announced as a button; hover/focus
-          alone reveal the tip, and it can never submit a form. */}
+          reveal the tip, a tap does on a phone, and it can never
+          submit a form. */}
       <span
         role="button"
         tabIndex={0}

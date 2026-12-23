@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,7 +41,9 @@ const report = {
   id: 1, store_id: 1, year: 2020, month: 3,
   taxable_sales: 1000, non_taxable: 0, boost_mobile: 55.5,
   check_cashing_fees: 0, money_order_fees: 0,
-  cash_purchases: 0, other_expense_1: 42, notes: "Audit pending",
+  cash_purchases: 0, check_purchases: 0, cash_payroll: 0, check_payroll: 0,
+  irs_payroll_tax: 0, texas_workforce: 0, other_expense_1: 42,
+  borrowed_money_return: 0, profit_distributed: 0, taken_out: 0, notes: "Audit pending",
   total_income: 1055.5, total_expenses: 42, net_profit: 1013.5,
   cash_carry_forward: 200, bank_locked: [], daily_fed: ["taxable_sales"],
   days_entered: 12, saved: true, money_order_count: 0, money_order_charges: 0,
@@ -105,7 +107,10 @@ describe("Monthly P&L", () => {
     }));
     renderPage();
     expect(screen.getByText(/Built from 1 day entered/)).toBeInTheDocument();
-    expect(screen.getByText(/added under Edit/)).toBeInTheDocument();
+    // The explanation waits behind the (i).
+    expect(screen.queryByText(/added under Edit/)).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByText(/Built from 1 day entered/)).getByRole("button", { name: "More info" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/added under Edit/);
   });
 
   it("marks each line with where its figure comes from", () => {
@@ -310,6 +315,49 @@ describe("Monthly P&L", () => {
   });
 });
 
+describe("Groups and money taken out", () => {
+  const show = (over: object, labels: Record<string, string> = {}) => {
+    useMonthly.mockReturnValue(ok({ report: { ...report, ...over }, labels }));
+    renderPage();
+  };
+
+  it("reads the lines of a group as one row, opened to each", async () => {
+    show({
+      cash_payroll: 700, check_payroll: 300.5, irs_payroll_tax: 99.5,
+      other_expense_1: 0, daily_fed: ["cash_payroll", "check_payroll"],
+      total_expenses: 1100,
+    });
+    const row = lineRow("Payroll");
+    expect(row).toHaveTextContent("$1,100.00");
+    expect(screen.queryByText("Cash payroll")).not.toBeVisible();
+    await userEvent.click(within(row).getByText("Payroll"));
+    expect(screen.getByText("Cash payroll").closest("li")).toHaveTextContent("$700.00");
+    expect(screen.getByText("Check payroll").closest("li")).toHaveTextContent("$300.50");
+    expect(screen.getByText("IRS payroll tax").closest("li")).toHaveTextContent("$99.50");
+  });
+
+  it("shows a group with one line as that line", () => {
+    show({ check_purchases: 80, other_expense_1: 0, total_expenses: 80 });
+    expect(lineRow("Check purchases")).toHaveTextContent("$80.00");
+    expect(screen.queryByText("Purchases")).not.toBeInTheDocument();
+  });
+
+  it("puts money taken out below net profit, not in the expenses", () => {
+    show({ profit_distributed: 500, borrowed_money_return: 13.5, taken_out: 513.5 });
+    const box = screen.getByRole("heading", { name: "Taken out" }).closest("section")!;
+    expect(within(box).getByText("Profit distributed").closest("tr")).toHaveTextContent("$500.00");
+    expect(within(box).getByText("Borrowed money return").closest("tr")).toHaveTextContent("$13.50");
+    expect(within(box).getByText("Left in the business").closest("tr")).toHaveTextContent("$500.00");
+    const expenses = screen.getByRole("heading", { name: "Expenses" }).closest("section")!;
+    expect(within(expenses).queryByText("Profit distributed")).not.toBeInTheDocument();
+  });
+
+  it("says nothing about taking out in a month with none", () => {
+    show({});
+    expect(screen.queryByText("Taken out")).not.toBeInTheDocument();
+  });
+});
+
 describe("Monthly P&L in Spanish", () => {
   beforeEach(() => {
     useMonthly.mockReset();
@@ -333,7 +381,7 @@ describe("Monthly P&L in Spanish", () => {
     expect(within(lineRow("Ventas gravables")).getByText("Libro diario")).toBeInTheDocument();
     expect(within(lineRow("Boost Mobile")).getByText("Escrito a mano")).toBeInTheDocument();
     expect(screen.getByText(/Hecho con 12 días registrados/)).toBeInTheDocument();
-    expect(screen.getByText(/se agregan en Editar/)).toBeInTheDocument();
+    expect(screen.queryByText(/se agregan en Editar/)).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Ingresos" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Categorías" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["pl."])).toEqual([]);

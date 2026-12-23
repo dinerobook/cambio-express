@@ -58,12 +58,12 @@ MONTHLY_LINE_DEFAULTS: dict[str, str] = {
     # Income
     "taxable_sales":          "Taxable sales",
     "non_taxable":            "Non-taxable",
-    "bill_payment_charge":    "Bill payment charge",
-    "phone_recargas":         "Phone recargas",
+    "bill_payment_charge":    "Bill payments",
+    "phone_recargas":         "Phone top-ups",
     "boost_mobile":           "Boost Mobile",
     "return_check_hold_fees": "Return check hold fees",
-    "rebates_commissions":    "Rebates / commissions",
-    "mt_commission_in_bank":  "Money transfer commission in bank",
+    "rebates_commissions":    "Rebates and bonuses",
+    "mt_commission_in_bank":  "Commissions",
     "other_income_1":         "Other income 1",
     "other_income_2":         "Other income 2",
     "other_income_3":         "Other income 3",
@@ -71,11 +71,11 @@ MONTHLY_LINE_DEFAULTS: dict[str, str] = {
     "bank_charges_total":     "Bank charges",
     "credit_card_fees":       "Credit card fees",
     "money_order_rent":       "Money order rent",
-    "emaginenet_tech":        "EmagineNet / tech",
+    "emaginenet_tech":        "Software",
     "irs_payroll_tax":        "IRS payroll tax",
-    "texas_workforce":        "Texas workforce",
-    "other_taxes":            "Other taxes",
-    "accounting_charges":     "Accounting charges",
+    "texas_workforce":        "State unemployment tax",
+    "other_taxes":            "Taxes and licenses",
+    "accounting_charges":     "Professional fees",
     "other_expense_1":        "Other expense 1",
     "other_expense_2":        "Other expense 2",
     "other_expense_3":        "Other expense 3",
@@ -129,10 +129,19 @@ NAMEABLE_SLOT_FIELDS: frozenset[str] = frozenset({
     "other_expense_4", "other_expense_5",
 })
 
+# Lines that came from the old spreadsheet and are not offered any more
+# (owner, 2026-12-23): bill payments and top-ups are inside the
+# commission, the hold fee is on the returned check. Like an unnamed
+# slot, one shows only where a store has money on it or named it.
+RETIRED_FIELDS: frozenset[str] = frozenset({
+    "bill_payment_charge", "phone_recargas", "boost_mobile",
+    "return_check_hold_fees",
+})
+OFFERED_ONLY_IN_USE: frozenset[str] = NAMEABLE_SLOT_FIELDS | RETIRED_FIELDS
+
 RENAMEABLE_MONTHLY_FIELDS: tuple[str, ...] = tuple(MONTHLY_LINE_DEFAULTS)
 
-# Longest label we store. Long enough for "Money transfer
-# commission in bank" (the longest default) with room to spare,
+# Longest label we store. Long enough for every default,
 # short enough to fit a dropdown option and a form label.
 MAX_LABEL_LEN = 60
 

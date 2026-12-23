@@ -203,9 +203,6 @@ stands. `DAILY_FED_FIELDS` in `daily_feed.py`:
 |---|---|
 | `taxable_sales` | MSB `taxable_sales` + Store `taxable_sales` |
 | `non_taxable` | MSB `non_taxable` + Store `non_taxable_sales` |
-| `bill_payment_charge` | MSB `bill_payment_charge` (retired box) + Services box `bill_payment` fees |
-| `phone_recargas` | MSB `phone_recargas` (retired box) + Services box `top_up` + `recharge` fees |
-| `boost_mobile` | MSB `boost_mobile` (retired box) |
 | `return_check_hold_fees` | MSB `return_check_hold_fees` |
 | `rebates_commissions` | MSB `rebates_commissions` |
 | `over_short` | MSB `over_short` of the days whose cash was counted (DailyBook INVARIANTS "A day nobody counted"; positive = over) — **income** |
@@ -219,6 +216,16 @@ the schema so it can be typed in other months) — the server leaves
 it out ("Typed beside the bank" below). **The bank feed wins over the
 daily feed** for a bank-taggable line (`rebates_commissions`): a
 column in `bank_locked` is never in `daily_fed`.
+
+**Bill payments, top-ups and Boost are inside the commission** (owner,
+2026-12-23): the company pays them with the commission that reaches the
+bank, so counting the daily book's fees too counted the money twice.
+`IN_COMMISSION_FIELDS` (`bill_payment_charge`, `phone_recargas`,
+`boost_mobile`): the daily book's fees are rows of the month
+(status `in_commission`) and count in no total, for every month,
+past ones too. A month whose daily book has such a fee reads 0 on the
+line whatever an old save copied there. A person's own figure or a
+tagged bank row still counts: that is separate income.
 
 **Days nobody counted** add nothing to `over_short`;
 `MonthlyRow.uncounted_days` lists them and the page links each one
@@ -368,8 +375,10 @@ the return-check workflow (for `return_check_gl`) → the stored value.
 
 On for every store since 2026-12-16 (owner): `pl_transactions` and
 `bank_matching` are in `PERMANENT_FLAG_KEYS` (api/CLAUDE.md invariant
-6), no switch (`ledger.pl_transactions_enabled` reads them). The Monthly
-P&L's Transactions tab lists what the statement is made of:
+6), no switch (`ledger.pl_transactions_enabled` reads them). The
+Monthly P&L is the statement ALONE (owner, 2026-12-23): no tab or list
+of the month's transactions. A line's name opens the rows that line is
+made of (`/monthly?year=&month=&line=<field or plc_id>`), from
 `GET /monthly/{year}/{month}/transactions`, built by
 `Services/ledger.py` from the same `summarize_monthly`.
 
@@ -413,17 +422,17 @@ P&L's Transactions tab lists what the statement is made of:
 ## Suggestions and "Accept" (`pl_transactions`)
 
 Bank rows are answered in ONE place, Reconcile (owner, 2026-12-23:
-"transactions that could be reviewed" on the P&L "is wrong"). The
-Transactions tab only shows what each line is made of: a bank row links
-to Reconcile, and what still needs a person is one link there. The
-views are In P&L and Not in P&L.
+"transactions that could be reviewed" on the P&L "is wrong"). A
+line opened from the statement only shows what it is made of; a bank row
+there links to Reconcile.
 
 - **Bank rows**: "Last time: X · Use it" (one row, or every row shown)
   is on Reconcile: `suggested_slug` on the bank row, worked out on read
   by `Services/suggestions.py` from the store's newest tag for the same
   words, and `POST /bank/suggestions/accept` (BankSync INVARIANTS).
 - **Daily entries**: `POST /monthly/{year}/{month}/transactions/accept`
-  with `entry_ids` (none = every one of the month) moves daily book
+  with `entry_ids` (none = every one of the month; the SPA always names
+  the rows it shows) moves daily book
   entries to their suggested line. Needs `monthly.update`.
 
 ## Store categories (`pl_transactions`)
@@ -493,8 +502,28 @@ sub-category takes its parent's half).
   press adds nothing; sub-categories go under the built-in line or the
   store's category of that name.
 - **What a store got is its own.** Editing or deleting a template
-  changes no store; nothing is ever added to a store by itself.
-- The first lists are seeded by the migration (`d8b4f2a6c1e3`).
+  changes no store.
+- **Every store starts with them** (owner, 2026-12-23): a new store is
+  given `msb` and its own kind's list (`give_starting_lists`, sign-up
+  and the superadmin's Add store), and `c8f2a6d4b9e1` gave them to
+  every store there was, skipping each name a store had, archived ones
+  too, and the old shipped name of the same thing.
+- The first lists are seeded by `d8b4f2a6c1e3` and take the owner's
+  approved names in `c8f2a6d4b9e1`.
+
+## Which built-in lines are offered, and groups (owner, 2026-12-23)
+
+- **`OFFERED_ONLY_IN_USE`** (`labels.py`; `onlyInUse` in
+  `api/monthly.ts`, keep both the same): the blank slots
+  (`other_income_*`, `other_expense_*`) and `RETIRED_FIELDS` (the three
+  in-commission lines and `return_check_hold_fees`). They leave the edit
+  form, Setup → Categories and the pickers, and show only where a store
+  named one or has money on it. Columns stay; no figure is dropped.
+- **Groups only change how the P&L reads** (`GROUPS` in
+  `api/monthly.ts`): Store sales, Purchases, Payroll, Service costs and
+  Other expenses (the daily book's cash and check expenses nobody put on
+  a category). Two or more lines with a figure read as one row opened
+  with the caret; totals come from the server and never from a group.
 
 ## Daily entries on another line (`pl_transactions`)
 
@@ -537,7 +566,7 @@ P&L merged into it; `GET /monthly/range?from=&to=`,
 `Services/range.py`). The old `/reports/period-pl` API, CSV and card
 are gone; the SPA's old links open `/monthly?from=&to=`.
 
-- **One whole month is the month's own page** (Edit, Transactions).
+- **One whole month is the month's own page** (Edit, each line's rows).
   Any other range is read-only.
 - **A month inside the range counts whole**, exactly as its page reads
   it (`summarize_monthly`, typed lines included).
@@ -585,7 +614,7 @@ above).
 
 ```
 total_income = taxable_sales + non_taxable
-             + bill_payment_charge + phone_recargas + boost_mobile
+             + bill_payment_charge + phone_recargas + boost_mobile  # never the daily fees
              + check_cashing_fees + return_check_hold_fees
              + rebates_commissions + mt_commission_in_bank
              + other_income_1 + other_income_2 + other_income_3
@@ -605,7 +634,6 @@ total_expenses = cash_purchases + check_purchases
                + accounting_charges + return_check_gl
                + other_expense_1 + other_expense_2 + other_expense_3
                + other_expense_4 + other_expense_5
-               + borrowed_money_return + profit_distributed
 ```
 
 `MonthlySummary.net_profit`:
@@ -614,9 +642,17 @@ total_expenses = cash_purchases + check_purchases
 net_profit = total_income - total_expenses
 ```
 
-**Note**: `borrowed_money_return` and `profit_distributed` sit in
-the EXPENSE bucket above — operator-editable adjustments that reduce
-net profit when positive (legacy bucketing). `over_short` is INCOME
+`MonthlySummary.taken_out` (`BELOW_NET_FIELDS`), in neither total:
+
+```
+taken_out = borrowed_money_return + profit_distributed
+```
+
+**Note**: `borrowed_money_return` and `profit_distributed` are money
+taken out, not expenses (owner, 2026-12-23; they sat in the expense
+bucket before, for every month). The page shows them under "Taken out"
+as net profit less them = left in the business; they hold no
+sub-categories. `over_short` is INCOME
 (owner's rule, 2026-10-21: a store always runs over, and an over is
 its money), fed from the daily book (2b). Before that date it sat in
 the expense bucket; the owner P&L roll-up now shows
@@ -749,8 +785,9 @@ Things that need a design discussion FIRST:
   depend on the names being stable across the read path.
 - Adding audit coverage (mirror the DailyBook pattern — don't
   invent a new one).
-- Moving `over_short` back to expenses, or `borrowed_money_return`
-  / `profit_distributed` out of the EXPENSE bucket, without
+- Moving `over_short` back to expenses, `borrowed_money_return` /
+  `profit_distributed` back into them, or the daily book's bill pay and
+  top-up fees back into income, without
   coordinating with the owner P&L roll-up, the legacy
   `MonthlyFinancial.net_income` @property and the BI report.
 

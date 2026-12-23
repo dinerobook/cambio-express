@@ -16563,6 +16563,11 @@ export interface components {
             /** Store Id */
             store_id: number;
             /**
+             * Taken Out
+             * @default 0
+             */
+            taken_out: number;
+            /**
              * Taxable Sales
              * @default 0
              */
@@ -17136,7 +17141,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "rule" | "person" | "added" | "matched" | "to_review" | "not_in_pl" | "daily" | "returned_checks" | "typed" | "bank_wins" | "typed_wins" | "ach";
+            status: "rule" | "person" | "added" | "matched" | "to_review" | "not_in_pl" | "daily" | "returned_checks" | "typed" | "bank_wins" | "typed_wins" | "in_commission" | "ach";
             /** Suggested Slug */
             suggested_slug: string;
             /**

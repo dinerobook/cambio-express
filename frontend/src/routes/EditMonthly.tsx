@@ -12,7 +12,7 @@ import {
   usePLCategories,
   type MonthlyAutoFigure,
   type MonthlyRow,
-  type MonthlySection,
+  type MonthlyLine, type MonthlySection,
   type PLCategoryRow,
 } from "../api/monthly";
 import { apiErrorMessage } from "../lib/api";
@@ -105,10 +105,11 @@ export default function EditMonthly() {
   );
   const savedNotes = report?.notes ?? "";
 
-  // The hold fee now lives on the returned check (owner, 2026-12-23):
-  // its box shows only in a month that already has one.
-  const retired = (key: string) => key === "return_check_hold_fees"
-    && !saved[key] && !own.has(key) && !autos.has(key);
+  // A line that is not offered any more (`onlyInUse`): its box shows
+  // only in a month that has a figure on it, or where the store named it.
+  const retired = (l: MonthlyLine) => Boolean(l.onlyInUse)
+    && !saved[l.key] && !own.has(l.key) && !autos.has(l.key)
+    && monthlyLineName(l.key, labels[l.key]) === t(l.label);
 
   const isDirty = changed.length > 0
     || (notes != null && notes !== savedNotes);
@@ -205,7 +206,7 @@ export default function EditMonthly() {
   function boxesOf(sec: MonthlySection): Box[] {
     const half = sec === "Income" ? "income" : sec === "Expenses" ? "expense" : "";
     return [
-      ...MONTHLY_LINES.filter((l) => l.section === sec).map((l) => ({
+      ...MONTHLY_LINES.filter((l) => l.section === sec && !retired(l)).map((l) => ({
         key: l.key as string, name: monthlyLineName(l.key, labels[l.key]),
       })),
       ...listed.filter((c) => c.section === half).map((c) => ({
@@ -225,11 +226,10 @@ export default function EditMonthly() {
           current={t("common.edit")}
         />
 
-        <PageHeader title={t("pl.editTitle")} />
+        <PageHeader title={t("pl.editTitle")} tip={t("pl.editNote")} />
         <p className={styles.headerMono}>
           {monthName(month, "short")} {year}
         </p>
-        <p className={styles.headerNote}>{t("pl.editNote")}</p>
         <p className={styles.headerNote}>
           {tNodes("pl.renameNote", {
             link: (
@@ -247,7 +247,7 @@ export default function EditMonthly() {
           <Card key={sec}>
             <SectionTitle>{t(MONTHLY_SECTION_LABELS[sec])}</SectionTitle>
             <div className={styles.fieldGrid}>
-              {boxesOf(sec).filter((b) => !retired(b.key)).map(({ key, name, hint }) => (
+              {boxesOf(sec).map(({ key, name, hint }) => (
                 <FigureBox
                   key={key}
                   name={name}

@@ -15,6 +15,9 @@ services) and gets every category of those lists as its own
   or the store's category of that name (made first, or already there);
   its half is the parent's.
 
+Every new store is given the money services list and the list of its own
+kind of business (``give_starting_lists``; owner, 2026-12-23).
+
 Changing a list later changes no store: what a store got is its own.
 """
 from __future__ import annotations
@@ -123,6 +126,11 @@ def delete_template(db: Session, row: Any) -> None:
             db.delete(t)
     db.delete(row)
     db.flush()
+
+
+def give_starting_lists(db: Session, store_id: int, business_type: str) -> None:
+    """A new store's first categories. Caller commits."""
+    apply(db, store_id, ["msb", *([business_type] if business_type in TYPES else [])])
 
 
 @dataclass

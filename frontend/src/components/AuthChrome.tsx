@@ -1,13 +1,11 @@
-import { Link } from "react-router-dom";
 import type { ReactNode } from "react";
 
 import styles from "../routes/auth.module.css";
-import { BrandLink } from "./BrandLink";
-import { LanguageSwitch } from "./LanguageSwitch";
+import { SiteNav } from "./SiteNav";
 
 /** Shared chrome for every logged-out page (Login, TwoFactor,
  *  ForgotPassword, ResetPassword, Signup, ...).
- *  Renders the sticky nav + the backdrop + the card. Children are
+ *  Renders the top bar (SiteNav) + the backdrop + the card. Children are
  *  the inner card contents (status pill, heading, form, etc.).
  *
  *  `aside` turns the page into two halves: the aside on the left,
@@ -18,33 +16,34 @@ import { LanguageSwitch } from "./LanguageSwitch";
  *  The nav carries the EN | ES language switch on every signed-out
  *  page (UI-STANDARDS §10).
  *
+ *  `below` is more page under the card (the home page's pictures and
+ *  price).
+ *
  *  `document` is for long-form pages (the privacy policy): a wide,
  *  top-aligned card instead of the narrow centred form card. */
 export function AuthChrome({
   navLink,
   aside,
+  below,
   document = false,
   children,
 }: {
   /** Right-side nav link. Pass `null` for no link. */
   navLink: { to: string; label: string } | null;
   aside?: ReactNode;
+  below?: ReactNode;
   document?: boolean;
   children: ReactNode;
 }) {
   return (
     <>
-      <nav className={styles.nav}>
-        <BrandLink />
-        <div className={styles.navEnd}>
-          <LanguageSwitch />
-          {navLink && (
-            <Link to={navLink.to} className={styles.navLink}>{navLink.label}</Link>
-          )}
-        </div>
-      </nav>
+      <SiteNav link={navLink} />
 
-      <div className={document ? `${styles.page} ${styles.pageDocument}` : styles.page}>
+      <div
+        className={[
+          styles.page, document && styles.pageDocument, below != null && styles.pageAbove,
+        ].filter(Boolean).join(" ")}
+      >
         <div className={styles.grid} aria-hidden="true" />
         <div className={styles.glow} aria-hidden="true" />
 
@@ -61,6 +60,7 @@ export function AuthChrome({
           </div>
         )}
       </div>
+      {below}
     </>
   );
 }

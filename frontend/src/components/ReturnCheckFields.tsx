@@ -28,7 +28,7 @@ export function ReturnCheckFields({
   return (
     <>
       <div className={styles.fieldGrid}>
-        <Field label={t("returnCheck.batchOptional")} hint={t("returnCheck.batchPickHint")}>
+        <Field label={t("returnCheck.batchOptional")} tip={t("returnCheck.batchPickHint")}>
           <Select
             value={form.batch_id != null ? String(form.batch_id) : ""}
             onChange={(e) => set("batch_id", e.target.value ? Number(e.target.value) : null)}

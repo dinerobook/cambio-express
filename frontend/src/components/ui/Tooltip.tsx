@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactElement } from "react";
+import { useState, type CSSProperties, type ReactElement } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 
 import { tokens } from "./tokens";
@@ -27,6 +27,7 @@ import { tokens } from "./tokens";
  */
 export function Tooltip({
   label, children, placement = "top", delayMs = 250, multiline = false,
+  openOnTap = false,
 }: {
   /** Description text.  Pass a plain string; use the global
    *  Toast primitive instead if you need a multi-line callout
@@ -40,11 +41,23 @@ export function Tooltip({
    *  sentence-length tips (e.g. the InfoTip primitive); keep the
    *  default single-line treatment for short action hints. */
   multiline?: boolean;
+  /** Open on a click or tap too, not only on hover or focus: a phone
+   *  has no hover. For a trigger with no action of its own (InfoTip). */
+  openOnTap?: boolean;
 }) {
+  const [open, setOpen] = useState(false);
   return (
     <TooltipPrimitive.Provider delayDuration={delayMs} skipDelayDuration={300}>
-      <TooltipPrimitive.Root>
-        <TooltipPrimitive.Trigger asChild>
+      <TooltipPrimitive.Root open={open} onOpenChange={setOpen}>
+        <TooltipPrimitive.Trigger
+          asChild
+          {...(openOnTap ? {
+            // Prevented: Radix closes the tip on a press, and a tip
+            // inside a <label> would send the click to its input.
+            onPointerDown: (e) => e.preventDefault(),
+            onClick: (e) => { e.preventDefault(); setOpen(true); },
+          } : {})}
+        >
           {children}
         </TooltipPrimitive.Trigger>
         <TooltipPrimitive.Portal>

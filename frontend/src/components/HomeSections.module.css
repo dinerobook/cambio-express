@@ -1,0 +1,142 @@
+/* The home page under the sign-in form: three pictures and the price.
+   Space does the work here; add a word only by taking one away. */
+
+.home {
+  background: var(--db-bg);
+  color: var(--db-text);
+  font-family: var(--db-font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+.home * { box-sizing: border-box; }
+
+.pictures {
+  max-width: 1248px;
+  margin: 0 auto;
+  padding: 72px 24px 88px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 56px 48px;
+}
+
+.picture { margin: 0; min-width: 0; }
+
+.frame {
+  height: 176px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.caption {
+  margin-top: 26px;
+  font-family: var(--db-font-display);
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+/* Day */
+.sheet { font-size: 17px; }
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--db-border);
+  color: var(--db-text-muted);
+}
+
+.row:last-child {
+  border-bottom: 0;
+  font-size: 21px;
+  font-weight: 600;
+  color: var(--db-accent);
+}
+
+/* Bank */
+.bank {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.side { font-size: 14px; color: var(--db-text-muted); }
+
+.chip {
+  padding: 9px 12px;
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius-md);
+  background: var(--db-bg-elevated);
+  font-size: 14px;
+}
+
+.link path { fill: none; stroke: var(--db-border-strong); stroke-width: 2; stroke-linecap: round; }
+.link .tick { stroke: var(--db-accent); stroke-width: 2.5; stroke-linejoin: round; }
+
+/* Month */
+.month { width: 100%; height: 100%; overflow: visible; }
+.bar { fill: var(--db-border-strong); }
+.sum { fill: none; stroke: var(--db-accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.end { fill: var(--db-accent); }
+
+/* Price */
+.price {
+  /* The line above it is as wide as what it holds. */
+  max-width: 1200px;
+  width: calc(100% - 48px);
+  margin: 0 auto;
+  padding: 64px 0 72px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px 56px;
+  border-top: 1px solid var(--db-border);
+}
+
+.priceTitle {
+  margin: 0;
+  max-width: 9ch;
+  font-family: var(--db-font-display);
+  font-size: 30px;
+  line-height: 1.12;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.plans { display: flex; flex-wrap: wrap; gap: 24px 56px; }
+
+.amount {
+  display: block;
+  font-family: var(--db-font-display);
+  font-size: 52px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.planName {
+  display: block;
+  margin-top: 8px;
+  font-size: 14.5px;
+  color: var(--db-text-muted);
+}
+
+.start {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13.5px;
+  color: var(--db-text-muted);
+}
+
+@media (max-width: 600px) {
+  .pictures { padding: 48px 18px 56px; }
+  .frame { height: auto; min-height: 150px; }
+  .price { width: calc(100% - 36px); padding: 44px 0 48px; }
+}

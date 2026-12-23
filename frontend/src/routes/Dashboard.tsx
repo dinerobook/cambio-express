@@ -163,6 +163,10 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
   // among many, not the headline.
   const ms = d.modules.includes("module_money_services");
   const hasTrend = d.sales?.trend.some((p) => p.amount > 0) ?? false;
+  // A balance has its own date: the bank sync brings transactions, not
+  // balances. The tile says the oldest one.
+  const oldestBalance = d.stripe_accounts
+    .flatMap((a) => (a.last_balance_as_of ? [a.last_balance_as_of] : [])).sort()[0];
   return (
     <>
       <KpiGrid>
@@ -246,11 +250,7 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
           }
           sub={
             d.stripe_accounts.length > 0 ? (
-              d.stripe_accounts[0].last_balance_as_of ? (
-                t("dash.lastSync", { time: formatDateTime(d.stripe_accounts[0].last_balance_as_of) })
-              ) : (
-                "—"
-              )
+              oldestBalance ? t("dash.balanceAsOf", { time: formatDateTime(oldestBalance) }) : "—"
             ) : (
               <AppLink to="/bank" className="ds-link" style={{ color: tokens.accent }}>
                 {t("dash.connectStripe")}
@@ -629,8 +629,15 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
                           {a.institution_name || "—"}
                         </div>
                       </div>
-                      <div style={{ fontFamily: tokens.fontMono }}>
-                        {fmtMoney2(a.last_balance)}
+                      <div style={{ textAlign: "right" }}>
+                        <div style={{ fontFamily: tokens.fontMono }}>
+                          {fmtMoney2(a.last_balance)}
+                        </div>
+                        <div style={{ color: tokens.textMuted, fontSize: fontSize.sm }}>
+                          {a.last_balance_as_of
+                            ? t("bank.asOf", { date: formatDateTime(a.last_balance_as_of) })
+                            : t("bank.notRefreshed")}
+                        </div>
                       </div>
                     </div>
                   ))}

@@ -20,7 +20,7 @@ import { tNodes, useT } from "../i18n";
 import styles from "./BankCategoryCell.module.css";
 
 // The category cell of a bank row: one shared control for the Bank
-// transactions page and the Monthly P&L's Transactions tab. Pick a
+// transactions page. Pick a
 // category and it POSTs /bank/transactions/{id}/categorize. A daily
 // book category books the row on that day's book and links to it; a
 // locked day comes back as a 409 the cell turns into "book on another

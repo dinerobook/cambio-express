@@ -202,9 +202,9 @@ const TopSenders = lazy(() => import("./routes/reports/TopSenders"));
 
 // Top-level routing for the SPA.
 //
-//   /              → sign-in (with features panel), or /dashboard
-//                    when already signed in
-//   /features      → the full marketing / product tour page
+//   /              → sign-in, the store picture and the price, or
+//                    /dashboard when already signed in
+//   /features      → the details: every module, prices, questions
 //   /login         → unauthed-only login form (no shell)
 //   <AuthedShell>  → applies RequireAuth + AppShell (sidebar +
 //                     topbar) to every nested route

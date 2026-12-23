@@ -1,0 +1,29 @@
+/* The foot of the public pages (SiteFooter.tsx). */
+
+.footer {
+  font-family: var(--db-font-body);
+  box-sizing: border-box;
+  max-width: 1248px;
+  margin: 0 auto;
+  padding: 28px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 13.5px;
+  color: var(--db-text-muted);
+}
+
+.links { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+
+.links a {
+  color: var(--db-text-muted);
+  text-decoration: none;
+}
+
+.links a:hover { color: var(--db-text); }
+
+@media (max-width: 600px) {
+  .footer { padding: 24px 18px; }
+}
