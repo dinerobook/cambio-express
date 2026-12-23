@@ -107,7 +107,7 @@ export default function AdminTimeClockCredentials() {
 
       <PageHeader
         title={navWord("Punch credentials")}
-        subtitle={t("punch.subtitle")}
+        tip={t("punch.subtitle")}
       />
 
       {!browserSupports && (

@@ -112,7 +112,7 @@ export default function AdminTimeClock() {
 
       <PageHeader
         title={navWord("Payroll")}
-        subtitle={t("payroll.subtitle")}
+        tip={t("payroll.subtitle")}
         actions={(
           <Button size="sm" onClick={() => setModal({ kind: "create" })}>
             {t("payroll.newEntry")}

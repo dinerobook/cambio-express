@@ -18,6 +18,7 @@ import {
   unsubscribeBrowser,
 } from "../lib/push";
 import {
+  InfoTip,
   Alert, Button, Card, ErrorState, FormActions, Loading, PageHeader,
   PageShell, PageSkeleton, Section, SectionTitle, Switch, useToast,
 } from "../components/ui";
@@ -152,7 +153,7 @@ export default function AccountNotifications() {
 
       <PageCrumbs />
 
-      <PageHeader title={navWord("Notifications")} subtitle={t("notify.subtitle")} />
+      <PageHeader title={navWord("Notifications")} />
 
       <div className={styles.layout}>
         <Card>
@@ -177,7 +178,7 @@ export default function AccountNotifications() {
         </Card>
 
         <div className={styles.side}>
-          <Section title={t("notify.browserTitle")}>
+          <Section title={t("notify.browserTitle")} tip={t("notify.pushHint")}>
             <BrowserPushCard />
           </Section>
           <Section title={t("notify.alwaysTitle")}>
@@ -223,8 +224,7 @@ function PrefRow({
   return (
     <div className={styles.row}>
       <div className={styles.rowText}>
-        <div className={styles.rowTitle}>{title}</div>
-        <div className={styles.rowBody}>{body}</div>
+        <div className={styles.rowTitle}>{title}<InfoTip text={body} /></div>
       </div>
       <div className={styles.rowSwitches}>
         <Switch
@@ -389,10 +389,6 @@ function BrowserPushCard() {
             </Button>
           )}
         </div>
-
-        <p className={styles.pushDeviceHint}>
-          {t("notify.pushHint")}
-        </p>
       </div>
     </Card>
   );

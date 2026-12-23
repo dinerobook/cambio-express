@@ -84,10 +84,9 @@ export function InviteModal({ onClose, target }: {
     <Modal open onClose={onClose} title={t("invite.title")} disabled={busy}>
       <form className="ds-form" onSubmit={(e) => { void onSubmit(e); }} noValidate>
         {serverError && <Alert tone="error">{serverError}</Alert>}
-        <p style={{ marginTop: 0 }}>{t("invite.lead")}</p>
         <Field
           label={t("loginFields.email")} required error={errors.email}
-          hint={t("invite.emailHint")}
+          hint={t("invite.emailHint")} tip={t("invite.lead")}
         >
           <Input
             type="email" value={email} autoComplete="off" maxLength={255}

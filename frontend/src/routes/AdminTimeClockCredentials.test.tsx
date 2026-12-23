@@ -50,7 +50,7 @@ describe("Time-clock credentials", () => {
     renderRoute(<AdminTimeClockCredentials />);
     expect(await screen.findByText("Registered", { selector: "span" })).toBeInTheDocument();
     expect(screen.getByText("Pending")).toBeInTheDocument();
-    expect(await screen.findByText(/Passkey gate is currently/)).toBeInTheDocument();
+    expect(await screen.findByText(/The passkey gate is/)).toBeInTheDocument();
     const beto = screen.getByText("Beto").closest("tr")!;
     expect(within(beto).getByRole("button", { name: "Enroll passkey" })).toBeInTheDocument();
     expect(within(beto).queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
@@ -152,7 +152,7 @@ describe("Time-clock credentials in Spanish", () => {
     renderRoute(<AdminTimeClockCredentials />);
     expect(await screen.findByText("Registrado", { selector: "span" })).toBeInTheDocument();
     expect(screen.getByText("Pendiente")).toBeInTheDocument();
-    expect(await screen.findByText(/El requisito de llave de acceso está/)).toBeInTheDocument();
+    expect(await screen.findByText(/El requisito de llave está/)).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["punch.", "payroll.", "common."])).toEqual([]);
     const ana = screen.getByText("Ana").closest("tr")!;
     await userEvent.click(within(ana).getByRole("button", { name: "Quitar" }));

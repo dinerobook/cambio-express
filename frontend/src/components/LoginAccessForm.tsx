@@ -12,6 +12,7 @@ import {
 } from "../lib/permissions";
 import { getCurrentIdentity } from "../lib/auth";
 import {
+  InfoTip,
   Alert, AppLink, Button, Checkbox, ErrorState, Field, FormActions,
   Loading, ModalActions, PageSkeleton, Select, useToast,
 } from "./ui";
@@ -347,8 +348,9 @@ export function LoginAccessForm({
         hint={
           isSelf ? t("userForm.selfRole")
             : isLastAdmin ? t("userForm.lastAdmin")
-              : t("userForm.roleHint")
+              : undefined
         }
+        tip={t("userForm.roleHint")}
       >
         <div className={styles.pickerStack}>
           <Select
@@ -395,7 +397,10 @@ export function LoginAccessForm({
           )}
           {draft.access === "custom" && draft.perm && (
             <>
-              <Alert tone="info">{t("userForm.customNote")}</Alert>
+              <Alert tone="info">
+                {t("userForm.customNote")}
+                <InfoTip text={t("userForm.customTip")} />
+              </Alert>
               <PermissionMatrixTable
                 resources={resources}
                 actions={actions}

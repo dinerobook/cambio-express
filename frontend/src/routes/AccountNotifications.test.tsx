@@ -7,6 +7,7 @@ import { ApiError } from "../lib/api";
 import { renderRouteWithGuard } from "../test/renderRoute";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { tipText } from "../test/tips";
 
 // Account → Notifications (per-person email / push switches). It had
 // no tests. Pinned: the switches load from the server, an edit shows
@@ -175,6 +176,12 @@ describe("AccountNotifications", () => {
     // No store alert left: no empty "Your store" group either.
     expect(screen.queryByRole("region", { name: "Your store" })).toBeNull();
     expect(screen.getByRole("region", { name: "Your account" })).toBeInTheDocument();
+  });
+
+  it("says when an alert is sent behind its (i)", () => {
+    renderPage();
+    expect(screen.queryByText(/Quiet days send nothing/)).toBeNull();
+    expect(tipText(screen.getByText("Daily summary"))).toMatch(/Quiet days send nothing/);
   });
 
   it("reads in Spanish", () => {

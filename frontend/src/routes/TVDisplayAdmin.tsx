@@ -13,6 +13,7 @@ import {
 import { ApiError, apiErrorMessage } from "../lib/api";
 import { formatTimestamp } from "../lib/datetime";
 import {
+  InfoTip,
   Alert, AppLink, Button, ButtonLink, Card, ConfirmDialog, CopyField,
   Disclosure, EmptyState, ErrorState, Field, FormActions, IconButton, Input,
   KpiCard, KpiGrid, Modal, ModalActions, PageHeader, PageShell, PageSkeleton, Pill,
@@ -241,11 +242,11 @@ function Hero({
         <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
           <h1 className={styles.heroTitle}>{data.title || BOARD_DEFAULT_TITLE}</h1>
           <Pill tone="accent" dot>{t("tv.live")}</Pill>
+          <InfoTip text={t("tv.heroMeta")} />
         </div>
         <div className={styles.heroMeta}>
-          {tNodes("tv.heroMeta", { one: <b>{t("tv.oneLayout")}</b> })}
           {lastEdited ? (
-            <> {tNodes("tv.lastEdited", { when: <b>{lastEdited}</b> })}</>
+            <>{tNodes("tv.lastEdited", { when: <b>{lastEdited}</b> })}</>
           ) : null}
         </div>
       </div>
@@ -394,10 +395,11 @@ function PairFireTV({
     <section className={styles.pairWrapper}>
       <div className={styles.pairBox}>
         <div style={{ flex: "1 1 240px", minWidth: 0 }}>
-          <h3 className={styles.pairTitle}>{t("tv.pairTitle")}</h3>
-          <p className={styles.pairCopy}>
-            {tNodes("tv.pairCopy", { app: <b>{TV_APP_NAME}</b> })}
-          </p>
+          <h3 className={styles.pairTitle}>
+            {t("tv.pairTitle")}
+            <InfoTip text={t("tv.pairTip", { app: TV_APP_NAME })} />
+          </h3>
+          <p className={styles.pairCopy}>{t("tv.pairCopy")}</p>
         </div>
         <form onSubmit={submitClaim} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <input

@@ -76,17 +76,6 @@
   font-family: var(--db-font-body);
 }
 
-.howBox {
-  background: var(--db-surface-2);
-  border-left: 3px solid var(--db-referral-gold-deep);
-  border-radius: 0.4rem;
-  padding: 0.85rem 1.1rem;
-  font-size: 0.88rem;
-  line-height: 1.6;
-  color: var(--db-text);
-  margin-bottom: 1rem;
-}
-
 .monoMuted {
   font-family: var(--db-font-mono);
   font-size: 0.85rem;
