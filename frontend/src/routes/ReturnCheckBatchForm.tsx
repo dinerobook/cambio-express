@@ -109,7 +109,7 @@ export default function ReturnCheckBatchForm() {
   return (
     <PageShell maxWidth="62rem">
       <PageCrumbs current={t("returnCheck.newBatchTitle")} />
-      <PageHeader title={t("returnCheck.newBatchTitle")} subtitle={t("returnCheck.newBatchSubtitle")} />
+      <PageHeader title={t("returnCheck.newBatchTitle")} tip={t("returnCheck.newBatchSubtitle")} />
 
       <form onSubmit={onSubmit} className="ds-form">
         <Card>
@@ -118,7 +118,7 @@ export default function ReturnCheckBatchForm() {
             <Field label={t("returnCheck.returnedOn")}>
               <DateInput required value={returnedOn} onChange={(e) => setReturnedOn(e.target.value)} />
             </Field>
-            <Field label={t("returnCheck.referenceOptional")} hint={t("returnCheck.referenceHint")}>
+            <Field label={t("returnCheck.referenceOptional")} tip={t("returnCheck.referenceHint")}>
               <Input type="text" maxLength={80} value={reference}
                 onChange={(e) => setReference(e.target.value)} />
             </Field>

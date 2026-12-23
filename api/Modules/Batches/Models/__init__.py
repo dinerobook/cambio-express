@@ -94,6 +94,9 @@ class ACHBatch(Base):
 
     @property
     def variance(self) -> float:
+        """Against the linked sends only. A screen shows
+        ``BatchSummary.variance``: a batch the ACH auto-reconcile made
+        expects its pull, worked out from the daily book."""
         return to_dollars(self.variance_cents)
 
     @property

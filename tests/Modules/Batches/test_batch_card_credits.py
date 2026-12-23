@@ -187,7 +187,7 @@ def test_detail_and_edit_responses_carry_the_credit(
 
 
 def test_model_variance_counts_the_credit(test_store_id):
-    """The dashboard's recent batches read ``ACHBatch.variance``."""
+    """``ACHBatch.variance`` carries the same credits as the page."""
     from api.Modules.Batches.Models import ACHBatch
     _batch(test_store_id, "M1", date(2026, 3, 3))
     b2 = _batch(test_store_id, "M2", date(2026, 3, 4), ach_amount=94.0)

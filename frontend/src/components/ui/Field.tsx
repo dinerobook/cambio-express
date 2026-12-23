@@ -1,6 +1,7 @@
 import { useId, type CSSProperties, type ReactNode } from "react";
 
 import { FieldContext } from "./fieldContext";
+import { InfoTip } from "./InfoTip";
 
 /** A form field: the label above its control, with optional help text
  *  and an error under it.
@@ -27,9 +28,12 @@ import { FieldContext } from "./fieldContext";
  *    label: the mark and its meaning come from here.
  */
 export function Field({
-  label, highlight, error, hint, required, style, children,
+  label, tip, highlight, error, hint, required, style, children,
 }: {
   label: ReactNode;
+  /** How the field works, behind the (i) after the label. `hint` is
+   *  the short text a person needs while typing (a format, a limit). */
+  tip?: string;
   /** Tints the label and the box red without a message — the error
    *  is shown elsewhere (a summary, a row below). Implied by
    *  ``error``. */
@@ -67,6 +71,7 @@ export function Field({
             {required && (
               <span className="ds-field__required" aria-hidden="true">*</span>
             )}
+            {tip && <InfoTip text={tip} />}
           </span>
         )}
         <FieldContext.Provider

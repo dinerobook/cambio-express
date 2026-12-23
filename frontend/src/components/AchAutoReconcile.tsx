@@ -165,7 +165,7 @@ export function AchScheduleModal({
                 {setup.companies.map((c) => <option key={c} value={c}>{c}</option>)}
               </Select>
             </Field>
-            <Field label={t("ach.stream")} hint={t("ach.streamHint")}>
+            <Field label={t("ach.stream")} tip={t("ach.streamHint")}>
               <Select value={stream} onChange={(e) => changeStream(e.target.value as AchStream)}>
                 <option value="transfers">{achStreamLabel("transfers")}</option>
                 <option value="money_orders">{achStreamLabel("money_orders")}</option>
@@ -173,8 +173,7 @@ export function AchScheduleModal({
             </Field>
           </div>
         </Section>
-        <Section title={t("ach.daysSection")}>
-          <p className="ds-muted">{t("ach.daysHelp")}</p>
+        <Section title={t("ach.daysSection")} tip={t("ach.daysHelp")}>
           <div className={styles.dayGrid}>
             {Array.from({ length: 7 }, (_, i) => (
               <Field key={i} label={weekdayNameLong(i)}>
@@ -189,8 +188,7 @@ export function AchScheduleModal({
             ))}
           </div>
         </Section>
-        <Section title={t("ach.partsSection")}>
-          <p className="ds-muted">{t("ach.partsHelp")}</p>
+        <Section title={t("ach.partsSection")} tip={t("ach.partsHelp")}>
           <div className={styles.parts}>
             {streamParts.map((p) => (
               <Checkbox key={p.key} checked={parts.includes(p.key)}
@@ -203,14 +201,14 @@ export function AchScheduleModal({
         </Section>
         <Section title={t("ach.bankSection")}>
           <div className={styles.twoCols}>
-            <Field label={t("ach.bankWords")} hint={t("ach.bankWordsHint")}>
+            <Field label={t("ach.bankWords")} tip={t("ach.bankWordsHint")}>
               <Input value={words} maxLength={60} placeholder={company.toUpperCase()}
                 onChange={(e) => setWords(e.target.value)} />
             </Field>
-            <Field label={t("ach.tolerance")} hint={t("ach.toleranceHint")}>
+            <Field label={t("ach.tolerance")} tip={t("ach.toleranceHint")}>
               <MoneyInput value={tolerance} onChange={setTolerance} />
             </Field>
-            <Field label={t("ach.startsOn")} hint={t("ach.startsOnHint")} required>
+            <Field label={t("ach.startsOn")} tip={t("ach.startsOnHint")} required>
               <DateInput value={startsOn} required onChange={(e) => setStartsOn(e.target.value)} />
             </Field>
             <Field label={t("ach.active")}>
@@ -435,7 +433,7 @@ export function AchPullModal({ row, onClose }: { row: AchPullRow; onClose: () =>
             )}
             {!done && picked && off !== 0 && (
               <Field label={t("ach.plLine", { amount: fmtMoney2(Math.abs(off)) })}
-                hint={t(off < 0 ? "ach.plHintLess" : "ach.plHintMore")}>
+                tip={t(off < 0 ? "ach.plHintLess" : "ach.plHintMore")}>
                 <Select value={plValue} onChange={(e) => setPlSlug(e.target.value)}>
                   <option value="">{t("ach.plNone")}</option>
                   {plLines.map((l) => <option key={l.slug} value={l.slug}>{l.label}</option>)}

@@ -192,7 +192,6 @@ export default function BatchForm() {
 
       <PageHeader
         title={isEdit ? t("batch.editNumber", { id: batchId }) : t("batch.newTitle")}
-        subtitle={t("batch.subtitle")}
       />
 
       {choices.isError && (

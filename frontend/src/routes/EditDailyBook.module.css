@@ -106,17 +106,6 @@
 
 /* Tab strip + its contextual (i) tip on one row — the tip explains
    the ACTIVE tab, so it sits right beside the buttons. */
-.tabsTipRow {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.tabsTipRow > :first-child {
-  flex: 1;
-  min-width: 0;
-}
-
 .inputGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(11.5rem, 100%), 1fr));

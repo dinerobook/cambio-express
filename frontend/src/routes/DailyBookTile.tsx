@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 
 import { fmtMoney2 } from "../lib/formatters";
 import {
-  BreakdownPills, InfoTip, Pill, TabsBar, TabsButton,
+  BreakdownPills, Pill, TabsBar, TabsButton,
   type BreakdownPart,
 } from "../components/ui";
 import styles from "./EditDailyBook.module.css";
@@ -82,10 +82,9 @@ export function BoxTabs<K extends string>({
   tipLabel?: string;
 }) {
   return (
-    <div className={styles.tabsTipRow}>
-      {/* Wraps: a box's tabs ("Money transfer · $…" … "Money orders
-          · $…") are wider than the popup, and the last ones were cut. */}
-      <TabsBar wrap>
+    // Wraps: a box's tabs ("Money transfer · $…" … "Money orders
+    // · $…") are wider than the popup, and the last ones were cut.
+      <TabsBar wrap tip={tip} tipLabel={tipLabel}>
         {tabs.map((t) => (
           <TabsButton
             key={t.key}
@@ -97,7 +96,5 @@ export function BoxTabs<K extends string>({
           </TabsButton>
         ))}
       </TabsBar>
-      {tip && <InfoTip text={tip} label={tipLabel} />}
-    </div>
   );
 }

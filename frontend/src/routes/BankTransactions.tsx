@@ -20,7 +20,7 @@ import { BankCategoryCell } from "../components/BankCategoryCell";
 import { BankCategoryOptions } from "../components/BankCategoryOptions";
 import { BankRuleFromRow } from "../components/BankRuleFromRow";
 import {
-  ButtonLink, Card, Checkbox, DataTable, DateInput, Disclosure, Empty, Field, InfoTip, Input,
+  ButtonLink, Card, Checkbox, DataTable, DateInput, Disclosure, Empty, Field, Input,
   monoStyle, PageHeader, PageShell, RowActions, Select, TabsBar, TabsButton, useToast,
   type DataColumn, type DataTableProps,
 } from "../components/ui";
@@ -187,7 +187,7 @@ export default function BankTransactions() {
 
       <PageHeader
         title={navWord("Reconcile")}
-        subtitle={t("reconcile.subtitle")}
+        tip={t("reconcile.subtitle")}
         actions={
           <RowActions
             label={t("reconcile.more")}
@@ -220,7 +220,11 @@ export default function BankTransactions() {
       />
 
       <Card>
-        <TabsBar>
+        <TabsBar
+          tip={t(tab === "batches" ? "reconcile.batchesHelp"
+            : showExpected ? "reconcile.expectedHelp"
+              : needsYou ? "reconcile.needsYouHelp" : "reconcile.doneHelp")}
+        >
           {tabs.map((x) => (
             <TabsButton
               key={x.slug}
@@ -240,13 +244,11 @@ export default function BankTransactions() {
               <ButtonLink to="/batches/new" tone="secondary" size="sm">
                 {t("batch.newButton")}
               </ButtonLink>
-              <InfoTip text={t("reconcile.batchesHelp")} />
             </div>
             <BatchesTable />
           </>
         ) : showExpected ? <ExpectedTable /> : (
         <>
-        <p className="ds-muted">{t(needsYou ? "reconcile.needsYouHelp" : "reconcile.doneHelp")}</p>
         {needsYou && matching && (
           <div className={styles.notice}><PossibleDoublesNotice /></div>
         )}

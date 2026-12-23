@@ -52,6 +52,22 @@ gives is filled in for the person, and can be changed:
   (`RetailPLFigureForm`) and the Daily book's register figures (§3)
   are the examples.
 
+### Explanations go behind the (i)
+
+Owner, 2026-12-23: long explaining texts made every screen heavy.
+
+| Text | Where |
+|---|---|
+| How a page, box or tab works, where a number comes from, why a box is there | behind the (i): `tip=` on `<PageHeader>`, `<Section>` / `<SectionTitle>`, `<Field>`, `<TabsBar>` (the open tab), or `<InfoTip>` beside the words it explains |
+| Error, warning before something is deleted or money moves, empty state's next step, legal text, a format needed while typing (`hint`) | on the page, one short sentence |
+| Text that repeats the title or the button | nowhere |
+
+A page's `subtitle` is a fact about this record or period, never an
+explanation. The (i) opens on hover, focus and tap (`openOnTap`), so a
+phone reads it too. `consistencyGuards.test.ts` fails on a new `hint`,
+`subtitle` or muted paragraph over 90 characters; its `LATER` list holds
+the screens not swept yet and only gets shorter.
+
 ### Fields — one anatomy, every state
 
 Every form control sits in a `<Field label hint error required>`
@@ -1080,9 +1096,29 @@ from `routes/auth.module.css`. That is the whole standard:
   `.page` is border-box. When you touch this chrome, load the
   built SPA at 390px wide and check `document.documentElement.
   scrollWidth === clientWidth` before you call it done.
-- **Marketing lives on the landing page,** not in the sign-in
-  chrome. No testimonials, illustrations or uptime badges beside
-  the password field.
+- **The home page is sign-in first, then pictures, with few words**
+  (owner, 2026-12-23: "less text ... we need minimal home page"). The
+  form comes first in the markup and stays in view at the top; beside
+  it `LoginShowcase` (two lines and `StoreScene`, the store that lights
+  up part by part), under it `HomeSections` (three pictures with a
+  one-line caption each, and the price). Nothing else is added there:
+  a new thing to say goes on `/features` (`SiteSections`), which opens
+  for someone signed in too. No testimonials, invented numbers or
+  uptime badges.
+- **Things that move by themselves use `useRotation`:** they wait under
+  the pointer or keyboard, stop once someone picks, never move for
+  reduced motion, and never change the height of the page.
+- **One top bar, `SiteNav`,** on every page before sign-in.
+- **Say only what the product does today, for every kind of store.**
+  The module list is `PRODUCT_GROUPS` (`lib/productFeatures.ts`); a
+  module that is an opt-in switch carries `onRequest`. The example
+  days (`lib/exampleDays.ts`) use the daily books' own line names and
+  their totals are worked out, never typed. Prices come from the
+  server. A new module, or a change in what a plan holds, updates
+  these lists in the same PR, in English and Spanish.
+- **What is under the form can never cost someone their sign-in:** it
+  is part of the page's own bundle (a lazy piece that fails reloads the
+  page) and sits in a `RouteErrorBoundary` with `fallback={null}`.
 
 ## 7b. Names, the trail and wording — one name per page
 
@@ -1625,7 +1661,7 @@ always the same Spanish word):
 Spanish uses the formal "usted" ("Inicie sesión", "Revise su correo").
 Sentence case applies in both languages (§7b).
 
-Covered so far: sign-in (sign-in, store picker, 2FA code step,
+Covered so far: the home page and `/features`; sign-in (sign-in, store picker, 2FA code step,
 forgot / reset password), the app shell (sidebar,
 top bar, user menu, theme button), and the kit's loading text, pager,
 confirm buttons and unsaved-changes bar and prompt; the MSB daily

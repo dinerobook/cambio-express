@@ -31,6 +31,9 @@ interface Props {
   /** Optional label so Sentry events from different routes are
    *  distinguishable on the dashboard. Falls back to "route". */
   routeName?: string;
+  /** What to show instead of the crash page: for a part of a page
+   *  whose loss must not take the rest down (`null` = nothing). */
+  fallback?: ReactNode;
   children: ReactNode;
 }
 
@@ -70,6 +73,7 @@ export class RouteErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.error) {
+      if (this.props.fallback !== undefined) return this.props.fallback;
       return <CrashPage onRetry={this.reset} />;
     }
     return this.props.children;

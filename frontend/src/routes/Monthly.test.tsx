@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -105,7 +105,10 @@ describe("Monthly P&L", () => {
     }));
     renderPage();
     expect(screen.getByText(/Built from 1 day entered/)).toBeInTheDocument();
-    expect(screen.getByText(/added under Edit/)).toBeInTheDocument();
+    // The explanation waits behind the (i).
+    expect(screen.queryByText(/added under Edit/)).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByText(/Built from 1 day entered/)).getByRole("button", { name: "More info" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/added under Edit/);
   });
 
   it("marks each line with where its figure comes from", () => {
@@ -333,7 +336,7 @@ describe("Monthly P&L in Spanish", () => {
     expect(within(lineRow("Ventas gravables")).getByText("Libro diario")).toBeInTheDocument();
     expect(within(lineRow("Boost Mobile")).getByText("Escrito a mano")).toBeInTheDocument();
     expect(screen.getByText(/Hecho con 12 días registrados/)).toBeInTheDocument();
-    expect(screen.getByText(/se agregan en Editar/)).toBeInTheDocument();
+    expect(screen.queryByText(/se agregan en Editar/)).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Ingresos" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Categorías" })).toBeInTheDocument();
     expect(englishLeftovers(document.body, ["pl."])).toEqual([]);

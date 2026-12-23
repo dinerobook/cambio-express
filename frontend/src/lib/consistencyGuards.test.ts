@@ -327,9 +327,6 @@ describe("nothing overflows its box: pills and tables", () => {
     const allowed = new Set([
       "LanguageSwitch.module.css .switch",
       "LanguageSwitch.module.css .option",
-      "LoginShowcase.module.css .eyebrowDot",
-      "Landing.module.css .eyebrow",
-      "Landing.module.css .eyebrowDot",
       "auth.module.css .statusPill",
       "auth.module.css .badgePill",
       "auth.module.css .pillDot",
@@ -399,7 +396,7 @@ describe("nothing overflows its box: pills and tables", () => {
     // (own chrome, UI-STANDARDS §7a), the printed receipt, a plan
     // tile's name, the daily book's panel label and the bell popover.
     const allowed = new Set([
-      "../routes/Landing.tsx", "../routes/Login.tsx", "../routes/TwoFactor.tsx",
+      "../components/SiteSections.tsx", "../components/HomeSections.tsx", "../routes/Login.tsx", "../routes/TwoFactor.tsx",
       "../routes/TransferReceipt.tsx", "../routes/Subscribe.tsx",
       "../routes/EditDailyBook.tsx", "../components/NotificationBell.tsx",
       "../components/ui/Modal.tsx",
@@ -522,5 +519,60 @@ describe("one open/close pattern", () => {
       .filter(([, src]) => /expandedRow=/.test(src))
       .map(([p]) => p);
     expect(bad).toEqual([]);
+  });
+});
+
+describe("explanations go behind the (i)", () => {
+  // Owner, 2026-12-23: long texts made every screen heavy. How a thing
+  // works, where a number comes from and why a box is there go in the
+  // kit `tip` (PageHeader, Section, Field, TabsBar) or <InfoTip>; the
+  // page keeps errors, warnings and one short sentence. UI-STANDARDS
+  // §1 "Explanations go behind the (i)".
+  const LONG = 90;
+  // Screens not swept yet. This list only gets shorter.
+  const LATER = new Set<string>([
+    "banks.subtitle",
+    "banks.transferHint",
+    "cats.subtitle",
+    "checkCashing.cashSubtitle",
+    "checkCashing.ctrHowTo",
+    "clock.subtitle",
+    "coa.form.carryHint",
+    "coa.form.formulaHint",
+    "dept.pageSubtitle",
+    "dev.subtitle",
+    "dtype.lineHint",
+    "dtype.sideHint",
+    "export.subtitle",
+    "money.achSmallHint",
+    "myInvites.subtitle",
+    "posTx.subtitle",
+    "punch.subtitle",
+    "roles.subtitle",
+    "ruleForm.bookOnHint",
+    "rules.subtitle",
+    "saBill.keptHint",
+    "saBill.queueHint",
+    "saBill.trialEndedHint",
+    "saDisc.subtitle",
+    "saMaint.messageHint",
+    "saMaint.subtitle",
+    "schedule.subtitle",
+    "starter.subtitle",
+    "starterLine.subtitle",
+    "starterLine.typeHint",
+  ]);
+  const text = en as Record<string, string>;
+  const found = routeFiles.flatMap(([, src]) => [
+    ...src.matchAll(/(?:hint|subtitle)=\{t\(\s*"([^"]+)"/g),
+    ...src.matchAll(/<p className="ds-muted">\s*\{t\(\s*"([^"]+)"/g),
+  ].map((m) => m[1]).filter((k) => (text[k] ?? "").length > LONG));
+
+  it("puts no new long text straight on a page", () => {
+    expect([...new Set(found)].filter((k) => !LATER.has(k))).toEqual([]);
+  });
+
+  it("drops a swept text from the list above", () => {
+    expect([...LATER].filter((k) => !found.includes(k))).toEqual([]);
   });
 });
