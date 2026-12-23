@@ -17,6 +17,7 @@ internal sealed class MainForm : Form
     private readonly AppSettings _settings;
     private readonly IScanner _scanner;
     private readonly ScannerBridge _bridge;
+    private readonly DeviceBridge _device;
     private readonly Updater _updater;
     private readonly AppLog _log;
     private readonly string _dataFolder;
@@ -31,6 +32,9 @@ internal sealed class MainForm : Form
         _updater = updater;
         _log = log;
         _bridge = new ScannerBridge(scanner);
+        var key = new Lazy<IMachineKey>(
+            () => MachineKey.OpenOrCreate(log), LazyThreadSafetyMode.PublicationOnly);
+        _device = new DeviceBridge(() => key.Value);
         _dataFolder = dataFolder;
         Text = "DineroBook Check Desk";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -148,7 +152,8 @@ internal sealed class MainForm : Form
     private async void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         if (!NavigationPolicy.IsOwnPage(e.Source, _settings.HomeUri)) return;
-        var reply = await _bridge.HandleAsync(e.WebMessageAsJson);
+        var message = e.WebMessageAsJson;
+        var reply = await _bridge.HandleAsync(message) ?? await _device.HandleAsync(message);
         if (reply is not null && !IsDisposed) _web.CoreWebView2?.PostWebMessageAsJson(reply);
     }
 

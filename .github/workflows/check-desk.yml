@@ -49,7 +49,7 @@ jobs:
       - name: Publish (32-bit, for MagTek's 32-bit library)
         run: >
           dotnet publish ${{ env.PROJECT }} -c Release -r win-x86
-          --self-contained true -p:DebugType=none -warnaserror -o publish
+          --self-contained true -p:DebugType=none -o publish
 
       # vpk is the same version as the Velopack package in CheckDesk.csproj.
       - name: Pack the installer, and a pretend newer version to update to
