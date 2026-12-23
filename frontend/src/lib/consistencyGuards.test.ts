@@ -327,9 +327,6 @@ describe("nothing overflows its box: pills and tables", () => {
     const allowed = new Set([
       "LanguageSwitch.module.css .switch",
       "LanguageSwitch.module.css .option",
-      "LoginShowcase.module.css .eyebrowDot",
-      "Landing.module.css .eyebrow",
-      "Landing.module.css .eyebrowDot",
       "auth.module.css .statusPill",
       "auth.module.css .badgePill",
       "auth.module.css .pillDot",
@@ -399,7 +396,7 @@ describe("nothing overflows its box: pills and tables", () => {
     // (own chrome, UI-STANDARDS §7a), the printed receipt, a plan
     // tile's name, the daily book's panel label and the bell popover.
     const allowed = new Set([
-      "../routes/Landing.tsx", "../routes/Login.tsx", "../routes/TwoFactor.tsx",
+      "../components/SiteSections.tsx", "../components/HomeSections.tsx", "../routes/Login.tsx", "../routes/TwoFactor.tsx",
       "../routes/TransferReceipt.tsx", "../routes/Subscribe.tsx",
       "../routes/EditDailyBook.tsx", "../components/NotificationBell.tsx",
       "../components/ui/Modal.tsx",

@@ -23,6 +23,12 @@ export function fmtMoney2(n: number | null | undefined): string {
   })}`;
 }
 
+/** A price in cents as people say it: "$35", "$1,100", and "$99.50"
+ *  only when there are cents to show. */
+export function wholeMoney(cents: number): string {
+  return fmtMoney2(cents / 100).replace(/\.00$/, "");
+}
+
 /** Gallons and quantities as the register states them: up to three
  *  decimals (fuel volume is metered to the thousandth), with commas.
  *  The register import page and the fuel book share it. */

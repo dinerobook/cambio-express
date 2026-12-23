@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { AuthChrome } from "../components/AuthChrome";
@@ -28,12 +28,13 @@ interface PendingState {
 
 
 /** SPA sign-in, inside the one auth chrome every logged-out page
- *  uses (AuthChrome), with the features panel beside it. This is
- *  also what the site root shows a signed-out visitor (Home). Two-step when the role requires 2FA (superadmin):
+ *  uses (AuthChrome), with the product panel beside it. This is
+ *  also what the site root shows a signed-out visitor (Home), with
+ *  more under it (`below`). Two-step when the role requires 2FA (superadmin):
  *  step 1 POSTs creds, step 2 verifies a 6-digit TOTP or recovery
  *  code. Admin/employee skip step 2 and get the token straight
  *  from /login-cross-store. */
-export default function Login() {
+export default function Login({ below }: { below?: ReactNode }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError]       = useState<string | null>(null);
@@ -138,6 +139,7 @@ export default function Login() {
     <AuthChrome
       navLink={{ to: "/signup", label: t("login.createAccountNav") }}
       aside={<LoginShowcase />}
+      below={below}
     >
       <div className={chrome.stack}>
       {pending ? (
