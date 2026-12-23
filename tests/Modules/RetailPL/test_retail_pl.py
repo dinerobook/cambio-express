@@ -291,12 +291,12 @@ def test_a_changed_figure_and_the_same_bill_typed_later_count_once():
 
 def test_two_people_saving_the_same_line_share_its_row():
     from api.Modules.RetailPL.Models import RetailPLFigure
-    from api.Modules.RetailPL.Services.figures import own_row
+    from api.Core.Database import one_row
     with db_session():
         sid = _store("pl-change-race")
         which = dict(store_id=sid, month=date(2026, 11, 1), key=RENT)
-        first = own_row(db.session, RetailPLFigure, which, amount_cents=1)
-        assert own_row(db.session, RetailPLFigure, which, amount_cents=2) is first
+        first = one_row(db.session, RetailPLFigure, which, amount_cents=1)
+        assert one_row(db.session, RetailPLFigure, which, amount_cents=2) is first
 
 
 def test_a_line_that_is_not_there_cannot_be_changed():

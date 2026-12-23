@@ -4,19 +4,22 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api, ApiError } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
+import { fmtMoney2 } from "../lib/formatters";
 import { t, type MessageKey } from "../i18n";
 import { en } from "../i18n/en";
 import type { components } from "./openapi";
 
 export type MonthlyRow = components["schemas"]["MonthlyRow"];
+export type MonthlyAutoFigure = components["schemas"]["MonthlyAutoFigure"];
 export type MonthlyCustomLine = components["schemas"]["MonthlyCustomLine"];
 
 // ── The P&L's lines, in order ───────────────────────────────
 //
 // One list for the P&L page and the edit form. `label` is the
 // FALLBACK: a store can rename most lines (Setup → Categories, /account/categories) and
-// the server sends its names with the month. `editable` lines are
-// the ones the PUT takes; the rest are always filled by the server.
+// the server sends its names with the month. Every line can be typed on
+// the edit form; `editable` ones are those the daily books never fill
+// out of their own entries (the superadmin's starter list offers them).
 // "Cash flow" lines are adjustments: the first three count in total
 // expenses (legacy P&L convention), cash carry forward counts in
 // neither total.
@@ -90,12 +93,24 @@ export type MonthlyLineSource = "daily" | "bank" | "returns" | "typed";
 export function monthlyLineSource(
   r: MonthlyRow, key: string,
 ): MonthlyLineSource {
+  if ((r.own_lines ?? []).includes(key)) return "typed";
   // `?? []`: a response cached from before the daily feed shipped
   // has no `daily_fed`.
   if ((r.bank_locked ?? []).includes(key)) return "bank";
   if ((r.daily_fed ?? []).includes(key)) return "daily";
   if (key === "return_check_gl") return "returns";
   return "typed";
+}
+
+const AUTO_CAPTIONS: Record<MonthlyAutoFigure["source"], MessageKey> = {
+  bank: "pl.auto.bank",
+  daily: "pl.auto.daily",
+  returns: "pl.auto.returns",
+};
+
+/** "From the bank: $18.50": what a line fills itself with. */
+export function autoFigureText(auto: MonthlyAutoFigure): string {
+  return t(AUTO_CAPTIONS[auto.source], { amount: fmtMoney2(auto.amount) });
 }
 
 export const MONTHLY_SOURCE_LABELS: Record<MonthlyLineSource, MessageKey> = {
@@ -166,37 +181,9 @@ export function useMonthly(year: number | undefined, month: number | undefined) 
 
 export type MonthLogged = components["schemas"]["MonthLogged"];
 
-export interface MonthlyUpdateBody {
-  taxable_sales?: number;
-  non_taxable?: number;
-  bill_payment_charge?: number;
-  phone_recargas?: number;
-  boost_mobile?: number;
-  return_check_hold_fees?: number;
-  rebates_commissions?: number;
-  mt_commission_in_bank?: number;
-  other_income_1?: number;
-  other_income_2?: number;
-  other_income_3?: number;
-  bank_charges_total?: number;
-  credit_card_fees?: number;
-  money_order_rent?: number;
-  emaginenet_tech?: number;
-  irs_payroll_tax?: number;
-  texas_workforce?: number;
-  other_taxes?: number;
-  accounting_charges?: number;
-  other_expense_1?: number;
-  other_expense_2?: number;
-  other_expense_3?: number;
-  other_expense_4?: number;
-  other_expense_5?: number;
-  over_short?: number;
-  borrowed_money_return?: number;
-  profit_distributed?: number;
-  cash_carry_forward?: number;
-  notes?: string;
-}
+/** `figures`: the lines the person changed, and only those. An amount
+ *  counts whatever fills the line by itself; null goes back to that. */
+export type MonthlyUpdateBody = components["schemas"]["MonthlyUpdateRequest"];
 
 export async function updateMonthly(
   year: number, month: number, body: MonthlyUpdateBody,

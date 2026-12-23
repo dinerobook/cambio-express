@@ -6,6 +6,13 @@
   gap: 0.75rem;
 }
 
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
 .headerMono {
   margin: 0.35rem 0 0;
   color: var(--db-text-muted);

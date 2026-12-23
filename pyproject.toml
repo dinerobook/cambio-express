@@ -179,6 +179,7 @@ files = [
     "api/Modules/Monthly/Services/range.py",
     "api/Modules/Monthly/Services/entry_categories.py",
     "api/Modules/Monthly/Services/monthly.py",
+    "api/Modules/Monthly/Services/own_figures.py",
     "api/Modules/Monthly/Services/write.py",
     # ── api/Modules/Notifications ────────────────────────────
     "api/Modules/Notifications/Services/broadcasts.py",

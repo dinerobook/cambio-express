@@ -7,6 +7,9 @@
 * ``MonthlyLineLabel``  — one row per (store, P&L column) the store
                           has renamed. The store's own name for a
                           P&L line; the column itself never moves.
+* ``MonthlyOwnFigure``  — one row per (store, month, line) a person
+                          saved a figure of their own for. It counts
+                          instead of the automatic one.
 """
 from __future__ import annotations
 
@@ -216,9 +219,6 @@ class MonthlyLineLabel(Base):
     updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
 
-__all__ = ["MonthlyFinancial", "MonthlyLineLabel"]
-
-
 class MonthlyPLCategory(Base):
     """A P&L category the store made itself ("Ice", "Lottery
     commission"), beyond the shipped lines — as many as it likes
@@ -255,6 +255,35 @@ class MonthlyPLCategory(Base):
         return f"plc_{self.id}"
 
 
+class MonthlyOwnFigure(Base):
+    """The figure a person saved for one line of one month. It counts
+    instead of whatever the bank, the daily books or the returned
+    checks fill that line with, also when more arrives later (owner,
+    2026-12-22: "auto fill ho jaye; garbar ho toh change kar ke save").
+    No row = the line reads as it always did. ``Services/own_figures``
+    is the only writer; Monthly INVARIANTS "The person's own figure".
+    """
+
+    __tablename__ = "msb_monthly_own_figure"
+    __table_args__ = (
+        UniqueConstraint(
+            "store_id", "year", "month", "line", name="uq_monthly_own_figure",
+        ),
+    )
+    id           = Column(Integer, primary_key=True)
+    store_id     = Column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    year         = Column(Integer, nullable=False)
+    month        = Column(Integer, nullable=False)
+    # A P&L line's field ("other_taxes", "cash_expenses") or one of the
+    # store's own categories (``plc_<id>``).
+    line         = Column(String(60), nullable=False)
+    amount_cents = Column(BigInteger, nullable=False)
+    updated_at   = Column(DateTime, default=utc_now, onupdate=utc_now)
+    updated_by   = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
+
+
 class CategoryTemplate(Base):
     """One starting P&L category for a kind of business, kept by the
     superadmin (System → Starting categories; owner, 2026-12-18). A
@@ -277,3 +306,9 @@ class CategoryTemplate(Base):
     position      = Column(Integer, nullable=False, default=0, server_default="0")
     created_at    = Column(DateTime, default=utc_now)
     updated_at    = Column(DateTime, default=utc_now, onupdate=utc_now)
+
+
+__all__ = [
+    "CategoryTemplate", "MonthlyFinancial", "MonthlyLineLabel",
+    "MonthlyOwnFigure", "MonthlyPLCategory",
+]

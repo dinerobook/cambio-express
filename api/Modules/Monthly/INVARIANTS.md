@@ -37,11 +37,12 @@ row itself stays editable forever.
 
 ## Data model
 
-Three tables:
+Four tables:
 
 | Table | What it holds |
 |---|---|
 | `msb_monthly_financial` | The per-month P&L row. ~30 numeric columns + `notes`. UNIQUE on `(store_id, year, month)`. |
+| `msb_monthly_own_figure` | The figure a person saved for one line of one month. UNIQUE on `(store_id, year, month, line)`. See "The person's own figure". |
 | `msb_monthly_line_label` | What ONE store calls one P&L line. `(store_id, field)` → `label`, UNIQUE. A display layer and nothing else. |
 | `msb_monthly_pl_category` | A store's own P&L category (`pl_transactions` only, see "Store categories"). Name, income / expense, archived. |
 
@@ -94,6 +95,45 @@ income / expense / net formulas compute in cents
 `total_expenses_cents`, `net_income_cents`) with dollar views on
 top, so the P&L can never show float-drift phantom cents.
 
+## The person's own figure
+(owner, 2026-12-22: "auto fill ho jaye khud, agar garbar ho toh change
+kar ke save")
+
+The bank, the daily books and the returned checks fill a line by
+themselves. **The box stays open, and what the person saves counts
+instead**, for that line and that month, whatever arrives later
+(`Services/own_figures.py`, `msb_monthly_own_figure`).
+
+- **Any line can have one**, the daily books' own lines and the
+  returned check line too, and so can each of the store's own
+  categories (`plc_<id>`). A store with no bank and no daily book types
+  its whole P&L.
+- **It is saved through `figures`** on the PUT: `{line: dollars}`, only
+  the lines the person changed. `null` goes back to the automatic
+  figure. A 0 over an automatic figure is a figure; a 0 on a line
+  nothing fills is a cleared box and stores nothing. A daily-book line
+  that shows a figure stored before the store used the daily book
+  counts as filled.
+- **It is never mixed with the automatic one**: `MonthlySummary.value`
+  answers the person's figure, whole. The automatic one stays readable
+  beside it (`auto_figures`, with where it is from; a $0 one is left
+  out) with "Use the automatic figure" on the form. `own_lines` names
+  the lines a person's figure counts on.
+- **The ledger still adds up**: the figure is the line's one counted
+  row, and the bank and daily rows under it are listed `typed_wins`,
+  not counted.
+- **A range that cuts the month** leaves it out whole (it has no day)
+  and lists the line in `left_out`.
+- A typed column (`TYPED_COLUMNS`) also keeps the figure, so taking the
+  row away never brings an older typed number back.
+- **A month nobody touched has no row and reads exactly as before.**
+- The Categories below say what FILLS a line and what the PLAIN fields
+  of the PUT may carry. "Locked" there means a plain value sent for the
+  line is left out, never that a person cannot change it.
+
+`tests/Modules/Monthly/test_own_figures.py` (random months against a
+hand count).
+
 ## The three field categories — DO NOT MIX THEM UP
 
 ### Category 1: Operator-editable
@@ -120,7 +160,7 @@ profit_distributed, cash_carry_forward
 Plus `notes` (text, separate handling — popped from the payload
 before `setattr`).
 
-### Category 2: Daily-ledger-derived (always locked)
+### Category 2: Daily-ledger-derived
 
 These columns are the **sum of both daily books for the month** —
 the MSB daily book (`msb_daily_report`) and the Store daily book
@@ -142,16 +182,17 @@ Since 2026-12-10 the retail Daily book keeps only the register's own
 lines (`StoreBook/CLAUDE.md`), so Purchases is its one derived line;
 a store's own lines reach the Retail P&L (phase 5), not this one.
 
-**These fields are NOT writable via the monthly PUT.** If you try
-to PUT them, the schema's `extra="forbid"` rejects with HTTP 422 —
-and that 422 is INTENTIONAL.
+**These are NOT plain fields of the monthly PUT** (only `figures`
+takes them). Sent as a plain field, the schema's `extra="forbid"`
+rejects with HTTP 422 — and that 422 is INTENTIONAL.
 
 **A month with no day in either book keeps its stored values** (a
 month saved before the store used the daily book must not read as
 zero). Once the month has one day entered, these lines are always
-the daily books' sums, on read and on save.
+the daily books' sums, on read and on save, unless a person saved
+their own figure.
 
-### Category 2b: Daily-fed operator lines (conditionally locked)
+### Category 2b: Daily-fed operator lines
 
 Operator-editable lines the daily books ALSO know. Same presence
 rule as the bank feed: the daily books win for a line only when
@@ -170,9 +211,10 @@ stands. `DAILY_FED_FIELDS` in `daily_feed.py`:
 | `over_short` | MSB `over_short` of the days whose cash was counted (DailyBook INVARIANTS "A day nobody counted"; positive = over) — **income** |
 
 The read side lists them (with every Category 2 / 2c line, once the
-month has a day entered) in `MonthlyRow.daily_fed`; the SPA renders
-them read-only "From daily book" and leaves them out of the PUT. A
-stale client that sends one anyway is not refused (the column is in
+month has a day entered) in `MonthlyRow.daily_fed`; the SPA fills the
+box with it, says "From daily book", and sends only a line the person
+changed (`figures`). A stale client that sends the plain field anyway
+is not refused (the column is in
 the schema so it can be typed in other months) — the server leaves
 it out ("Typed beside the bank" below). **The bank feed wins over the
 daily feed** for a bank-taggable line (`rebates_commissions`): a
@@ -185,11 +227,11 @@ books speak for this line whenever a day has an over / short, even when
 the counts come to 0: a month saved before 2026-12-22 may hold the old
 sum in its typed column, and it must not come back as a typed figure.
 
-### Category 2c: Daily-book income with no column (read-only)
+### Category 2c: Daily-book income with no column
 
 `DAILY_EXTRA_INCOME` — income the daily book records that the P&L
-never had a column for. Never stored, never in the PUT, always
-summed live, counted in `total_income`:
+never had a column for. Never stored, never a plain field of the PUT,
+always summed live, counted in `total_income`:
 
 | `MonthlyRow` field | Fed by |
 |---|---|
@@ -215,8 +257,8 @@ would count the same money twice.
 
 | Field | Source | Lock semantics |
 |---|---|---|
-| `return_check_gl` | `Owners.Services.return_check_monthly_pl` (signed) | Always the live figure on read; overwritten on save |
-| **bank-fed lines** — `bank_charges_total` plus any column a `pl_*` bank category maps to (`credit_card_fees`, `money_order_rent`, `emaginenet_tech`, `irs_payroll_tax`, `texas_workforce`, `other_taxes`, `accounting_charges`, `other_expense_1..5`, `mt_commission_in_bank`, `rebates_commissions`, `other_income_1..3`) | `BankSync.Services.bank_pl_sums_for_month` | **Conditionally locked, per column, per month** — see below |
+| `return_check_gl` | `Owners.Services.return_check_monthly_pl` (signed) | The live figure on read, unless a person saved their own; the stored column is overwritten on save |
+| **bank-fed lines** — `bank_charges_total` plus any column a `pl_*` bank category maps to (`credit_card_fees`, `money_order_rent`, `emaginenet_tech`, `irs_payroll_tax`, `texas_workforce`, `other_taxes`, `accounting_charges`, `other_expense_1..5`, `mt_commission_in_bank`, `rebates_commissions`, `other_income_1..3`) | `BankSync.Services.bank_pl_sums_for_month` | **Per column, per month** — see below |
 
 `return_check_gl` uses EXPENSE convention: positive value means net
 loss for the month, negative means net gain. The OPPOSITE convention
@@ -290,8 +332,8 @@ stores' manual entries on every save. Don't return zeros from
 the schema — the workflow is the only path that touches it. The
 bank-fed columns ARE in `EDITABLE_MONTHLY_FIELDS` / the schema —
 that is how the operator types them when the bank isn't feeding
-them. The SPA (`EditMonthly.tsx`) renders `bank_locked` columns
-read-only with a "from bank" hint and omits them from the PUT.
+them. The SPA (`EditMonthly.tsx`) fills the box of a `bank_locked`
+column with the bank's figure and leaves it open.
 
 
 ## Daily feed — the P&L is read live
@@ -299,9 +341,8 @@ read-only with a "from bank" hint and omits them from the PUT.
 `summarize_monthly` computes every line on READ, so one day entered
 in either daily book is enough for the month to show, and a day
 entered or a transaction tagged after the last save shows without a
-re-save. Precedence per line: bank feed → daily books (2, 2b, 2c) →
-the return-check workflow (always, for `return_check_gl`) → the
-stored value.
+re-save. Precedence per line: the person's own figure → bank feed → daily books (2, 2b, 2c) →
+the return-check workflow (for `return_check_gl`) → the stored value.
 
 - **Pure read.** For a month nobody has saved, the summary carries
   an unsaved placeholder row that is never added to the session;
@@ -400,6 +441,8 @@ day.
 - **Names are unique per store** among active ones (case and spaces
   ignored), 1–60 characters. An archived name is free; restoring
   into a clash is a 422.
+- **A figure can be typed on one**, whole, instead of its rows ("The
+  person's own figure"); typed on one with no rows, it gets its line.
 - **Archived leaves the picker, never the books.** Its rows keep
   counting; the picker lists it as "(archived)" only for a row
   already on it.
@@ -501,15 +544,17 @@ are gone; the SPA's old links open `/monthly?from=&to=`.
   by booking day, moved entries, store categories), the returned-check
   activity of those days (`period_aggregates`, same rule as the
   month) and the money order charges of those days. A typed line has
-  no day, so it is left out and listed in `left_out`; the page says so.
+  no day, so it is left out and listed in `left_out` (a person's own
+  figure over a line that fills itself too); the page says so.
 - Money transfer fees are never income here either (the old Period
   P&L counted them — the reason it went).
 - `monthly.read` (accountants too); at most `range.MAX_DAYS` days.
 
 ## The 422 trap — explicit DO-NOT-WRITE list
 
-Any code that constructs the monthly-P&L PUT body MUST NOT include
-these fields, or the request 422s:
+A person's figure for ANY line goes in `figures`. Any code that
+constructs the monthly-P&L PUT body MUST NOT include these as plain
+fields, or the request 422s:
 
 - `cash_purchases` (Category 2 — daily-derived)
 - `check_purchases` (Category 2 — daily-derived)
@@ -526,9 +571,9 @@ Plus the database-managed fields (`id`, `store_id`, `year`,
 `month`, `updated_at`) and the computed properties
 (`total_income`, `total_expenses`, `net_profit`).
 
-`bank_charges_total` IS allowed in the PUT — but the server will
-overwrite the client value when bank-sync data is present (see
-Category 3 above).
+`bank_charges_total` IS allowed in the PUT — but the server leaves
+the plain value out when bank-sync data is present (see Category 3
+above).
 
 
 ## Math invariants — characterization
@@ -589,29 +634,25 @@ other still has consumers.**
 
 The order of operations in `update_monthly` is:
 
-1. Apply operator-editable fields from the request body
-   (`EDITABLE_MONTHLY_FIELDS` only).
-2. Overwrite every Category 2 field (when the month has a day in
-   either book) and every Category 2b field the daily books have a
-   figure for, from `daily_feed_for_month(...)`.
-3. Overwrite `return_check_gl` from the workflow.
-4. Overwrite every bank-fed column the bank has data for this
-   month (`bank_fed_fields`); accept the legacy manual
-   `bank_charges_total` only when the bank is silent on it.
+1. Work out which lines something else speaks for this month: the bank
+   feed (`bank_fed_fields`), the daily books (`daily_feed_for_month`),
+   moved entries.
+2. Store the plain typed fields (`TYPED_COLUMNS`) of the lines nothing
+   speaks for. A value sent for a spoken line is left out; one sent
+   for a line that holds the person's own figure changes that figure.
+3. Save `figures` (`save_figures`): "The person's own figure".
+4. Store every Category 2 field from the daily books (when the month
+   has a day in either book) and `return_check_gl` from the workflow.
 5. Set `notes` + `updated_at`.
 
 This means:
 
-- A locked field always reflects the **current** state of the
+- A line nobody typed over always reflects the **current** state of the
   underlying ledger — not whatever was stored last time.
-- Operator-editable values from the same payload are NOT lost when
-  the locked fields refresh; they're written first.
-- A blank PUT (`{"notes": ""}`) is enough to re-roll the locked
-  fields without touching any operator value.
-
-Don't reorder these steps — the locked-field refresh has to happen
-AFTER the operator-editable write so a payload that includes both
-doesn't have its operator values clobbered by leftover model state.
+- A typed column holds only what a person typed ("Typed beside the
+  bank").
+- A blank PUT (`{"notes": ""}`) re-rolls step 4 without touching any
+  figure a person typed.
 
 
 ## Audit invariants
@@ -700,8 +741,8 @@ Things that need a design discussion FIRST:
   $X") — these have a way of being wrong in production.
 - Reordering the steps in `update_monthly` (the order matters —
   see "Auto-derive contract" above).
-- Unconditionally locking `bank_charges_total` (you'll wipe
-  Basic-plan stores' manual entries).
+- Locking any box because something fills it (owner, 2026-12-22), or
+  letting an automatic figure win over one a person saved.
 - Renaming or removing any existing column — historical rows
   depend on the names being stable across the read path.
 - Adding audit coverage (mirror the DailyBook pattern — don't

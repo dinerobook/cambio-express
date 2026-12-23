@@ -1,6 +1,8 @@
 """Pydantic schemas for the monthly P&L read-side."""
 from datetime import date
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -20,6 +22,19 @@ class MonthlyCustomLine(BaseModel):
     # on its own, so the totals do not change.
     parent: str = ""
     parent_name: str = ""
+
+
+class MonthlyAutoFigure(BaseModel):
+    """What a line fills itself with this month. It is the line's
+    figure too, unless the line is in ``own_lines``: then a person's
+    own figure counts and this one is shown beside it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # A line's field, or ``plc_<id>`` for a store category.
+    line: str
+    amount: float
+    source: Literal["bank", "daily", "returns"]
 
 
 class MonthlyRow(BaseModel):
@@ -86,15 +101,20 @@ class MonthlyRow(BaseModel):
     total_income:           float = 0.0
     total_expenses:         float = 0.0
     net_profit:             float = 0.0
-    # Columns the bank feed is filling this month (the value above
-    # is the bank's live sum). The SPA renders them read-only; the
-    # server ignores them on PUT. Empty for stores without bank
-    # sync or months with no tagged rows.
+    # Lines whose figure is the bank feed's this month (the value above
+    # is its live sum). A plain value sent for one is left out on PUT;
+    # a person's own figure goes in `figures`. Empty for stores without
+    # bank sync or months with no tagged rows.
     bank_locked:            list[str] = []
     # Every line whose figure comes from the daily books this month
-    # (and not the bank). Read-only on the form like `bank_locked`;
-    # the server leaves a value sent for one out.
+    # (and not the bank), treated like `bank_locked`.
     daily_fed:              list[str] = []
+    # Every line that fills itself this month, with that figure, and
+    # the lines where a person's own figure counts instead (Monthly
+    # INVARIANTS "The person's own figure"). Both name a store category
+    # by its ``plc_<id>``. Empty on a date range.
+    auto_figures:           list[MonthlyAutoFigure] = []
+    own_lines:              list[str] = []
     # Distinct days entered in either daily book this month.
     days_entered:           int = 0
     # Days left out of `over_short`: nobody counted the cash (DailyBook
@@ -236,16 +256,22 @@ class MonthsLoggedResponse(BaseModel):
 class MonthlyUpdateRequest(BaseModel):
     """PUT body for /monthly/{year}/{month}.
 
-    All numeric fields optional — the SPA can submit only what
-    the operator edited. Auto-derived fields (cash_purchases,
-    cash_expenses, return_check_gl, bank_charges_total when
-    bank-sync data exists, etc.) are NOT in this schema; the
-    server overwrites them from the daily ledger / bank
-    transactions / return-check workflow regardless of what the
-    client sends.
+    ``figures`` is what the page sends: the lines the person
+    changed, any line of the P&L or one of the store's own categories
+    (``plc_<id>``). The figure counts whatever fills the line by
+    itself; null goes back to the automatic one.
+
+    The plain fields are the older way: a value sent for a line the
+    bank or the daily books speak for is left out. The daily books'
+    own lines (cash_purchases, cash_expenses, return_check_gl, etc.)
+    are not among them.
     """
 
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    figures:                 dict[str, float | None] = Field(
+        default_factory=dict, max_length=1000,
+    )
 
     taxable_sales:           float | None = None
     non_taxable:             float | None = None

@@ -29,6 +29,7 @@ from api.Modules.Batches.Repositories import (
     credit_totals_for_batch_refs,
     company_batch_sequence,
     list_batches_for_store,
+    not_typed,
     sum_transfer_totals_for_batch_refs,
     transfer_count_by_batch_ref,
 )
@@ -154,6 +155,7 @@ def _pulls_for(
         int(p.batch_id): p
         for p in db.query(ACHPull).filter(
             ACHPull.store_id == store_id, ACHPull.batch_id.in_(batch_ids),
+            not_typed(),
         )
     }
 

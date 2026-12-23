@@ -23,9 +23,9 @@ from dataclasses import replace
 from datetime import date
 from typing import Any
 
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from api.Core.Database import one_row
 from api.Modules.RetailPL.Models import RetailPLBankLine, RetailPLFigure
 from api.Modules.RetailPL.Services.money import categories
 from api.Modules.RetailPL.Services.shapes import (
@@ -195,21 +195,6 @@ def _line_for(out: RetailPL, key: str, section: str, month: RetailPL) -> Line:
     return line
 
 
-def own_row(db: Session, model: Any, which: dict[str, Any], **first: Any) -> Any:
-    """The one row of ``which``, made with ``first`` when it is not
-    there. Two people saving the same line at once both get it."""
-    found = db.query(model).filter_by(**which).first()
-    if found is not None:
-        return found
-    row = model(**which, **first)
-    try:
-        with db.begin_nested():
-            db.add(row)
-    except IntegrityError:
-        return db.query(model).filter_by(**which).one()
-    return row
-
-
 def set_figure(
     db: Session, store_id: int, *, month: date, key: str,
     cents: int | None, user_id: int | None, work_out: WorkOut,
@@ -236,7 +221,7 @@ def set_figure(
     if not there:
         raise LookupError("That line is not on this month's statement.")
     if row is None:
-        row = own_row(db, RetailPLFigure, dict(
+        row = one_row(db, RetailPLFigure, dict(
             store_id=store_id, month=first, key=key,
         ), amount_cents=cents)
     row.amount_cents, row.updated_by = cents, user_id
@@ -245,4 +230,4 @@ def set_figure(
     return name
 
 
-__all__ = ["FUEL_COST", "apply_figures", "month_end", "own_row", "set_figure"]
+__all__ = ["FUEL_COST", "apply_figures", "month_end", "set_figure"]

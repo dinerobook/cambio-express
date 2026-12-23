@@ -56,6 +56,15 @@ EXPENSE_FIELDS: tuple[str, ...] = (
 PURCHASE_FIELDS: tuple[str, ...] = ("cash_purchases", "check_purchases")
 
 
+@dataclass(frozen=True)
+class AutoFigure:
+    """What a line fills itself with this month, and from where:
+    ``bank``, ``daily`` or ``returns``."""
+    line: str
+    amount: float
+    source: str
+
+
 @dataclass
 class MonthlySummary:
     """Service-layer DTO. The Controller converts this into the
@@ -66,12 +75,13 @@ class MonthlySummary:
     save shows without a re-save, and the totals include it. In
     order of precedence, a line reads:
 
-    1. ``bank_fed`` — the bank feed's sum, for every line the bank
+    1. ``own`` — the figure a person saved for it (``own_figures.py``);
+    2. ``bank_fed`` — the bank feed's sum, for every line the bank
        is speaking for this month;
-    2. ``daily.fed`` / ``daily.derived`` / ``daily.extra`` — the
+    3. ``daily.fed`` / ``daily.derived`` / ``daily.extra`` — the
        daily books (see ``daily_feed.py``);
-    3. ``return_check_gl`` — the return-check workflow, when given;
-    4. the stored value on ``row``.
+    4. ``return_check_gl`` — the return-check workflow, when given;
+    5. the stored value on ``row``.
 
     ``saved`` is False when no row exists yet and ``row`` is an
     unsaved placeholder that only carries zeros."""
@@ -89,6 +99,8 @@ class MonthlySummary:
     # Daily entries counted on another line this month (entry id →
     # that line; `entry_categories.py`). Already moved in the figures.
     entry_targets: dict[int, str] = field(default_factory=dict)
+    # Line (or ``plc_<id>``) → the figure a person saved for it.
+    own: dict[str, float] = field(default_factory=dict)
 
     @property
     def net_profit(self) -> float:
@@ -106,22 +118,60 @@ class MonthlySummary:
         counted the cash. Closed days are left out, and it is empty for
         a store that counts none: it is not told so every month."""
         cash = self.daily.cash
-        if not any(cash.figures.values()):
+        if "over_short" in self.own or not any(cash.figures.values()):
             return []
         return [d for d in cash.uncounted if d not in cash.idle]
 
     @property
+    def bank_lines(self) -> list[str]:
+        """Every line whose figure comes from the bank this month."""
+        return sorted(set(self.bank_fed) - set(self.own))
+
+    @property
     def daily_fed(self) -> list[str]:
         """Every line whose figure comes from the daily books this
-        month (and not the bank) — rendered read-only, "From daily
-        book"."""
+        month (not the bank, not a person's own figure)."""
         d = self.daily
         return sorted(
-            (set(d.fed) | set(d.derived) | set(d.extra)) - set(self.bank_fed)
+            (set(d.fed) | set(d.derived) | set(d.extra))
+            - set(self.bank_fed) - set(self.own)
         )
+
+    @property
+    def money_orders(self) -> tuple[int, float]:
+        """How many were sold and what the companies charge for them,
+        when that is what the money order fees line is made of."""
+        if "money_order_fees" in self.own:
+            return 0, 0.0
+        return self.daily.money_order_count, self.daily.money_order_charges
+
+    @property
+    def auto_figures(self) -> list[AutoFigure]:
+        """What fills a line by itself this month, whether or not a
+        person's own figure counts instead. A line it comes to $0 on
+        is left out: every day of the daily book says 0 for all the
+        lines it has nothing for."""
+        d = self.daily
+        out = [AutoFigure(k, float(v), "bank") for k, v in self.bank_fed.items()]
+        out += [
+            AutoFigure(k, float(v), "daily")
+            for source in (d.fed, d.derived, d.extra) for k, v in source.items()
+            if k not in self.bank_fed
+        ]
+        if self.return_check_gl:
+            out.append(AutoFigure(
+                "return_check_gl", float(self.return_check_gl), "returns",
+            ))
+        out += [
+            AutoFigure(c.slug, float(c.auto), "bank")
+            for c in self.custom if c.auto is not None
+        ]
+        return [f for f in out if f.amount]
 
     def value(self, name: str) -> float:
         """The live value of a line (precedence in the class doc)."""
+        if name in self.own:
+            return float(self.own[name])
         if name in self.bank_fed:
             return float(self.bank_fed[name])
         for source in (self.daily.fed, self.daily.derived, self.daily.extra):
@@ -152,6 +202,7 @@ def summarize_monthly(
     from api.Modules.Monthly.Services.entry_categories import (
         apply_moves, entry_moves,
     )
+    from api.Modules.Monthly.Services.own_figures import own_figures, with_own
     from api.Modules.Monthly.Services.write import (
         _auto_return_check_gl, bank_fed_fields,
     )
@@ -168,6 +219,8 @@ def summarize_monthly(
         custom = _with_entries(
             db, store_id, custom, apply_moves(moves, daily.derived, daily.fed, bank),
         )
+    own = own_figures(db, store_id, year, month)
+    custom = with_own(db, store_id, custom, own)
     summary = MonthlySummary(
         row=row if row is not None else MonthlyFinancial(
             store_id=store_id, year=year, month=month,
@@ -181,6 +234,7 @@ def summarize_monthly(
         saved=row is not None,
         custom=custom,
         entry_targets=moves.targets,
+        own=own,
     )
     summary.total_income = round(
         _sum_fields(summary, INCOME_FIELDS)

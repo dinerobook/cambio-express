@@ -598,12 +598,14 @@ def test_a_typed_batch_covers_the_pull_and_nothing_is_matched_twice(
                                 ach_date=MON, ach_amount_cents=145_000, status="Cleared"))
         db.session.commit()
     sched = _schedule(client, admin)["schedule"]
-    assert _run(client, admin) == {"reconciled": 0, "review": 0}
     p = _pull(_pulls(client, admin))
     assert p["status"] == "by_hand" and p["bank_amount"] == 1450.0
-    with db_session():
-        assert db.session.query(ACHBatch).filter_by(store_id=sid).count() == 1
     assert _detail(client, admin, sched["id"])["reason"] == "by_hand"
+    # The bank row is put on the batch the person typed.
+    assert _run(client, admin) == {"reconciled": 1, "review": 0}
+    assert _pull(_pulls(client, admin))["status"] == "reconciled"
+    with db_session():
+        assert [b.batch_ref for b in db.session.query(ACHBatch).filter_by(store_id=sid)] == ["HAND-1"]
     # Not a "to check" item in the bell either.
     assert _pulls(client, admin)["to_review"] == 0
 

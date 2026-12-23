@@ -14,7 +14,7 @@ from api.Core.Database import get_db
 from api.Core.Pagination import PaginationParams
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import require_permission, resolve_store_scope
-from api.Modules.Batches.Models import Transfer
+from api.Modules.Batches.Models import ACHBatch, Transfer
 from api.Modules.Batches.Requests import (
     BatchLinkedTransferRow,
     BatchListResponse,
@@ -35,7 +35,7 @@ from api.Modules.Batches.Services import (
     update_batch,
 )
 from api.Modules.Batches.Services.batches import BatchSummary
-from api.Core.Money import to_dollars
+from api.Core.Money import to_cents, to_dollars
 from typing import Any
 
 
@@ -151,6 +151,35 @@ def _diff_summary(before: dict[str, Any], after: dict[str, Any]) -> str:
     return "; ".join(diffs) if diffs else "no field changes"
 
 
+def _refuse_second_batch(
+    db: Session, store_id: int, payload: BatchWriteInput, *, changing: int | None = None,
+) -> None:
+    """The company's pull already has a batch: the same money twice,
+    unless the person says it is not (``another_pull``)."""
+    from api.Modules.Batches.Services import ach_auto
+
+    there = ach_auto.batch_already_there(
+        db, store_id, payload.company, payload.ach_date,
+        to_cents(payload.ach_amount), leave_out=changing)
+    if there is None:
+        return
+    raise HTTPException(status_code=409, detail={
+        "code": "pull_has_batch",
+        "message": "This pull already has a batch.",
+        "batch_id": int(there.id),
+        "batch_ref": there.batch_ref,
+        "ach_date": there.ach_date.isoformat(),
+        "ach_amount": to_dollars(int(there.ach_amount_cents or 0)),
+    })
+
+
+def _own_words(b: ACHBatch) -> tuple[Any, ...]:
+    """What of a batch is the person's to say. Its status is not: the
+    bank row says that too."""
+    return (b.ach_date, b.company, b.batch_ref, int(b.ach_amount_cents or 0),
+            b.transfer_dates or "", b.notes or "")
+
+
 def _parse_payload(body: BatchWriteRequest) -> BatchWriteInput:
     ach_date = parse_iso_day(body.ach_date, field="ach_date")
     return BatchWriteInput(
@@ -202,14 +231,8 @@ def create_batch_route(
     require_permission(claims, "batches", "create")
     sid = resolve_store_scope(claims)
     payload = _parse_payload(body)
-    from api.Modules.Batches.Services.ach_auto import enabled, has_calendar
-    if enabled(db, int(sid)) and has_calendar(db, int(sid), payload.company):
-        # Its pulls are found in the bank by its ACH calendar; a typed
-        # batch would count them twice. Older typed batches stay.
-        raise HTTPException(status_code=409, detail={
-            "code": "has_calendar",
-            "message": "This company's pulls come from its ACH calendar. Reconcile finds them in the bank.",
-        })
+    if not body.another_pull:
+        _refuse_second_batch(db, int(sid), payload)
     try:
         row = create_batch(db, sid, payload)
     except BatchValidationError as exc:
@@ -253,6 +276,11 @@ def update_batch_route(
         "status": existing.status or "",
         "reconciled": bool(existing.reconciled),
     }
+    theirs = _own_words(existing)
+    moved = (payload.ach_date, payload.company, to_cents(payload.ach_amount)) != (
+        existing.ach_date, existing.company, int(existing.ach_amount_cents or 0))
+    if moved and not body.another_pull:
+        _refuse_second_batch(db, int(sid), payload, changing=int(existing.id))
     try:
         row = update_batch(
             db, batch_id=batch_id, store_id=sid, payload=payload,
@@ -264,6 +292,9 @@ def update_batch_route(
             status_code=422,
             detail={"field": "batch_ref", "message": str(exc)},
         )
+    if _own_words(row) != theirs:
+        from api.Modules.Batches.Services import ach_auto
+        ach_auto.batch_was_edited(db, row)
     after = {
         "ach_amount": float(row.ach_amount or 0),
         "status": row.status or "",

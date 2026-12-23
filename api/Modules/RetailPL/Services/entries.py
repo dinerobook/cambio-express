@@ -7,10 +7,11 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from api.Core.Database import one_row
 from api.Modules.RetailPL.Models import (
     RetailPLBankLine, RetailPLEntry, RetailPLFigure,
 )
-from api.Modules.RetailPL.Services.figures import FUEL_COST, own_row
+from api.Modules.RetailPL.Services.figures import FUEL_COST
 from api.Modules.RetailPL.Services.money import (
     BANK_CHARGES, FUEL, GOODS, LOTTERY, MEANS, Held, categories,
     held_elsewhere, meaning, whole_months,
@@ -198,7 +199,7 @@ def set_bank_line(
     # A bank category that means the lottery's commission shows as that.
     if cat is None and slug != LOTTERY:
         raise LookupError("That bank category was not found.")
-    row = own_row(
+    row = one_row(
         db, RetailPLBankLine, dict(store_id=store_id, slug=slug),
         counted=counted,
     )

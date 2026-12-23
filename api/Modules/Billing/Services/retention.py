@@ -52,7 +52,8 @@ STORE_OWNED_MODELS: list[str] = [
     # Returned checks FK their batch — checks first.
     "ReturnCheck", "ReturnCheckBatch",
     "CheckPicture", "BadCheckPayment", "BadCheck", "CtrReport", "CashedCheck", "CheckDevice", "CheckCustomerId", "CheckCustomer", "CheckCompany", "CheckCashingSettings",
-    "MonthlyFinancial", "MonthlyLineLabel", "MonthlyPLCategory", "BankRule", "BankTransaction",
+    "MonthlyFinancial", "MonthlyLineLabel", "MonthlyPLCategory",
+    "MonthlyOwnFigure", "BankRule", "BankTransaction",
     "StripeBankAccount", "StoreOwnerLink",
     # Lottery: counts FK packs FK games — purge in that order.
     "LotteryDaySheet", "LotteryDayCount", "LotteryPack", "LotteryGame",
@@ -150,7 +151,8 @@ def _store_owned_models() -> list[tuple[type, str]]:
         MoneyServiceSummary, MoneyTransferSummary,
     )
     from api.Modules.Monthly.Models import (
-        MonthlyFinancial, MonthlyLineLabel, MonthlyPLCategory,
+        MonthlyFinancial, MonthlyLineLabel, MonthlyOwnFigure,
+        MonthlyPLCategory,
     )
     from api.Modules.ReturnChecks.Models import ReturnCheck, ReturnCheckBatch
     from api.Modules.CheckCashing.Models import (
@@ -302,6 +304,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
         (MonthlyFinancial, "store_id"),
         (MonthlyLineLabel, "store_id"),
         (MonthlyPLCategory, "store_id"),
+        (MonthlyOwnFigure, "store_id"),
         (BankRule, "store_id"),
         (BankTransaction, "store_id"),
         (StripeBankAccount, "store_id"),

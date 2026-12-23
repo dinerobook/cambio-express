@@ -2,14 +2,18 @@
 
 Mirrors the legacy `/monthly/<year>/<month>` POST handler.
 
+**What a person saves counts** (`own_figures.py`, owner 2026-12-22):
+the page sends the lines the person changed in `figures`, any line of
+the P&L, and that figure stands whatever fills the line by itself.
+
 **A column a person can type holds only what a person typed**
 (owner, 2026-12-22). The page reads the bank and the daily books live
 (`summarize_monthly`), so their figures are never written over a typed
 one: a value sent for a line they speak for this month is left out,
 and what was typed before is still there when they go silent.
 
-The columns nobody can type (the daily books' own lines, the return
-check line) are stored as they read at the save.
+The daily books' own lines and the return check line are stored as
+their source reads at the save.
 
 Stored from the feeds:
   cash_purchases, check_purchases, cash_expenses, check_expenses,
@@ -23,10 +27,9 @@ never stored):
   have a figure for them.
   bank-fed lines → `bank_charges_total` (every bank_charge slug)
   plus any column a `pl_*` bank category feeds (credit-card
-  fees, money-order rent, other income…). Each is locked ONLY
-  for a month where the bank has tagged rows for it; otherwise
-  the operator's typed value stands. `bank_pl_sums_for_month`
-  is the single source of that set.
+  fees, money-order rent, other income…), for a month where the
+  bank has tagged rows for it. `bank_pl_sums_for_month` is the
+  single source of that set.
 
 Typed fields: `EDITABLE_MONTHLY_FIELDS` and `bank_charges_total`.
 """
@@ -34,6 +37,7 @@ from sqlalchemy.orm import Session
 
 from api.Modules.Monthly.Models import MonthlyFinancial
 from api.Modules.Monthly.Services.daily_feed import daily_feed_for_month
+from api.Modules.Monthly.Services.own_figures import own_figures, save_figures
 from api.Core.Clock import utc_now
 
 
@@ -55,6 +59,10 @@ EDITABLE_MONTHLY_FIELDS: tuple[str, ...] = (
     "over_short", "borrowed_money_return", "profit_distributed",
     "cash_carry_forward",
 )
+
+
+# Every column that holds what a person typed.
+TYPED_COLUMNS: tuple[str, ...] = (*EDITABLE_MONTHLY_FIELDS, "bank_charges_total")
 
 
 def _auto_return_check_gl(
@@ -89,10 +97,14 @@ def update_monthly(
     db: Session, *,
     store_id: int, year: int, month: int,
     fields: dict[str, float], notes: str = "",
+    figures: dict[str, float | None] | None = None,
+    user_id: int | None = None,
 ) -> MonthlyFinancial:
-    """Save the typed monthly fields: every one the bank feed and the
-    daily books are silent on this month. The lines nobody can type
-    are stored from the daily books and the return-check workflow.
+    """Save the lines a person changed (`figures`, see
+    `own_figures.save_figures`) and the plain typed fields: every one
+    the bank feed and the daily books are silent on this month. The
+    daily books' own lines and the return-check line are stored from
+    their source.
 
     Auto-creates the MonthlyFinancial row when missing (matches
     the legacy POST behavior). Caller commits.
@@ -119,17 +131,28 @@ def update_monthly(
     fed = bank_fed_fields(db, store_id, year, month)
     apply_moves(entry_moves(db, store_id, year, month), feed.derived, feed.fed, fed)
     spoken = {*fed, *feed.fed, *feed.derived}
+    own = own_figures(db, store_id, year, month)
+    changed = dict(figures or {})
 
     # 2) The typed fields. One something else speaks for keeps what
     #    was typed on it: the value a page sends back is the feed's
     #    figure, and storing it lost the typed one (and counted the
     #    money twice once the bank row moved to another line).
-    for field in (*EDITABLE_MONTHLY_FIELDS, "bank_charges_total"):
+    for field in TYPED_COLUMNS:
         value = fields.get(field)
-        if value is not None and field not in spoken:
+        if value is None:
+            continue
+        if field in own:
+            # The line shows the person's own figure, so that is what
+            # this value is about.
+            changed.setdefault(field, float(value))
+        elif field not in spoken:
             setattr(row, field, float(value))
+    save_figures(
+        db, store_id, year, month, changed, row=row, user_id=user_id,
+    )
 
-    # 3) The lines nobody types: the daily books' sums, once the
+    # 3) The lines stored from their source: the daily books' sums, once the
     #    month has a day in either book (a month that predates the
     #    daily book keeps what was saved on it), and the return-check
     #    workflow.

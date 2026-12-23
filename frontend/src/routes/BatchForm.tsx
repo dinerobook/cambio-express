@@ -3,10 +3,12 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import {
   createBatch,
+  pullHasBatch,
   updateBatch,
   useBatch,
   type BatchRow,
   type BatchWriteBody,
+  type PullHasBatch,
   BATCH_STATUSES,
   batchStatusLabel,
 } from "../api/batches";
@@ -22,7 +24,7 @@ import { useTransferChoices } from "../api/transfers";
 import StoreListField from "../components/StoreListField";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import styles from "./BatchForm.module.css";
-import { todayIso } from "../lib/datetime";
+import { formatDate, todayIso } from "../lib/datetime";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { tn, useT } from "../i18n";
 
@@ -69,6 +71,8 @@ export default function BatchForm() {
   const [busy,  setBusy]  = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [field, setField] = useState<string | null>(null);
+  // The batch this pull already has, once the server says so.
+  const [there, setThere] = useState<PullHasBatch | null>(null);
 
   // Hydrate form from existing batch on edit.
   useEffect(() => {
@@ -108,16 +112,23 @@ export default function BatchForm() {
     key: K, value: BatchWriteBody[K],
   ) {
     setForm((f) => ({ ...f, [key]: value }));
+    // It was about what the form said before.
+    setThere(null);
   }
 
-  async function onSubmit(e: FormEvent) {
+  function onSubmit(e: FormEvent) {
     e.preventDefault();
-    setError(null); setField(null);
+    void save();
+  }
+
+  async function save(anotherPull = false) {
+    setError(null); setField(null); setThere(null);
     setBusy(true);
     try {
       const body: BatchWriteBody = {
         ...form,
         ach_amount: Number(form.ach_amount) || 0,
+        ...(anotherPull ? { another_pull: true } : {}),
       };
       const result = isEdit
         ? await updateBatch(batchId, body)
@@ -129,7 +140,10 @@ export default function BatchForm() {
       guard.proceed(() => navigate(`/batches`, { replace: true }));
       void result;
     } catch (err) {
-      if (err instanceof ApiError) {
+      const existing = err instanceof ApiError ? pullHasBatch(err.body) : null;
+      if (existing) {
+        setThere(existing);
+      } else if (err instanceof ApiError) {
         setError(apiErrorMessage(err, t("batch.saveFailed")));
         if (err.body && typeof err.body === "object" && "detail" in err.body) {
           const detail = (err.body as Record<string, unknown>).detail;
@@ -244,6 +258,27 @@ export default function BatchForm() {
         {isEdit && detail.data && <ExpectedAch batch={detail.data.batch} />}
 
         {error && <Alert tone="error">{error}</Alert>}
+        {there && (
+          <Alert tone="warning">
+            <div className={styles.there}>
+              <strong>{t("batch.pullHasBatch")}</strong>
+              <span>{t("batch.pullHasBatchWhich", {
+                ref: there.batch_ref, amount: fmtMoney2(there.ach_amount),
+                date: formatDate(there.ach_date),
+              })}</span>
+              <div className={styles.thereActions}>
+                <Button type="button" onClick={() => guard.confirmLeave(
+                  () => navigate(`/batches/${there.batch_id}/edit`))}>
+                  {t("batch.openThatBatch")}
+                </Button>
+                <Button type="button" tone="secondary" disabled={busy}
+                  onClick={() => { void save(true); }}>
+                  {t("batch.saveAnotherPull")}
+                </Button>
+              </div>
+            </div>
+          </Alert>
+        )}
 
         <FormActions guard={guard}>
           <Button

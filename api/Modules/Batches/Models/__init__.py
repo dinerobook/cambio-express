@@ -180,6 +180,11 @@ class ACHPull(Base):
     # its size, frozen on Accept. NULL = not P&L money.
     pl_slug             = Column(String(40), nullable=True)
     pl_cents            = Column(BigInteger, nullable=True)
+    # Whose batch ``batch_id`` is. NULL = DineroBook made it; "typed" /
+    # "typed_cleared" = a person typed it (the second: the bank row
+    # cleared it); "edited" = DineroBook made it and a person changed
+    # it. Only a NULL one is ever rewritten or deleted.
+    batch_origin        = Column(String(20), nullable=True)
     __table_args__ = (
         UniqueConstraint("store_id", "company", "stream", "scheduled_on",
                          name="uq_msb_ach_pull_scheduled"),

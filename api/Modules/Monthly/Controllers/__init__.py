@@ -31,6 +31,7 @@ from api.Modules.Monthly.Requests.transactions import (
 )
 from api.Modules.Monthly.Requests import (
     MonthLogged,
+    MonthlyAutoFigure,
     MonthlyCustomLine,
     MonthlyLabelsResponse,
     MonthlyLabelsUpdateRequest,
@@ -68,6 +69,7 @@ from api.Modules.Monthly.Services import (
     summarize_monthly,
     update_monthly,
 )
+from api.Modules.Monthly.Services.own_figures import FigureTooLarge
 from typing import Any
 
 
@@ -79,6 +81,7 @@ def _to_row(s: MonthlySummary) -> MonthlyRow:
     # Build a kwarg dict for every Pydantic field by introspecting
     # MonthlyRow's annotations — keeps the adapter from drifting
     # if a column is added / removed.
+    mo_count, mo_charges = s.money_orders
     kw: dict[str, Any] = {
         "id": r.id if s.saved else None, "store_id": r.store_id,
         "year": int(r.year), "month": int(r.month),
@@ -86,12 +89,16 @@ def _to_row(s: MonthlySummary) -> MonthlyRow:
         "total_income":   s.total_income,
         "total_expenses": s.total_expenses,
         "net_profit":     s.net_profit,
-        "bank_locked":    sorted(s.bank_fed),
+        "bank_locked":    s.bank_lines,
         "daily_fed":      s.daily_fed,
+        "auto_figures":   [
+            MonthlyAutoFigure.model_validate(vars(f)) for f in s.auto_figures
+        ],
+        "own_lines":      sorted(s.own),
         "days_entered":   s.daily.days,
         "uncounted_days": s.uncounted_days,
-        "money_order_count":   s.daily.money_order_count,
-        "money_order_charges": s.daily.money_order_charges,
+        "money_order_count":   mo_count,
+        "money_order_charges": mo_charges,
         "saved":          s.saved,
         "custom_lines":   [
             MonthlyCustomLine(
@@ -724,10 +731,11 @@ def update_monthly_route(
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> MonthlyResponse:
-    """Save the typed monthly P&L fields. A value sent for a line the
-    bank or the daily books speak for this month is left out, so
-    what was typed on it stays; the daily books' own lines and the
-    returned-check line are stored from their source.
+    """Save the month. `figures` holds the lines the person changed:
+    each counts instead of what fills the line by itself, and null
+    goes back to that (Monthly INVARIANTS "The person's own figure").
+    A plain value sent for a line the bank or the daily books speak
+    for this month is left out, so what was typed on it stays.
 
     JWT-required. Principal's store_id MUST match the URL scope
     (cross-store / superadmin → 403). Admin role required (the
@@ -740,22 +748,37 @@ def update_monthly_route(
     payload = body.model_dump(exclude_unset=True)
     notes_sent = "notes" in payload
     notes = payload.pop("notes", "")
+    figures = payload.pop("figures", {})
     fields = {k: v for k, v in payload.items() if v is not None}
-    update_monthly(
-        db,
-        store_id=sid, year=int(year), month=int(month),
-        fields=fields, notes=notes,
-    )
+    try:
+        update_monthly(
+            db,
+            store_id=sid, year=int(year), month=int(month),
+            fields=fields, notes=notes,
+            figures=figures, user_id=int(claims["sub"]),
+        )
+    except UnknownMonthlyLineError as exc:
+        raise HTTPException(status_code=422, detail={
+            "field": exc.field,
+            "message": f"'{exc.field}' is not a line of this store's P&L.",
+        }) from exc
+    except FigureTooLarge as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     # Names the lines the operator sent, never the amounts (the P&L
     # numbers are sensitive) — INVARIANTS.md "Audit invariants".
-    touched = sorted(fields) + (["notes"] if notes_sent else [])
+    touched = sorted({*fields, *(k for k, v in figures.items() if v is not None)})
+    back = sorted(k for k, v in figures.items() if v is None)
+    touched += ["notes"] if notes_sent else []
+    said = ["saved " + ", ".join(touched) if touched else "saved"]
+    if back:
+        said.append("automatic again: " + ", ".join(back))
     audit_operator(
         db, claims,
         action="update_monthly",
         target_type="monthly",
         target_id=f"{int(year)}-{int(month):02d}",
         target_label=f"{int(year)}-{int(month):02d}",
-        summary=("saved " + ", ".join(touched))[:500] if touched else "saved",
+        summary="; ".join(said)[:500],
     )
     db.commit()
     summary = summarize_monthly(db, sid, int(year), int(month))
