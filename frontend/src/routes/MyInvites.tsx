@@ -115,7 +115,7 @@ export default function MyInvites() {
   return (
     <PageShell>
       <PageCrumbs />
-      <PageHeader title={navWord("Invites")} subtitle={t("myInvites.subtitle")} />
+      <PageHeader title={navWord("Invites")} tip={t("myInvites.subtitle")} />
       {joined && (
         <Alert tone="success">
           {t("myInvites.joinedBody", { store: joined.store_name })}{" "}

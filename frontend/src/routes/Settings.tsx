@@ -271,10 +271,9 @@ function ProfileCard() {
 
   return (
     <Card>
-      <SectionTitle>{t("profile.personalInfo")}</SectionTitle>
-      <p className={styles.profileLead}>
-        {loginIsEmail ? t("profile.leadEmail") : t("profile.leadUsername")}
-      </p>
+      <SectionTitle tip={loginIsEmail ? t("profile.leadEmail") : t("profile.leadUsername")}>
+        {t("profile.personalInfo")}
+      </SectionTitle>
 
       {serverError && <Alert tone="error">{serverError}</Alert>}
 
@@ -295,7 +294,7 @@ function ProfileCard() {
         <Field
           label={t("common.email")}
           error={fieldErrors.email}
-          hint={loginIsEmail
+          tip={loginIsEmail
             ? t("profile.emailHintLogin")
             : t("profile.emailHint")}
         >
@@ -671,10 +670,8 @@ function StoreInfoCard() {
             onChange={setEnforceHours}
           >
             {t("store.blockOutside")}
-            <span className={styles.enforceHint}>
-              {" "}{t("store.blockOutsideHint")}
-            </span>
           </Switch>
+          <InfoTip text={t("store.blockOutsideHint")} />
         </div>
       </Card>
 

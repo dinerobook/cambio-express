@@ -157,7 +157,7 @@ export default function TimeClock() {
 
       <PageHeader
         title={navWord("Time clock")}
-        subtitle={t("clock.subtitle")}
+        tip={t("clock.subtitle")}
       />
 
       {activeRoster.length === 0 && (

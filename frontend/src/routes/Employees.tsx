@@ -215,7 +215,6 @@ export default function Employees() {
       <PageCrumbs />
       <PageHeader
         title={navWord("Employees")}
-        subtitle={t("employee.subtitle")}
         actions={(
           <>
             <Button
@@ -267,11 +266,8 @@ export default function Employees() {
       </Card>
 
       {loginOnly.length > 0 && (
-        <Section title={t("employee.loginOnlyTitle")}>
+        <Section title={t("employee.loginOnlyTitle")} tip={t("employee.loginOnlyBody")}>
           <Card>
-            <p style={{ marginTop: 0 }}>
-              {t("employee.loginOnlyBody")}
-            </p>
             <DataTable
               columns={loginOnlyColumns(t, busy, (u) => { void adoptLogin(u); })}
               rows={loginOnly}

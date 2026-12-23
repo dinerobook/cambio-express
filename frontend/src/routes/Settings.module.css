@@ -151,24 +151,12 @@
 }
 
 .enforceRow {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
   margin-top: 0.85rem;
   font-size: 0.85rem;
   color: var(--db-text);
-}
-
-.enforceHint {
-  color: var(--db-text-muted);
-  font-weight: 400;
-}
-
-/* Profile tab — lifted from the retired AccountProfile.module.css
- * when /account/profile collapsed into /settings/profile. */
-.profileLead {
-  margin: 0 0 1.25rem;
-  color: var(--db-text-muted);
-  font-size: 0.88rem;
-  line-height: 1.55;
 }
 
 .profileHr {

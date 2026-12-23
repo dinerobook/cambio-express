@@ -13,6 +13,7 @@ import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { getCurrentIdentity } from "../lib/auth";
 import { maskPhone } from "../lib/format";
 import {
+  InfoTip,
   Alert, Button, Card, Checkbox, DataTable, Empty, EmptyState, ErrorState, Field,
   Input, Modal, PageHeader, PageShell, Section, space,
   Loading,
@@ -292,9 +293,7 @@ function MergeBanner({
       <div className={styles.mergeBanner}>
         <div>
           <strong>{t("customer.mergeMode")}</strong>
-          <p className={styles.mergeBannerCopy}>
-            {t("customer.mergeHelp")}
-          </p>
+          <InfoTip text={t("customer.mergeHelp")} />
           <p className={styles.mergeBannerCopy}>
             {picks.length === 0 && t("customer.selectedNone")}
             {picks.length === 1 && tNodes("customer.selectedOne", {

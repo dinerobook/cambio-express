@@ -7,6 +7,7 @@ import { setLanguage } from "../i18n";
 import { mockFetch } from "../test/fetchMock";
 import { englishLeftovers } from "../test/i18n";
 import { renderRoute } from "../test/renderRoute";
+import { tipText } from "../test/tips";
 
 // The data export hub: one card per download, each with its own
 // busy state and its own error line. (Which cards an accountant sees
@@ -42,6 +43,13 @@ describe("Data export", () => {
     expect(downloadCsv).toHaveBeenCalledWith(
       "/api/v2/admin/tax-export.zip?year=2026", "tax-pack-2026.zip",
     );
+  });
+
+  it("keeps what each file holds behind the (i) of its card", () => {
+    mockFetch(routes());
+    renderRoute(<AdminDataExport />);
+    expect(screen.queryByText(/Bundles every transfer/)).toBeNull();
+    expect(tipText(card("Year-end tax pack (ZIP)"))).toMatch(/Bundles every transfer/);
   });
 
   it("shows a failed download on its own card", async () => {
