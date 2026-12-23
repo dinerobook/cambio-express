@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from api.Modules.Customers.Models import Customer
 from api.Modules.DailyBook.Models import DailyReport
+from api.Modules.DailyBook.Services import cash_counts
 from api.Modules.Tenancy.Models import Store, User
 from api.Modules.Transfers.Models import Transfer
 from api.Core.Clock import utc_now
@@ -157,6 +158,9 @@ def _daily_summary_csv(db: Session, store_id: int, year: int) -> str:
           .order_by(DailyReport.report_date)
           .all()
     )
+    # The figures the P&L adds up. A day nobody counted has none: its
+    # cell stays empty.
+    counts = cash_counts(db, store_id, date(year, 1, 1), date(year, 12, 31))
     headers = [
         "Date", "Total Receipts", "Total Disbursements",
         "Over/Short", "Locked",
@@ -165,11 +169,12 @@ def _daily_summary_csv(db: Session, store_id: int, year: int) -> str:
     def _row(r: DailyReport) -> list[object]:
         receipts  = float(getattr(r, "total_receipts", 0.0) or 0.0)
         disbursed = float(getattr(r, "total_disbursements", 0.0) or 0.0)
-        os_       = float(getattr(r, "over_short", 0.0) or 0.0)
+        os_       = counts.dollars(r.report_date)
         locked    = "yes" if getattr(r, "locked_at", None) else "no"
         return [
             r.report_date.isoformat(),
-            f"{receipts:.2f}", f"{disbursed:.2f}", f"{os_:.2f}",
+            f"{receipts:.2f}", f"{disbursed:.2f}",
+            "" if os_ is None else f"{os_:.2f}",
             locked,
         ]
 

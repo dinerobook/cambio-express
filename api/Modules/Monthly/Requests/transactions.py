@@ -54,6 +54,9 @@ class PLTransactionRow(BaseModel):
     # on ("" = its kind's own line). Null for every other row.
     entry_id: int | None = None
     entry_category: str = ""
+    # An over / short whose count also covers these earlier days, on
+    # which nobody counted the cash.
+    counted_with: list[date] = []
 
 
 class PLTransactionCounts(BaseModel):

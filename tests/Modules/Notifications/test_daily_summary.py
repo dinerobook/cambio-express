@@ -107,13 +107,14 @@ def _seed_daily_report(
     taxable_sales: float = 0.0,
     cash_purchases: float = 0.0,
     over_short: float = 0.0,
+    safe_balance: float = 0.0,
 ) -> int:
     r = DailyReport(
         store_id=store_id,
         report_date=on_date,
         taxable_sales=taxable_sales,
         cash_purchases=cash_purchases,
-        over_short=over_short,
+        over_short=over_short, safe_balance=safe_balance,
     )
     db.session.add(r); db.session.commit()
     return r.id
@@ -159,7 +160,7 @@ def test_totals_pull_receipts_disbursements_from_daily_report():
             sid, on_date,
             taxable_sales=500.0,    # contributes to receipts
             cash_purchases=120.0,   # contributes to disbursements
-            over_short=-3.50,
+            over_short=-3.50, safe_balance=376.50,
         )
         totals = ds.compute_daily_totals(db.session, sid, on_date)
     assert totals.receipts == 500.0
@@ -372,3 +373,22 @@ def test_each_recipient_reads_the_summary_in_their_own_language(monkeypatch):
     assert "Abrir en DineroBook" in html and 'lang="es"' in html
     es_push = [b for t, b in pushes if t.startswith("Resumen del día")]
     assert len(es_push) == 1 and es_push[0].startswith("1 envíos · $100.00 enviados · neto ")
+
+
+def test_a_day_nobody_counted_says_so_in_words(monkeypatch):
+    """The email never calls an uncounted drawer a loss."""
+    from api.Modules.Notifications.Services.email_text import over_short_text
+    with db_session():
+        sid = _seed_store("ds-uncounted")
+        on_date = date.today() - timedelta(days=1)
+        db.session.add(DailyReport(
+            store_id=sid, report_date=on_date,
+            taxable_sales=500.0, forward_balance=1000.0, over_short=-1500.0,
+        ))
+        db.session.commit()
+        totals = ds.compute_daily_totals(db.session, sid, on_date)
+    assert totals.over_short is None
+    assert over_short_text("en", None) == "Cash not counted"
+    assert over_short_text("es", None) == "Efectivo sin contar"
+    assert "1,500" not in over_short_text("en", totals.over_short)
+    assert "3.50" in over_short_text("en", -3.5)

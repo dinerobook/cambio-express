@@ -8,6 +8,7 @@ import {
   type RetailPL as RetailPLData, type RetailPLEntry, type RetailPLFuel,
   type RetailPLLeftOut, type RetailPLLine,
 } from "../api/retailPl";
+import { DayLinks } from "../components/DayLinks";
 import { RetailPLEntryForm } from "../components/RetailPLEntryForm";
 import { RetailPLFigureForm, type ChangedFigure } from "../components/RetailPLFigureForm";
 import { StatementTable, type StatementRow } from "../components/StatementTable";
@@ -477,24 +478,6 @@ function ResultPart({ pl }: { pl: RetailPLData }) {
   );
 }
 
-const SHOWN_DAYS = 6;
-
-/** Days as links to their Daily book page; past six, how many more. */
-function DayLinks({ days }: { days: string[] }) {
-  return (
-    <span className={styles.days}>
-      {days.slice(0, SHOWN_DAYS).map((d) => (
-        <AppLink key={d} fallback="text" to={`/store-book/day?date=${d}`}>{formatDate(d)}</AppLink>
-      ))}
-      {days.length > SHOWN_DAYS && (
-        <span className="ds-muted">
-          {t("rpl.know.moreDays", { count: fmtNumber(days.length - SHOWN_DAYS) })}
-        </span>
-      )}
-    </span>
-  );
-}
-
 /** What may change the figures, each in one sentence. Nothing here is
  *  a job the store must do. */
 function GoodToKnow({ pl, canEdit }: { pl: RetailPLData; canEdit: boolean }) {
@@ -515,20 +498,20 @@ function GoodToKnow({ pl, canEdit }: { pl: RetailPLData; canEdit: boolean }) {
   say("register", c.register_days_not_in_book.length > 0, () => (
     <>
       {tn("rpl.know.registerDays", c.register_days_not_in_book.length, fmtNumber)}
-      <DayLinks days={c.register_days_not_in_book} />
+      <DayLinks days={c.register_days_not_in_book} to="/store-book/day" />
     </>
   ));
   say("cash", !pl.cash_counted && pl.days_in_book > 0, () => t("rpl.know.cashNotCounted"));
   say("closed", c.days_not_closed.length > 0, () => (
     <>
       {tn("rpl.know.daysNotClosed", c.days_not_closed.length, fmtNumber)}
-      <DayLinks days={c.days_not_closed} />
+      <DayLinks days={c.days_not_closed} to="/store-book/day" />
     </>
   ));
   say("fuelDays", c.fuel_days_differ.length > 0, () => (
     <>
       {tn("rpl.know.fuelDiffers", c.fuel_days_differ.length, fmtNumber)}
-      <DayLinks days={c.fuel_days_differ.map((d) => d.day)} />
+      <DayLinks days={c.fuel_days_differ.map((d) => d.day)} to="/store-book/day" />
     </>
   ));
   say("empty", c.fuel_below_empty.length > 0, () => t("rpl.know.fuelBelowEmpty", {

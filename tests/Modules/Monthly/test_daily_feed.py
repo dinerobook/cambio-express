@@ -363,8 +363,9 @@ def test_daily_over_short_is_income(client, test_store_id):
     """The drawer's over/short comes from the daily book and counts
     as income: an over adds, a short takes back."""
     _msb_day(test_store_id, date(Y, M, 3), taxable_sales_cents=100000,
-             over_short_cents=4000)
-    _msb_day(test_store_id, date(Y, M, 4), over_short_cents=-1500)
+             over_short_cents=4000, safe_balance_cents=50000)
+    _msb_day(test_store_id, date(Y, M, 4), over_short_cents=-1500,
+             safe_balance_cents=50000)
     r = _get(client, test_store_id).get_json()["report"]
     assert r["over_short"] == 25.0
     assert "over_short" in r["daily_fed"]
@@ -379,13 +380,15 @@ def test_typed_over_short_stands_until_the_daily_book_has_one(
     """2b rule: with no daily over/short the typed figure is used
     (and is income); once the days carry one it wins, read-only."""
     assert _put(client, test_store_id, {"over_short": 30.0}).status_code == 200
-    _msb_day(test_store_id, date(Y, M, 5), taxable_sales_cents=10000)
+    _msb_day(test_store_id, date(Y, M, 5), taxable_sales_cents=10000,
+             forward_balance_cents=40000)
     r = _get(client, test_store_id).get_json()["report"]
     assert r["over_short"] == 30.0
     assert "over_short" not in r["daily_fed"]
     assert r["total_income"] == 130.0
 
-    _msb_day(test_store_id, date(Y, M, 6), over_short_cents=700)
+    _msb_day(test_store_id, date(Y, M, 6), over_short_cents=700,
+             safe_balance_cents=50000)
     r = _get(client, test_store_id).get_json()["report"]
     assert r["over_short"] == 7.0
     assert "over_short" in r["daily_fed"]

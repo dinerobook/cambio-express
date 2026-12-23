@@ -49,11 +49,13 @@ def _add_transfer(db, store_id, *, send_date, send_amount=100.0,
     return t
 
 
-def _add_report(db, store_id, *, report_date, over_short=0.0):
+def _add_report(db, store_id, *, report_date, over_short=0.0, safe=500.0):
+    """A closed day: the cash in the safe was counted."""
     r = DailyReport(
         store_id=store_id,
         report_date=report_date,
         over_short=over_short,
+        safe_balance=safe,
     )
     db.add(r)
     db.flush()
@@ -295,6 +297,21 @@ def test_compute_ranks_high_before_medium():
         # High comes first.
         severities = [r["severity"] for r in rows]
         assert severities.index("high") < severities.index("medium")
+
+
+def test_a_day_nobody_counted_is_no_anomaly():
+    """An empty safe on an open day reads as the whole drawer missing."""
+    from tests._app import db
+    from api.Modules.Superadmin.Services import big_over_short_anomalies
+    with db_session():
+        db.session.query(DailyReport).delete()
+        s = _add_store(db.session, slug="open-day-co")
+        today = date.today()
+        _add_report(db.session, s.id, report_date=today,
+                    over_short=-60000.0, safe=0.0)
+        db.session.commit()
+        assert not [r for r in big_over_short_anomalies(db.session, today)
+                    if r["store"].id == s.id]
 
 
 # ── cancellation-spike rule ────────────────────────────────

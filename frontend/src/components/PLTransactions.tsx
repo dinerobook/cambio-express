@@ -21,6 +21,7 @@ import { hasPermission } from "../lib/permissions";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import { csvDate, formatDate } from "../lib/datetime";
 import { csvMoney } from "../lib/csv";
+import { dayListText } from "../lib/dayList";
 import { t, tn, useT, type MessageKey } from "../i18n";
 import styles from "./PLTransactions.module.css";
 
@@ -78,6 +79,9 @@ function plSourceText(r: PLTransactionRow): string {
         ? t("plTx.src.entryNote", { note: r.description })
         : t("plTx.src.entry");
     case "day":
+      if (r.counted_with?.length) {
+        return t("plTx.src.countedWith", { days: dayListText(r.counted_with) });
+      }
       return r.book === "store" ? t("plTx.src.dayStore") : t("plTx.src.dayMsb");
     case "service":
       return t("plTx.src.service");

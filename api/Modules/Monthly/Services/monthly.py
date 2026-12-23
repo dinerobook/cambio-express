@@ -6,6 +6,7 @@ duplicate the math (and the same totals power the legacy
 template).
 """
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -98,6 +99,16 @@ class MonthlySummary:
         """The purchase lines of the EXPENSE bucket (already inside
         ``total_expenses``) — for views that show them on their own."""
         return _sum_fields(self, PURCHASE_FIELDS)
+
+    @property
+    def uncounted_days(self) -> list[date]:
+        """Days that add nothing to the over / short because nobody
+        counted the cash. Closed days are left out, and it is empty for
+        a store that counts none: it is not told so every month."""
+        cash = self.daily.cash
+        if not any(cash.figures.values()):
+            return []
+        return [d for d in cash.uncounted if d not in cash.idle]
 
     @property
     def daily_fed(self) -> list[str]:

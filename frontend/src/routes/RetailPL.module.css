@@ -49,13 +49,6 @@
   color: var(--db-text-muted);
 }
 
-.days {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  margin-top: 0.25rem;
-}
-
 .grades {
   margin-top: 0.75rem;
 }

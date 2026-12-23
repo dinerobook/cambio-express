@@ -296,6 +296,12 @@
   border-color: var(--db-negative);
 }
 
+.pillNote {
+  font-family: var(--db-font-body);
+  color: var(--db-text-muted);
+  border-color: var(--db-border);
+}
+
 
 /* ── Legend ───────────────────────────────────────────────── */
 

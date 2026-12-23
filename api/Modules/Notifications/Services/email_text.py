@@ -29,6 +29,8 @@ from typing import Any, Final
 
 from markupsafe import Markup
 
+from api.Modules.Notifications.Services.format import fmt_money_2
+
 
 LANGUAGES: Final = ("en", "es")
 
@@ -194,6 +196,7 @@ EN: Final[dict[str, str]] = {
     "daily.receipts": "Receipts",
     "daily.disbursements": "Disbursements",
     "daily.overShort": "Over / short",
+    "daily.cashNotCounted": "Cash not counted",
     "daily.net": "Net position",
     "daily.button": "Open in DineroBook",
     "daily.quietDays": (
@@ -506,6 +509,7 @@ ES: Final[dict[str, str]] = {
     "daily.receipts": "Entradas",
     "daily.disbursements": "Salidas",
     "daily.overShort": "Sobrante / faltante",
+    "daily.cashNotCounted": "Efectivo sin contar",
     "daily.net": "Posición neta",
     "daily.button": "Abrir en DineroBook",
     "daily.quietDays": (
@@ -758,3 +762,12 @@ __all__ = [
     "email_language", "email_t", "email_t_html", "email_time", "email_tn",
     "placeholders",
 ]
+
+
+def over_short_text(lang: str, amount: float | None) -> str:
+    """A day's over / short in an email. None = nobody counted the
+    cash, which is said in words: the formula's figure would call the
+    whole drawer missing (DailyBook INVARIANTS "A day nobody counted")."""
+    if amount is None:
+        return email_t(lang, "daily.cashNotCounted")
+    return fmt_money_2(amount)

@@ -32,6 +32,7 @@ import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
   addDaysIso, formatDate, formatDateTime, formatDayLabel, formatTime, parseTimestamp,
 } from "../lib/datetime";
+import { dayListText } from "../lib/dayList";
 import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import {
@@ -45,7 +46,7 @@ import {
 } from "../components/DayBookChrome";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import { RETURNED_CHECKS_MODULE } from "../lib/storeModules";
-import { computeTotals, type FormState } from "./editDailyBook.totals";
+import { computeTotals, countedOverShort, type FormState } from "./editDailyBook.totals";
 import styles from "./EditDailyBook.module.css";
 import {
   CashFlowWidget, SettleFields, SettlementPill, SettlementsList,
@@ -452,7 +453,7 @@ export default function EditDailyBook() {
   const locked = report?.locked === true;
   const lineItems = lineItemsQuery.data?.items ?? [];
 
-  const overShortNeg = totals.overShort < -0.005;
+  const overShort = countedOverShort(totals, form, report);
 
   return (
     <PageShell gap="1rem">
@@ -469,8 +470,13 @@ export default function EditDailyBook() {
             <OverShortReadout
               label={t("daily.overShort")}
               tip={t("daily.overShortTip")}
-              value={totals.overShort}
-              negative={overShortNeg}
+              value={overShort.value}
+              negative={overShort.value < -0.005}
+              pending={overShort.counted ? undefined : t("daily.overShortPending")}
+              note={overShort.countedWith.length > 0
+                ? t("daily.overShortWith", {
+                  days: dayListText(overShort.countedWith),
+                }) : undefined}
             />
             {locked ? (
               <Pill tone="warning" dot>

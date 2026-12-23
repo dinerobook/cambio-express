@@ -167,7 +167,7 @@ stands. `DAILY_FED_FIELDS` in `daily_feed.py`:
 | `boost_mobile` | MSB `boost_mobile` (retired box) |
 | `return_check_hold_fees` | MSB `return_check_hold_fees` |
 | `rebates_commissions` | MSB `rebates_commissions` |
-| `over_short` | MSB `over_short` (the day's derived drawer reconciliation; positive = over) — **income** |
+| `over_short` | MSB `over_short` of the days whose cash was counted (DailyBook INVARIANTS "A day nobody counted"; positive = over) — **income** |
 
 The read side lists them (with every Category 2 / 2c line, once the
 month has a day entered) in `MonthlyRow.daily_fed`; the SPA renders
@@ -177,6 +177,13 @@ the schema so it can be typed in other months) — the server leaves
 it out ("Typed beside the bank" below). **The bank feed wins over the
 daily feed** for a bank-taggable line (`rebates_commissions`): a
 column in `bank_locked` is never in `daily_fed`.
+
+**Days nobody counted** add nothing to `over_short`;
+`MonthlyRow.uncounted_days` lists them and the page links each one
+(empty for a store that counts none; closed days left out). The daily
+books speak for this line whenever a day has an over / short, even when
+the counts come to 0: a month saved before 2026-12-22 may hold the old
+sum in its typed column, and it must not come back as a typed figure.
 
 ### Category 2c: Daily-book income with no column (read-only)
 

@@ -57,6 +57,7 @@ export const COVERED_FILES = [
   "components/SenderAutocomplete.tsx",
   "components/RecipientSuggestions.tsx",
   "lib/transferKinds.ts",
+  "lib/dayList.ts",
   // Kit pieces the transfer screens show
   "components/ui/TableStates.tsx",
   "components/ui/ErrorState.tsx",
@@ -294,6 +295,7 @@ export const COVERED_FILES = [
   "components/RequireAuth.tsx",
   "components/Gate.tsx",
   "components/Delta.tsx",
+  "components/DayLinks.tsx",
   "components/DisplayTimezone.tsx",
   "components/BrandLink.tsx",
   "routes/NotFound.tsx",

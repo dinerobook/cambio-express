@@ -7,6 +7,7 @@ store per day. Lookup is almost always by either the unique
 from datetime import date
 from typing import Iterable, Iterator
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from api.Modules.DailyBook.Models import DailyReport
@@ -78,6 +79,34 @@ def iter_reports_after(
         if len(rows) < batch:
             return
         offset += batch
+
+
+def reports_since_last_safe(
+    db: Session, store_id: int, before: date,
+) -> list[DailyReport]:
+    """The store's days strictly before ``before``, oldest first, from
+    the last one with a safe balance typed (all of them if none has)."""
+    typed = (
+        db.query(DailyReport.report_date)
+          .filter(
+              DailyReport.store_id == store_id,
+              DailyReport.report_date < before,
+              DailyReport.safe_balance_cents != 0,
+          )
+          .order_by(DailyReport.report_date.desc())
+          .limit(1)
+          .scalar_subquery()
+    )
+    return (
+        db.query(DailyReport)
+          .filter(
+              DailyReport.store_id == store_id,
+              DailyReport.report_date < before,
+              DailyReport.report_date >= func.coalesce(typed, date.min),
+          )
+          .order_by(DailyReport.report_date)
+          .all()
+    )
 
 
 def get_report_by_id(

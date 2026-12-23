@@ -7,6 +7,7 @@ import {
   useLoggedMonths, useMonthly, useMonthlyRange, type MonthlyCustomLine,
   type MonthlyLeftOut, type MonthlyLine, type MonthlyRow,
 } from "../api/monthly";
+import { DayLinks } from "../components/DayLinks";
 import { Delta } from "../components/Delta";
 import { PLTransactions } from "../components/PLTransactions";
 import { PossibleDoublesNotice } from "./BankMatching";
@@ -339,6 +340,12 @@ function ReportContent({
           {!readOnly && !r.saved && r.days_entered > 0 && t("pl.addUnderEdit")}
         </span>
       </p>
+      {(r.uncounted_days ?? []).length > 0 && (
+        <div className={styles.uncounted}>
+          {tn("pl.uncountedDays", r.uncounted_days.length, fmtNumber)}
+          <DayLinks days={r.uncounted_days} to="/daily/edit" />
+        </div>
+      )}
 
       <KpiGrid minWidth="12rem">
         <KpiCard

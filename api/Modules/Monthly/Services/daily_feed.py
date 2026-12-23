@@ -33,6 +33,8 @@ from datetime import date
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from api.Modules.DailyBook.Services.cash_count import CashCounts, cash_counts
+
 
 # A source is (book, attribute):
 #   "msb"     → DailyReport column
@@ -84,7 +86,9 @@ DAILY_FED_FIELDS: dict[str, tuple[Source, ...]] = {
     "rebates_commissions":    (("msb", "rebates_commissions"),),
     # The day's cash-drawer reconciliation (DailyReport.over_short,
     # derived on every save): positive = over, which is the store's
-    # money; a short takes it back. Income on the P&L.
+    # money; a short takes it back. Income on the P&L. Summed by
+    # DailyBook `cash_counts`, never the bare column: a day nobody
+    # counted is no loss.
     "over_short":             (("msb", "over_short"),),
 }
 
@@ -118,6 +122,9 @@ class DailyFeed:
     # ``extra["money_order_fees"]``; carried for display.
     money_order_count: int = 0
     money_order_charges: float = 0.0
+    # Which days the over / short is made of (DailyBook
+    # Services/cash_count.py).
+    cash: CashCounts = field(default_factory=CashCounts)
 
 
 def month_bounds(year: int, month: int) -> tuple[date, date]:
@@ -205,6 +212,9 @@ def daily_feed_for_month(
         },
     }
 
+    cash = cash_counts(db, store_id, start, end)
+    sums["msb"]["over_short"] = sum(cash.figures.values())
+
     def total(sources: tuple[Source, ...]) -> float:
         cents = sum(sums[book].get(attr, 0) for book, attr in sources)
         return round(cents / 100.0, 2)
@@ -216,10 +226,17 @@ def daily_feed_for_month(
     return DailyFeed(
         days=days,
         derived={col: total(src) for col, src in DAILY_DERIVED_FIELDS.items()},
-        fed={col: v for col, v in fed.items() if v != 0},
+        # The books speak for over / short even when the counts come to
+        # 0: a month saved before 2026-12-22 holds the bare column's old
+        # sum as if it was typed, uncounted days included.
+        fed={
+            col: v for col, v in fed.items()
+            if v != 0 or (col == "over_short" and cash.entered)
+        },
         extra=extra,
         money_order_count=count,
         money_order_charges=charges,
+        cash=cash,
     )
 
 

@@ -324,9 +324,9 @@ def test_over_short_is_measured_from_the_stores_own_day(monkeypatch):
     with db_session():
         db.session.add_all([
             DailyReport(store_id=sid, report_date=store_day - timedelta(days=8),
-                        over_short=-500.0),
+                        over_short=-500.0, safe_balance=900.0),
             DailyReport(store_id=sid, report_date=store_day - timedelta(days=7),
-                        over_short=-300.0),
+                        over_short=-300.0, safe_balance=900.0),
         ])
         db.session.commit()
         rows = [

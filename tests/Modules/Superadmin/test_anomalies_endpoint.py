@@ -70,6 +70,7 @@ def test_anomalies_surfaces_big_over_short(client, test_store_id):
             store_id=test_store_id,
             report_date=today - timedelta(days=1),
             over_short=ANOMALY_OVERSHORT_MEDIUM_THRESHOLD + 100.0,
+            safe_balance=500.0,
         )
         db.session.add(r); db.session.commit()
     token = _login_superadmin(client)

@@ -8638,6 +8638,15 @@
             "title": "Checks Held",
             "type": "number"
           },
+          "counted_with": {
+            "default": [],
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Counted With",
+            "type": "array"
+          },
           "forward_balance": {
             "default": 0.0,
             "title": "Forward Balance",
@@ -8736,6 +8745,26 @@
             "default": 0.0,
             "title": "Over Short",
             "type": "number"
+          },
+          "over_short_brought": {
+            "default": [],
+            "items": {
+              "type": "number"
+            },
+            "title": "Over Short Brought",
+            "type": "array"
+          },
+          "over_short_counted": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0.0,
+            "title": "Over Short Counted"
           },
           "payroll_check": {
             "default": 0.0,
@@ -18381,6 +18410,15 @@
             "title": "Total Income",
             "type": "number"
           },
+          "uncounted_days": {
+            "default": [],
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Uncounted Days",
+            "type": "array"
+          },
           "year": {
             "title": "Year",
             "type": "integer"
@@ -19744,6 +19782,15 @@
           "counted": {
             "title": "Counted",
             "type": "boolean"
+          },
+          "counted_with": {
+            "default": [],
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Counted With",
+            "type": "array"
           },
           "day": {
             "anyOf": [

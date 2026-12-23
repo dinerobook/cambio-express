@@ -484,6 +484,7 @@ def test_tax_pack_monthly_pl_is_the_live_pl(client, test_store_id):
             store_id=test_store_id, report_date=date(2024, 6, 3),
             taxable_sales_cents=50000, check_cashing_fees_cents=2500,
             cash_purchases_cents=10000, over_short_cents=300,
+            safe_balance_cents=42800,
         ))
         db.session.add(MonthlyLineLabel(
             store_id=test_store_id, field="taxable_sales", label="Store sales",

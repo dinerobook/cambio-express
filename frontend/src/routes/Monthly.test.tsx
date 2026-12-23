@@ -310,3 +310,26 @@ describe("Monthly P&L in Spanish", () => {
     expect(screen.getByRole("button", { name: /^Período:/ })).toBeInTheDocument();
   });
 });
+
+describe("Days nobody counted", () => {
+  it("are named, each linking to its day", () => {
+    useLoggedMonths.mockReturnValue(ok({ months: [{ year: 2020, month: 3 }] }));
+    useMonthly.mockReturnValue(ok({
+      report: { ...report, uncounted_days: ["2020-03-04", "2020-03-09"] },
+      labels: {},
+    }));
+    renderPage();
+    const note = screen.getByText(/The cash was not counted on 2 days/);
+    const links = within(note).getAllByRole("link");
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "/daily/edit?date=2020-03-04", "/daily/edit?date=2020-03-09",
+    ]);
+  });
+
+  it("are not mentioned when every day was counted", () => {
+    useLoggedMonths.mockReturnValue(ok({ months: [{ year: 2020, month: 3 }] }));
+    useMonthly.mockReturnValue(ok({ report: { ...report, uncounted_days: [] }, labels: {} }));
+    renderPage();
+    expect(screen.queryByText(/not counted on/)).not.toBeInTheDocument();
+  });
+});

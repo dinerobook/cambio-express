@@ -12533,6 +12533,11 @@ export interface components {
              */
             checks_held: number;
             /**
+             * Counted With
+             * @default []
+             */
+            counted_with: string[];
+            /**
              * Forward Balance
              * @default 0
              */
@@ -12618,6 +12623,16 @@ export interface components {
              * @default 0
              */
             over_short: number;
+            /**
+             * Over Short Brought
+             * @default []
+             */
+            over_short_brought: number[];
+            /**
+             * Over Short Counted
+             * @default 0
+             */
+            over_short_counted: number | null;
             /**
              * Payroll Check
              * @default 0
@@ -16282,6 +16297,11 @@ export interface components {
              * @default 0
              */
             total_income: number;
+            /**
+             * Uncounted Days
+             * @default []
+             */
+            uncounted_days: string[];
             /** Year */
             year: number;
         };
@@ -16803,6 +16823,11 @@ export interface components {
             category_slug: string;
             /** Counted */
             counted: boolean;
+            /**
+             * Counted With
+             * @default []
+             */
+            counted_with: string[];
             /** Day */
             day: string | null;
             /** Description */
