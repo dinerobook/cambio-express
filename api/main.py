@@ -58,6 +58,10 @@ def _register_routers(app: FastAPI) -> None:
         router as bank_matching_router,
     )
     app.include_router(bank_matching_router, prefix="/bank", tags=["bank"])
+    from api.Modules.BankSync.Controllers.returned import (
+        router as bank_returned_router,
+    )
+    app.include_router(bank_returned_router, prefix="/bank", tags=["bank"])
 
     from api.Modules.Auth.Controllers import router as auth_router
     app.include_router(auth_router, prefix="/auth", tags=["auth"])

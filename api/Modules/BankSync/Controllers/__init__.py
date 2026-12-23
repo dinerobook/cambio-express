@@ -40,6 +40,8 @@ from api.Modules.BankSync.Repositories import (
     list_rules,
 )
 from api.Modules.BankSync.Requests import (
+    AcceptSuggestionsRequest,
+    AcceptSuggestionsResponse,
     BankAccountListResponse,
     BankAccountNicknameRequest,
     BankAccountRow,
@@ -178,6 +180,7 @@ def _txn_row(
         dismissed_at=r.dismissed_at.isoformat() if r.dismissed_at else "",
         answer=ans.kind if ans is not None else "",
         review_reason=ans.reason if ans is not None else "",
+        suggested_slug=ans.suggested if ans is not None else "",
         transfer_account=ans.other_account if ans is not None else "",
         ach_pull=RowAchPull(
             schedule_id=pull.schedule_id, company=pull.company, stream=pull.stream,
@@ -578,6 +581,11 @@ def categorize_route(
                 "message": str(exc),
             },
         )
+    from api.Modules.BankSync.Services import return_checks
+    if body.target_kind == return_checks.SLUG:
+        # Which check it is, when only one it can be was typed.
+        db.flush()
+        return_checks.link_store(db, sid)
     _audit_bank_action(
         db, claims=claims, action="categorize",
         target_type="bank_transaction", target_id=str(txn.id),
@@ -595,6 +603,57 @@ def categorize_route(
     db.commit()
     db.refresh(txn)
     return CategorizeResponse(transaction=_adapt_txn(db, txn))
+
+
+@router.post("/suggestions/accept", response_model=AcceptSuggestionsResponse)
+def accept_suggestions_route(
+    body: AcceptSuggestionsRequest,
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> AcceptSuggestionsResponse:
+    """Reconcile's "Use what you picked last time", for one row or the
+    ones shown. The same write path as picking the category by hand, so
+    a daily book category books its line and matching links what is
+    already there. Only rows still waiting with a suggestion are
+    touched; a row whose day is locked or that may already be typed is
+    left for a person. One audit row for the batch."""
+    from api.Modules.BankSync.Services import engine
+    from api.Modules.Monthly.Services.ledger import daily_twins
+
+    require_permission(claims, "bank_sync", "update")
+    sid = resolve_store_scope(claims)
+    txns = db.query(BankTransaction).filter(
+        BankTransaction.store_id == sid, BankTransaction.id.in_(set(body.txn_ids)),
+    ).order_by(BankTransaction.id).all()
+    answers = engine.answers(db, sid, txns, _books_states(db, sid, txns))
+    accepted: list[int] = []
+    locked = twins = 0
+    for txn in txns:
+        slug = answers[int(txn.id)].suggested
+        if not slug:
+            continue
+        if daily_twins(db, txn, slug):
+            twins += 1
+            continue
+        nested = db.begin_nested()
+        try:
+            categorize_transaction(db, txn, slug)
+            nested.commit()
+            accepted.append(int(txn.id))
+        except DailyBookLockedError:
+            nested.rollback()
+            locked += 1
+    if accepted:
+        _audit_bank_action(
+            db, claims=claims, action="accept_bank_suggestions",
+            target_type="bank_transaction", target_id="",
+            target_label=f"{len(accepted)} transactions",
+            summary=(f"accepted={len(accepted)} ids="
+                     + ",".join(str(i) for i in accepted))[:500],
+        )
+    db.commit()
+    return AcceptSuggestionsResponse(
+        accepted=len(accepted), locked=locked, maybe_in_daily_book=twins)
 
 
 @router.post(

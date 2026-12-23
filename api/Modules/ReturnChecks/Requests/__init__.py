@@ -1,4 +1,6 @@
 """ReturnChecks — Pydantic schemas."""
+from datetime import date
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -27,6 +29,18 @@ class ReturnCheckRow(BaseModel):
     batch_reference: str = ""
     routing_number: str = ""
     account_number: str = ""
+    # Its bank transaction is known (Reconcile): one event, once.
+    in_bank: bool = False
+
+
+class ReturnCheckWriteOffRequest(BaseModel):
+    """Mark loss / fraud. ``on`` is the day the loss counts on the
+    P&L: from the day the check came back up to today. Left out =
+    today."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    on: date | None = None
 
 
 class ReturnCheckDefaultsResponse(BaseModel):
@@ -207,10 +221,10 @@ class ReturnCheckPaymentWriteRequest(BaseModel):
     """Body for ``POST /return-checks/{id}/payments``.
 
     ``paid_on`` is the YYYY-MM-DD the cashier received the
-    installment; the matching ``DailyLineItem`` auto-creates with
-    this report_date. ``method`` is free-text but the SPA's form
-    constrains it to ``cash / check / zelle / wire / money_order /
-    other`` for consistency.
+    installment. ``method`` is free-text but the SPA's form
+    constrains it to its own list. Cash (or blank) also puts a
+    ``DailyLineItem`` on that day; any other method goes to the bank
+    and never touches the daily book.
     """
 
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
@@ -238,5 +252,6 @@ __all__ = [
     "ReturnCheckPaymentsResponse",
     "ReturnCheckResponse",
     "ReturnCheckRow",
+    "ReturnCheckWriteOffRequest",
     "ReturnCheckWriteRequest",
 ]

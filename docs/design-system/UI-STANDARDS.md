@@ -565,7 +565,9 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
 - **Reconcile is an inbox** (owner, 2026-12-16: "simple for a new
   user"). Three tabs: `Needs you (N)` (the default, a plain
   `/bank-transactions` link opens it) · `Done (N)` · `Waiting for the
-  bank (N)` (on the books, not in the bank yet); no `All` (search on
+  bank (N)` (on the books, not in the bank yet), then `ACH batches`,
+  the record of every batch (owner, 2026-12-23; for whoever has
+  `batches.read`, in a store with money services); no `All` (search on
   Done finds any row). The kit `TabsBar` / `TabsButton` above the
   table, tab in the URL (`?tab=`). The server decides which rows still
   need a person with ONE rule, `reconcile.to_reconcile_clauses`, the
@@ -594,6 +596,14 @@ on both sides (BankSync `INVARIANTS.md` → "Matching"):
     links (a company never takes more than the money sent); the bank
     took less → "Company credit or bonus" or the days' links; always
     "Not this pull" (confirmed). Nothing is accepted by itself.
+  - **A returned check** asks "Which check is it?"
+    (`<ReturnedCheckModal>`): one already typed, add it as a new one,
+    or not a returned check. The check's own page shows its bank side.
+  - **"Last time: X · Use it"** when the store tagged the same words
+    before, and one button for every row shown that has one.
+  - **Bank rows are answered here and nowhere else** (owner,
+    2026-12-23): the Monthly P&L shows what each line is made of and
+    links here, never a category picker or a "to review" tab.
   - **A transfer between the store's own accounts** is never asked:
     both sides pair by themselves and show in Done as "Transfer
     between your accounts", with the other side's account. A transfer
@@ -737,7 +747,7 @@ Known shared components, and what they own:
 | `CheckPartyList` (`components/CheckPartyList.tsx`) | a check cashing customer / company list page with its own status tabs, search and CSV wiring |
 | `describeAppliedRule` (`lib/bankRules`) | your own "N tagged, N booked, N skipped (day locked)" toast text |
 | `StatementTable` (`components/StatementTable.tsx`) | a profit and loss part: lines with a "From" pill, a note, an optional button, sums and the total — the Monthly P&L and the Retail P&L both render it |
-| `BankCategoryCell` + `BankRuleFromRow` (`components/`) | a bank row's own category dropdown, "Change day" / locked-day recovery, double-count question ("Is it the same money as…") or "Make a rule" popup — the Reconcile page and the Monthly P&L's Transactions tab render the same two |
+| `BankCategoryCell` + `BankRuleFromRow` (`components/`) | a bank row's own category dropdown, "Change day" / locked-day recovery, double-count question ("Is it the same money as…") or "Make a rule" popup — the Reconcile page |
 | `TransferForm` (`components/TransferForm.tsx`, schema + starting values in `lib/transferForm.ts`) | a new or edit money transfer page with its own fields, company / country lists, employee picker, payout / debit card rules or save flow — New transfer and Edit transfer both render it and keep only their title, trail and save call (they were two copies that drifted: Edit had no "(USD)" on the amounts and no roster error, New had no "(former)" employee) |
 | `MoneyInput` | `<input type="number">` + your own cents parsing |
 | `PartyNameInput` (`components/PartyNameInput.tsx`) | a plain text box for a returned check's company or customer — it suggests the names the store already used (a native `<datalist>`, never clipped) so the same party is typed the same way and the By company / By customer counts add up |
@@ -1284,9 +1294,9 @@ This is enforced by the kit, not by per-page checks:
   group is read only, so it works on a read-only impersonation.
 - **A store's work is grouped by business** (owner, 2026-11-19): **MSB**
   (money services: MSB daily book, transfers, customers, returned
-  checks, the check cashing link, MSB reports, ACH batches — the
-  batches' history, pulls are answered in Money → Reconcile — check
-  cashing report) and **Retail** (convenience store / gas station: store daily
+  checks, the check cashing link, MSB reports, check cashing report;
+  ACH batches are a tab of Money → Reconcile, on this menu only for
+  someone without the bank) and **Retail** (convenience store / gas station: store daily
   book, transactions, lottery, price book, purchases, store reports).
   Each business carries its own report center; the **Reports** group
   is the accountant's menu (Monthly P&L, Data export). A group shows

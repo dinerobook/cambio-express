@@ -2172,6 +2172,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bank/return-checks/{rc_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check Bank Route
+         * @description A returned check's bank side: the row that took it back, or the
+         *     rows that could be it.
+         */
+        get: operations["check_bank_route_bank_return_checks__rc_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bank/rules": {
         parameters: {
             query?: never;
@@ -2271,6 +2292,31 @@ export interface paths {
         put?: never;
         /** Toggle Rule Route */
         post: operations["toggle_rule_route_bank_rules__rule_id__toggle_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank/suggestions/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Suggestions Route
+         * @description Reconcile's "Use what you picked last time", for one row or the
+         *     ones shown. The same write path as picking the category by hand, so
+         *     a daily book category books its line and matching links what is
+         *     already there. Only rows still waiting with a suggestion are
+         *     touched; a row whose day is locked or that may already be typed is
+         *     left for a person. One audit row for the batch.
+         */
+        post: operations["accept_suggestions_route_bank_suggestions_accept_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2457,6 +2503,54 @@ export interface paths {
          * @description Undo a dismiss: the row needs review again.
          */
         post: operations["restore_route_bank_transactions__txn_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank/transactions/{txn_id}/return-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Candidates Route
+         * @description The checks linked to this bank row, or the ones it could be: a
+         *     check of the same amount, or a whole batch adding up to it.
+         */
+        get: operations["candidates_route_bank_transactions__txn_id__return_checks_get"];
+        put?: never;
+        /**
+         * Link Route
+         * @description "Yes, this check": the bank row and these returned checks are
+         *     the same money. A row on a P&L line leaves it, so the money counts
+         *     once, through the check. Sending the link it already has is OK.
+         */
+        post: operations["link_route_bank_transactions__txn_id__return_checks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank/transactions/{txn_id}/return-checks/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject Route
+         * @description "Not a returned check": remembered, so the row is not asked
+         *     again. A bank rule that waited for this answer tags it now.
+         */
+        post: operations["reject_route_bank_transactions__txn_id__return_checks_reject_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5073,13 +5167,10 @@ export interface paths {
         put?: never;
         /**
          * Accept Suggestions Route
-         * @description Tag the month's rows to review with their suggestion — one row
-         *     (`txn_ids`) or all of them ("Accept all", owner 2026-11-27: one
-         *     click). The same write path as picking the category by hand
-         *     (`categorize_transaction`), so a daily book category books its
-         *     line and matching links what is already there. A row whose day is
-         *     locked, or that the double-count guard stops, is left to review
-         *     and counted in the answer. One audit row for the batch.
+         * @description Put daily book entries on their suggested P&L line: the ones in
+         *     `entry_ids`, or every one of the month ("Accept all"). The daily
+         *     book's money is untouched. Bank rows are answered in Reconcile
+         *     (`POST /bank/suggestions/accept`). One audit row for the batch.
          */
         post: operations["accept_suggestions_route_monthly__year___month__transactions_accept_post"];
         delete?: never;
@@ -8588,6 +8679,29 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AcceptSuggestionsRequest
+         * @description `POST /bank/suggestions/accept`: tag these rows with what the
+         *     store tagged the same words with before.
+         */
+        AcceptSuggestionsRequest: {
+            /** Txn Ids */
+            txn_ids: number[];
+        };
+        /**
+         * AcceptSuggestionsResponse
+         * @description A row left alone still needs a person: its day is locked
+         *     (``locked``), or an entry somebody typed may be the same money
+         *     (``maybe_in_daily_book``, decided one row at a time).
+         */
+        AcceptSuggestionsResponse: {
+            /** Accepted */
+            accepted: number;
+            /** Locked */
+            locked: number;
+            /** Maybe In Daily Book */
+            maybe_in_daily_book: number;
+        };
         /** AccessRoleDeleteResponse */
         AccessRoleDeleteResponse: {
             /** Deleted */
@@ -10428,6 +10542,11 @@ export interface components {
              * @default posted
              */
             status: string;
+            /**
+             * Suggested Slug
+             * @default
+             */
+            suggested_slug: string;
             /**
              * Suggestion Count
              * @default 0
@@ -15260,6 +15379,11 @@ export interface components {
             /** Settle By */
             settle_by?: string | null;
         };
+        /** LinkReturnChecksRequest */
+        LinkReturnChecksRequest: {
+            /** Check Ids */
+            check_ids: number[];
+        };
         /**
          * LoginCrossStoreRequest
          * @description POST body for /auth/login-cross-store. The SPA's generic
@@ -16168,6 +16292,28 @@ export interface components {
             transactions_enabled: boolean;
         };
         /**
+         * MonthlyReturnedChecks
+         * @description What the Returned checks line is made of. The line is
+         *     ``written_off - fees``; the rest is shown so a change on Returned
+         *     checks is visible even when it is not profit or loss.
+         */
+        MonthlyReturnedChecks: {
+            /** Fees */
+            fees: number;
+            /** Owed */
+            owed: number;
+            /** Owed Count */
+            owed_count: number;
+            /** Paid Back */
+            paid_back: number;
+            /** Returned */
+            returned: number;
+            /** Returned Count */
+            returned_count: number;
+            /** Written Off */
+            written_off: number;
+        };
+        /**
          * MonthlyRow
          * @description One MonthlyFinancial row — the per-store, per-month P&L
          *     breakdown. Keep field names matching the model + legacy
@@ -16408,6 +16554,7 @@ export interface components {
              * @default 0
              */
             return_check_hold_fees: number;
+            returned_checks?: components["schemas"]["MonthlyReturnedChecks"] | null;
             /**
              * Saved
              * @default true
@@ -16820,30 +16967,17 @@ export interface components {
         };
         /**
          * PLAcceptRequest
-         * @description `POST /monthly/{year}/{month}/transactions/accept`: tag rows to
-         *     review with their suggestion. `txn_ids` limits it to those rows
-         *     (one row's ✓); empty takes every suggestion of the month ("Accept
-         *     all").
+         * @description `POST /monthly/{year}/{month}/transactions/accept`: put daily
+         *     entries on their suggested line. Empty = every one of the month.
          */
         PLAcceptRequest: {
             /** Entry Ids */
             entry_ids?: number[];
-            /** Txn Ids */
-            txn_ids?: number[];
         };
-        /**
-         * PLAcceptResponse
-         * @description What "Accept" did. A row left alone stays to review: its day is
-         *     locked (`locked`), or a daily book check may be the same money
-         *     (`maybe_in_daily_book`, decided one row at a time).
-         */
+        /** PLAcceptResponse */
         PLAcceptResponse: {
             /** Accepted */
             accepted: number;
-            /** Locked */
-            locked: number;
-            /** Maybe In Daily Book */
-            maybe_in_daily_book: number;
         };
         /** PLCategoryCreateRequest */
         PLCategoryCreateRequest: {
@@ -17574,8 +17708,18 @@ export interface components {
         };
         /** PossibleDoublesResponse */
         PossibleDoublesResponse: {
+            /** Returned Checks */
+            returned_checks?: components["schemas"]["PossibleReturnedDoubleRow"][];
             /** Rows */
             rows?: components["schemas"]["PossibleDoubleRow"][];
+        };
+        /**
+         * PossibleReturnedDoubleRow
+         * @description A bank row on a P&L line that may be a returned check.
+         */
+        PossibleReturnedDoubleRow: {
+            candidate: components["schemas"]["ReturnCheckCandidateRow"];
+            transaction: components["schemas"]["BankTransactionRow"];
         };
         /** PriceBookHarvestResponse */
         PriceBookHarvestResponse: {
@@ -18443,6 +18587,15 @@ export interface components {
             store_profit_cents: number;
         };
         /**
+         * ReturnCheckBankResponse
+         * @description A returned check's bank row, or the rows it could be.
+         */
+        ReturnCheckBankResponse: {
+            /** Candidates */
+            candidates?: components["schemas"]["BankTransactionRow"][];
+            linked?: components["schemas"]["BankTransactionRow"] | null;
+        };
+        /**
          * ReturnCheckBatchCheckRequest
          * @description One check on the New batch form. The returned date is the
          *     batch's.
@@ -18607,6 +18760,29 @@ export interface components {
             returned_on: string;
         };
         /**
+         * ReturnCheckCandidateRow
+         * @description What a bank row could be: one check, or a whole batch the bank
+         *     took out as one amount.
+         */
+        ReturnCheckCandidateRow: {
+            /** Amount */
+            amount: number;
+            /** Checks */
+            checks: components["schemas"]["ReturnCheckRef"][];
+            /**
+             * Returned On
+             * Format: date
+             */
+            returned_on: string;
+        };
+        /** ReturnCheckCandidatesResponse */
+        ReturnCheckCandidatesResponse: {
+            /** Candidates */
+            candidates?: components["schemas"]["ReturnCheckCandidateRow"][];
+            /** Linked */
+            linked?: components["schemas"]["ReturnCheckRef"][];
+        };
+        /**
          * ReturnCheckDefaultsResponse
          * @description What a new returned check starts with (Store settings → Money
          *     services). ``return_check_fee`` 0 = no default.
@@ -18730,10 +18906,10 @@ export interface components {
          * @description Body for ``POST /return-checks/{id}/payments``.
          *
          *     ``paid_on`` is the YYYY-MM-DD the cashier received the
-         *     installment; the matching ``DailyLineItem`` auto-creates with
-         *     this report_date. ``method`` is free-text but the SPA's form
-         *     constrains it to ``cash / check / zelle / wire / money_order /
-         *     other`` for consistency.
+         *     installment. ``method`` is free-text but the SPA's form
+         *     constrains it to its own list. Cash (or blank) also puts a
+         *     ``DailyLineItem`` on that day; any other method goes to the bank
+         *     and never touches the daily book.
          */
         ReturnCheckPaymentWriteRequest: {
             /** Amount */
@@ -18755,6 +18931,35 @@ export interface components {
         ReturnCheckPaymentsResponse: {
             /** Payments */
             payments: components["schemas"]["ReturnCheckPaymentRow"][];
+        };
+        /**
+         * ReturnCheckRef
+         * @description A returned check, as the bank side names it.
+         */
+        ReturnCheckRef: {
+            /** Amount */
+            amount: number;
+            /**
+             * Check Number
+             * @default
+             */
+            check_number: string;
+            /**
+             * Company Name
+             * @default
+             */
+            company_name: string;
+            /** Customer Name */
+            customer_name: string;
+            /** Id */
+            id: number;
+            /**
+             * Returned On
+             * Format: date
+             */
+            returned_on: string;
+            /** Status */
+            status: string;
         };
         /** ReturnCheckResponse */
         ReturnCheckResponse: {
@@ -18797,6 +19002,11 @@ export interface components {
             /** Id */
             id: number;
             /**
+             * In Bank
+             * @default false
+             */
+            in_bank: boolean;
+            /**
              * Notes
              * @default
              */
@@ -18833,6 +19043,16 @@ export interface components {
              * @default
              */
             status_changed_on: string;
+        };
+        /**
+         * ReturnCheckWriteOffRequest
+         * @description Mark loss / fraud. ``on`` is the day the loss counts on the
+         *     P&L: from the day the check came back up to today. Left out =
+         *     today.
+         */
+        ReturnCheckWriteOffRequest: {
+            /** On */
+            on?: string | null;
         };
         /**
          * ReturnCheckWriteRequest
@@ -26746,6 +26966,41 @@ export interface operations {
             };
         };
     };
+    check_bank_route_bank_return_checks__rc_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                rc_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnCheckBankResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_rules_route_bank_rules_get: {
         parameters: {
             query?: {
@@ -26988,6 +27243,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankRuleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_suggestions_route_bank_suggestions_accept_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptSuggestionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptSuggestionsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -27274,6 +27566,115 @@ export interface operations {
         };
     };
     restore_route_bank_transactions__txn_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                txn_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorizeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    candidates_route_bank_transactions__txn_id__return_checks_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                txn_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnCheckCandidatesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_route_bank_transactions__txn_id__return_checks_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                txn_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkReturnChecksRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorizeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_route_bank_transactions__txn_id__return_checks_reject_post: {
         parameters: {
             query?: never;
             header?: {
@@ -35440,7 +35841,11 @@ export interface operations {
                 db_access_token?: string | null;
             };
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReturnCheckWriteOffRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -35475,7 +35880,11 @@ export interface operations {
                 db_access_token?: string | null;
             };
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReturnCheckWriteOffRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

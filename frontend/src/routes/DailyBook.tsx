@@ -100,19 +100,20 @@ export default function DailyBook() {
             label={t("daily.daysLogged")}
             value={`${data.days_logged} / ${daysInMonth(year, month)}`}
           />
+          {/* Without each day's opening cash: that is the night
+              before's money again, and adding it up every day ran the
+              month into the millions (owner, 2026-12-23). No Net here:
+              this is cash through the drawer, profit is the P&L's. */}
           <KpiCard
             label={t("daily.totalIn")}
-            value={fmtMoney(data.total_receipts)}
+            value={fmtMoney(data.total_receipts
+              - data.rows.reduce((sum, r) => sum + (r.forward_balance || 0), 0))}
+            sub={t("daily.totalInSub")}
             tone="positive"
           />
           <KpiCard
             label={t("daily.totalOut")}
             value={fmtMoney(data.total_disbursements)}
-          />
-          <KpiCard
-            label={t("daily.net")}
-            value={fmtMoney(data.net)}
-            tone={data.net >= 0 ? "positive" : "negative"}
           />
         </KpiGrid>
       )}

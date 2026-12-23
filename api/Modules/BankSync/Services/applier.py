@@ -126,13 +126,18 @@ def _apply_rule(db: Session, row: Any, rule: Any, *, allow_auto_post: bool) -> A
     )
 
 
-def _held(guard: Any, row: Any, slug: str) -> bool:
+def _held(db: Session, guard: Any, row: Any, slug: str) -> bool:
     """Whether a typed check may be this row, so the rule must not put
-    it on a P&L line (`reconcile.plan_twins`)."""
+    it on a P&L line: one the store wrote (`reconcile.plan_twins`) or a
+    customer's that came back (`return_checks.holds`)."""
+    from api.Modules.BankSync.Services import return_checks
     from api.Modules.BankSync.Services.categories import counts_on_pl
 
-    return bool(
-        guard is not None and int(row.id) in guard.entry_of and counts_on_pl(slug))
+    if not counts_on_pl(slug):
+        return False
+    return (
+        guard is not None and int(row.id) in guard.entry_of
+    ) or return_checks.holds(db, row)
 
 
 def rule_target(
@@ -174,7 +179,7 @@ def apply_rules_to_uncategorized_row(
         return False
 
     rule, slug = rule_target(db, row, account, rules)
-    if _held(guard, row, slug):
+    if _held(db, guard, row, slug):
         return False
     if rule is not None:
         return _apply_rule(db, row, rule, allow_auto_post=allow_auto_post).tagged
@@ -228,7 +233,7 @@ def apply_rule_to_existing(
         fires = rule_matches(rule, row)
         if not fires:
             continue
-        if _held(guard, row, str(rule.target_kind)):
+        if _held(db, guard, row, str(rule.target_kind)):
             maybe += 1
             continue
         out = _apply_rule(db, row, rule, allow_auto_post=allow_auto_post)

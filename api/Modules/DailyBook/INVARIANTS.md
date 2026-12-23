@@ -769,8 +769,8 @@ The daily book feeds:
   and the day's line list carries `in_bank` / `bank_date`. A link
   never changes a total, so it is allowed on a locked day. See
   BankSync `INVARIANTS.md` → "Matching".
-- **Return checks** (`api/Modules/ReturnChecks/`): recording a
-  return-check payback creates a `msb_daily_line_item` with
+- **Return checks** (`api/Modules/ReturnChecks/`): recording a CASH
+  return-check payback (no other method moves the drawer) creates a `msb_daily_line_item` with
   `kind='return_payback'` whose amount rolls into
   `return_check_paid_back`.
 

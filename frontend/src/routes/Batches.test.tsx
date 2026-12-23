@@ -77,8 +77,16 @@ function pillStyle(tone: PillTone) {
   return css;
 }
 
+// Whoever has the bank finds the batches as a tab of Reconcile
+// (BankTransactions.test.tsx); this page is for someone without it.
+const NO_BANK = {
+  ...TEST_ADMIN,
+  permissions: TEST_ADMIN.permissions.filter((p) => p !== "bank_sync.read"),
+};
+
 describe("Batches list", () => {
   beforeEach(() => {
+    setCurrentIdentity(NO_BANK);
     useBatches.mockReset();
     useBatches.mockReturnValue({
       data: { rows, total: 3, page: 1, total_pages: 1 },
@@ -96,7 +104,6 @@ describe("Batches list", () => {
     // Matched batch reads "+$0.00", over-paid carries a plus sign.
     expect(screen.getByLabelText("Open batch REF-2")).toHaveTextContent("+$0.00");
     expect(screen.getByLabelText("Open batch REF-3")).toHaveTextContent("+$50.00");
-    expect(screen.getByText("3 batches")).toBeInTheDocument();
   });
 
   it("shows a debit card credit under the transfers it comes off", () => {
@@ -177,7 +184,6 @@ describe("Batches list", () => {
     });
     renderPage("/batches?page=1");
     expect(screen.getByText("Showing 1–3 of 120")).toBeInTheDocument();
-    expect(screen.getByText("120 batches")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Next/ }));
     expect(screen.getByTestId("loc")).toHaveTextContent("page=2");
     expect(useBatches.mock.lastCall![0]).toMatchObject({ page: 2 });
@@ -201,8 +207,8 @@ describe("Batches list", () => {
     expect(screen.getByRole("link", { name: /New batch/ })).toBeInTheDocument();
     unmount();
     setCurrentIdentity({
-      ...TEST_ADMIN,
-      permissions: TEST_ADMIN.permissions.filter((p) => p !== "batches.create"),
+      ...NO_BANK,
+      permissions: NO_BANK.permissions.filter((p) => p !== "batches.create"),
     });
     renderPage();
     expect(screen.queryByRole("link", { name: /New batch/ })).not.toBeInTheDocument();
@@ -216,8 +222,21 @@ describe("Batches list", () => {
     expect(screen.getByText("No ACH batches yet.")).toBeInTheDocument();
   });
 
+  it("opens Reconcile's ACH batches tab for someone who has the bank", () => {
+    setCurrentIdentity(TEST_ADMIN);
+    render(
+      <MemoryRouter initialEntries={["/batches"]}>
+        <Routes>
+          <Route path="/batches" element={<Batches />} />
+          <Route path="*" element={<LocationProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("loc")).toHaveTextContent("/bank-transactions?tab=batches");
+  });
+
   it("asks a storeless login to sign in as a store admin", () => {
-    setCurrentIdentity({ ...TEST_ADMIN, role: "superadmin", store_id: null });
+    setCurrentIdentity({ ...NO_BANK, store_id: null });
     renderPage();
     expect(screen.getByText(/Sign in as a store admin/)).toBeInTheDocument();
   });

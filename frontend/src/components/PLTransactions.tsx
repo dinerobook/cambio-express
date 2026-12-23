@@ -1,20 +1,15 @@
 import { useCallback, useMemo, useState } from "react";
 
-import {
-  categoryLabels, dailyBookSlugs, useBankCategories, useRefreshBank,
-} from "../api/bankSync";
+import { useRefreshBank } from "../api/bankSync";
 import {
   acceptPLSuggestions, fetchPLTransactions, MONTHLY_LINES, monthlyLineName,
-  setEntryCategory, usePLTransactions, type PLAcceptResponse, type PLEntryTarget,
+  setEntryCategory, usePLTransactions, type PLEntryTarget,
   type PLTransactionFilters, type PLTransactionRow, type PLTransactionView,
 } from "../api/monthly";
-import { BankCategoryCell } from "./BankCategoryCell";
-import { BankRuleFromRow, type RuleSourceRow } from "./BankRuleFromRow";
 import {
-  Button, DataTable, Input, Pill, Select, TabsBar, TabsButton, useToast,
+  AppLink, Button, DataTable, Input, Pill, Select, TabsBar, TabsButton, useToast,
   type DataColumn, type PillTone,
 } from "./ui";
-import { MatchReviewModal } from "../routes/BankMatching";
 import { apiErrorMessage } from "../lib/api";
 import { useUrlFilterState } from "../lib/useUrlFilterState";
 import { hasPermission } from "../lib/permissions";
@@ -28,17 +23,16 @@ import styles from "./PLTransactions.module.css";
 // The Monthly P&L's Transactions tab (Monthly INVARIANTS
 // "Transactions"): every dollar of the month, one row each — bank
 // rows, daily book entries and day figures, the return-check line,
-// typed lines. Counted rows add up to the statement. A bank row is
-// categorized in place with the same cell as the Bank page, and
-// "Do this every time" makes a rule from it. Filters live in the URL
+// typed lines. Counted rows add up to the statement. It only shows
+// what each line is made of (owner, 2026-12-23): bank rows are
+// answered in one place, Reconcile, and each links there; only a
+// daily book entry moves to another line here. Filters live in the URL
 // (view, line, source, search) like every list, so a statement line
 // links straight to its rows (`?tab=transactions&line=…`).
 
 const VIEWS: ReadonlyArray<{ view: PLTransactionView; label: MessageKey }> = [
-  { view: "review", label: "plTx.viewReview" },
   { view: "in_pl", label: "plTx.viewInPl" },
   { view: "not_pl", label: "plTx.viewNotPl" },
-  { view: "all", label: "plTx.viewAll" },
 ];
 
 const STATUS: Record<PLTransactionRow["status"], { label: MessageKey; tone: PillTone }> = {
@@ -56,9 +50,13 @@ const STATUS: Record<PLTransactionRow["status"], { label: MessageKey; tone: Pill
   ach: { label: "plTx.status.ach", tone: "accent" },
 };
 
-/** Bank rows a person can still recategorize here: tagged or not,
- *  but not already standing for a daily book entry. */
-const RECATEGORIZABLE = new Set(["to_review", "rule", "person", "not_in_pl"]);
+/** A bank row where it is answered: Reconcile, on its day. */
+function reconcileLink(r: PLTransactionRow): string {
+  const day = r.bank_date || r.day || "";
+  return `/bank-transactions?${new URLSearchParams({
+    tab: "reconciled", posted_from: day, posted_to: day, q: r.description,
+  }).toString()}`;
+}
 
 /** The line a daily entry of a kind counts on when nobody moved it
  *  (the server's `entry_categories.movable_kinds`). */
@@ -112,7 +110,9 @@ export function PLTransactions({
     { pageSizeKey: "pl-transactions" },
   );
   const { params, setParam } = url;
-  const view = (VIEWS.some((v) => v.view === params.view) ? params.view : "all") as PLTransactionView;
+  // One line's rows are listed whole, counted or not (its links).
+  const picked = VIEWS.some((v) => v.view === params.view) ? params.view : "";
+  const view = (picked || (params.line ? "all" : "in_pl")) as PLTransactionView;
   const filters: PLTransactionFilters = {
     view,
     line: params.line,
@@ -122,16 +122,9 @@ export function PLTransactions({
     per_page: url.perPage,
   };
   const list = usePLTransactions(year, month, filters, true);
-  const canTag = hasPermission("bank_sync", "update");
   // Putting a daily entry on another line edits the P&L, not the bank.
   const canMove = hasPermission("monthly", "update");
-  const categories = useBankCategories(canTag);
-  const groups = categories.data?.groups;
-  const catLabels = useMemo(() => categoryLabels(groups), [groups]);
-  const bookable = useMemo(() => dailyBookSlugs(groups), [groups]);
-  const [ruleFor, setRuleFor] = useState<RuleSourceRow | null>(null);
   const [accepting, setAccepting] = useState(false);
-  const [asking, setAsking] = useState<PLTransactionRow | null>(null);
   const refresh = useRefreshBank();
   const toast = useToast();
   const data = list.data;
@@ -140,23 +133,13 @@ export function PLTransactions({
     () => new Map(targets.map((x) => [x.slug, x.label])), [targets],
   );
 
-  /** "Accept" one row's suggestion, or every one ("Accept all"). */
-  const accept = useCallback(async (
-    txnIds: number[] = [], entryIds: number[] = [], row?: PLTransactionRow,
-  ) => {
+  /** "Accept" one entry's suggestion, or every one ("Accept all"). */
+  const accept = useCallback(async (entryIds: number[] = []) => {
     setAccepting(true);
     try {
-      const res: PLAcceptResponse = await acceptPLSuggestions(year, month, txnIds, entryIds);
-      if (row && res.maybe_in_daily_book) {
-        // One row, and the daily book may have it: ask, don't just
-        // say it was left.
-        setAsking(row);
-        return;
-      }
-      const left = res.locked + res.maybe_in_daily_book;
+      const res = await acceptPLSuggestions(year, month, entryIds);
       toast({
-        message: tn("plTx.accepted", res.accepted, fmtNumber)
-          + (left ? ` ${tn("plTx.acceptLeft", left, fmtNumber)}` : ""),
+        message: tn("plTx.accepted", res.accepted, fmtNumber),
         tone: res.accepted ? "success" : "info",
       });
       refresh();
@@ -183,7 +166,12 @@ export function PLTransactions({
         render: (r) => (
           <span className={styles.description}>
             <span>{plSourceText(r)}</span>
-            {r.account_label && <span className={styles.sub}>{r.account_label}</span>}
+            {r.txn_id != null && (
+              <span className={styles.sub}>
+                {r.account_label && `${r.account_label} · `}
+                <AppLink to={reconcileLink(r)}>{tr("plTx.inReconcile")}</AppLink>
+              </span>
+            )}
           </span>
         ),
         csv: (r) => plSourceText(r),
@@ -191,49 +179,6 @@ export function PLTransactions({
       {
         key: "line", header: tr("plTx.colLine"),
         render: (r) => {
-          if (r.txn_id != null && canTag && RECATEGORIZABLE.has(r.status)) {
-            const txnId = r.txn_id;
-            const suggestion = r.status === "to_review" && r.suggested_slug ? (
-              <span className={styles.suggestion}>
-                <span title={tr("plTx.suggestedHistory")}>
-                  {tr("plTx.suggested", {
-                    category: catLabels.get(r.suggested_slug) ?? r.suggested_slug,
-                  })}
-                </span>
-                <Button
-                  size="sm" tone="secondary" disabled={accepting}
-                  onClick={() => { void accept([txnId], [], r); }}
-                >
-                  {tr("plTx.accept")}
-                </Button>
-              </span>
-            ) : null;
-            return (
-              <>
-              {suggestion}
-              <BankCategoryCell
-                row={{
-                  id: txnId,
-                  category_slug: r.category_slug,
-                  booked_on: r.booked_on ?? "",
-                  report_date_override: r.report_date_override ?? "",
-                  bank_date: r.bank_date ?? "",
-                  books_status: r.status === "matched" ? "matched" : "",
-                }}
-                groups={groups}
-                labels={catLabels}
-                bookable={bookable}
-                onChanged={refresh}
-                onMakeRule={() => setRuleFor({
-                  id: txnId,
-                  description: r.description,
-                  amount_cents: Math.round((r.bank_amount ?? 0) * 100),
-                  category_slug: r.category_slug,
-                })}
-              />
-              </>
-            );
-          }
           if (r.entry_id != null && canMove && ENTRY_KIND_LINES[r.item_kind]) {
             const entryId = r.entry_id;
             const own = ENTRY_KIND_LINES[r.item_kind];
@@ -248,7 +193,7 @@ export function PLTransactions({
                   </span>
                   <Button
                     size="sm" tone="secondary" disabled={accepting}
-                    onClick={() => { void accept([], [entryId]); }}
+                    onClick={() => { void accept([entryId]); }}
                   >
                     {tr("plTx.accept")}
                   </Button>
@@ -295,8 +240,7 @@ export function PLTransactions({
       },
     ];
   }, [
-    tr, refresh, canTag, canMove, groups, catLabels, bookable, labels, accept,
-    accepting, targets, targetLabels, toast,
+    tr, refresh, canMove, labels, accept, accepting, targets, targetLabels, toast,
   ]);
 
   const toReview = data?.counts.review ?? 0;
@@ -306,16 +250,13 @@ export function PLTransactions({
       {data && (
         <p className={styles.banner} data-testid="pl-completeness">
           {toReview > 0 ? (
-            <Button
-              tone="ghost" size="sm"
-              onClick={() => setParam("view", "review")}
-            >
+            <AppLink to="/bank-transactions">
               {tn("plTx.toReview", toReview, fmtNumber)}
-            </Button>
+            </AppLink>
           ) : (
             <Pill tone="accent" dot>{tr("plTx.allReviewed")}</Pill>
           )}
-          {(canTag || canMove) && data.suggested > 0 && (
+          {canMove && data.suggested > 0 && (
             <Button
               size="sm" busy={accepting} disabled={accepting}
               onClick={() => { void accept(); }}
@@ -386,7 +327,7 @@ export function PLTransactions({
         isError={list.isError}
         error={list.error}
         onRetry={() => { void list.refetch(); }}
-        emptyTitle={view === "review" ? tr("plTx.emptyReview") : tr("plTx.empty")}
+        emptyTitle={tr("plTx.empty")}
         page={data && {
           page: data.page,
           totalPages: data.total_pages,
@@ -402,18 +343,6 @@ export function PLTransactions({
           }),
         }}
       />
-
-      <BankRuleFromRow row={ruleFor} onClose={() => setRuleFor(null)} />
-      {asking?.txn_id != null && (
-        <MatchReviewModal
-          row={{
-            id: asking.txn_id, description: asking.description,
-            bank_date: asking.bank_date ?? "", posted_at: asking.day ?? "",
-            amount: asking.bank_amount ?? asking.amount,
-          }}
-          onClose={() => setAsking(null)}
-        />
-      )}
     </div>
   );
 }

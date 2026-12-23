@@ -50,6 +50,8 @@ export interface BankTransactionRow {
   answer?: string;
   review_reason?: string;
   ach_pull?: components["schemas"]["RowAchPull"] | null;
+  /** Needs you: what the store tagged these words before, "" = never. */
+  suggested_slug?: string;
   /** answer "transfer": the account on the other side of the pair. */
   transfer_account?: string;
 }
@@ -65,6 +67,14 @@ export type MatchedEntry = components["schemas"]["MatchedEntry"];
 export type MatchCandidate = components["schemas"]["MatchCandidateRow"];
 export type BooksCounts = components["schemas"]["BooksCounts"];
 export type PossibleDouble = components["schemas"]["PossibleDoubleRow"];
+export type PossibleReturnedDouble = components["schemas"]["PossibleReturnedDoubleRow"];
+export interface PossibleDoubles {
+  rows: PossibleDouble[];
+  /** Bank rows on a P&L line that may be a returned check. */
+  returned_checks?: PossibleReturnedDouble[];
+}
+export type ReturnCheckRef = components["schemas"]["ReturnCheckRef"];
+export type ReturnCheckCandidate = components["schemas"]["ReturnCheckCandidateRow"];
 
 export interface BankTransactionListResponse {
   rows: BankTransactionRow[];
@@ -315,16 +325,61 @@ export function useRefreshBank(): () => void {
   return useCallback(() => {
     void qc.invalidateQueries({ queryKey: ["bank"] });
     void qc.invalidateQueries({ queryKey: ["monthly"] });
+    // A bank row may be a returned check: the two are linked.
+    void qc.invalidateQueries({ queryKey: ["return-checks"] });
   }, [qc]);
 }
 
 export function usePossibleDoubles(enabled: boolean) {
   const identity = getCurrentIdentity();
-  return useQuery<{ rows: PossibleDouble[] }>({
+  return useQuery<PossibleDoubles>({
     enabled: enabled && identity?.store_id != null,
     queryKey: ["bank", "doubles", identity?.store_id],
-    queryFn: () => api<{ rows: PossibleDouble[] }>("/api/v2/bank/reconcile/doubles"),
+    queryFn: () => api<PossibleDoubles>("/api/v2/bank/reconcile/doubles"),
   });
+}
+
+// ── A bank row that is a returned check ─────────────────────
+
+/** The checks a bank row is linked to, or could be. */
+export function useReturnCheckCandidates(txnId: number) {
+  const identity = getCurrentIdentity();
+  return useQuery<components["schemas"]["ReturnCheckCandidatesResponse"]>({
+    enabled: identity?.store_id != null,
+    queryKey: ["bank", "return-checks", identity?.store_id, txnId],
+    queryFn: () => api(`/api/v2/bank/transactions/${txnId}/return-checks`),
+  });
+}
+
+/** A returned check's bank row, or the rows it could be. */
+export function useCheckBank(checkId: number, enabled: boolean) {
+  const identity = getCurrentIdentity();
+  return useQuery<components["schemas"]["ReturnCheckBankResponse"]>({
+    enabled: enabled && identity?.store_id != null,
+    queryKey: ["bank", "return-check", identity?.store_id, checkId],
+    queryFn: () => api(`/api/v2/bank/return-checks/${checkId}`),
+  });
+}
+
+/** "Yes, this check": counted once, through the check. */
+export function linkReturnChecks(txnId: number, checkIds: number[]): Promise<TxnResponse> {
+  return api<TxnResponse>(`/api/v2/bank/transactions/${txnId}/return-checks`, {
+    method: "POST", json: { check_ids: checkIds },
+  });
+}
+
+/** "Not a returned check": never asked again. */
+export function rejectReturnCheck(txnId: number): Promise<TxnResponse> {
+  return api<TxnResponse>(`/api/v2/bank/transactions/${txnId}/return-checks/reject`, {
+    method: "POST", json: {},
+  });
+}
+
+/** Tag these rows with what the store picked for the same words. */
+export function acceptBankSuggestions(
+  txnIds: number[],
+): Promise<components["schemas"]["AcceptSuggestionsResponse"]> {
+  return api("/api/v2/bank/suggestions/accept", { method: "POST", json: { txn_ids: txnIds } });
 }
 
 /** "Yes, same money". */
