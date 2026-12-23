@@ -365,7 +365,7 @@ def test_daily_over_short_is_income(client, test_store_id):
     _msb_day(test_store_id, date(Y, M, 3), taxable_sales_cents=100000,
              over_short_cents=4000, safe_balance_cents=50000)
     _msb_day(test_store_id, date(Y, M, 4), over_short_cents=-1500,
-             safe_balance_cents=50000)
+             forward_balance_cents=50000, safe_balance_cents=50000)
     r = _get(client, test_store_id).get_json()["report"]
     assert r["over_short"] == 25.0
     assert "over_short" in r["daily_fed"]

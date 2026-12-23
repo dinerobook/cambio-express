@@ -101,15 +101,23 @@ export function computeTotals(
   return { receipts, disbursements, net, overShort };
 }
 
-/** The server's `cash_count.nearest`, for a day not saved yet: no
- *  reading, one, or two (the days nobody filled in left out, or taken
- *  as they stand). */
-function nearest(readings: number[], inHand: number): number | undefined {
-  if (readings.length < 2) return readings[0];
+/** The server's `cash_count.nearest`: one reading, or two (the days
+ *  nobody filled in left out, or taken as they stand). `off` is how far
+ *  from zero: a 0 between two readings is as far as the nearer one. */
+function nearest(readings: number[], inHand: number): { value: number; off: number } {
   // Whole cents, as the server compares them.
-  const [leftOut, asIs] = readings.map((v) => Math.round(v * 100) / 100);
-  if (Math.abs(asIs) <= Math.abs(leftOut)) return asIs;
-  return leftOut * asIs < 0 && Math.abs(leftOut) > inHand * 0.01 ? 0 : leftOut;
+  const cents = readings.map((v) => Math.round(v * 100) / 100);
+  const leftOut = cents[0], asIs = cents[cents.length - 1];
+  if (Math.abs(asIs) <= Math.abs(leftOut)) return { value: asIs, off: Math.abs(asIs) };
+  const split = leftOut * asIs < 0 && Math.abs(leftOut) > inHand * 0.01;
+  return { value: split ? 0 : leftOut, off: Math.abs(leftOut) };
+}
+
+/** What the uncounted days before add to a day, one group per way to
+ *  read them (one figure, or pairs). */
+function groups(brought: number[]): number[][] {
+  if (brought.length < 3) return brought.length ? [brought] : [];
+  return brought.flatMap((_, i) => (i % 2 ? [] : [brought.slice(i, i + 2)]));
 }
 
 /** The over / short to show, or that the cash is not counted yet.
@@ -124,24 +132,33 @@ export function countedOverShort(
 ): { value: number; counted: boolean; countedWith: string[] } {
   const own = totals.overShort;
   const saved = report?.over_short_counted;
-  const unchanged = report != null
+  const opening = form?.forward_balance ?? 0;
+  const moved = report?.forward_balance != null ? opening - report.forward_balance : 0;
+  const unchanged = report != null && Math.abs(moved) < 0.005
     && Math.abs((report.over_short ?? 0) - own) < 0.005;
-  // A new start gives no figure of its own.
-  if (unchanged && saved === 0) return { value: 0, counted: true, countedWith: [] };
+  if (unchanged && saved != null) {
+    return { value: saved, counted: true, countedWith: saved === 0 ? [] : report.counted_with ?? [] };
+  }
   const putAway = (form?.cash_deposit ?? 0) + (report?.outside_cash_drops ?? 0);
-  const counted = unchanged && saved !== undefined
-    ? saved !== null
+  const counted = unchanged && saved === null
+    ? false
     : form == null || form.safe_balance !== 0 || Math.abs(own) < 0.005
       || (putAway > 0 && Math.abs(own) <= putAway * 0.1
         // Else the drawer's own cash is still in it, not typed.
         && (form.forward_balance <= 0 || Math.abs(own) <= form.forward_balance * 0.1));
   if (!counted) return { value: own, counted, countedWith: [] };
+  // The days before are read with this one; an opening cash that is not
+  // the carry may also start afresh. The one nearer zero is the figure.
+  const inHand = (form?.safe_balance ?? 0) + putAway;
+  const spans = groups(report?.over_short_brought ?? [])
+    .map((g) => nearest(g.map((b) => own + b + moved), inHand));
+  const afresh = nearest([own], inHand);
+  if (!spans.length || Math.abs(opening - (report?.forward_balance_carry ?? 0)) >= 0.005) {
+    spans.push(afresh);
+  }
+  const best = spans.reduce((a, b) => (b.off < a.off ? b : a));
   return {
-    value: nearest(
-      (report?.over_short_brought ?? []).map((b) => own + b),
-      (form?.safe_balance ?? 0) + putAway,
-    ) ?? own,
-    counted,
-    countedWith: report?.counted_with ?? [],
+    value: best.value, counted,
+    countedWith: best === afresh ? [] : report?.counted_with ?? [],
   };
 }

@@ -363,7 +363,9 @@ def _say_counted(s: DailyReportSummary, counts: CashCounts) -> None:
     day = date.fromisoformat(s.report_date)
     s.over_short_counted = counts.dollars(day)
     s.counted_with = counts.together.get(day, [])
-    s.over_short_brought = [c / 100.0 for c in counts.brought.get(day, [])]
+    # Beside the figure on screen, which follows today's carry.
+    s.over_short_brought = [
+        round(c / 100.0 - s.over_short, 2) for c in counts.brought.get(day, [])]
 
 
 def summarize_period(
