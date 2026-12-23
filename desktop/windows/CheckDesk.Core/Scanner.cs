@@ -42,4 +42,8 @@ public interface IScanner
     Task<bool> IsReadyAsync();
 
     Task<ScanResult> ScanAsync(CancellationToken cancel);
+
+    /// <summary>What this scanner looks like from here, for a person
+    /// setting it up ("Scanner check").</summary>
+    Task<string> DescribeAsync();
 }

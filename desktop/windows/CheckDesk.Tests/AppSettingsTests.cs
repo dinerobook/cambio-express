@@ -34,6 +34,15 @@ public class AppSettingsTests
     }
 
     [Fact]
+    public void Keeps_the_scanner_library_even_when_home_is_refused()
+    {
+        var s = AppSettings.Load("""{"home":"nonsense","scannerLibrary":"C:\\Tools\\MTXMLMCR.dll"}""");
+        Assert.Equal(AppSettings.DefaultHome, s.Home);
+        Assert.Equal(@"C:\Tools\MTXMLMCR.dll", s.ScannerLibrary);
+        Assert.Null(AppSettings.Load(null).ScannerLibrary);
+    }
+
+    [Fact]
     public void An_unknown_feed_is_manual()
     {
         Assert.Equal("MANUAL", AppSettings.Load("""{"docFeed":"sideways"}""").DocFeed);

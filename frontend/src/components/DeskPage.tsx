@@ -4,13 +4,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { activateCheckDevice, useCheckDevice, type CheckDevice } from "../api/checkCashing";
 import { PageCrumbs } from "./PageCrumbs";
 import {
-  Alert, Button, Card, ConfirmDialog, Empty, ErrorState, Field, Input, Loading,
+  Alert, Button, ButtonLink, Card, ConfirmDialog, Empty, ErrorState, Field, Input, Loading,
   PageHeader, SectionTitle,
 } from "./ui";
 import { useT } from "../i18n";
 import { apiErrorMessage } from "../lib/api";
 import { formatDateTime } from "../lib/datetime";
 import { hasPermission } from "../lib/permissions";
+import { CHECK_DESK_INSTALLER, inDesktopApp } from "../lib/scanner";
 import { useDeskScreen } from "../lib/useDeskScreen";
 import styles from "./DeskPage.module.css";
 
@@ -20,7 +21,8 @@ import styles from "./DeskPage.module.css";
 // that scroll inside themselves. Check cashing runs only on a desktop
 // and only on the store's activated computer
 // (api/Modules/CheckCashing/INVARIANTS.md "One computer"): anywhere
-// else the frame shows why, and lets a manager activate this one.
+// else the frame shows why. Inside the Check Desk Windows app a manager
+// can activate this one; a plain browser gets the app to download.
 
 export function DeskPage({ children }: { children: ReactNode }) {
   const wide = useDeskScreen();
@@ -88,6 +90,7 @@ function DeviceLock({ device }: { device: CheckDevice }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const moving = device.state === "other";
+  const app = inDesktopApp();
 
   async function activate() {
     setBusy(true); setError(null);
@@ -124,7 +127,20 @@ function DeviceLock({ device }: { device: CheckDevice }) {
           })
           : t("checkCashing.notActivatedText")}
       </p>
-      {canManage ? (
+      {!app ? (
+        <>
+          <p>{t("checkCashing.needsApp")}</p>
+          <div>
+            <ButtonLink href={CHECK_DESK_INSTALLER} tone="primary">
+              {t("checkCashing.downloadApp")}
+            </ButtonLink>
+          </div>
+        </>
+      ) : device.next_move_at ? (
+        <Alert tone="warning">
+          {t("checkCashing.moveLater", { when: formatDateTime(device.next_move_at) })}
+        </Alert>
+      ) : canManage ? (
         <form onSubmit={onSubmit} className="ds-form">
           <Field label={t("checkCashing.computerName")} hint={t("checkCashing.computerNameHint")}>
             <Input

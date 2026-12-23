@@ -4,9 +4,10 @@
 
 import { useQuery } from "@tanstack/react-query";
 
-import { api, fetchBlob } from "../lib/api";
+import { api as plainApi, fetchBlob } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { fmtMoney2 } from "../lib/formatters";
+import { inDesktopApp, signDevice } from "../lib/scanner";
 import type { PillTone } from "../components/ui";
 import type { components } from "./openapi";
 import { t, type MessageKey } from "../i18n";
@@ -28,6 +29,51 @@ type CustomerResponse = components["schemas"]["CheckCustomerResponse"];
 type CompanyResponse = components["schemas"]["CheckCompanyResponse"];
 
 const BASE = "/api/v2/check-cashing";
+
+// ── This computer's proof ────────────────────────────────────
+// The server answers check cashing only to the store's computer, for
+// 15 minutes per signature (Services/device.py PROOF_TTL). Every call
+// here first makes sure the signature is recent, so a page left open,
+// a PC that slept or a network that dropped needs nobody to do
+// anything. A plain browser has no key: its calls go straight out.
+const PROVE_EVERY_MS = 5 * 60_000;
+
+let proof: {
+  store: number | null | undefined; at: number; device: Promise<CheckDevice | null>;
+} | null = null;
+
+async function signature(): Promise<CheckDeviceProof | null> {
+  const { challenge } = await plainApi<{ challenge: string }>(`${BASE}/device/challenge`);
+  const signed = await signDevice(challenge);
+  return signed && { ...signed, challenge };
+}
+
+/** Prove which computer this is; null in a plain browser, or when it
+ *  could not be done now (the next call tries again). */
+function proveDevice(again = false): Promise<CheckDevice | null> {
+  if (!inDesktopApp()) return Promise.resolve(null);
+  const store = getCurrentIdentity()?.store_id;
+  if (!again && proof && proof.store === store && Date.now() - proof.at < PROVE_EVERY_MS) {
+    return proof.device;
+  }
+  const mine = {
+    store, at: Date.now(),
+    device: signature()
+      .then((json) => json && plainApi<CheckDevice>(`${BASE}/device/prove`, { method: "POST", json }))
+      .catch(() => null)
+      .then((device) => {
+        if (!device && proof === mine) proof = null;
+        return device;
+      }),
+  };
+  proof = mine;
+  return mine.device;
+}
+
+async function api<T>(...args: Parameters<typeof plainApi>): Promise<T> {
+  await proveDevice();
+  return plainApi<T>(...args);
+}
 
 // ── Stored values → words ────────────────────────────────────
 
@@ -574,6 +620,7 @@ export function revealTin(customerId: number): Promise<TinResponse> {
 // ── The activated computer ───────────────────────────────────
 
 export type CheckDevice = components["schemas"]["CheckDeviceResponse"];
+type CheckDeviceProof = components["schemas"]["CheckDeviceProofBody"];
 
 /** Is this the store's check cashing computer? Every check cashing
  *  page asks first (DeskPage); the server refuses the rest anyway. */
@@ -582,16 +629,41 @@ export function useCheckDevice() {
   return useQuery<CheckDevice>({
     enabled: identity?.store_id != null,
     queryKey: ["check-cashing", "device", identity?.store_id],
-    queryFn: () => api<CheckDevice>(`${BASE}/device`),
+    queryFn: async () => (await proveDevice(true)) ?? plainApi<CheckDevice>(`${BASE}/device`),
   });
 }
 
-export function activateCheckDevice(name: string): Promise<CheckDevice> {
-  return api<CheckDevice>(`${BASE}/device/activate`, { method: "POST", json: { name } });
+/** Make this computer the store's: only the Windows app can sign for
+ *  one, and the server refuses the rest. */
+export async function activateCheckDevice(name: string): Promise<CheckDevice> {
+  const signed = inDesktopApp() ? await signature() : null;
+  const device = await plainApi<CheckDevice>(`${BASE}/device/activate`, {
+    method: "POST", json: { name, ...(signed && { proof: signed }) },
+  });
+  proof = null;
+  return device;
 }
 
-export function switchOffCheckDevice(): Promise<CheckDevice> {
-  return api<CheckDevice>(`${BASE}/device/switch-off`, { method: "POST" });
+export async function switchOffCheckDevice(): Promise<CheckDevice> {
+  const device = await api<CheckDevice>(`${BASE}/device/switch-off`, { method: "POST" });
+  proof = null;
+  return device;
+}
+
+/** The platform's view of a store's computer (its Modules tab). */
+export type StoreCheckComputer = components["schemas"]["CheckStoreDeviceResponse"];
+
+export function useStoreCheckComputer(storeId: number) {
+  return useQuery<StoreCheckComputer>({
+    queryKey: ["superadmin", "store-check-computer", storeId],
+    queryFn: () => plainApi<StoreCheckComputer>(
+      `/api/v2/superadmin/stores/${storeId}/check-computer`),
+  });
+}
+
+export function allowCheckComputerMove(storeId: number): Promise<StoreCheckComputer> {
+  return plainApi<StoreCheckComputer>(
+    `/api/v2/superadmin/stores/${storeId}/check-computer/allow-move`, { method: "POST" });
 }
 
 // ── Pictures ─────────────────────────────────────────────────
@@ -611,7 +683,10 @@ export function useCheckPictureBlob(id: number | null | undefined) {
   return useQuery<Blob>({
     enabled: id != null,
     queryKey: ["check-picture", id],
-    queryFn: async () => (await fetchBlob(`${BASE}/pictures/${id}`)).blob,
+    queryFn: async () => {
+      await proveDevice();
+      return (await fetchBlob(`${BASE}/pictures/${id}`)).blob;
+    },
     staleTime: Infinity,
     gcTime: 5 * 60_000,
   });

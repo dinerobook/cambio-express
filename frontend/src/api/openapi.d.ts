@@ -3553,6 +3553,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/check-cashing/device/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Challenge Route */
+        get: operations["challenge_route_check_cashing_device_challenge_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/check-cashing/device/prove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prove Route
+         * @description The Windows app says which computer this is. The store's own
+         *     gets a proof for the next few minutes; any other hears where check
+         *     cashing is, and when it could move here.
+         */
+        post: operations["prove_route_check_cashing_device_prove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/check-cashing/device/switch-off": {
         parameters: {
             query?: never;
@@ -7213,6 +7252,40 @@ export interface paths {
          */
         put: operations["superadmin_store_admin_role_update_route_superadmin_stores__store_id__admin_role_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/stores/{store_id}/check-computer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Store Device Route */
+        get: operations["store_device_route_superadmin_stores__store_id__check_computer_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/stores/{store_id}/check-computer/allow-move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Allow Move Route */
+        post: operations["allow_move_route_superadmin_stores__store_id__check_computer_allow_move_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11756,6 +11829,24 @@ export interface components {
         CheckDeviceBody: {
             /** Name */
             name: string;
+            proof?: components["schemas"]["CheckDeviceProofBody"] | null;
+        };
+        /** CheckDeviceChallengeResponse */
+        CheckDeviceChallengeResponse: {
+            /** Challenge */
+            challenge: string;
+        };
+        /**
+         * CheckDeviceProofBody
+         * @description The computer's key signing a challenge from GET /device/challenge.
+         */
+        CheckDeviceProofBody: {
+            /** Challenge */
+            challenge: string;
+            /** Public Key */
+            public_key: string;
+            /** Signature */
+            signature: string;
         };
         /** CheckDeviceResponse */
         CheckDeviceResponse: {
@@ -11767,6 +11858,8 @@ export interface components {
             last_seen_at: string;
             /** Name */
             name: string;
+            /** Next Move At */
+            next_move_at: string;
             /**
              * State
              * @enum {string}
@@ -12110,6 +12203,18 @@ export interface components {
             total: number;
             /** Voided */
             voided: number;
+        };
+        /**
+         * CheckStoreDeviceResponse
+         * @description A store's check cashing computer as the platform sees it.
+         */
+        CheckStoreDeviceResponse: {
+            /** Last Seen At */
+            last_seen_at: string;
+            /** Name */
+            name: string;
+            /** Next Move At */
+            next_move_at: string;
         };
         /** CheckTinResponse */
         CheckTinResponse: {
@@ -30019,6 +30124,76 @@ export interface operations {
             };
         };
     };
+    challenge_route_check_cashing_device_challenge_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckDeviceChallengeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prove_route_check_cashing_device_prove_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckDeviceProofBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckDeviceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     switch_off_route_check_cashing_device_switch_off_post: {
         parameters: {
             query?: never;
@@ -38115,6 +38290,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminStoreAdminRoleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    store_device_route_superadmin_stores__store_id__check_computer_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckStoreDeviceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    allow_move_route_superadmin_stores__store_id__check_computer_allow_move_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckStoreDeviceResponse"];
                 };
             };
             /** @description Validation Error */

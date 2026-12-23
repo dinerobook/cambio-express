@@ -13,6 +13,9 @@ public sealed class DemoScanner : IScanner
 
     public Task<bool> IsReadyAsync() => Task.FromResult(true);
 
+    public Task<string> DescribeAsync() =>
+        Task.FromResult("Demo scanner: every scan is the same pretend check.");
+
     public async Task<ScanResult> ScanAsync(CancellationToken cancel)
     {
         await Task.Delay(_delay, cancel);
