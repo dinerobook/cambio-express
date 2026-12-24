@@ -58,6 +58,9 @@ export default function PurchaseInvoices() {
 
   function refresh() {
     void qc.invalidateQueries({ queryKey: ["catalog", "invoices"] });
+    void qc.invalidateQueries({ queryKey: ["catalog", "invoice"] });
+    // The Retail P&L counts the store's purchase invoices.
+    void qc.invalidateQueries({ queryKey: ["retail-pl"] });
   }
 
   async function togglePaid(inv: InvoiceRow) {

@@ -182,10 +182,11 @@ def _day_payload(db: Session, entry: StoreDailyEntry) -> StoreBookDayResponse:
             key: float(getattr(entry, key, 0) or 0)
             for key in COUNT_FIELDS
         },
-        # A day before the register Daily book was switched on shows no
-        # register figure (P16 part 2), whatever an earlier pull left.
+        # A day before the register Daily book was switched on, or a
+        # store with it switched off, shows no register figure (P16 part
+        # 2), whatever an earlier pull left.
         originals=(
-            {} if before_register_start(db, store_id, entry.entry_date)
+            {} if not register_day_open(db, store_id, entry.entry_date)
             else originals_for(entry)
         ),
         totals=StoreBookTotals(
@@ -257,19 +258,23 @@ def storebook_month_route(
     # The Lottery day sheet's over / short, the same figure the day
     # page adds to its own (``_lottery_over_short``), so a day's pill
     # on the calendar says what the day says.
-    from api.Modules.Lottery.Services.day_sheet import lottery_over_short
-    lottery = _lottery_on(db, store_id)
+    from calendar import monthrange
+    from api.Modules.Lottery.Services.day_sheet import lottery_over_shorts
+    first = date(year, month, 1)
+    last = date(year, month, monthrange(year, month)[1])
+    lottery = (
+        lottery_over_shorts(db, store_id, first, last)
+        if _lottery_on(db, store_id) else {}
+    )
 
     # Fuel rollups for the header cards come from the entries
     # themselves rather than a second query shape.
-    from calendar import monthrange
     entries = (
         db.query(StoreDailyEntry)
         .filter(
             StoreDailyEntry.store_id == store_id,
-            StoreDailyEntry.entry_date >= date(year, month, 1),
-            StoreDailyEntry.entry_date
-            <= date(year, month, monthrange(year, month)[1]),
+            StoreDailyEntry.entry_date >= first,
+            StoreDailyEntry.entry_date <= last,
         )
         .all()
     )
@@ -278,17 +283,14 @@ def storebook_month_route(
         rows=[
             StoreBookMonthRow(
                 **r,
-                lottery_over_short_cents=(
-                    lottery_over_short(
-                        db, store_id, date.fromisoformat(r["entry_date"]),
-                    ) if lottery else None
+                lottery_over_short_cents=lottery.get(
+                    date.fromisoformat(r["entry_date"]),
                 ),
             )
             for r in rows
         ],
         sales_checks=_month_checks(
-            db, store_id, date(year, month, 1),
-            date(year, month, monthrange(year, month)[1]),
+            db, store_id, first, last,
         ),
         total_sales_cents=sum(r["sales_cents"] for r in rows),
         total_fuel_gallons=round(
@@ -647,6 +649,7 @@ def storebook_restore_route(
     """Take the register's number back for one overridden field."""
     require_permission(claims, "day_close", "update")
     store_id = resolve_store_scope(claims)
+    _require_register_feed(db, store_id)
     entry = get_or_create_entry(db, store_id, parse_iso_day(day, field="day"))
     if before_register_start(db, store_id, entry.entry_date):
         # "Use" is not offered before the switch (P16 part 2).

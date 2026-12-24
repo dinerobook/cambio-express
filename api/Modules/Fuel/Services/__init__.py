@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 
 from api.Core.Clock import utc_now
 from api.Modules.Billing.Services.feature_flags import opt_in_flag_enabled
+from api.Core.Database import one_row
 from api.Modules.Fuel.Models import (
     BLEND, GRADE_KINDS, TANK, FuelBlendPart, FuelDay, FuelDayLine, FuelGrade,
 )
@@ -130,12 +131,17 @@ def _has_figures(db: Session, grade: FuelGrade) -> bool:
 
 def _in_use(db: Session, grade: FuelGrade) -> bool:
     """A grade holds figures (a typed number on any day, a delivery on
-    an invoice), or another grade is mixed from it. An invoice line
-    has no cascade: deleting its grade would fail or orphan it."""
+    an invoice, gallons the register sold), or another grade is mixed
+    from it. An invoice line has no cascade: deleting its grade would
+    fail or orphan it; a sold blend's gallons would go back into the
+    tanks of every past day."""
     is_source = db.query(FuelBlendPart.id).filter(
         FuelBlendPart.source_grade_id == grade.id,
     ).first() is not None
-    return is_source or _has_figures(db, grade)
+    return (
+        is_source or _has_figures(db, grade)
+        or grade.code in register_codes(db, int(grade.store_id))
+    )
 
 
 def grades_overview(db: Session, store_id: int) -> dict[str, Any]:
@@ -397,6 +403,12 @@ class LineFigures:
     closing_gallons: float | None = None
     over_short_gallons: float | None = None
     large_over_short: bool = False
+    # A stick was read and nobody knows what was sold on this day since
+    # the stick before it: no over / short.
+    sold_missing: date | None = None
+    # The day the same delivery seems to count again (typed on one day,
+    # its invoice dated another).
+    delivery_again: date | None = None
 
 
 @dataclass
@@ -436,16 +448,78 @@ def _days(start: date, end: date) -> Iterable[date]:
         d += timedelta(days=1)
 
 
+def first_day_without_sales(
+    grade: FuelGrade, after: date, day: date,
+    register: dict[date, Any], typed: dict[date, dict[int, FuelDayLine]],
+) -> date | None:
+    """The first day after ``after``, up to ``day``, on which nobody
+    knows what the tank sold: no fuel report from the register and no
+    gallons typed (0 is typed for a day the store was shut). A stick
+    read over such a day would call every gallon sold a loss."""
+    for d in _days(after + timedelta(days=1), day):
+        if register.get(d):
+            continue
+        line = typed.get(d, {}).get(int(grade.id))
+        if line is None or line.gallons_sold is None:
+            return d
+    return None
+
+
+# A delivery typed on one day and its invoice dated another, this near
+# and this alike (net and gross gallons differ by about 1%).
+SAME_DELIVERY_DAYS = 3
+SAME_DELIVERY_SHARE = 0.02
+
+
+def _delivery_again(
+    grade: FuelGrade, day: date,
+    typed: dict[date, dict[int, FuelDayLine]],
+    invoiced: dict[date, dict[int, tuple[float, int]]],
+) -> date | None:
+    """The other day this day's delivery seems to be counted on."""
+    gid = int(grade.id)
+
+    def by_hand(d: date) -> float:
+        line = typed.get(d, {}).get(gid)
+        value = line.delivered_gallons if line is not None else None
+        return float(value or 0)
+
+    def by_invoice(d: date) -> float:
+        line = typed.get(d, {}).get(gid)
+        if line is not None and line.delivered_gallons is not None:
+            return 0.0
+        return invoiced.get(d, {}).get(gid, (0.0, 0))[0]
+
+    def only_typed(d: date) -> float:
+        return 0.0 if gid in invoiced.get(d, {}) else by_hand(d)
+
+    near = [
+        day + timedelta(days=n * sign)
+        for n in range(1, SAME_DELIVERY_DAYS + 1) for sign in (1, -1)
+    ]
+    for mine, other in (
+        (only_typed(day), by_invoice), (by_invoice(day), only_typed),
+    ):
+        for d in near:
+            there = other(d)
+            if mine > 0 and there > 0 and (
+                abs(mine - there) <= SAME_DELIVERY_SHARE * max(mine, there)
+            ):
+                return d
+    return None
+
+
 def fuel_day(db: Session, store_id: int, day: date) -> DayFigures:
     """The fuel book for ``day``. A pure read."""
     grades = store_grades(db, store_id)
     start = day - timedelta(days=LOOKBACK_DAYS)
-    typed = _lines_between(db, store_id, start, day)
+    soon = day + timedelta(days=SAME_DELIVERY_DAYS)
+    typed = _lines_between(db, store_id, start, soon)
     register = register_sales(db, store_id, start, day)
     from api.Modules.Fuel.Services.invoices import (
         cost_per_gallon_cents, deliveries,
     )
-    invoiced = deliveries(db, store_id, start, day)
+    invoiced = deliveries(db, store_id, start, soon)
     blends = [g for g in grades if g.kind == BLEND]
 
     def sold(d: date, grade: FuelGrade) -> float:
@@ -499,7 +573,8 @@ def fuel_day(db: Session, store_id: int, day: date) -> DayFigures:
         )
         if grade.kind == TANK:
             _tank_figures(fig, grade, day, start, typed, sold, blend_out,
-                          delivered)
+                          delivered, register)
+            fig.delivery_again = _delivery_again(grade, day, typed, invoiced)
         lines.append(fig)
 
     known = {g.code for g in grades}
@@ -524,7 +599,7 @@ def fuel_day(db: Session, store_id: int, day: date) -> DayFigures:
 def _tank_figures(
     fig: LineFigures, grade: FuelGrade, day: date, start: date,
     typed: dict[date, dict[int, FuelDayLine]],
-    sold: Any, blend_out: Any, delivered: Any,
+    sold: Any, blend_out: Any, delivered: Any, register: dict[date, Any],
 ) -> None:
     gid = int(grade.id)
     # The last day before this one with a stick reading.
@@ -553,7 +628,11 @@ def _tank_figures(
             - fig.sold_gallons - fig.blend_out_gallons,
             3,
         )
-        if fig.closing_gallons is not None:
+        if fig.closing_gallons is not None and last is not None:
+            fig.sold_missing = first_day_without_sales(
+                grade, last, day, register, typed,
+            )
+        if fig.closing_gallons is not None and fig.sold_missing is None:
             fig.over_short_gallons = round(
                 fig.closing_gallons - fig.books_gallons, 3,
             )
@@ -567,19 +646,12 @@ def save_day(
     lines: list[dict[str, Any]] | None = None, notes: str | None = None,
     user_id: int | None,
 ) -> None:
-    """Store what a person typed. Each line sent replaces that grade's
-    five numbers; a number equal to the register's figure is stored as
+    """Store what a person typed. A line changes only the numbers sent
+    with it (None clears one), so a page opened before somebody else
+    saved never wipes what they typed; a number equal to the register's figure is stored as
     "take the register's", so a later correction from the register
     still reaches it. The caller commits."""
-    row = (
-        db.query(FuelDay)
-        .filter(FuelDay.store_id == store_id, FuelDay.day == day)
-        .one_or_none()
-    )
-    if row is None:
-        row = FuelDay(store_id=store_id, day=day, notes="")
-        db.add(row)
-        db.flush()
+    row = one_row(db, FuelDay, {"store_id": store_id, "day": day}, notes="")
     if notes is not None:
         row.notes = notes.strip()[:1000]
     register = register_sales(db, store_id, day, day).get(day, {})
@@ -588,7 +660,11 @@ def save_day(
     existing = {int(line.grade_id): line for line in row.lines}
     for sent in lines or []:
         grade = _grade(db, store_id, int(sent["grade_id"]))
-        values = {key: sent.get(key) for key in LINE_FIELDS}
+        line = existing.get(int(grade.id))
+        values = {
+            key: sent[key] if key in sent else getattr(line, key, None)
+            for key in LINE_FIELDS
+        }
         reg = register.get(grade.code)
         if reg is not None:
             if values["gallons_sold"] is not None and round(
@@ -605,7 +681,6 @@ def save_day(
             # The invoices' own figure: follow them, so a corrected
             # invoice still reaches the day.
             values["delivered_gallons"] = None
-        line = existing.get(int(grade.id))
         if all(v is None for v in values.values()):
             if line is not None:
                 row.lines.remove(line)
@@ -624,7 +699,8 @@ def save_day(
 __all__ = [
     "FUEL_FLAG", "FuelError", "FuelGradeInUse", "FuelGradeNotFound",
     "LARGE_OVER_SHORT_GALLONS", "LINE_FIELDS", "LOOKBACK_DAYS",
-    "DayFigures", "LineFigures", "add_grade", "delete_grade", "fuel_day",
+    "DayFigures", "LineFigures", "add_grade", "delete_grade",
+    "first_day_without_sales", "fuel_day",
     "fuel_enabled", "grade_row", "grades_overview", "register_codes",
     "register_sales", "save_day", "store_grades", "update_grade",
 ]

@@ -35,8 +35,8 @@ How the figures are worked out from these is in ``register_day``.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import date
-from typing import Any, Iterable
+from datetime import date, timedelta
+from typing import Any, Iterable, cast
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -53,7 +53,7 @@ from api.Modules.PosImport.Services.movement_ingest import (
 )
 from api.Modules.StoreBook.Models import (
     ALWAYS_ON_FIELDS, FIELD_COLUMN, MONEY_FIELDS, NOT_IN_TOTAL_FIELDS,
-    StoreBookAccount, StoreBookLine, line_key,
+    DepartmentPastLine, StoreBookAccount, StoreBookLine, line_key,
 )
 from api.Modules.StoreBook.Services import StoreBookError
 from api.Modules.StoreBook.Services.type_lines import (
@@ -115,6 +115,9 @@ def store_targets(db: Session, store_id: int) -> list[str]:
             StoreBookLine.column.in_(_TARGET_COLUMNS),
             # A worked-out line (formula, carried figure) takes nothing.
             StoreBookLine.source == "entry",
+            # Out of the column total, a department's money would be in
+            # no total at all.
+            StoreBookLine.in_total.is_(True),
         ).order_by(StoreBookLine.sort_order, StoreBookLine.id)
     ]
     return [*TARGET_LINES, *own]
@@ -238,6 +241,16 @@ def targets_for(
     return out
 
 
+def _chose_none(db: Session, store_id: int) -> set[int]:
+    """The departments a person put on "No line": theirs even where the
+    type has none, so nobody is asked about them again."""
+    return {
+        int(i) for (i,) in db.query(StoreBookAccount.department_id).filter_by(
+            store_id=store_id, line=NONE,
+        )
+    }
+
+
 def department_places(
     db: Session, store_id: int, departments: Iterable[Department],
 ) -> dict[int, tuple[str, bool]]:
@@ -247,12 +260,7 @@ def department_places(
     targets = targets_for(db, store_id, rows)
     by_type = type_line_targets(db, store_id)
     places = type_places(db)
-    # "No line" a person chose is theirs even where the type has none.
-    chose_none = {
-        int(i) for (i,) in db.query(StoreBookAccount.department_id).filter_by(
-            store_id=store_id, line=NONE,
-        )
-    }
+    chose_none = _chose_none(db, store_id)
     out: dict[int, tuple[str, bool]] = {}
     for d in rows:
         default = default_target(
@@ -486,6 +494,7 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
     targets = targets_for(db, store_id, departments)
     by_type = type_line_targets(db, store_id)
     places = type_places(db)
+    chose_none = _chose_none(db, store_id)
     day = _last_close_day(db, store_id)
     amounts = _last_amounts(db, store_id, day)
 
@@ -508,7 +517,8 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
             "effect": target.effect,
             "default_line": default.line,
             "default_effect": default.effect,
-            "is_default": target == default,
+            # "No line" a person chose is an answer, not the default.
+            "is_default": target == default and int(d.id) not in chose_none,
             "discount_line": target.discount_line,
             "refund_line": target.refund_line,
             "last_amount_cents": (
@@ -671,9 +681,55 @@ def save_changes(
             row.discount_line = wanted.discount_line
             row.refund_line = wanted.refund_line
         if wanted != before:
+            remember_line(db, dept, before)
             changed.append(_change_words(str(dept.name), wanted, before))
     db.flush()
     return changed
+
+
+def arrival(dept: Department, last: DepartmentPastLine | None) -> date | None:
+    """The first day a department was where it is now: the day after its
+    ``last`` place, else the day it was made (one earlier: the stamp is
+    UTC, already tomorrow for a store's evening)."""
+    made = dept.created_at.date() - timedelta(days=1) if dept.created_at else None
+    if last is None:
+        return made
+    after = cast(date, last.until) + timedelta(days=1)
+    return max(made, after) if made else after
+
+
+def remember_line(db: Session, dept: Department, was: Target) -> None:
+    """Write down where ``dept`` was, before its line, its register
+    number or where its refunds go changes, or it is deleted: the days
+    before keep their commission (``DepartmentPastLine``). Nothing on the
+    day it was made (a store being set up tries a few places), nor for a
+    place it never was on for a day."""
+    if not was.is_line:
+        return
+    from api.Core.Clock import local_day_start_utc, local_today
+    from api.Modules.Tenancy.Models import Store
+    store_id = int(dept.store_id)
+    store = db.get(Store, store_id)
+    timezone = store.timezone if store is not None else None
+    today = local_today(timezone)
+    if dept.created_at and dept.created_at >= local_day_start_utc(today, timezone):
+        return
+    last = db.query(DepartmentPastLine).filter_by(
+        store_id=store_id, department_id=int(dept.id),
+    ).order_by(DepartmentPastLine.until.desc(), DepartmentPastLine.id.desc()).first()
+    since = arrival(dept, last)
+    if since is not None and since > today:
+        return
+    codes = pos_codes_by_department(db, store_id).get(int(dept.id), [])
+    db.add(DepartmentPastLine(
+        store_id=store_id, department_id=int(dept.id),
+        name=str(dept.name or ""), line=was.line, since=since, until=today,
+        pos_codes=",".join(codes),
+        department_type=str(dept.department_type or MERCHANDISE_TYPE),
+        commission_rate=dept.commission_rate, effect=was.effect,
+        discount_line=was.discount_line, refund_line=was.refund_line,
+    ))
+    db.flush()
 
 
 def _apart_line(
@@ -712,7 +768,7 @@ __all__ = [
     "MERCHANDISE", "MERCHANDISE_TYPE", "NONE", "NON_TAXABLE_LINE",
     "SUBTRACT", "TARGET_LINES", "TAXABLE_LINE", "TYPE_LINES", "Target",
     "type_places",
-    "store_targets",
+    "arrival", "remember_line", "store_targets",
     "default_target", "department_net_cents", "department_places", "overview", "save_changes",
     "splits_by_tax_report", "targets_for", "totalizer_sales_cents",
 ]

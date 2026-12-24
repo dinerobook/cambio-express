@@ -98,14 +98,17 @@ describe("Fuel invoices", () => {
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
   });
 
-  it("opens an unpaid invoice by its row; a paid one says Paid and stays as it is", async () => {
+  it("opens an unpaid invoice by its row; a paid one opens to read", async () => {
     const calls = mockFetch(routes());
     renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
     const paid = within((await screen.findByText("IN-1000")).closest("tr") as HTMLElement);
     expect(paid.getByText("Paid")).toBeInTheDocument();
     expect(paid.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByText("IN-1000"));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const reading = within(await screen.findByRole("dialog"));
+    expect(reading.getByText(/^This invoice is paid/)).toBeInTheDocument();
+    expect(reading.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    await userEvent.click(reading.getAllByRole("button", { name: "Close" }).slice(-1)[0]);
 
     const unpaid = within(screen.getByText("IN-958583").closest("tr") as HTMLElement);
     expect(unpaid.getByText("Unpaid")).toBeInTheDocument();
@@ -116,6 +119,24 @@ describe("Fuel invoices", () => {
     expect(dialog.getByLabelText("Net gallons of Regular")).toHaveValue(7442);
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(callsTo(calls, "PUT /api/v2/fuel/invoices/7")).toHaveLength(1));
+  });
+
+  it("asks for the gallons of a grade that has only an amount", async () => {
+    const calls = mockFetch(routes());
+    renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
+    await userEvent.click(await screen.findByText("IN-958583"));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.clear(dialog.getByLabelText("Net gallons of Regular"));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    expect(await dialog.findByText("Give the gallons for Regular, or clear its amount.")).toBeInTheDocument();
+    expect(callsTo(calls, "PUT /api/v2/fuel/invoices/7")).toHaveLength(0);
+  });
+
+  it("says the grades failed to load instead of asking to set them up", async () => {
+    mockFetch(routes({ "GET /api/v2/fuel/grades": { status: 500, body: { detail: "x" } } }));
+    renderRoute(<FuelInvoices />, { path: "/fuel/invoices" });
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByText("Set up your tank grades first")).not.toBeInTheDocument();
   });
 
   it("says to set up the tank grades first instead of a greyed-out Add", async () => {

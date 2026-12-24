@@ -27,6 +27,14 @@ TypeGroupKey = Annotated[
 # Which Daily book column a store's line for the type sits in.
 BookSide = Literal["in", "out"]
 
+# A name of spaces is no name.
+DepartmentName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80),
+]
+TypeName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60),
+]
+
 
 class DepartmentTypeRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -95,7 +103,7 @@ class DepartmentTypeGroupWriteRequest(BaseModel):
     = it stays as it is."""
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(..., min_length=1, max_length=60)
+    name: TypeName
     example: str | None = Field(None, max_length=120)
 
 
@@ -128,7 +136,7 @@ class DepartmentTypeWriteRequest(BaseModel):
     is left as it is; ``commission_rate`` 0 clears it."""
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    name: str | None = Field(None, min_length=1, max_length=60)
+    name: TypeName | None = None
     group_key: TypeGroupKey | None = None
     revenue_mode: RevenueMode | None = None
     # A fraction (0.06 = 6 %), only for commission_only.
@@ -190,7 +198,7 @@ BookLineName = Annotated[
 
 class DepartmentWriteRequest(_DepartmentExtras):
 
-    name:       str = Field(..., min_length=1, max_length=80)
+    name:       DepartmentName
     sort_order: int = Field(0, ge=0, le=10000)
     parent_id:  int | None = Field(None, ge=1)
     department_type: DepartmentType = "merchandise"
@@ -209,7 +217,7 @@ class DepartmentWriteRequest(_DepartmentExtras):
 
 class DepartmentUpdateRequest(_DepartmentExtras):
 
-    name:       str | None = Field(None, min_length=1, max_length=80)
+    name:       DepartmentName | None = None
     sort_order: int | None = Field(None, ge=0, le=10000)
     # No is_active: a department is deleted, never switched off
     # (owner, 2026-12-10).
@@ -323,9 +331,6 @@ MAX_DEPARTMENT_IMPORT_ROWS = 2_000
 
 # DineroBook's type group for a Modisoft type ("" = blank or unknown).
 TypeGroup = Literal["merchandise", "fuel", "lottery", "services", "misc", ""]
-DepartmentName = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80),
-]
 
 
 class DepartmentImportCheckRequest(BaseModel):
@@ -400,6 +405,9 @@ class DepartmentImportRow(BaseModel):
     # 0 = no age limit.
     min_age:    int | None = Field(None, ge=0, le=99)
     nacs_code:  NacsCode | None = None
+    # false: the type is a guess nobody looked at. The Departments page
+    # then goes on asking what it is.
+    answered:   bool = True
 
 
 class DepartmentImportRequest(BaseModel):

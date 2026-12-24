@@ -38,6 +38,7 @@ never fills one.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from sqlalchemy import or_
@@ -210,11 +211,16 @@ class _Parser:
                 return ("sum", SECTION_COLUMNS[section])
             if word == "COMMISSION":
                 self.expect("(")
-                arg = self.take()
-                if arg[0] != "name":
+                # A type's key may start with a digit (3rd_party_cards),
+                # which reads as a number and a name.
+                word, named = "", False
+                while (tok := self.peek()) and tok[0] in ("name", "num"):
+                    named = named or tok[0] == "name"
+                    word += self.take()[1]
+                if not named:
                     raise FormulaError("COMMISSION takes a department type.")
                 self.expect(")")
-                return ("comm", arg[1].lower())
+                return ("comm", word.lower())
             if word == "SALES_TAX_RATE":
                 return ("rate",)
             if word in RESERVED:
@@ -226,7 +232,10 @@ class _Parser:
 def parse(text: str) -> Node:
     if len(str(text or "")) > FORMULA_MAX:
         raise FormulaError(f"A formula is at most {FORMULA_MAX} characters.")
-    return _Parser(text).parse()
+    try:
+        return _Parser(text).parse()
+    except RecursionError:
+        raise FormulaError("The formula has too many brackets.") from None
 
 
 def _walk(node: Node, kind: str) -> set[str]:
@@ -259,6 +268,20 @@ def mentions(text: str | None) -> set[str]:
         return set()
 
 
+def types_named(db: Session) -> set[str]:
+    """Every department type a stored formula takes the commission of,
+    over all stores."""
+    found: set[str] = set()
+    for (text,) in db.query(StoreBookLine.formula).filter(
+        StoreBookLine.formula.isnot(None),
+    ):
+        try:
+            found |= types_in(parse(text))
+        except FormulaError:
+            continue
+    return found
+
+
 # ── A store's chart ────────────────────────────────────────────
 
 
@@ -275,6 +298,9 @@ class Account:
     tree: Node | None = None
     # What kind of money it holds, for the Retail P&L.
     category: str = ""
+    # A worked-out line the store switched off: other formulas may still
+    # name it, but it counts nowhere itself.
+    off: bool = False
 
 
 @dataclass
@@ -315,6 +341,7 @@ def account_of(
         source=str(line.source or "entry"), formula=line.formula,
         carry_from=line.carry_from,
         category=line_category(line, by_type or {}),
+        off=bool(line.hidden) and str(line.source or "entry") in WORKED_SOURCES,
     )
 
 
@@ -335,12 +362,17 @@ def store_accounts(db: Session, store_id: int) -> list[Account]:
 
 def build_chart(
     accounts: list[Account], *, type_keys: set[str] | None = None,
-    strict: bool = True,
+    strict: bool = True, only: str | None = None,
 ) -> Chart:
     """Read every formula, check what it names and put them in the
     order they are worked out. ``strict`` raises on the first problem
     (saving a line); otherwise a formula that no longer reads is left
-    out and works out to nothing (reading a day)."""
+    out and works out to nothing (reading a day). ``only`` keeps the
+    raising to the line being saved: another line that stopped reading
+    must not block it."""
+    def raises(*found: Account) -> bool:
+        return strict and (only is None or any(a.key == only for a in found))
+
     chart = Chart(accounts=accounts)
     chart.by_code = {a.code: a for a in accounts if a.code}
     formulas: list[Account] = []
@@ -375,10 +407,11 @@ def build_chart(
                         "typed or register line.",
                     )
         except FormulaError:
-            if strict:
+            if raises(account):
                 raise
             account.tree = None
-    chart.order = _in_order(chart, formulas, strict=strict)
+    formulas = [a for a in formulas if a.tree is not None]
+    chart.order = _in_order(chart, formulas, raises=raises)
     return chart
 
 
@@ -403,13 +436,15 @@ def _needs(chart: Chart, account: Account) -> set[str]:
     return needs
 
 
-def _in_order(chart: Chart, formulas: list[Account], *, strict: bool) -> list[Account]:
+def _in_order(
+    chart: Chart, formulas: list[Account], *, raises: Callable[..., bool],
+) -> list[Account]:
     needs: dict[str, set[str]] = {}
     for account in formulas:
         try:
             needs[account.code] = _needs(chart, account)
         except FormulaError:
-            if strict:
+            if raises(account):
                 raise
             account.tree = None
     live = {a.code: a for a in formulas if a.tree is not None}
@@ -423,7 +458,7 @@ def _in_order(chart: Chart, formulas: list[Account], *, strict: bool) -> list[Ac
         ]
         if not ready:
             names = ", ".join(sorted(pending[c].name for c in pending))
-            if strict:
+            if raises(*pending.values()):
                 raise FormulaError(f"These formulas use each other: {names}.")
             for code in pending:
                 pending[code].tree = None
@@ -447,6 +482,7 @@ class WorkedDay:
 
 _CENT = Decimal("0.01")
 _HUNDRED = Decimal(100)
+_MOST = Decimal(10) ** 12
 
 
 def _commissions(
@@ -456,24 +492,28 @@ def _commissions(
     store's own departments of the type (the lowest when they differ; 0
     where a person said none is kept). Never the type's: that is only
     what a new department starts with, and the superadmin changing it
-    must not move a store's figures."""
+    must not move a store's figures. A type whose last department was
+    deleted keeps that one's percent for the days it sold on."""
     if not codes:
         return {}
     from sqlalchemy import func
 
     from api.Modules.DayClose.Models import Department
-    own = db.query(
-        Department.department_type,
+    rows = db.query(
+        Department.department_type, Department.is_active,
         func.min(func.coalesce(Department.commission_rate, 0)),
     ).filter(
-        Department.store_id == store_id, Department.is_active.is_(True),
+        Department.store_id == store_id,
         Department.department_type.in_(codes),
         or_(
             Department.commission_rate.isnot(None),
             Department.kind_answered.is_(True),
         ),
-    ).group_by(Department.department_type).all()
-    return {str(k): Decimal(str(rate or 0)) for k, rate in own}
+    ).group_by(Department.department_type, Department.is_active).all()
+    return {
+        str(kind): Decimal(str(rate or 0))
+        for kind, _active, rate in sorted(rows, key=lambda r: bool(r[1]))
+    }
 
 
 def _tax_rate(db: Session, store_id: int) -> Decimal:
@@ -558,7 +598,8 @@ def work_out(
     def section(column: str, *, skip: str) -> Decimal:
         return sum(
             (by_code.get(a.code, Decimal(0)) for a in chart.accounts
-             if a.column == column and a.in_total and a.code != skip),
+             if a.column == column and a.in_total and a.code != skip
+             and not a.off),
             Decimal(0),
         )
 
@@ -568,13 +609,18 @@ def work_out(
             column: section(column, skip=account.code)
             for column in sections_in(account.tree)
         }
-        result = _evaluate(
-            account.tree, by_code, sections, commissions or {}, tax_rate,
-        ).quantize(_CENT, rounding=ROUND_HALF_UP)
+        try:
+            result = _evaluate(
+                account.tree, by_code, sections, commissions or {}, tax_rate,
+            ).quantize(_CENT, rounding=ROUND_HALF_UP)
+        except InvalidOperation:
+            result = Decimal(0)
+        if abs(result) > _MOST:     # no store's day: a slip in the formula
+            result = Decimal(0)
         by_code[account.code] = result
         out.values[account.key] = int(result * _HUNDRED)
     for account in chart.worked:
-        if account.key not in out.values:
+        if account.off or account.key not in out.values:
             out.values[account.key] = 0
         if account.in_total and account.column in ("sales", "tenders", "deposit"):
             out.totals[account.column] = (
@@ -615,6 +661,10 @@ def worked_days(
     tax_rate = _tax_rate(db, store_id)
     out: list[WorkedDay] = []
     for entry in entries:
+        if entry.locked_at is not None and entry.worked_kept:
+            out.append(_kept(chart, entry))
+            before = entry
+            continue
         figures = {
             a.key: get_cents(entry, a.key) for a in chart.accounts
             if a.source == "entry"
@@ -630,19 +680,32 @@ def worked_days(
     return out
 
 
+def _kept(chart: Chart, entry: StoreDailyEntry) -> WorkedDay:
+    """A locked day's worked lines, as they were written down when it
+    was locked (``set_lock``)."""
+    day = WorkedDay(values={a.key: get_cents(entry, a.key) for a in chart.worked})
+    for account in chart.worked:
+        if account.in_total and account.column in ("sales", "tenders", "deposit"):
+            day.totals[account.column] = (
+                day.totals.get(account.column, 0) + day.values[account.key]
+            )
+    return day
+
+
 def check_chart(
-    db: Session, store_id: int, accounts: list[Account],
+    db: Session, store_id: int, accounts: list[Account], *,
+    only: str | None = None,
 ) -> Chart:
-    """``accounts`` with a line changed, as it would be saved: raises
-    ``FormulaError`` saying what is wrong."""
+    """``accounts`` with a line changed (``only``), as it would be
+    saved: raises ``FormulaError`` saying what is wrong with it."""
     from api.Modules.DayClose.Models import DepartmentType
     types = {str(k) for (k,) in db.query(DepartmentType.key)}
-    return build_chart(accounts, type_keys=types, strict=True)
+    return build_chart(accounts, type_keys=types, strict=True, only=only)
 
 
 __all__ = [
     "Account", "Chart", "FormulaError", "RESERVED", "SECTION_COLUMNS",
     "WorkedDay", "build_chart", "builtin_accounts", "check_chart",
     "clean_code", "code_from", "free_code", "mentions", "parse",
-    "previous_entry", "store_accounts", "work_out", "worked_day", "worked_days",
+    "previous_entry", "store_accounts", "types_named", "work_out", "worked_day", "worked_days",
 ]

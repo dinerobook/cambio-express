@@ -208,6 +208,12 @@ def _day_payload(db: Session, figures: DayFigures) -> FuelDayResponse:
                 closing_gallons=f.closing_gallons,
                 over_short_gallons=f.over_short_gallons,
                 large_over_short=f.large_over_short,
+                sold_missing_day=(
+                    f.sold_missing.isoformat() if f.sold_missing else None
+                ),
+                delivery_again_day=(
+                    f.delivery_again.isoformat() if f.delivery_again else None
+                ),
             )
             for f in figures.lines
         ],
@@ -256,7 +262,7 @@ def fuel_day_update_route(
             db, store_id, when,
             lines=(
                 None if body.lines is None
-                else [line.model_dump() for line in body.lines]
+                else [line.model_dump(exclude_unset=True) for line in body.lines]
             ),
             notes=body.notes, user_id=int(claims["sub"]),
         )
@@ -449,10 +455,14 @@ def _payment_row(p: Any) -> FuelPaymentRow:
 
 
 def _payment_refuse(db: Session, exc: Exception) -> HTTPException:
-    from api.Modules.Fuel.Services.payments import FuelPaymentNotFound
+    from api.Modules.Fuel.Services.payments import (
+        FuelPaymentChanged, FuelPaymentNotFound,
+    )
     db.rollback()
     if isinstance(exc, FuelPaymentNotFound):
         return HTTPException(status_code=404, detail=str(exc))
+    if isinstance(exc, FuelPaymentChanged):
+        return HTTPException(status_code=409, detail=str(exc))
     return HTTPException(status_code=422, detail=str(exc))
 
 

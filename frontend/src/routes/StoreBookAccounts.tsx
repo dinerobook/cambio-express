@@ -63,6 +63,8 @@ type Choice = {
   // Where its discounts / refunds go; null = left in its sales.
   discount: string | null;
   refund: string | null;
+  /** Back to what its type says, "No line" of its own included. */
+  reset?: true;
 };
 type Show = "all" | "changed" | "none";
 
@@ -138,10 +140,19 @@ export default function StoreBookAccounts() {
     draft[d.department_id] ?? saved(d);
   const defaultOf = (d: StoreBookAccountDepartment): Choice => ({
     line: d.default_line, effect: d.default_effect,
-    discount: null, refund: null,
+    discount: null, refund: null, reset: true,
   });
+  const isSaved = (d: StoreBookAccountDepartment) => {
+    const choice = choiceOf(d);
+    return sameChoice(choice, saved(d)) && (!choice.reset || d.is_default);
+  };
+  const followsType = (d: StoreBookAccountDepartment) => {
+    const choice = choiceOf(d);
+    return sameChoice(choice, defaultOf(d))
+      && (choice.line !== NONE || Boolean(choice.reset) || d.is_default);
+  };
 
-  const pending = departments.filter((d) => !sameChoice(choiceOf(d), saved(d)));
+  const pending = departments.filter((d) => !isSaved(d));
   const dirty = pending.length > 0;
   const guard = useUnsavedGuard(dirty && !busy);
 
@@ -178,7 +189,8 @@ export default function StoreBookAccounts() {
         departments: pending.map((d) => {
           const choice = choiceOf(d);
           return {
-            department_id: d.department_id, line: choice.line,
+            department_id: d.department_id,
+            line: choice.reset ? null : choice.line,
             effect: isLine(choice.line) ? choice.effect : 1,
             discount_line: choice.discount, refund_line: choice.refund,
           };
@@ -235,7 +247,7 @@ export default function StoreBookAccounts() {
   const needle = search.trim().toLowerCase();
   const rows = departments.filter((d) => {
     const choice = choiceOf(d);
-    if (show === "changed" && sameChoice(choice, defaultOf(d))) return false;
+    if (show === "changed" && followsType(d)) return false;
     if (show === "none" && choice.line !== NONE) return false;
     if (!needle) return true;
     return (
@@ -244,7 +256,7 @@ export default function StoreBookAccounts() {
     );
   });
   const changedCount = departments.filter(
-    (d) => !sameChoice(choiceOf(d), defaultOf(d)),
+    (d) => !followsType(d),
   ).length;
   const lastClose = data.last_close;
   const problem = lastClose && !lastClose.ready
@@ -353,8 +365,8 @@ export default function StoreBookAccounts() {
                       key={d.department_id}
                       department={d}
                       choice={choiceOf(d)}
-                      isSaved={sameChoice(choiceOf(d), saved(d))}
-                      isDefault={sameChoice(choiceOf(d), defaultOf(d))}
+                      isSaved={isSaved(d)}
+                      isDefault={followsType(d)}
                       groups={groups}
                       lineNames={lineNames}
                       disabled={busy}
@@ -492,7 +504,7 @@ function DepartmentRow({
           value={choice.line} disabled={disabled}
           aria-label={t("coa.goesToOf", { name: d.name })}
           onChange={(e) => onChoose({
-            ...choice,
+            ...choice, reset: undefined,
             line: e.target.value,
             // A fresh line starts on what the type says when that is
             // its line, else on the line's column's usual sign.
@@ -550,7 +562,7 @@ function DepartmentRow({
                     fullWidth disabled={disabled}
                     aria-label={t("coa.effectOf", { name: d.name })}
                     value={choice.effect}
-                    onChange={(effect) => onChoose({ ...choice, effect })}
+                    onChange={(effect) => onChoose({ ...choice, reset: undefined, effect })}
                     options={[
                       {
                         value: 1,
@@ -570,7 +582,7 @@ function DepartmentRow({
                 value={choice.discount}
                 cents={d.last_discount_cents}
                 groups={groups} lineNames={lineNames} disabled={disabled}
-                onChange={(discount) => onChoose({ ...choice, discount })}
+                onChange={(discount) => onChoose({ ...choice, reset: undefined, discount })}
               />
               <ApartSelect
                 label={t("coa.apart.refunds")}
@@ -578,7 +590,7 @@ function DepartmentRow({
                 value={choice.refund}
                 cents={d.last_refund_cents}
                 groups={groups} lineNames={lineNames} disabled={disabled}
-                onChange={(refund) => onChoose({ ...choice, refund })}
+                onChange={(refund) => onChoose({ ...choice, reset: undefined, refund })}
               />
             </div>
           </Disclosure>

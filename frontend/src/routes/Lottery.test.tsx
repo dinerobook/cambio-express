@@ -268,9 +268,9 @@ describe("Lottery packs — settle / return ask first", () => {
   });
 
   it.each([
-    ["Settle", () => settleLotteryPack, "Settled on"],
-    ["Return to state", () => returnLotteryPack, "Returned on"],
-  ])("%s confirms in a dialog with its day; Cancel sends nothing", async (label, fn, dateLabel) => {
+    ["Settle", () => settleLotteryPack, "Settled on", [9, "2026-10-05"]],
+    ["Return to state", () => returnLotteryPack, "Returned on", [9, "2026-10-05", null]],
+  ])("%s confirms in a dialog with its day; Cancel sends nothing", async (label, fn, dateLabel, sent) => {
     renderPage();
     await openTab("Packs");
     const row = screen.getByText("0012345").closest("tr")!;
@@ -285,7 +285,7 @@ describe("Lottery packs — settle / return ask first", () => {
       target: { value: "2026-10-05" },
     });
     await userEvent.click(within(dialog).getByRole("button", { name: label }));
-    await waitFor(() => expect(fn()).toHaveBeenCalledWith(9, "2026-10-05"));
+    await waitFor(() => expect(fn()).toHaveBeenCalledWith(...(sent as unknown[])));
   });
 
   it("shows a refusal inside the dialog", async () => {

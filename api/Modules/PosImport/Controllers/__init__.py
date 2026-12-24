@@ -63,7 +63,6 @@ from api.Modules.PosImport.Requests import (
     PriceBookHarvestRow,
     PriceBookSeedResponse,
 )
-from api.Modules.PosImport.Services.movement import MOVEMENT_KIND
 from api.Modules.PosImport.Services.pairing import (
     PAIRING_TTL,
     issue_pairing_code,
@@ -83,6 +82,7 @@ from api.Modules.PosImport.Services import (
     PosImportError,
     agent_store_block,
     authenticate_agent,
+    book_after_upload,
     harvest_price_book,
     list_agent_keys,
     revoke_agent_key,
@@ -241,8 +241,10 @@ def agent_upload_route(
     """Site-agent push: one journal file per call, authenticated by
     the per-store agent key (opaque 401 on any failure — no
     enumeration hints). Idempotent per filename so retries are
-    free. Commits its own transaction: staging isn't an operator
-    mutation, so there's no audit row to co-commit.
+    free. Commits its own transactions: the file first, so it is kept
+    whatever happens next, then what it makes due
+    (``book_after_upload``). Staging isn't an operator mutation, so
+    there's no audit row to co-commit.
 
     The key carries no JWT, so the store's gates are asked here
     (``agent_store_block``): a disabled store is 403, a frozen or
@@ -266,36 +268,8 @@ def agent_upload_route(
         )
     except PosImportError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
-    # G-1: a fresh file may mean the business day just rolled —
-    # auto-book any completed, fully-mapped prior day. Gates and
-    # audit live in the service; one cheap max() query when
-    # nothing is ready. A movement report is never that signal.
-    if (
-        not result.duplicate
-        and result.file.business_date is not None
-        and result.file.event_kind != MOVEMENT_KIND
-    ):
-        from api.Modules.PosImport.Services.agent import (
-            auto_commit_rolled_days,
-            rebook_for_late_completion,
-        )
-        # A prepay completed (or voided) after its deposit's day was
-        # booked: that day still counts the deposit, so book it again.
-        for day in result.rebook_days:
-            rebook_for_late_completion(db, int(cred.store_id), day)
-        auto_commit_rolled_days(db, int(cred.store_id))
-    if result.redate_day is not None:
-        # A booked day's close report: its transactions take their
-        # period's date now (one date for a register day).
-        from api.Modules.PosImport.Services.agent import (
-            rebook_after_day_report,
-        )
-        rebook_after_day_report(db, int(cred.store_id), result.redate_day)
-    if not result.duplicate:
-        # Days booked before reporting dates existed move to theirs,
-        # one per upload, newest first.
-        from api.Modules.PosImport.Services.agent import redate_one_old_day
-        redate_one_old_day(db, int(cred.store_id))
+    db.commit()
+    book_after_upload(db, int(cred.store_id), result)
     db.commit()
     return AgentUploadResponse(
         staged=not result.duplicate,

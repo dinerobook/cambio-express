@@ -44,6 +44,14 @@ One row per grade (`retail_fuel_day_line`, only what a person typed):
   day's deliveries added and sales taken off, marked
   `opening_estimated` with `opening_from`. No reading in the last
   `LOOKBACK_DAYS`: no opening, no books, no over / short.
+- **No gallons sold known, no over / short** (`sold_missing`): a stick
+  read over a day with no fuel report and nothing typed names that day
+  instead of calling every gallon a loss. 0 is typed for a day the store
+  was shut.
+- **The same delivery on two days** (typed on one, its invoice dated
+  another, within `SAME_DELIVERY_DAYS`) is pointed out
+  (`delivery_again`), never taken off by itself.
+- A save sends only the numbers a person changed.
 - An over / short of `LARGE_OVER_SHORT_GALLONS` or more is flagged: a
   misread stick shows as a big over one day and a big short the next.
 - **Opening a day writes nothing.** The first save creates the
@@ -55,8 +63,8 @@ One row per grade (`retail_fuel_day_line`, only what a person typed):
 `retail_fuel_grade`: the register's grade number (`code`, text,
 "001"), a name, `tank` or `blend`. `retail_fuel_blend_part`: a blend's
 shares of grades with a tank, adding up to 100%. A grade in a blend
-keeps its tank; a grade holding typed figures or in a blend is never
-deleted (409).
+keeps its tank; a grade holding typed figures, sold by the register or
+in a blend is never deleted (409).
 
 ## Invoices (owner, 2026-12-15)
 `retail_fuel_invoice` + `retail_fuel_invoice_line`
@@ -67,7 +75,7 @@ dikhane ki zarurat q ha? total amount likh den gay"); the invoice total
 is its lines, cost per gallon = amount / gallons (shown under Delivered
 on the day, kept for fuel profit and over / short at cost later).
 Rights: `day_close.read` to list, `day_close.update` to add, change or
-delete (audited).
+delete (audited). The same number from the same payee is refused (409).
 
 ## Payments (owner, 2026-12-15)
 `Services/payments.py`, Fuel → Payments tab. The jobber holds the card
@@ -83,7 +91,8 @@ them. One card row per book day and payment number:
 own with `code` NULL, e.g. a monthly fee). A payment
 (`retail_fuel_payment` + `_item`) settles invoices (+), card rows (−)
 and fees (+); what it settled is not open again until the payment is
-undone. A paid invoice cannot be changed or deleted (409); a paid card
+undone. A payment carries the amount the person saw and is refused (409)
+when the items no longer come to it. A paid invoice cannot be changed or deleted (409); a paid card
 row's fee cannot change. Every write is audited.
 
 ## Not built yet (`BACKLOG.md`)

@@ -70,6 +70,7 @@ STORE_OWNED_MODELS: list[str] = [
     # Store's own lines: values FK the entry and the line — first.
     "StoreDailyEntryOriginal", "StoreDailyLineValue", "StoreDailyEntry",
     "StoreBookLine", "StorePaymentType", "StoreRegisterBookStart",
+    "DepartmentPastLine",
     # Retail P&L: typed money, a store's choices on bank categories.
     "RetailPLEntry", "RetailPLBankLine", "RetailPLFigure",
     # Fuel book: day lines FK the day and the grade, blend parts FK
@@ -184,7 +185,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
         PriceBookItem, PurchaseInvoice, PurchaseInvoiceLine, Vendor,
     )
     from api.Modules.StoreBook.Models import (
-        StoreBookAccount, StoreBookLine, StoreDailyEntry,
+        DepartmentPastLine, StoreBookAccount, StoreBookLine, StoreDailyEntry,
         StoreDailyEntryOriginal, StoreDailyLineValue, StorePaymentType,
         StoreRegisterBookStart,
     )
@@ -279,6 +280,7 @@ def _store_owned_models() -> list[tuple[type, str]]:
         (StoreBookLine, "store_id"),
         (StorePaymentType, "store_id"),
         (StoreRegisterBookStart, "store_id"),
+        (DepartmentPastLine, "store_id"),
         (RetailPLEntry, "store_id"),
         (RetailPLBankLine, "store_id"),
         (RetailPLFigure, "store_id"),

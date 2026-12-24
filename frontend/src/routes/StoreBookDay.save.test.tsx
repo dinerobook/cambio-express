@@ -1,0 +1,168 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import StoreBookDay from "./StoreBookDay";
+import { ToastProvider } from "../components/ui";
+import { ApiError } from "../lib/api";
+import { setCurrentIdentity } from "../lib/auth";
+import { TEST_ADMIN } from "../test/setup";
+
+// Saving the store daily book, box by box (audit, 2026-12-23):
+//   - a figure the server refuses holds back nobody else's;
+//   - a save that never reached the server goes again with the next;
+//   - a day is locked only once what is typed is saved;
+//   - a minus stays a minus.
+
+const DAY = "2026-09-14";
+const fetchDay = vi.fn();
+const updateStoreBookDay = vi.fn();
+const setStoreBookLock = vi.fn();
+
+vi.mock("../api/storebook", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/storebook")>()),
+  useStoreBookDay: (day: string) => useQuery({
+    queryKey: ["storebook", "day", 1, day], queryFn: () => fetchDay(day),
+  }),
+  updateStoreBookDay: (...a: unknown[]) => updateStoreBookDay(...a),
+  setStoreBookLock: (...a: unknown[]) => setStoreBookLock(...a),
+}));
+
+const LAYOUT = [
+  { column: "sales", label: "In", sections: [
+    { key: "sales", label: "Sales", fields: [
+      { key: "taxable_sales", label: "Taxable" },
+      { key: "lottery_sales", label: "Lottery sales" },
+    ] },
+  ] },
+  { column: "tenders", label: "Out", sections: [
+    { key: "closing_cash", label: "Closing cash", fields: [
+      { key: "closing_cash", label: "Closing cash" },
+    ] },
+  ] },
+];
+
+function sheet(values: Record<string, number> = {}, over: Record<string, unknown> = {}) {
+  return {
+    store_id: 1, entry_date: DAY,
+    values: { taxable_sales: 0, lottery_sales: 0, closing_cash: 0, ...values },
+    counts: {}, originals: {}, notes: "", layout: LAYOUT, is_locked: false,
+    locked_at: null, updated_at: null, register_day: null, previous_closing: null,
+    totals: { sales_cents: 0, tenders_cents: 0, deposit_cents: 0, over_short_cents: 0 },
+    ...over,
+  };
+}
+const refuse = () => new ApiError(422, "That figure is too big.", null);
+/** The figures of each save, in order. */
+const sent = () => updateStoreBookDay.mock.calls.map(
+  (c) => (c[1] as { values: Record<string, number> }).values);
+
+async function type(label: string, text: string) {
+  const box = screen.getByLabelText(label);
+  await userEvent.clear(box);
+  await userEvent.type(box, text);
+  await userEvent.tab();
+}
+
+async function renderPage() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[`/store-book/day?date=${DAY}`]}>
+          <StoreBookDay />
+        </MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+  await screen.findByLabelText("Taxable");
+}
+
+async function lock() {
+  await userEvent.click(screen.getByRole("button", { name: "Lock day" }));
+  await userEvent.click(screen.getAllByRole("button", { name: "Lock day" }).at(-1)!);
+}
+
+beforeEach(() => {
+  setCurrentIdentity(TEST_ADMIN);
+  fetchDay.mockReset().mockResolvedValue(sheet());
+  updateStoreBookDay.mockReset().mockImplementation(
+    (_day: string, body: { values: Record<string, number> }) =>
+      Promise.resolve(sheet(body.values)));
+  setStoreBookLock.mockReset().mockResolvedValue(sheet({}, { is_locked: true }));
+});
+
+describe("Store daily book: saving", () => {
+  it("a refused box does not hold back the next one", async () => {
+    updateStoreBookDay.mockRejectedValueOnce(refuse());
+    await renderPage();
+    await type("Taxable", "999999999");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await type("Lottery sales", "40");
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1]).toEqual({ lottery_sales: 4_000 });
+  });
+
+  it("a save that never arrived goes again with the next box", async () => {
+    updateStoreBookDay.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await renderPage();
+    await type("Taxable", "25");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await type("Lottery sales", "40");
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1]).toEqual({ taxable_sales: 2_500, lottery_sales: 4_000 });
+  });
+
+  it("does not lock a day whose figure could not be saved", async () => {
+    updateStoreBookDay.mockRejectedValue(refuse());
+    await renderPage();
+    await type("Taxable", "999999999");
+    await waitFor(() => expect(sent().length).toBeGreaterThan(0));
+    const before = sent().length;
+    await lock();
+    await waitFor(() => expect(sent().length).toBeGreaterThan(before));
+    expect(setStoreBookLock).not.toHaveBeenCalled();
+  });
+
+  it("locks once what was typed is saved", async () => {
+    updateStoreBookDay.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await renderPage();
+    await type("Taxable", "25");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await lock();
+    await waitFor(() => expect(setStoreBookLock).toHaveBeenCalledWith(DAY, true));
+    expect(sent().at(-1)).toEqual({ taxable_sales: 2_500 });
+  });
+
+  it("keeps a minus", async () => {
+    await renderPage();
+    await type("Taxable", "-12.50");
+    await waitFor(() => expect(sent()).toEqual([{ taxable_sales: -1_250 }]));
+  });
+
+  it("expects the cash that also covers the lottery's over / short", async () => {
+    // In $100, out $0: $100 should be there. The lottery is $2 over, so
+    // $98 brings the day to nothing over or short.
+    fetchDay.mockResolvedValue(sheet(
+      { taxable_sales: 10_000 }, { lottery_over_short_cents: 200 }));
+    await renderPage();
+    expect(screen.getByText("Expected $98.00")).toBeInTheDocument();
+  });
+});
+
+describe("Store daily book: a day not on the sheet yet", () => {
+  it("does not say the register had $0.00", async () => {
+    setCurrentIdentity({ ...TEST_ADMIN, role: "employee", permissions: ["day_close.read"] });
+    fetchDay.mockResolvedValue(sheet({}, { register_day: {
+      has_data: true, ready: true, pending: true, problem: "",
+      period_start: null, period_end: null, received_at: null,
+      unmapped: [], unplaced: [], department_split: {}, period_count: 1,
+      sales_check: null, card_brands: [], chevron_rewards_cents: 0,
+      lines: ["taxable_sales", "lottery_sales"],
+    } }));
+    await renderPage();
+    expect(screen.queryByText("Register $0.00")).not.toBeInTheDocument();
+  });
+});

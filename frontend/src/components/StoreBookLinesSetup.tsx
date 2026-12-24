@@ -17,7 +17,7 @@ import { useDepartmentTypes } from "../api/dayclose";
 import { typeName } from "../lib/departmentTypes";
 import StoreBookLineForm from "./StoreBookLineForm";
 import StarterLinesModal from "./StarterLinesModal";
-import { LINE_COLUMNS } from "../lib/storeBookLines";
+import { fedBy, LINE_COLUMNS } from "../lib/storeBookLines";
 import styles from "./StoreBookLinesSetup.module.css";
 
 // The Chart of accounts page's Lines tab: the store's own daily book.
@@ -80,6 +80,9 @@ export default function StoreBookLinesSetup({
   const [editing, setEditing] = useState<StoreBookLineRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<StoreBookLineRow | null>(null);
   const [readyMade, setReadyMade] = useState(false);
+  // A line the register fills: asked before it is switched off.
+  const [hiding, setHiding] = useState<StoreBookLineRow | null>(null);
+  const feeds = hiding ? fedBy(data, hiding.key) : null;
 
   const nameOf = (line: StoreBookLineRow) => names.get(line.key) ?? line.name;
   // A line of the store's own that something uses cannot be deleted:
@@ -105,7 +108,14 @@ export default function StoreBookLinesSetup({
       showError(err, t("coa.lines.saveFailed"));
     } finally {
       setBusyKey(null);
+      setHiding(null);
     }
+  }
+
+  function onSwitch(line: StoreBookLineRow, shown: boolean) {
+    const fed = fedBy(data, line.key);
+    if (!shown && (fed.departments.length > 0 || fed.totals)) setHiding(line);
+    else void onShown(line, shown);
   }
 
   const tableColumns: DataColumn<StoreBookLineRow>[] = [
@@ -161,7 +171,7 @@ export default function StoreBookLinesSetup({
           checked={!line.hidden}
           disabled={busyKey === line.key}
           aria-label={t("coa.lines.showOf", { name: nameOf(line) })}
-          onChange={(next) => { void onShown(line, next); }}
+          onChange={(next) => onSwitch(line, next)}
         />
       )),
     },
@@ -275,6 +285,18 @@ export default function StoreBookLinesSetup({
         data={data}
         onClose={() => setReadyMade(false)}
         onAdded={onChange}
+      />
+      <ConfirmDialog
+        open={hiding != null}
+        title={t("coa.lines.offConfirmTitle", { name: hiding ? nameOf(hiding) : "" })}
+        message={t(feeds?.departments.length
+          ? "coa.lines.offConfirmDepartments" : "coa.lines.offConfirm", {
+          names: feeds?.departments.join(", ") ?? "",
+        })}
+        confirmLabel={t("coa.lines.offConfirmButton")}
+        busy={busyKey != null}
+        onConfirm={() => { if (hiding) void onShown(hiding, false); }}
+        onCancel={() => setHiding(null)}
       />
       <DeleteDialog
         line={deleting}

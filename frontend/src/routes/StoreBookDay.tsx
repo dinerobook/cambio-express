@@ -19,6 +19,7 @@ import {
   type ColumnTone,
 } from "../components/DayBookChrome";
 import { canDo } from "../lib/access";
+import { ApiError } from "../lib/api";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 import {
@@ -74,6 +75,7 @@ const COLUMN_TONE: Record<string, ColumnTone> = {
 };
 
 const NOTES_KEY = "notes";
+const NOTES_MAX = 2000;
 // The counted cash line; the day page shows what it needs to balance.
 const CLOSING_CASH = "closing_cash";
 const OPENING_BALANCE = "opening_balance";
@@ -123,9 +125,12 @@ export default function StoreBookDay() {
   // box, the register's numbers, a restore) fills every box EXCEPT
   // these, so it never wipes what is being typed.
   const dirty = useRef(new Map<string, number>());
-  // Boxes whose save failed and that are still unsaved: sent again
-  // with the next save, whichever box that is for.
+  // Boxes whose save never reached the server and that are still
+  // unsaved: sent again with the next save, whichever box that is for.
   const failed = useRef(new Set<string>());
+  // Boxes the server said no to: sent again only with their own row,
+  // so one bad figure never keeps the others from saving.
+  const refused = useRef(new Set<string>());
   const hydratedFor = useRef<string | null>(null);
 
   function touch(key: string) {
@@ -140,6 +145,7 @@ export default function StoreBookDay() {
       hydratedFor.current = sheet;
       dirty.current.clear();
       failed.current.clear();
+      refused.current.clear();
     }
     const typing = dirty.current;
     // Hydrate the edit buffer from the fetched day, keeping the boxes
@@ -183,9 +189,11 @@ export default function StoreBookDay() {
     }
     const overShort = columns.tenders - columns.sales;
     // The cash that would make the day balance: what a person counted,
-    // less the over / short. Never written into the box: Closing cash
-    // is what was counted (owner, 2026-12-15).
-    const expectedClosing = dollarsToCents(money[CLOSING_CASH] ?? 0) - overShort;
+    // less the over / short on screen, the lottery's with it. Never
+    // written into the box: Closing cash is what was counted (owner,
+    // 2026-12-15).
+    const expectedClosing = dollarsToCents(money[CLOSING_CASH] ?? 0)
+      - overShort - (data?.lottery_over_short_cents ?? 0);
     return { columns, overShort, expectedClosing };
   }, [data, money]);
 
@@ -194,9 +202,11 @@ export default function StoreBookDay() {
   const readOnly = locked || !canEdit;
   const register = data?.register_day ?? null;
   // A day the register sent but could not fill (a department not set
-  // up) has no figures to show: "Register $0.00" would be untrue.
+  // up), or whose numbers are not on the sheet yet, has no figures to
+  // show: "Register $0.00" would be untrue.
   const registerLines = useMemo(
-    () => new Set(register && !register.problem ? register.lines : []),
+    () => new Set(
+      register && !register.problem && !register.pending ? register.lines : []),
     [register],
   );
   const deptSplit: Record<string, number> = register?.department_split ?? {};
@@ -215,6 +225,12 @@ export default function StoreBookDay() {
       ["storebook", "day", next.store_id, next.entry_date], next,
     );
     void qc.invalidateQueries({ queryKey: ["storebook", "month"] });
+    void qc.invalidateQueries({ queryKey: ["retail-pl"] });
+    // The day after shows this one's closing cash.
+    void qc.invalidateQueries({
+      queryKey: ["storebook", "day"],
+      predicate: (q) => q.queryKey[3] !== next.entry_date,
+    });
   }
 
   /** What the boxes in `keys` hold now, as the PATCH body. */
@@ -236,10 +252,13 @@ export default function StoreBookDay() {
 
   /** Save the boxes in `keys` if any of them was typed in, with every
    *  box whose earlier save failed and is still unsaved. `over`: a
-   *  figure put in a box just now, which `money` does not hold yet. */
-  async function save(keys: string[], over: Record<string, number> = {}) {
-    if (readOnly) return;
-    if (!keys.some((k) => dirty.current.has(k))) return;
+   *  figure put in a box just now, which `money` does not hold yet.
+   *  True when nothing of it is left unsaved. */
+  async function save(
+    keys: string[], over: Record<string, number> = {},
+  ): Promise<boolean> {
+    if (readOnly) return true;
+    if (!keys.some((k) => dirty.current.has(k))) return true;
     const all = [...new Set([
       ...keys,
       ...[...failed.current].filter((k) => dirty.current.has(k)),
@@ -250,17 +269,30 @@ export default function StoreBookDay() {
       // Typed in again while the save was on its way: still unsaved.
       for (const [k, stamp] of sent) {
         failed.current.delete(k);
+        refused.current.delete(k);
         if (dirty.current.get(k) === stamp) dirty.current.delete(k);
       }
       store(next);
-      setSaveFailed(false);
-      setSavedAt(new Date());
+      // Another box may still wait for a figure the server takes.
+      const waiting = [...refused.current].some((k) => dirty.current.has(k));
+      setSaveFailed(waiting);
+      setSavedAt(waiting ? null : new Date());
+      return true;
     } catch (err) {
-      for (const k of all) failed.current.add(k);
+      const said = err instanceof ApiError && err.status >= 400 && err.status < 500;
+      const held = said ? refused : failed;
+      for (const k of all) {
+        failed.current.delete(k);
+        held.current.add(k);
+      }
+      // Refused with boxes from an earlier try in it: these alone may
+      // be fine.
+      if (said && all.length > keys.length) return await save(keys, over);
       // Never "Saved" over a number the server does not have.
       setSavedAt(null);
       setSaveFailed(true);
       toastApiError(err, t("sbDay.saveFailed"));
+      return false;
     }
   }
 
@@ -326,6 +358,9 @@ export default function StoreBookDay() {
   async function onToggleLock() {
     setBusy(true);
     try {
+      // A lock closes the day as it is on the server: what is typed
+      // goes first, and a day that cannot save it is not locked.
+      if (!locked && !await save([...dirty.current.keys()])) return;
       const next = await setStoreBookLock(day, !locked);
       store(next);
       toast({
@@ -561,6 +596,7 @@ export default function StoreBookDay() {
             <Field label={t("sbDay.notes")}>
               <Textarea
                 rows={3}
+                maxLength={NOTES_MAX}
                 value={notes}
                 disabled={readOnly}
                 onChange={(e) => {
@@ -677,6 +713,8 @@ function BookRow({
             }
             value={value}
             onChange={onMoney}
+            // A refund day's sale, a coupon line: the minus stays.
+            allowNegative
             disabled={readOnly}
             fullWidth
             dense
@@ -851,7 +889,9 @@ function RegisterStrip({
   const itemName = (i: StoreBookRegisterItem) => (
     i.kind === "payment_type"
       ? t("sbDay.reg.paymentType", { code: i.code })
-      : [i.code, i.name].filter(Boolean).join(" · ")
+      : i.kind === "line"
+        ? t("sbDay.reg.lineOff", { name: storeBookLabel(i.code, i.name) })
+        : [i.code, i.name].filter(Boolean).join(" · ")
   );
 
   return (
@@ -931,7 +971,7 @@ function RegisterStrip({
           {/* A department is put on a line on the Chart of accounts'
               Departments tab, a payment type number on its Payment
               types tab: each link opens the tab that places it. */}
-          {register.unplaced.some((item) => item.kind === "department") && (
+          {register.unplaced.some((item) => item.kind !== "payment_type") && (
             <ButtonLink to="/account/chart-of-accounts" tone="secondary" size="sm">
               {navWord("Chart of accounts")}
             </ButtonLink>

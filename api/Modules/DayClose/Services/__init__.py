@@ -18,6 +18,7 @@ from datetime import date
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from api.Core.Clock import utc_now
 from api.Modules.DayClose.Models import (
     DepartmentType,
     Department,
@@ -72,10 +73,19 @@ def _department_named(
     return q.first()
 
 
-def _department_name_taken(
-    db: Session, store_id: int, name: str, exclude_id: int | None = None,
-) -> bool:
-    return _department_named(db, store_id, name, exclude_id) is not None
+def _claim_name(
+    db: Session, store_id: int, name: str, dept: Department,
+) -> None:
+    """Make sure ``dept`` may be called ``name``. A department in use
+    keeps its name (409); a deleted one gives it up and says it is
+    deleted, so nobody is told about a name they cannot see."""
+    held = _department_named(db, store_id, name, exclude_id=int(dept.id))
+    if held is None:
+        return
+    if held.is_active:
+        raise DayCloseStateError(f"A department named {name!r} already exists.")
+    held.name = f"{str(held.name)[:55]} (deleted {held.id})"
+    db.flush()
 
 
 def _resolve_parent(
@@ -152,12 +162,12 @@ def _set_commission(
     dept: Department, typ: DepartmentType, rate: float | None,
 ) -> None:
     """The share of its sales the store keeps (a fraction). None leaves
-    it, 0 clears it; a type that keeps none has none."""
+    it, 0 clears it; a type that keeps none gets none. Only an answer
+    changes it: a rename while the superadmin has the type's side wrong
+    must not lose it."""
     from api.Modules.DayClose.Services.department_types import takes_commission
     if rate is not None:
-        dept.commission_rate = float(rate) or None
-    if not takes_commission(typ):
-        dept.commission_rate = None
+        dept.commission_rate = (float(rate) or None) if takes_commission(typ) else None
 
 
 def pos_codes_by_department(db: Session, store_id: int) -> dict[int, list[str]]:
@@ -231,6 +241,14 @@ def _set_pos_codes(
         .all()
     )
     have = {m.merchandise_code for m in mine}
+    if have - set(wanted):
+        # The days sold on the old number keep their commission.
+        from api.Modules.StoreBook.Services.accounts import (
+            remember_line, targets_for,
+        )
+        remember_line(
+            db, dept, targets_for(db, store_id, [dept])[int(dept.id)],
+        )
     for m in mine:
         if m.merchandise_code not in wanted:
             db.delete(m)
@@ -240,6 +258,11 @@ def _set_pos_codes(
                 store_id=store_id, merchandise_code=code,
                 department_id=dept.id,
             ))
+    if set(wanted) - have:
+        from api.Modules.PosImport.Services.agent import (
+            book_late_after_mapping,
+        )
+        book_late_after_mapping(db, store_id)
     db.flush()
 
 
@@ -282,7 +305,14 @@ def create_department(
     if same is not None:
         # A deleted department of this name comes back as this one:
         # its old days are the same department's (one name, one row).
+        # Its settings are the new one's: an age or ring limit of the
+        # old one would come back unseen.
         dept = same
+        # Its new places start now; the old ones are written down.
+        dept.created_at = utc_now()
+        for key in EXTRA_FIELDS:
+            default = Department.__table__.c[key].default
+            setattr(dept, key, default.arg if default is not None else None)
         for key, value in fields.items():
             setattr(dept, key, value)
         dept.is_active = True
@@ -328,10 +358,7 @@ def update_department(
         raise DayCloseNotFoundError("Department not found")
     was = (str(dept.department_type), bool(dept.is_negative_sales))
     if name is not None:
-        if _department_name_taken(db, store_id, name, exclude_id=dept.id):
-            raise DayCloseStateError(
-                f"A department named {name!r} already exists.",
-            )
+        _claim_name(db, store_id, name, dept)
         dept.name = name
     if sort_order is not None:
         dept.sort_order = int(sort_order)
@@ -404,10 +431,13 @@ def delete_department(
     from api.Modules.Catalog.Models import PriceBookItem
     from api.Modules.PosImport.Models import PosMerchandiseMap
     from api.Modules.StoreBook.Models import StoreBookAccount
+    from api.Modules.StoreBook.Services.accounts import remember_line, targets_for
 
     dept = db.get(Department, department_id)
     if dept is None or dept.store_id != store_id or not dept.is_active:
         raise DayCloseNotFoundError("Department not found")
+    # The days it sold on keep its commission.
+    remember_line(db, dept, targets_for(db, store_id, [dept])[int(dept.id)])
     db.query(PosMerchandiseMap).filter_by(
         store_id=store_id, department_id=dept.id,
     ).delete(synchronize_session=False)

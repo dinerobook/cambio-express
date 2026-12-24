@@ -160,6 +160,9 @@ export function useInvoice(id: number | null) {
   return useQuery<InvoiceResponse>({
     enabled: id != null,
     queryKey: ["catalog", "invoice", id],
+    // The form copies the invoice once, so it never starts from an old
+    // copy (paid since from the list, changed by somebody else).
+    gcTime: 0,
     queryFn: () => api<InvoiceResponse>(`/api/v2/catalog/invoices/${id}`),
   });
 }

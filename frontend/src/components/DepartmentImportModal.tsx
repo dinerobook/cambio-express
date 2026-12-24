@@ -26,7 +26,8 @@ import { t, tn, useT, type MessageKey, type PluralBase } from "../i18n";
 // department?", owner 2026-12-23) before anything saves. Rules:
 // api/Modules/DayClose/Services/modisoft_departments.py.
 
-const EDIT_PERM = "day_close.update";
+// The server also asks for Edit when a row changes a department.
+const ADD_PERM = "departments.create";
 
 const ISSUE_TEXT: Record<string, PluralBase> = {
   no_name: "deptImport.issue.no_name",
@@ -47,6 +48,8 @@ const CHANGE_TEXT: Record<string, MessageKey> = {
 interface Choice {
   include: boolean;
   type: DepartmentType;
+  /** A person picked the answer. */
+  said?: boolean;
 }
 
 export function DepartmentImportModal({
@@ -92,7 +95,7 @@ export function DepartmentImportModal({
     () => (report?.rows ?? []).filter((r) => choices[r.line]?.include),
     [report, choices],
   );
-  const toCheck = picked.filter((r) => !r.type_sure);
+  const toCheck = picked.filter((r) => !r.type_sure && !choices[r.line].said);
 
   async function runImport() {
     if (!picked.length || busy) return;
@@ -106,6 +109,8 @@ export function DepartmentImportModal({
         tax_rate: r.tax_rate,
         min_age: r.min_age,
         nacs_code: r.nacs_code,
+        // A doubt nobody looked at stays one: the page goes on asking.
+        answered: r.type_sure || Boolean(choices[r.line].said),
       })));
       toast({
         message: t("deptImport.done", {
@@ -209,7 +214,7 @@ export function DepartmentImportModal({
           {t("common.cancel")}
         </Button>
         <Button
-          type="button" perm={EDIT_PERM}
+          type="button" perm={ADD_PERM}
           busy={busy === "import"}
           disabled={busy !== "" || picked.length === 0}
           onClick={() => { void runImport(); }}
@@ -291,7 +296,7 @@ function ReviewRow({
 }) {
   useT(); // re-render on a language switch
   const skip = row.status === "skip";
-  const needsLook = !row.type_sure && choice.include;
+  const needsLook = !row.type_sure && choice.include && !choice.said;
   const { status, changes } = rowStatus(row, choice.type);
   const list = useDepartmentTypes().data;
   const group = groupOfType(choice.type, list?.types, list?.groups)?.key ?? "";
@@ -320,7 +325,9 @@ function ReviewRow({
           value={group}
           disabled={disabled || skip}
           // The type under the answer is what this row's name says.
-          onChange={(e) => onChange({ type: row.by_group[e.target.value] })}
+          onChange={(e) => onChange({
+            type: row.by_group[e.target.value], said: true,
+          })}
         >
           {(list?.groups ?? []).filter((g) => row.by_group[g.key]).map((g) => (
             <option key={g.key} value={g.key}>{groupName(g)}</option>

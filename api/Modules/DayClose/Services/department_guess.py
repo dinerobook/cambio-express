@@ -28,12 +28,14 @@ _LOTTERY = (" LOTTER", " LOTER", " LOTTO", " SCRATCH", " POWERBALL", " MEGA MILL
 _DRAW = (" LOTTO", " ONLINE", " DRAW", " POWERBALL", " MEGA MILLION", " TERMINAL")
 _PAID = (
     " PAID", " PAYOUT", " PAY OUT", " CASH", " WIN", " REDEEM", " PRIZE", " PREMIO",
+    " PD ", " PAY ", " PAYOFF", " OUT ", " PAGAD", " PAGO",
 )
-_FEE = (" FEE", " CHARGE ", " CHARGES ", " SURCHARGE")
+_FEE = (" FEE ", " FEES ", " CHARGE ", " CHARGES ", " SURCHARGE")
 _MONEY_ORDER = (" MONEY ORDER", " MONEYORDER", " MNY ORDER")
 _TRANSFER = (
     " TRANSFER", " MONEY TRANS", " WIRE ", " WIRES ", " REMIT", " INTERMEX",
     " BARRI ", " WESTERN UNION", " MONEYGRAM", " MONEY GRAM", " RIA ",
+    " ENVIO ", " ENVIOS ",
 )
 _BILL = (" BILL PAY", " BILLPAY", " BILL PMT")
 _CHECK = (" CHECK ", " CHECKS ", " CHEQUE", " CHECK CASH")
@@ -43,6 +45,7 @@ _GAS = (
 # Gas in the name, sold off the shelf.
 _GAS_GOODS = (
     " ADDITIVE", " TREATMENT", " FLUID", " OIL ", " OILS ", " CAN ", " CANS ", " CAP ",
+    " PROPANE", " BUTANE", " LIGHTER", " CARD",
 )
 _ASK = (
     " PHONE CARD", " CALLING CARD", " PREPAID", " GIFT CARD", " GIFTCARD",
@@ -68,7 +71,7 @@ def _has(words: str, any_of: Iterable[str]) -> bool:
 
 def _lottery(words: str) -> str:
     # "Lottery Paid In" is the tickets sold.
-    paid = _has(words.replace(" PAID IN ", " "), _PAID)
+    paid = _has(re.sub(r" (PAID|PAY|PD) IN ", " ", words), _PAID)
     game = "lotto" if _has(words, _DRAW) else "lottery"
     return f"{game}_cash" if paid else f"{game}_sell"
 

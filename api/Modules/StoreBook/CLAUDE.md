@@ -203,6 +203,13 @@ and never in a total.
   a minus on the jobber's statement or a bank deposit the owner will
   say (P8b), so it is connected to no fuel payment and no bank line.
 
+## Saving a day, box by box
+`frontend/src/routes/StoreBookDay.tsx`: only the boxes a person changed
+are sent. A box the server refuses (4xx) waits for its own row and holds
+back no other; a save that never arrived goes again with the next one.
+Lock saves what is typed first and does not lock a day it could not
+save. A line the register fills asks before it is switched off.
+
 ## The lottery over / short joins the day's
 The Lottery page's Day sheet (owner, 2026-12-15;
 `api/Modules/Lottery/Services/day_sheet.py`, table
@@ -211,8 +218,14 @@ day and compares it with the register's lottery departments by type
 (`lotto_sell`, `lottery_sell`, `lotto_cash`, `lottery_cash`). Its over /
 short (money in: register − receipt; prizes out: receipt − register) is
 sent with the day as `lottery_over_short_cents` and the page adds it to
-its own over / short. Each row of the month calendar carries the same
-figure (`StoreBookMonthRow.lottery_over_short_cents`, None without the
+its own over / short.
+A day without a receipt, or with nothing from the register to compare it
+with, has no over / short (never the whole receipt as a loss). A save
+keeps the register's lottery departments as they were set up then
+(`departments`), so deleting or changing one later moves no past day. A
+receipt cannot change on a day whose Daily book is locked (409), and
+"Clear this day" takes one off again. Each row of the month calendar has
+the figure (`StoreBookMonthRow.lottery_over_short_cents`, None without the
 Lottery module or a typed receipt) and the calendar's pill adds it the
 same way, so a day says one over / short on both pages. Nothing is
 written into the sheet's lines.

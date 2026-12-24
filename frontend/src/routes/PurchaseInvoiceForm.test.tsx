@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -391,6 +391,51 @@ describe("PurchaseInvoiceForm", () => {
     await user.type(screen.getByLabelText("Line 1 unit cost"), "1");
     expect(screen.getByText("Lines:").parentElement).toHaveTextContent("$7.53");
     expect(subtotal).toHaveValue("8.00");
+  });
+
+  it("a saved subtotal that is the lines' total follows an edited line", async () => {
+    const user = userEvent.setup();
+    editing(EXISTING.lines, { subtotal: 119.94 });
+    renderAt("/purchase-invoices/5");
+    const qty = await screen.findByLabelText("Qty");
+    await user.clear(qty);
+    await user.type(qty, "7");
+    expect(screen.getByLabelText(/^Merchandise subtotal/)).toHaveValue("139.93");
+  });
+
+  it("a saved subtotal somebody typed stays", async () => {
+    const user = userEvent.setup();
+    editing(EXISTING.lines);
+    renderAt("/purchase-invoices/5");
+    const qty = await screen.findByLabelText("Qty");
+    await user.clear(qty);
+    await user.type(qty, "7");
+    expect(screen.getByLabelText(/^Merchandise subtotal/)).toHaveValue("120.00");
+  });
+
+  it("asks for a quantity instead of saving 1", async () => {
+    const user = userEvent.setup();
+    editing(EXISTING.lines);
+    renderAt("/purchase-invoices/5");
+    await user.clear(await screen.findByLabelText("Qty"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(updateInvoice).not.toHaveBeenCalled();
+  });
+
+  it("clears a due date that was emptied", async () => {
+    const user = userEvent.setup();
+    editing(EXISTING.lines, { due_date: "2026-10-20" });
+    renderAt("/purchase-invoices/5");
+    fireEvent.change(await screen.findByLabelText(/^Due date/), { target: { value: "" } });
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
+    expect(updateInvoice.mock.calls[0][1]).toMatchObject({ clear_due_date: true });
+  });
+
+  it("keeps the vendor of an invoice whose vendor is switched off", async () => {
+    editing(EXISTING.lines, { vendor_id: 8, vendor_name: "Old Vendor" });
+    renderAt("/purchase-invoices/5");
+    expect(await screen.findByLabelText("Vendor")).toHaveDisplayValue("Old Vendor");
   });
 
   it("labels every line's boxes, not only the first line's", async () => {

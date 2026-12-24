@@ -37,7 +37,7 @@ from sqlalchemy.orm import Session
 
 from api.Modules.Fuel.Models import BLEND, TANK, FuelGrade
 from api.Modules.Fuel.Services import (
-    LOOKBACK_DAYS, _lines_between, store_grades,
+    LOOKBACK_DAYS, _lines_between, first_day_without_sales, store_grades,
 )
 from api.Modules.Fuel.Services.invoices import deliveries, priced_gallons
 from api.Modules.PosImport.Models import PosFuelGradeMovement
@@ -70,6 +70,9 @@ class TankOverShort:
     gallons: float
     # None = no cost known for the grade yet.
     cost_cents: int | None
+    # A day since the last stick on which nobody knows what was sold:
+    # the gallons are named, never turned into money.
+    sold_missing: date | None = None
 
     @property
     def real(self) -> bool:
@@ -212,7 +215,12 @@ def fuel_costs(
                     and day - tank.stick_day <= timedelta(days=LOOKBACK_DAYS)
                 ):
                     gallons = round(float(closing) - tank.gallons, 3)
-                    if misread and abs(misread + gallons) < NOT_REAL_GALLONS:
+                    blind = first_day_without_sales(
+                        grade, tank.stick_day, day, register, typed,
+                    )
+                    if blind is not None:
+                        pass
+                    elif misread and abs(misread + gallons) < NOT_REAL_GALLONS:
                         gallons = round(misread + gallons, 3)
                     elif abs(gallons) >= NOT_REAL_GALLONS:
                         tank.misread = gallons
@@ -223,6 +231,7 @@ def fuel_costs(
                                 _cents(gallons, tank.cost)
                                 if tank.cost is not None else None
                             ),
+                            sold_missing=blind,
                         ))
                 tank.gallons = float(closing)
                 tank.stick_day = day

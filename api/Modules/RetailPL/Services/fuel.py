@@ -43,7 +43,12 @@ def add_fuel(
             ))
     if not sales and not paid and not costs.over_short:
         return
-    by_bills = {month_of(d) for d, c in bought.items() if c}
+    # A month is worked out by its fuel bills when it has any: a refund
+    # alone is money back, not what the month's fuel cost.
+    months: dict[Month, int] = {}
+    for d, c in bought.items():
+        months[month_of(d)] = months.get(month_of(d), 0) + c
+    by_bills = {m for m, c in months.items() if c > 0}
     part = FuelPart(
         sales_cents=sum(sales.values()), bought_cents=sum(paid.values()),
         has_invoices=any(
@@ -71,7 +76,12 @@ def add_fuel(
                 g.cost_cents += r.cost_cents
                 part.cost_cents += r.cost_cents
     for stick in costs.over_short:
-        if not stick.real:
+        if stick.sold_missing is not None:
+            if month_of(stick.day) not in by_bills:
+                out.checks.fuel_sold_missing.append(DayAmount(
+                    day=stick.sold_missing, name=stick.name,
+                ))
+        elif not stick.real:
             out.checks.fuel_big_sticks.append(DayAmount(
                 day=stick.day, name=stick.name, gallons=stick.gallons,
             ))
@@ -101,6 +111,14 @@ def _no_cost_share(cents: int, rows: list[Any]) -> int:
     costed = [r for r in rows if r.cost_cents is not None]
     whole = float(sum(r.sales_cents for r in rows))
     part = float(sum(r.sales_cents for r in costed))
+    # A grade typed with its gallons and no amount: what the Daily book
+    # has beyond the other grades is that grade's.
+    blank = sum(r.gallons for r in rows if not r.sales_cents)
+    if cents > whole and blank > 0:
+        part += (cents - whole) * sum(
+            r.gallons for r in costed if not r.sales_cents
+        ) / blank
+        whole = float(cents)
     if whole <= 0:
         whole = float(sum(r.gallons for r in rows))
         part = float(sum(r.gallons for r in costed))

@@ -19,6 +19,7 @@ DayClose upsert key), so it is safe and idempotent.
 """
 from __future__ import annotations
 
+import contextlib
 import re
 from dataclasses import dataclass, replace
 from datetime import date
@@ -439,19 +440,21 @@ def commit_business_day(
             + ". Map every code to one of your departments first.",
         )
 
+    # A booking from before reporting dates existed was shown on ``day``.
     shown_before = {
-        d for (d,) in db.query(PosTransaction.reporting_date)
+        d or day for (d,) in db.query(PosTransaction.reporting_date)
         .filter(
             PosTransaction.store_id == store_id,
             PosTransaction.business_date == day,
-            PosTransaction.reporting_date.isnot(None),
         )
         .distinct()
         .all()
     }
     # A register's hand-typed drawer count or note follows the
     # register to the day its close now sits on.
-    kept = _typed_on_closes(db, store_id, shown_before | {day})
+    # Only a date this day was shown on before: a store that closes near
+    # midnight has the day BEFORE's close on ``day``.
+    kept = _typed_on_closes(db, store_id, shown_before)
     shown_now = date_events(db, store_id, day, events)
 
     registers: list[str] = []
@@ -461,13 +464,22 @@ def commit_business_day(
     # earlier booking exactly as it was.
     with db.begin_nested():
         rebuild_transactions(db, store_id, day, events)
-        for shown in sorted(shown_before | shown_now | {day}):
+        for shown in sorted(shown_before | shown_now):
             labels = _book_reporting_date(
                 db, store_id, shown, day=day, events=events,
                 created_by=created_by, kept=kept,
             )
             closes += len(labels)
             registers.extend(lb for lb in labels if lb not in registers)
+    if day not in shown_before | shown_now:
+        # Nothing of this day is shown on its own date, but the live
+        # hourly preview may have put it there. When that date belongs
+        # to a day whose files were deleted, it stays as booked.
+        with contextlib.suppress(PosImportError), db.begin_nested():
+            _book_reporting_date(
+                db, store_id, day, day=day, events=events,
+                created_by=created_by, kept={},
+            )
     return CommitDayResult(
         day=day, closes_written=closes, registers=registers,
     )

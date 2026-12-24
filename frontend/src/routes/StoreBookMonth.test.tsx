@@ -50,7 +50,7 @@ describe("StoreBookMonth", () => {
         year: 2026, month: 12,
         total_sales_cents: 1234567, total_fuel_gallons: 4321, total_fuel_cents: 987650,
         rows: [{
-          entry_date: "2026-12-03", sales_cents: 196300, over_short_cents: -2463,
+          entry_date: "2026-12-03", sales_cents: 196300, in_cents: 210000, over_short_cents: -2463,
           is_locked: true, cash_counted: true, deposit_cents: 0, tenders_cents: 0,
         }],
         sales_checks: [

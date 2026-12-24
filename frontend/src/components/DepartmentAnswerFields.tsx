@@ -7,7 +7,7 @@ import {
 import type { StoreBookAccounts } from "../api/storebook";
 import type { DepartmentAnswer } from "../lib/useDepartmentAnswer";
 import DepartmentBookLine from "./DepartmentBookLine";
-import { Button, Checkbox, ChoiceCards, Field, Input } from "./ui";
+import { Button, Checkbox, ChoiceCards, ErrorState, Field, Input } from "./ui";
 import { useT } from "../i18n";
 import styles from "./DepartmentAnswerFields.module.css";
 
@@ -22,6 +22,9 @@ export default function DepartmentAnswerFields({ answer, name, disabled = false 
   const t = useT();
   return (
     <div className={styles.answer}>
+      {answer.failed && (
+        <ErrorState message={t("dept.kind.loadFailed")} onRetry={answer.retry} />
+      )}
       <ChoiceCards
         label={t("dept.kind.label")}
         value={answer.group?.key ?? ""}

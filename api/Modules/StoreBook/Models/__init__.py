@@ -247,6 +247,8 @@ WORKED_SOURCES: frozenset[str] = frozenset({"formula", "carry"})
 
 # The count / gallons box that sits beside a money box, by money key.
 # A register import that fills the money fills its companion too.
+# The fuel line's volume box.
+GALLONS_FIELD = "fuel_gallons"
 FIELD_COMPANION: dict[str, str] = {
     field["key"]: field.get("count_field") or field["gallons_field"]
     for column in FIELD_GROUPS
@@ -316,6 +318,11 @@ class StoreDailyEntry(Base):
     # module for why.
     locked_at  = Column(DateTime, nullable=True)
     locked_by  = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
+    # The figures of the worked-out lines (formulas, carried figures)
+    # were written down in ``line_values`` when the day was locked: a
+    # changed formula, percent or tax rate never moves a locked day.
+    # NULL = not (an open day, or one locked before 2026-12-23).
+    worked_kept = Column(Boolean, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("store_id", "entry_date"),
@@ -479,6 +486,8 @@ class StoreBookLine(Base):
 
     A hidden line still counts, and a day that holds money on it still
     shows it: hiding is about an empty box, never about hiding money.
+    A hidden worked-out line holds no money of its own: it stops
+    counting on every open day, and a locked day keeps it.
     """
 
     __tablename__ = "retail_store_book_line"
@@ -566,6 +575,34 @@ class StoreDailyLineValue(Base):
     line = relationship("StoreBookLine")
 
 
+class DepartmentPastLine(Base):
+    """Where a department was, ``since`` (None: always) to ``until``,
+    both included: written when it moves to another Daily book line,
+    changes its register number or is deleted. Those days keep the
+    commission their line held of it (RetailPL ``commission``); nothing
+    else reads it."""
+
+    __tablename__ = "retail_department_past_line"
+    id              = Column(Integer, primary_key=True)
+    store_id        = Column(
+        Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True,
+    )
+    department_id   = Column(Integer, nullable=False)
+    name            = Column(String(120), nullable=False, default="")
+    line            = Column(String(40), nullable=False)
+    since           = Column(Date, nullable=True)
+    until           = Column(Date, nullable=False)
+    # Its register numbers then, comma separated.
+    pos_codes       = Column(Text, nullable=False, default="")
+    department_type = Column(String(30), nullable=False)
+    commission_rate = Column(Float, nullable=True)
+    effect          = Column(Integer, nullable=False, default=1)
+    # The lines its discounts and refunds went to, when apart.
+    discount_line   = Column(String(40), nullable=True)
+    refund_line     = Column(String(40), nullable=True)
+    created_at      = Column(DateTime, default=utc_now)
+
+
 class StoreRegisterBookStart(Base):
     """The store day the register Daily book (flag
     ``register_day_book``) was first switched on for a store (owner,
@@ -610,7 +647,8 @@ __all__ = [
     "ACCOUNT_CATEGORIES", "BUILTIN_CATEGORY", "BUILTIN_CODES",
     "COLUMN_CATEGORY", "LINE_SOURCES", "WORKED_SOURCES",
     "ALWAYS_ON_FIELDS", "COUNT_FIELDS", "DEFAULT_OFF_FIELDS", "FIELD_COLUMN",
-    "FIELD_COMPANION", "FIELD_GROUPS", "NOT_IN_TOTAL_FIELDS",
+    "DepartmentPastLine",
+    "FIELD_COMPANION", "FIELD_GROUPS", "GALLONS_FIELD", "NOT_IN_TOTAL_FIELDS",
     "RETIRED_COUNT_FIELDS", "RETIRED_FIELDS",
     "LINE_KEY_PREFIX", "MONEY_FIELDS", "PAYMENT_PLACES", "StarterLine", "StoreBookAccount",
     "StoreBookLine", "StorePaymentType", "StoreRegisterBookStart",

@@ -11,7 +11,7 @@ class GameWriteRequest(BaseModel):
 
     game_number:      str = Field(..., min_length=1, max_length=20)
     name:             str = Field(..., min_length=1, max_length=120)
-    ticket_price:     float = Field(..., ge=0)
+    ticket_price:     float = Field(..., gt=0, le=10000)
     tickets_per_pack: int = Field(..., ge=1, le=10000)
 
 
@@ -19,7 +19,7 @@ class GameUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     name:             str | None = Field(None, min_length=1, max_length=120)
-    ticket_price:     float | None = Field(None, ge=0)
+    ticket_price:     float | None = Field(None, gt=0, le=10000)
     tickets_per_pack: int | None = Field(None, ge=1, le=10000)
     is_active:        bool | None = None
 
@@ -83,6 +83,14 @@ class PackDateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     on: str = Field(..., min_length=10, max_length=10)
+
+
+class PackReturnRequest(PackDateRequest):
+    """A pack that was on sale goes back with its last count: the next
+    ticket to sell. Not needed for one never put on sale, or already
+    counted that day."""
+
+    next_ticket: int | None = Field(None, ge=0, le=10000)
 
 
 class PackRow(BaseModel):
@@ -158,30 +166,34 @@ _CENTS = 10_000_000_000
 
 class LotterySheetWriteRequest(BaseModel):
     """The lottery terminal's receipt for one day, in cents.
+    Send only what changed: a figure left out stays as it is.
     `settlements_register` null = take the register's scratch-off
     sales; a number = what the store typed in its place."""
     model_config = ConfigDict(extra="forbid")
 
-    online_sales: int = Field(0, ge=0, le=_CENTS)
-    net_cashes: int = Field(0, ge=0, le=_CENTS)
-    inst_cashes: int = Field(0, ge=0, le=_CENTS)
-    settlements: int = Field(0, ge=0, le=_CENTS)
-    adjustments: int = Field(0, ge=-_CENTS, le=_CENTS)
-    commissions: int = Field(0, ge=0, le=_CENTS)
+    online_sales: int | None = Field(None, ge=0, le=_CENTS)
+    net_cashes: int | None = Field(None, ge=0, le=_CENTS)
+    inst_cashes: int | None = Field(None, ge=0, le=_CENTS)
+    settlements: int | None = Field(None, ge=0, le=_CENTS)
+    adjustments: int | None = Field(None, ge=-_CENTS, le=_CENTS)
+    commissions: int | None = Field(None, ge=0, le=_CENTS)
     settlements_register: int | None = Field(None, ge=0, le=_CENTS)
 
 
 class LotterySheetRow(BaseModel):
     """One comparison: the receipt's figure against the register's.
     `key` is a receipt field, or "payouts" when the store rings both
-    kinds of prize under one department."""
+    kinds of prize under one department. `register_cents` and
+    `over_short_cents` are null when the register said nothing for the
+    day; `own_cents` is the register's own figure whatever is typed."""
     model_config = ConfigDict(extra="forbid")
 
     key: str
     receipt_cents: int
-    register_cents: int
-    over_short_cents: int
+    register_cents: int | None
+    over_short_cents: int | None
     typed: bool
+    own_cents: int | None
 
 
 class LotterySheetResponse(BaseModel):
@@ -194,7 +206,9 @@ class LotterySheetResponse(BaseModel):
     rows: list[LotterySheetRow]
     # What the receipt says the store owes the lottery.
     balance_cents: int
-    # The rows added up; joins the Daily book's over / short. 0 until
-    # the day's receipt is typed.
-    over_short_cents: int
+    # The rows added up; joins the Daily book's over / short. Null until
+    # the day's receipt is typed, or with nothing to compare it with.
+    over_short_cents: int | None
+    # The day's Daily book is locked: the receipt cannot change.
+    is_locked: bool
     updated_at: str | None

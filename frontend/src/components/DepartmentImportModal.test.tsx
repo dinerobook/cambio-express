@@ -147,7 +147,10 @@ describe("<DepartmentImportModal>", () => {
     expect(sent[0]).toEqual({
       name: "BEER", pos_code: "4", department_type: "merchandise",
       is_taxable: true, tax_rate: 0.0825, min_age: 21, nacs_code: "481",
+      answered: true,
     });
+    // A person said what this one is; it stops asking.
+    expect(sent[2]).toMatchObject({ answered: true });
     expect(sent[2].department_type).toBe("other_money");
     expect(sent[1].department_type).toBe("lotto_cash");
     expect(await screen.findByText("Departments imported: 3 new, 1 updated.")).toBeInTheDocument();

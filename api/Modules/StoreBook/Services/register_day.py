@@ -114,16 +114,17 @@ from api.Modules.PosImport.Services.movement_ingest import (
     msm_roles,
 )
 from api.Modules.StoreBook.Models import (
-    StoreDailyEntry, StoreRegisterBookStart,
+    FIELD_GROUPS, GALLONS_FIELD, StoreDailyEntry, StoreRegisterBookStart,
 )
 from api.Modules.StoreBook.Services import (
-    DayLockedError, StoreBookError, apply_import, is_locked, originals_for,
+    DayLockedError, StoreBookError, apply_import, is_locked,
+    original_gallons, originals_for,
 )
 from api.Modules.StoreBook.Services.accounts import (
     FUEL_LINE, MERCHANDISE, MERCHANDISE_TYPE, NON_TAXABLE_LINE,
     NONE, TAXABLE_LINE, TYPE_LINES, Target, apart_effect,
     department_amounts, mcm_reports_net, splits_by_tax_report,
-    target_columns, targets_for, type_places,
+    target_columns, targets_for, totalizer_sales_cents, type_places,
 )
 from api.Modules.StoreBook.Services.lines import off_lines
 from api.Modules.StoreBook.Services.payment_types import (
@@ -154,6 +155,12 @@ REGISTER_EXTRAS: dict[str, tuple[str, str, str | None]] = {
 }
 
 
+LINE_LABELS = {
+    f["key"]: f["label"] for column in FIELD_GROUPS
+    for section in column["sections"] for f in section["fields"]
+}
+
+
 class RegisterDayNotReady(StoreBookError):
     """The register's figures for the day cannot be used (yet)."""
 
@@ -166,7 +173,8 @@ class RegisterDayBeforeStart(StoreBookError):
 @dataclass
 class RegisterItem:
     """One thing the register reported that sits on no line."""
-    kind: Literal["department", "payment_type"]
+    # "line": a line that is switched off (``code`` its key).
+    kind: Literal["department", "payment_type", "line"]
     code: str
     name: str
     amount_cents: int
@@ -190,6 +198,9 @@ class RegisterDay:
     # Reported, but on no line: an unknown payment type, a department
     # whose type has no line of its own.
     unplaced: list[RegisterItem] = field(default_factory=list)
+    # Money for a line the store switched off, by line: never put on a
+    # new day (it is in ``unplaced`` too), kept on a day that has it.
+    switched_off: dict[str, int] = field(default_factory=dict)
     # Shown, never used (owner, 2026-12-15): Taxable and Non tax as the
     # merchandise departments add up, by their setup's ``is_taxable``.
     # The sheet keeps the tax report's split; the day page shows these
@@ -413,7 +424,7 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     # close, then two in one day): their figures are added together
     # and the page says so.
     out.period_count = len({(r.begin_date, r.begin_time) for r in reports})
-    if not (tlm and mcm and msm):
+    if not _every_close_whole(tlm, mcm, msm, fgm):
         out.problem = PROBLEM_WAITING
         return out
 
@@ -530,7 +541,7 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
         values[line] = values.get(line, 0) + cents
     counts: dict[str, float] = {}
     if fgm and any(t.line == FUEL_LINE for t in store_targets):
-        counts["fuel_gallons"] = round(
+        counts[GALLONS_FIELD] = round(
             sum(float(r.sales_volume or 0) for r in fgm), 3,
         )
 
@@ -572,14 +583,48 @@ def register_day(db: Session, store_id: int, day: date) -> RegisterDay:
     for line, cents in extras.items():
         values[line] = values.get(line, 0) + cents
 
-    # A line the store switched off is never filled.
+    # A line the store switched off is never filled; its money is named.
+    out.switched_off = {k: v for k, v in values.items() if k in off}
+    out.unplaced += [
+        RegisterItem(
+            kind="line", code=line, name=str(LINE_LABELS[line]),
+            amount_cents=cents,
+        )
+        for line, cents in out.switched_off.items() if cents
+    ]
     out.values = {k: v for k, v in values.items() if k not in off}
     out.counts = (
-        {k: v for k, v in counts.items() if k != "fuel_gallons"}
+        {k: v for k, v in counts.items() if k != GALLONS_FIELD}
         if FUEL_LINE in off else counts
     )
     out.ready = True
     return out
+
+
+def _every_close_whole(
+    tlm: list[Any], mcm: list[Any], msm: list[Any], fgm: list[Any],
+) -> bool:
+    """Whether every close filed under the day has its tax, department
+    and summary report (a close's files all carry its begin time). A
+    second close that is half here would put half its money on the day.
+    A close that sold nothing has only its summary: Passport names the
+    departments that sold."""
+    def closes(rows: list[Any]) -> dict[tuple[Any, Any], list[Any]]:
+        out: dict[tuple[Any, Any], list[Any]] = {}
+        for r in rows:
+            out.setdefault((r.begin_date, r.begin_time), []).append(r)
+        return out
+
+    taxes, sold, summaries = closes(tlm), closes(mcm), closes(msm)
+    if not sold:
+        return False
+    return all(
+        key in summaries and (
+            (key in taxes and key in sold)
+            or totalizer_sales_cents(summaries[key]) == 0
+        )
+        for key in {*taxes, *sold, *summaries, *closes(fgm)}
+    )
 
 
 def _out_of_taxed(dept: Department, line: str, places: dict[str, str]) -> bool:
@@ -601,16 +646,22 @@ def is_pending(entry: StoreDailyEntry, figures: RegisterDay) -> bool:
     """True when the register has figures the sheet has not taken:
     a line with no recorded original, one whose original differs (a
     day never pulled, a report the register sent again, a department
-    put on another line), or a line it filled and no longer does."""
+    put on another line), gallons that came later, or a line it filled
+    and no longer does (one the store only switched off keeps them)."""
     if not figures.ready:
         return False
+    gallons = figures.counts.get(GALLONS_FIELD)
+    if gallons is not None and gallons != original_gallons(entry):
+        return True
     recorded = originals_for(entry)
     if any(
         recorded.get(line) != cents for line, cents in figures.values.items()
     ):
         return True
     return any(
-        row.source == IMPORT_SOURCE and row.field_key not in figures.values
+        row.source == IMPORT_SOURCE and row.field_key != GALLONS_FIELD
+        and row.field_key not in figures.values
+        and row.field_key not in figures.switched_off
         for row in entry.originals
     )
 
@@ -639,7 +690,7 @@ def pull_register_day(db: Session, entry: StoreDailyEntry) -> RegisterDay:
         )
     apply_import(
         db, entry, figures.values, source=IMPORT_SOURCE,
-        counts=figures.counts, complete=True,
+        counts=figures.counts, complete=True, keep=figures.switched_off,
     )
     return figures
 

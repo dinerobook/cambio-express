@@ -20,6 +20,7 @@ Mounts at `/api/v2/lottery/*`:
   GET  /sheet/{date}             the terminal's receipt against the
                                  register (lottery over / short)
   PUT  /sheet/{date}             save the day's receipt
+  DELETE /sheet/{date}           take it off again (wrong day)
 
 Cashiers (employees) hold lottery.create/read so they can enter
 day-close counts; game/pack lifecycle needs admin update rights.
@@ -79,6 +80,7 @@ from api.Modules.Lottery.Services import (
 
 from api.Modules.Lottery.Requests import (
     LotterySheetResponse, LotterySheetRow, LotterySheetWriteRequest,
+    PackReturnRequest,
 )
 
 router = APIRouter(prefix="/lottery", tags=["lottery"])
@@ -336,7 +338,7 @@ def settle_pack_route(
 @router.post("/packs/{pack_id}/return", response_model=PackResponse)
 def return_pack_route(
     pack_id: int = Path(..., ge=1),
-    body: PackDateRequest = ...,
+    body: PackReturnRequest = ...,
     db: Session = Depends(get_db),
     claims: dict[str, Any] = Depends(get_principal),
 ) -> PackResponse:
@@ -344,6 +346,7 @@ def return_pack_route(
         db, claims, pack_id, fn=return_pack,
         action="return_lottery_pack",
         returned_on=parse_iso_day(body.on, field="on"),
+        next_ticket=body.next_ticket, created_by=int(claims["sub"]),
     )
 
 
@@ -433,11 +436,13 @@ def _sheet_response(db: Session, store_id: int, day: date) -> LotterySheetRespon
                 key=r.key, receipt_cents=r.receipt_cents,
                 register_cents=r.register_cents,
                 over_short_cents=r.over_short_cents, typed=r.typed,
+                own_cents=r.own_cents,
             )
             for r in sheet.rows
         ],
         balance_cents=sheet.balance_cents,
         over_short_cents=sheet.over_short_cents,
+        is_locked=sheet.is_locked,
         updated_at=sheet.updated_at.isoformat() if sheet.updated_at else None,
     )
 
@@ -465,23 +470,54 @@ def save_lottery_sheet_route(
     """Save the day's receipt. Cashiers hold lottery.create, like the
     day-close counts."""
     from api.Modules.Lottery.Services.day_sheet import (
-        LotterySheetError, save_sheet,
+        LotteryDayLocked, LotterySheetError, save_sheet,
     )
     sid = resolve_store_scope(claims)
     require_permission(claims, "lottery", "create")
     d = parse_iso_day(day, field="day")
     try:
         changed = save_sheet(
-            db, sid, d, body.model_dump(), user_id=int(claims["sub"]),
+            db, sid, d, body.model_dump(exclude_unset=True),
+            user_id=int(claims["sub"]),
         )
     except LotterySheetError as exc:
         db.rollback()
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise HTTPException(
+            status_code=409 if isinstance(exc, LotteryDayLocked) else 422,
+            detail=str(exc),
+        )
     if changed:
         audit_operator(
             db, claims, action="save_lottery_sheet",
             target_type="lottery_day_sheet", target_id=d.isoformat(),
             summary=f"{d.isoformat()}: " + "; ".join(changed),
+        )
+    db.commit()
+    return _sheet_response(db, sid, d)
+
+
+@router.delete("/sheet/{day}", response_model=LotterySheetResponse)
+def clear_lottery_sheet_route(
+    day: str = Path(..., min_length=10, max_length=10),
+    db: Session = Depends(get_db),
+    claims: dict[str, Any] = Depends(get_principal),
+) -> LotterySheetResponse:
+    """Take a day's receipt off again, for one typed on the wrong day."""
+    from api.Modules.Lottery.Services.day_sheet import (
+        LotteryDayLocked, clear_sheet,
+    )
+    sid = resolve_store_scope(claims)
+    require_permission(claims, "lottery", "create")
+    d = parse_iso_day(day, field="day")
+    try:
+        cleared = clear_sheet(db, sid, d)
+    except LotteryDayLocked as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    if cleared:
+        audit_operator(
+            db, claims, action="clear_lottery_sheet",
+            target_type="lottery_day_sheet", target_id=d.isoformat(),
+            summary=f"{d.isoformat()}: receipt cleared",
         )
     db.commit()
     return _sheet_response(db, sid, d)

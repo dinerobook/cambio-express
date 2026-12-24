@@ -54,8 +54,8 @@ import { apiErrorMessage } from "../lib/api";
 import { getCurrentIdentity } from "../lib/auth";
 import { homePathFor } from "../lib/access";
 import {
-  formatDateTime, formatShortDate, formatTime, getOpenStatus, hourSlotLabels,
-  monthName, weekdayNameLong,
+  addDaysIso, formatDateTime, formatShortDate, formatTime, getOpenStatus,
+  hourSlotLabels, monthName, weekdayNameLong,
 } from "../lib/datetime";
 import { fmtMoney2, fmtNumber } from "../lib/formatters";
 
@@ -189,7 +189,7 @@ function AdminPanel({ d }: { d: AdminDashboard }) {
             <KpiCard
               label={t("dash.yesterdaySales")}
               value={fmtMoney2(d.sales.yesterday)}
-              sub={formatShortDate(d.today)}
+              sub={formatShortDate(addDaysIso(d.today, -1))}
             />
             <KpiCard
               label={t("dash.salesMonthToDate", { month })}

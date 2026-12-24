@@ -13,6 +13,9 @@ from typing import Any
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
 
+from api.Modules.RetailPL.Services.commission import (
+    Pair, Sellers, commission_lines, own_lines,
+)
 from api.Modules.RetailPL.Services.shapes import (
     LeftOut, Line, NamedLine, RetailPL,
 )
@@ -39,7 +42,8 @@ class BookPlan:
     """Which of a store's Daily book lines count, and where."""
     # line key → (group, sign)
     counted: dict[str, tuple[str, int]] = field(default_factory=dict)
-    # Lines worked out as a lottery commission.
+    # Lines that hold the lottery's commission: worked out, or typed
+    # under that name (``commission.own_lines``).
     commission: set[str] = field(default_factory=set)
     # P&L lines that never count → why.
     left_out: dict[str, str] = field(default_factory=dict)
@@ -99,6 +103,18 @@ def book_plan(chart: Any) -> BookPlan:
         ):
             plan.commission.add(account.key)
     return plan
+
+
+def commission_plan(
+    db: Session, store_id: int, chart: Any,
+) -> tuple[BookPlan, Sellers, dict[str, set[Pair]]]:
+    """The plan, the lines sold for a commission, and the store's own
+    lines that hold one already."""
+    plan = book_plan(chart)
+    sold = commission_lines(db, store_id, {
+        key for key, (group, _sign) in plan.counted.items() if group == "sales"
+    })
+    return plan, sold, own_lines(chart, plan, sold)
 
 
 def _entries(db: Session, store_id: int, start: date, end: date) -> list[Any]:
@@ -332,6 +348,9 @@ def pass_through_in_sales(
     from api.Modules.StoreBook.Models import (
         StoreBookAccount, StoreBookLine, line_key,
     )
+    from api.Modules.StoreBook.Services.accounts import (
+        MERCHANDISE, targets_for,
+    )
     from api.Modules.StoreBook.Services.type_lines import split_type_key
     passing = {
         str(key) for (key,) in db.query(DepartmentType.key).filter(
@@ -352,6 +371,16 @@ def pass_through_in_sales(
             StoreBookLine.type_key.isnot(None),
         ) if split_type_key(str(kind))[0] in passing
     }
+    # Left on the tax report's split: its whole sale is on one of the two.
+    left = db.query(Department).filter(
+        Department.store_id == store_id, Department.is_active.is_(True),
+        Department.department_type.in_(passing),
+    ).all()
+    where = targets_for(db, store_id, left) if left else {}
+    held |= {
+        "taxable_sales" if dept.is_taxable else "non_taxable_sales"
+        for dept in left if where[int(dept.id)].line == MERCHANDISE
+    }
     return [
         NamedLine(a.key, a.name) for a in chart.accounts
         if a.key in held and plan.counted.get(a.key, ("",))[0] == "sales"
@@ -359,7 +388,7 @@ def pass_through_in_sales(
 
 
 __all__ = [
-    "BookPlan", "add_book", "book_plan", "days_with_sales", "line_months",
+    "BookPlan", "add_book", "book_plan", "commission_plan", "days_with_sales", "line_months",
     "modules_on",
     "pass_through_in_sales", "register_days", "sheet_commissions",
 ]

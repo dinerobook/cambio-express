@@ -229,3 +229,37 @@ def test_store_scope_the_tile_counts_only_this_stores_bank_rows(
     h = _h(login_admin(client, test_store_id))
     tile = client.get(SUMMARY, headers=h).get_json()["pl_month"]
     assert tile["to_reconcile"] == 0
+
+
+# ── A store with no money services: its Retail P&L ───────────
+
+
+def test_a_retail_store_gets_its_retail_profit(client, test_store_id):
+    from api.Modules.StoreBook.Models import StoreDailyEntry
+    from api.Modules.Tenancy.Models import Store
+    from tests._app import store_today
+    today = store_today()
+    first = today.replace(day=1)
+    with db_session():
+        db.session.get(Store, test_store_id).business_type = "cstore"
+        db.session.add(StoreDailyEntry(
+            store_id=test_store_id, entry_date=first,
+            taxable_sales_cents=1_000_00, paid_out_purchases_cents=400_00,
+        ))
+        db.session.commit()
+    h = _h(login_admin(client, test_store_id))
+    tile = client.get(SUMMARY, headers=h).get_json()["pl_month"]
+    page = client.get(
+        f"/api/v2/retail-pl?from={first}&to={today}", headers=h,
+    ).get_json()
+    assert tile["retail"] is True
+    assert tile["total_income"] == page["gross_profit_cents"] / 100 == 600.0
+    assert tile["net_profit"] == page["net_profit_cents"] / 100
+    assert tile["days_entered"] == 1
+
+
+def test_a_store_with_money_services_keeps_the_monthly_pl(
+    client, test_store_id,
+):
+    h = _h(login_admin(client, test_store_id))
+    assert client.get(SUMMARY, headers=h).get_json()["pl_month"]["retail"] is False

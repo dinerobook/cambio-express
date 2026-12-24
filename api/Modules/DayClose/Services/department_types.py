@@ -143,11 +143,13 @@ def update_type(db: Session, type_id: int, **fields: Any) -> DepartmentType:
         typ.book_line = None
     if fields.get("commission_rate") == 0:
         typ.commission_rate = None
-    if typ.revenue_mode != "commission_only":
+    if typ.revenue_mode != "commission_only" or typ.book_side == "out":
         typ.commission_rate = None
     db.flush()
     # The rules reach the departments that already have the type.
-    for dept in db.query(Department).filter_by(department_type=typ.key).all():
+    for dept in db.query(Department).filter_by(
+        department_type=typ.key, is_active=True,
+    ).all():
         apply_type_rules(dept, typ)
     db.flush()
     return typ
@@ -211,7 +213,10 @@ def rule_changes(
     from sqlalchemy import or_
     rows = (
         db.query(Department.store_id)
-        .filter(Department.department_type == typ.key, or_(*hit))
+        .filter(
+            Department.department_type == typ.key,
+            Department.is_active.is_(True), or_(*hit),
+        )
         .all()
     )
     return len(rows), len({int(sid) for (sid,) in rows})
@@ -228,6 +233,12 @@ def delete_type(db: Session, type_id: int) -> DepartmentType:
     if held:
         raise DepartmentTypeError(
             f"{held} department(s) have this type. Give them another type first.",
+        )
+    from api.Modules.StoreBook.Services.formulas import types_named
+    if str(typ.key) in types_named(db):
+        raise DepartmentTypeError(
+            "A store's Daily book line uses this type's commission in its "
+            "formula, so it stays.",
         )
     db.delete(typ)
     db.flush()

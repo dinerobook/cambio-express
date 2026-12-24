@@ -11,7 +11,9 @@ stores show different sets). So, per store:
   built-in ones).
 * **Switch a line off** it does not use, built-in or its own. A day
   that holds money or a register figure on it still shows it: hiding
-  clears an empty box off the page, it never hides money. The
+  clears an empty box off the page, it never hides money. A
+  worked-out line that is off stops counting on every open day; a day
+  that was locked keeps it (``formulas._kept``). The
   register never fills a built-in line that is off (the store's
   choice, like a report unticked on the register); a line of the
   store's own still takes the departments put on it.
@@ -201,32 +203,17 @@ def _in_use(db: Session, store_id: int, line: StoreBookLine) -> bool:
             StoreDailyEntryOriginal.field_key == key,
         ).scalar()
     )
-    departments = (
-        db.query(func.count(StoreBookAccount.id))
-        .filter(
-            StoreBookAccount.store_id == store_id,
-            # A department on it, or its discounts or refunds.
-            or_(
-                StoreBookAccount.line == key,
-                StoreBookAccount.discount_line == key,
-                StoreBookAccount.refund_line == key,
-            ),
-        ).scalar()
+    # A department on it (by choice or by its type), or its discounts
+    # or refunds.
+    from api.Modules.StoreBook.Services.accounts import targets_for
+    departments = db.query(Department).filter(
+        Department.store_id == store_id, Department.is_active.is_(True),
+    ).all()
+    placed = any(
+        key in (t.line, t.discount_line, t.refund_line)
+        for t in targets_for(db, store_id, departments).values()
     )
-    # Departments that land on it by their type (a payout line: the
-    # type's negative departments).
-    typed = 0
-    if line.type_key:
-        kind, payout = split_type_key(str(line.type_key))
-        q = db.query(func.count(Department.id)).filter(
-            Department.store_id == store_id,
-            Department.department_type == kind,
-            Department.is_active.is_(True),
-        )
-        if payout:
-            q = q.filter(Department.is_negative_sales.is_(True))
-        typed = int(q.scalar() or 0)
-    return bool(money or figures or departments or typed)
+    return bool(money or figures or placed)
 
 
 def lines_overview(db: Session, store_id: int) -> list[dict[str, Any]]:
@@ -361,7 +348,7 @@ def _check(
     accounts = [
         a for a in store_accounts(db, store_id) if a.key != replacing
     ]
-    check_chart(db, store_id, [*accounts, account])
+    check_chart(db, store_id, [*accounts, account], only=account.key)
 
 
 def add_line(
@@ -507,8 +494,20 @@ def _change_account(
                 f"{line.name!r} holds figures or departments; it stays in "
                 "its column.",
             )
+        if line.type_key and column not in ("sales", "tenders"):
+            raise StoreBookError(
+                f"{line.name!r} takes a department type's sales; it stays in "
+                "In or Out.",
+            )
         after.column = column
-    if in_total is not None:
+    if in_total is not None and bool(in_total) != before.in_total:
+        # Every day with money on it, locked ones too, would get
+        # another total.
+        if _in_use(db, store_id, line):
+            raise StoreBookError(
+                f"{line.name!r} holds figures or departments; it stays as it "
+                "is in the column total.",
+            )
         after.in_total = bool(in_total)
     new_source = source if source is not None else before.source
     category, after.source, after.formula, after.carry_from = _account_fields(

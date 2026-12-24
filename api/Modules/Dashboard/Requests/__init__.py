@@ -126,10 +126,13 @@ class AdminDashboardKpis(_Strict):
 
 
 class DashboardPLMonth(_Strict):
-    """The Monthly P&L tile (the store's numbers view, with the
-    Monthly P&L box)."""
+    """The month's profit tile (the store's numbers view, with the
+    Monthly P&L box): the Monthly P&L's figures, or the Retail P&L's at
+    a store with no money services (``retail``; the income is then its
+    gross profit)."""
     year: int
     month: int
+    retail: bool
     total_income: float
     total_expenses: float
     net_profit: float

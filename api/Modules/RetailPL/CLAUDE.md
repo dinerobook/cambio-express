@@ -73,9 +73,17 @@ engine (2026-12-22). Every total is worked out on each read
     is for the days with no receipt then (`for_days`): only a receipt
     typed for one of those days takes its share off, never a new percent.
   - The estimate itself is worked out on every read, so a new percent
-    moves past months nobody changed. Moving a department to another
-    line leaves the days before it (the type's own line keeps the
-    percent).
+    moves past months nobody changed.
+  - **Moving, renumbering, re-placing the refunds of or deleting a
+    department leaves the days before it** as they were
+    (`DepartmentPastLine`, StoreBook `remember_line`: where it was, its
+    numbers and percent, from which day to which). Adding one never
+    changes a day before it came.
+  - What was given back comes off the departments whose refunds or
+    discounts go to that line, by the crew of that day; a line switched
+    off does not count.
+  - A changed lottery figure is dated on the month's last day, so the
+    whole month's estimate comes off there with it.
 - **A day with only its closing cash typed is no profit** (`CASH_COUNTS`).
 - **A new name is made where it is typed** (`named_category`:
   `new_expense` / `new_income` + `new_name`): a store starts with no

@@ -11,6 +11,7 @@ from api.Core.Database import one_row
 from api.Modules.RetailPL.Models import (
     RetailPLBankLine, RetailPLEntry, RetailPLFigure,
 )
+from api.Modules.RetailPL.Services.commission import is_lottery_commission
 from api.Modules.RetailPL.Services.figures import FUEL_COST
 from api.Modules.RetailPL.Services.money import (
     BANK_CHARGES, FUEL, GOODS, LOTTERY, MEANS, Held, categories,
@@ -36,7 +37,7 @@ REFUSED = {
         "page. To use your own figure, press Change on that line."
     ),
     "lottery_line": (
-        "A Daily book line works out the lottery commission. To use your "
+        "A Daily book line has the lottery commission. To use your "
         "own figure, press Change on that line."
     ),
 }
@@ -87,14 +88,15 @@ def entries_between(
 
 def _held(db: Session, store_id: int, day: date) -> Held:
     from api.Modules.RetailPL.Services.book import (
-        book_plan, line_months,
+        commission_plan, line_months,
     )
     from api.Modules.StoreBook.Services.formulas import (
         build_chart, store_accounts,
     )
     chart = build_chart(store_accounts(db, store_id), strict=False)
+    plan, _sold, _own = commission_plan(db, store_id, chart)
     months = line_months(
-        db, store_id, chart, {LOTTERY: book_plan(chart).commission},
+        db, store_id, chart, {LOTTERY: plan.commission},
         *whole_months(day, day),
     )
     return held_elsewhere(db, store_id, line_months=months[LOTTERY])
@@ -143,6 +145,8 @@ def named_category(
     wanted = " ".join(name.split()).casefold()
     if wanted in MEANS:
         return MEANS[wanted], None
+    if section == "income" and is_lottery_commission(wanted):
+        return LOTTERY, None
     for option in entry_options(db, store_id):
         # The page's own kinds have no name: an empty one is none of them.
         if (

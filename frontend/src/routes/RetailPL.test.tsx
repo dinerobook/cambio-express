@@ -51,7 +51,7 @@ const PL: RetailPLData = {
   ],
   checks: {
     register_days_not_in_book: ["2026-11-29"], days_not_closed: [],
-    fuel_days_differ: [], fuel_below_empty: [], fuel_big_sticks: [],
+    fuel_days_differ: [], fuel_below_empty: [], fuel_big_sticks: [], fuel_sold_missing: [],
     pass_through_in_sales: [], no_goods_cost: false, bank_on_monthly: false,
     bank_rows_without_category: 0,
   },
@@ -183,6 +183,21 @@ describe("Retail P&L", () => {
     expect(callsTo(calls, "PUT /api/v2/retail-pl/figures")[0].body).toEqual({
       month: "2026-11-01", key: "invoices", amount_cents: 610_000,
     });
+  });
+
+  it("asks before an emptied box is saved as 0.00", async () => {
+    const calls = mockFetch(routes());
+    show();
+    await screen.findAllByText("$2,050.00");
+    await userEvent.click(rowOf("Vendor invoices").getByRole("button", { name: "Change" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.clear(dialog.getByLabelText(/^Amount/));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    expect(callsTo(calls, "PUT /api/v2/retail-pl/figures")).toHaveLength(0);
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(callsTo(calls, "PUT /api/v2/retail-pl/figures")).toHaveLength(1));
+    expect(callsTo(calls, "PUT /api/v2/retail-pl/figures")[0].body)
+      .toMatchObject({ key: "invoices", amount_cents: 0 });
   });
 
   it("shows the automatic figure of a changed one, and goes back to it", async () => {

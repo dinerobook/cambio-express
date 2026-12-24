@@ -321,6 +321,8 @@ class _Store:
     by_name: dict[str, Department]
     by_code: dict[str, Department]
     codes: dict[int, list[str]]
+    # Types without sales tax: a tax in the file is not theirs.
+    untaxed: set[str]
 
 
 def _load_store(db: Session, store_id: int) -> _Store:
@@ -331,6 +333,7 @@ def _load_store(db: Session, store_id: int) -> _Store:
         .filter(Department.store_id == store_id, Department.is_active == True)  # noqa: E712
         .all()
     )
+    from api.Modules.DayClose.Services.department_types import list_types
     by_id = {d.id: d for d in depts}
     codes = pos_codes_by_department(db, store_id)
     by_code = {
@@ -342,6 +345,7 @@ def _load_store(db: Session, store_id: int) -> _Store:
         by_id=by_id,
         by_name={(d.name or "").lower(): d for d in depts},
         by_code=by_code, codes=codes,
+        untaxed={str(t.key) for t in list_types(db) if not t.allow_tax},
     )
 
 
@@ -355,6 +359,8 @@ class _Wanted:
     tax_rate: float | None
     min_age: int | None
     nacs_code: str | None
+    # A person, or a name without a doubt, said the type.
+    answered: bool = True
 
 
 def _target(
@@ -379,7 +385,7 @@ def _changes(store: _Store, dept: Department, want: _Wanted) -> list[str]:
         out.append("name")
     if want.department_type != (dept.department_type or "merchandise"):
         out.append("type")
-    if want.is_taxable is not None:
+    if want.is_taxable is not None and want.department_type not in store.untaxed:
         rate = want.tax_rate if want.is_taxable else None
         have = float(dept.tax_rate) if dept.tax_rate else None
         if want.is_taxable != bool(dept.is_taxable) or (
@@ -406,6 +412,13 @@ def check_file(db: Session, store_id: int, data: bytes) -> CheckReport:
     seen_codes: set[str] = set()
     for row in rows:
         guess, sure = guess_type(row.group, row.name)
+        by_group = types_by_group(row.name, types)
+        if guess not in group_of:
+            # The superadmin deleted that starting type.
+            guess, sure = next(
+                (by_group[g] for g in _ANSWERS.get(row.group, ()) if g in by_group),
+                next(iter(by_group.values()), guess),
+            ), False
         want = _Wanted(
             name=row.name, pos_code=row.pos_code, department_type=guess,
             is_taxable=row.is_taxable, tax_rate=row.tax_rate,
@@ -415,7 +428,7 @@ def check_file(db: Session, store_id: int, data: bytes) -> CheckReport:
         planned.unused = row.pos_code is None and not row.items
         planned.include = not planned.unused
         planned.by_group = {
-            **types_by_group(row.name, types), group_of.get(guess, ""): guess,
+            **by_group, group_of.get(guess, ""): guess,
         }
         report.rows.append(planned)
 
@@ -513,7 +526,7 @@ def apply_rows(db: Session, store_id: int, rows: list[dict[str, Any]]) -> ApplyR
                 min_age=want.min_age or None,
                 nacs_code=want.nacs_code or "",
                 pos_codes=[want.pos_code] if want.pos_code else None,
-                answered=True,
+                answered=want.answered,
             )
             store.by_name[dept.name.lower()] = dept
             if want.pos_code:
@@ -542,7 +555,9 @@ def apply_rows(db: Session, store_id: int, rows: list[dict[str, Any]]) -> ApplyR
             pos_codes=new_codes,
             # The import never asked what the store keeps of its sales:
             # the Departments page still does.
-            answered="type" in changes or not _commission_open(db, target),
+            answered=want.answered and (
+                "type" in changes or not _commission_open(db, target)
+            ),
         )
         if "name" in changes:
             store.by_name.pop(old_key, None)

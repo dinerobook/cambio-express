@@ -351,7 +351,7 @@ describe("Chart of accounts", () => {
     await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
     expect(saveStoreBookAccounts.mock.calls[0][0]).toEqual({ departments: [
       {
-      department_id: 3, line: "lotto_sales", effect: 1,
+      department_id: 3, line: null, effect: 1,
       discount_line: null, refund_line: null,
     },
     ] });
@@ -847,6 +847,24 @@ describe("Chart of accounts: the store's own lines", () => {
     await userEvent.click(screen.getByRole("switch", { name: "Cards on the daily book" }));
     await waitFor(() =>
       expect(updateStoreBookLine).toHaveBeenCalledWith("cards", { hidden: false }));
+  });
+
+  it("asks before a line the register fills is switched off", async () => {
+    fetchAccounts.mockResolvedValue({ ...OWN, departments: OWN.departments.map((d, i) => (
+      i === 0 ? { ...d, is_active: true, line: "lottery_sales" } : d)) });
+    updateStoreBookLine.mockResolvedValue(OWN);
+    renderPage("/account/chart-of-accounts?tab=lines");
+    const line = { name: "Lottery sales on the daily book" };
+    await userEvent.click(await screen.findByRole("switch", line));
+    let dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(OWN.departments[0].name);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(updateStoreBookLine).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("switch", line));
+    dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Switch off" }));
+    await waitFor(() =>
+      expect(updateStoreBookLine).toHaveBeenCalledWith("lottery_sales", { hidden: true }));
   });
 
   // UI-STANDARDS §7: the row opens its form; no Edit item beside it.

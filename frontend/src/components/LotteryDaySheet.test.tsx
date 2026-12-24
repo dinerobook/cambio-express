@@ -17,6 +17,7 @@ import { englishLeftovers } from "../test/i18n";
 
 const useLotterySheet = vi.fn();
 const saveLotterySheet = vi.fn();
+const clearLotterySheet = vi.fn();
 
 vi.mock("../api/lottery", async (importOriginal) => {
   const real = await importOriginal<typeof import("../api/lottery")>();
@@ -24,14 +25,15 @@ vi.mock("../api/lottery", async (importOriginal) => {
     ...real,
     useLotterySheet: (day: string) => useLotterySheet(day),
     saveLotterySheet: (...a: unknown[]) => saveLotterySheet(...a),
+    clearLotterySheet: (...a: unknown[]) => clearLotterySheet(...a),
   };
 });
 
 const ROWS = [
-  { key: "online_sales", receipt_cents: 8_100, register_cents: 8_000, over_short_cents: -100, typed: false },
-  { key: "settlements", receipt_cents: 30_000, register_cents: 30_000, over_short_cents: 0, typed: false },
-  { key: "net_cashes", receipt_cents: 500, register_cents: 500, over_short_cents: 0, typed: false },
-  { key: "inst_cashes", receipt_cents: 12_300, register_cents: 12_000, over_short_cents: 300, typed: false },
+  { key: "online_sales", receipt_cents: 8_100, register_cents: 8_000, own_cents: 8_000, over_short_cents: -100, typed: false },
+  { key: "settlements", receipt_cents: 30_000, register_cents: 30_000, own_cents: 30_000, over_short_cents: 0, typed: false },
+  { key: "net_cashes", receipt_cents: 500, register_cents: 500, own_cents: 500, over_short_cents: 0, typed: false },
+  { key: "inst_cashes", receipt_cents: 12_300, register_cents: 12_000, own_cents: 12_000, over_short_cents: 300, typed: false },
 ];
 const SHEET = {
   date: "2026-09-14", saved: true,
@@ -41,7 +43,7 @@ const SHEET = {
   },
   settlements_register: null, rows: ROWS,
   balance_cents: 8_100 - 500 - 12_300 + 30_000 - 1_000,
-  over_short_cents: 200, updated_at: null,
+  over_short_cents: 200, updated_at: null, is_locked: false,
 };
 const answer = { data: SHEET, isLoading: false, isError: false, refetch: vi.fn() };
 
@@ -85,9 +87,8 @@ describe("Lottery day sheet", () => {
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saveLotterySheet).toHaveBeenCalledTimes(1));
     expect(saveLotterySheet.mock.calls[0]).toEqual([expect.any(String), {
-      online_sales: 8_100, net_cashes: 500, inst_cashes: 12_000,
-      settlements: 30_000, adjustments: 0, commissions: 1_000,
-      settlements_register: null,
+      // Only what was changed: another person's figure stays theirs.
+      inst_cashes: 12_000,
     }]);
     expect(await screen.findByText("Lottery day sheet saved.")).toBeInTheDocument();
   });
@@ -110,7 +111,7 @@ describe("Lottery day sheet", () => {
         ...SHEET,
         rows: [
           ROWS[0], ROWS[1],
-          { key: "payouts", receipt_cents: 12_800, register_cents: 12_000, over_short_cents: 800, typed: false },
+          { key: "payouts", receipt_cents: 12_800, register_cents: 12_000, own_cents: 12_000, over_short_cents: 800, typed: false },
         ],
       },
     });
@@ -143,11 +144,37 @@ describe("Lottery day sheet", () => {
     const card = screen.getByText("Lottery over / short").parentElement!;
     // The register took $80 online and $300 of settlements, but with
     // no receipt there is nothing to compare.
-    expect(card).toHaveTextContent("$0.00");
+    expect(card).toHaveTextContent("—");
     await user.type(screen.getByLabelText("Net online sales"), "80");
     // Typed: the comparison starts (settlements $300 not on the receipt yet,
     // prizes $5 + $120 paid by the register).
-    expect(card).not.toHaveTextContent("$0.00");
+    expect(card).toHaveTextContent("$");
+  });
+
+  it("shows no over / short when the register sent nothing for the day", () => {
+    useLotterySheet.mockReturnValue({ ...answer, data: {
+      ...SHEET, over_short_cents: null,
+      rows: ROWS.map((r) => ({ ...r, register_cents: null, own_cents: null, over_short_cents: null })),
+    } });
+    renderSheet();
+    expect(screen.getByText("Lottery over / short").parentElement!).toHaveTextContent("—");
+  });
+
+  it("is view only on a day whose Daily book is locked", () => {
+    useLotterySheet.mockReturnValue({ ...answer, data: { ...SHEET, is_locked: true } });
+    renderSheet();
+    expect(screen.getByLabelText("Net online sales")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+  });
+
+  it("clears a day after asking", async () => {
+    clearLotterySheet.mockResolvedValue({ ...SHEET, saved: false });
+    renderSheet();
+    await userEvent.click(screen.getByRole("button", { name: "Clear this day" }));
+    expect(clearLotterySheet).not.toHaveBeenCalled();
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "Clear this day" }));
+    await waitFor(() => expect(clearLotterySheet).toHaveBeenCalledTimes(1));
   });
 
   it("has no Save without lottery.create", () => {

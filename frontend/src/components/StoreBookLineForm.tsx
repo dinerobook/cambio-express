@@ -215,7 +215,8 @@ function LineForm({
       </div>
 
       {column !== "hidden" && (
-        <Checkbox checked={inTotal} onChange={setInTotal}>
+        // Days already closed hold money on it: their totals stay.
+        <Checkbox checked={inTotal} onChange={setInTotal} disabled={locked}>
           {t("coa.form.inTotal")}
         </Checkbox>
       )}

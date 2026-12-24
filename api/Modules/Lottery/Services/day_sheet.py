@@ -29,16 +29,29 @@ Each row compares one receipt figure with the register's:
   the two receipt figures together.
 
 So the Daily book's over / short plus this one is what is really over or
-short. A pure read except ``save_sheet``.
+short. A pure read except ``save_sheet``, ``clear_sheet`` and
+``keep_setup``.
+
+**Nothing to compare, no over / short** (2026-12-23). A day the register
+sent no department report for, or a store with no lottery department
+set up, has no register figure: the receipt alone is no short. A row is
+then compared only with a register figure typed by hand.
+
+**A past day keeps its departments.** The numbers that were lottery when
+the sheet was saved (or the day locked) stay lottery for that day, so
+deleting or changing a department never moves it. An open day takes a
+number's new type; a locked one does not.
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
 from sqlalchemy.orm import Session
 
+from api.Core.Database.one_row import one_row
 from api.Modules.Lottery.Models import LotteryDaySheet
 
 # The receipt's figures, in the order the screen shows them.
@@ -55,14 +68,21 @@ class LotterySheetError(ValueError):
     """A save the sheet cannot take."""
 
 
+class LotteryDayLocked(LotterySheetError):
+    """The day's Daily book is locked."""
+
+
 @dataclass
 class SheetRow:
     key: str               # a FIELDS key, or "payouts" for the joined row
     receipt_cents: int
-    register_cents: int
-    over_short_cents: int
+    # None: the register said nothing for the day.
+    register_cents: int | None
+    over_short_cents: int | None
     # The register figure was typed by hand (settlements only).
     typed: bool = False
+    # What the register itself says, whatever is typed in its place.
+    own_cents: int | None = None
 
 
 @dataclass
@@ -72,21 +92,21 @@ class DaySheet:
     values: dict[str, int] = field(default_factory=dict)
     settlements_register_cents: int | None = None
     # What the register's lottery departments took, by type (plus
-    # figures; prizes as paid out).
-    register: dict[str, int] = field(default_factory=dict)
+    # figures; prizes as paid out). None: nothing to compare with.
+    register: dict[str, int] | None = None
     rows: list[SheetRow] = field(default_factory=list)
     balance_cents: int = 0
-    over_short_cents: int = 0
+    over_short_cents: int | None = None
+    is_locked: bool = False
     updated_at: Any = None
 
 
-def _lottery_types(db: Session, store_id: int) -> tuple[dict[str, str], set[str]]:
-    """({register department number: its lottery type}, {types the store
-    has a department of})."""
+def _current_types(db: Session, store_id: int) -> dict[str, str]:
+    """{register department number: its type} as set up now, every
+    type."""
     from api.Modules.DayClose.Models import Department
     from api.Modules.PosImport.Models import PosMerchandiseMap
-
-    types_by_code: dict[str, str] = {
+    return {
         str(code): str(kind)
         for code, kind in (
             db.query(PosMerchandiseMap.merchandise_code, Department.department_type)
@@ -94,17 +114,37 @@ def _lottery_types(db: Session, store_id: int) -> tuple[dict[str, str], set[str]
             .filter(
                 PosMerchandiseMap.store_id == store_id,
                 Department.store_id == store_id,
-                Department.department_type.in_(LOTTERY_TYPES),
             )
         )
     }
-    has = {
-        str(kind) for (kind,) in db.query(Department.department_type).filter(
-            Department.store_id == store_id,
-            Department.department_type.in_(LOTTERY_TYPES),
-        ).distinct()
+
+
+def _codes(
+    row: LotteryDaySheet | None, current: dict[str, str], locked: bool,
+) -> dict[str, str]:
+    """The lottery numbers of one day (see "A past day keeps its
+    departments")."""
+    kept: dict[str, str] = {}
+    if row is not None and row.register_codes:
+        kept = dict(json.loads(str(row.register_codes)))
+    if kept and locked:
+        return kept
+    return {
+        code: kind for code, kind in {**kept, **current}.items()
+        if kind in LOTTERY_TYPES
     }
-    return types_by_code, has
+
+
+def _locked_days(
+    db: Session, store_id: int, start: date, end: date,
+) -> set[date]:
+    from api.Modules.StoreBook.Models import StoreDailyEntry as Entry
+    return {
+        day for (day,) in db.query(Entry.entry_date).filter(
+            Entry.store_id == store_id, Entry.locked_at.isnot(None),
+            Entry.entry_date >= start, Entry.entry_date <= end,
+        )
+    }
 
 
 def _by_type(
@@ -123,32 +163,69 @@ def _by_type(
     return out
 
 
-def register_by_type(db: Session, store_id: int, day: date) -> tuple[dict[str, int], set[str]]:
-    """({lottery type: plus cents}, {types the store has a department
-    of}) from the register's department report filed under ``day``
-    (its book date)."""
-    from api.Modules.PosImport.Models import PosMerchandiseCodeMovement
-    from api.Modules.PosImport.Services.movement_ingest import day_report_rows
-    from api.Modules.StoreBook.Services.accounts import day_mcm_is_net
-
-    types_by_code, has = _lottery_types(db, store_id)
-    rows = day_report_rows(db, PosMerchandiseCodeMovement, store_id, day)
-    net_mcm = day_mcm_is_net(db, store_id, day, rows)
-    return _by_type(types_by_code, rows, net_mcm), has
-
-
 def _sheet_row(db: Session, store_id: int, day: date) -> LotteryDaySheet | None:
     return db.query(LotteryDaySheet).filter_by(store_id=store_id, day=day).first()
 
 
 def day_sheet(db: Session, store_id: int, day: date) -> DaySheet:
-    register, has = register_by_type(db, store_id, day)
-    return _sheet(day, _sheet_row(db, store_id, day), register, has)
+    return _sheets(db, store_id, day, day, [day])[day]
+
+
+def _sheets(
+    db: Session, store_id: int, start: date, end: date,
+    days: list[date] | None = None,
+) -> dict[date, DaySheet]:
+    """The sheets of ``days`` (None: every day with a saved one), read in
+    a few queries however long the period."""
+    from api.Modules.PosImport.Models import (
+        PosMerchandiseCodeMovement as Mcm, PosMiscSummaryMovement as Msm,
+    )
+    from api.Modules.PosImport.Services.movement_ingest import is_day_report
+    from api.Modules.StoreBook.Services.accounts import mcm_reports_net
+
+    saved = {
+        row.day: row for row in db.query(LotteryDaySheet).filter(
+            LotteryDaySheet.store_id == store_id,
+            LotteryDaySheet.day >= start, LotteryDaySheet.day <= end,
+        )
+    }
+    wanted = sorted(saved) if days is None else days
+    if not wanted:
+        return {}
+
+    def by_day(model: Any, *only: Any) -> dict[date, list[Any]]:
+        found: dict[date, list[Any]] = {}
+        for row in (
+            db.query(model)
+            .filter(
+                model.store_id == store_id, is_day_report(model),
+                model.book_date >= start, model.book_date <= end, *only,
+            )
+            .order_by(model.begin_date, model.begin_time, model.detail_seq)
+        ):
+            found.setdefault(row.book_date, []).append(row)
+        return found
+
+    current = _current_types(db, store_id)
+    locked = _locked_days(db, store_id, start, end)
+    mcm = by_day(Mcm)
+    # The one summary figure that says how the departments were sent.
+    msm = by_day(Msm, Msm.summary_code == "totalizer")
+    out: dict[date, DaySheet] = {}
+    for day in wanted:
+        codes = _codes(saved.get(day), current, day in locked)
+        rows = mcm.get(day, [])
+        register = _by_type(
+            codes, rows, mcm_reports_net(rows, msm.get(day, [])),
+        ) if rows and codes else None
+        out[day] = _sheet(day, saved.get(day), register, set(codes.values()))
+        out[day].is_locked = day in locked
+    return out
 
 
 def _sheet(
-    day: date, row: LotteryDaySheet | None, register: dict[str, int],
-    has: set[str],
+    day: date, row: LotteryDaySheet | None,
+    register: dict[str, int] | None, has: set[str],
 ) -> DaySheet:
     out = DaySheet(day=day, saved=row is not None)
     out.values = {
@@ -164,126 +241,126 @@ def _sheet(
     out.register = register
     v = out.values
 
-    for receipt, kind in SALES_IN:
-        reg = register[kind]
-        typed = False
-        if receipt == "settlements" and out.settlements_register_cents is not None:
+    def add(key: str, paid: int, own: int | None, sign: int) -> None:
+        reg, typed = own, False
+        if key == "settlements" and out.settlements_register_cents is not None:
             reg, typed = out.settlements_register_cents, True
         out.rows.append(SheetRow(
-            key=receipt, receipt_cents=v[receipt], register_cents=reg,
-            over_short_cents=reg - v[receipt], typed=typed,
+            key=key, receipt_cents=paid, register_cents=reg,
+            over_short_cents=None if reg is None else sign * (reg - paid),
+            typed=typed, own_cents=own,
         ))
+
+    for receipt, kind in SALES_IN:
+        add(receipt, v[receipt], register[kind] if register else None, 1)
     if all(kind in has for _r, kind in PAYOUTS):
         for receipt, kind in PAYOUTS:
-            out.rows.append(SheetRow(
-                key=receipt, receipt_cents=v[receipt],
-                register_cents=register[kind],
-                over_short_cents=v[receipt] - register[kind],
-            ))
+            add(receipt, v[receipt], register[kind] if register else None, -1)
     else:
-        paid = sum(v[r] for r, _k in PAYOUTS)
-        rung = sum(register[k] for _r, k in PAYOUTS)
-        out.rows.append(SheetRow(
-            key="payouts", receipt_cents=paid, register_cents=rung,
-            over_short_cents=paid - rung,
-        ))
+        add(
+            "payouts", sum(v[r] for r, _k in PAYOUTS),
+            sum(register[k] for _r, k in PAYOUTS) if register else None, -1,
+        )
     out.balance_cents = (
         v["online_sales"] - v["net_cashes"] - v["inst_cashes"]
         + v["settlements"] + v["adjustments"] - v["commissions"]
     )
     # Only a day somebody typed has an over / short: with no receipt
     # there is nothing to compare.
-    out.over_short_cents = (
-        sum(r.over_short_cents for r in out.rows) if out.saved else 0
-    )
+    compared = [r.over_short_cents for r in out.rows if r.over_short_cents is not None]
+    out.over_short_cents = sum(compared) if out.saved and compared else None
     return out
 
 
 def lottery_over_short(db: Session, store_id: int, day: date) -> int | None:
     """The lottery over / short the Daily book adds to its own; None
-    when nobody typed the day's receipt."""
-    if _sheet_row(db, store_id, day) is None:
-        return None
-    return day_sheet(db, store_id, day).over_short_cents
+    when nobody typed the day's receipt or the register has nothing to
+    compare it with."""
+    return lottery_over_shorts(db, store_id, day, day).get(day)
 
 
 def lottery_over_shorts(
     db: Session, store_id: int, start: date, end: date,
 ) -> dict[date, int]:
-    """``lottery_over_short`` of every day with a typed receipt, read in
-    a few queries however long the period."""
-    from api.Modules.PosImport.Models import (
-        PosMerchandiseCodeMovement as Mcm, PosMiscSummaryMovement as Msm,
-    )
-    from api.Modules.PosImport.Services.movement_ingest import is_day_report
-    from api.Modules.StoreBook.Services.accounts import mcm_reports_net
-
-    sheets = db.query(LotteryDaySheet).filter(
-        LotteryDaySheet.store_id == store_id,
-        LotteryDaySheet.day >= start, LotteryDaySheet.day <= end,
-    ).all()
-    if not sheets:
-        return {}
-
-    def by_day(model: Any, *only: Any) -> dict[date, list[Any]]:
-        days: dict[date, list[Any]] = {}
-        for row in (
-            db.query(model)
-            .filter(
-                model.store_id == store_id, is_day_report(model),
-                model.book_date >= start, model.book_date <= end, *only,
-            )
-            .order_by(model.begin_date, model.begin_time, model.detail_seq)
-        ):
-            days.setdefault(row.book_date, []).append(row)
-        return days
-
-    types_by_code, has = _lottery_types(db, store_id)
-    mcm = by_day(Mcm)
-    # The one summary figure that says how the departments were sent.
-    msm = by_day(Msm, Msm.summary_code == "totalizer")
+    """``lottery_over_short`` of every day that has one."""
     return {
-        sheet.day: _sheet(sheet.day, sheet, _by_type(
-            types_by_code, mcm.get(sheet.day, []),
-            mcm_reports_net(mcm.get(sheet.day, []), msm.get(sheet.day, [])),
-        ), has).over_short_cents
-        for sheet in sheets
+        day: sheet.over_short_cents
+        for day, sheet in _sheets(db, store_id, start, end).items()
+        if sheet.over_short_cents is not None
     }
+
+
+def _refuse_locked(db: Session, store_id: int, day: date) -> None:
+    """The lottery over / short is part of the Daily book's, so a locked
+    day refuses it like any other edit."""
+    if _locked_days(db, store_id, day, day):
+        raise LotteryDayLocked(
+            "This day's Daily book is locked. Unlock it to change the "
+            "lottery receipt.",
+        )
+
+
+def keep_setup(db: Session, store_id: int, day: date) -> None:
+    """Write down which register numbers are lottery on this day; the
+    Daily book calls it as it locks one."""
+    row = _sheet_row(db, store_id, day)
+    if row is None:
+        return
+    codes = _codes(row, _current_types(db, store_id), False)
+    row.register_codes = json.dumps(codes, sort_keys=True) if codes else None
+
+
+def clear_sheet(db: Session, store_id: int, day: date) -> bool:
+    """Take the day's receipt off again (typed on the wrong day). True
+    when there was one. The caller commits."""
+    _refuse_locked(db, store_id, day)
+    row = _sheet_row(db, store_id, day)
+    if row is None:
+        return False
+    db.delete(row)
+    db.flush()
+    return True
 
 
 def save_sheet(
     db: Session, store_id: int, day: date, values: dict[str, Any], *,
     user_id: int | None,
 ) -> list[str]:
-    """Save the receipt's figures (cents). ``settlements_register``
-    None = take the register's. Returns what changed, for the audit
-    log. The caller commits."""
-    row = _sheet_row(db, store_id, day)
-    if row is None:
-        row = LotteryDaySheet(store_id=store_id, day=day)
-        db.add(row)
-    changed: list[str] = []
+    """Save the receipt's figures (cents). A figure not in ``values``
+    stays as it is; ``settlements_register`` None = take the register's.
+    Returns what changed, for the audit log. The caller commits."""
+    _refuse_locked(db, store_id, day)
+    new = _sheet_row(db, store_id, day) is None
+    row: LotteryDaySheet = one_row(
+        db, LotteryDaySheet, {"store_id": store_id, "day": day},
+    )
+    changed: list[str] = ["started"] if new else []
     for f in FIELDS:
-        cents = int(values.get(f) or 0)
+        if f not in values:
+            continue
+        cents = int(values[f] or 0)
         if f not in ("adjustments",) and cents < 0:
             raise LotterySheetError(f"{f.replace('_', ' ').capitalize()} cannot be below zero.")
         before = int(getattr(row, f"{f}_cents") or 0)
         if before != cents:
             changed.append(f"{f} {before} -> {cents}")
         setattr(row, f"{f}_cents", cents)
-    typed = values.get("settlements_register")
-    typed_cents = None if typed is None else int(typed)
-    if typed_cents is not None and typed_cents < 0:
-        raise LotterySheetError("The register's settlements cannot be below zero.")
-    if row.settlements_register_cents != typed_cents:
-        changed.append(f"settlements_register {row.settlements_register_cents} -> {typed_cents}")
-    row.settlements_register_cents = typed_cents
+    if "settlements_register" in values:
+        typed = values["settlements_register"]
+        typed_cents = None if typed is None else int(typed)
+        if typed_cents is not None and typed_cents < 0:
+            raise LotterySheetError("The register's settlements cannot be below zero.")
+        if row.settlements_register_cents != typed_cents:
+            changed.append(f"settlements_register {row.settlements_register_cents} -> {typed_cents}")
+        row.settlements_register_cents = typed_cents
     row.updated_by = user_id
+    keep_setup(db, store_id, day)
     db.flush()
     return changed
 
 
 __all__ = [
-    "FIELDS", "DaySheet", "LotterySheetError", "SheetRow", "day_sheet",
-    "lottery_over_short", "lottery_over_shorts", "register_by_type", "save_sheet",
+    "FIELDS", "DaySheet", "LotteryDayLocked", "LotterySheetError", "SheetRow",
+    "clear_sheet", "day_sheet", "keep_setup", "lottery_over_short",
+    "lottery_over_shorts", "save_sheet",
 ]

@@ -9183,7 +9183,7 @@
       },
       "DashboardPLMonth": {
         "additionalProperties": false,
-        "description": "The Monthly P&L tile (the store's numbers view, with the\nMonthly P&L box).",
+        "description": "The month's profit tile (the store's numbers view, with the\nMonthly P&L box): the Monthly P&L's figures, or the Retail P&L's at\na store with no money services (``retail``; the income is then its\ngross profit).",
         "properties": {
           "days_entered": {
             "title": "Days Entered",
@@ -9196,6 +9196,10 @@
           "net_profit": {
             "title": "Net Profit",
             "type": "number"
+          },
+          "retail": {
+            "title": "Retail",
+            "type": "boolean"
           },
           "to_reconcile": {
             "anyOf": [
@@ -9224,6 +9228,7 @@
         "required": [
           "year",
           "month",
+          "retail",
           "total_income",
           "total_expenses",
           "net_profit",
@@ -9910,6 +9915,11 @@
         "additionalProperties": false,
         "description": "A reviewed row: the file's values plus the type the person chose.\nNone leaves a matched department's value alone.",
         "properties": {
+          "answered": {
+            "default": true,
+            "title": "Answered",
+            "type": "boolean"
+          },
           "department_type": {
             "pattern": "^[a-z0-9_]{1,30}$",
             "title": "Department Type",
@@ -13111,6 +13121,17 @@
             ],
             "title": "Delivered Gallons"
           },
+          "delivery_again_day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Again Day"
+          },
           "gallons_sold": {
             "anyOf": [
               {
@@ -13229,6 +13250,17 @@
           "sold_gallons": {
             "title": "Sold Gallons",
             "type": "number"
+          },
+          "sold_missing_day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sold Missing Day"
           }
         },
         "required": [
@@ -13251,14 +13283,16 @@
           "closing_inches",
           "closing_gallons",
           "over_short_gallons",
-          "large_over_short"
+          "large_over_short",
+          "sold_missing_day",
+          "delivery_again_day"
         ],
         "title": "FuelDayLineRow",
         "type": "object"
       },
       "FuelDayLineWrite": {
         "additionalProperties": false,
-        "description": "A grade's five typed numbers; null clears one.",
+        "description": "A grade's typed numbers: null clears one, one left out stays as\nit is.",
         "properties": {
           "amount_sold_cents": {
             "anyOf": [
@@ -14063,6 +14097,17 @@
         "additionalProperties": false,
         "description": "A payment and what it settles: invoices (+), card rows (\u2212),\nfees of their own (+).",
         "properties": {
+          "amount_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Cents"
+          },
           "bank": {
             "default": "",
             "maxLength": 80,
@@ -14266,7 +14311,8 @@
           "ticket_price": {
             "anyOf": [
               {
-                "minimum": 0.0,
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000.0,
                 "type": "number"
               },
               {
@@ -14308,7 +14354,8 @@
             "type": "string"
           },
           "ticket_price": {
-            "minimum": 0.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
             "title": "Ticket Price",
             "type": "number"
           },
@@ -15302,6 +15349,7 @@
           "line_total": {
             "anyOf": [
               {
+                "maximum": 10000000000.0,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -15314,11 +15362,13 @@
           "quantity": {
             "default": 1,
             "exclusiveMinimum": 0.0,
+            "maximum": 10000000000.0,
             "title": "Quantity",
             "type": "number"
           },
           "unit_cost": {
             "default": 0,
+            "maximum": 10000000000.0,
             "minimum": 0.0,
             "title": "Unit Cost",
             "type": "number"
@@ -15552,6 +15602,7 @@
           "other": {
             "anyOf": [
               {
+                "maximum": 10000000000.0,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -15600,6 +15651,7 @@
           "subtotal": {
             "anyOf": [
               {
+                "maximum": 10000000000.0,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -15612,6 +15664,7 @@
           "tax": {
             "anyOf": [
               {
+                "maximum": 10000000000.0,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -15686,6 +15739,7 @@
           },
           "other": {
             "default": 0,
+            "maximum": 10000000000.0,
             "minimum": 0.0,
             "title": "Other",
             "type": "number"
@@ -15716,12 +15770,14 @@
           },
           "subtotal": {
             "default": 0,
+            "maximum": 10000000000.0,
             "minimum": 0.0,
             "title": "Subtotal",
             "type": "number"
           },
           "tax": {
             "default": 0,
+            "maximum": 10000000000.0,
             "minimum": 0.0,
             "title": "Tax",
             "type": "number"
@@ -16043,6 +16099,7 @@
           "case_cost": {
             "anyOf": [
               {
+                "maximum": 10000000000.0,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -16055,6 +16112,7 @@
           "case_discount": {
             "anyOf": [
               {
+                "maximum": 10000000000.0,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -16067,6 +16125,7 @@
           "case_size": {
             "anyOf": [
               {
+                "maximum": 1000000.0,
                 "minimum": 0.0,
                 "type": "integer"
               },
@@ -16079,6 +16138,7 @@
           "cost": {
             "anyOf": [
               {
+                "maximum": 10000000000.0,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -16186,6 +16246,7 @@
           "price": {
             "anyOf": [
               {
+                "maximum": 10000000000.0,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -16229,6 +16290,7 @@
           "case_cost": {
             "anyOf": [
               {
+                "maximum": 10000000000.0,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -16241,6 +16303,7 @@
           "case_discount": {
             "anyOf": [
               {
+                "maximum": 10000000000.0,
                 "minimum": 0.0,
                 "type": "number"
               },
@@ -16253,6 +16316,7 @@
           "case_size": {
             "anyOf": [
               {
+                "maximum": 1000000.0,
                 "minimum": 1.0,
                 "type": "integer"
               },
@@ -16264,6 +16328,7 @@
           },
           "cost": {
             "default": 0,
+            "maximum": 10000000000.0,
             "minimum": 0.0,
             "title": "Cost",
             "type": "number"
@@ -16316,6 +16381,7 @@
           },
           "price": {
             "default": 0,
+            "maximum": 10000000000.0,
             "minimum": 0.0,
             "title": "Price",
             "type": "number"
@@ -16820,9 +16886,20 @@
             "title": "Date",
             "type": "string"
           },
+          "is_locked": {
+            "title": "Is Locked",
+            "type": "boolean"
+          },
           "over_short_cents": {
-            "title": "Over Short Cents",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Over Short Cents"
           },
           "rows": {
             "items": {
@@ -16873,6 +16950,7 @@
           "rows",
           "balance_cents",
           "over_short_cents",
+          "is_locked",
           "updated_at"
         ],
         "title": "LotterySheetResponse",
@@ -16880,23 +16958,48 @@
       },
       "LotterySheetRow": {
         "additionalProperties": false,
-        "description": "One comparison: the receipt's figure against the register's.\n`key` is a receipt field, or \"payouts\" when the store rings both\nkinds of prize under one department.",
+        "description": "One comparison: the receipt's figure against the register's.\n`key` is a receipt field, or \"payouts\" when the store rings both\nkinds of prize under one department. `register_cents` and\n`over_short_cents` are null when the register said nothing for the\nday; `own_cents` is the register's own figure whatever is typed.",
         "properties": {
           "key": {
             "title": "Key",
             "type": "string"
           },
           "over_short_cents": {
-            "title": "Over Short Cents",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Over Short Cents"
+          },
+          "own_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own Cents"
           },
           "receipt_cents": {
             "title": "Receipt Cents",
             "type": "integer"
           },
           "register_cents": {
-            "title": "Register Cents",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Register Cents"
           },
           "typed": {
             "title": "Typed",
@@ -16908,56 +17011,93 @@
           "receipt_cents",
           "register_cents",
           "over_short_cents",
-          "typed"
+          "typed",
+          "own_cents"
         ],
         "title": "LotterySheetRow",
         "type": "object"
       },
       "LotterySheetWriteRequest": {
         "additionalProperties": false,
-        "description": "The lottery terminal's receipt for one day, in cents.\n`settlements_register` null = take the register's scratch-off\nsales; a number = what the store typed in its place.",
+        "description": "The lottery terminal's receipt for one day, in cents.\nSend only what changed: a figure left out stays as it is.\n`settlements_register` null = take the register's scratch-off\nsales; a number = what the store typed in its place.",
         "properties": {
           "adjustments": {
-            "default": 0,
-            "maximum": 10000000000.0,
-            "minimum": -10000000000.0,
-            "title": "Adjustments",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": -10000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjustments"
           },
           "commissions": {
-            "default": 0,
-            "maximum": 10000000000.0,
-            "minimum": 0.0,
-            "title": "Commissions",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commissions"
           },
           "inst_cashes": {
-            "default": 0,
-            "maximum": 10000000000.0,
-            "minimum": 0.0,
-            "title": "Inst Cashes",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inst Cashes"
           },
           "net_cashes": {
-            "default": 0,
-            "maximum": 10000000000.0,
-            "minimum": 0.0,
-            "title": "Net Cashes",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Cashes"
           },
           "online_sales": {
-            "default": 0,
-            "maximum": 10000000000.0,
-            "minimum": 0.0,
-            "title": "Online Sales",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Online Sales"
           },
           "settlements": {
-            "default": 0,
-            "maximum": 10000000000.0,
-            "minimum": 0.0,
-            "title": "Settlements",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 10000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlements"
           },
           "settlements_register": {
             "anyOf": [
@@ -20442,6 +20582,36 @@
         "title": "PackResponse",
         "type": "object"
       },
+      "PackReturnRequest": {
+        "additionalProperties": false,
+        "description": "A pack that was on sale goes back with its last count: the next\nticket to sell. Not needed for one never put on sale, or already\ncounted that day.",
+        "properties": {
+          "next_ticket": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Ticket"
+          },
+          "on": {
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "title": "PackReturnRequest",
+        "type": "object"
+      },
       "PackRow": {
         "additionalProperties": false,
         "properties": {
@@ -23265,6 +23435,13 @@
             "title": "Fuel Days Differ",
             "type": "array"
           },
+          "fuel_sold_missing": {
+            "items": {
+              "$ref": "#/components/schemas/RetailPLDayAmount"
+            },
+            "title": "Fuel Sold Missing",
+            "type": "array"
+          },
           "no_goods_cost": {
             "title": "No Goods Cost",
             "type": "boolean"
@@ -23290,6 +23467,7 @@
           "fuel_days_differ",
           "fuel_below_empty",
           "fuel_big_sticks",
+          "fuel_sold_missing",
           "pass_through_in_sales",
           "no_goods_cost",
           "bank_on_monthly",
@@ -27662,6 +27840,10 @@
             "title": "Entry Date",
             "type": "string"
           },
+          "in_cents": {
+            "title": "In Cents",
+            "type": "integer"
+          },
           "is_locked": {
             "title": "Is Locked",
             "type": "boolean"
@@ -27693,6 +27875,7 @@
         "required": [
           "entry_date",
           "sales_cents",
+          "in_cents",
           "tenders_cents",
           "deposit_cents",
           "over_short_cents",
@@ -27950,7 +28133,7 @@
       },
       "StoreBookRegisterItem": {
         "additionalProperties": false,
-        "description": "Something the register reported that sits on no line: a\ndepartment number the store has not set up, a department whose\ntype has no line, or a payment type the book does not know.",
+        "description": "Something the register reported that sits on no line: a\ndepartment number the store has not set up, a department whose\ntype has no line, a payment type the book does not know, or a line\nthe store switched off (`code` its key).",
         "properties": {
           "amount_cents": {
             "title": "Amount Cents",
@@ -27963,7 +28146,8 @@
           "kind": {
             "enum": [
               "department",
-              "payment_type"
+              "payment_type",
+              "line"
             ],
             "title": "Kind",
             "type": "string"
@@ -28201,6 +28385,8 @@
             "anyOf": [
               {
                 "additionalProperties": {
+                  "maximum": 100000000.0,
+                  "minimum": -100000000.0,
                   "type": "number"
                 },
                 "type": "object"
@@ -28227,6 +28413,8 @@
             "anyOf": [
               {
                 "additionalProperties": {
+                  "maximum": 1000000000000.0,
+                  "minimum": -1000000000000.0,
                   "type": "integer"
                 },
                 "type": "object"
@@ -54886,7 +55074,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PackDateRequest"
+                "$ref": "#/components/schemas/PackReturnRequest"
               }
             }
           },
@@ -55006,6 +55194,81 @@
       }
     },
     "/lottery/sheet/{day}": {
+      "delete": {
+        "description": "Take a day's receipt off again, for one typed on the wrong day.",
+        "operationId": "clear_lottery_sheet_route_lottery_sheet__day__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "maxLength": 10,
+              "minLength": 10,
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LotterySheetResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear Lottery Sheet Route",
+        "tags": [
+          "lottery"
+        ]
+      },
       "get": {
         "description": "The lottery terminal's receipt for one day against the\nregister's lottery departments (owner, 2026-12-15).",
         "operationId": "lottery_sheet_route_lottery_sheet__day__get",

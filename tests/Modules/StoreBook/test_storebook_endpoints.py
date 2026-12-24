@@ -19,6 +19,13 @@ def _admin(client, store_id):
     return r.get_json()["access_token"]
 
 
+def _feed_on(store_id):
+    """The register's own figures are only there with the register feed."""
+    from tests.Modules.StoreBook.test_register_day import _flag_on
+    with db_session():
+        _flag_on(store_id)
+
+
 def _h(token):
     return {"Authorization": f"Bearer {token}"}
 
@@ -208,6 +215,7 @@ def test_restore_returns_the_register_number(client, test_store_id):
     from api.Modules.StoreBook.Services import (
         apply_import, get_or_create_entry,
     )
+    _feed_on(test_store_id)
     tok = _admin(client, test_store_id)
     with db_session():
         e = get_or_create_entry(
@@ -235,7 +243,16 @@ def test_restore_returns_the_register_number(client, test_store_id):
     assert back.get_json()["values"]["sales_tax"] == 24_900
 
 
+def test_restore_without_the_register_feed_is_404(client, test_store_id):
+    r = client.post(
+        f"/api/v2/storebook/{DAY}/restore",
+        json={"field_key": "sales_tax"}, headers=_h(_admin(client, test_store_id)),
+    )
+    assert r.status_code == 404
+
+
 def test_restore_without_an_import_is_422(client, test_store_id):
+    _feed_on(test_store_id)
     tok = _admin(client, test_store_id)
     r = client.post(
         f"/api/v2/storebook/{DAY}/restore",

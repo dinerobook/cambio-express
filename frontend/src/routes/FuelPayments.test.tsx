@@ -66,7 +66,25 @@ describe("Fuel payments", () => {
     await waitFor(() => expect(callsTo(calls, "POST /api/v2/fuel/payments")).toHaveLength(1));
     expect(callsTo(calls, "POST /api/v2/fuel/payments")[0].body).toMatchObject({
       invoice_ids: [7], cards: [{ day: "2026-11-11", code: "202" }], fee_ids: [],
+      // What was on screen: the server refuses it when it changed since.
+      amount_cents: 2_023_747,
     });
+  });
+
+  it("shows the new open items when what was ticked changed", async () => {
+    const calls = mockFetch(routes({ "POST /api/v2/fuel/payments": {
+      status: 409, body: { detail: "What this payment settles has changed since you opened it. Look at the new amount, then save again." },
+    } }));
+    renderRoute(<FuelPayments />, { path: "/fuel/payments" });
+    await userEvent.click(await screen.findByRole("button", { name: "Record payment" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("checkbox", { name: /invoice IN-958583/ }));
+    const before = callsTo(calls, "GET /api/v2/fuel/payments/open").length;
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    expect(await dialog.findByText(/^What this payment settles has changed/)).toBeInTheDocument();
+    await waitFor(() => expect(
+      callsTo(calls, "GET /api/v2/fuel/payments/open").length,
+    ).toBeGreaterThan(before));
   });
 
   it("ticks a whole section with one button", async () => {

@@ -259,52 +259,50 @@ def _lottery_snapshot(
 def _sales_block(
     db: Session, store_id: int, today: date,
 ) -> dict[str, Any]:
-    """Store-sales rollup from day-close register totals (D-1,
-    generic store dashboard). All sums in dollars. ``trend`` is
-    the last 14 calendar days, zero-filled, oldest first — feeds
-    the daily-sales line chart."""
+    """Store-sales rollup (D-1, generic store dashboard), in dollars.
+    A day's sales are the Daily book's, the same figure the Retail P&L
+    counts, so a store that types its book by hand sees its sales too;
+    a day with none on the book takes its register closes'. Never both.
+    ``trend`` is the last 14 calendar days, zero-filled, oldest first —
+    feeds the daily-sales line chart."""
     from datetime import timedelta
 
     from sqlalchemy import func
 
     from api.Modules.DayClose.Models import RegisterClose
-
-    def _sum_between(start: date, end: date) -> float:
-        cents = (
-            db.query(func.coalesce(
-                func.sum(RegisterClose.gross_sales_cents), 0,
-            ))
-            .filter(
-                RegisterClose.store_id == store_id,
-                RegisterClose.report_date >= start,
-                RegisterClose.report_date <= end,
-            )
-            .scalar()
-        )
-        return float(cents or 0) / 100.0
+    from api.Modules.RetailPL.Services.day_sales import book_sales_by_day
 
     month_start = date(today.year, today.month, 1)
     trend_start = today - timedelta(days=13)
-    rows = (
+    first = min(month_start, today - timedelta(days=29))
+    closes = (
         db.query(
             RegisterClose.report_date,
             func.coalesce(func.sum(RegisterClose.gross_sales_cents), 0),
         )
         .filter(
             RegisterClose.store_id == store_id,
-            RegisterClose.report_date >= trend_start,
+            RegisterClose.report_date >= first,
             RegisterClose.report_date <= today,
         )
         .group_by(RegisterClose.report_date)
         .all()
     )
-    by_day = {r[0]: float(r[1] or 0) / 100.0 for r in rows}
+    by_day = {
+        **{day: int(cents or 0) for day, cents in closes},
+        **book_sales_by_day(db, store_id, first, today),
+    }
+
+    def _sum_between(start: date, end: date) -> float:
+        return sum(
+            cents for day, cents in by_day.items() if start <= day <= end
+        ) / 100.0
+
     trend = [
         {
-            "date": (trend_start + timedelta(days=i)).isoformat(),
-            "amount": by_day.get(trend_start + timedelta(days=i), 0.0),
+            "date": day.isoformat(), "amount": by_day.get(day, 0) / 100.0,
         }
-        for i in range(14)
+        for day in (trend_start + timedelta(days=i) for i in range(14))
     ]
     return {
         "today": _sum_between(today, today),
@@ -502,7 +500,7 @@ def _clocked_in_block(db: Session, store_id: int) -> list[dict[str, Any]]:
 
 def _pl_month_block(
     db: Session, store: Any, store_id: int, claims: dict[str, Any],
-    today: date, summary: Any,
+    today: date, summary: Any, modules: list[str],
 ) -> dict[str, Any] | None:
     """The dashboard's Monthly P&L tile: this month's live income,
     expenses and net (``summarize_monthly``, so it matches /monthly
@@ -514,7 +512,12 @@ def _pl_month_block(
     (``monthly.read``); anyone else gets nothing, so the figures
     never leave the server for them. ``to_reconcile`` is None unless the
     person can tag bank rows and the store has bank sync on (the
-    bell's bank item asks the same two things)."""
+    bell's bank item asks the same two things).
+
+    A store with no money services has its profit on the Retail P&L (the
+    Monthly one knows neither its fuel nor its lottery commission), so
+    its tile is that statement: ``retail`` True, ``total_income`` its
+    gross profit."""
     from api.Modules.Auth.Services.principal import has_permission
     from api.Modules.Billing.Services.feature_flags import (
         store_feature_enabled,
@@ -529,9 +532,31 @@ def _pl_month_block(
         and store_feature_enabled(db, store, "bank_sync")
         else None
     )
+    if (
+        "module_day_close" in modules
+        and "module_money_services" not in modules
+    ):
+        from calendar import monthrange
+
+        from api.Modules.RetailPL.Services import retail_pl
+        pl = retail_pl(
+            db, store_id, date(today.year, today.month, 1),
+            date(today.year, today.month, monthrange(today.year, today.month)[1]),
+        )
+        return {
+            "year": today.year,
+            "month": today.month,
+            "retail": True,
+            "total_income": pl.gross_profit_cents / 100.0,
+            "total_expenses": pl.expenses_cents / 100.0,
+            "net_profit": pl.net_profit_cents / 100.0,
+            "days_entered": pl.days_in_book,
+            "to_reconcile": to_reconcile,
+        }
     return {
         "year": today.year,
         "month": today.month,
+        "retail": False,
         "total_income": summary.total_income if summary else 0.0,
         "total_expenses": summary.total_expenses if summary else 0.0,
         "net_profit": summary.net_profit if summary else 0.0,
@@ -683,7 +708,7 @@ def _admin_summary(
         if _can("monthly") else None
     )
     pl_month = _pl_month_block(
-        db, store, store_id, claims, today, month_summary,
+        db, store, store_id, claims, today, month_summary, modules,
     )
     stripe_accounts = (
         db.query(StripeBankAccount)

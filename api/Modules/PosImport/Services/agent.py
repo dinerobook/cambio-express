@@ -209,6 +209,8 @@ class StageResult:
     # other content than the first copy.
     repeats: int = 0
     differing: int = 0
+    # The business days of the file's counted events.
+    days: list[date] = field(default_factory=list)
 
     @property
     def rebook_day(self) -> date | None:
@@ -442,6 +444,8 @@ def _first_copy(
             PosTransaction.register_id == (event.register_id or "")[:20],
             PosTransaction.transaction_no == (event.transaction_id or "")[:30],
             PosTransaction.started_at == event.started_at,
+            # Its own earlier booking (the file's copy was replaced).
+            PosTransaction.source_file != event.source_file,
         )
         .order_by(PosTransaction.id)
         .first()
@@ -531,7 +535,12 @@ def stage_journal_file(
     re-booking (``late_days``) and booked again on a later upload, so
     its closes and transactions take the event in. The day comes from
     the event's BusinessDate, never the JournalHeader. A re-sent file
-    (same name) is a duplicate and changes nothing.
+    (same name) is a duplicate and changes nothing, unless the stored
+    copy could not be read (cut off while Passport was writing it) and
+    this one can: then it takes its place.
+
+    A combined file with some unreadable events keeps the others, and
+    ``parse_error`` says how many were left out.
 
     The same transaction in another file (same register, transaction
     number and event start — P11) is indexed as a repeat of the first
@@ -553,7 +562,10 @@ def stage_journal_file(
         .filter_by(store_id=store_id, filename=filename)
         .first()
     )
-    if existing is not None:
+    if existing is not None and (
+        not existing.parse_error
+        or gzip.decompress(existing.content_gz) == content
+    ):
         return StageResult(file=existing, duplicate=True)
 
     business_date: date | None = None
@@ -584,7 +596,16 @@ def stage_journal_file(
                 redate_day = business_date
         else:
             try:
-                events = name_events(parse_pjr_events(content), filename)
+                unread: list[str] = []
+                events = name_events(
+                    parse_pjr_events(content, unread), filename,
+                )
+                if unread:
+                    total = len(events) + len(unread)
+                    parse_error = (
+                        f"{len(unread)} of {total} events not read: "
+                        f"{unread[0]}"
+                    )[:255]
             except PosJournalParseError as exc:
                 parse_error = str(exc)[:255]
             if events:
@@ -595,25 +616,37 @@ def stage_journal_file(
                     events[0].kind if len(events) == 1 else COMBINED_KIND
                 )
 
-    row = PosJournalFile(
-        store_id=store_id,
-        filename=filename,
-        business_date=business_date,
-        event_kind=event_kind,
-        parse_error=parse_error,
-        content_gz=gzip.compress(content),
-        prepay_key=next(
-            (e.prepay_key for e in events if e.prepay_key), "",
-        )[:80],
+    if existing is not None and parse_error:
+        # No better than the copy we have.
+        return StageResult(file=existing, duplicate=True)
+    row = existing if existing is not None else PosJournalFile(
+        store_id=store_id, filename=filename,
     )
+    row.business_date = business_date
+    row.event_kind = event_kind
+    row.parse_error = parse_error
+    row.content_gz = gzip.compress(content)
+    row.received_at = utc_now()
+    row.prepay_key = next(
+        (e.prepay_key for e in events if e.prepay_key), "",
+    )[:80]
     db.add(row)
     db.flush()
+    # What the unreadable copy had brought is already in the preview.
+    had = {
+        str(name) for (name,) in db.query(PosJournalEvent.source_file)
+        .filter(PosJournalEvent.file_id == row.id)
+    } if existing is not None else set()
+    if had:
+        db.query(PosJournalEvent).filter(
+            PosJournalEvent.file_id == row.id,
+        ).delete(synchronize_session=False)
 
     result = StageResult(file=row, duplicate=False, redate_day=redate_day)
     newest = newest_business_date(db, store_id) if events else None
     firsts: dict[str, PjrEvent] = {}
     counted: list[PjrEvent] = []
-    for seq, e in enumerate(events, 1):
+    for e in events:
         first: tuple[str, str] | None = None
         if e.identity_key in firsts:
             same = firsts[e.identity_key]
@@ -623,7 +656,7 @@ def stage_journal_file(
         db.add(PosJournalEvent(
             store_id=store_id,
             file_id=row.id,
-            seq=seq,
+            seq=e.file_seq,
             source_file=e.source_file[:120],
             business_date=e.business_date,
             event_kind=e.kind[:16],
@@ -643,12 +676,82 @@ def stage_journal_file(
             continue
         if e.identity_key:
             firsts[e.identity_key] = e
-        _stage_event(db, store_id, e, counted, filename, newest, result)
+        if e.source_file not in had:
+            _stage_event(db, store_id, e, counted, filename, newest, result)
         counted.append(e)
     db.flush()
-    for day in result.late_days:
+    result.days = sorted({e.business_date for e in counted if e.business_date})
+    # Marked before the upload is stored: a booking that fails after it
+    # is taken up again by a later upload.
+    for day in {
+        *result.late_days, *result.rebook_days,
+        *([redate_day] if redate_day is not None else []),
+    }:
         mark_late_day(db, store_id, day)
     return result
+
+
+def book_after_upload(
+    db: Session, store_id: int, result: StageResult,
+) -> None:
+    """Everything a stored upload makes due. The staging is committed
+    first, then one upload at a time per store books (``lock_store``),
+    so a ticket that arrives while its day is being booked is always
+    seen: by that booking, or by its own upload, which waits here and
+    then finds the day booked without it. Caller commits."""
+    from api.Core.Database import lock_store
+
+    if result.duplicate:
+        return
+    lock_store(db, store_id)
+    newest = newest_business_date(db, store_id) if result.days else None
+    for day in result.days:
+        if (
+            newest is not None and day < newest
+            and day not in result.late_days
+            and is_booked(db, store_id, day)
+            and _has_late_files(db, store_id, day)
+        ):
+            mark_late_day(db, store_id, day)
+    # A fresh register file may mean the business day just rolled:
+    # book any completed, fully mapped earlier day (G-1). A movement
+    # report is never that signal.
+    if result.days:
+        # A prepay completed (or voided) after its deposit's day was
+        # booked: that day still counts the deposit, so book it again.
+        for day in result.rebook_days:
+            rebook_for_late_completion(db, store_id, day)
+        auto_commit_rolled_days(db, store_id)
+    if result.redate_day is not None:
+        # A booked day's close report: its transactions take their
+        # period's date now (one date for a register day).
+        rebook_after_day_report(db, store_id, result.redate_day)
+    redate_one_old_day(db, store_id)
+
+
+def book_late_after_mapping(db: Session, store_id: int) -> None:
+    """A register number was put on a department: a booked day with
+    files left out because the number was unknown is due again."""
+    from sqlalchemy import exists
+
+    from api.Modules.PosImport.Models import PosTransaction
+
+    db.flush()
+    left_out = [
+        d for (d,) in db.query(PosJournalEvent.business_date)
+        .filter(
+            PosJournalEvent.store_id == store_id,
+            PosJournalEvent.business_date.isnot(None),
+            PosJournalEvent.repeat_of == "",
+            ~exists().where(
+                PosTransaction.store_id == PosJournalEvent.store_id,
+                PosTransaction.source_file == PosJournalEvent.source_file,
+            ),
+        )
+        .distinct()
+    ]
+    for day in booked_days(db, store_id, left_out):
+        mark_late_day(db, store_id, day)
 
 
 def _stage_event(
@@ -740,8 +843,6 @@ def auto_commit_rolled_days(db: Session, store_id: int) -> list:
         by hand on D — manual entries are never doubled up (late
         files for an already-booked day re-book it through
         ``redate_one_old_day``),
-      * no file for D has a parse error (a parser fix re-parses
-        history — don't book a known-partial day),
       * D is inside a short lookback window — the backlog from a
         fresh agent install is not booked in one go,
       * every merchandise code is mapped (commit_business_day's
@@ -787,20 +888,9 @@ def auto_commit_rolled_days(db: Session, store_id: int) -> list:
         .distinct()
         .all()
     }
-    error_dates = {
-        d for (d,) in db.query(PosJournalFile.business_date)
-        .filter(
-            PosJournalFile.store_id == store_id,
-            PosJournalFile.business_date.in_(candidates),
-            PosJournalFile.parse_error != "",
-            IS_JOURNAL,
-        )
-        .distinct()
-        .all()
-    }
     results = []
     for day in sorted(candidates):
-        if day in booked_dates or day in error_dates:
+        if day in booked_dates:
             continue
         events = staged_events_for_day(db, store_id, day)
         try:
@@ -998,9 +1088,9 @@ def _book_one_backlog_day(
     backlog, or days an outage kept back — one per upload, so nothing
     the register sent is left unbooked now that the import page and
     its "Book day" button are gone (owner, 2026-12-16). Same gates as
-    auto-commit: a newer business day exists, no file of the day has a
-    parse error, no close typed by hand on it; a day with an unmapped
-    department number is skipped and tried again after mapping."""
+    auto-commit: a newer business day exists, no close typed by hand on
+    it; a day with an unmapped department number is skipped and tried
+    again after mapping."""
     from datetime import timedelta
 
     from api.Modules.Audit.Services import record_operator_action
@@ -1018,12 +1108,6 @@ def _book_one_backlog_day(
         RegisterClose.store_id == store_id,
         RegisterClose.source != IMPORT_SOURCE,
     )
-    broken = db.query(PosJournalFile.business_date).filter(
-        PosJournalFile.store_id == store_id,
-        PosJournalFile.business_date.isnot(None),
-        PosJournalFile.parse_error != "",
-        IS_JOURNAL,
-    )
     dates = journal_dates(store_id)
     candidates = [
         d for (d,) in db.query(dates.c.business_date)
@@ -1031,16 +1115,19 @@ def _book_one_backlog_day(
             dates.c.business_date < window_start,
             dates.c.business_date.notin_(booked),
             dates.c.business_date.notin_(typed),
-            dates.c.business_date.notin_(broken),
             dates.c.business_date.notin_(arriving),
         )
         .order_by(dates.c.business_date.desc())
         .all()
     ]
-    # One attempt per upload: a day that cannot be booked yet (a
-    # department number not mapped — the bell says so) waits, and the
-    # next upload tries again, without re-reading every older day.
-    for day in candidates[:1]:
+    # The newest, and when that one cannot be booked yet (a department
+    # number not mapped — the bell says so) one of the others, another
+    # one at each upload: a stuck day never holds back the rest, and no
+    # upload re-reads more than two days.
+    if len(candidates) > 2:
+        turn = db.query(func.max(PosJournalFile.id)).scalar() or 0
+        candidates[1:] = [candidates[1 + turn % (len(candidates) - 1)]]
+    for day in candidates:
         try:
             result = commit_business_day(
                 db, store_id, day,
@@ -1048,7 +1135,7 @@ def _book_one_backlog_day(
                 created_by=None,
             )
         except PosImportError:
-            return None
+            continue
         record_operator_action(
             db,
             store_id=store_id,
@@ -1068,9 +1155,9 @@ def _book_one_backlog_day(
 
 
 def _has_late_files(db: Session, store_id: int, day: date) -> bool:
-    """True when ``day`` has a readable staged journal file that none
-    of its stored transactions came from: it arrived after the day
-    was booked."""
+    """True when ``day`` has a staged register event that none of its
+    stored transactions came from: it arrived after the day was
+    booked. A file from before the event index is asked by its name."""
     from api.Modules.PosImport.Models import PosTransaction
 
     booked_files = db.query(PosTransaction.source_file).filter(
@@ -1083,6 +1170,13 @@ def _has_late_files(db: Session, store_id: int, day: date) -> bool:
         PosJournalEvent.business_date == day,
         PosJournalEvent.repeat_of != "",
     )
+    if db.query(PosJournalEvent.id).filter(
+        PosJournalEvent.store_id == store_id,
+        PosJournalEvent.business_date == day,
+        PosJournalEvent.repeat_of == "",
+        PosJournalEvent.source_file.notin_(booked_files),
+    ).first() is not None:
+        return True
     return db.query(PosJournalFile.id).filter(
         PosJournalFile.store_id == store_id,
         PosJournalFile.business_date == day,

@@ -35,6 +35,8 @@ export function RetailPLFigureForm({ figure, month, monthLabel, onClose, onSaved
   // minus is taken only where the figure itself is below zero.
   const below = figure.amount < 0 || (figure.auto ?? 0) < 0;
   const [amount, setAmount] = useState(figure.amount / 100);
+  // An emptied box and a 0 look the same: 0.00 is saved on a second press.
+  const [askedZero, setAskedZero] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,10 +66,15 @@ export function RetailPLFigureForm({ figure, month, monthLabel, onClose, onSaved
         className="ds-form" noValidate
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
+          if (amount === 0 && figure.amount !== 0 && !askedZero) {
+            setAskedZero(true);
+            return;
+          }
           void save(Math.round(amount * 100));
         }}
       >
         {error && <Alert tone="error">{error}</Alert>}
+        {askedZero && amount === 0 && <Alert tone="warning">{t("rpl.fig.zero")}</Alert>}
         <Field
           label={t("rpl.entry.amount")}
           hint={t("rpl.fig.hint", {

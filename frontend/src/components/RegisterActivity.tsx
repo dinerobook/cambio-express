@@ -49,7 +49,9 @@ export function RegisterActivityTiles({
         value={fmtNumber(register.voided_tickets)}
         sub={
           register.voided_tickets > 0 ? (
-            <AppLink to="/transactions?voided=1" className="ds-link"
+            <AppLink
+              to={`/transactions?tab=voided&start=${register.date}&end=${register.date}`}
+              className="ds-link"
               style={{ color: tokens.accent }}
             >
               {t("register.reviewThem")}

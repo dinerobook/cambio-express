@@ -11,6 +11,11 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 
+# No store's day is near these; past them the database cannot hold it.
+Cents = Annotated[int, Field(ge=-10**12, le=10**12)]
+Gallons = Annotated[float, Field(ge=-10**8, le=10**8)]
+
+
 class StoreBookFieldSpec(BaseModel):
     """One input on the sheet."""
     model_config = ConfigDict(extra="forbid")
@@ -60,10 +65,11 @@ class StoreBookTotals(BaseModel):
 class StoreBookRegisterItem(BaseModel):
     """Something the register reported that sits on no line: a
     department number the store has not set up, a department whose
-    type has no line, or a payment type the book does not know."""
+    type has no line, a payment type the book does not know, or a line
+    the store switched off (`code` its key)."""
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["department", "payment_type"]
+    kind: Literal["department", "payment_type", "line"]
     code: str
     name: str
     amount_cents: int
@@ -206,8 +212,8 @@ class StoreBookUpdateRequest(BaseModel):
     """
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    values: dict[str, int] | None = None
-    counts: dict[str, float] | None = None
+    values: dict[str, Cents] | None = None
+    counts: dict[str, Gallons] | None = None
     notes: str | None = Field(None, max_length=2000)
 
 
@@ -228,7 +234,10 @@ class StoreBookMonthRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     entry_date: str
+    # What was sold (the lines the Retail P&L counts as sales); the
+    # whole In column, opening cash and tax with it, is `in_cents`.
     sales_cents: int
+    in_cents: int
     tenders_cents: int
     deposit_cents: int
     over_short_cents: int

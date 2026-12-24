@@ -58,7 +58,7 @@ const BASE = {
   nacs_code: "", pos_codes: [] as string[],
   book_line: "merchandise", book_line_from_type: true,
   commission_rate: null as number | null,
-  answered: true, needs: null as string | null, wrong_way: false,
+  answered: true, needs: null as string | null, wrong_way: false, is_negative_sales: false,
 };
 const TOBACCO = { ...BASE, id: 4, name: "Tobacco", min_age: 21, nacs_code: "400", pos_codes: ["9"] };
 const LOTTERY = {
@@ -281,7 +281,7 @@ describe("<DepartmentsManager>", () => {
     await userEvent.type(within(dialog).getByLabelText("Name"), "COUPONS");
     await waitFor(() => expect(answer(dialog, "Store sales")).toBeChecked());
     await userEvent.click(within(dialog).getByText("More settings"));
-    await userEvent.click(within(dialog).getByRole("checkbox", { name: /^Negative sales/ }));
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: /^Money goes out/ }));
     expect(answer(dialog, "Store sales")).toBeChecked();
     await press(dialog, "Add department");
     // The type of the same answer that may pay money out.

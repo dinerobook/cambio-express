@@ -529,6 +529,11 @@ function GoodToKnow({ pl, canEdit }: { pl: RetailPLData; canEdit: boolean }) {
       grade: d.name, day: formatDate(d.day), gallons: fmtQuantity(d.gallons),
     }));
   }
+  for (const d of c.fuel_sold_missing) {
+    say(`sold-${d.day}-${d.name}`, true, () => t("rpl.know.fuelSoldMissing", {
+      grade: d.name, day: formatDate(d.day),
+    }));
+  }
   say("pass", c.pass_through_in_sales.length > 0, () => (
     <>
       {t("rpl.know.passThrough", {

@@ -631,3 +631,82 @@ def test_an_invoice_keeps_whether_the_register_paid_it(client, test_store_id):
     assert kept["paid_from_register"] is True
     off = client.put(url, headers=h, json={"paid_from_register": False})
     assert off.json()["invoice"]["paid_from_register"] is False
+
+
+# ── What the 2026-12-23 audit found ─────────────────────────────
+
+
+def test_an_invoice_made_open_again_is_not_paid_from_the_register(client, test_store_id):
+    h = _admin(client, test_store_id)
+    inv = _mk_invoice(
+        client, h, _mk_vendor(client, h)["id"], status="paid", paid_on="2026-08-01",
+        paid_from_register=True,
+    )["id"]
+    url = f"/api/v2/catalog/invoices/{inv}"
+    body = client.put(url, headers=h, json={"status": "open"}).json()["invoice"]
+    assert (body["paid_from_register"], body["paid_on"]) == (False, None)
+    # Paid again later, by check.
+    body = client.put(url, headers=h, json={
+        "status": "paid", "paid_on": "2026-08-09",
+    }).json()["invoice"]
+    assert (body["paid_from_register"], body["paid_on"]) == (False, "2026-08-09")
+    # A change of something else leaves the date alone.
+    body = client.put(url, headers=h, json={"notes": "x"}).json()["invoice"]
+    assert body["paid_on"] == "2026-08-09"
+
+
+def test_the_same_number_in_other_letters_is_the_same_bill(client, test_store_id):
+    h = _admin(client, test_store_id)
+    vendor = _mk_vendor(client, h)["id"]
+    first = _mk_invoice(client, h, vendor, number="Inv-7a")["id"]
+    r = client.post("/api/v2/catalog/invoices", headers=h, json={
+        "vendor_id": vendor, "invoice_number": "INV-7A", "invoice_date": "2026-08-01",
+    })
+    assert r.status_code == 409
+    # Its own number written another way is no clash.
+    assert client.put(
+        f"/api/v2/catalog/invoices/{first}", headers=h, json={"invoice_number": "INV-7A"},
+    ).status_code == 200
+
+
+def test_money_past_what_the_database_holds_is_refused(client, test_store_id):
+    h = _admin(client, test_store_id)
+    vendor = _mk_vendor(client, h)["id"]
+    r = client.post("/api/v2/catalog/invoices", headers=h, json={
+        "vendor_id": vendor, "invoice_number": "1", "invoice_date": "2026-08-01",
+        "subtotal": 1e18,
+    })
+    assert r.status_code == 422
+
+
+def test_the_purchases_box_alone_can_pick_a_vendor(client, test_store_id):
+    from tests.conftest import make_employee_client
+    _c, only = make_employee_client(test_store_id, permissions={
+        "purchases": {"read": True, "create": True},
+    })
+    h = _headers(only)
+    assert client.get("/api/v2/catalog/vendors", headers=h).status_code == 200
+    assert client.get("/api/v2/catalog/products/lookup?code=5", headers=h).status_code == 200
+    assert client.get("/api/v2/catalog/items", headers=h).status_code == 403
+
+
+def test_a_price_change_names_no_product(client, test_store_id):
+    """An item's name was offered to every store's catalog again on each
+    price change, also when nobody had changed the name."""
+    from tests._app import db, db_session
+    from api.Modules.Catalog.Models import PriceBookItem, Product
+    h = _admin(client, test_store_id)
+    item = _mk_item(client, h, "012000001291", "Pepsi 20oz")["id"]
+    with db_session():
+        for p in db.session.query(Product):
+            db.session.delete(p)
+        db.session.get(PriceBookItem, item).product_id = None
+        db.session.commit()
+    url = f"/api/v2/catalog/items/{item}"
+    body = {"name": "Pepsi 20oz", "price": 2.5}
+    assert client.put(url, headers=h, json=body).status_code == 200
+    with db_session():
+        assert db.session.query(Product).count() == 0
+    assert client.put(url, headers=h, json={"name": "Pepsi"}).status_code == 200
+    with db_session():
+        assert db.session.query(Product).count() == 1

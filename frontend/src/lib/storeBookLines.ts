@@ -67,8 +67,18 @@ export const LINE_NEW = "new";
  *  picked by a person over what the type says is an answer. */
 export function withoutLine(data: StoreBookAccounts) {
   return data.departments.filter(
-    (d) => d.is_active && d.line === NONE && d.default_line === NONE,
+    (d) => d.is_active && d.line === NONE && d.is_default,
   );
+}
+
+/** What the register puts on a line today: the departments on it (their
+ *  discounts and refunds too), and whether its own totals do. */
+export function fedBy(data: StoreBookAccounts, line: string) {
+  return {
+    departments: data.departments.filter((d) => d.is_active
+      && [d.line, d.discount_line, d.refund_line].includes(line)).map((d) => d.name),
+    totals: data.fixed.some((f) => f.line === line),
+  };
 }
 
 export function isLine(line: string): boolean {

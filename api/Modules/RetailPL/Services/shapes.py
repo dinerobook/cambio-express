@@ -107,6 +107,9 @@ class Checks:
     fuel_days_differ: list[DayAmount] = field(default_factory=list)
     fuel_below_empty: list[str] = field(default_factory=list)
     fuel_big_sticks: list[DayAmount] = field(default_factory=list)
+    # Days nobody knows the gallons sold of, between two sticks: that
+    # tank's over / short is not counted.
+    fuel_sold_missing: list[DayAmount] = field(default_factory=list)
     # Lines counted as sales that hold money the store only passes on
     # (lottery, money orders).
     pass_through_in_sales: list[NamedLine] = field(default_factory=list)
@@ -137,9 +140,9 @@ class RetailPL:
     lottery_over_short_cents: int = 0
     left_out: list[LeftOut] = field(default_factory=list)
     checks: Checks = field(default_factory=Checks)
-    # Never shown: day → (the lottery's estimate, whether the real
-    # commission replaced it), for a figure a person changed.
-    lottery_days: dict[date, tuple[int, bool]] = field(default_factory=dict)
+    # Never shown: day → (the lottery's estimate, how much of it the
+    # real commission replaced), for a figure a person changed.
+    lottery_days: dict[date, tuple[int, int]] = field(default_factory=dict)
 
     @property
     def sales_cents(self) -> int:

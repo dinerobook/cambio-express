@@ -26,7 +26,8 @@ URL = "/api/v2/fuel/invoices"
 
 def _invoice(store_id, grade_id, gallons=7442, cents=2_120_970, day=D, **kw):
     inv = create_invoice(db.session, store_id, {
-        "invoice_date": day, "payee": "SC Fuels", "invoice_no": "IN-958583",
+        "invoice_date": day, "payee": "SC Fuels",
+        "invoice_no": "IN-958583" if day == D else f"IN-{day}-{grade_id}",
         "bol_no": "B-1", "lines": [{"grade_id": grade_id, "net_gallons": gallons,
                                     "amount_cents": cents}],
         **kw,

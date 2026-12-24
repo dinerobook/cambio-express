@@ -4834,7 +4834,11 @@ export interface paths {
          */
         put: operations["save_lottery_sheet_route_lottery_sheet__day__put"];
         post?: never;
-        delete?: never;
+        /**
+         * Clear Lottery Sheet Route
+         * @description Take a day's receipt off again, for one typed on the wrong day.
+         */
+        delete: operations["clear_lottery_sheet_route_lottery_sheet__day__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -12908,8 +12912,10 @@ export interface components {
         };
         /**
          * DashboardPLMonth
-         * @description The Monthly P&L tile (the store's numbers view, with the
-         *     Monthly P&L box).
+         * @description The month's profit tile (the store's numbers view, with the
+         *     Monthly P&L box): the Monthly P&L's figures, or the Retail P&L's at
+         *     a store with no money services (``retail``; the income is then its
+         *     gross profit).
          */
         DashboardPLMonth: {
             /** Days Entered */
@@ -12918,6 +12924,8 @@ export interface components {
             month: number;
             /** Net Profit */
             net_profit: number;
+            /** Retail */
+            retail: boolean;
             /** To Reconcile */
             to_reconcile: number | null;
             /** Total Expenses */
@@ -13135,6 +13143,11 @@ export interface components {
          *     None leaves a matched department's value alone.
          */
         DepartmentImportRow: {
+            /**
+             * Answered
+             * @default true
+             */
+            answered: boolean;
             /** Department Type */
             department_type: string;
             /** Is Taxable */
@@ -14120,6 +14133,8 @@ export interface components {
             closing_inches: number | null;
             /** Delivered Gallons */
             delivered_gallons: number | null;
+            /** Delivery Again Day */
+            delivery_again_day: string | null;
             /** Gallons Sold */
             gallons_sold: number | null;
             /** Grade Id */
@@ -14148,10 +14163,13 @@ export interface components {
             sold_amount_cents: number;
             /** Sold Gallons */
             sold_gallons: number;
+            /** Sold Missing Day */
+            sold_missing_day: string | null;
         };
         /**
          * FuelDayLineWrite
-         * @description A grade's five typed numbers; null clears one.
+         * @description A grade's typed numbers: null clears one, one left out stays as
+         *     it is.
          */
         FuelDayLineWrite: {
             /** Amount Sold Cents */
@@ -14424,6 +14442,8 @@ export interface components {
          *     fees of their own (+).
          */
         FuelPaymentWriteRequest: {
+            /** Amount Cents */
+            amount_cents?: number | null;
             /**
              * Bank
              * @default
@@ -15469,8 +15489,10 @@ export interface components {
             balance_cents: number;
             /** Date */
             date: string;
+            /** Is Locked */
+            is_locked: boolean;
             /** Over Short Cents */
-            over_short_cents: number;
+            over_short_cents: number | null;
             /** Rows */
             rows: components["schemas"]["LotterySheetRow"][];
             /** Saved */
@@ -15488,57 +15510,44 @@ export interface components {
          * LotterySheetRow
          * @description One comparison: the receipt's figure against the register's.
          *     `key` is a receipt field, or "payouts" when the store rings both
-         *     kinds of prize under one department.
+         *     kinds of prize under one department. `register_cents` and
+         *     `over_short_cents` are null when the register said nothing for the
+         *     day; `own_cents` is the register's own figure whatever is typed.
          */
         LotterySheetRow: {
             /** Key */
             key: string;
             /** Over Short Cents */
-            over_short_cents: number;
+            over_short_cents: number | null;
+            /** Own Cents */
+            own_cents: number | null;
             /** Receipt Cents */
             receipt_cents: number;
             /** Register Cents */
-            register_cents: number;
+            register_cents: number | null;
             /** Typed */
             typed: boolean;
         };
         /**
          * LotterySheetWriteRequest
          * @description The lottery terminal's receipt for one day, in cents.
+         *     Send only what changed: a figure left out stays as it is.
          *     `settlements_register` null = take the register's scratch-off
          *     sales; a number = what the store typed in its place.
          */
         LotterySheetWriteRequest: {
-            /**
-             * Adjustments
-             * @default 0
-             */
-            adjustments: number;
-            /**
-             * Commissions
-             * @default 0
-             */
-            commissions: number;
-            /**
-             * Inst Cashes
-             * @default 0
-             */
-            inst_cashes: number;
-            /**
-             * Net Cashes
-             * @default 0
-             */
-            net_cashes: number;
-            /**
-             * Online Sales
-             * @default 0
-             */
-            online_sales: number;
-            /**
-             * Settlements
-             * @default 0
-             */
-            settlements: number;
+            /** Adjustments */
+            adjustments?: number | null;
+            /** Commissions */
+            commissions?: number | null;
+            /** Inst Cashes */
+            inst_cashes?: number | null;
+            /** Net Cashes */
+            net_cashes?: number | null;
+            /** Online Sales */
+            online_sales?: number | null;
+            /** Settlements */
+            settlements?: number | null;
             /** Settlements Register */
             settlements_register?: number | null;
         };
@@ -17182,6 +17191,18 @@ export interface components {
         PackResponse: {
             pack: components["schemas"]["PackRow"];
         };
+        /**
+         * PackReturnRequest
+         * @description A pack that was on sale goes back with its last count: the next
+         *     ticket to sell. Not needed for one never put on sale, or already
+         *     counted that day.
+         */
+        PackReturnRequest: {
+            /** Next Ticket */
+            next_ticket?: number | null;
+            /** On */
+            on: string;
+        };
         /** PackRow */
         PackRow: {
             /** Activated On */
@@ -18334,6 +18355,8 @@ export interface components {
             fuel_big_sticks: components["schemas"]["RetailPLDayAmount"][];
             /** Fuel Days Differ */
             fuel_days_differ: components["schemas"]["RetailPLDayAmount"][];
+            /** Fuel Sold Missing */
+            fuel_sold_missing: components["schemas"]["RetailPLDayAmount"][];
             /** No Goods Cost */
             no_goods_cost: boolean;
             /** Pass Through In Sales */
@@ -20233,6 +20256,8 @@ export interface components {
             deposit_cents: number;
             /** Entry Date */
             entry_date: string;
+            /** In Cents */
+            in_cents: number;
             /** Is Locked */
             is_locked: boolean;
             /** Lottery Over Short Cents */
@@ -20339,7 +20364,8 @@ export interface components {
          * StoreBookRegisterItem
          * @description Something the register reported that sits on no line: a
          *     department number the store has not set up, a department whose
-         *     type has no line, or a payment type the book does not know.
+         *     type has no line, a payment type the book does not know, or a line
+         *     the store switched off (`code` its key).
          */
         StoreBookRegisterItem: {
             /** Amount Cents */
@@ -20350,7 +20376,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "department" | "payment_type";
+            kind: "department" | "payment_type" | "line";
             /** Name */
             name: string;
         };
@@ -32716,7 +32742,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PackDateRequest"];
+                "application/json": components["schemas"]["PackReturnRequest"];
             };
         };
         responses: {
@@ -32832,6 +32858,41 @@ export interface operations {
                 "application/json": components["schemas"]["LotterySheetWriteRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotterySheetResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_lottery_sheet_route_lottery_sheet__day__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                day: string;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

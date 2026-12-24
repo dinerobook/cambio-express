@@ -140,3 +140,53 @@ def test_msb_hybrid_gets_no_retail_blocks(client, test_store_id):
     assert data["purchases"] is None
     assert isinstance(data["clocked_in"], list)
     assert "module_money_services" in data["modules"]
+
+
+# ── The Daily book's sales (2026-12-23) ──────────────────────
+
+
+def _seed_book_day(store_id, day, **cents):
+    from api.Modules.StoreBook.Models import StoreDailyEntry
+    with db_session():
+        db.session.add(StoreDailyEntry(
+            store_id=store_id, entry_date=day,
+            **{f"{k}_cents": v for k, v in cents.items()},
+        ))
+        db.session.commit()
+
+
+def test_a_store_that_types_its_book_by_hand_sees_its_sales(
+    client, test_store_id,
+):
+    _set_type(test_store_id, "cstore")
+    today = store_today()
+    _seed_book_day(
+        test_store_id, today - timedelta(days=1), taxable_sales=1_000_00,
+        non_taxable_sales=300_00, sales_tax=82_50, fuel_amount=2_000_00,
+        opening_balance=200_00, closing_cash=900_00,
+    )
+    sales = _summary(client, login_admin(client, test_store_id))["sales"]
+    # Sales only: no tax, no opening cash, nothing of the Out column.
+    assert sales["yesterday"] == 3300.0
+    assert sales["today"] == 0.0
+    assert sales["d7"] == sales["d15"] == sales["d30"] == 3300.0
+    assert sales["trend"][-2]["amount"] == 3300.0
+
+
+def test_a_day_on_the_book_and_on_a_register_close_counts_once(
+    client, test_store_id,
+):
+    _set_type(test_store_id, "cstore")
+    today = store_today()
+    _seed_register_close(test_store_id, today, 1_000_00)
+    # The person corrected the day: the saved figure wins.
+    _seed_book_day(test_store_id, today, taxable_sales=980_00)
+    # A sheet with no sales on it yet says nothing about them.
+    _seed_register_close(test_store_id, today - timedelta(days=1), 700_00)
+    _seed_book_day(
+        test_store_id, today - timedelta(days=1), opening_balance=200_00,
+    )
+    sales = _summary(client, login_admin(client, test_store_id))["sales"]
+    assert sales["today"] == 980.0
+    assert sales["yesterday"] == 700.0
+    assert sales["d7"] == 1680.0

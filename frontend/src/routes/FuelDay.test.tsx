@@ -56,7 +56,7 @@ function line(over: Record<string, unknown>) {
     blend_out_gallons: 0, opening_inches: null, opening_gallons: null,
     opening_from: null, opening_estimated: false, books_gallons: null,
     closing_inches: null, closing_gallons: null, over_short_gallons: null,
-    large_over_short: false,
+    large_over_short: false, sold_missing_day: null, delivery_again_day: null,
     ...over,
   };
 }
@@ -168,8 +168,7 @@ describe("FuelDay", () => {
     await waitFor(() => expect(updateFuelDay).toHaveBeenCalledTimes(1));
     expect(updateFuelDay).toHaveBeenCalledWith(DAY, {
       lines: [{
-        grade_id: 3, gallons_sold: null, amount_sold_cents: null,
-        delivered_gallons: 500, closing_inches: 51.71, closing_gallons: 1695,
+        grade_id: 3, delivered_gallons: 500, closing_inches: 51.71, closing_gallons: 1695,
       }],
     });
     expect(await screen.findByText(/^Saved/)).toBeInTheDocument();
@@ -189,11 +188,59 @@ describe("FuelDay", () => {
     expect(regular.getByLabelText("Gallons sold, Regular")).toHaveValue(500);
     await userEvent.click(regular.getByRole("button", { name: "Use: Register 508.114 gal" }));
     await waitFor(() => expect(updateFuelDay).toHaveBeenCalledWith(DAY, {
-      lines: [{
-        grade_id: 1, gallons_sold: null, amount_sold_cents: null,
-        delivered_gallons: null, closing_inches: null, closing_gallons: null,
-      }],
+      lines: [{ grade_id: 1, gallons_sold: null }],
     }));
+  });
+
+  it("Use saves the row's typed boxes with it", async () => {
+    fetchDay.mockResolvedValue(day({
+      lines: [line({
+        grade_id: 1, register_gallons: 508.114, gallons_sold: 500, sold_gallons: 500,
+      })],
+    }));
+    renderPage();
+    const regular = await gradeRow("Regular");
+    await userEvent.type(regular.getByLabelText("Closing stick gallons, Regular"), "1700");
+    await userEvent.click(regular.getByRole("button", { name: "Use: Register 508.114 gal" }));
+    await waitFor(() => expect(updateFuelDay).toHaveBeenCalledWith(DAY, {
+      lines: [{ grade_id: 1, gallons_sold: null, closing_gallons: 1700 }],
+    }));
+  });
+
+  it("keeps a row that failed on the page until that row is saved", async () => {
+    updateFuelDay.mockRejectedValueOnce(new ApiError(400, "Regular: the closing stick is too big.", null));
+    renderPage();
+    const regular = await gradeRow("Regular");
+    const box = regular.getByLabelText("Closing stick gallons, Regular");
+    await userEvent.clear(box);
+    await userEvent.type(box, "99999");
+    await userEvent.click(screen.getByLabelText("Notes"));
+    expect(await screen.findByText("Regular: the closing stick is too big.")).toBeInTheDocument();
+    // Another row saves: the refused one is still said.
+    const sup = await gradeRow("Super");
+    await userEvent.type(sup.getByLabelText("Delivered, Super"), "500");
+    await userEvent.click(screen.getByLabelText("Notes"));
+    await waitFor(() => expect(updateFuelDay).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("Regular: the closing stick is too big.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(updateFuelDay).toHaveBeenLastCalledWith(DAY, {
+      lines: [{ grade_id: 1, closing_gallons: 99999 }],
+    }));
+    await waitFor(() => expect(
+      screen.queryByText("Regular: the closing stick is too big."),
+    ).not.toBeInTheDocument());
+  });
+
+  it("says why the over / short waits, and when a truck may be counted twice", async () => {
+    fetchDay.mockResolvedValue(day({
+      lines: [line({
+        grade_id: 1, sold_missing_day: "2026-11-24", delivery_again_day: "2026-11-23",
+      })],
+    }));
+    renderPage();
+    const regular = await gradeRow("Regular");
+    expect(regular.getByText(/^No gallons sold for/)).toBeInTheDocument();
+    expect(regular.getByText(/^Also counted on/)).toBeInTheDocument();
   });
 
   it("says when the opening is carried forward, and flags a big over / short", async () => {

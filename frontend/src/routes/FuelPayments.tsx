@@ -239,6 +239,7 @@ export default function FuelPayments() {
       {paying && data && (
         <PayModal
           open={data}
+          onStale={refreshOpen}
           onClose={() => setPaying(false)}
           onSaved={() => {
             setPaying(false);
@@ -348,8 +349,10 @@ function FeeModal({ title, initial, withDay = false, onClose, onSave }: {
   );
 }
 
-function PayModal({ open, onClose, onSaved }: {
+function PayModal({ open, onStale, onClose, onSaved }: {
   open: FuelOpen;
+  /** What is open changed while this was up: read it again. */
+  onStale: () => void;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -388,7 +391,12 @@ function PayModal({ open, onClose, onSaved }: {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (invoices.size + cards.size + fees.size === 0) {
+    const ticked = {
+      invoice_ids: open.invoices.filter((i) => invoices.has(i.id)).map((i) => i.id),
+      cards: open.cards.filter((c) => cards.has(cardKey(c))).map((c) => ({ day: c.day, code: c.code })),
+      fee_ids: open.fees.filter((f) => fees.has(f.id)).map((f) => f.id),
+    };
+    if (ticked.invoice_ids.length + ticked.cards.length + ticked.fee_ids.length === 0) {
       setError(t("fuel.pay.tickSomething"));
       return;
     }
@@ -397,13 +405,12 @@ function PayModal({ open, onClose, onSaved }: {
     try {
       await createFuelPayment({
         pay_date: date, payee: payee.trim(), ref_no: ref.trim(), bank: bank.trim(),
-        invoice_ids: [...invoices],
-        cards: open.cards.filter((c) => cards.has(cardKey(c))).map((c) => ({ day: c.day, code: c.code })),
-        fee_ids: [...fees],
+        ...ticked, amount_cents: amount,
       });
       toast({ message: t("fuel.pay.saved"), tone: "success" });
       onSaved();
     } catch (err) {
+      onStale();
       setError(apiErrorMessage(err, t("fuel.pay.saveFailed")));
     } finally {
       setBusy(false);

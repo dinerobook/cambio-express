@@ -2,16 +2,17 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
-  saveLotterySheet, useLotterySheet, type LotterySheet, type LotterySheetRow,
+  clearLotterySheet, saveLotterySheet, useLotterySheet, type LotterySheet,
+  type LotterySheetRow, type LotterySheetWrite,
 } from "../api/lottery";
 import { apiErrorMessage } from "../lib/api";
 import { canDo } from "../lib/access";
-import { todayIso } from "../lib/datetime";
+import { formatDate, todayIso } from "../lib/datetime";
 import { fmtMoney2 } from "../lib/formatters";
 import { useUnsavedGuard } from "../lib/useUnsavedGuard";
 import {
-  Alert, Button, Card, DateInput, ErrorState, FormActions, KpiCard, KpiGrid,
-  Loading, MoneyInput, Section, useToast,
+  Alert, Button, Card, ConfirmDialog, DateInput, ErrorState, FormActions,
+  KpiCard, KpiGrid, Loading, MoneyInput, Section, useToast,
 } from "./ui";
 import { RegisterFigure } from "./RegisterFigure";
 import { useT, type MessageKey } from "../i18n";
@@ -70,34 +71,43 @@ export default function LotteryDaySheet() {
   const [edits, setEdits] = useState<Partial<Draft>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canSave = canDo("lottery.create");
+  const [clearing, setClearing] = useState(false);
+  // The lottery over / short is part of the Daily book's: a locked day
+  // is view only here too.
+  const locked = sheet?.is_locked ?? false;
+  const canSave = canDo("lottery.create") && !locked;
 
   const saved = sheet ? draftOf(sheet) : null;
   const draft: Draft | null = saved ? { ...saved, ...edits } : null;
-  const setDraft = (next: Draft) => { setError(null); setEdits(next); };
+  const edit = (changed: Partial<Draft>) => {
+    setError(null);
+    setEdits((prev) => ({ ...prev, ...changed }));
+  };
   const dirty = draft != null && saved != null && !same(draft, saved);
   const guard = useUnsavedGuard(dirty && !busy);
 
+  function kept(next: LotterySheet) {
+    qc.setQueryData(["lottery", "sheet", day], next);
+    setEdits({});
+    // The Daily book and the Retail P&L count the lottery over / short.
+    void qc.invalidateQueries({ queryKey: ["storebook"] });
+    void qc.invalidateQueries({ queryKey: ["retail-pl"] });
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!draft || !dirty || busy) return;
+    if (!draft || !saved || !dirty || busy) return;
     setBusy(true);
     setError(null);
+    // Only what was changed here: a figure somebody else saved in the
+    // meantime stays theirs.
+    const body: LotterySheetWrite = {};
+    for (const key of Object.keys(draft) as (keyof Draft)[]) {
+      const value = draft[key];
+      if (value !== saved[key]) body[key] = value == null ? null : cents(value);
+    }
     try {
-      const next = await saveLotterySheet(day, {
-        online_sales: cents(draft.online_sales),
-        net_cashes: cents(draft.net_cashes),
-        inst_cashes: cents(draft.inst_cashes),
-        settlements: cents(draft.settlements),
-        adjustments: cents(draft.adjustments),
-        commissions: cents(draft.commissions),
-        settlements_register: draft.settlements_register == null
-          ? null : cents(draft.settlements_register),
-      });
-      qc.setQueryData(["lottery", "sheet", day], next);
-      setEdits({});
-      // The Daily book adds the lottery over / short to its own.
-      void qc.invalidateQueries({ queryKey: ["storebook", "day"] });
+      kept(await saveLotterySheet(day, body));
       toast({ message: t("lot.sheet.saved"), tone: "success" });
     } catch (err) {
       setError(apiErrorMessage(err, t("lot.sheet.saveFailed")));
@@ -106,14 +116,29 @@ export default function LotteryDaySheet() {
     }
   }
 
+  async function clearDay() {
+    setBusy(true);
+    setError(null);
+    try {
+      kept(await clearLotterySheet(day));
+      toast({ message: t("lot.sheet.cleared"), tone: "success" });
+    } catch (err) {
+      setError(apiErrorMessage(err, t("lot.sheet.saveFailed")));
+    } finally {
+      setBusy(false);
+      setClearing(false);
+    }
+  }
+
   const rows = new Map<string, LotterySheetRow>(
     (sheet?.rows ?? []).map((r) => [r.key, r]),
   );
   const payouts = rows.get("payouts");
+  const hasRegister = (sheet?.rows ?? []).some((r) => r.own_cents != null);
 
   // Balance and over / short follow the typing. A day nobody typed has
-  // nothing to compare, so its over / short stays 0 (the server's rule)
-  // until a figure is typed.
+  // nothing to compare, so it has no over / short (the server's rule)
+  // until a figure is typed; nor has one the register says nothing for.
   const live = draft && sheet ? liveFigures(draft, sheet, sheet.saved || dirty) : null;
 
   return (
@@ -139,6 +164,8 @@ export default function LotteryDaySheet() {
       )}
       {sheet && draft && live && (
         <form onSubmit={onSubmit} className={styles.form}>
+          {locked && <Alert tone="info">{t("lot.sheet.locked")}</Alert>}
+          {!hasRegister && <Alert tone="info">{t("lot.sheet.noRegister")}</Alert>}
           <KpiGrid>
             <KpiCard
               label={t("lot.sheet.balance")}
@@ -147,9 +174,10 @@ export default function LotteryDaySheet() {
             />
             <KpiCard
               label={t("lot.sheet.overShort")}
-              value={fmtMoney2(live.overShort / 100)}
-              tone={live.overShort < 0 ? "negative" : live.overShort > 0 ? "warning" : "positive"}
-              colorValue
+              value={live.overShort == null ? "—" : fmtMoney2(live.overShort / 100)}
+              tone={live.overShort == null ? undefined
+                : live.overShort < 0 ? "negative" : live.overShort > 0 ? "warning" : "positive"}
+              colorValue={live.overShort != null}
               sub={t("lot.sheet.overShortSub")}
             />
           </KpiGrid>
@@ -162,7 +190,7 @@ export default function LotteryDaySheet() {
                 const isSettlements = key === "settlements";
                 const registerCents = isSettlements && draft.settlements_register != null
                   ? cents(draft.settlements_register)
-                  : row?.register_cents;
+                  : row?.own_cents;
                 const receiptCents = row?.key === "payouts"
                   ? cents(draft.net_cashes + draft.inst_cashes)
                   : cents(draft[key]);
@@ -177,7 +205,7 @@ export default function LotteryDaySheet() {
                         fullWidth dense
                         // The receipt's adjustments can be below zero.
                         allowNegative={key === "adjustments"}
-                        onChange={(v) => setDraft({ ...draft, [key]: v })}
+                        onChange={(v) => edit({ [key]: v })}
                       />
                     </div>
                     {row && registerCents != null && (
@@ -199,17 +227,19 @@ export default function LotteryDaySheet() {
                 <div className={styles.box}>
                   <MoneyInput
                     aria-label={t("lot.sheet.settlementsRegister")}
-                    value={draft.settlements_register ?? (rows.get("settlements")?.register_cents ?? 0) / 100}
+                    value={draft.settlements_register ?? (rows.get("settlements")?.own_cents ?? 0) / 100}
                     disabled={!canSave || busy}
                     fullWidth dense
-                    onChange={(v) => setDraft({ ...draft, settlements_register: v })}
+                    // Emptied (0 is an empty box here): the register's
+                    // figure again, never a typed nothing.
+                    onChange={(v) => edit({ settlements_register: v === 0 ? null : v })}
                   />
                 </div>
                 {draft.settlements_register != null && canSave && (
                   <div className={styles.reset}>
                     <Button
                       tone="ghost" size="sm" disabled={busy}
-                      onClick={() => setDraft({ ...draft, settlements_register: null })}
+                      onClick={() => edit({ settlements_register: null })}
                     >
                       {t("lot.sheet.useRegister")}
                     </Button>
@@ -221,6 +251,14 @@ export default function LotteryDaySheet() {
           {error && <Alert tone="error">{error}</Alert>}
           {canSave && (
             <FormActions guard={guard}>
+              {sheet.saved && (
+                <Button
+                  tone="danger" disabled={busy}
+                  onClick={() => setClearing(true)}
+                >
+                  {t("lot.sheet.clear")}
+                </Button>
+              )}
               <Button
                 tone="secondary" disabled={!dirty || busy}
                 onClick={() => { setEdits({}); setError(null); }}
@@ -234,14 +272,24 @@ export default function LotteryDaySheet() {
           )}
         </form>
       )}
+      <ConfirmDialog
+        open={clearing}
+        title={t("lot.sheet.clearTitle", { date: formatDate(day) })}
+        message={t("lot.sheet.clearBody")}
+        confirmLabel={t("lot.sheet.clear")}
+        confirmTone="danger"
+        busy={busy}
+        onConfirm={() => { void clearDay(); }}
+        onCancel={() => setClearing(false)}
+      />
     </Section>
   );
 }
 
 /** Balance and over / short from what is typed now (the server's rule,
  *  `day_sheet`, so the page tracks the typing before a save). With
- *  `compare` false (nothing saved or typed for the day) the over /
- *  short is 0, as on the server. */
+ *  `compare` false (nothing saved or typed for the day), or with no
+ *  register figure at all, there is no over / short, as on the server. */
 function liveFigures(draft: Draft, sheet: LotterySheet, compare: boolean) {
   const v = {
     online_sales: cents(draft.online_sales), net_cashes: cents(draft.net_cashes),
@@ -250,18 +298,19 @@ function liveFigures(draft: Draft, sheet: LotterySheet, compare: boolean) {
   };
   const balance = v.online_sales - v.net_cashes - v.inst_cashes
     + v.settlements + v.adjustments - v.commissions;
-  let overShort = 0;
+  const receipt: Record<string, number> = {
+    ...v, payouts: v.net_cashes + v.inst_cashes,
+  };
+  let overShort: number | null = null;
   for (const row of compare ? sheet.rows : []) {
-    if (row.key === "online_sales") overShort += row.register_cents - v.online_sales;
-    else if (row.key === "settlements") {
-      const reg = draft.settlements_register == null
-        ? row.register_cents : cents(draft.settlements_register);
-      overShort += reg - v.settlements;
-    } else if (row.key === "net_cashes") overShort += v.net_cashes - row.register_cents;
-    else if (row.key === "inst_cashes") overShort += v.inst_cashes - row.register_cents;
-    else if (row.key === "payouts") {
-      overShort += v.net_cashes + v.inst_cashes - row.register_cents;
-    }
+    const register = row.key === "settlements" && draft.settlements_register != null
+      ? cents(draft.settlements_register) : row.own_cents;
+    const paid = receipt[row.key];
+    if (register == null || paid === undefined) continue;
+    // Money taken in: the register over the receipt is over. Prizes
+    // paid out: the other way round.
+    const taken = row.key === "online_sales" || row.key === "settlements";
+    overShort = (overShort ?? 0) + (taken ? register - paid : paid - register);
   }
   return { balance, overShort };
 }

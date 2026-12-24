@@ -63,7 +63,8 @@ export function useDepartmentAnswer({ name, existing, negative = false }: {
   /** "Negative sales" ticked under More settings. */
   negative?: boolean;
 }) {
-  const list = useDepartmentTypes().data;
+  const kinds = useDepartmentTypes();
+  const list = kinds.data;
   const types: DepartmentTypeInfo[] = list?.types ?? [];
   const groups: DepartmentTypeGroup[] = (list?.groups ?? []).filter(
     (g) => types.some((x) => x.group_key === g.key),
@@ -117,7 +118,8 @@ export function useDepartmentAnswer({ name, existing, negative = false }: {
     : types.find((x) => (
       x.group_key === row(plain)?.group_key && x.allow_negative_sales))?.key;
   const mayPayOut = payoutType != null && !keeps;
-  const type = maySwitch && keeps ? COMMISSION_TYPE
+  // A type of the superadmin's own that takes a commission keeps it itself.
+  const type = maySwitch && keeps && !row(base)?.takes_commission ? COMMISSION_TYPE
     : negative && mayPayOut ? payoutType : plain;
   const rules = row(type);
   const group = groupOfType(type, types, groups);
@@ -130,7 +132,10 @@ export function useDepartmentAnswer({ name, existing, negative = false }: {
   /** False while the name on screen, or the store's lines, are still
    *  being looked up: saving then could store what a half-typed name
    *  said, or leave the department on no line. */
-  const settled = looked && !chart.isLoading;
+  const settled = looked && list != null && !chart.isLoading && !chart.isError;
+  /** The kinds or the store's lines did not load: nothing can be
+   *  answered until they do. */
+  const failed = (kinds.isError && list == null) || chart.isError;
   const takesOut = Boolean(rules?.allow_negative_sales) && negative;
   const out = takesOut || rules?.book_side === "out";
   const follows = accounts && type !== ""
@@ -162,7 +167,16 @@ export function useDepartmentAnswer({ name, existing, negative = false }: {
   };
 
   return {
-    types, groups, type, rules, group, settled, accounts,
+    types, groups, type, rules, group, settled, accounts, failed,
+    retry() {
+      if (kinds.isError) void kinds.refetch();
+      if (chart.isError) void chart.refetch();
+    },
+    /** Nothing about where its money goes was changed here. */
+    asSaved: sameType && (accounts == null || line.line === savedLine)
+      && negative === existing.is_negative_sales,
+    /** The saved type's own rules, to say what a new answer takes off. */
+    savedRules: row(saved),
     /** The name said it, nobody picked: worth a word under the cards. */
     guessed: picked == null && type !== "" && (existing == null || existing.needs === "kind"),
     unclear: picked == null && type === "" && typed !== "" && settled,

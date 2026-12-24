@@ -274,7 +274,9 @@ def test_a_commission_line_a_person_types_is_the_commission(dept, kind, line):
         set_cents(entry, key, 4_700)
         db.session.commit()
         pl = _pl(sid)
-    assert pl.net_profit_cents == 4_700 and pl.other_income == []
+    # The lottery's own is other income, whatever half it was put in.
+    assert pl.net_profit_cents == 4_700
+    assert pl.other_income_cents == (4_700 if kind == "lottery_sell" else 0)
 
 
 def test_another_commission_line_replaces_nothing():

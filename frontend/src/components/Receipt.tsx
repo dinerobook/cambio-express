@@ -31,7 +31,11 @@ export function Receipt({
   const t = useT();
   // The event's own end time, else its start (never ReceiptTime).
   const at = tx.ended_at ?? tx.started_at;
-  const sold = tx.lines.filter((l) => l.status !== "cancel");
+  // A returned item is a line with a minus amount; its quantity is plus.
+  const back = (l: Line) => l.amount < 0 && l.quantity > 0;
+  const rung = tx.lines.filter((l) => l.status !== "cancel");
+  const sold = rung.filter((l) => !back(l));
+  const returned = rung.filter(back);
   const voided = tx.lines.filter((l) => l.status === "cancel");
   const isOther = tx.kind === "other" || tx.kind === "financial";
   const subtotal = tx.net - tx.tax;
@@ -77,7 +81,12 @@ export function Receipt({
           </ol>
 
           <dl className={styles.totals}>
-            <Total label={t("posTx.soldQty")} value={fmtNumber(qty(sold))} />
+            {(sold.length > 0 || returned.length === 0) && (
+              <Total label={t("posTx.soldQty")} value={fmtNumber(qty(sold))} />
+            )}
+            {returned.length > 0 && (
+              <Total label={t("posTx.returnedQty")} value={fmtNumber(qty(returned))} />
+            )}
             {voided.length > 0 && (
               <Total label={t("posTx.voidedQty")} value={fmtNumber(qty(voided))} tone="void" />
             )}

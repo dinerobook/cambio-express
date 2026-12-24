@@ -61,10 +61,11 @@ def counts_toward_sales() -> ColumnElement[bool]:
     twin of ``PjrEvent.counts_toward_sales``. Sales and refunds
     only — a void carries the grand total of a ticket nobody paid
     for, and register opens and financial events are not sales —
-    minus prepay deposits a completion superseded."""
+    minus prepay deposits a completion superseded and training mode."""
     return and_(
         PosTransaction.kind.in_(SALES_KINDS),
         PosTransaction.superseded.is_(False),
+        PosTransaction.training_mode.is_(False),
     )
 
 

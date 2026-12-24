@@ -41,6 +41,7 @@ from api.Core.Pagination import PaginationParams, paginate, pagination_dep
 from api.Core.Sorting import SORT_DIR_PATTERN
 from api.Modules.Auth.Controllers import get_principal
 from api.Modules.Auth.Services.principal import (
+    has_permission,
     require_permission,
     resolve_store_scope,
 )
@@ -97,6 +98,13 @@ from api.Modules.Catalog.Services.modisoft_import import (
 from api.Modules.Catalog.Services.products import lookup_scan_code
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
+
+
+def _require_picker(claims: dict[str, Any]) -> None:
+    """The vendor list and the scan lookup serve the Price book and the
+    invoice form: a person with only the Purchases box needs both."""
+    if not has_permission(claims, "purchases", "read"):
+        require_permission(claims, "catalog", "read")
 
 
 def _vendor_row(v: Vendor, item_count: int) -> VendorRow:
@@ -185,7 +193,7 @@ def list_vendors_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> VendorListResponse:
     sid = resolve_store_scope(claims)
-    require_permission(claims, "catalog", "read")
+    _require_picker(claims)
     return VendorListResponse(
         vendors=[
             _vendor_row(v, count)
@@ -335,7 +343,7 @@ def lookup_product_route(
     claims: dict[str, Any] = Depends(get_principal),
 ) -> ScanLookupResponse:
     sid = resolve_store_scope(claims)
-    require_permission(claims, "catalog", "read")
+    _require_picker(claims)
     found = lookup_scan_code(db, sid, code)
     return ScanLookupResponse(
         code=found.code.raw, kind=found.code.kind, gtin=found.code.gtin,
@@ -438,6 +446,8 @@ def _invoice_dates_or_422(body) -> dict:
     elif not getattr(body, "clear_due_date", False):
         out.pop("due_date", None)
     out.pop("clear_due_date", None)
+    if "paid_on" not in body.model_fields_set:
+        out.pop("paid_on", None)
     if out.get("paid_on") is not None:
         out["paid_on"] = parse_iso_day(out["paid_on"], field="paid_on")
     if out.get("lines") is not None:

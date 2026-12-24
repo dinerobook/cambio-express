@@ -87,6 +87,7 @@ class RetailPLChecks(_Shape):
     fuel_days_differ: list[RetailPLDayAmount]
     fuel_below_empty: list[str]
     fuel_big_sticks: list[RetailPLDayAmount]
+    fuel_sold_missing: list[RetailPLDayAmount]
     pass_through_in_sales: list[RetailPLNamedLine]
     no_goods_cost: bool
     bank_on_monthly: bool

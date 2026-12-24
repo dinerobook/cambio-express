@@ -41,8 +41,8 @@ export function useFuelGrades() {
   });
 }
 
-/** Store what a person typed: each line sent replaces that grade's
- *  five numbers (null clears one). */
+/** Store what a person typed: a line changes only the numbers sent
+ *  with it (null clears one). */
 export async function updateFuelDay(
   day: string, body: FuelDayUpdateBody,
 ): Promise<FuelDay> {

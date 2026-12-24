@@ -486,6 +486,14 @@ function DepartmentForm({
   const allowTax = rules?.allow_tax ?? true;
   const allowNegative = answer.mayPayOut;
   const allowMargin = rules?.enable_margin ?? false;
+  // What the new answer would take off a saved department for good.
+  const lost = existing == null || rules == null ? [] : [
+    !allowTax && existing.is_taxable
+      && (existing.tax_rate != null
+        ? t("dept.taxableAt", { rate: ratePercentText(existing.tax_rate) })
+        : t("dept.taxableLabel")),
+    !allowMargin && existing.retail_margin != null && t("dept.retailMargin"),
+  ].filter((x): x is string => Boolean(x));
   // null = nobody ticked it: a new department follows its type, a
   // saved one keeps what it has.
   const [inventoryPicked, setTrackInventory] = useState<boolean | null>(null);
@@ -507,7 +515,9 @@ function DepartmentForm({
   const [extraError, setExtraError] = useState<string | null>(null);
   // Store sales are usually taxed, the rest are not.
   const [taxPicked, setTaxable] = useState<boolean | null>(null);
-  const taxable = taxPicked ?? existing?.is_taxable
+  // One whose saved answer has no sales tax was never asked about it.
+  const taxable = taxPicked
+    ?? (answer.savedRules?.allow_tax === false && allowTax ? null : existing?.is_taxable)
     ?? (rules == null || rules.group_key === "merchandise");
   // The department's own rate, typed as a percent. Empty by default
   // (owner, 2026-11-20): only a department with its own rate fills it.
@@ -655,12 +665,17 @@ function DepartmentForm({
           />
         </Field>
         <div className={styles.full}>
-          {existing?.wrong_way && (
+          {existing?.wrong_way && answer.asSaved && (
             <Alert tone="warning">
               {answer.takesOut ? t("dept.wrongWay.out") : t("dept.wrongWay.in")}
             </Alert>
           )}
           <DepartmentAnswerFields answer={answer} name={name} />
+          {lost.length > 0 && (
+            <Alert tone="warning">
+              {t("dept.kind.takesOff", { what: lost.join(", ") })}
+            </Alert>
+          )}
         </div>
 
         <p className={styles.groupTitle}>{t("dept.salesRules")}</p>
@@ -699,6 +714,13 @@ function DepartmentForm({
           </Field>
         ) : (
           <span aria-hidden="true" />
+        )}
+        {allowNegative && (
+          <div className={styles.full}>
+            <Checkbox checked={negative} onChange={setNegative}>
+              {t("dept.negativeSales")}
+            </Checkbox>
+          </div>
         )}
         <Field label={t("dept.minAge")}>
           <Select value={minAge} onChange={(e) => setMinAge(e.target.value)}>
@@ -745,11 +767,6 @@ function DepartmentForm({
                 <Checkbox checked={trackInventory} onChange={setTrackInventory}>
                   {t("dept.trackInventory")}
                 </Checkbox>
-                {allowNegative && (
-                  <Checkbox checked={negative} onChange={setNegative}>
-                    {t("dept.negativeSales")}
-                  </Checkbox>
-                )}
                 <Checkbox checked={ebt} onChange={setEbt}>{t("dept.ebt")}</Checkbox>
                 <Checkbox checked={deli} onChange={setDeli}>{t("dept.importToDeli")}</Checkbox>
               </div>
