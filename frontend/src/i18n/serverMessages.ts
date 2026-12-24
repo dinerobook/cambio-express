@@ -77,6 +77,20 @@ export const SERVER_MESSAGES: Record<string, MessageKey> = {
   // ACH batches
   "Batch not found": "batch.serverNotFound",
   "This pull already has a batch.": "batch.pullHasBatch",
+  // Closing a month (Monthly/Services/closing.py)
+  "This month does not tally yet. Open the Tally tab to see why.": "close.doesNotTally",
+  "This month is already closed.": "close.already",
+  "This month can't be closed yet.": "close.notYet",
+  "There is nothing in this month to close.": "close.empty",
+  "This month is closed. Reopen it to change it.": "close.noEdit",
+  // The owners' shares (Monthly/Services/profit_split.py)
+  "Give every owner a name.": "split.nameNeeded",
+  "An owner's name is too long.": "split.nameLong",
+  "Use at most two decimals in a percentage.": "split.decimals",
+  "Every owner needs a share above 0%.": "split.aboveZero",
+  "That is too many owners.": "split.tooMany",
+  "Two owners have the same name.": "split.sameName",
+  "The shares must add up to 100%.": "split.mustAdd",
   // Return checks
   "Return check not found": "returnCheck.serverNotFound",
   "Payment not found": "returnCheck.serverPaymentNotFound",

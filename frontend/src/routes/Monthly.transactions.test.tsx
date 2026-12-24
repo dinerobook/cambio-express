@@ -149,7 +149,7 @@ beforeEach(() => {
 describe("Monthly P&L line, opened", () => {
   it("the P&L is the statement alone, with no list of transactions", () => {
     renderPage(STATEMENT);
-    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["Statement", "Tally"]);
     expect(screen.queryByText("Transactions")).not.toBeInTheDocument();
     expect(usePLTransactions).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: "Taxable sales" })).toBeInTheDocument();

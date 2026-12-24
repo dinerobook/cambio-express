@@ -63,6 +63,10 @@ BANK_CATEGORIES_NON_POSTING: dict[str, str] = {
     # daily book's Check Deposits box (DailyBook INVARIANTS "Held
     # checks").
     "held_checks_deposited": "Held checks deposited",
+    # The day's cash taken to the bank. The daily book already has it as
+    # one figure (Cash deposit), so this books nothing: the month-end
+    # tally checks the two against each other (Monthly `tally.py`).
+    "cash_deposited":     "Cash deposited from the store",
     # Sales tax the store collected and pays to the state: never the
     # store's income or expense, so it stays off the P&L (owner,
     # 2026-11-27, Monthly INVARIANTS "Transactions").

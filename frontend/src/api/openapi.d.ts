@@ -5139,6 +5139,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/monthly/owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Owners Route
+         * @description Save who owns the store and each one's share of the profit, all
+         *     together: they add up to 100% (422 with a `field` when not). Needs
+         *     `profit_split.update`. A closed month keeps its own. Audited.
+         */
+        put: operations["save_owners_route_monthly_owners_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/monthly/range": {
         parameters: {
             query?: never;
@@ -5187,6 +5209,74 @@ export interface paths {
          *     Auto-creates the row when missing.
          */
         put: operations["update_monthly_route_monthly__year___month__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/monthly/{year}/{month}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close Month Route
+         * @description Keep the month's P&L as it stands (Services/closing.py). Needs
+         *     its own box, `month_close.update`. 409 with a `code` when it is
+         *     not over, does not tally, or cannot be tallied and the person did
+         *     not say to close it anyway (`without_tally`). Audited.
+         */
+        post: operations["close_month_route_monthly__year___month__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/monthly/{year}/{month}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen Month Route
+         * @description Open a closed month again: its P&L is live from now on. Needs
+         *     `month_close.update`; an open month answers `reopened: false`.
+         *     Audited.
+         */
+        post: operations["reopen_month_route_monthly__year___month__reopen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/monthly/{year}/{month}/tally": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tally Route
+         * @description The month-end tally: the money counted (cash, bank, on its way,
+         *     owed) against the P&L, and what is on one side only
+         *     (Services/tally.py). It lists bank rows, so it needs
+         *     `bank_sync.read` beside `monthly.read`. Read only.
+         */
+        get: operations["tally_route_monthly__year___month__tally_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -16297,6 +16387,54 @@ export interface components {
             transfer_countries?: string[] | null;
         };
         /**
+         * MonthCloseChange
+         * @description A line that would read differently if the month were open.
+         */
+        MonthCloseChange: {
+            /** Line */
+            line: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Now */
+            now: number;
+            /** Was */
+            was: number;
+        };
+        /**
+         * MonthCloseInfo
+         * @description A closed month (Monthly INVARIANTS "Closing a month").
+         */
+        MonthCloseInfo: {
+            /**
+             * Changes
+             * @default []
+             */
+            changes: components["schemas"]["MonthCloseChange"][];
+            /**
+             * Closed At
+             * Format: date-time
+             */
+            closed_at: string;
+            /**
+             * Closed By
+             * @default
+             */
+            closed_by: string;
+            /** Tallied */
+            tallied: boolean;
+        };
+        /** MonthCloseRequest */
+        MonthCloseRequest: {
+            /**
+             * Without Tally
+             * @default false
+             */
+            without_tally: boolean;
+        };
+        /**
          * MonthLogged
          * @description One (year, month) entry the store has logged.
          */
@@ -16305,6 +16443,11 @@ export interface components {
             month: number;
             /** Year */
             year: number;
+        };
+        /** MonthReopenResponse */
+        MonthReopenResponse: {
+            /** Reopened */
+            reopened: boolean;
         };
         /**
          * MonthlyAutoFigure
@@ -16462,12 +16605,20 @@ export interface components {
          */
         MonthlyResponse: {
             /**
+             * Can Close
+             * @default false
+             */
+            can_close: boolean;
+            close?: components["schemas"]["MonthCloseInfo"] | null;
+            /**
              * Labels
              * @default {}
              */
             labels: {
                 [key: string]: string;
             };
+            /** Owners */
+            owners?: components["schemas"]["ProfitOwnerShare"][] | null;
             report: components["schemas"]["MonthlyRow"];
             /**
              * Transactions Enabled
@@ -18016,6 +18167,29 @@ export interface components {
             theme_preference?: ("dark" | "light") | null;
             /** Timezone */
             timezone?: string | null;
+        };
+        /**
+         * ProfitOwnerShare
+         * @description One owner of the store and their share of the profit.
+         */
+        ProfitOwnerShare: {
+            /** Name */
+            name: string;
+            /** Percent */
+            percent: number;
+        };
+        /** ProfitOwnersResponse */
+        ProfitOwnersResponse: {
+            /** Owners */
+            owners: components["schemas"]["ProfitOwnerShare"][];
+        };
+        /**
+         * ProfitOwnersUpdateRequest
+         * @description Every owner at once; an empty list takes the split away.
+         */
+        ProfitOwnersUpdateRequest: {
+            /** Owners */
+            owners: components["schemas"]["ProfitOwnerShare"][];
         };
         /**
          * PublicPlan
@@ -22369,6 +22543,83 @@ export interface components {
             last_seen_at: string;
             /** Paired At */
             paired_at: string;
+        };
+        /**
+         * TallyPlace
+         * @description Where money sits, on the evening before the month and on the
+         *     tally's last day. Negative = it belongs to others.
+         */
+        TallyPlace: {
+            /** Closing */
+            closing: number;
+            /** Key */
+            key: string;
+            /** Opening */
+            opening: number;
+        };
+        /**
+         * TallyReason
+         * @description Money that is on one side only. Positive = the business holds
+         *     more than the P&L says.
+         */
+        TallyReason: {
+            /** Amount */
+            amount: number;
+            /** Day */
+            day: string | null;
+            /** Key */
+            key: string;
+            /** Text */
+            text: string;
+            /** Transaction Id */
+            transaction_id: number | null;
+        };
+        /**
+         * TallyResponse
+         * @description `tallies` is null while a figure is missing (`unknown` says
+         *     which) or before the first tally (`started` false).
+         */
+        TallyResponse: {
+            /** As Of */
+            as_of: string | null;
+            /** Closing */
+            closing: number;
+            /** Final */
+            final: boolean;
+            /** Gap */
+            gap: number;
+            /** Net Profit */
+            net_profit: number;
+            /** Opening */
+            opening: number;
+            /**
+             * Opening Day
+             * Format: date
+             */
+            opening_day: string;
+            /** Places */
+            places: components["schemas"]["TallyPlace"][];
+            /** Reasons */
+            reasons: components["schemas"]["TallyReason"][];
+            /** Slow */
+            slow: components["schemas"]["TallyReason"][];
+            /** Started */
+            started: boolean;
+            /** Taken Out */
+            taken_out: number;
+            /** Tallies */
+            tallies: boolean | null;
+            /** Unexplained */
+            unexplained: number;
+            /** Unknown */
+            unknown: components["schemas"]["TallyUnknown"][];
+        };
+        /** TallyUnknown */
+        TallyUnknown: {
+            /** Key */
+            key: string;
+            /** Text */
+            text: string;
         };
         /**
          * TaxExportYearsResponse
@@ -33686,6 +33937,43 @@ export interface operations {
             };
         };
     };
+    save_owners_route_monthly_owners_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfitOwnersUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfitOwnersResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     range_route_monthly_range_get: {
         parameters: {
             query: {
@@ -33785,6 +34073,118 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonthlyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_month_route_monthly__year___month__close_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                year: number;
+                month: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MonthCloseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthCloseInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reopen_month_route_monthly__year___month__reopen_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                year: number;
+                month: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthReopenResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tally_route_monthly__year___month__tally_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                year: number;
+                month: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TallyResponse"];
                 };
             };
             /** @description Validation Error */

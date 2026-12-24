@@ -39,6 +39,10 @@ export const RESOURCE_LABELS: Record<string, MessageKey> = {
   day_lock: "perm.resDayLock",
   // One switch: mark bank transactions as already handled.
   bank_dismiss: "perm.resBankDismiss",
+  // One switch: close a month of the P&L, and reopen it.
+  month_close: "perm.resMonthClose",
+  // The owners and their shares, on the Monthly P&L.
+  profit_split: "perm.resProfitSplit",
   check_cashing: "perm.resCheckCashing",
   // One switch: fees, block / trust and the module's settings.
   check_cashing_manage: "perm.resCheckCashingManage",

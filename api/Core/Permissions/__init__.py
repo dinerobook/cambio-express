@@ -69,6 +69,12 @@ RBAC_RESOURCES = [
     # settings, so whoever may edit the store's name could change the
     # money order charges that move the P&L (owner, 2026-12-14).
     "money_services",
+    # Close a month of the P&L and reopen it (owner, 2026-12-23: "only
+    # an Admin can reopen it").
+    "month_close",
+    # The store's owners and their shares of the profit: private, so
+    # who may see them is a box too (owner, 2026-12-23).
+    "profit_split",
 ]
 RBAC_ACTIONS = ["create", "read", "update", "delete"]
 
@@ -118,6 +124,10 @@ RBAC_RESOURCE_ACTIONS: dict[str, list[str]] = {
     "purchases": ["create", "read", "update"],
     # Money services settings: see them (read), change them (update).
     "money_services": ["read", "update"],
+    # Close / reopen a month: one switch, Admin by default.
+    "month_close": ["update"],
+    # Each owner's share of a month (read), who they are (update).
+    "profit_split": ["read", "update"],
 }
 
 

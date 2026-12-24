@@ -267,7 +267,8 @@ what's moving and why.
 resource that is one on/off switch rather than an area (today
 `day_lock` → `["update"]`, "Lock / unlock days", and
 `bank_dismiss` → `["update"]`, "Dismiss bank transactions" —
-Admin only by default; `check_cashing_manage` → `["update"]`, "Manage
+Admin only by default; `month_close` → `["update"]`, "Close and reopen
+a month" of the P&L — Admin only by default; `check_cashing_manage` → `["update"]`, "Manage
 check cashing" (store fee settings, a customer's or company's
 status and own fee) — Admin only by default; the cashier's area
 `check_cashing` is `create/read/update`, no delete). `actions_for`

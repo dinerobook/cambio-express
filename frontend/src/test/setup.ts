@@ -51,6 +51,8 @@ export const TEST_ADMIN = {
     // RESOURCE_ACTIONS), so only its one action.
     "day_lock.update",
     "bank_dismiss.update",
+    "month_close.update",
+    "profit_split.read", "profit_split.update",
     // The single-switch store boxes (lib/permissions.ts).
     // Departments: Add and Edit; Delete is off for a store Admin until
     // the platform gives it (owner, 2026-12-10).

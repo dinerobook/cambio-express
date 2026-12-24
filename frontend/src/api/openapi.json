@@ -18510,6 +18510,82 @@
         "title": "MoneyServicesUpdateRequest",
         "type": "object"
       },
+      "MonthCloseChange": {
+        "additionalProperties": false,
+        "description": "A line that would read differently if the month were open.",
+        "properties": {
+          "line": {
+            "title": "Line",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "now": {
+            "title": "Now",
+            "type": "number"
+          },
+          "was": {
+            "title": "Was",
+            "type": "number"
+          }
+        },
+        "required": [
+          "line",
+          "was",
+          "now"
+        ],
+        "title": "MonthCloseChange",
+        "type": "object"
+      },
+      "MonthCloseInfo": {
+        "additionalProperties": false,
+        "description": "A closed month (Monthly INVARIANTS \"Closing a month\").",
+        "properties": {
+          "changes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MonthCloseChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "closed_at": {
+            "format": "date-time",
+            "title": "Closed At",
+            "type": "string"
+          },
+          "closed_by": {
+            "default": "",
+            "title": "Closed By",
+            "type": "string"
+          },
+          "tallied": {
+            "title": "Tallied",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "closed_at",
+          "tallied"
+        ],
+        "title": "MonthCloseInfo",
+        "type": "object"
+      },
+      "MonthCloseRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "without_tally": {
+            "default": false,
+            "title": "Without Tally",
+            "type": "boolean"
+          }
+        },
+        "title": "MonthCloseRequest",
+        "type": "object"
+      },
       "MonthLogged": {
         "additionalProperties": false,
         "description": "One (year, month) entry the store has logged.",
@@ -18528,6 +18604,20 @@
           "month"
         ],
         "title": "MonthLogged",
+        "type": "object"
+      },
+      "MonthReopenResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "reopened": {
+            "title": "Reopened",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reopened"
+        ],
+        "title": "MonthReopenResponse",
         "type": "object"
       },
       "MonthlyAutoFigure": {
@@ -18776,6 +18866,21 @@
         "additionalProperties": false,
         "description": "Wrapped single-month payload. `report` is None when no\nrow exists for the (year, month) \u2014 clients distinguish via\na 404 at the controller layer.",
         "properties": {
+          "can_close": {
+            "default": false,
+            "title": "Can Close",
+            "type": "boolean"
+          },
+          "close": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonthCloseInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "labels": {
             "additionalProperties": {
               "type": "string"
@@ -18783,6 +18888,20 @@
             "default": {},
             "title": "Labels",
             "type": "object"
+          },
+          "owners": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ProfitOwnerShare"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owners"
           },
           "report": {
             "$ref": "#/components/schemas/MonthlyRow"
@@ -22565,6 +22684,63 @@
           }
         },
         "title": "ProfileUpdateRequest",
+        "type": "object"
+      },
+      "ProfitOwnerShare": {
+        "additionalProperties": false,
+        "description": "One owner of the store and their share of the profit.",
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "percent": {
+            "title": "Percent",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "percent"
+        ],
+        "title": "ProfitOwnerShare",
+        "type": "object"
+      },
+      "ProfitOwnersResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "owners": {
+            "items": {
+              "$ref": "#/components/schemas/ProfitOwnerShare"
+            },
+            "title": "Owners",
+            "type": "array"
+          }
+        },
+        "required": [
+          "owners"
+        ],
+        "title": "ProfitOwnersResponse",
+        "type": "object"
+      },
+      "ProfitOwnersUpdateRequest": {
+        "additionalProperties": false,
+        "description": "Every owner at once; an empty list takes the split away.",
+        "properties": {
+          "owners": {
+            "items": {
+              "$ref": "#/components/schemas/ProfitOwnerShare"
+            },
+            "maxItems": 50,
+            "title": "Owners",
+            "type": "array"
+          }
+        },
+        "required": [
+          "owners"
+        ],
+        "title": "ProfitOwnersUpdateRequest",
         "type": "object"
       },
       "PublicPlan": {
@@ -32676,6 +32852,213 @@
           "last_seen_at"
         ],
         "title": "TVPairingSummary",
+        "type": "object"
+      },
+      "TallyPlace": {
+        "additionalProperties": false,
+        "description": "Where money sits, on the evening before the month and on the\ntally's last day. Negative = it belongs to others.",
+        "properties": {
+          "closing": {
+            "title": "Closing",
+            "type": "number"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "opening": {
+            "title": "Opening",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "opening",
+          "closing"
+        ],
+        "title": "TallyPlace",
+        "type": "object"
+      },
+      "TallyReason": {
+        "additionalProperties": false,
+        "description": "Money that is on one side only. Positive = the business holds\nmore than the P&L says.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "transaction_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Id"
+          }
+        },
+        "required": [
+          "key",
+          "amount",
+          "day",
+          "text",
+          "transaction_id"
+        ],
+        "title": "TallyReason",
+        "type": "object"
+      },
+      "TallyResponse": {
+        "additionalProperties": false,
+        "description": "`tallies` is null while a figure is missing (`unknown` says\nwhich) or before the first tally (`started` false).",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "closing": {
+            "title": "Closing",
+            "type": "number"
+          },
+          "final": {
+            "title": "Final",
+            "type": "boolean"
+          },
+          "gap": {
+            "title": "Gap",
+            "type": "number"
+          },
+          "net_profit": {
+            "title": "Net Profit",
+            "type": "number"
+          },
+          "opening": {
+            "title": "Opening",
+            "type": "number"
+          },
+          "opening_day": {
+            "format": "date",
+            "title": "Opening Day",
+            "type": "string"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/TallyPlace"
+            },
+            "title": "Places",
+            "type": "array"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/TallyReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "slow": {
+            "items": {
+              "$ref": "#/components/schemas/TallyReason"
+            },
+            "title": "Slow",
+            "type": "array"
+          },
+          "started": {
+            "title": "Started",
+            "type": "boolean"
+          },
+          "taken_out": {
+            "title": "Taken Out",
+            "type": "number"
+          },
+          "tallies": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tallies"
+          },
+          "unexplained": {
+            "title": "Unexplained",
+            "type": "number"
+          },
+          "unknown": {
+            "items": {
+              "$ref": "#/components/schemas/TallyUnknown"
+            },
+            "title": "Unknown",
+            "type": "array"
+          }
+        },
+        "required": [
+          "started",
+          "opening_day",
+          "as_of",
+          "final",
+          "tallies",
+          "places",
+          "opening",
+          "closing",
+          "net_profit",
+          "taken_out",
+          "gap",
+          "reasons",
+          "unexplained",
+          "unknown",
+          "slow"
+        ],
+        "title": "TallyResponse",
+        "type": "object"
+      },
+      "TallyUnknown": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "text"
+        ],
+        "title": "TallyUnknown",
         "type": "object"
       },
       "TaxExportYearsResponse": {
@@ -56850,6 +57233,82 @@
         ]
       }
     },
+    "/monthly/owners": {
+      "put": {
+        "description": "Save who owns the store and each one's share of the profit, all\ntogether: they add up to 100% (422 with a `field` when not). Needs\n`profit_split.update`. A closed month keeps its own. Audited.",
+        "operationId": "save_owners_route_monthly_owners_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfitOwnersUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfitOwnersResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Owners Route",
+        "tags": [
+          "monthly"
+        ]
+      }
+    },
     "/monthly/range": {
       "get": {
         "description": "The P&L for any days (the Period P&L, merged into this page \u2014\nMonthly INVARIANTS \"Any date range\"). Read-only. A month inside\nthe range counts whole, typed lines included; a month the range\ncuts counts what has a day, and its typed lines come back in\n`left_out`. `monthly.read`; at most `range.MAX_DAYS` days.",
@@ -57114,6 +57573,280 @@
           }
         },
         "summary": "Update Monthly Route",
+        "tags": [
+          "monthly"
+        ]
+      }
+    },
+    "/monthly/{year}/{month}/close": {
+      "post": {
+        "description": "Keep the month's P&L as it stands (Services/closing.py). Needs\nits own box, `month_close.update`. 409 with a `code` when it is\nnot over, does not tally, or cannot be tallied and the person did\nnot say to close it anyway (`without_tally`). Audited.",
+        "operationId": "close_month_route_monthly__year___month__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Year",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "maximum": 12,
+              "minimum": 1,
+              "title": "Month",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MonthCloseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthCloseInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Close Month Route",
+        "tags": [
+          "monthly"
+        ]
+      }
+    },
+    "/monthly/{year}/{month}/reopen": {
+      "post": {
+        "description": "Open a closed month again: its P&L is live from now on. Needs\n`month_close.update`; an open month answers `reopened: false`.\nAudited.",
+        "operationId": "reopen_month_route_monthly__year___month__reopen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Year",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "maximum": 12,
+              "minimum": 1,
+              "title": "Month",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthReopenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reopen Month Route",
+        "tags": [
+          "monthly"
+        ]
+      }
+    },
+    "/monthly/{year}/{month}/tally": {
+      "get": {
+        "description": "The month-end tally: the money counted (cash, bank, on its way,\nowed) against the P&L, and what is on one side only\n(Services/tally.py). It lists bank rows, so it needs\n`bank_sync.read` beside `monthly.read`. Read only.",
+        "operationId": "tally_route_monthly__year___month__tally_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Year",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "maximum": 12,
+              "minimum": 1,
+              "title": "Month",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TallyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tally Route",
         "tags": [
           "monthly"
         ]
