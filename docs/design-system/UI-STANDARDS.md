@@ -24,7 +24,7 @@ the kit first, then use it — never hand-roll one in a route.
 | Boolean toggled **from a table row** | `<RowActions>` item ("Deactivate"/"Reactivate", "Disable"/"Enable") | a Switch inside a table cell |
 | Enum (3+ meaningful values) | `<Select>` | radios for >2 options unless all options must be visible at once |
 | Two-to-four **modes that change what's below** (not a boolean) | radio group or `<TabsButton>` segmented control | — |
-| One of two-to-four **values of a field** that is not a boolean, where seeing every option is the point ("Add" / "Subtract" on the Chart of accounts) | `<SegmentedControl>` (real buttons with `aria-pressed`, a named group) | a two-option `<Select>`; a page's own button pair |
+| One of two-to-four **values of a field** that is not a boolean, where seeing every option is the point ("In" / "Out" / "Don't show" for a department that waits on the Chart of accounts) | `<SegmentedControl>` (real buttons with `aria-pressed`, a named group) | a two-option `<Select>`; a page's own button pair |
 | Free text | `<Field>` + `<Input>` / `<Textarea>` | raw inputs |
 | Money | `<MoneyInput>` — reads as money ("1,250.50") when not being typed in, the plain number while typing (owner, 2026-12-17) | raw number inputs |
 | Date | `<DateInput>` | raw `type="date"` |
@@ -1242,7 +1242,9 @@ This is enforced by the kit, not by per-page checks:
 - **In or Out belongs to the Chart of accounts, never to the
   department's form.** A department nobody has placed is first in that
   list as "Waiting for you", with In, Out and Don't show side by side
-  (`SegmentedControl`); sharing another line is under More settings.
+  (`SegmentedControl`). A placed one has the same three in a `Select`
+  and nothing else (owner, 2026-12-24); the line it is on is named under
+  its figure, never offered as a list.
   The Departments page shows the place and one banner with a link.
 - **The five department types are fixed** (owner, 2026-12-23): no page
   adds, renames or deletes them, and the accounting rules behind them

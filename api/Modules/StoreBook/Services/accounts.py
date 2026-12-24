@@ -219,31 +219,47 @@ def _stored_target(
     return Target(line, SUBTRACT if int(row.effect or ADD) < 0 else ADD)
 
 
+def _own_place(
+    row: StoreBookAccount, targets: frozenset[str], default: Target,
+) -> Target:
+    """Where the store put a department, else ``default`` (its type's
+    place). Store goods are never on no line: "Don't show" for beer
+    means no line of its own, and its sale stays counted in Taxable /
+    Non tax (owner, 2026-12-24)."""
+    stored = _stored_target(row, targets)
+    if stored is None or (
+        stored.line == NONE and default.line == MERCHANDISE
+    ):
+        return default
+    return stored
+
+
 def targets_for(
     db: Session, store_id: int, departments: Iterable[Department],
 ) -> dict[int, Target]:
     """``{department id: where it goes}`` for these departments: the
     store's own choice, else what the department's type says."""
-    chosen: dict[int, Target] = {}
-    apart: dict[int, tuple[str | None, str | None]] = {}
     targets = frozenset(store_targets(db, store_id))
     by_type = type_line_targets(db, store_id)
     places = type_places(db)
-    for row in db.query(StoreBookAccount).filter_by(store_id=store_id).all():
-        target = _stored_target(row, targets)
-        if target is not None:
-            chosen[int(row.department_id)] = target
-        apart[int(row.department_id)] = _stored_apart(row, targets)
+    rows = {
+        int(row.department_id): row
+        for row in db.query(StoreBookAccount).filter_by(store_id=store_id)
+    }
     out: dict[int, Target] = {}
     for d in departments:
-        target = chosen.get(int(d.id)) or default_target(
+        target = default_target(
             d.department_type, by_type, negative=bool(d.is_negative_sales),
             places=places,
         )
-        discount, refund = apart.get(int(d.id), (None, None))
-        out[int(d.id)] = replace(
-            target, discount_line=discount, refund_line=refund,
-        )
+        row = rows.get(int(d.id))
+        if row is not None:
+            discount, refund = _stored_apart(row, targets)
+            target = replace(
+                _own_place(row, targets, target),
+                discount_line=discount, refund_line=refund,
+            )
+        out[int(d.id)] = target
     return out
 
 
@@ -603,7 +619,9 @@ def overview(db: Session, store_id: int) -> dict[str, Any]:
             "default_line": default.line,
             "default_effect": default.effect,
             # "No line" a person chose is an answer, not the default.
-            "is_default": target == default and int(d.id) not in chose_none,
+            "is_default": target == default and (
+                target.line != NONE or int(d.id) not in chose_none
+            ),
             "waiting": target.line == NONE and int(d.id) not in chose_none,
             "discount_line": target.discount_line,
             "refund_line": target.refund_line,
@@ -716,6 +734,8 @@ def save_changes(
             negative=bool(dept.is_negative_sales), places=places,
         )
         line = change.get("line")
+        if line == NONE and default.line == MERCHANDISE:
+            line = MERCHANDISE      # goods stay counted: ``_own_place``
         if line is None:
             main = default
         elif line in (MERCHANDISE, NONE):
@@ -730,8 +750,8 @@ def save_changes(
 
         row = stored.get(dept_id)
         stored_main = (
-            _stored_target(row, targets) if row is not None else None
-        ) or default
+            default if row is None else _own_place(row, targets, default)
+        )
         stored_apart = (
             _stored_apart(row, targets) if row is not None else (None, None)
         )

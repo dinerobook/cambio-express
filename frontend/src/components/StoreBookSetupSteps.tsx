@@ -15,11 +15,10 @@ import styles from "./StoreBookSetupSteps.module.css";
 // left has the bright button: that is the one to press now.
 
 export default function StoreBookSetupSteps({
-  data, onShowWaiting, onAddLines, onOpenPayments,
+  data, onShowWaiting, onOpenPayments,
 }: {
   data: StoreBookAccounts;
   onShowWaiting: () => void;
-  onAddLines: () => void;
   onOpenPayments: () => void;
 }) {
   const t = useT();
@@ -52,14 +51,9 @@ export default function StoreBookSetupSteps({
       todo: tn("coa.steps.lines", waiting, fmtNumber),
       done: t("coa.steps.linesDone"),
       action: (
-        <>
-          <Button tone="secondary" onClick={onAddLines}>
-            {t("readyLines.open")}
-          </Button>
-          <Button tone={tone("lines")} onClick={onShowWaiting}>
-            {t("coa.steps.linesGo")}
-          </Button>
-        </>
+        <Button tone={tone("lines")} onClick={onShowWaiting}>
+          {t("coa.steps.linesGo")}
+        </Button>
       ),
     },
     {

@@ -15,11 +15,11 @@ import { tipText } from "../test/tips";
 import { seedTypesQuery } from "../test/departmentTypes";
 
 // The chart of accounts: which daily book line each register
-// department's sales go to, added or subtracted.
+// department's sales go to.
 //   - every row says where the department goes and what its latest
 //     figure becomes on that line (the page's one rule, made visible);
 //   - a choice is not saved until Save, and only changed rows are sent;
-//   - a department on Merchandise or on No line has no plus / minus;
+//   - a person says In, Out or Don't show, never a plus or minus;
 //   - a department nobody has answered for comes first, with In, Out
 //     and Don't show (owner, 2026-12-23);
 //   - a store without the register feed is told so, not shown an error.
@@ -226,20 +226,19 @@ describe("Chart of accounts", () => {
     const paidOut = await row("Lottery Paid Out");
     expect(paidOut.getByText("No. 6 · Lottery")).toBeInTheDocument();
     expect(
-      paidOut.getByLabelText("Daily book line for Lottery Paid Out"),
-    ).toHaveValue("lotto_paid_out");
+      paidOut.getByLabelText("Where Lottery Paid Out shows on the Daily book"),
+    ).toHaveValue("out");
+    // Which line that is, by name, under its figure.
+    expect(paidOut.getByText("Lotto / lottery PO", { selector: "span" })).toBeInTheDocument();
     // The register sent -120.00; subtracted, the line holds +120.00.
     expect(paidOut.getByText("-$120.00")).toBeInTheDocument();
     expect(paidOut.getByText("+$120.00")).toBeInTheDocument();
-    expect(paidOut.getByRole("button", { name: /Subtract/ }))
-      .toHaveAttribute("aria-pressed", "true");
-    expect(paidOut.getByRole("button", { name: /Add/ }))
-      .toHaveAttribute("aria-pressed", "false");
+    // In or Out says it all: no second question about adding.
+    expect(screen.queryByRole("button", { name: /Subtract|^\+? ?Add$/ })).not.toBeInTheDocument();
 
-    // Merchandise stays in the tax report split: no plus or minus.
+    // Merchandise stays in the tax report split.
     const grocery = await row("Grocery");
     expect(grocery.getByText("Taxable / Non tax")).toBeInTheDocument();
-    expect(grocery.queryByRole("button", { name: /Subtract/ })).not.toBeInTheDocument();
 
     const phone = await row("Phone cards");
     expect(phone.getByText("No. 50, 51 · Service")).toBeInTheDocument();
@@ -251,34 +250,63 @@ describe("Chart of accounts", () => {
     expect(fuel.queryByText(/\$/)).not.toBeInTheDocument();
   });
 
-  it("names a line by its section when its own name says little", async () => {
+  it("asks only In, Out or Don't show", async () => {
     renderPage();
-    const select = (await row("Grocery"))
-      .getByLabelText("Daily book line for Grocery");
-    const options = within(select).getAllByRole("option").map((o) => o.textContent);
-    expect(options).toEqual([
-      "In: Grocery", "Out: Grocery",
-      "Sales · Taxable", "Sales · Non tax", "Sales tax",
-      "Lottery sales", "Lottery · Lotto sales", "Fuel sales",
-      "Lotto / lottery PO", "Cards", "Paid out · Expenses",
-      "Paid out · Purchases",
-      "Store sales (Taxable / Non tax)", "Don't show",
-    ]);
-    // Gross sales is on the sheet but never a place for a department.
-    expect(options).not.toContain("Gross sales");
+    for (const [name, value] of [
+      // Counted in Taxable / Non tax: no line of its own.
+      ["Grocery", "none"], ["Lottery Paid Out", "out"], ["Fuel 1", "in"],
+    ]) {
+      const select = (await row(name)).getByLabelText(`Where ${name} shows on the Daily book`);
+      expect(within(select).getAllByRole("option").map((o) => o.textContent))
+        .toEqual(["In", "Out", "Don't show"]);
+      expect(select).toHaveValue(value);
+    }
   });
 
-  it("turns the figure around, marks the row and saves only that row", async () => {
+  it("store goods stay counted in Taxable / Non tax when they are not shown", async () => {
+    fetchAccounts.mockResolvedValue(page({
+      departments: [{ ...GROCERY, name: "Beer", line: "line:9", is_default: false }],
+    }));
+    saveStoreBookAccounts.mockResolvedValue(page());
+    renderPage();
+    const beer = await row("Beer");
+    await userEvent.selectOptions(
+      beer.getByLabelText("Where Beer shows on the Daily book"), "none",
+    );
+    expect(beer.getByText("Taxable / Non tax")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
+    expect(saveStoreBookAccounts.mock.calls[0][0].departments[0])
+      .toMatchObject({ department_id: 1, line: "merchandise" });
+  });
+
+  it("gas put back in In goes to the sheet's own Fuel sales", async () => {
+    fetchAccounts.mockResolvedValue(page({
+      departments: [{ ...FUEL, line: "none", is_default: false }],
+    }));
+    renderPage();
+    const fuel = await row("Fuel 1");
+    await userEvent.selectOptions(
+      fuel.getByLabelText("Where Fuel 1 shows on the Daily book"), "in",
+    );
+    expect(fuel.getByText("Fuel sales", { selector: "span" })).toBeInTheDocument();
+    expect(fuel.queryByText("Changed")).not.toBeInTheDocument();
+  });
+
+  it("marks a changed row and saves only that row", async () => {
     saveStoreBookAccounts.mockResolvedValue(page({
       departments: [
-        GROCERY, { ...PAID_OUT, effect: 1, is_default: false }, LOTTO, PHONE, FUEL,
+        GROCERY, { ...PAID_OUT, line: "line:9", effect: 1, is_default: false },
+        LOTTO, PHONE, FUEL,
       ],
     }));
     renderPage();
     const paidOut = await row("Lottery Paid Out");
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
 
-    await userEvent.click(paidOut.getByRole("button", { name: /Add/ }));
+    await userEvent.selectOptions(
+      paidOut.getByLabelText("Where Lottery Paid Out shows on the Daily book"), "in",
+    );
     // Added, the register's minus stays a minus on the line.
     expect(paidOut.getAllByText("-$120.00")).toHaveLength(2);
     expect(paidOut.getByText("Changed")).toBeInTheDocument();
@@ -288,7 +316,7 @@ describe("Chart of accounts", () => {
     await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
     expect(saveStoreBookAccounts.mock.calls[0][0]).toEqual({ departments: [
       {
-      department_id: 2, line: "lotto_paid_out", effect: 1,
+      department_id: 2, line: "in", effect: 1,
       discount_line: null, refund_line: null,
     },
     ] });
@@ -303,10 +331,9 @@ describe("Chart of accounts", () => {
     renderPage();
     const paidOut = await row("Lottery Paid Out");
     await userEvent.selectOptions(
-      paidOut.getByLabelText("Daily book line for Lottery Paid Out"), "none",
+      paidOut.getByLabelText("Where Lottery Paid Out shows on the Daily book"), "none",
     );
     expect(paidOut.getByText("Not shown")).toBeInTheDocument();
-    expect(paidOut.queryByRole("button", { name: /Subtract/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
     expect(saveStoreBookAccounts.mock.calls[0][0]).toEqual({ departments: [
@@ -317,22 +344,17 @@ describe("Chart of accounts", () => {
     ] });
   });
 
-  // In minus Out is the over / short, so money put in Out starts on
-  // minus and money put in In on plus (the server's `place_department`).
-  it("a new line starts on its column's usual sign", async () => {
+  it("changing to In and back keeps the line it was on", async () => {
     renderPage();
     const paidOut = await row("Lottery Paid Out");
-    const select = paidOut.getByLabelText("Daily book line for Lottery Paid Out");
-    await userEvent.selectOptions(select, "cards");
-    expect(paidOut.getByRole("button", { name: /Subtract/ }))
-      .toHaveAttribute("aria-pressed", "true");
-    await userEvent.selectOptions(select, "lottery_sales");
-    expect(paidOut.getByRole("button", { name: /Add/ }))
-      .toHaveAttribute("aria-pressed", "true");
-    await userEvent.selectOptions(select, "lotto_paid_out");
-    expect(paidOut.getByRole("button", { name: /Subtract/ }))
-      .toHaveAttribute("aria-pressed", "true");
-    // Back where it was saved: nothing to save.
+    const select = paidOut.getByLabelText("Where Lottery Paid Out shows on the Daily book");
+    await userEvent.selectOptions(select, "in");
+    // A line of its own, added: the register's minus stays a minus.
+    expect(paidOut.getAllByText("-$120.00")).toHaveLength(2);
+    expect(paidOut.getAllByText("Lottery Paid Out")).toHaveLength(2);
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    await userEvent.selectOptions(select, "out");
+    expect(paidOut.getByText("Lotto / lottery PO", { selector: "span" })).toBeInTheDocument();
     expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
   });
 
@@ -351,8 +373,9 @@ describe("Chart of accounts", () => {
     await userEvent.click(lotto.getByRole("button", {
       name: "Put Lotto Paid In back on what its type says",
     }));
-    expect(lotto.getByLabelText("Daily book line for Lotto Paid In"))
-      .toHaveValue("lotto_sales");
+    expect(lotto.getByLabelText("Where Lotto Paid In shows on the Daily book"))
+      .toHaveValue("in");
+    expect(lotto.getByText("Lottery · Lotto sales", { selector: "span" })).toBeInTheDocument();
     expect(lotto.queryByText("Changed")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
@@ -392,27 +415,13 @@ describe("Chart of accounts", () => {
     }] });
   });
 
-  it("lets a waiting department share another line", async () => {
-    saveStoreBookAccounts.mockResolvedValue(page());
-    renderPage();
-    const phone = await row("Phone cards");
-    await userEvent.selectOptions(
-      phone.getByLabelText("Daily book line for Phone cards"), "lottery_sales",
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(saveStoreBookAccounts).toHaveBeenCalledTimes(1));
-    expect(saveStoreBookAccounts.mock.calls[0][0].departments[0]).toMatchObject({
-      department_id: 4, line: "lottery_sales", effect: 1,
-    });
-  });
-
   it("Discard drops what was not saved", async () => {
     renderPage();
     const paidOut = await row("Lottery Paid Out");
-    await userEvent.click(paidOut.getByRole("button", { name: /Add/ }));
+    const select = paidOut.getByLabelText("Where Lottery Paid Out shows on the Daily book");
+    await userEvent.selectOptions(select, "in");
     await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
-    expect(paidOut.getByRole("button", { name: /Subtract/ }))
-      .toHaveAttribute("aria-pressed", "true");
+    expect(select).toHaveValue("out");
     expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
     expect(saveStoreBookAccounts).not.toHaveBeenCalled();
   });
@@ -423,11 +432,11 @@ describe("Chart of accounts", () => {
     );
     renderPage();
     const paidOut = await row("Lottery Paid Out");
-    await userEvent.click(paidOut.getByRole("button", { name: /Add/ }));
+    const select = paidOut.getByLabelText("Where Lottery Paid Out shows on the Daily book");
+    await userEvent.selectOptions(select, "in");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Unknown daily book line 'x'.")).toBeInTheDocument();
-    expect(paidOut.getByRole("button", { name: /Add/ }))
-      .toHaveAttribute("aria-pressed", "true");
+    expect(select).toHaveValue("in");
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
   });
 
@@ -452,6 +461,8 @@ describe("Chart of accounts", () => {
     // It waits for an answer: not one somebody said not to show.
     await userEvent.selectOptions(screen.getByLabelText("Show"), "none");
     expect(screen.queryByText("Phone cards")).not.toBeInTheDocument();
+    // Goods have no line of their own.
+    expect(screen.getByText("Grocery")).toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByLabelText("Show"), "changed");
     expect(screen.getByText("No department matches.")).toBeInTheDocument();
@@ -490,8 +501,7 @@ describe("Chart of accounts", () => {
     const paidOut = await row("Lottery Paid Out");
     expect(screen.getByText(/No day close has arrived/)).toBeInTheDocument();
     expect(paidOut.queryByText(/\$/)).not.toBeInTheDocument();
-    expect(paidOut.getByRole("button", { name: /Subtract/ }))
-      .toHaveAttribute("aria-pressed", "true");
+    expect(paidOut.getByLabelText("Where Lottery Paid Out shows on the Daily book")).toHaveValue("out");
   });
 
   it("says what is left to do, one step at a time", async () => {
@@ -520,13 +530,13 @@ describe("Chart of accounts", () => {
       .toBeInTheDocument();
   });
 
-  it("adds the line a department waits for, right from the step", async () => {
+  it("says which ready-made line the register sells", async () => {
     starters = [
       { id: 5, level: "more", name: "Phone cards sold", column: "sales", category: "liability", type_key: PHONE.department_type, note: "", have: false },
       { id: 6, level: "basic", name: "Bank deposit", column: "tenders", category: "asset", type_key: null, note: "", have: false },
     ];
     takeStarterLines.mockResolvedValue(page({ departments: [GROCERY] }));
-    renderPage();
+    renderPage("/account/chart-of-accounts?tab=lines");
     await userEvent.click(await screen.findByRole("button", { name: "Add ready-made lines" }));
     const dialog = within(await screen.findByRole("dialog"));
     // It says which department is waiting, on that line only.
@@ -538,7 +548,6 @@ describe("Chart of accounts", () => {
     await waitFor(() => expect(takeStarterLines).toHaveBeenCalledWith([5]));
     expect(await screen.findByText("1 line added to the daily book.")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByText("Every department has its place.")).toBeInTheDocument();
   });
 
   it("says so when nothing is left; a No line somebody chose is an answer", async () => {
@@ -667,16 +676,17 @@ describe("Chart of accounts", () => {
     setLanguage("es");
     renderPage();
     const paidOut = await row("Lottery Paid Out");
-    expect(paidOut.getByRole("button", { name: /Restar/ }))
-      .toHaveAttribute("aria-pressed", "true");
+    expect(within(paidOut.getByLabelText(
+      "Dónde aparece Lottery Paid Out en el libro diario",
+    )).getAllByRole("option").map((o) => o.textContent))
+      .toEqual(["Entra", "Sale", "No mostrar"]);
     expect(screen.getByRole("heading", { name: /Catálogo de cuentas/ }))
       .toBeInTheDocument();
     expect(paidOut.getByLabelText("Lottery Paid Out: los descuentos van a"))
       .toHaveValue("");
     expect(paidOut.getAllByRole("option", { name: "Dejar en ventas" }))
       .toHaveLength(2);
-    // "Lottery Paid Out: ..." is the department's own name.
-    expect(englishLeftovers(document.body, ["coa."]).filter((w) => w !== "Out:"))
+    expect(englishLeftovers(document.body, ["coa."]))
       .toEqual([]);
   });
 });
@@ -705,28 +715,20 @@ const OWN = page({
 });
 
 describe("Chart of accounts: the store's own lines", () => {
-  it("offers the store's own lines to a department, by their own name", async () => {
-    fetchAccounts.mockResolvedValue(OWN);
-    renderPage();
-    const select = (await row("Grocery"))
-      .getByLabelText("Daily book line for Grocery");
-    const options = within(select).getAllByRole("option").map((o) => o.textContent);
-    expect(options).toContain("Club Citgo");
-    expect(options).toContain("EBT");
-    // A hidden line is not offered to a department that is not on it.
-    expect(options).not.toContain("Cards");
-  });
-
-  it("still shows a hidden line where it is the department's choice", async () => {
+  it("names the store's own line a department is on, and says when it is off", async () => {
     fetchAccounts.mockResolvedValue({
       ...OWN,
-      departments: [{ ...GROCERY, line: "cards", is_default: false }],
+      departments: [
+        { ...LOTTO, line: "line:7", is_default: false },
+        { ...GROCERY, line: "cards", is_default: false },
+      ],
     });
     renderPage();
-    const select = (await row("Grocery"))
-      .getByLabelText("Daily book line for Grocery");
-    expect(select).toHaveValue("cards");
-    expect(within(select).getByRole("option", { name: "Cards (off)" })).toBeInTheDocument();
+    expect((await row("Lotto Paid In")).getByText("Club Citgo", { selector: "span" }))
+      .toBeInTheDocument();
+    const grocery = await row("Grocery");
+    expect(grocery.getByLabelText("Where Grocery shows on the Daily book")).toHaveValue("out");
+    expect(grocery.getByText("Cards (off)")).toBeInTheDocument();
   });
 
   it("opens the Lines tab from the address and lists every line by column", async () => {

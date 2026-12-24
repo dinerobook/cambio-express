@@ -266,6 +266,16 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
   and Tenders columns, never Opening balance, Closing cash or a line
   kept out of the total), to `merchandise` (its sales stay in the tax report split) or
   to `none` (on no line; the day lists it).
+- **A person only says In, Out or Don't show** (owner, 2026-12-24: "bs
+  in mein dalna ha ya out mein ya nahi dalna"): never a list of lines.
+  One already on another line (its type's, a built-in one) keeps it and
+  reads as In or Out by that line's column, its name under the figure.
+  Nobody is asked for a plus or minus: In adds, Out subtracts (the
+  route still takes `effect`).
+  **"Don't show" never takes store goods out of the money:** a
+  department whose type goes to the split stays `merchandise`, whatever
+  is sent or stored (`_own_place`); a beer on `none` took its sale out
+  of Taxable.
 - **No row = the department follows its type** (`default_target`):
   the type's `book_line` (a hidden rule row, below) says
   where: `merchandise` = the tax report split, a built-in line's key
@@ -285,7 +295,7 @@ on and Edit on the daily book). The owner asked for it on 2026-11-28
      `PUT /storebook/accounts`): a line with the department's own name
      in Sales or Tenders, made by that Save. One it is on alone, or one
      of that name there, is used ("Scratch 5" is not Scratch's); a change
-     of mind moves its empty line across (`_side_line`). "Don't show" is `none`, a line's key shares it;
+     of mind moves its empty line across (`_side_line`). "Don't show" is `none`; the route still takes a line's key;
   2. Chart of accounts → Lines → Add ready-made lines (below);
   3. Chart of accounts → Lines → Add line.
   A department with no line stays off the sheet; the day and the

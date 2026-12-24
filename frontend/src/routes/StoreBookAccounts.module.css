@@ -157,19 +157,6 @@
   min-width: 0;
 }
 
-.effect {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  min-width: 0;
-}
-
-.effectLabel {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--db-text);
-}
-
 .sold,
 .result {
   display: flex;
@@ -200,8 +187,7 @@
   color: var(--db-text-muted);
 }
 
-/* The plus or minus, and where the department's discounts and refunds
-   go: full-size controls, stacked on a phone, side by side from a
+/* Where the department's discounts and refunds go: full-size controls, stacked on a phone, side by side from a
    tablet up. */
 .apart {
   display: grid;

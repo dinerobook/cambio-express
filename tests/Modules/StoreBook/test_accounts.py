@@ -235,6 +235,42 @@ def test_none_takes_a_department_off_the_sheet_and_the_day_lists_it():
         assert figures.values["non_taxable_sales"] == BUILTIN_EXPECTED["non_taxable_sales"]
 
 
+def test_dont_show_never_takes_store_goods_out_of_taxable():
+    """"Don't show" for beer: no line of its own, its sale still counted
+    in Taxable / Non tax (owner, 2026-12-24)."""
+    with db_session():
+        sid = _store("coa-goods")
+        _setup_departments(sid)
+        _seed_reports(sid)
+        goods = db.session.query(Department).filter_by(
+            store_id=sid, department_type="merchandise",
+        ).all()
+        assert goods
+        before = register_day(db.session, sid, DAY)
+        # Said on the page: nothing changed, so nothing is stored.
+        assert save_changes(db.session, sid, [
+            {"department_id": int(d.id), "line": NONE} for d in goods
+        ], user_id=None) == []
+        assert db.session.query(StoreBookAccount).filter_by(store_id=sid).count() == 0
+        # One stored before the rule reads the same way.
+        for d in goods:
+            db.session.add(StoreBookAccount(
+                store_id=sid, department_id=int(d.id), line=NONE, effect=ADD,
+            ))
+        db.session.commit()
+        after = register_day(db.session, sid, DAY)
+        assert (after.values, after.unplaced) == (before.values, before.unplaced)
+        rows = {
+            r["department_id"]: r
+            for r in overview(db.session, sid)["departments"]
+        }
+        for d in goods:
+            row = rows[int(d.id)]
+            assert (row["line"], row["is_default"], row["waiting"]) == (
+                MERCHANDISE, True, False,
+            )
+
+
 def test_merchandise_leaves_a_department_in_the_tax_report_split():
     with db_session():
         sid = _store("coa-merch")
