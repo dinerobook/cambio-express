@@ -12,6 +12,7 @@ import { TEST_ADMIN } from "../test/setup";
 import type { DiscountCodeRow } from "../api/featureFlags";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { tipText } from "../test/tips";
 
 // Superadmin discount codes: list + enable / disable toggle. The
 // toggle sends the OPPOSITE of the row's current state.
@@ -101,7 +102,7 @@ describe("SuperadminDiscounts", () => {
     renderPage();
     expect(screen.getByText("No codes saved here")).toBeInTheDocument();
     expect(screen.getByText(/made in the Stripe Dashboard and work at checkout/)).toBeInTheDocument();
-    expect(screen.getByText(/Codes made in Stripe work at checkout/)).toBeInTheDocument();
+    expect(tipText(screen.getByRole("heading", { level: 1 }))).toMatch(/Codes made in Stripe work at checkout/);
   });
 
   it("asks before turning a code off, then toasts", async () => {

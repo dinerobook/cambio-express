@@ -21,7 +21,6 @@ export default function Departments() {
             <InfoTip text={t("dept.tip")} />
           </>
         }
-        subtitle={t("dept.pageSubtitle")}
       />
       <DepartmentsManager />
     </PageShell>

@@ -74,7 +74,7 @@ export default function SuperadminCategoryTemplates() {
       <PageCrumbs />
       <PageHeader
         title={title}
-        subtitle={t("starter.subtitle")}
+        tip={t("starter.subtitle")}
         actions={(
           <Button perm="sa_category_templates.create" onClick={() => setEditing("new")}>
             {t("starter.add")}

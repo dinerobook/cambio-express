@@ -7,6 +7,7 @@ import StoreBookMonth from "./StoreBookMonth";
 import type { StoreBookMonth as StoreBookMonthData } from "../api/storebook";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { tipText } from "../test/tips";
 
 // The store daily-book month calendar. Pinned: cents render as
 // dollars (KPIs + day cells), month navigation wraps the year and
@@ -95,7 +96,7 @@ describe("StoreBookMonth", () => {
       "Transactions $16,990.00 · Daily book $17,000.00 · difference $10.00");
     expect(screen.getByRole("img", { name: /^Matches: Transactions \$500\.00/ })).toBeInTheDocument();
     expect(screen.getByText("−$24.63")).toBeInTheDocument();
-    expect(screen.getByText(/✓ Matches: the day's transactions/)).toBeInTheDocument();
+    expect(tipText(screen.getByText(/✓ Matches the register/))).toMatch(/the day's transactions add up/);
   });
 
   it("has no marks or key when no day can be checked", () => {

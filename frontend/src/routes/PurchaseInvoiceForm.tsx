@@ -293,7 +293,7 @@ function InvoiceForm({
       <PageCrumbs current={invoiceId == null ? t("invForm.newCrumb") : t("invForm.editTitle")} />
       <PageHeader
         title={invoiceId == null ? t("invForm.newTitle") : t("invForm.editTitle")}
-        subtitle={t("invForm.subtitle")}
+        tip={t("invForm.subtitle")}
       />
       {/* `ds-form` stacks the invoice and line-item cards with the
           kit's form gap; without it the two cards touched. */}
@@ -400,6 +400,7 @@ function InvoiceForm({
         <Card>
           <Section
             title={t("invForm.lines")}
+            tip={t("invForm.linesHelp")}
             actions={
               <Button
                 size="sm" tone="secondary" type="button"
@@ -409,7 +410,6 @@ function InvoiceForm({
               </Button>
             }
           >
-            <p>{t("invForm.linesHelp")}</p>
             {lines.map((line, i) => (
               // Every line labels its boxes, so a phone (where a line
               // wraps onto two columns) says which box is which; on a

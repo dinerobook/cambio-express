@@ -268,3 +268,10 @@
   color: var(--db-negative);
   font-size: 0.85rem;
 }
+
+/* A switch and its (i): the tap on the (i) never flips the switch. */
+.switchTip {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}

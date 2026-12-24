@@ -227,7 +227,7 @@ export default function CashCheck() {
 
   return (
     <DeskPage>
-      <PageHeader title={title} subtitle={t("checkCashing.cashSubtitle")} />
+      <PageHeader title={title} tip={t("checkCashing.cashSubtitle")} />
       {!canCash && <Alert tone="info">{t("checkCashing.viewOnlyCash")}</Alert>}
       <fieldset disabled={!canCash || busy} className={`${styles.fieldset} ${styles.deskFill}`}>
         <Card>

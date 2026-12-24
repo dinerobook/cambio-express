@@ -30,7 +30,6 @@ export function TransactionsHeader({
             <InfoTip text={t("posTx.tip")} />
           </>
         }
-        subtitle={t("posTx.subtitle")}
         actions={
           <Button tone="secondary" perm="day_close.update" onClick={() => setNamesOpen(true)}>
             {t("posTx.cashierNames")}

@@ -64,9 +64,13 @@ Owner, 2026-12-23: long explaining texts made every screen heavy.
 
 A page's `subtitle` is a fact about this record or period, never an
 explanation. The (i) opens on hover, focus and tap (`openOnTap`), so a
-phone reads it too. `consistencyGuards.test.ts` fails on a new `hint`,
-`subtitle` or muted paragraph over 90 characters; its `LATER` list holds
-the screens not swept yet and only gets shorter.
+phone reads it too. A popup's lead is one short sentence with the
+`<InfoTip>` after it. An (i) beside a switch sits next to it, never
+inside its label. `consistencyGuards.test.ts` fails on a new `hint`,
+`subtitle`, note, info alert or paragraph over 90 characters: `LATER`
+holds the screens not swept yet and only gets shorter; `KEEP` holds the
+warnings and states that must be read on the page. The public home
+page (`site.*`) is exempt: its words are its content.
 
 ### Fields — one anatomy, every state
 

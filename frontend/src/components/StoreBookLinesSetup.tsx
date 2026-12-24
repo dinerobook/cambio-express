@@ -187,6 +187,7 @@ export default function StoreBookLinesSetup({
     <>
       <Section
         title={t("coa.lines.title")}
+        tip={t("coa.lines.hint")}
         actions={
           <div className={styles.actions}>
             <Button size="sm" tone="secondary" onClick={() => setEditing("new")}>
@@ -198,7 +199,6 @@ export default function StoreBookLinesSetup({
           </div>
         }
       >
-        <p className={styles.intro}>{t("coa.lines.hint")}</p>
         <div className={styles.columns}>
           {columns.map((c) => {
             const lines = data.lines.filter((l) => l.column === c.key);
