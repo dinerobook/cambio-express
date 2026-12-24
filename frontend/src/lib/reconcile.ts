@@ -70,3 +70,13 @@ export function achOffAmount(row: BankTransactionRow): number {
   if (!pull) return 0;
   return Math.abs(Math.abs(row.amount_cents) - pull.expected_cents) / 100;
 }
+
+/** A bank row where it is answered: Reconcile, on its day. */
+export function reconcileRowLink(
+  day: string | null, description: string, tab: "reconciled" | "" = "reconciled",
+): string {
+  const on = day ?? "";
+  return `/bank-transactions?${new URLSearchParams({
+    ...(tab ? { tab } : {}), posted_from: on, posted_to: on, q: description,
+  }).toString()}`;
+}

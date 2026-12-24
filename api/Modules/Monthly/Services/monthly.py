@@ -105,6 +105,9 @@ class MonthlySummary:
     entry_targets: dict[int, str] = field(default_factory=dict)
     # Line (or ``plc_<id>``) → the figure a person saved for it.
     own: dict[str, float] = field(default_factory=dict)
+    # The figures of a closed month (`closing.py`): they win over all of
+    # the above, and a line not in them is $0. None = an open month.
+    frozen: dict[str, float] | None = None
 
     @property
     def net_profit(self) -> float:
@@ -178,7 +181,9 @@ class MonthlySummary:
         return _sum_fields(self, BELOW_NET_FIELDS)
 
     def value(self, name: str) -> float:
-        """The live value of a line (precedence in the class doc)."""
+        """The value of a line (precedence in the class doc)."""
+        if self.frozen is not None:
+            return self.frozen.get(name, 0.0)
         if name in self.own:
             return float(self.own[name])
         if name in self.bank_fed:
@@ -200,6 +205,18 @@ def _sum_fields(summary: MonthlySummary, fields: tuple[str, ...]) -> float:
 
 
 def summarize_monthly(
+    db: Session, store_id: int, year: int, month: int,
+) -> MonthlySummary | None:
+    """The month as every page shows it: live, or, once somebody closed
+    it, the figures it was closed with (INVARIANTS "Closing a month")."""
+    from api.Modules.Monthly.Services.closing import as_closed, find_close
+
+    live = live_summary(db, store_id, year, month)
+    close = find_close(db, store_id, year, month)
+    return live if close is None else as_closed(close, live)
+
+
+def live_summary(
     db: Session, store_id: int, year: int, month: int,
 ) -> MonthlySummary | None:
     """Return a live MonthlySummary for the (store, year, month).
@@ -249,6 +266,12 @@ def summarize_monthly(
         entry_targets=moves.targets,
         own=own,
     )
+    return add_up(summary)
+
+
+def add_up(summary: MonthlySummary) -> MonthlySummary:
+    """Both totals from the lines."""
+    custom = summary.custom
     summary.total_income = round(
         _sum_fields(summary, INCOME_FIELDS)
         + sum(c.amount for c in custom if c.section == "income"), 2,

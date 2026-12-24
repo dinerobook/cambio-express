@@ -191,6 +191,11 @@ export interface MonthlyDetail {
   labels: Record<string, string>;
   /** A line opens to its rows (`pl_transactions`). */
   transactions_enabled?: boolean;
+  /** Set while the month is closed; `report` is what it closed with. */
+  close?: MonthCloseInfo | null;
+  can_close?: boolean;
+  /** Who shares the profit; null without `profit_split.read`. */
+  owners?: ProfitOwnerShare[] | null;
 }
 
 export function useMonthly(year: number | undefined, month: number | undefined) {
@@ -232,6 +237,33 @@ export async function updateMonthly(
     `/api/v2/monthly/${year}/${month}`,
     { method: "PUT", json: body },
   );
+}
+
+// ── Closing a month ────────────────────────────────────────
+
+export type MonthCloseInfo = components["schemas"]["MonthCloseInfo"];
+
+/** Keep the month's figures. Refused (409 with a `code`) unless it
+ *  tallies; `withoutTally` closes one that cannot be tallied. */
+export function closeMonth(
+  year: number, month: number, withoutTally: boolean,
+): Promise<MonthCloseInfo> {
+  return api<MonthCloseInfo>(`/api/v2/monthly/${year}/${month}/close`, {
+    method: "POST", json: { without_tally: withoutTally },
+  });
+}
+
+export function reopenMonth(year: number, month: number): Promise<unknown> {
+  return api(`/api/v2/monthly/${year}/${month}/reopen`, { method: "POST" });
+}
+
+// ── The owners' shares ─────────────────────────────────────
+
+export type ProfitOwnerShare = components["schemas"]["ProfitOwnerShare"];
+
+/** Every owner at once; the shares add up to 100, or none at all. */
+export function saveProfitOwners(owners: ProfitOwnerShare[]): Promise<unknown> {
+  return api("/api/v2/monthly/owners", { method: "PUT", json: { owners } });
 }
 
 // ── P&L line names ──────────────────────────────────────────
@@ -382,6 +414,23 @@ export function setEntryCategory(
 ): Promise<components["schemas"]["PLEntryCategoryResponse"]> {
   return api(`/api/v2/monthly/entries/${entryId}/category`, {
     method: "PUT", json: { slug },
+  });
+}
+
+// ── Month-end tally ────────────────────────────────────────
+
+export type TallyResponse = components["schemas"]["TallyResponse"];
+export type TallyReason = components["schemas"]["TallyReason"];
+
+/** The money counted against the P&L (Monthly INVARIANTS "Month-end
+ *  tally"). */
+export function useTally(year: number, month: number) {
+  const identity = getCurrentIdentity();
+  return useQuery<TallyResponse>({
+    enabled: identity?.store_id != null,
+    queryKey: ["monthly", "tally", identity?.store_id, year, month],
+    refetchOnMount: "always",
+    queryFn: () => api<TallyResponse>(`/api/v2/monthly/${year}/${month}/tally`),
   });
 }
 

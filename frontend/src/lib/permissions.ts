@@ -33,6 +33,10 @@ export const RESOURCE_ACTIONS: Record<string, string[]> = {
   day_lock: ["update"],
   // "Dismiss bank transactions" (already handled): Admin by default.
   bank_dismiss: ["update"],
+  // "Close and reopen a month" of the P&L: Admin by default.
+  month_close: ["update"],
+  // The owners' shares of the profit: Admin by default.
+  profit_split: ["read", "update"],
   // Check cashing: no delete (a check is voided, never deleted).
   // "Manage check cashing" — fees, block / trust, settings — is one
   // switch, Admin by default.

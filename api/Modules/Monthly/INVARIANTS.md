@@ -419,6 +419,80 @@ made of (`/monthly?year=&month=&line=<field or plc_id>`), from
 - Needs `monthly.read` AND `bank_sync.read`; switch off → 403
   `pl_transactions_off`. Not on the accountant route list.
 
+## Month-end tally (`Services/tally.py`)
+
+Owner, 2026-12-23: "a full tally of every cent out and in at the end of
+the month which includes bank and cash". The Tally tab,
+`GET /monthly/{year}/{month}/tally` (`monthly.read` AND
+`bank_sync.read`), from January 2027 (`FIRST_MONTH`).
+
+- **Two counts, made apart.** The money the business holds, last day
+  less the evening before the month, must equal net profit less what
+  was taken out. Neither is ever derived from the other.
+- **Where money sits** (`places`): cash (the opening cash of the day
+  AFTER, so the last day's drops and safe: the office is the store's
+  own cash), bank balances (BankSync `BankDailyBalance`), what is on
+  its way between them (`tally_sides.py`), checks on hold, returned
+  checks owed, cash lent, less what is owed to the transfer companies
+  (Batches `owed_on`) and sales tax to pay.
+- **Every reason is worked out from its own rows, never from the gap.**
+  What the reasons do not come to is `unexplained` and is shown. A new
+  way for money to move (a daily book line, a bank tag, a P&L line)
+  must get its place or its reason here: `test_tally.py` runs random
+  months where everything has both sides and must come to $0.00.
+- **Nothing is guessed.** No bank balance, or a company with no ACH
+  calendar: `unknown`, `tallies` is null, never a $0.
+- **Cash taken to the bank** is one figure a day on the daily book, so
+  it is checked as a running total against the bank rows tagged
+  `cash_deposited` (a tag only; it books nothing).
+- `slow`: on its way for more than 5 days. Counted in `places`, so not
+  in the gap, but said: the other side may never have happened.
+- A month still running goes up to the last day somebody counted.
+- Read only. The daily book, the bank and the P&L are never written.
+
+## Closing a month (`Services/closing.py`)
+
+Owner, 2026-12-23: closing locks a month that tallies; only an Admin
+reopens it. `POST /monthly/{year}/{month}/close` and `/reopen`, both on
+the box `month_close.update` (Admin by default, grantable), audited.
+
+- **The figures are kept, nothing else is locked.** `MonthClose.figures`
+  holds every line and store category; `summarize_monthly` answers them
+  while the row exists, so the P&L, the ranges, the tax pack and the
+  dashboards all show the same closed figures. A new reader of the
+  month uses `summarize_monthly`; `live_summary` is for the tally and
+  for `changes` only.
+- **The daily book and the bank stay open** (their own locks rule them).
+  What a later change would do to the P&L is listed on the page
+  (`changes`) and named in the tally (`after_closing`), never counted.
+- **Every write to the month's P&L answers 409 `month_closed`**
+  (`_refuse_closed`): the figures, the notes, an entry's line.
+- **It must tally to the cent.** A gap is refused, whatever the person
+  says. A month that cannot be tallied (no bank balance, count or ACH
+  calendar) closes only with `without_tally`, and says so for good:
+  a store with no bank feed closes its months too.
+- Not before the first tally (`FIRST_MONTH`), not while the month runs.
+- A range that cuts a closed month reads its days live: a day has no
+  closed figure.
+
+## Profit split (`Services/profit_split.py`)
+
+Owner, 2026-12-23: each store sets up its own owners and percentages,
+and every month shows each one's share.
+
+- `ProfitOwner.share_bp` is hundredths of a percent, and the list is
+  saved whole (`PUT /monthly/owners`): it adds up to exactly 100%, or
+  is empty. Nothing else in the P&L reads it.
+- Its own box: `profit_split.read` to see the shares (the month's
+  `owners` is null without it), `.update` to change them. Admin by
+  default. Audited.
+- An open month reads today's shares; a closed one keeps the ones it
+  was closed with (`MonthClose.figures["owners"]`).
+- The split is of the net profit unless the person types another
+  amount, which is a calculator and never saved. The parts add up to the
+  amount to the cent (`frontend/src/lib/profitSplit.ts`). It records no
+  payout: money really taken is Profit distributed.
+
 ## Suggestions and "Accept" (`pl_transactions`)
 
 Bank rows are answered in ONE place, Reconcile (owner, 2026-12-23:

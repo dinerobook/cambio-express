@@ -191,6 +191,18 @@ export default function EditMonthly() {
     );
   }
 
+  if (detail.data.close) {
+    return (
+      <PageShell>
+        <PageHeader title={t("pl.editTitle")} />
+        <Alert tone="info">
+          {t("close.noEdit")}{" "}
+          <AppLink to={`/monthly?year=${year}&month=${month}`}>{t("plTx.back")}</AppLink>
+        </Alert>
+      </PageShell>
+    );
+  }
+
   // The store's categories: the ones in use, and any other the month
   // has a figure on (an archived one keeps its line).
   const lines = new Map((report?.custom_lines ?? []).map((c) => [c.slug, c]));
