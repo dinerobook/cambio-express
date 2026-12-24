@@ -18,6 +18,8 @@ public class ScannerBridgeTests
         public Task<bool> IsReadyAsync() => Ready ? Task.FromResult(true) : throw new DllNotFoundException();
 
         public Task<ScanResult> ScanAsync(CancellationToken cancel) => Scan(cancel);
+
+        public Task<string> DescribeAsync() => Task.FromResult("fake");
     }
 
     private static JsonObject Parse(string? json) => (JsonObject)JsonNode.Parse(json!)!;

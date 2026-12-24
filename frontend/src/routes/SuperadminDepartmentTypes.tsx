@@ -193,6 +193,7 @@ export default function SuperadminDepartmentTypes() {
       <PageCrumbs />
       <PageHeader
         title={title}
+        tip={t("dtype.intro")}
         actions={(
           <>
             <Button
@@ -208,7 +209,6 @@ export default function SuperadminDepartmentTypes() {
         )}
       />
       <Section>
-        <p className={styles.intro}>{t("dtype.intro")}</p>
         {list.isLoading && <PageSkeleton header={false} />}
         {list.isError && (
           <ErrorState
@@ -517,7 +517,7 @@ function TypeModal({ row, groups, bookLines, onClose, onSaved }: {
             {MODES.map((m) => <option key={m.key} value={m.key}>{t(m.label)}</option>)}
           </Select>
         </Field>
-        <Field label={t("dtype.line")} hint={t("dtype.lineHint")}>
+        <Field label={t("dtype.line")} tip={t("dtype.lineHint")}>
           <Select value={bookLine} disabled={busy} aria-label={t("dtype.line")}
             onChange={(e) => setBookLine(e.target.value)}>
             <option value="">{t("dtype.line.own")}</option>
@@ -527,7 +527,7 @@ function TypeModal({ row, groups, bookLines, onClose, onSaved }: {
           </Select>
         </Field>
         {bookLine === "" && (
-        <Field label={t("dtype.side")} hint={t("dtype.sideHint")}>
+        <Field label={t("dtype.side")} tip={t("dtype.sideHint")}>
           <Select value={side} disabled={busy}
             onChange={(e) => setSide(e.target.value as "in" | "out")}>
             <option value="in">{t("dtype.side.in")}</option>

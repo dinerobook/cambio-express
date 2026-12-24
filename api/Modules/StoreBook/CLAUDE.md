@@ -222,7 +222,7 @@ its own over / short.
 A day without a receipt, or with nothing from the register to compare it
 with, has no over / short (never the whole receipt as a loss). A save
 keeps the register's lottery departments as they were set up then
-(`departments`), so deleting or changing one later moves no past day. A
+(`register_codes`), so deleting or changing one later moves no past day. A
 receipt cannot change on a day whose Daily book is locked (409), and
 "Clear this day" takes one off again. Each row of the month calendar has
 the figure (`StoreBookMonthRow.lottery_over_short_cents`, None without the

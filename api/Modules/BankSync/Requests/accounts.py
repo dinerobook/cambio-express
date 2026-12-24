@@ -103,3 +103,31 @@ class BankAccountNicknameRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     nickname: str = Field(default="", max_length=60)
+
+
+class BankBalanceOnDay(BaseModel):
+    """One account's balance on the asked day."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    account_id: int
+    label: str
+    # None = no balance was saved on or before the day: unknown, not $0.
+    balance: float | None
+    # The day the balance is from: the asked day, or the last one
+    # before it that has one.
+    balance_date: str | None
+    as_of: str | None  # ISO datetime, the bank's own time
+
+
+class BankBalancesOnDayResponse(BaseModel):
+    """`GET /api/v2/bank/balances?day=`"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    day: str
+    accounts: list[BankBalanceOnDay]
+    # The balances known, added up.
+    total: float
+    # Every account has a balance of that very day.
+    complete: bool

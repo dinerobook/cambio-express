@@ -18,12 +18,14 @@ import { roleLabel } from "../api/roles";
 import { billingCycleLabel, planLabel, planTone } from "../api/billing";
 import { RolePill } from "../components/RolePill";
 import { clearStoreOverride, setStoreOverride } from "../api/featureFlags";
+import { allowCheckComputerMove, useStoreCheckComputer } from "../api/checkCashing";
 import { canDo } from "../lib/access";
 import { startImpersonation } from "../lib/impersonation";
 import { againBody, type StoreInviteRow } from "../api/invites";
 import { InviteModal } from "../components/InviteModal";
 import { InviteTable } from "../components/StoreInvites";
 import {
+  InfoTip,
   Accordion, Alert, Button, Card, ConfirmDialog, DataTable, EmptyState,
   ErrorState, Field, Input, KpiCard, KpiGrid, Loading, Modal, MoneyInput,
   PageHeader, PageShell, Pill, RowActions, Section, Select,
@@ -34,6 +36,7 @@ import { t as translate, tn, tNodes, useT, type MessageKey } from "../i18n";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { formatDate } from "../lib/datetime";
 import styles from "./SuperadminStoreDrill.module.css";
+import { CHECK_DESK_FLAG } from "../components/navConfig";
 import { PageCrumbs } from "../components/PageCrumbs";
 import { StoreFormModal } from "../components/StoreFormModal";
 import {
@@ -473,6 +476,7 @@ export default function SuperadminStoreDrill() {
         >
           <p style={{ fontSize: "0.85rem", color: "var(--db-text-muted)", margin: 0 }}>
             {t("saDrill.compLead")}
+            <InfoTip text={t("saDrill.compTip")} />
           </p>
           <Field label={t("saStores.colPlan")}>
             <Select
@@ -601,6 +605,7 @@ export default function SuperadminStoreDrill() {
         >
           <p style={{ fontSize: "0.85rem", color: "var(--db-text-muted)", margin: 0 }}>
             {t("saDrill.freezeLead")}
+            <InfoTip text={t("saDrill.freezeTip")} />
           </p>
           <Field label={t("saDrill.reasonOptional")}>
             <Input
@@ -671,6 +676,7 @@ export default function SuperadminStoreDrill() {
         >
           <p style={{ fontSize: "0.85rem", color: "var(--db-text-muted)", margin: 0 }}>
             {t("saDrill.creditLead")}
+            <InfoTip text={t("saDrill.creditTip")} />
           </p>
           <MoneyInput
             label={t("saDrill.amountUsd")}
@@ -776,6 +782,56 @@ const FEATURE_KIND_LABEL: Record<StoreFeatureRow["kind"], MessageKey> = {
   module: "saDrill.kindModule", addon: "saDrill.kindAddon", flag: "saDrill.kindFlag",
   email: "saDrill.kindEmail",
 };
+
+/** Which computer the store cashes checks on. A store moves it by
+ *  itself once in 30 days; sooner is the platform's to allow. */
+function CheckComputer({ storeId }: { storeId: number }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const toastApiError = useApiErrorToast();
+  const computer = useStoreCheckComputer(storeId).data;
+  const [busy, setBusy] = useState(false);
+  if (!computer) return null;
+
+  async function allow() {
+    setBusy(true);
+    try {
+      await allowCheckComputerMove(storeId);
+      toast({ message: t("saDrill.moveAllowed"), tone: "success" });
+      await qc.invalidateQueries({ queryKey: ["superadmin", "store-check-computer", storeId] });
+    } catch (e) {
+      toastApiError(e, t("saDrill.moveAllowFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={styles.teamMeta}>
+      {computer.name
+        ? t("saDrill.checkComputer", { name: computer.name })
+        : t("saDrill.noCheckComputer")}
+      {computer.next_move_at && (
+        <>
+          {" · "}
+          {t("saDrill.nextMove", { when: formatDate(computer.next_move_at) })}
+          {canDo("sa_stores.update") && (
+            <>
+              {" · "}
+              <button
+                type="button" className={styles.linkButton} disabled={busy}
+                onClick={() => { void allow(); }}
+              >
+                {t("saDrill.allowMove")}
+              </button>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 
 function StoreModulesSection({ storeId }: { storeId: number }) {
   const features = useStoreFeatures(storeId);
@@ -894,6 +950,9 @@ function StoreModulesSection({ storeId }: { storeId: number }) {
                       </>
                     )}
                   </div>
+                  {row.key === CHECK_DESK_FLAG && row.effective && (
+                    <CheckComputer storeId={storeId} />
+                  )}
                 </div>
               ))}
             </div>
@@ -979,11 +1038,11 @@ function StoreRolesTab({ storeId, team }: { storeId: number; team: TeamRow[] }) 
     <div className={styles.tabBody}>
       <Section
         title={t("saDrill.rolesTitle")}
+        tip={t("saDrill.rolesIntro")}
         actions={canEdit ? (
           <Button size="sm" onClick={() => setEditing("new")}>{t("saDrill.newRole")}</Button>
         ) : undefined}
       >
-        <p className={styles.permIntro}>{t("saDrill.rolesIntro")}</p>
         <StoreAdminRoleCard storeId={storeId} onSaved={refresh} />
         {roles.isLoading && <Loading />}
         {roles.isError && (
@@ -1126,7 +1185,10 @@ function StoreAdminRoleCard({ storeId, onSaved }: {
         ) : undefined}
       >
         <div className={styles.roleBody}>
-          <p className={styles.permIntro}>{t("saDrill.adminRoleIntro")}</p>
+          <p className={styles.permIntro}>
+            {t("saDrill.adminRoleIntro")}
+            <InfoTip text={t("saDrill.adminRoleTip")} />
+          </p>
           {canEdit && (
             <div className={styles.roleActions}>
               <Button size="sm" tone="secondary" onClick={() => setEditing(true)}>
@@ -1204,7 +1266,10 @@ function StoreAdminRoleModal({ storeId, role, onClose, onSaved }: {
     <Modal open onClose={onClose} title={title} size="lg">
       <div className={styles.roleForm}>
         {error && <Alert tone="error">{error}</Alert>}
-        <p className={styles.permIntro}>{t("saDrill.adminRoleNote")}</p>
+        <p className={styles.permIntro}>
+          {t("saDrill.adminRoleNote")}
+          <InfoTip text={t("saDrill.adminRoleNoteTip")} />
+        </p>
         <PermissionMatrixTable
           resources={shown}
           actions={actions}

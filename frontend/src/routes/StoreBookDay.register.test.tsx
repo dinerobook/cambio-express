@@ -8,6 +8,7 @@ import StoreBookDay from "./StoreBookDay";
 import { ToastProvider } from "../components/ui";
 import { setCurrentIdentity } from "../lib/auth";
 import { TEST_ADMIN } from "../test/setup";
+import { tipText } from "../test/tips";
 
 // The register's day close on the store daily book:
 //   - opening a day whose register figures the sheet has not taken
@@ -882,7 +883,8 @@ describe("Store daily book: what the day's transactions say", () => {
     renderPage();
     expect(await screen.findByText("Chevron Rewards (owed back)")).toBeInTheDocument();
     expect(screen.getByText("$12.34")).toBeInTheDocument();
-    expect(screen.getByText(/^Not in the total\. The Chevron Rewards/)).toBeInTheDocument();
+    expect(screen.getByText("Not in the total.")).toBeInTheDocument();
+    expect(tipText(screen.getByText("Chevron Rewards (owed back)"))).toMatch(/Chevron pays back/);
   });
 
   it("says whether the transactions add up to the register's sales", async () => {

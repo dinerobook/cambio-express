@@ -3,7 +3,16 @@
 // and talks to the MagTek Excella on the store PC; the page asks it
 // through `window.chrome.webview` messages. In a plain browser there is
 // no scanner and the cashier types the MICR line instead.
-// Message contract: api/Modules/CheckCashing/INVARIANTS.md ("Scanner").
+// The same app holds the computer's own key: `signDevice` has it sign a
+// challenge from the server, which is how check cashing knows the
+// store's computer.
+// Message contract: api/Modules/CheckCashing/INVARIANTS.md ("Scanner",
+// "One computer").
+
+/** The Windows app's installer: always the current version
+ *  (desktop/windows/README.md). */
+export const CHECK_DESK_INSTALLER =
+  "https://github.com/dinerobook/cambio-express/releases/download/check-desk/DineroBookCheckDesk-Setup.exe";
 
 export type ScannerStatus = "ready" | "not_connected";
 
@@ -49,9 +58,11 @@ export function inDesktopApp(): boolean {
 }
 
 interface Reply {
-  type: "scanner.reply";
+  type: "scanner.reply" | "device.reply";
   id: number;
   ok: boolean;
+  public_key?: string;
+  signature?: string;
   status?: ScannerStatus;
   error?: ScanErrorCode;
   message?: string;
@@ -66,7 +77,10 @@ interface Reply {
 let nextId = 1;
 
 /** Send one request to the app and wait for its reply. */
-function ask(type: "scanner.status" | "scanner.scan", timeoutMs: number): Promise<Reply> {
+function ask(
+  type: "scanner.status" | "scanner.scan" | "device.sign", timeoutMs: number,
+  extra: Record<string, string> = {},
+): Promise<Reply> {
   const wv = bridge();
   if (!wv) return Promise.reject(new ScanError("no_app"));
   const id = nextId++;
@@ -77,13 +91,13 @@ function ask(type: "scanner.status" | "scanner.scan", timeoutMs: number): Promis
     }, timeoutMs);
     function onMessage(e: { data: unknown }) {
       const reply = e.data as Reply | null;
-      if (!reply || reply.type !== "scanner.reply" || reply.id !== id) return;
+      if (!reply || reply.type !== `${type.split(".")[0]}.reply` || reply.id !== id) return;
       window.clearTimeout(timer);
       wv?.removeEventListener("message", onMessage);
       resolve(reply);
     }
     wv.addEventListener("message", onMessage);
-    wv.postMessage({ type, id });
+    wv.postMessage({ type, id, ...extra });
   });
 }
 
@@ -113,6 +127,22 @@ export async function scanCheck(): Promise<ScanResult> {
     front: reply.front ?? null,
     back: reply.back ?? null,
   };
+}
+
+/** This computer's key signing the server's challenge; null without
+ *  the app, or when the computer has no key. */
+export async function signDevice(
+  challenge: string,
+): Promise<{ public_key: string; signature: string } | null> {
+  try {
+    // Making the key the first time can take the security chip a while.
+    const reply = await ask("device.sign", 20_000, { challenge });
+    return reply.ok && reply.public_key && reply.signature
+      ? { public_key: reply.public_key, signature: reply.signature }
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Tell the app to stop waiting for a check. */

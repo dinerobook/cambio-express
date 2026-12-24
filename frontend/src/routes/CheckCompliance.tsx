@@ -114,6 +114,7 @@ export default function CheckCompliance() {
       <PageCrumbs />
       <PageHeader
         title={title}
+        tip={t("checkCashing.ctrHowTo")}
         subtitle={data ? tn("checkCashing.ctrCount", data.total, fmtNumber) : "—"}
       />
 
@@ -135,7 +136,7 @@ export default function CheckCompliance() {
       </KpiGrid>
 
       <Card className={styles.search}>
-        <Field label={t("checkCashing.search")} hint={t("checkCashing.ctrHowTo")}>
+        <Field label={t("checkCashing.search")}>
           <Input
             type="search"
             value={filters.draft.q ?? filters.params.q}
@@ -336,7 +337,7 @@ function CtrModal({ id, onClose }: { id: number | null; onClose: () => void }) {
           </Alert>
         ) : row.status === "to_file" ? (
           <>
-            <SectionTitle>{t("checkCashing.ctrMarkFiled")}</SectionTitle>
+            <SectionTitle tip={t("checkCashing.ctrMarkFiledTip")}>{t("checkCashing.ctrMarkFiled")}</SectionTitle>
             <p className={styles.note}>{t("checkCashing.ctrMarkFiledHint")}</p>
             <div className={styles.fieldGrid}>
               <Field label={t("checkCashing.bsaId")}>

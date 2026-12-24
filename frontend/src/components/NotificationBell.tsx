@@ -10,8 +10,10 @@ import { canAccess } from "../lib/access";
 import { useT } from "../i18n";
 import { getCurrentIdentity } from "../lib/auth";
 import { BELL_ITEMS, type BellIcon } from "../lib/bellItems";
+import { inDesktopApp } from "../lib/scanner";
 import { useApiErrorToast } from "../lib/useApiErrorToast";
 import { AppLink, Button, CountBadge, useToast } from "./ui";
+import { workspaceForPath } from "./navConfig";
 import styles from "./NotificationBell.module.css";
 
 // The top-bar notification bell (UI-STANDARDS §11). A fixed-size
@@ -79,7 +81,11 @@ export function NotificationBell() {
   // No access, no control: an item whose page this person cannot
   // open is not shown (the server checks too).
   const items = (data?.items ?? []).filter(
-    (i) => canAccess(BELL_ITEMS[i.kind].to(i, { storeDay })),
+    (i) => {
+      const to = BELL_ITEMS[i.kind].to(i, { storeDay });
+      // Nor one that the check cashing Windows app does not have.
+      return canAccess(to) && !(inDesktopApp() && workspaceForPath(to) === "backoffice");
+    },
   );
   const count = items.length;
   const label = count === 0

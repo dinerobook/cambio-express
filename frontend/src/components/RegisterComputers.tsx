@@ -95,9 +95,8 @@ export function RegisterComputers() {
   ];
 
   return (
-    <Section title={t("regPc.title")}>
+    <Section title={t("regPc.title")} tip={t("regPc.intro")}>
       <Card>
-        <p className={styles.intro}>{t("regPc.intro")}</p>
         <Button
           size="lg" busy={pairBusy} disabled={pairBusy}
           onClick={() => { void onConnect(); }}

@@ -7,8 +7,13 @@ The rules under test:
   * only the manage switch activates or switches off; a cashier can't;
   * activating another computer switches the old one off;
   * a phone cannot be activated;
-  * the key is an httpOnly, SameSite=Strict cookie scoped to the check
-    cashing API, one per store, stored only as a hash;
+  * only the Check Desk Windows app can be activated: it signs a fresh
+    challenge with a key that stays in the computer, and gets a proof
+    for a few minutes (httpOnly, SameSite=Strict, check cashing API
+    only, one per store), so a copied browser soon opens nothing;
+  * a computer activated in a browser before the app keeps working;
+  * a store moves check cashing once in 30 days; sooner needs the
+    platform's OK (audited), which is good for one move;
   * the back office is untouched, the superadmin is exempt (support);
   * every activation and switch-off is audited; devices purge with
     the store.
@@ -18,9 +23,11 @@ import hashlib
 import pytest
 
 from tests._app import db, db_session
-from tests.conftest import _starlette_client, login_admin, login_employee
+from tests.conftest import (
+    _starlette_client, login_admin, login_employee, login_superadmin,
+)
 from tests.Modules.CheckCashing.test_check_cashing import (  # noqa: F401
-    BASE, _activate, _audit_actions, _employee, _flag, _h, _link_owner,
+    BASE, THIS_PC, Computer, _activate, _audit_actions, _employee, _flag, _h, _link_owner,
     _new_store, on,
 )
 
@@ -96,7 +103,7 @@ class TestLock:
         old_key = _key(on)
         _new_computer()
         h = _h(login_admin(client, on))
-        out = _activate(client, h, "New PC")
+        out = _activate(client, h, "New PC", Computer())
         assert out["name"] == "New PC"
         assert client.get(f"{BASE}/customers", headers=h).status_code == 200
         # The old computer's key no longer opens anything.
@@ -107,6 +114,10 @@ class TestLock:
         resp = client.get(f"{BASE}/customers", headers=h)
         assert resp.status_code == 403
         assert "locked to New PC" in resp.json()["detail"]
+        proved = client.post(f"{BASE}/device/prove", headers=h,
+                             json=THIS_PC.proof(client, h)).json()
+        assert (proved["state"], proved["name"]) == ("other", "New PC")
+        assert client.get(f"{BASE}/customers", headers=h).status_code == 403
         from api.Modules.Audit.Models import OperatorAuditLog
         with db_session():
             row = db.session.query(OperatorAuditLog).filter_by(
@@ -140,8 +151,9 @@ class TestLock:
 class TestActivation:
     def test_needs_the_manage_switch(self, client, manager, on):
         cashier, uid = _employee(client, on, "cc_dev_emp", CASHIER)
+        mine = Computer()
         resp = client.post(f"{BASE}/device/activate", headers=cashier,
-                           json={"name": "Mine"})
+                           json={"name": "Mine", "proof": mine.proof(client, cashier)})
         assert resp.status_code == 403
         _activate(client, manager)
         assert client.post(f"{BASE}/device/switch-off",
@@ -151,38 +163,34 @@ class TestActivation:
         from api.Core.Permissions import set_user_permissions
         set_user_permissions(on, uid, {**CASHIER, "check_cashing_manage": {"update": True}})
         assert client.post(f"{BASE}/device/activate", headers=cashier,
-                           json={"name": "Counter 2"}).status_code == 200
+                           json={"name": "Counter 2",
+                                 "proof": mine.proof(client, cashier)}).status_code == 200
 
     def test_a_phone_cannot_be_activated(self, client, manager):
         resp = client.post(f"{BASE}/device/activate", headers={**manager, **PHONE},
-                           json={"name": "My phone"})
+                           json={"name": "My phone", "proof": THIS_PC.proof(client, manager)})
         assert resp.status_code == 409
         assert "desktop" in resp.json()["detail"]
         assert client.post(f"{BASE}/device/activate", headers={**manager, **DESKTOP},
-                           json={"name": "PC"}).status_code == 200
+                           json={"name": "PC", "proof": THIS_PC.proof(client, manager)},
+                           ).status_code == 200
 
     def test_needs_a_name(self, client, manager):
         for name in ("", "x" * 61):
             assert client.post(f"{BASE}/device/activate", headers=manager,
                                json={"name": name}).status_code == 422
 
-    def test_the_key_is_a_scoped_httponly_cookie_stored_as_a_hash(
-        self, client, manager, on,
-    ):
-        resp = client.post(f"{BASE}/device/activate", headers=manager,
-                           json={"name": "PC"})
-        cookie = resp.headers.get("set-cookie", "")
+    def test_the_proof_is_a_short_scoped_httponly_cookie(self, client, manager, on):
+        resp = client.post(f"{BASE}/device/activate", headers=manager, json={
+            "name": "PC", "proof": THIS_PC.proof(client, manager)})
+        cookie = resp.headers.get("set-cookie", "").lower()
         assert cookie.startswith(f"db_check_device_{on}=")
-        lowered = cookie.lower()
-        assert "httponly" in lowered
-        assert "samesite=strict" in lowered
-        assert "path=/api/v2/check-cashing" in lowered
-        key = _key(on)
+        for part in ("httponly", "samesite=strict", "path=/api/v2/check-cashing", "max-age=900"):
+            assert part in cookie
         from api.Modules.CheckCashing.Models import CheckDevice
         with db_session():
             row = db.session.query(CheckDevice).one()
-            assert row.token_hash == hashlib.sha256(key.encode()).hexdigest()
-            assert key not in row.token_hash
+            assert row.public_key == THIS_PC.public_key
 
     def test_last_seen_is_kept(self, client, manager, on):
         from datetime import timedelta
@@ -199,13 +207,193 @@ class TestActivation:
             assert db.session.query(CheckDevice).one().last_seen_at > before
 
 
+def _later(monkeypatch, **delta):
+    """The check cashing lock's clock, moved on."""
+    from datetime import timedelta
+
+    from api.Core.Clock import utc_now
+    now = utc_now() + timedelta(**delta)
+    monkeypatch.setattr("api.Modules.CheckCashing.Services.device.utc_now", lambda: now)
+
+
+def _prove(client, h, pc=THIS_PC, **over):
+    return client.post(f"{BASE}/device/prove", headers=h,
+                       json={**pc.proof(client, h), **over})
+
+
+class TestOwnKey:
+    def test_a_browser_cannot_be_activated(self, client, manager, on):
+        resp = client.post(f"{BASE}/device/activate", headers=manager, json={"name": "PC"})
+        assert resp.status_code == 409
+        assert "Check Desk app" in resp.json()["detail"]
+        assert client.get(f"{BASE}/device", headers=manager).json()["state"] == "none"
+
+    def test_the_computer_proves_itself_again(self, client, manager, on):
+        _activate(client, manager)
+        _starlette_client.cookies.delete(f"db_check_device_{on}")
+        assert client.get(f"{BASE}/customers", headers=manager).status_code == 403
+        assert _prove(client, manager).json()["state"] == "this"
+        assert client.get(f"{BASE}/customers", headers=manager).status_code == 200
+
+    def test_a_copied_cookie_soon_opens_nothing(self, client, manager, on):
+        from api.Modules.CheckCashing.Models import CheckDevice
+        from api.Modules.CheckCashing.Services import device as svc
+        _activate(client, manager)
+        with db_session():
+            row = db.session.query(CheckDevice).one()
+            assert svc.device_state(db.session, on, _key(on)).state == "this"
+            real = svc.PROOF_TTL
+            try:
+                svc.PROOF_TTL = -real
+                old = svc.new_proof(row)
+            finally:
+                svc.PROOF_TTL = real
+            assert svc.device_state(db.session, on, old).state == "other"
+
+    def test_another_computer_with_the_same_sign_in_stays_out(self, client, manager):
+        _activate(client, manager)
+        _new_computer()
+        assert _prove(client, manager, Computer()).json()["state"] == "other"
+        assert client.get(f"{BASE}/customers", headers=manager).status_code == 403
+
+    def test_a_signature_that_is_not_right_is_refused(self, client, manager, on, monkeypatch):
+        _activate(client, manager)
+        other = Computer()
+        good = THIS_PC.proof(client, manager)
+        bad = [
+            {**good, "signature": other.sign(good["challenge"])["signature"]},
+            {**good, "signature": "not base64!"},
+            {**good, "public_key": "AAAA"},
+            THIS_PC.sign(good["challenge"], purpose=""),
+            THIS_PC.sign("made up"),
+        ]
+        for body in bad:
+            resp = client.post(f"{BASE}/device/prove", headers=manager, json=body)
+            assert resp.status_code == 409, body
+            assert client.post(f"{BASE}/device/activate", headers=manager,
+                               json={"name": "PC", "proof": body}).status_code == 409
+
+    def test_an_old_or_foreign_challenge_is_refused(self, client, manager, on, monkeypatch):
+        from datetime import timedelta
+
+        from api.Modules.CheckCashing.Services import device as svc
+        foreign = svc.new_challenge(on + 1)
+        monkeypatch.setattr(svc, "CHALLENGE_TTL", timedelta(seconds=-1))
+        for challenge in (foreign, svc.new_challenge(on), _key(on) or "x"):
+            resp = client.post(f"{BASE}/device/prove", headers=manager,
+                               json=THIS_PC.sign(challenge))
+            assert resp.status_code == 409
+
+    def test_a_proof_is_no_sign_in(self, client, manager, on):
+        _activate(client, manager)
+        proof = _key(on)
+        _new_computer()
+        assert client.get(f"{BASE}/device", headers=_h(proof)).status_code == 401
+
+    def test_a_computer_from_before_the_app_keeps_working(self, client, manager, on):
+        from api.Modules.CheckCashing.Models import CheckDevice
+        with db_session():
+            db.session.add(CheckDevice(
+                store_id=on, name="Browser PC",
+                token_hash=hashlib.sha256(b"old-key").hexdigest()))
+            db.session.commit()
+        assert client.get(f"{BASE}/customers", headers=manager).status_code == 403
+        _starlette_client.cookies.set(
+            f"db_check_device_{on}", "old-key", path="/api/v2/check-cashing")
+        assert client.get(f"{BASE}/customers", headers=manager).status_code == 200
+        # Going over to the app is not a move, so a real one is still free.
+        _activate(client, manager, "App PC")
+        assert _prove(client, manager, Computer()).json()["next_move_at"] == ""
+
+
+class TestMoving:
+    PLATFORM = "/api/v2/superadmin/stores"
+
+    def _move(self, client, h, pc, name="Elsewhere"):
+        return client.post(f"{BASE}/device/activate", headers=h,
+                           json={"name": name, "proof": pc.proof(client, h)})
+
+    def test_once_in_thirty_days(self, client, manager, on, monkeypatch):
+        second, third = Computer(), Computer()
+        _activate(client, manager)
+        assert _prove(client, manager, second).json()["next_move_at"] == ""
+        assert self._move(client, manager, second).status_code == 200
+        for pc in (third, THIS_PC):  # going back is a move too
+            assert _prove(client, manager, pc).json()["next_move_at"] != ""
+            resp = self._move(client, manager, pc)
+            assert resp.status_code == 409
+            assert "less than 30 days ago" in resp.json()["detail"]
+        # Refused changes nothing: the second computer still works.
+        assert _prove(client, manager, second).json()["state"] == "this"
+        with monkeypatch.context() as m:
+            _later(m, days=30, minutes=1)
+            assert self._move(client, manager, third).status_code == 200
+
+    def test_switching_off_is_no_way_around_it(self, client, manager):
+        second = Computer()
+        _activate(client, manager)
+        self._move(client, manager, second)
+        client.post(f"{BASE}/device/switch-off", headers=manager)
+        assert self._move(client, manager, THIS_PC).status_code == 409
+        assert client.get(f"{BASE}/device", headers=manager).json()["next_move_at"] != ""
+        # The same computer again is not a move.
+        assert self._move(client, manager, second).status_code == 200
+
+    def test_the_platform_lets_it_move_once_more(self, client, manager, on):
+        second, third = Computer(), Computer()
+        _activate(client, manager)
+        self._move(client, manager, second, "Second")
+        url = f"{self.PLATFORM}/{on}/check-computer"
+        sa = _h(login_superadmin(client))
+        seen = client.get(url, headers=sa).json()
+        assert seen["name"] == "Second" and seen["next_move_at"] != ""
+        out = client.post(f"{url}/allow-move", headers=sa)
+        assert out.status_code == 200 and out.json()["next_move_at"] == ""
+        assert client.post(f"{url}/allow-move", headers=sa).status_code == 409
+        from api.Modules.Audit.Models import SuperadminAuditLog
+        with db_session():
+            row = db.session.query(SuperadminAuditLog).order_by(
+                SuperadminAuditLog.id.desc()).first()
+            assert (row.action, row.target_id) == ("allow_check_device_move", str(on))
+        # Setting the same computer up again does not use it up.
+        assert self._move(client, manager, second).status_code == 200
+        assert self._move(client, manager, third).status_code == 200
+        assert self._move(client, manager, second).status_code == 409
+
+    def test_only_the_platform_may(self, client, manager, on):
+        url = f"{self.PLATFORM}/{on}/check-computer"
+        assert client.get(url, headers=manager).status_code == 403
+        assert client.post(f"{url}/allow-move", headers=manager).status_code == 403
+        sa = _h(login_superadmin(client))
+        assert client.get(f"{self.PLATFORM}/999999/check-computer", headers=sa).status_code == 404
+        assert client.post(f"{self.PLATFORM}/999999/check-computer/allow-move",
+                           headers=sa).status_code == 404
+        # Nothing to allow: the store can move by itself.
+        assert client.post(f"{url}/allow-move", headers=sa).status_code == 409
+
+    def test_a_staff_login_needs_its_box(self, client, manager, on, monkeypatch):
+        from api.Modules.Staff.Services import NOT_ALLOWED
+        from tests.Modules.Staff.test_staff import _login, _role, _staff
+        sa = _h(login_superadmin(client))
+        rid = _role(client, sa, "Lookers", ["sa_stores.read"])
+        _staff(client, sa, "looker", rid)
+        staff = _login(client, "looker")
+        url = f"{self.PLATFORM}/{on}/check-computer"
+        assert client.get(url, headers=staff).status_code == 200
+        resp = client.post(f"{url}/allow-move", headers=staff)
+        assert resp.status_code == 403 and resp.json()["detail"] == NOT_ALLOWED
+
+
 class TestGates:
-    ROUTES = (("get", "/device"), ("post", "/device/activate"),
+    ROUTES = (("get", "/device"), ("get", "/device/challenge"),
+              ("post", "/device/prove"), ("post", "/device/activate"),
               ("post", "/device/switch-off"))
 
     def _hit(self, client, method, path, h):
         if path.endswith("activate"):
             return client.post(BASE + path, headers=h, json={"name": "PC"})
+        if path.endswith("prove"):
+            return client.post(BASE + path, headers=h, json=THIS_PC.sign("x"))
         return getattr(client, method)(BASE + path, headers=h)
 
     def test_refused_while_the_module_is_off(self, client, test_store_id):

@@ -9,12 +9,14 @@ import { useSessionWatch } from "../lib/useSessionWatch";
 import { useSignOut } from "../lib/useSignOut";
 import StoreGate from "./StoreGate";
 import { DisplayTimezone } from "./DisplayTimezone";
+import { inDesktopApp } from "../lib/scanner";
 import { recordVisit } from "../lib/recency";
 import { reconcileTheme } from "../lib/theme";
 import { reconcileLanguage, useT } from "../i18n";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { ImpersonationBanner } from "./ImpersonationBanner";
 import { MaintenanceBanner } from "./MaintenanceBanner";
+import { CheckAppOnly } from "./CheckAppOnly";
 import { CommandPalette } from "./CommandPalette";
 import { HelpCenter } from "./HelpCenter";
 import { InstallAppButton } from "./InstallAppButton";
@@ -143,10 +145,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const features = sessionStatus?.features;
   const userId = identity?.user_id;
   const checks = checksAvailable(role, perms, features);
-  const backOffice = hasBackOffice(role, perms, features);
+  // The Check Desk Windows app is check cashing and nothing else
+  // (owner, 2026-12-23): no switch, and a back office address goes to
+  // check cashing.
+  const deskApp = inDesktopApp();
+  const backOffice = !deskApp && hasBackOffice(role, perms, features);
   const workspace = workspaceFor(location.pathname, {
     available: checks, backOffice, remembered: rememberedWorkspace(userId),
   });
+  const gated = sessionStatus?.gated === true;
   // The first page after sign-in opens the view the person used last;
   // someone with nothing but check cashing always lands in it. Every
   // page after that records which view they are in.
@@ -159,10 +166,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       return;
     }
     const here = workspaceForPath(location.pathname);
+    if (deskApp && checks && !gated && here === "backoffice") {
+      navigate(CHECK_HOME, { replace: true });
+      return;
+    }
     if (here && checks) rememberWorkspace(userId, here);
-  }, [location.pathname, features, checks, backOffice, userId, navigate]);
+  }, [location.pathname, features, checks, backOffice, userId, navigate, deskApp, gated]);
 
-  const gated = sessionStatus?.gated === true;
   const gateReason = sessionStatus?.reason;
   // The subscription gate must let the Subscribe flow render so the user
   // can self-serve re-subscribe (Stripe Checkout). basename is "/app",
@@ -215,7 +225,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               the new key mounts the page afresh so nothing from the
               old store stays on screen. */}
           <Fragment key={`${identity?.store_id ?? "-"}:${identity?.role ?? "-"}`}>
-            {children}
+            {deskApp && !gated && workspaceForPath(location.pathname) === "backoffice"
+              ? <CheckAppOnly ready={sessionStatus !== undefined && !checks} onSignOut={onSignOut} />
+              : children}
           </Fragment>
         </DisplayTimezone>
       </ContentColumn>
@@ -274,9 +286,13 @@ function Topbar({
       {workspace && <WorkspaceSwitch current={workspace} placement="topbar" />}
       <SearchButton />
       <span style={topbarSpacer} />
-      <TrialChip />
-      {referralCode && <ReferralBadge code={referralCode} />}
-      <InstallAppButton />
+      {!inDesktopApp() && (
+        <>
+          <TrialChip />
+          {referralCode && <ReferralBadge code={referralCode} />}
+          <InstallAppButton />
+        </>
+      )}
       <NotificationBell />
       <ThemeToggle />
       <UserMenu identity={identity} onSignOut={onSignOut} />

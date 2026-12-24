@@ -7,6 +7,7 @@ import { apiErrorMessage } from "../lib/api";
 import { fmtNumber } from "../lib/formatters";
 import { LINE_COLUMNS, STARTER_LEVELS, withoutLine } from "../lib/storeBookLines";
 import {
+  InfoTip,
   Alert, Button, Checkbox, Empty, ErrorState, Loading, Modal, ModalActions,
   useToast,
 } from "./ui";
@@ -98,7 +99,10 @@ function PickLines({
 
   return (
     <div className={styles.body}>
-      <p className={styles.intro}>{t("readyLines.intro")}</p>
+      <p className={styles.intro}>
+        {t("readyLines.intro")}
+        <InfoTip text={t("readyLines.tip")} />
+      </p>
       {STARTER_LEVELS.map((level) => {
         const lines = rows.filter((r) => r.level === level.key);
         if (lines.length === 0) return null;

@@ -58,7 +58,6 @@ export default function FuelGrades() {
       <PageCrumbs under="/fuel" current={t("fuel.tab.grades")} />
       <PageHeader
         title={title}
-        subtitle={t("fuel.grades.subtitle")}
         actions={canEdit ? (
           <Button onClick={() => setAdding(true)}>{t("fuel.grades.add")}</Button>
         ) : undefined}

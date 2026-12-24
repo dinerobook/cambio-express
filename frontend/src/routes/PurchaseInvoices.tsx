@@ -166,7 +166,6 @@ export default function PurchaseInvoices() {
             <InfoTip text={t("inv.tip")} />
           </>
         }
-        subtitle={t("inv.subtitle")}
         actions={
           canAdd ? (
             <ButtonLink to="/purchase-invoices/new" size="sm">

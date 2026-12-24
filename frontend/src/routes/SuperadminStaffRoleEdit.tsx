@@ -145,7 +145,7 @@ export default function SuperadminStaffRoleEdit() {
   const head = (
     <>
       <PageCrumbs under="/superadmin/staff" current={title} />
-      <PageHeader title={title} subtitle={t("staffRoles.editSubtitle")} />
+      <PageHeader title={title} tip={t("staffRoles.editSubtitle")} />
     </>
   );
 

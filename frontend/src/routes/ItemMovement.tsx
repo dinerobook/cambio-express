@@ -102,7 +102,6 @@ export default function ItemMovement() {
             <InfoTip text={t("move.tip")} />
           </>
         }
-        subtitle={t("move.subtitle")}
       />
 
       <div className="ds-filter-bar">

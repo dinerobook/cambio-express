@@ -121,6 +121,10 @@ def upsert_fc_account(db: Session, store_id: int, api_obj):
     if existing is None:
         db.add(row)
     db.flush()
+    # Every path that hears a balance (connect, Refresh, the sync, the
+    # webhook) comes through here, so the day's balance is saved here.
+    from api.Modules.BankSync.Services.balances import save_daily_balance
+    save_daily_balance(db, row, api_obj)
     return row
 
 

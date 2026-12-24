@@ -130,6 +130,9 @@ def handle_stripe_event(
           Stripe has new bank transactions for a connected account;
           pull them in for its store (BankSync `sync_after_stripe_
           refresh`). The bank feed's only automatic trigger.
+      - `financial_connections.account.refreshed_balance`:
+          the balance the bank sync asked for is ready; save it on
+          its day (BankSync `save_refreshed_balance`).
 
     Anything else is a no-op (Stripe still gets a 200 from the
     route — that's fine, we log it as "ok" upstream).
@@ -154,6 +157,11 @@ def handle_stripe_event(
         obj = (event.get("data") or {}).get("object") or {}
         if obj.get("id"):
             sync_after_stripe_refresh(db, str(obj["id"]))
+    elif event_type == "financial_connections.account.refreshed_balance":
+        from api.Modules.BankSync.Services.balances import save_refreshed_balance
+        obj = (event.get("data") or {}).get("object") or {}
+        if obj.get("id"):
+            save_refreshed_balance(db, obj)
     # Other event types: accepted by the route, no-op here.
 
 

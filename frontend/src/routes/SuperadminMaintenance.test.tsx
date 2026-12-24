@@ -11,6 +11,7 @@ import { setCurrentIdentity } from "../lib/auth";
 import { TEST_ADMIN } from "../test/setup";
 import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
+import { tipText } from "../test/tips";
 
 // The maintenance switch shows a banner to every signed-in person; it
 // blocks nothing, and the page says so. Pinned: the page hydrates from
@@ -69,7 +70,7 @@ describe("SuperadminMaintenance", () => {
     renderPage();
     expect(await screen.findByText("On: stores cannot save")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Message/)).toHaveValue("Back at 4 AM");
-    expect(screen.getByText(/stores cannot save anything/)).toBeInTheDocument();
+    expect(tipText(screen.getByRole("heading", { level: 1 }))).toMatch(/stores cannot save anything/);
     expect(screen.getByRole("button", { name: "Turn maintenance off" })).toBeInTheDocument();
     // One control: no switch beside a Save button.
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();

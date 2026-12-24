@@ -142,7 +142,6 @@ export default function FuelPayments() {
       <PageCrumbs under="/fuel" current={t("fuel.tab.payments")} />
       <PageHeader
         title={<>{navWord("Fuel")}<InfoTip text={t("fuel.pay.tip")} /></>}
-        subtitle={t("fuel.pay.subtitle")}
         actions={canEdit ? (
           <Button
             onClick={() => setPaying(true)} disabled={!data || nothingOpen}

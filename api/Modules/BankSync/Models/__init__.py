@@ -4,6 +4,7 @@ Three classes that back the Stripe Financial Connections integration:
 
 * ``StripeBankAccount`` — one row per connected bank account
                           (institution, last4, last-known balance).
+* ``BankDailyBalance``  — that account's balance, one row a day.
 * ``BankTransaction``   — cached transactions pulled from Stripe;
                           idempotent on ``stripe_transaction_id``.
 * ``BankRule``          — operator-managed auto-categorization rule.
@@ -66,6 +67,30 @@ class StripeBankAccount(Base):
     @property
     def last_balance(self) -> float:
         return float((self.last_balance_cents or 0) / 100.0)
+
+
+class BankDailyBalance(Base):
+    """What the bank said an account held on one day (the store's
+    day): the last balance it gave that day. Written only by
+    ``Services/balances.py``; a day the bank gave none has no row,
+    never a zero. BankSync INVARIANTS.md "Daily balances".
+    """
+
+    __tablename__ = "bank_daily_balance"
+    id                     = Column(Integer, primary_key=True)
+    store_id               = Column(Integer, ForeignKey("tenancy_store.id"),
+                                    nullable=False, index=True)
+    stripe_bank_account_id = Column(Integer, ForeignKey("bank_stripe_account.id"),
+                                    nullable=False)
+    balance_date           = Column(Date, nullable=False)
+    balance_cents          = Column(BigInteger, nullable=False)  # signed: - owed to the bank
+    # When the bank worked the balance out (naive UTC), not when we read it.
+    as_of                  = Column(DateTime, nullable=False)
+    created_at             = Column(DateTime, default=utc_now)
+    __table_args__ = (
+        UniqueConstraint("stripe_bank_account_id", "balance_date",
+                         name="uq_bank_daily_balance_account_day"),
+    )
 
 
 class BankTransaction(Base):
@@ -320,6 +345,6 @@ from api.Modules.Tenancy.Models import Store  # noqa: E402
 
 
 __all__ = [
-    "BankCatalog", "BankDailyMatch", "BankRule", "BankRuleTemplate", "BankTransaction", "Store",
+    "BankCatalog", "BankDailyBalance", "BankDailyMatch", "BankRule", "BankRuleTemplate", "BankTransaction", "Store",
     "StripeBankAccount",
 ]

@@ -112,7 +112,7 @@ export default function SuperadminMaintenance() {
 
       <PageHeader
         title={navWord("Maintenance")}
-        subtitle={t("saMaint.subtitle")}
+        tip={t("saMaint.subtitle")}
       />
 
       {isLoading && <Loading />}
@@ -143,6 +143,7 @@ export default function SuperadminMaintenance() {
             <Field
               label={t("saMaint.message")}
               hint={t("saMaint.messageHint")}
+              tip={t("saMaint.messageTip")}
             >
               <Input
                 type="text"

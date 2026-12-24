@@ -16,7 +16,9 @@ export function englishLeftovers(root: HTMLElement, prefixes: string[]): string[
     ["aria-label", "placeholder", "title"]
       .map((a) => el.getAttribute(a) ?? ""),
   );
-  const visible = [root.textContent ?? "", ...attrs].join("\n");
+  const visible = [root.textContent ?? "", ...attrs].join("\n")
+    // A product's name is the same in every language.
+    .replaceAll("DineroBook Check Desk", "");
   return (Object.keys(en) as MessageKey[])
     .filter((k) => prefixes.some((p) => k.startsWith(p)))
     // Skip words the Spanish keeps on purpose ("Idioma (Language)").

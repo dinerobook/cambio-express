@@ -453,6 +453,126 @@
         "title": "AchDayStatesResponse",
         "type": "object"
       },
+      "AchOwedResponse": {
+        "additionalProperties": false,
+        "description": "`GET /api/v2/batches/ach/owed?day=`",
+        "properties": {
+          "companies": {
+            "items": {
+              "$ref": "#/components/schemas/AchOwedRow"
+            },
+            "title": "Companies",
+            "type": "array"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "companies",
+          "total",
+          "complete"
+        ],
+        "title": "AchOwedResponse",
+        "type": "object"
+      },
+      "AchOwedRow": {
+        "additionalProperties": false,
+        "description": "What the store owes one company on the day, one stream.",
+        "properties": {
+          "company": {
+            "title": "Company",
+            "type": "string"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          },
+          "known_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known From"
+          },
+          "late": {
+            "title": "Late",
+            "type": "number"
+          },
+          "oldest_day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Day"
+          },
+          "owed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owed"
+          },
+          "reason": {
+            "enum": [
+              "",
+              "no_calendar",
+              "before_calendar"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "stream": {
+            "enum": [
+              "transfers",
+              "money_orders"
+            ],
+            "title": "Stream",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company",
+          "stream",
+          "owed",
+          "late",
+          "difference",
+          "oldest_day",
+          "known_from",
+          "reason"
+        ],
+        "title": "AchOwedRow",
+        "type": "object"
+      },
       "AchPart": {
         "additionalProperties": false,
         "properties": {
@@ -2995,6 +3115,95 @@
           "id"
         ],
         "title": "BankAccountRow",
+        "type": "object"
+      },
+      "BankBalanceOnDay": {
+        "additionalProperties": false,
+        "description": "One account's balance on the asked day.",
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "balance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance"
+          },
+          "balance_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Date"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "label",
+          "balance",
+          "balance_date",
+          "as_of"
+        ],
+        "title": "BankBalanceOnDay",
+        "type": "object"
+      },
+      "BankBalancesOnDayResponse": {
+        "additionalProperties": false,
+        "description": "`GET /api/v2/bank/balances?day=`",
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/BankBalanceOnDay"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "accounts",
+          "total",
+          "complete"
+        ],
+        "title": "BankBalancesOnDayResponse",
         "type": "object"
       },
       "BankCatalogListResponse": {
@@ -6794,12 +7003,67 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "proof": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckDeviceProofBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "name"
         ],
         "title": "CheckDeviceBody",
+        "type": "object"
+      },
+      "CheckDeviceChallengeResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "challenge": {
+            "title": "Challenge",
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge"
+        ],
+        "title": "CheckDeviceChallengeResponse",
+        "type": "object"
+      },
+      "CheckDeviceProofBody": {
+        "additionalProperties": false,
+        "description": "The computer's key signing a challenge from GET /device/challenge.",
+        "properties": {
+          "challenge": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Challenge",
+            "type": "string"
+          },
+          "public_key": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Public Key",
+            "type": "string"
+          },
+          "signature": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Signature",
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_key",
+          "challenge",
+          "signature"
+        ],
+        "title": "CheckDeviceProofBody",
         "type": "object"
       },
       "CheckDeviceResponse": {
@@ -6821,6 +7085,10 @@
             "title": "Name",
             "type": "string"
           },
+          "next_move_at": {
+            "title": "Next Move At",
+            "type": "string"
+          },
           "state": {
             "enum": [
               "this",
@@ -6836,7 +7104,8 @@
           "name",
           "activated_at",
           "activated_by",
-          "last_seen_at"
+          "last_seen_at",
+          "next_move_at"
         ],
         "title": "CheckDeviceResponse",
         "type": "object"
@@ -7723,6 +7992,31 @@
           "voided"
         ],
         "title": "CheckStatsOut",
+        "type": "object"
+      },
+      "CheckStoreDeviceResponse": {
+        "additionalProperties": false,
+        "description": "A store's check cashing computer as the platform sees it.",
+        "properties": {
+          "last_seen_at": {
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_move_at": {
+            "title": "Next Move At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "last_seen_at",
+          "next_move_at"
+        ],
+        "title": "CheckStoreDeviceResponse",
         "type": "object"
       },
       "CheckTinResponse": {
@@ -41327,6 +41621,83 @@
         ]
       }
     },
+    "/bank/balances": {
+      "get": {
+        "description": "What each bank account held on a day (INVARIANTS.md \"Daily\nbalances\"). Reading only.",
+        "operationId": "balances_route_bank_balances_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "maxLength": 10,
+              "minLength": 10,
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankBalancesOnDayResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Balances Route",
+        "tags": [
+          "bank"
+        ]
+      }
+    },
     "/bank/builtin-rules": {
       "get": {
         "description": "The bank the store's money services run through and its own\nrules, each on or off for this store (Bank & rules). The bank\nitself is picked in Settings \u2192 Money services.",
@@ -44197,6 +44568,83 @@
           }
         },
         "summary": "Day Route",
+        "tags": [
+          "batches"
+        ]
+      }
+    },
+    "/batches/ach/owed": {
+      "get": {
+        "description": "What the store owed each company at the end of a day (Batches\nCLAUDE.md \"Owed to each company\"). Reading only.",
+        "operationId": "owed_route_batches_ach_owed_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "maxLength": 10,
+              "minLength": 10,
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchOwedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Owed Route",
         "tags": [
           "batches"
         ]
@@ -49217,6 +49665,147 @@
           }
         },
         "summary": "Activate Route",
+        "tags": [
+          "check-cashing"
+        ]
+      }
+    },
+    "/check-cashing/device/challenge": {
+      "get": {
+        "operationId": "challenge_route_check_cashing_device_challenge_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckDeviceChallengeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Challenge Route",
+        "tags": [
+          "check-cashing"
+        ]
+      }
+    },
+    "/check-cashing/device/prove": {
+      "post": {
+        "description": "The Windows app says which computer this is. The store's own\ngets a proof for the next few minutes; any other hears where check\ncashing is, and when it could move here.",
+        "operationId": "prove_route_check_cashing_device_prove_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckDeviceProofBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckDeviceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Prove Route",
         "tags": [
           "check-cashing"
         ]
@@ -57267,7 +57856,7 @@
     },
     "/posimport/agent/upload": {
       "post": {
-        "description": "Site-agent push: one journal file per call, authenticated by\nthe per-store agent key (opaque 401 on any failure \u2014 no\nenumeration hints). Idempotent per filename so retries are\nfree. Commits its own transaction: staging isn't an operator\nmutation, so there's no audit row to co-commit.\n\nThe key carries no JWT, so the store's gates are asked here\n(``agent_store_block``): a disabled store is 403, a frozen or\nlapsed one 402 with the subscription gate's ``reason``, and\nnothing is staged or booked. Checked after the key, so a\nstranger never learns a store's state.",
+        "description": "Site-agent push: one journal file per call, authenticated by\nthe per-store agent key (opaque 401 on any failure \u2014 no\nenumeration hints). Idempotent per filename so retries are\nfree. Commits its own transactions: the file first, so it is kept\nwhatever happens next, then what it makes due\n(``book_after_upload``). Staging isn't an operator mutation, so\nthere's no audit row to co-commit.\n\nThe key carries no JWT, so the store's gates are asked here\n(``agent_store_block``): a disabled store is 403, a frozen or\nlapsed one 402 with the subscription gate's ``reason``, and\nnothing is staged or booked. Checked after the key, so a\nstranger never learns a store's state.",
         "operationId": "agent_upload_route_posimport_agent_upload_post",
         "parameters": [
           {
@@ -67950,6 +68539,156 @@
           }
         },
         "summary": "Superadmin Store Admin Role Update Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/stores/{store_id}/check-computer": {
+      "get": {
+        "operationId": "store_device_route_superadmin_stores__store_id__check_computer_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Store Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckStoreDeviceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Store Device Route",
+        "tags": [
+          "superadmin"
+        ]
+      }
+    },
+    "/superadmin/stores/{store_id}/check-computer/allow-move": {
+      "post": {
+        "operationId": "allow_move_route_superadmin_stores__store_id__check_computer_allow_move_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Store Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "db_access_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Db Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckStoreDeviceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Allow Move Route",
         "tags": [
           "superadmin"
         ]

@@ -125,7 +125,6 @@ export default function FuelInvoices() {
       <PageCrumbs under="/fuel" current={t("fuel.tab.invoices")} />
       <PageHeader
         title={<>{navWord("Fuel")}<InfoTip text={t("fuel.inv.tip")} /></>}
-        subtitle={t("fuel.inv.subtitle")}
         actions={canEdit ? (
           <Button onClick={() => setEditing("new")} disabled={tanks.length === 0}
             title={noTanks ? t("fuel.inv.noTanksTitle") : undefined}>

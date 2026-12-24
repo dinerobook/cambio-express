@@ -10,6 +10,7 @@ import {
   type StoreBookRegisterDay, type StoreBookRegisterItem,
 } from "../api/storebook";
 import {
+  InfoTip,
   Alert, Button, ButtonLink, Card, ConfirmDialog, Disclosure, ErrorState,
   Field, InfoList, InfoRow, Input, MoneyInput, PageShell, PageSkeleton,
   PeriodStepper, Pill, Textarea, useToast,
@@ -835,6 +836,7 @@ function ChevronRewardsRow({ cents }: { cents: number }) {
       <div className={styles.row}>
         <span className={styles.rowLabel}>
           {t("sbDay.chevron.label")}
+          <InfoTip text={t("sbDay.chevron.tip")} />
           <span className={styles.rowNote}>{t("sbDay.chevron.note")}</span>
         </span>
         <span className={styles.infoValue}>{fmtMoney2(cents / 100)}</span>

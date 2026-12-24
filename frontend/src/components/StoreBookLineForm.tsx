@@ -239,7 +239,7 @@ function LineForm({
 
       {source === "formula" && (
         <div className={styles.builder}>
-          <Field label={t("coa.form.formula")} hint={t("coa.form.formulaHint")} required>
+          <Field label={t("coa.form.formula")} hint={t("coa.form.formulaHint")} tip={t("coa.form.formulaTip")} required>
             <Textarea
               className="ds-mono"
               rows={3} value={formula} maxLength={FORMULA_MAX}
@@ -299,7 +299,7 @@ function LineForm({
       )}
 
       {source === "carry" && (
-        <Field label={t("coa.form.carryFrom")} hint={t("coa.form.carryHint")} required>
+        <Field label={t("coa.form.carryFrom")} tip={t("coa.form.carryHint")} required>
           <Select value={carryFrom} onChange={(e) => { setCarryFrom(e.target.value); setError(null); }}>
             <option value="">{t("coa.form.pick")}</option>
             {carryable.map((l) => (

@@ -29,7 +29,6 @@ export default function SuperadminDashboard() {
 
       <PageHeader
         title={navWord("Dashboard")}
-        subtitle={t("saDash.subtitle")}
       />
 
       {isLoading && <Loading />}

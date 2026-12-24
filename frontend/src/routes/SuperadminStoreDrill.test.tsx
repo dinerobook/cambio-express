@@ -10,6 +10,7 @@ import { setLanguage } from "../i18n";
 import { englishLeftovers } from "../test/i18n";
 import { actionLabel, resourceLabel } from "../components/PermissionMatrixTable";
 import { clickRowAction } from "../test/rowActions";
+import { tipText } from "../test/tips";
 
 // The superadmin store page (roles plan part 7): the header acts on
 // the whole store (email, edit, freeze, disable); five tabs below it.
@@ -286,6 +287,9 @@ describe("<SuperadminStoreDrill> comp plan", () => {
     expect(screen.queryByRole("button", { name: "End comp" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Comp plan" }));
     const dialog = await screen.findByRole("dialog");
+    // One sentence on the popup; what happens in Stripe opens from its (i).
+    expect(within(dialog).queryByText(/collection is paused/)).not.toBeInTheDocument();
+    expect(tipText(within(dialog).getByText("Gives the store a paid plan for free."))).toMatch(/collection is paused/);
     await userEvent.selectOptions(within(dialog).getByLabelText("Plan"), "basic");
     await userEvent.type(within(dialog).getByLabelText(/reason/i), "Design partner");
     await userEvent.click(within(dialog).getByRole("button", { name: /comp this store/i }));
@@ -461,6 +465,51 @@ describe("<SuperadminStoreDrill> Modules tab", () => {
     expect(within(part("Store")).getByText(/Overridden \(default on\)/)).toBeInTheDocument();
     // The team is on another tab.
     expect(screen.queryByText("Maria Lopez")).toBeNull();
+  });
+
+  describe("the check cashing computer", () => {
+    const computer = { name: "Front counter", last_seen_at: "", next_move_at: "2027-01-10T12:00:00Z" };
+    let answer: Record<string, unknown>;
+    let refuse: boolean;
+
+    beforeEach(() => {
+      featureRows = [feature("check_desk", "Check cashing desk app")];
+      answer = computer;
+      refuse = false;
+      const real = api.getMockImplementation()!;
+      api.mockImplementation((path: unknown, ...rest: unknown[]) => {
+        if (path === "/api/v2/superadmin/stores/7/check-computer") return Promise.resolve(answer);
+        if (path === "/api/v2/superadmin/stores/7/check-computer/allow-move") {
+          if (refuse) return Promise.reject(new Error("no"));
+          answer = { ...computer, next_move_at: "" };
+          return Promise.resolve(answer);
+        }
+        return real(path, ...rest);
+      });
+    });
+
+    it("shows where it is and allows one more move", async () => {
+      renderPage("/superadmin/stores/7?tab=modules");
+      expect(await screen.findByText(/Computer: Front counter/)).toBeInTheDocument();
+      expect(screen.getByText(/can move again after/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Allow a move now" }));
+      expect(await screen.findByText(/can move check cashing to another computer once/)).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Allow a move now" })).toBeNull());
+    });
+
+    it("says so when it could not be allowed", async () => {
+      refuse = true;
+      renderPage("/superadmin/stores/7?tab=modules");
+      await userEvent.click(await screen.findByRole("button", { name: "Allow a move now" }));
+      expect(await screen.findByText("Could not allow the move.")).toBeInTheDocument();
+    });
+
+    it("has nothing to allow while the store can move by itself", async () => {
+      answer = { name: "", last_seen_at: "", next_move_at: "" };
+      renderPage("/superadmin/stores/7?tab=modules");
+      expect(await screen.findByText("No computer activated yet")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Allow a move now" })).toBeNull();
+    });
   });
 
   it("has no permission grid and never asks for the store's permissions", async () => {

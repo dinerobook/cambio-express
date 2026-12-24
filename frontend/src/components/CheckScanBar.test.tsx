@@ -4,37 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CheckScanBar } from "./CheckScanBar";
 import { setLanguage } from "../i18n";
+import { fakeDeskApp, leaveDeskApp } from "../test/deskApp";
 import { englishLeftovers } from "../test/i18n";
 import { renderRoute, signInAs } from "../test/renderRoute";
 
 // How a check's numbers reach Cash a check (CheckCashing INVARIANTS
 // "Scanner"): in the Check Desk Windows app the scanner is the default
 // and Enter scans; without it the cashier types the MICR line.
-
-type Msg = { type: string; id?: number };
-type Answer = Record<string, unknown> | null;
-
-/** Pretend to be the Windows app: ``answer`` replies to each request. */
-function fakeApp(answer: (msg: Msg) => Answer) {
-  const listeners = new Set<(e: { data: unknown }) => void>();
-  const sent: Msg[] = [];
-  (window as unknown as { chrome: unknown }).chrome = {
-    webview: {
-      postMessage(msg: Msg) {
-        sent.push(msg);
-        const reply = answer(msg);
-        if (reply) {
-          window.setTimeout(() => listeners.forEach((fn) => fn({
-            data: { type: "scanner.reply", id: msg.id, ...reply },
-          })), 0);
-        }
-      },
-      addEventListener: (_: string, fn: (e: { data: unknown }) => void) => listeners.add(fn),
-      removeEventListener: (_: string, fn: (e: { data: unknown }) => void) => listeners.delete(fn),
-    },
-  };
-  return sent;
-}
 
 const READ = {
   ok: true,
@@ -50,7 +26,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  delete (window as unknown as { chrome?: unknown }).chrome;
+  leaveDeskApp();
 });
 
 describe("without the scanner (a plain browser)", () => {
@@ -89,7 +65,7 @@ describe("without the scanner (a plain browser)", () => {
 
 describe("in the Check Desk app with the scanner", () => {
   it("opens with Scan check focused and scans on Enter", async () => {
-    const sent = fakeApp((m) => (m.type === "scanner.status" ? { ok: true, status: "ready" } : READ));
+    const sent = fakeDeskApp((m) => (m.type === "scanner.status" ? { ok: true, status: "ready" } : READ));
     const onRead = vi.fn();
     const onPictures = vi.fn(() => Promise.resolve());
     renderRoute(<CheckScanBar onRead={onRead} onPictures={onPictures} />);
@@ -107,7 +83,7 @@ describe("in the Check Desk app with the scanner", () => {
   });
 
   it("scans on Enter when nothing on the page has the focus", async () => {
-    const sent = fakeApp((m) => (m.type === "scanner.status" ? { ok: true, status: "ready" } : null));
+    const sent = fakeDeskApp((m) => (m.type === "scanner.status" ? { ok: true, status: "ready" } : null));
     renderRoute(<CheckScanBar onRead={vi.fn()} onPictures={vi.fn()} />);
     const button = await screen.findByRole("button", { name: "Scan check" });
     act(() => button.blur());
@@ -119,7 +95,7 @@ describe("in the Check Desk app with the scanner", () => {
   });
 
   it("parses the raw line when the app sends no fields", async () => {
-    fakeApp((m) => (m.type === "scanner.status" ? { ok: true, status: "ready" }
+    fakeDeskApp((m) => (m.type === "scanner.status" ? { ok: true, status: "ready" }
       : { ok: true, micr: { raw: "U010232U T111000025T 4400123456U" } }));
     const onRead = vi.fn();
     const onPictures = vi.fn();
@@ -132,7 +108,7 @@ describe("in the Check Desk app with the scanner", () => {
   });
 
   it("says why a scan gave nothing", async () => {
-    fakeApp((m) => (m.type === "scanner.status" ? { ok: true, status: "ready" }
+    fakeDeskApp((m) => (m.type === "scanner.status" ? { ok: true, status: "ready" }
       : { ok: false, error: "jam" }));
     const onRead = vi.fn();
     renderRoute(<CheckScanBar onRead={onRead} onPictures={vi.fn()} />);
@@ -142,14 +118,14 @@ describe("in the Check Desk app with the scanner", () => {
   });
 
   it("says when the pictures could not be saved", async () => {
-    fakeApp((m) => (m.type === "scanner.status" ? { ok: true, status: "ready" } : READ));
+    fakeDeskApp((m) => (m.type === "scanner.status" ? { ok: true, status: "ready" } : READ));
     renderRoute(<CheckScanBar onRead={vi.fn()} onPictures={() => Promise.reject(new Error("x"))} />);
     await userEvent.click(await screen.findByRole("button", { name: "Scan check" }));
     expect(await screen.findByText(/pictures couldn't be saved/)).toBeInTheDocument();
   });
 
   it("falls back to the MICR line when the scanner is unplugged", async () => {
-    const sent = fakeApp(() => ({ ok: true, status: "not_connected" }));
+    const sent = fakeDeskApp(() => ({ ok: true, status: "not_connected" }));
     const onRead = vi.fn();
     renderRoute(<CheckScanBar onRead={onRead} onPictures={vi.fn()} />);
     expect(await screen.findByText(/Scanner not connected/)).toBeInTheDocument();
@@ -161,7 +137,7 @@ describe("in the Check Desk app with the scanner", () => {
   });
 
   it("goes back to the MICR line when a scan finds the scanner gone", async () => {
-    fakeApp((m) => (m.type === "scanner.status" ? { ok: true, status: "ready" }
+    fakeDeskApp((m) => (m.type === "scanner.status" ? { ok: true, status: "ready" }
       : { ok: false, error: "not_connected" }));
     renderRoute(<CheckScanBar onRead={vi.fn()} onPictures={vi.fn()} />);
     await userEvent.click(await screen.findByRole("button", { name: "Scan check" }));
@@ -170,7 +146,7 @@ describe("in the Check Desk app with the scanner", () => {
 
   it("is in Spanish", async () => {
     setLanguage("es");
-    fakeApp(() => ({ ok: true, status: "ready" }));
+    fakeDeskApp(() => ({ ok: true, status: "ready" }));
     renderRoute(<CheckScanBar onRead={vi.fn()} onPictures={vi.fn()} />);
     await screen.findByRole("button", { name: "Escanear cheque" });
     expect(englishLeftovers(document.body, ["checkCashing."])).toEqual([]);

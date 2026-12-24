@@ -11,6 +11,7 @@ import { ApiError } from "../lib/api";
 import { englishLeftovers } from "../test/i18n";
 import { setCurrentIdentity } from "../lib/auth";
 import { TEST_ADMIN } from "../test/setup";
+import { tipText } from "../test/tips";
 
 // The chart of accounts: which daily book line each register
 // department's sales go to, added or subtracted.
@@ -922,8 +923,8 @@ describe("Chart of accounts: the store's own lines", () => {
     const ebt = within((await screen.findAllByText("EBT"))[0].closest("tr") as HTMLElement);
     expect(ebt.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
     // The Delete is not just gone: the page says what to do instead,
-    // once, not on every row.
-    expect(screen.getByText(/cannot be deleted, only switched off/)).toBeInTheDocument();
+    // once, not on every row, behind the (i) of the list.
+    expect(tipText(screen.getByRole("heading", { name: /^Your daily book's lines/ }))).toMatch(/cannot be deleted, only switched off/);
     const club = within(screen.getByText("Club Citgo").closest("tr") as HTMLElement);
     await userEvent.click(club.getByRole("button", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog");

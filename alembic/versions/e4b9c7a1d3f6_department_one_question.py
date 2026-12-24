@@ -26,7 +26,7 @@ idempotent. A migration never imports application code: the rows are
 spelled out here.
 
 Revision ID: e4b9c7a1d3f6
-Revises: c8f2a6d4b9e1
+Revises: d7a3f9c5e1b8
 Create Date: 2026-12-23 23:00:00.000000
 
 """
@@ -40,7 +40,7 @@ from sqlalchemy import inspect
 
 # revision identifiers, used by Alembic.
 revision: str = 'e4b9c7a1d3f6'
-down_revision: Union[str, None] = 'c8f2a6d4b9e1'
+down_revision: Union[str, None] = 'd7a3f9c5e1b8'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

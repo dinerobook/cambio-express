@@ -1,20 +1,28 @@
 name: Check Desk (Windows app)
 
-# Builds and tests the DineroBook Check Desk Windows app
-# (desktop/windows) and keeps the ready-to-run .exe as a download on
-# the run's page (Artifacts → DineroBookCheckDesk). Runs only when the
-# app changes; the web app's CI is ci.yml.
+# Builds and tests DineroBook Check Desk (desktop/windows/CheckDesk*),
+# packs its installer, and on a Windows machine really installs it,
+# updates it and removes it (desktop/windows/install-test.ps1). Every
+# run keeps the installer as a download (Artifacts → DineroBookCheckDesk).
+#
+# On main, a new <Version> in CheckDesk.csproj is released: the
+# "check-desk" release always holds the current installer, at one
+# address that never changes, and the update feed the installed windows
+# look at (desktop/windows/README.md "Releasing"). The same version
+# again releases nothing.
 
 on:
   push:
     branches: ["**"]
     paths:
-      - "desktop/windows/**"
+      - "desktop/windows/CheckDesk*/**"
+      - "desktop/windows/install-test.ps1"
       - ".github/workflows/check-desk.yml"
   pull_request:
     branches: ["**"]
     paths:
-      - "desktop/windows/**"
+      - "desktop/windows/CheckDesk*/**"
+      - "desktop/windows/install-test.ps1"
       - ".github/workflows/check-desk.yml"
   workflow_dispatch:
 
@@ -25,6 +33,8 @@ jobs:
   build:
     name: Build + test Check Desk
     runs-on: windows-latest
+    env:
+      PROJECT: desktop/windows/CheckDesk/CheckDesk.csproj
     steps:
       - uses: actions/checkout@v4
 
@@ -36,17 +46,84 @@ jobs:
       - name: Test
         run: dotnet test desktop/windows/CheckDesk.Tests/CheckDesk.Tests.csproj -c Release
 
-      - name: Publish one .exe (32-bit, for MagTek's 32-bit library)
+      - name: Publish (32-bit, for MagTek's 32-bit library)
         run: >
-          dotnet publish desktop/windows/CheckDesk/CheckDesk.csproj -c Release
-          -r win-x86 --self-contained true
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -o publish
+          dotnet publish ${{ env.PROJECT }} -c Release -r win-x86
+          --self-contained true -p:DebugType=none -o publish
 
-      - name: Keep the .exe
+      # vpk is the same version as the Velopack package in CheckDesk.csproj.
+      - name: Pack the installer, and a pretend newer version to update to
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet tool install -g vpk --version 1.2.161
+          $version = ([xml](Get-Content $env:PROJECT)).Project.PropertyGroup.Version | Where-Object { $_ }
+          foreach ($pack in @(@($version, 'release'), @('99.0.0', 'newer'))) {
+            vpk pack --packId DineroBookCheckDesk --packVersion $pack[0] `
+              --packTitle 'DineroBook Check Desk' --packAuthors DineroBook `
+              --packDir publish --mainExe DineroBookCheckDesk.exe `
+              --icon desktop/windows/CheckDesk/app.ico --runtime win-x86 `
+              --framework webview2 --delta None --noPortable --outputDir $pack[1]
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          Move-Item release/DineroBookCheckDesk-win-Setup.exe release/DineroBookCheckDesk-Setup.exe
+          Get-ChildItem release
+
+      - name: Install, update and remove it
+        shell: pwsh
+        run: desktop/windows/install-test.ps1 -Setup release/DineroBookCheckDesk-Setup.exe -Newer newer -Pictures pictures
+
+      - name: Keep the installer
         uses: actions/upload-artifact@v4
         with:
           name: DineroBookCheckDesk
-          path: publish/DineroBookCheckDesk.exe
+          path: release
           if-no-files-found: error
           retention-days: 30
+
+      - name: Keep the install test's pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: install-test
+          path: pictures
+          if-no-files-found: ignore
+          retention-days: 7
+
+  release:
+    name: Release a new version
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: check-desk-release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DineroBookCheckDesk
+          path: release
+
+      - name: Upload it, unless this version is out already
+        run: |
+          set -euo pipefail
+          cd release
+          version=$(jq -r '.Assets[0].Version' releases.win.json)
+          if gh release view check-desk >/dev/null 2>&1; then
+            mkdir ../current
+            gh release download check-desk -p releases.win.json -D ../current || true
+            if [ "$(jq -r '.Assets[0].Version' ../current/releases.win.json || true)" = "$version" ]; then
+              echo "::notice::Check Desk $version is already released. Raise <Version> in CheckDesk.csproj to release a new one."
+              exit 0
+            fi
+          else
+            gh release create check-desk --target "$GITHUB_SHA" --latest=false --title "DineroBook Check Desk"
+          fi
+          # The feed goes last: a window that sees the new version must
+          # find its files already there.
+          gh release upload check-desk --clobber ./*.nupkg DineroBookCheckDesk-Setup.exe
+          gh release upload check-desk --clobber releases.win.json
+          gh release edit check-desk --notes "Version $version (${GITHUB_SHA:0:7}). Download **DineroBookCheckDesk-Setup.exe** and run it. Installed windows update themselves."

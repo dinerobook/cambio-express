@@ -12,6 +12,7 @@ import { apiErrorMessage } from "../lib/api";
 import { groupName, groupOfType, ratePercentText } from "../lib/departmentTypes";
 import { fmtNumber } from "../lib/formatters";
 import {
+  InfoTip,
   Alert, Button, Checkbox, KpiCard, KpiGrid, Modal, ModalActions, Pill,
   Select, Table, useToast,
 } from "./ui";
@@ -144,7 +145,10 @@ export function DepartmentImportModal({
       onClose={() => { reset(); onClose(); }}
     >
       <div className={styles.pane}>
-        <p className={styles.lead}>{t("deptImport.lead")}</p>
+        <p className={styles.lead}>
+          {t("deptImport.lead")}
+          <InfoTip text={t("deptImport.leadTip")} />
+        </p>
         <div className={styles.uploadRow}>
           <input
             ref={fileRef}
@@ -262,7 +266,12 @@ function ReviewSummary({
         />
         <KpiCard label={t("deptImport.typeToCheck")} value={fmtNumber(toCheck)} />
       </KpiGrid>
-      {toCheck > 0 && <Alert tone="warning">{t("deptImport.checkTypes")}</Alert>}
+      {toCheck > 0 && (
+        <Alert tone="warning">
+          {t("deptImport.checkTypes")}
+          <InfoTip text={t("deptImport.checkTypesTip")} />
+        </Alert>
+      )}
       <ul className={styles.notes}>
         {unused > 0 && <li>{tn("deptImport.unused", unused, fmtNumber)}</li>}
         {report.columns_ignored.length > 0 && (

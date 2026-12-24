@@ -392,7 +392,10 @@ function MissingNumbers({ numbers, onSetUp }: {
     <div className={styles.missing} role="region" aria-label={t("dept.missing.title")}>
       <div className={styles.missingHead}>
         <strong>{t("dept.missing.title")}</strong>
-        <span className={styles.missingBody}>{t("dept.missing.body")}</span>
+        <span className={styles.missingBody}>
+          {t("dept.missing.body")}
+          <InfoTip text={t("dept.missing.tip")} />
+        </span>
       </div>
       <ul className={styles.missingRows}>
         {numbers.map((m) => (

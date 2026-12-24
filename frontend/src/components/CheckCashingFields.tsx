@@ -74,11 +74,10 @@ export interface PartyRules {
  *  people holding "Manage check cashing"; the page shows the status
  *  pill read-only to everyone else. */
 export function PartyRulesFields({
-  rules, onChange, feeHint,
+  rules, onChange,
 }: {
   rules: PartyRules;
   onChange: (rules: PartyRules) => void;
-  feeHint: string;
 }) {
   const t = useT();
   return (
@@ -111,7 +110,6 @@ export function PartyRulesFields({
         value={rules.fee_value}
         onChange={(fee_kind, fee_value) => onChange({ ...rules, fee_kind, fee_value })}
       />
-      <p className={`${styles.note} ${styles.full}`}>{feeHint}</p>
     </div>
   );
 }

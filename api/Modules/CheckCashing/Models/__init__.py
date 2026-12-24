@@ -246,7 +246,8 @@ class CheckDevice(Base):
     store_id     = Column(Integer, ForeignKey("tenancy_store.id"), nullable=False, index=True)
     # The Admin's name for the computer ("Front counter").
     name         = Column(String(60), nullable=False, default="")
-    # sha256 of the key kept in the computer's httpOnly cookie.
+    # sha256 of the key in the httpOnly cookie of a computer activated
+    # in a plain browser, before the Windows app (public_key NULL).
     token_hash   = Column(String(64), nullable=False, unique=True, index=True)
     created_by   = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
     created_at   = Column(DateTime, default=utc_now)
@@ -254,6 +255,11 @@ class CheckDevice(Base):
     # Set when another computer is activated or an Admin switches it off.
     revoked_at   = Column(DateTime, nullable=True)
     revoked_by   = Column(Integer, ForeignKey("tenancy_user.id"), nullable=True)
+    # The public half (base64 SubjectPublicKeyInfo) of the key the Check
+    # Desk Windows app keeps in this computer's security chip.
+    public_key   = Column(String(255), nullable=True)
+    # The platform let the store move once more within MOVE_EVERY.
+    move_allowed_at = Column(DateTime, nullable=True)
 
 
 class CheckPicture(Base):

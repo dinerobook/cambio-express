@@ -73,7 +73,6 @@ export default function Lottery() {
             <InfoTip text={t("lot.tip")} />
           </>
         }
-        subtitle={t("lot.subtitle")}
       />
       <TabsBar>
         <TabsButton active={tab === "sheet"} onClick={() => setTab("sheet")}>

@@ -268,7 +268,7 @@ export default function StoreBookAccounts() {
   return (
     <PageShell>
       <PageCrumbs />
-      <PageHeader title={title} subtitle={t("coa.subtitle")} />
+      <PageHeader title={title} />
 
       <TabsBar>
         <TabsButton active={tab === "departments"} onClick={() => openTab("departments")}>

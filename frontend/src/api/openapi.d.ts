@@ -1951,6 +1951,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bank/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Balances Route
+         * @description What each bank account held on a day (INVARIANTS.md "Daily
+         *     balances"). Reading only.
+         */
+        get: operations["balances_route_bank_balances_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bank/builtin-rules": {
         parameters: {
             query?: never;
@@ -2671,6 +2692,27 @@ export interface paths {
          *     that takes this day and where it stands. Reading only.
          */
         get: operations["day_route_batches_ach_day_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/batches/ach/owed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owed Route
+         * @description What the store owed each company at the end of a day (Batches
+         *     CLAUDE.md "Owed to each company"). Reading only.
+         */
+        get: operations["owed_route_batches_ach_owed_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3547,6 +3589,45 @@ export interface paths {
         put?: never;
         /** Activate Route */
         post: operations["activate_route_check_cashing_device_activate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/check-cashing/device/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Challenge Route */
+        get: operations["challenge_route_check_cashing_device_challenge_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/check-cashing/device/prove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prove Route
+         * @description The Windows app says which computer this is. The store's own
+         *     gets a proof for the next few minutes; any other hears where check
+         *     cashing is, and when it could move here.
+         */
+        post: operations["prove_route_check_cashing_device_prove_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5321,8 +5402,10 @@ export interface paths {
          * @description Site-agent push: one journal file per call, authenticated by
          *     the per-store agent key (opaque 401 on any failure — no
          *     enumeration hints). Idempotent per filename so retries are
-         *     free. Commits its own transaction: staging isn't an operator
-         *     mutation, so there's no audit row to co-commit.
+         *     free. Commits its own transactions: the file first, so it is kept
+         *     whatever happens next, then what it makes due
+         *     (``book_after_upload``). Staging isn't an operator mutation, so
+         *     there's no audit row to co-commit.
          *
          *     The key carries no JWT, so the store's gates are asked here
          *     (``agent_store_block``): a disabled store is 403, a frozen or
@@ -7244,6 +7327,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/superadmin/stores/{store_id}/check-computer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Store Device Route */
+        get: operations["store_device_route_superadmin_stores__store_id__check_computer_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/superadmin/stores/{store_id}/check-computer/allow-move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Allow Move Route */
+        post: operations["allow_move_route_superadmin_stores__store_id__check_computer_allow_move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/superadmin/stores/{store_id}/clear-retention": {
         parameters: {
             query?: never;
@@ -8806,6 +8923,48 @@ export interface components {
             /** States */
             states: components["schemas"]["AchDayState"][];
         };
+        /**
+         * AchOwedResponse
+         * @description `GET /api/v2/batches/ach/owed?day=`
+         */
+        AchOwedResponse: {
+            /** Companies */
+            companies: components["schemas"]["AchOwedRow"][];
+            /** Complete */
+            complete: boolean;
+            /** Day */
+            day: string;
+            /** Total */
+            total: number;
+        };
+        /**
+         * AchOwedRow
+         * @description What the store owes one company on the day, one stream.
+         */
+        AchOwedRow: {
+            /** Company */
+            company: string;
+            /** Difference */
+            difference: number | null;
+            /** Known From */
+            known_from: string | null;
+            /** Late */
+            late: number;
+            /** Oldest Day */
+            oldest_day: string | null;
+            /** Owed */
+            owed: number | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "" | "no_calendar" | "before_calendar";
+            /**
+             * Stream
+             * @enum {string}
+             */
+            stream: "transfers" | "money_orders";
+        };
         /** AchPart */
         AchPart: {
             /** Key */
@@ -9915,6 +10074,36 @@ export interface components {
              * @default
              */
             subcategory: string;
+        };
+        /**
+         * BankBalanceOnDay
+         * @description One account's balance on the asked day.
+         */
+        BankBalanceOnDay: {
+            /** Account Id */
+            account_id: number;
+            /** As Of */
+            as_of: string | null;
+            /** Balance */
+            balance: number | null;
+            /** Balance Date */
+            balance_date: string | null;
+            /** Label */
+            label: string;
+        };
+        /**
+         * BankBalancesOnDayResponse
+         * @description `GET /api/v2/bank/balances?day=`
+         */
+        BankBalancesOnDayResponse: {
+            /** Accounts */
+            accounts: components["schemas"]["BankBalanceOnDay"][];
+            /** Complete */
+            complete: boolean;
+            /** Day */
+            day: string;
+            /** Total */
+            total: number;
         };
         /** BankCatalogListResponse */
         BankCatalogListResponse: {
@@ -11781,6 +11970,24 @@ export interface components {
         CheckDeviceBody: {
             /** Name */
             name: string;
+            proof?: components["schemas"]["CheckDeviceProofBody"] | null;
+        };
+        /** CheckDeviceChallengeResponse */
+        CheckDeviceChallengeResponse: {
+            /** Challenge */
+            challenge: string;
+        };
+        /**
+         * CheckDeviceProofBody
+         * @description The computer's key signing a challenge from GET /device/challenge.
+         */
+        CheckDeviceProofBody: {
+            /** Challenge */
+            challenge: string;
+            /** Public Key */
+            public_key: string;
+            /** Signature */
+            signature: string;
         };
         /** CheckDeviceResponse */
         CheckDeviceResponse: {
@@ -11792,6 +11999,8 @@ export interface components {
             last_seen_at: string;
             /** Name */
             name: string;
+            /** Next Move At */
+            next_move_at: string;
             /**
              * State
              * @enum {string}
@@ -12135,6 +12344,18 @@ export interface components {
             total: number;
             /** Voided */
             voided: number;
+        };
+        /**
+         * CheckStoreDeviceResponse
+         * @description A store's check cashing computer as the platform sees it.
+         */
+        CheckStoreDeviceResponse: {
+            /** Last Seen At */
+            last_seen_at: string;
+            /** Name */
+            name: string;
+            /** Next Move At */
+            next_move_at: string;
         };
         /** CheckTinResponse */
         CheckTinResponse: {
@@ -26613,6 +26834,41 @@ export interface operations {
             };
         };
     };
+    balances_route_bank_balances_get: {
+        parameters: {
+            query: {
+                day: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankBalancesOnDayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     builtin_rules_route_bank_builtin_rules_get: {
         parameters: {
             query?: never;
@@ -27902,6 +28158,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AchDayStatesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    owed_route_batches_ach_owed_get: {
+        parameters: {
+            query: {
+                day: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchOwedResponse"];
                 };
             };
             /** @description Validation Error */
@@ -30081,6 +30372,76 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CheckDeviceBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckDeviceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    challenge_route_check_cashing_device_challenge_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckDeviceChallengeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prove_route_check_cashing_device_prove_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckDeviceProofBody"];
             };
         };
         responses: {
@@ -38270,6 +38631,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuperadminStoreAdminRoleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    store_device_route_superadmin_stores__store_id__check_computer_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckStoreDeviceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    allow_move_route_superadmin_stores__store_id__check_computer_allow_move_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                store_id: number;
+            };
+            cookie?: {
+                db_access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckStoreDeviceResponse"];
                 };
             };
             /** @description Validation Error */
